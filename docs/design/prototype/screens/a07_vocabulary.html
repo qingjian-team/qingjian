@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>生词本</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .search{margin:8px 12px 10px;height:36px;border-radius:9px;background:var(--fill);display:flex;align-items:center;padding:0 12px;gap:6px;color:var(--faint);font-size:15px}
+  .filters{display:flex;background:var(--fill);border-radius:9px;padding:3px;margin:0 12px 12px;gap:2px}
+  .filters div{flex:1;text-align:center;font-size:14px;padding:6px 0;border-radius:7px}
+  .filters div.on{background:var(--card);font-weight:500;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .chips{display:flex;gap:8px;padding:0 12px 10px;overflow:hidden}
+  .chipline{display:flex;align-items:center;padding:0 12px 10px;font-size:14px;color:var(--sub)}
+  .wcard{padding:12px 16px;border-bottom:.5px solid var(--line);display:flex;gap:10px}
+  .wcard .l{flex:1}
+  .wcard .w{font-size:17px;font-weight:600}
+  .wcard .w span{font-weight:400;color:var(--sub);margin-left:6px}
+  .wcard .s{font-size:13px;color:var(--sub);margin-top:4px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>生词本</h1></div>
+
+  <div class="body scroll" style="padding:0">
+    <div class="search"><span data-ic="search" style="font-size:15px"></span>搜索词、中文或例句</div>
+    <div class="filters"><div class="on">全部</div><div>生词</div><div>近 7 天新见</div><div>认识了</div></div>
+    <div class="chips">
+      <span class="chip on">全部等级</span><span class="chip">A1</span><span class="chip">A2</span><span class="chip">B1</span><span class="chip">B2</span>
+    </div>
+    <div class="chipline"><span>2 个词</span><span style="margin-left:auto;color:var(--brand)">英语 ⌄</span></div>
+
+    <div class="card" style="margin:0 12px">
+      <div class="wcard" style="display:flex">
+        <div class="l"><div class="w">cola<span>可乐</span></div><div class="s">看到 1 次 · 11-25</div></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="chip soft">A2</span><span class="chip fresh">生词</span></div>
+      </div>
+      <div class="wcard" style="border-bottom:0">
+        <div class="l"><div class="w">Creuse<span>可乐</span></div><div class="s">看到 1 次 · 11-25</div></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="chip fresh">生词</span></div>
+      </div>
+    </div>
+    <div class="note tight">点词出详情：中文、例句、次数，认识了 / 删除。</div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div class="on"><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

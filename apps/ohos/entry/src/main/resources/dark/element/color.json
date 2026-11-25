@@ -1,0 +1,128 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#000000"
+    },
+    {
+      "name": "ime_board",
+      "value": "#151715"
+    },
+    {
+      "name": "ime_key",
+      "value": "#232523"
+    },
+    {
+      "name": "ime_key_press",
+      "value": "#3A3D3A"
+    },
+    {
+      "name": "ime_enter_press",
+      "value": "#4E944E"
+    },
+    {
+      "name": "ime_key_fn",
+      "value": "#303330"
+    },
+    {
+      "name": "ime_key_shadow",
+      "value": "#0B0D0B"
+    },
+    {
+      "name": "ime_accent",
+      "value": "#2C4A2C"
+    },
+    {
+      "name": "ime_accent_ink",
+      "value": "#DEE8DE"
+    },
+    {
+      "name": "ime_enter",
+      "value": "#3F7A3F"
+    },
+    {
+      "name": "ime_key_text",
+      "value": "#F0F2EF"
+    },
+    {
+      "name": "ime_key_sub",
+      "value": "#A5A8A2"
+    },
+    {
+      "name": "ime_key_icon",
+      "value": "#8A8D87"
+    },
+    {
+      "name": "ime_line",
+      "value": "#38383A"
+    },
+    {
+      "name": "ime_grid_line",
+      "value": "#22FFFFFF"
+    },
+    {
+      "name": "ime_fill",
+      "value": "#39393D"
+    },
+    {
+      "name": "ime_tap",
+      "value": "#1FFFFFFF"
+    },
+    {
+      "name": "ime_danger",
+      "value": "#FF6369"
+    },
+    {
+      "name": "set_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "set_card",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "set_bar",
+      "value": "#161618"
+    },
+    {
+      "name": "set_text",
+      "value": "#F2F2F7"
+    },
+    {
+      "name": "set_sub",
+      "value": "#98989F"
+    },
+    {
+      "name": "set_faint",
+      "value": "#5A5A5E"
+    },
+    {
+      "name": "set_line",
+      "value": "#38383A"
+    },
+    {
+      "name": "set_brand",
+      "value": "#3FBF7A"
+    },
+    {
+      "name": "set_brand_soft",
+      "value": "#12301F"
+    },
+    {
+      "name": "set_fill",
+      "value": "#39393D"
+    },
+    {
+      "name": "set_chart",
+      "value": "#24402A"
+    },
+    {
+      "name": "set_fresh",
+      "value": "#FF9F5A"
+    },
+    {
+      "name": "set_fresh_soft",
+      "value": "#3A2517"
+    }
+  ]
+}

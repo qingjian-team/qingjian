@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>关于</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .brand{display:flex;flex-direction:column;align-items:center;padding:40px 0 26px}
+  .brand .m{width:88px;height:88px;border-radius:20px;background:#336f33;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 3px 10px rgba(0,0,0,.14)}
+  .brand .m i{display:block;width:9px;height:46px;border-radius:2px;background:#fff}
+  .brand .m i:nth-child(2){opacity:.9}
+  .brand h2{font-size:22px;margin-top:14px;letter-spacing:1px}
+  .brand p{font-size:13px;color:var(--sub);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><span class="back" data-ic="chevronLeft"></span><h1>关于</h1></div>
+
+  <div class="body" style="padding:0">
+    <div class="brand">
+      <div class="m"><i></i><i></i></div>
+      <h2>青简</h2>
+      <p>版本 0.3.4 · 预览版</p>
+    </div>
+
+    <div class="card" style="margin:0 12px">
+      <div class="row" style="align-items:flex-start;padding:14px 16px">
+        <div>
+          <div class="t">全部在本机</div>
+          <div class="sub" style="margin-top:6px;line-height:1.6">打字、词库、学习数据和统计都只在这台手机上；只有填了云端大模型或语音识别，才会把要翻译的文字或录音发给那家服务</div>
+        </div>
+      </div>
+      <div class="row" style="align-items:flex-start;padding:14px 16px">
+        <div>
+          <div class="t">开源许可</div>
+          <div class="sub" style="margin-top:6px">GPL-3.0-or-later</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

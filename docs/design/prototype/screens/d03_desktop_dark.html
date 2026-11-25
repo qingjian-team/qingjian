@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌面模式·深色</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  /* 这一屏不是手机：照着 crates/qingjian-render/tests/snapshots/macos/nihao-vertical-light.png
+     的像素还原桌面候选窗（652×720@2x → 268pt 宽），贴在 2in1 桌面里。 */
+  body { background: #141715; }
+  .desk {
+    position: relative;
+    width: 1000px;
+    height: 640px;
+    overflow: hidden;
+    background: linear-gradient(160deg, #22261f 0%, #1a1d18 52%, #14170f 100%);
+  }
+  .win {
+    position: absolute;
+    left: 74px;
+    top: 58px;
+    width: 720px;
+    height: 470px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  .win .tbar {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    background: #242424;
+    border-bottom: 1px solid #2e2e2e;
+    font-size: 13px;
+    color: #9a9a9a;
+  }
+  .win .tbar .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
+  .win .doc { padding: 26px 34px; font-size: 15px; line-height: 2; color: #dcdcdc; }
+  .win .doc h3 { font-size: 18px; margin-bottom: 10px; font-weight: 600; }
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 19px;
+    background: #1f7a4a;
+    vertical-align: -4px;
+    animation: none;
+  }
+
+  /* ——— 桌面候选窗（与桌面端像素级同构） ——— */
+  .cand-win {
+    position: absolute;
+    left: 268px;
+    top: 196px;
+    width: 268px;
+    background: #1e1e1e;
+    border-radius: 9px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+    padding: 8px 8px 6px;
+    font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .cand-win .pre {
+    font-size: 15px;
+    color: #dddddd;
+    padding: 1px 6px 5px;
+  }
+  .cand-win .pre .cur { display: inline-block; width: 1px; height: 15px; background: #dddddd; vertical-align: -3px; }
+  .cand-win .r {
+    display: flex;
+    overflow: hidden;
+    align-items: baseline;
+    height: 27px;
+    padding: 0 6px;
+    border-radius: 6px;
+  }
+  .cand-win .r .i { width: 15px; font-size: 11px; color: #838383; flex: none; }
+  .cand-win .r .w { flex: none; white-space: nowrap; font-size: 17.5px; color: #dddddd; letter-spacing: 0.3px; }
+  .cand-win .r .a { min-width: 0; font-size: 12px; color: #8f9b8f; margin-left: 16px; white-space: nowrap; overflow: hidden; }
+  .cand-win .r .a em { color: #ff9f5a; font-style: normal; }
+  .cand-win .r.on { background: #244c24; }
+  .cand-win .r.on .w, .cand-win .r.on .i { color: #dee4de; }
+  .cand-win .r.on .a { color: #becabe; }
+  .cand-win .page { text-align: right; font-size: 11.5px; color: #838383; padding: 2px 6px 0; }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="win">
+    <div class="tbar"><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">备忘录 · 周会提纲</span></div>
+    <div class="doc">
+      <h3>本周进展</h3>
+      输入法的候选窗在鸿蒙上也要按桌面的样子浮出来：拼音在顶上，
+      候选一行一个，右边跟一条译文；接上实体键盘就切到这个形态。<br>
+      下一行接着写<cand-anchor></cand-anchor><span class="caret"></span>
+    </div>
+  </div>
+
+  <div class="cand-win">
+    <div class="pre">ni'hao<span class="cur"></span></div>
+    <div class="r on"><span class="i">1</span><span class="w">你好</span><span class="a">int. hello · int. hi</span></div>
+    <div class="r"><span class="i">2</span><span class="w">👋</span><span class="a">你好</span></div>
+    <div class="r"><span class="i">3</span><span class="w">你好好</span></div>
+    <div class="r"><span class="i">4</span><span class="w">你好像</span><span class="a">phr. <em>you seem</em></span></div>
+    <div class="r"><span class="i">5</span><span class="w">你好久</span></div>
+    <div class="r"><span class="i">6</span><span class="w">你好看</span></div>
+    <div class="r"><span class="i">7</span><span class="w">你哈</span></div>
+    <div class="r"><span class="i">8</span><span class="w">你换</span><span class="a">phr. <em>you change</em> · phr. <em>you swap</em></span></div>
+    <div class="r"><span class="i">9</span><span class="w">你会</span><span class="a">phr. <em>you will</em></span></div>
+    <div class="page">1/6</div>
+  </div>
+</div>
+</body>
+</html>

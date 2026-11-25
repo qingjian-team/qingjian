@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>功能面板·键盘设置</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .fhd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px}
+  .fhd .back{font-size:18px;color:var(--k-text)}
+  .fhd .tabs{display:flex;gap:24px;margin:0 auto}
+  .fhd .tabs span{font-size:16px;color:var(--k-sub);padding-bottom:4px}
+  .fhd .tabs span.on{color:var(--k-text);font-weight:600;border-bottom:2px solid var(--enter)}
+  .tsheet{margin:5px 6px;background:var(--key);border-radius:14px;padding:2px 0}
+  .tg{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:.5px solid var(--line)}
+  .tg:last-child{border-bottom:0}
+  .tg .n{font-size:16px;color:var(--k-text)}
+  .tg .d{font-size:12px;color:var(--k-sub);margin-top:3px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:07</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:84px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">键盘设置这一页只放马上能感觉到的开关，改完立刻生效，不用离开键盘。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="fhd">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="tabs"><span>常用功能</span><span class="on">键盘设置</span></span>
+        <span data-ic="gear" style="font-size:18px;color:var(--k-text)"></span>
+      </div>
+      <div class="tsheet">
+        <div class="tg"><div style="flex:1"><div class="n">按键震动</div></div><span class="sw on"></span></div>
+        <div class="tg"><div style="flex:1"><div class="n">按键气泡</div><div class="d">按下字母时在上面放大显示</div></div><span class="sw on"></span></div>
+        <div class="tg"><div style="flex:1"><div class="n">全面屏适配</div><div class="d">手势条那一截不留白，两个角各放一个键</div></div><span class="sw on"></span></div>
+        <div class="tg"><div style="flex:1"><div class="n">换语言时保留中文</div><div class="d">开着时总在中文和选的语言之间切</div></div><span class="sw on"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

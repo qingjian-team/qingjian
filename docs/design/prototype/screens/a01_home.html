@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>首页</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .stat{padding:16px 18px 0}
+  .stat .top{display:flex;align-items:center;font-size:14px;color:var(--sub)}
+  .stat .big{display:flex;align-items:baseline;gap:8px;margin-top:6px}
+  .stat .big b{font-size:52px;line-height:1;font-weight:600;letter-spacing:-1px}
+  .stat .big span{font-size:17px;color:var(--sub)}
+  .chart{position:relative;height:96px;margin-top:14px;border-bottom:.5px solid var(--line)}
+  .chart .bar{position:absolute;right:6px;bottom:0;width:8px;border-radius:4px;background:var(--brand);height:78px}
+  .stat .foot{display:flex;margin:0 -18px;margin-top:10px;border-top:.5px solid var(--line)}
+  .stat .foot div{flex:1;padding:10px 18px 12px;border-right:.5px solid var(--line)}
+  .stat .foot div:last-child{border-right:0}
+  .stat .foot b{font-size:21px;font-weight:600;display:block}
+  .stat .foot span{font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:07</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="card">
+      <div class="stat">
+        <div class="top"><span>今日字数</span><span style="margin-left:auto;color:var(--faint)" data-ic="chevronRight"></span></div>
+        <div class="big"><b>2</b><span>字 · 英文 0 词</span></div>
+        <div class="chart"><div class="bar"></div></div>
+        <div class="foot">
+          <div><b>2</b><span>近 7 天</span></div>
+          <div><b>100%</b><span>首选率</span></div>
+          <div><b>2.0</b><span>每字键数</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="padding:18px 4px 8px;border:0;min-height:0">
+      <span class="t" style="font-size:14px;color:var(--sub)">最近见过的生词</span>
+      <span class="v" style="font-size:15px;color:var(--brand)">生词本</span>
+    </div>
+    <div class="card">
+      <div class="row" style="align-items:flex-start">
+        <div style="flex:1">
+          <div><b style="font-size:17px">cola</b> <span style="color:var(--sub)">可乐</span></div>
+          <div class="sub" style="margin-top:3px">看到 1 次</div>
+        </div>
+        <span class="chip fresh">生词</span>
+      </div>
+      <div class="row" style="align-items:flex-start">
+        <div style="flex:1">
+          <div><b style="font-size:17px">Creuse</b> <span style="color:var(--sub)">可乐</span></div>
+          <div class="sub" style="margin-top:3px">看到 1 次</div>
+        </div>
+        <span class="chip fresh">生词</span>
+      </div>
+    </div>
+
+    <div class="group" style="margin-top:18px">试一试</div>
+    <div class="card" style="height:96px;padding:14px 16px">
+      <span style="color:var(--faint);font-size:17px">在这里试打</span>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

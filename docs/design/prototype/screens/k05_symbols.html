@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>符号面板</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .sgrid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);margin-right:46px}
+  .sgrid div{display:grid;place-items:center;font-size:17px;color:var(--k-text);border-right:.5px solid rgba(0,0,0,.13);border-bottom:.5px solid rgba(0,0,0,.13)}
+  .sside{position:absolute;right:0;top:0;bottom:40px;width:46px;background:var(--key-fn);display:flex;flex-direction:column;justify-content:space-around;align-items:center;font-size:14px;color:var(--k-text)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:90px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">符号面板不要表头，格子用细线分开；右列固定 返回 / 删除 / 锁定，没锁上屏一个就回键盘。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="sgrid">
+        <div>,</div><div>。</div><div>!</div><div>?</div><div>;</div><div>:</div>
+        <div>、</div><div>.</div><div>“</div><div>”</div><div>‘</div><div>’</div>
+        <div>(</div><div>)</div><div>【</div><div>】</div><div>《</div><div>》</div>
+        <div>〈</div><div>〉</div><div>「</div><div>」</div><div>『</div><div>』</div>
+      </div>
+      <div class="sside">
+        <span>返回</span>
+        <span data-ic="backspace" style="font-size:19px"></span>
+        <span data-ic="lock" style="font-size:17px"></span>
+      </div>
+      <div class="cats">
+        <span class="c on">常用</span><span class="c">中文标点</span><span class="c">英文标点</span><span class="c">网…</span>
+        <span style="margin-left:auto" data-ic="keyboard"></span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

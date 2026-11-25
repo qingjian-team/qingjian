@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>添加常用语</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .ehd{display:flex;align-items:center;height:48px;padding:0 14px;background:var(--key);border-bottom:.5px solid var(--line)}
+  .ehd .t{flex:1;text-align:center;font-size:16px;font-weight:600;color:var(--enter)}
+  .ehd .fold{font-size:18px;color:var(--k-sub)}
+  .ehd .done{font-size:16px;font-weight:600;color:var(--k-text)}
+  .ebody{flex:none;height:206px;background:var(--board);padding:8px 10px}
+  .eta{background:var(--key);border-radius:10px;padding:12px 14px;height:132px;display:flex;flex-direction:column}
+  .eta .ph{color:var(--faint);font-size:16px}
+  .eta .cnt{margin-top:auto;text-align:right;font-size:12px;color:var(--k-sub)}
+  .efields{background:var(--key);border-radius:10px;margin-top:8px;padding:12px 14px;font-size:13px;color:var(--k-sub);display:flex;justify-content:space-between}
+  .efields b{color:var(--k-text);font-weight:500}
+  .efields .add{color:var(--enter)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:20</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body" style="padding-top:10px">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:72px;padding:12px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+  </div>
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div class="ehd">
+    <span class="fold" data-ic="chevronDown"></span>
+    <span class="t">添加常用语</span>
+    <span class="done">完成</span>
+  </div>
+
+  <div class="ebody">
+    <div class="eta">
+      <div class="ph">在这里输入常用语<span style="color:var(--brand)">|</span></div>
+      <div class="cnt">0/500</div>
+    </div>
+    <div class="efields">
+      <span><b>输入码：</b>只收字母…</span>
+      <span><b>目录：</b>默认 › <span class="add">+ 新建</span></span>
+    </div>
+  </div>
+
+  <div class="kb">
+    <div class="tb">
+      <div class="logo"><i></i><i></i></div>
+      <div class="sep"></div>
+      <div class="tools">
+        <span data-ic="smiley"></span><span data-ic="keyboard"></span><span data-ic="mic"></span>
+        <span data-ic="hash"></span><span data-ic="clipboard"></span>
+      </div>
+      <div class="sep"></div>
+      <div class="hide" data-ic="chevronDown"></div>
+    </div>
+    <div class="kr">
+      <div class="key"><span class="num">1</span>Q</div><div class="key"><span class="num">2</span>W</div>
+      <div class="key"><span class="num">3</span>E</div><div class="key"><span class="num">4</span>R</div>
+      <div class="key"><span class="num">5</span>T</div><div class="key"><span class="num">6</span>Y</div>
+      <div class="key"><span class="num">7</span>U</div><div class="key"><span class="num">8</span>I</div>
+      <div class="key"><span class="num">9</span>O</div><div class="key"><span class="num">0</span>P</div>
+    </div>
+    <div class="kr" style="padding:0 16px">
+      <div class="key"><span class="hint">~</span>A</div><div class="key"><span class="hint">!</span>S</div>
+      <div class="key"><span class="hint">@</span>D</div><div class="key"><span class="hint">#</span>F</div>
+      <div class="key"><span class="hint">%</span>G</div><div class="key"><span class="hint">“</span>H</div>
+      <div class="key"><span class="hint">”</span>J</div><div class="key"><span class="hint">*</span>K</div>
+      <div class="key"><span class="hint">?</span>L</div>
+    </div>
+    <div class="kr">
+      <div class="key fn" style="flex:0 0 44px"><span data-ic="shift"></span></div>
+      <div class="key"><span class="hint">(</span>Z</div><div class="key"><span class="hint">)</span>X</div>
+      <div class="key"><span class="hint">-</span>C</div><div class="key"><span class="hint">–</span>V</div>
+      <div class="key"><span class="hint">:</span>B</div><div class="key"><span class="hint">;</span>N</div>
+      <div class="key"><span class="hint">/</span>M</div>
+      <div class="key fn" style="flex:0 0 44px"><span data-ic="backspace"></span></div>
+    </div>
+    <div class="kr" style="margin-top:4px">
+      <div class="key fn" style="flex:0 0 32px;font-size:14px">符</div>
+      <div class="key fn" style="flex:0 0 44px;font-size:14px">123</div>
+      <div class="key" style="flex:0 0 30px">,</div>
+      <div class="key" style="flex:1;font-size:15px;color:var(--k-sub)">青简</div>
+      <div class="key" style="flex:0 0 26px">。</div>
+      <div class="key fn" style="flex:0 0 42px;font-size:14px">中</div>
+      <div class="key enter" style="flex:0 0 56px;font-size:18px">⏎</div>
+    </div>
+    <div class="kfoot"><span data-ic="globe"></span><span data-ic="mic"></span></div>
+  </div>
+</div>
+</body>
+</html>

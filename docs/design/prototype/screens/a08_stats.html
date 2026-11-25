@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>输入统计</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .chart2{position:relative;height:150px;margin:10px 18px 0;border-bottom:.5px solid var(--line)}
+  .chart2 .grid{position:absolute;inset:0;background-image:linear-gradient(to bottom,transparent 49.5%,var(--line) 49.5%,var(--line) 50.5%,transparent 50.5%)}
+  .chart2 .bar{position:absolute;right:2px;bottom:0;width:9px;border-radius:4.5px;background:var(--brand);height:118px}
+  .axis{display:flex;justify-content:space-between;padding:6px 18px 0;font-size:11px;color:var(--sub)}
+  .q{display:grid;grid-template-columns:1fr 1fr;gap:.5px;background:var(--line)}
+  .q div{background:var(--card);padding:12px 14px}
+  .q b{font-size:22px;font-weight:600;display:block}
+  .q b small{font-size:12px;font-weight:400;color:var(--text)}
+  .q span{font-size:12px;color:var(--sub);display:block;margin-top:3px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><span class="back" data-ic="chevronLeft"></span><h1>输入统计</h1></div>
+
+  <div class="body scroll" style="padding:8px 0 0">
+    <div class="seg" style="margin:0 12px 14px"><div class="on">今天</div><div>近 7 天</div><div>本月</div><div>累计</div></div>
+
+    <div class="card" style="margin:0 12px;padding:16px 0">
+      <div style="padding:0 18px;display:flex;align-items:baseline;gap:8px"><b style="font-size:44px;line-height:1;font-weight:600">2</b><span style="font-size:16px;color:var(--sub)">字 · 英文 0 词</span></div>
+      <div class="chart2"><div class="grid"></div><div class="bar"></div></div>
+      <div class="axis"><span>6:00</span><span>12:00</span><span>18:00</span><span>0:00</span></div>
+    </div>
+
+    <div class="group">打字质量</div>
+    <div class="card" style="margin:0 12px;overflow:hidden">
+      <div class="q">
+        <div><b>—</b><span>今天速度</span></div>
+        <div><b>100%</b><span>首选率</span></div>
+        <div><b>100%</b><span>一次打对</span></div>
+        <div><b>2.0 <small>键/字</small></b><span>平均码长</span></div>
+      </div>
+    </div>
+    <div class="note tight">速度不算停顿超过 5 秒的时间，最快的一天只算打满 5 分钟的日子；首选率是选第一个候选的比例，一次打对是上屏前没退格的比例；打得太少时显示「—」</div>
+
+    <div class="card" style="margin:16px 12px 20px">
+      <div class="row"><span class="t">最多的一天</span><span class="v" style="color:var(--text)">11月25日 · 2 字</span></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

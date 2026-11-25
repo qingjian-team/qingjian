@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>滑动选词</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .phd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px;gap:10px}
+  .phd .back{font-size:18px;color:var(--k-text)}
+  .phd .t{flex:1;text-align:center;font-size:17px;font-weight:600;color:var(--k-text);padding-bottom:4px;position:relative}
+  .phd .t::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:56px;height:2px;background:var(--enter)}
+  .pline{margin:6px;background:var(--key);border-radius:10px;padding:12px 10px;font-family:ui-monospace,Consolas,monospace;font-size:14px;color:var(--k-text);white-space:nowrap;overflow:hidden}
+  .pbtns{display:flex;gap:10px;padding:6px 8px 10px;margin-top:auto}
+  .pbtns .b{flex:1;height:44px;border-radius:10px;background:var(--key);display:grid;place-items:center;font-size:16px;color:var(--k-text)}
+  .pbtns .b.go{background:var(--enter);color:#fff}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:20</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:88px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">剪贴板里的「拆词」进这一页：整段铺成一行，横向拖动选一段，再复制或全选上屏。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="phd">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="t">滑动选词</span>
+        <span style="width:18px"></span>
+      </div>
+      <div class="pline">71296b59237599cf0a8f38c3a6916aa7bd36</div>
+      <div class="pbtns">
+        <div class="b">全选</div>
+        <div class="b">复制</div>
+        <div class="b go">完成</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

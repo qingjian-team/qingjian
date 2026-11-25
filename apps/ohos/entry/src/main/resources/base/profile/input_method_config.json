@@ -1,0 +1,18 @@
+{
+  "subtypes": [
+    {
+      "id": "chinesePinyin",
+      "label": "$string:chinesePinyin",
+      "locale": "zh-CN",
+      "language": "chinese",
+      "mode": "lower"
+    },
+    {
+      "id": "english",
+      "label": "$string:english",
+      "locale": "en-US",
+      "language": "english",
+      "mode": "lower"
+    }
+  ]
+}

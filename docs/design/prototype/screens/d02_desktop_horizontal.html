@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌面模式·横排候选</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  /* 照着 crates/qingjian-render/tests/snapshots/macos/nihao-horizontal-light.png 还原：
+     1195×290@2x → 597pt 宽，一行候选，译文只给高亮的那个。 */
+  body { background: #dfe4dc; }
+  .desk { position: relative; width: 1000px; height: 640px; overflow: hidden; background: linear-gradient(160deg,#eef2ea 0%,#e3e9dd 52%,#dbe3d4 100%); }
+  .win { position: absolute; left: 74px; top: 58px; width: 820px; height: 420px; background:#fff; border-radius:12px; box-shadow:0 18px 48px rgba(20,40,20,.16); overflow:hidden; }
+  .win .tbar { height:38px; display:flex; align-items:center; gap:8px; padding:0 16px; background:#fafbf9; border-bottom:1px solid #eceee9; font-size:13px; color:#6c6c70; }
+  .win .tbar .dot { width:10px; height:10px; border-radius:50%; background:#d8ddd3; }
+  .win .doc { padding:26px 34px; font-size:15px; line-height:2; color:#2b2f29; }
+  .win .doc h3 { font-size:18px; margin-bottom:10px; font-weight:600; }
+  .caret { display:inline-block; width:2px; height:19px; background:#1f7a4a; vertical-align:-4px; }
+
+  .cand-win { position:absolute; left:196px; top:236px; width:597px; background:#fff; border-radius:9px; box-shadow:0 10px 26px rgba(0,0,0,.22), 0 1px 3px rgba(0,0,0,.12); padding:9px 12px 8px; font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif; }
+  .cand-win .top { display:flex; align-items:center; gap:12px; }
+  .cand-win .pre { font-size:15px; color:#272727; }
+  .cand-win .pre .cur { display:inline-block; width:1px; height:15px; background:#272727; vertical-align:-3px; }
+  .cand-win .cloud { display:flex; align-items:center; gap:5px; font-size:13.5px; color:#2e8b57; }
+  .cand-win .cloud svg { width:14px; height:14px; }
+  .cand-win .row { display:flex; align-items:baseline; gap:7px; margin-top:7px; white-space:nowrap; }
+  .cand-win .row .c { display:flex; align-items:baseline; gap:3px; }
+  .cand-win .row .c .i { font-size:11px; color:#8c8c8c; }
+  .cand-win .row .c .w { font-size:17px; color:#272727; }
+  .cand-win .row .c.on { background:#d8e7be; border-radius:5px; padding:1px 6px 2px; margin-left:-6px; }
+  .cand-win .row .c.on .i { color:#1f2a17; }
+  .cand-win .row .c.on .w { color:#1f2a17; }
+  .cand-win .row .page { margin-left:auto; font-size:11.5px; color:#8c8c8c; }
+  .cand-win .anno { font-size:12.5px; color:#8c8c8c; margin-top:5px; }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="win">
+    <div class="tbar"><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">备忘录 · 周会提纲</span></div>
+    <div class="doc">
+      <h3>本周进展</h3>
+      横排时候选排成一行，只给高亮的那个在下面单独一行显示译文；页码在行尾。
+      接实体键盘的平板、2in1 用这个形态，和桌面端完全一致。<br>
+      下一行接着写<span class="caret"></span>
+    </div>
+  </div>
+
+  <div class="cand-win">
+    <div class="top">
+      <span class="pre">ni'hao<span class="cur"></span></span>
+      <span class="cloud">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7.6 18h8.6a3.6 3.6 0 0 0 .4-7.2A5.2 5.2 0 0 0 7 9.6 4.2 4.2 0 0 0 7.6 18z"/></svg>
+        你好，很高兴认识你!
+      </span>
+    </div>
+    <div class="row">
+      <span class="c on"><span class="i">1</span><span class="w">你好</span></span>
+      <span class="c"><span class="i">2</span><span class="w">👋</span></span>
+      <span class="c"><span class="i">3</span><span class="w">你好好</span></span>
+      <span class="c"><span class="i">4</span><span class="w">你好像</span></span>
+      <span class="c"><span class="i">5</span><span class="w">你好久</span></span>
+      <span class="c"><span class="i">6</span><span class="w">你好看</span></span>
+      <span class="c"><span class="i">7</span><span class="w">你哈</span></span>
+      <span class="c"><span class="i">8</span><span class="w">你换</span></span>
+      <span class="c"><span class="i">9</span><span class="w">你会</span></span>
+      <span class="page">1/6</span>
+    </div>
+    <div class="anno">int. hello · int. hi</div>
+  </div>
+</div>
+</body>
+</html>

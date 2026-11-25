@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>键盘</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+</head>
+<style>
+  .slider{padding:4px 16px 14px}
+  .slider .track{position:relative;height:3px;background:var(--line);border-radius:2px;margin:10px 0 4px}
+  .slider .fill{position:absolute;left:0;top:0;bottom:0;width:50%;background:var(--brand);border-radius:2px}
+  .slider .knob{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:16px;height:16px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2px var(--card)}
+  .segrow{display:flex;align-items:center;padding:12px 16px;border-bottom:.5px solid var(--line);gap:12px}
+  .segrow .n{width:64px;font-size:16px;line-height:1.25;flex:none}
+  .segrow .seg{flex:1}
+</style>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><span class="back" data-ic="chevronLeft"></span><h1>键盘</h1></div>
+
+  <div class="body scroll" style="padding-top:8px">
+    <div class="group">尺寸</div>
+    <div class="card">
+      <div class="row" style="border-bottom:0;padding-bottom:2px"><span class="t">键盘高度</span><span class="v">100%</span></div>
+      <div class="slider"><div class="track"><div class="fill"></div><div class="knob"></div></div></div>
+      <div class="row"><span class="t">全面屏适配</span><span class="sw on"></span></div>
+      <div class="row"><span class="t">左下角</span><span class="v">切换输入法<span class="chev" data-ic="chevronRight"></span></span></div>
+      <div class="row"><span class="t">右下角</span><span class="v">语音输入<span class="chev" data-ic="chevronRight"></span></span></div>
+    </div>
+    <div class="note tight">也可以点工具栏的 ↕ 直接拖<br>手势条那一截不留白，两个角各放一个键</div>
+
+    <div class="group">按键</div>
+    <div class="card">
+      <div class="segrow"><span class="n">按键<br>震动</span>
+        <div class="seg"><div>关</div><div>轻</div><div class="on">标准</div><div>重</div></div>
+      </div>
+      <div class="segrow"><span class="n">键面<br>字号</span>
+        <div class="seg"><div>小</div><div class="on">标准</div><div>大</div><div>特大</div></div>
+      </div>
+      <div class="row"><div style="flex:1"><div class="t">按键气泡</div><div class="sub" style="margin-top:2px">按下字母时在上面放大显示</div></div><span class="sw on"></span></div>
+      <div class="row"><span class="t">布局</span><span class="v">默认<span class="chev" data-ic="chevronRight"></span></span></div>
+    </div>
+    <div style="height:20px"></div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

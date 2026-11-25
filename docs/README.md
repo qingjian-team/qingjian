@@ -21,6 +21,9 @@ README.md 只介绍项目（各语言译本在 [i18n/](i18n/)），所有技术�
 | [design/core-internals.md](design/core-internals.md) | Core 与显示层拆解（2026-09-23）：`Engine` 的字段分组与线程归属、一次按键的数据流、三条异步旁路、上屏写回、缓存，三个平台的显示层与还各写一份的地方 |
 | [design/voice-and-swipe.md](design/voice-and-swipe.md) | 语音与滑行输入（2026-10-20）：Rust 与平台壳的分工、语音结果怎么经 Core 上屏、识别方式接口 `Transcriber`、火山引擎豆包流式识别、入口与面板交互；滑行的范围、解码接口 `SwipeDecoder`、按词表打分的 `ShapeDecoder` 与判定 |
 | [design/contacts.md](design/contacts.md) | 通讯录里的名字（2026-11-05，#876）：Kotlin、Core 与会话的分工，收哪些名字、读音怎么定、怎么排进第一页，上屏后给电话邮箱的通道，隐私边界 |
+| [design/harmony-ui.md](design/harmony-ui.md) | 鸿蒙端前端页面布局：软键盘、面板、设置应用、桌面模式的页面清单、色板与尺寸、与 Rust 帧的对接 |
+| [design/harmony-local-asr.md](design/harmony-local-asr.md) | 鸿蒙端本地语音识别（2026-11-25）：sherpa-onnx X-ASR 模型选型与 SHA-256、按需下载与安装流程、设置页布局、识别方切换与验证清单 |
+| [design/harmony-handwriting.md](design/harmony-handwriting.md) | 鸿蒙端手写输入（2026-11-25）：入口、手写面板 K21 布局、单字与叠写交互、设置页 A12、与 Rust 的对接和分期 |
 | [plan/roadmap.md](plan/roadmap.md) | 分阶段路线图、各阶段的依赖关系与已完成项 |
 | [plan/zh_tw_support_plan.md](plan/zh_tw_support_plan.md) | 繁体输出与台湾注音支持的分析与方案（贡献者 pinchiu，#22）：读音标准差异、台湾用语、简转繁一对多；两条路线 |
 | [plan/todo.md](plan/todo.md) | 待办清单，按「从自用到能给别人用」排 |

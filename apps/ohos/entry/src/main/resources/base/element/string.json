@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "青简输入法"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "青简设置"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "青简"
+    },
+    {
+      "name": "chinesePinyin",
+      "value": "拼音"
+    },
+    {
+      "name": "english",
+      "value": "英文"
+    },
+    {
+      "name": "InputMethod_desc",
+      "value": "青简输入法"
+    },
+    {
+      "name": "InputMethod_label",
+      "value": "青简"
+    }
+  ]
+}

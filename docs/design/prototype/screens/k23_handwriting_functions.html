@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>功能面板 · 手写入口</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .fhd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px}
+  .fhd .back{font-size:18px;color:var(--k-text)}
+  .fhd .tabs{display:flex;gap:24px;margin:0 auto}
+  .fhd .tabs span{font-size:16px;color:var(--k-sub);padding-bottom:4px}
+  .fhd .tabs span.on{color:var(--k-text);font-weight:600;border-bottom:2px solid var(--enter)}
+  .fsheet{margin:5px 6px;background:var(--key);border-radius:14px;padding:12px 4px;flex:none}
+  .fgrid{display:grid;grid-template-columns:repeat(5,1fr);row-gap:16px}
+  .fgrid .f{display:flex;flex-direction:column;align-items:center;gap:7px}
+  .fgrid .f .g{font-size:24px;color:var(--k-text);line-height:1;display:inline-flex}
+  .fgrid .f .g.glyph{font-size:21px;font-weight:500;color:var(--k-text)}
+  .fgrid .f .l{font-size:11px;color:var(--k-text);white-space:nowrap;max-width:64px;overflow:hidden;text-overflow:ellipsis}
+  .fgrid .f.on .g,.fgrid .f.on .l{color:var(--enter)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:07</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:84px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">常用功能从 9 格变 10 格，「手写」（绿色标出）排在切换键盘之后。点它直接进手写面板，不经过输入方式列表。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="fhd">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="tabs"><span class="on">常用功能</span><span>键盘设置</span></span>
+        <span data-ic="gear" style="font-size:18px;color:var(--k-text)"></span>
+      </div>
+      <div class="fsheet">
+        <div class="fgrid">
+          <div class="f"><span class="g" data-ic="smiley"></span><span class="l">表情</span></div>
+          <div class="f"><span class="g" data-ic="hash"></span><span class="l">符号</span></div>
+          <div class="f"><span class="g" data-ic="keyboard"></span><span class="l">切换键盘</span></div>
+          <div class="f on"><span class="g" data-ic="brush"></span><span class="l">手写</span></div>
+          <div class="f"><span class="g glyph">繁</span><span class="l">繁体</span></div>
+          <div class="f"><span class="g glyph">左</span><span class="l">左手布局</span></div>
+          <div class="f"><span class="g" data-ic="resize"></span><span class="l">键盘高度</span></div>
+          <div class="f"><span class="g" data-ic="tune"></span><span class="l">定制工…</span></div>
+          <div class="f"><span class="g" data-ic="globe"></span><span class="l">切换输…</span></div>
+          <div class="f"><span class="g" data-ic="gear"></span><span class="l">设置</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

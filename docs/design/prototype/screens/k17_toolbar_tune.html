@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>定制工具栏</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .thd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px;gap:10px}
+  .thd .ok{font-size:19px;color:var(--enter)}
+  .thd .t{flex:1;text-align:center;font-size:17px;font-weight:600;color:var(--k-text);padding-bottom:4px;position:relative}
+  .thd .t::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:64px;height:2px;background:var(--enter)}
+  .thd .reset{font-size:14px;color:var(--enter)}
+  .tsheet{margin:5px 6px;background:var(--key);border-radius:14px;padding:12px 8px;flex:1;overflow:hidden}
+  .tlabel{font-size:12px;color:var(--k-sub);padding:2px 4px 10px}
+  .tgrid{display:grid;grid-template-columns:repeat(5,1fr);row-gap:12px}
+  .titem{display:flex;flex-direction:column;align-items:center;gap:6px;position:relative}
+  .titem .g{font-size:23px;color:var(--k-text);line-height:1;display:inline-flex}
+  .titem .l{font-size:11px;color:var(--k-text)}
+  .titem .minus{position:absolute;right:12px;top:-4px;width:15px;height:15px;border-radius:50%;background:var(--fill);color:var(--k-sub);display:grid;place-items:center;font-size:11px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:14</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:84px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">工具栏按勾选的先后排，一屏最多五格，多出来的横着滑。点格子减掉，下面「全部工具」里点一下加到末尾。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="thd">
+        <span class="ok" data-ic="check"></span>
+        <span class="t">定制工具栏</span>
+        <span class="reset">恢复默认</span>
+      </div>
+      <div class="tsheet">
+        <div class="tlabel">工具栏（按这个顺序排）</div>
+        <div class="tgrid">
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="smiley"></span><span class="l">表情</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="keyboard"></span><span class="l">切换键盘</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="mic"></span><span class="l">语音</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="hash"></span><span class="l">符号</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="clipboard"></span><span class="l">剪贴板</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="translate"></span><span class="l">翻译</span></div>
+          <div class="titem"><span class="minus">−</span><span class="g" data-ic="resize"></span><span class="l">键盘高度</span></div>
+        </div>
+        <div class="tlabel" style="margin-top:14px">全部工具（点一下加到末尾）</div>
+        <div class="tgrid">
+          <div class="titem"><span class="g" data-ic="smiley"></span><span class="l">表情</span></div>
+          <div class="titem"><span class="g" data-ic="keyboard"></span><span class="l">切换键盘</span></div>
+          <div class="titem"><span class="g" data-ic="mic"></span><span class="l">语音</span></div>
+          <div class="titem"><span class="g" data-ic="hash"></span><span class="l">符号</span></div>
+          <div class="titem"><span class="g" data-ic="clipboard"></span><span class="l">剪贴板</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

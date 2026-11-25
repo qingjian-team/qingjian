@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>表情面板</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .egrid{flex:1;display:grid;grid-template-columns:repeat(8,1fr);align-content:start}
+  .egrid div{aspect-ratio:1;display:grid;place-items:center;font-size:24px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:88px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">表情一行八格、方格铺满；表头在 Emoji / 颜文字之间切，底下是常用、笑脸、人物、动物自然等小类。真机 0.3.4 预览版没打包表情数据，网格是空的——这里按同一套网格画出有数据的样子。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="phead">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="tabs"><span class="on">Emoji</span><span>颜文字</span></span>
+      </div>
+      <div class="egrid">
+        <div>😀</div><div>😁</div><div>😂</div><div>🤣</div><div>😊</div><div>😍</div><div>😘</div><div>😜</div>
+        <div>🤔</div><div>😎</div><div>😭</div><div>😡</div><div>🥺</div><div>😴</div><div>🤗</div><div>🙃</div>
+        <div>👍</div><div>👎</div><div>👏</div><div>🙏</div><div>💪</div><div>👌</div><div>✌️</div><div>🤝</div>
+        <div>❤️</div><div>💔</div><div>🎉</div><div>🔥</div><div>✨</div><div>🌹</div><div>🍺</div><div>☕</div>
+      </div>
+      <div class="cats">
+        <span class="c on">常用</span><span class="c">笑脸</span><span class="c">人物</span><span class="c">动物自然</span>
+        <span style="margin-left:auto" data-ic="backspace"></span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

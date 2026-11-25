@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>输入方式</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .khd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px}
+  .khd .back{font-size:18px;color:var(--k-text)}
+  .khd .t{flex:1;text-align:center;font-size:17px;font-weight:600;color:var(--k-text);padding-bottom:4px;position:relative}
+  .khd .t::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:52px;height:2px;background:var(--enter)}
+  .ksheet{margin:5px 6px;background:var(--key);border-radius:14px;padding:10px 6px;flex:1}
+  .kgrid{display:grid;grid-template-columns:repeat(5,1fr);row-gap:14px}
+  .kitem{display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+  .cap{width:50px;height:36px;border-radius:7px;border:1.5px solid var(--k-text);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+  .cap b{font-size:17px;font-weight:600;color:var(--k-text)}
+  .cap s{font-size:8px;color:var(--k-sub);text-decoration:none;margin-top:2px}
+  .kitem.on .cap{border-color:var(--enter);background:var(--accent)}
+  .kitem.on .ck{position:absolute;right:2px;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--enter);color:#fff;display:grid;place-items:center;font-size:10px}
+  .kitem .n{font-size:11px;color:var(--k-text);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:09</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body" style="padding-bottom:0">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:84px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">输入方式一屏 5 列：当前那项品牌色描边 + 右上角对勾，名字写在键帽下面。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="khd">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="t">输入方式</span>
+        <span data-ic="gear" style="font-size:18px;color:var(--k-text)"></span>
+      </div>
+      <div class="ksheet">
+        <div class="kgrid">
+          <div class="kitem"><span class="cap"><b>拼</b><s>9</s></span><span class="n">拼音 9 键</span></div>
+          <div class="kitem on"><span class="ck">✓</span><span class="cap"><b>拼</b><s>26</s></span><span class="n">拼音 26 键</span></div>
+          <div class="kitem"><span class="cap"><b>双</b><s>26</s></span><span class="n">双拼</span></div>
+          <div class="kitem"><span class="cap"><b>五</b><s>86</s></span><span class="n">五笔 86</span></div>
+          <div class="kitem"><span class="cap"><b>ㄅ</b><s>26</s></span><span class="n">注音大千</span></div>
+          <div class="kitem"><span class="cap"><b>EN</b><s>26</s></span><span class="n">英文 26</span></div>
+          <div class="kitem"><span class="cap"><b>あ</b><s>26</s></span><span class="n">日语 罗马音</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

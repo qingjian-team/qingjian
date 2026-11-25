@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>候选展开</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .xhead{display:flex;align-items:center;height:44px;background:var(--key);padding:0 12px;gap:10px;box-shadow:0 1.5px 0 var(--key-shadow);margin:0 3px;border-radius:12px}
+  .xhead .py{font-size:15px;color:var(--k-text)}
+  .xhead .tabs{display:flex;gap:18px;margin-left:auto}
+  .xhead .tabs span{font-size:15px;color:var(--k-sub);padding-bottom:3px}
+  .xhead .tabs span.on{color:var(--enter);font-weight:600;border-bottom:2px solid var(--enter)}
+  .xhead .fold{font-size:17px;color:var(--k-icon);margin-left:6px}
+  .xgrid{flex:1;display:flex;flex-direction:column;padding:0 3px}
+  .xrow{flex:1;display:flex;align-items:center;border-bottom:0.5px solid var(--k-sub);opacity:.95}
+  .xrow > div{flex:1;padding:0 12px;font-size:19px;color:var(--k-text);border-right:0.5px solid rgba(0,0,0,.18)}
+  .xrow > div:last-child{border-right:0}
+  .xrow .hi{color:var(--enter)}
+  .xrow .anno{display:block;font-size:10px;color:var(--fresh);margin-top:2px}
+  .xside{flex:0 0 62px;background:var(--key-fn);display:flex;flex-direction:column;justify-content:space-around;align-items:center;font-size:13px;color:var(--k-text)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:12</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:90px;padding:14px 16px;font-size:18px">n'j'ha<span style="color:var(--brand)">|</span></div>
+    <div class="note">组句的时候点候选条右端的 ⌄ 展开全部候选；词按字宽流式铺满，右边一列固定是返回 / 删除 / 重输。</div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:352px">
+  <div class="panel">
+    <div class="xhead">
+      <span class="py">n'j'ha|</span>
+      <span class="tabs"><span class="on">全部</span><span>单字</span></span>
+      <span class="fold" data-ic="chevronDown" style="transform:rotate(180deg)"></span>
+    </div>
+    <div style="display:flex;flex:1;padding:6px 3px 0;gap:3px">
+      <div class="xgrid">
+        <div class="xrow">
+          <div class="hi">你家哈里</div><div>那就哈拉</div>
+        </div>
+        <div class="xrow">
+          <div>那就哈了</div><div>那就好啊</div>
+        </div>
+        <div class="xrow">
+          <div>你结婚啊</div><div>那就好<span class="anno">phr. that's good</span></div>
+        </div>
+        <div class="xrow" style="border-bottom:0">
+          <div>你结婚</div><div style="flex:.8">你就会<span class="anno">phr. you will</span></div><div style="flex:.5">你<span class="anno">pron. you</span></div>
+        </div>
+      </div>
+      <div class="xside">
+        <span>返回</span>
+        <span data-ic="backspace" style="font-size:20px"></span>
+        <span>重输</span>
+      </div>
+    </div>
+    <div class="kfoot"><span data-ic="globe"></span><span data-ic="mic"></span></div>
+  </div>
+  </div>
+</div>
+</body>
+</html>

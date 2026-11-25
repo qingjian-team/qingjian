@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>符号·左手布局</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .lsym{flex:1;display:flex;padding:0 0 0 0}
+  .lcol{flex:0 0 82px;display:flex;flex-direction:column;font-size:14px;color:var(--k-text)}
+  .lcol .c{flex:1;display:flex;align-items:center;padding:0 0 0 10px;border-bottom:.5px solid rgba(0,0,0,.13)}
+  .lcol .c.on{background:var(--accent);color:var(--accent-ink);border-radius:8px;margin:2px 4px;padding-left:8px}
+  .lcol .back{height:44px;display:flex;align-items:center;padding-left:10px;border-top:.5px solid rgba(0,0,0,.13)}
+  .lgrid{flex:1;display:grid;grid-template-columns:repeat(4,1fr)}
+  .lgrid div{display:grid;place-items:center;font-size:17px;color:var(--k-text);border-right:.5px solid var(--board);border-bottom:.5px solid rgba(0,0,0,.13)}
+  .lside{flex:0 0 46px;background:var(--key-fn);display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:10px 0;font-size:15px;color:var(--k-text)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:18</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:88px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">左手布局把分类竖排到左列、返回也挪到左下角，右列只剩删除与锁定——单手够得着。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:272px">
+    <div class="panel">
+      <div class="lsym">
+        <div class="lcol">
+          <div class="c on">常用</div>
+          <div class="c">中文…</div>
+          <div class="c">英文…</div>
+          <div class="c">网络</div>
+          <div class="c">数学</div>
+          <div class="back">返回</div>
+        </div>
+        <div class="lgrid">
+          <div>,</div><div>。</div><div>!</div><div>?</div>
+          <div>;</div><div>:</div><div>、</div><div>.</div>
+          <div>“</div><div>”</div><div>‘</div><div>’</div>
+          <div>(</div><div>)</div><div>【</div><div>】</div>
+        </div>
+        <div class="lside">
+          <span data-ic="backspace" style="font-size:19px"></span>
+          <span data-ic="lock" style="font-size:17px"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

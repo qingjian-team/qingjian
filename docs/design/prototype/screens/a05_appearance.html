@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>外观</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .prev{margin:12px 12px 0;border-radius:10px;overflow:hidden;background:var(--board)}
+  .prev .cands{background:var(--key);padding:4px 6px;display:flex;gap:8px;align-items:center;font-size:12px}
+  .prev .cands .py{font-size:9px;color:var(--k-sub)}
+  .prev .cands .w{font-size:12px;color:var(--k-text)}
+  .prev .cands .w.on{background:var(--accent);color:var(--accent-ink);border-radius:4px;padding:0 6px}
+  .prev .cands .a{font-size:8px;color:var(--fresh)}
+  .prev .cands .a.g{color:var(--k-sub)}
+  .pkeys{padding:4px}
+  .prow{display:flex;gap:2.5px;margin-bottom:2.5px;padding:0 3px}
+  .prow i{flex:1;height:18px;border-radius:4px;background:var(--key);box-shadow:0 1px 0 var(--key-shadow);display:block}
+  .prow i.fn{background:var(--key-fn)}
+  .prow i.en{background:var(--enter)}
+  .themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}
+  .tcard{border-radius:10px;border:1.5px solid var(--line);padding:4px;background:var(--card)}
+  .tcard.on{border-color:var(--brand)}
+  .tcard .mini{border-radius:6px;overflow:hidden;background:var(--board);padding:3px}
+  .tcard .mini .cl{background:#fff;display:flex;gap:3px;padding:2px 3px;border-radius:3px 3px 0 0}
+  .tcard .mini .cl b{font-size:7px;font-weight:500;background:#cadfa9;color:#25301b;border-radius:2px;padding:0 2px}
+  .tcard .mini .cl span{font-size:7px;color:#272727}
+  .tcard .mini .cl em{font-size:5px;color:#ff8d28;font-style:normal;display:block}
+  .tcard .mini .kb{display:grid;grid-template-columns:repeat(10,1fr);gap:1.5px;padding:2px 0 0}
+  .tcard .mini .kb i{height:6px;background:#fff;border-radius:1.5px;display:block}
+  .tcard .mini .kb i.g{background:#6e9237}
+  .tcard .nm{font-size:14px;padding:7px 4px 3px;color:var(--text)}
+  .tcard.on .nm{color:var(--brand);font-weight:500}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><span class="back" data-ic="chevronLeft"></span><h1>外观</h1></div>
+
+  <div class="body scroll" style="padding:0">
+    <div class="prev">
+      <div class="cands">
+        <span class="py">ni'hao|</span>
+        <span class="w on">你好<em class="a g" style="display:block;font-size:6px">int. hello</em></span>
+        <span class="w">你好像<em class="a" style="display:block;font-size:6px">phr. you seem</em></span>
+        <span class="w">你好好</span>
+        <span class="w">你！</span>
+      </div>
+      <div class="pkeys">
+        <div class="prow"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="prow" style="padding:0 9px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="prow"><i class="fn"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="fn"></i></div>
+        <div class="prow"><i class="fn"></i><i></i><i style="flex:4"></i><i></i><i class="en"></i></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin:14px 12px 0">
+      <div style="padding:12px 16px 8px;font-size:16px">深浅色</div>
+      <div style="padding:0 12px 12px">
+        <div class="seg"><div class="on">跟随系统</div><div>浅色</div><div>深色</div></div>
+      </div>
+    </div>
+    <div class="note tight">键盘与本 App 都按它；有的主题只有浅色</div>
+
+    <div class="group">主题</div>
+    <div class="card" style="margin:0 12px">
+      <div class="themes">
+        <div class="tcard on">
+          <div class="mini"><div class="cl"><b>你好</b><span>你好像</span><span>你！</span></div><div class="kb"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i></div></div>
+          <div class="nm">青简绿</div>
+        </div>
+        <div class="tcard">
+          <div class="mini" style="background:#e6ecf5"><div class="cl" style="background:#fff"><b style="background:#bcd9ff">你好</b><span>你好像</span><span>你！</span></div><div class="kb"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i style="background:#0a84ff"></i></div></div>
+          <div class="nm">系统蓝</div>
+        </div>
+        <div class="tcard">
+          <div class="mini" style="background:#f6e9ec"><div class="cl" style="background:#fff"><b style="background:#f7c9d4">你好</b><span>你好像</span><span>你！</span></div><div class="kb"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i style="background:#d94f66"></i></div></div>
+          <div class="nm">樱花</div>
+        </div>
+        <div class="tcard">
+          <div class="mini" style="background:#22262a"><div class="cl" style="background:#2b3034"><b style="background:#3d6b45;color:#e8f0e8">你好</b><span style="color:#dfe3df">你好像</span><span style="color:#dfe3df">你！</span></div><div class="kb"><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#31363a"></i><i style="background:#3f7a3f"></i></div></div>
+          <div class="nm">墨岩</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">候选字号</div>
+    <div class="card" style="margin:0 12px 20px;padding:12px">
+      <div class="seg"><div>小</div><div class="on">标准</div><div>大</div><div>特大</div></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>剪贴板</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .chd{flex:none;height:46px;margin:5px 6px 0;border-radius:13px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;padding:0 14px;gap:16px}
+  .chd .back{font-size:18px;color:var(--k-text)}
+  .chd .tabs{display:flex;gap:26px;margin:0 auto}
+  .chd .tabs span{font-size:16px;color:var(--k-sub);padding-bottom:4px}
+  .chd .tabs span.on{color:var(--k-text);font-weight:600;border-bottom:2px solid var(--enter)}
+  .chd .act{font-size:17px;color:var(--k-text)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:09</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:88px;padding:14px 16px"><span style="color:var(--faint);font-size:17px">在这里试打</span></div>
+    <div class="note">剪贴板与常用语同一个面板：表头切页，右上角清空或新增；条目卡点开才有编辑 / 常用语 / 拆词 / 删除。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:300px">
+    <div class="panel">
+      <div class="chd">
+        <span class="back" data-ic="chevronLeft"></span>
+        <span class="tabs"><span class="on">剪贴板</span><span>常用语</span></span>
+        <span class="act" data-ic="trash"></span>
+      </div>
+      <div class="cliphead">共 1/1000 条</div>
+      <div class="clipcard">
+        <div style="display:flex;gap:8px">
+          <div class="txt" style="flex:1">cbc5c94562c17571296b59237599cf0a8f38c3a6916aa7bd36ae414f5c7abda6</div>
+          <span data-ic="chevronDown" style="font-size:15px;color:var(--k-sub)"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>手写面板</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .wsheet{position:relative;flex:1;margin:4px 6px 0;border-radius:14px;background:var(--key);display:grid;place-items:center;overflow:hidden}
+  .guide{position:relative;width:196px;height:196px;border:0.5px dashed var(--line);border-radius:6px;opacity:.9}
+  .guide i{position:absolute;display:block}
+  .guide .v{left:50%;top:0;bottom:0;width:0;border-left:0.5px dashed var(--line)}
+  .guide .h{top:50%;left:0;right:0;height:0;border-top:0.5px dashed var(--line)}
+  .ink{position:absolute;width:186px;height:186px;pointer-events:none}
+  .wfoot{flex:none;display:flex;gap:4px;margin:5px 6px 6px;height:48px}
+  .wk{flex:none;border-radius:7px;background:var(--key);box-shadow:0 1.5px 0 var(--key-shadow);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--k-text);line-height:1}
+  .wk.fn{background:var(--key-fn)}
+  .wk.acc{background:var(--accent);color:var(--accent-ink);font-weight:500}
+  .wk[data-ic]{font-size:19px;color:var(--k-sub)}
+  .wk span[data-ic]{display:inline-flex;font-size:19px;color:var(--k-sub)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:21</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><h1>青简</h1></div>
+
+  <div class="body">
+    <div class="group" style="margin-top:0">试一试</div>
+    <div class="card" style="height:84px;padding:14px 16px;font-size:18px">青简<span style="color:var(--brand)">|</span></div>
+    <div class="note">手写面板盖住键盘区，候选条与拼音行保留。写完一个字，候选随笔画更新；点候选上屏，笔迹清空。</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="on"><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+
+  <div style="position:relative;flex:none;height:352px">
+    <div class="panel">
+      <div class="cand" style="margin-top:0">
+        <div class="preedit">手写 · 第 1 字</div>
+        <div class="items">
+          <span class="w first">青</span>
+          <span class="w">清</span>
+          <span class="w">轻</span>
+          <span class="w">请</span>
+          <span class="w">情</span>
+          <span class="more" data-ic="chevronDown"></span>
+        </div>
+      </div>
+
+      <div class="wsheet">
+        <div class="guide"><i class="v"></i><i class="h"></i></div>
+        <svg class="ink" viewBox="0 0 200 200" fill="none" stroke="var(--k-text)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--brand)">
+          <path d="M62 38C86 35 118 35 140 37" stroke="var(--brand)"/>
+          <path d="M56 56C82 53 120 53 146 55" stroke="var(--brand)"/>
+          <path d="M50 74C80 71 122 71 152 73" stroke="var(--brand)"/>
+          <path d="M101 28C100 50 99 72 100 92" stroke="var(--brand)"/>
+          <path d="M66 100C64 120 64 145 66 168" stroke="var(--brand)"/>
+          <path d="M66 100C88 98 110 98 132 100C134 122 134 145 132 168" stroke="var(--brand)"/>
+          <path d="M66 134C88 132 110 132 132 134" stroke="var(--brand)"/>
+        </svg>
+      </div>
+
+      <div class="wfoot">
+        <div class="wk fn" style="width:44px"><span data-ic="backspace"></span></div>
+        <div class="wk fn" style="width:52px">重输</div>
+        <div class="wk" style="flex:1;font-size:15px;color:var(--k-sub)">空格</div>
+        <div class="wk acc" style="width:58px">识别</div>
+        <div class="wk fn" style="width:38px">中</div>
+        <div class="wk fn" style="width:44px"><span data-ic="keyboard"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

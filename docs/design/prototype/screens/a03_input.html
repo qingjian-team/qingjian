@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>输入</title>
+<link rel="stylesheet" href="../proto.css">
+<script src="../proto.js"></script>
+<style>
+  .schemes{display:flex;gap:8px;padding:12px 12px 10px}
+  .scheme{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .scheme .cap{width:100%;height:38px;border-radius:8px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:17px;font-weight:600;color:var(--text);background:var(--card)}
+  .scheme.on .cap{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+  .scheme .n{font-size:11px;color:var(--text)}
+  .scheme.on .n{color:var(--brand)}
+  .tw{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:.5px solid var(--line)}
+  .tw:last-child{border-bottom:0}
+  .tw .n{font-size:16px}
+  .tw .d{font-size:13px;color:var(--sub);line-height:1.45;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>01:08</span><span class="ic"><span style="font-size:10px">5G</span><span style="font-size:11px">100</span></span></div>
+  <div class="bar"><span class="back" data-ic="chevronLeft"></span><h1>输入</h1></div>
+
+  <div class="body scroll" style="padding-top:8px">
+    <div class="group">中文输入方案</div>
+    <div class="card">
+      <div class="schemes">
+        <div class="scheme on"><span class="cap">QW</span><span class="n">全键盘</span></div>
+        <div class="scheme"><span class="cap">9</span><span class="n">九宫格</span></div>
+        <div class="scheme"><span class="cap">双</span><span class="n">双拼</span></div>
+        <div class="scheme"><span class="cap">五</span><span class="n">五笔</span></div>
+        <div class="scheme"><span class="cap">ㄅ</span><span class="n">注音</span></div>
+      </div>
+    </div>
+    <div class="note tight">英文都用全键盘。</div>
+
+    <div class="group">拼音</div>
+    <div class="card">
+      <div class="row"><span class="t">模糊音</span><span class="v">不用<span class="chev" data-ic="chevronRight"></span></span></div>
+      <div class="tw"><div style="flex:1"><div class="n">拼音纠错</div><div class="d">拼音敲错时给纠正后的候选；敲的拼音照原样读得通时，纠正只排在后面当备选</div></div><span class="sw on"></span></div>
+      <div class="tw"><div style="flex:1"><div class="n">分次选词先不上屏</div><div class="d">先选的词留在输入框里，整段选完再上屏；选错了按删除键撤回</div></div><span class="sw on"></span></div>
+      <div class="tw"><div style="flex:1"><div class="n">上屏后联想</div><div class="d">选完一个词，候选条接着给可能跟在后面的词，点一下直接上屏；先按你自己常接的，再按常见搭配</div></div><span class="sw on"></span></div>
+    </div>
+    <div class="note tight">z = zh 时打 zi 也出「知」；九宫格暂不支持模糊音。</div>
+    <div style="height:20px"></div>
+  </div>
+
+  <div class="tabbar">
+    <div><span class="gi" data-ic="home"></span>首页</div>
+    <div><span class="gi" data-ic="book"></span>生词本</div>
+    <div class="on"><span class="gi" data-ic="gear"></span>设置</div>
+  </div>
+</div>
+</body>
+</html>

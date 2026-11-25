@@ -1,0 +1,301 @@
+/**
+ * 符号面板（原型 K5 / K6）：无表头，6 列网格细线分隔、可上下滑（每屏 4 行）；
+ * 右列 返回/删除/锁定；底部横排分类（可左右滑），最右键盘图标回键盘。
+ * 左手布局时分类竖排到左列、网格降为 4 列、返回挪到左下，右列只剩删除与锁定。
+ * 分类与条目来自 Core 的面板目录（见 data/SymbolData.ets），与其它设备一致。
+ */
+import { ImeSession } from '../model/ImeSession';
+import { ImeState } from '../model/ImeState';
+import { KeyRepeat } from '../model/KeyRepeat';
+import { SymCategory, loadSymbolCatalog, symbolCatalogLoaded, symbolCategories } from '../data/SymbolData';
+import { Glyph } from './Glyph';
+
+@Component
+export struct SymbolPanel {
+  @StorageLink(ImeState.SYMBOL_LOCK) lock: boolean = false;
+  @StorageLink(ImeState.SYMBOL_CAT) cat: number = 0;
+  @StorageLink(ImeState.LEFT_HAND) leftHand: boolean = false;
+  @StorageProp(ImeState.PANEL_H) panelH: number = 272;
+  /** 分类表：catalog 读完会替换成完整的那份 */
+  @State cats: SymCategory[] = symbolCategories();
+  /** 删除键长按连删 */
+  private delRepeat: KeyRepeat = new KeyRepeat();
+
+  aboutToAppear(): void {
+    if (symbolCatalogLoaded()) {
+      this.cats = symbolCategories();
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx === undefined) {
+      return;
+    }
+    loadSymbolCatalog(ctx).then((ok: boolean): void => {
+      if (ok) {
+        this.cats = symbolCategories();
+      }
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.delRepeat.stop();
+  }
+
+  /** 当前分类下标：越界时收到最后一类 */
+  private catIndex(): number {
+    if (this.cats.length === 0) {
+      return 0;
+    }
+    return Math.min(Math.max(this.cat, 0), this.cats.length - 1);
+  }
+
+  private symbols(): string[] {
+    if (this.cats.length === 0) {
+      return [];
+    }
+    return this.cats[this.catIndex()].symbols;
+  }
+
+  /** 一格高度：正好排 4 行，多出来的上下滑 */
+  private cellH(): number {
+    const content = Math.max(120, this.panelH - 8 - (this.leftHand ? 0 : 40));
+    return content / 4;
+  }
+
+  @Builder
+  gridCell(sym: string, idx: number) {
+    GridItem() {
+      Text(sym)
+        .fontSize(17)
+        .fontColor($r('app.color.ime_key_text'))
+        .textAlign(TextAlign.Center)
+        .maxLines(1)
+        .width('100%')
+        .height('100%')
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+    }
+    .height(this.cellH())
+    .border({
+      width: { right: 0.5, bottom: 0.5 },
+      color: $r('app.color.ime_grid_line')
+    })
+    .onClick((): void => {
+      ImeSession.commitRaw(sym);
+    })
+  }
+
+  /** 删除键：点一次删一个，按住连删 */
+  @Builder
+  delKey() {
+    SymbolGlyph($r('sys.symbol.delete_left'))
+      .fontSize(19)
+      .fontColor([$r('app.color.ime_key_text')])
+      .layoutWeight(1)
+      .borderRadius(8)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onTouch((event: TouchEvent): void => {
+        if (event.type === TouchType.Down) {
+          this.delRepeat.start((): void => {
+            ImeSession.backspace();
+          });
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.delRepeat.stop();
+          if (event.type === TouchType.Up && !this.delRepeat.fired) {
+            ImeSession.backspace();
+          }
+          this.delRepeat.fired = false;
+        }
+      })
+  }
+
+  @Builder
+  lockKey() {
+    SymbolGlyph($r('sys.symbol.lock'))
+      .fontSize(17)
+      .fontColor([this.lock
+        ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
+      .layoutWeight(1)
+      .borderRadius(8)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        AppStorage.setOrCreate(ImeState.SYMBOL_LOCK, !this.lock);
+      })
+  }
+
+  @Builder
+  sideCol(showBack: boolean) {
+    Column() {
+      if (showBack) {
+        Text('返回')
+          .fontSize(14)
+          .fontColor($r('app.color.ime_key_text'))
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .borderRadius(8)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .onClick((): void => {
+            ImeSession.backToPrevMode();
+          })
+      }
+      this.delKey()
+      this.lockKey()
+    }
+    .width(46)
+    .height('100%')
+    .backgroundColor($r('app.color.ime_key_fn'))
+    .justifyContent(FlexAlign.SpaceAround)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  /** 右手布局底部横排分类 */
+  @Builder
+  catsRow() {
+    Row({ space: 2 }) {
+      Scroll() {
+        Row({ space: 2 }) {
+          ForEach(this.cats, (c: SymCategory, index: number) => {
+            Text(c.name)
+              .fontSize(15)
+              .fontColor(index === this.catIndex()
+                ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+              .backgroundColor(index === this.catIndex()
+                ? $r('app.color.ime_accent') : Color.Transparent)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(8)
+              .maxLines(1)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+              .onClick((): void => {
+                AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
+              })
+          }, (c: SymCategory) => c.name)
+        }
+      }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .layoutWeight(1)
+
+      Stack({ alignContent: Alignment.Center }) {
+        Glyph({ icon: $r('sys.symbol.keyboard'), iconSize: 17, tint: $r('app.color.ime_key_icon') })
+      }
+      .width(38)
+      .height(34)
+      .borderRadius(8)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        ImeSession.backToPrevMode();
+      })
+    }
+    .width('100%')
+    .height(40)
+    .padding({ left: 6 })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  /** 左手布局：分类竖排在左列，返回在左下 */
+  @Builder
+  catsCol() {
+    Column() {
+      Scroll() {
+        Column({ space: 2 }) {
+          ForEach(this.cats, (c: SymCategory, index: number) => {
+            Text(c.name)
+              .fontSize(13)
+              .fontColor(index === this.catIndex()
+                ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+              .backgroundColor(index === this.catIndex()
+                ? $r('app.color.ime_accent') : Color.Transparent)
+              .padding({ left: 6, right: 6, top: 6, bottom: 6 })
+              .borderRadius(8)
+              .margin({ left: 4, right: 4 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+              .onClick((): void => {
+                AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
+              })
+          }, (c: SymCategory) => `col_${c.name}`)
+        }
+      }
+      .scrollable(ScrollDirection.Vertical)
+      .scrollBar(BarState.Off)
+      .layoutWeight(1)
+
+      Text('返回')
+        .fontSize(13)
+        .fontColor($r('app.color.ime_key_text'))
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(8)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        .onClick((): void => {
+          ImeSession.backToPrevMode();
+        })
+      SymbolGlyph($r('sys.symbol.keyboard'))
+        .fontSize(16)
+        .fontColor([$r('app.color.ime_key_icon')])
+        .padding({ left: 9, right: 9, top: 6, bottom: 8 })
+        .borderRadius(8)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        .onClick((): void => {
+          ImeSession.backToPrevMode();
+        })
+    }
+    .width(58)
+    .height('100%')
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  build() {
+    Column() {
+      if (this.leftHand) {
+        Row({ space: 3 }) {
+          this.catsCol()
+
+          Grid() {
+            ForEach(this.symbols(), (sym: string, idx: number) => {
+              this.gridCell(sym, idx)
+            }, (sym: string, idx: number) => `lh_${this.catIndex()}_${idx}_${sym}`)
+          }
+          .columnsTemplate('1fr 1fr 1fr 1fr')
+          .rowsGap(0)
+          .columnsGap(0)
+          .layoutWeight(1)
+          .height('100%')
+          .scrollBar(BarState.Off)
+
+          Column() {
+            this.delKey()
+            this.lockKey()
+          }
+          .width(46)
+          .height('100%')
+          .backgroundColor($r('app.color.ime_key_fn'))
+          .justifyContent(FlexAlign.SpaceAround)
+          .alignItems(HorizontalAlign.Center)
+        }
+        .width('100%')
+        .layoutWeight(1)
+      } else {
+        Row({ space: 3 }) {
+          Grid() {
+            ForEach(this.symbols(), (sym: string, idx: number) => {
+              this.gridCell(sym, idx)
+            }, (sym: string, idx: number) => `${this.catIndex()}_${idx}_${sym}`)
+          }
+          .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr')
+          .rowsGap(0)
+          .columnsGap(0)
+          .layoutWeight(1)
+          .height('100%')
+          .scrollBar(BarState.Off)
+
+          this.sideCol(true)
+        }
+        .width('100%')
+        .layoutWeight(1)
+
+        this.catsRow()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 3, right: 3, top: 6, bottom: 2 })
+  }
+}
