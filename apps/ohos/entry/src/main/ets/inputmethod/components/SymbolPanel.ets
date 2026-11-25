@@ -1,7 +1,8 @@
 /**
  * 符号面板（原型 K5 / K6）：无表头，6 列网格细线分隔、可上下滑（每屏 4 行）；
  * 右列 返回/删除/锁定；底部横排分类（可左右滑），最右键盘图标回键盘。
- * 左手布局时分类竖排到左列、网格降为 4 列、返回挪到左下，右列只剩删除与锁定。
+ * 左手布局时分类竖排到左列（左下保留键盘图标回键盘），网格降为 4 列，
+ * 右列仍是 返回/删除/锁定（与普通布局一致）。
  * 分类与条目来自 Core 的面板目录（见 data/SymbolData.ets），与其它设备一致。
  */
 import { ImeSession } from '../model/ImeSession';
@@ -65,83 +66,101 @@ export struct SymbolPanel {
   @Builder
   gridCell(sym: string, idx: number) {
     GridItem() {
-      Text(sym)
-        .fontSize(17)
-        .fontColor($r('app.color.ime_key_text'))
-        .textAlign(TextAlign.Center)
-        .maxLines(1)
-        .width('100%')
-        .height('100%')
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Text(sym)
+          .fontSize(17)
+          .fontColor($r('app.color.ime_key_text'))
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
+      }
+      .backgroundColor(Color.Transparent)
+      .width('100%')
+      .height('100%')
+      .padding(0)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        ImeSession.commitRaw(sym);
+      })
     }
     .height(this.cellH())
     .border({
       width: { right: 0.5, bottom: 0.5 },
       color: $r('app.color.ime_grid_line')
     })
-    .onClick((): void => {
-      ImeSession.commitRaw(sym);
-    })
   }
 
   /** 删除键：点一次删一个，按住连删 */
   @Builder
   delKey() {
-    SymbolGlyph($r('sys.symbol.delete_left'))
-      .fontSize(19)
-      .fontColor([$r('app.color.ime_key_text')])
-      .layoutWeight(1)
-      .borderRadius(8)
-      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-      .onTouch((event: TouchEvent): void => {
-        if (event.type === TouchType.Down) {
-          this.delRepeat.start((): void => {
-            ImeSession.backspace();
-          });
-        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-          this.delRepeat.stop();
-          if (event.type === TouchType.Up && !this.delRepeat.fired) {
-            ImeSession.backspace();
-          }
-          this.delRepeat.fired = false;
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      SymbolGlyph($r('sys.symbol.delete_left'))
+        .fontSize(19)
+        .fontColor([$r('app.color.ime_key_text')])
+    }
+    .backgroundColor(Color.Transparent)
+    .layoutWeight(1)
+    .width('100%')
+    .padding(4)
+    .borderRadius(8)
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+    .onTouch((event: TouchEvent): void => {
+      if (event.type === TouchType.Down) {
+        this.delRepeat.start((): void => {
+          ImeSession.backspace();
+        });
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.delRepeat.stop();
+        if (event.type === TouchType.Up && !this.delRepeat.fired) {
+          ImeSession.backspace();
         }
-      })
+        this.delRepeat.fired = false;
+      }
+    })
   }
 
   @Builder
   lockKey() {
-    SymbolGlyph($r('sys.symbol.lock'))
-      .fontSize(17)
-      .fontColor([this.lock
-        ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
-      .layoutWeight(1)
-      .borderRadius(8)
-      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-      .onClick((): void => {
-        AppStorage.setOrCreate(ImeState.SYMBOL_LOCK, !this.lock);
-      })
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      SymbolGlyph($r('sys.symbol.lock'))
+        .fontSize(17)
+        .fontColor([this.lock
+          ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
+    }
+    .backgroundColor(Color.Transparent)
+    .layoutWeight(1)
+    .width('100%')
+    .padding(4)
+    .borderRadius(8)
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+    .onClick((): void => {
+      AppStorage.setOrCreate(ImeState.SYMBOL_LOCK, !this.lock);
+    })
   }
 
   @Builder
   sideCol(showBack: boolean) {
     Column() {
       if (showBack) {
-        Text('返回')
-          .fontSize(14)
-          .fontColor($r('app.color.ime_key_text'))
-          .textAlign(TextAlign.Center)
-          .layoutWeight(1)
-          .borderRadius(8)
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-          .onClick((): void => {
-            ImeSession.backToPrevMode();
-          })
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Text('返回')
+            .fontSize(14)
+            .fontColor($r('app.color.ime_key_text'))
+            .textAlign(TextAlign.Center)
+        }
+        .backgroundColor(Color.Transparent)
+        .layoutWeight(1)
+        .width('100%')
+        .padding(4)
+        .borderRadius(8)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        .onClick((): void => {
+          ImeSession.backToPrevMode();
+        })
       }
       this.delKey()
       this.lockKey()
     }
-    .width(46)
-    .height('100%')
+    .width(46).height('100%')
     .backgroundColor($r('app.color.ime_key_fn'))
     .justifyContent(FlexAlign.SpaceAround)
     .alignItems(HorizontalAlign.Center)
@@ -151,22 +170,36 @@ export struct SymbolPanel {
   @Builder
   catsRow() {
     Row({ space: 2 }) {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        SymbolGlyph($r('sys.symbol.keyboard'))
+          .fontSize(21)
+          .fontColor([$r('app.color.ime_key_icon')])
+      }
+      .backgroundColor(Color.Transparent)
+      .width(50).height(50) //.padding(0)
+      .borderRadius(8)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        ImeSession.backToPrevMode();
+      })
       Scroll() {
         Row({ space: 2 }) {
           ForEach(this.cats, (c: SymCategory, index: number) => {
-            Text(c.name)
-              .fontSize(15)
-              .fontColor(index === this.catIndex()
-                ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
-              .backgroundColor(index === this.catIndex()
-                ? $r('app.color.ime_accent') : Color.Transparent)
-              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              .borderRadius(8)
-              .maxLines(1)
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-              .onClick((): void => {
-                AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
-              })
+            Button({ type: ButtonType.Normal, stateEffect: true }) {
+              Text(c.name)
+                .fontSize(16)
+                .fontColor(index === this.catIndex()
+                  ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                .maxLines(1)
+            }.height(50)
+            .backgroundColor(index === this.catIndex()
+              ? $r('app.color.ime_accent') : Color.Transparent)
+            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+            .borderRadius(8)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+            .onClick((): void => {
+              AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
+            })
           }, (c: SymCategory) => c.name)
         }
       }
@@ -174,43 +207,36 @@ export struct SymbolPanel {
       .scrollBar(BarState.Off)
       .layoutWeight(1)
 
-      Stack({ alignContent: Alignment.Center }) {
-        Glyph({ icon: $r('sys.symbol.keyboard'), iconSize: 17, tint: $r('app.color.ime_key_icon') })
-      }
-      .width(38)
-      .height(34)
-      .borderRadius(8)
-      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-      .onClick((): void => {
-        ImeSession.backToPrevMode();
-      })
     }
-    .width('100%')
-    .height(40)
-    .padding({ left: 6 })
+    .width('100%').height(50).padding({ left: 6 })
     .alignItems(VerticalAlign.Center)
   }
 
-  /** 左手布局：分类竖排在左列，返回在左下 */
+  /** 左手布局：分类竖排在左列（返回键仍在右列，与普通布局一致） */
   @Builder
   catsCol() {
     Column() {
       Scroll() {
         Column({ space: 2 }) {
           ForEach(this.cats, (c: SymCategory, index: number) => {
-            Text(c.name)
-              .fontSize(13)
-              .fontColor(index === this.catIndex()
-                ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
-              .backgroundColor(index === this.catIndex()
-                ? $r('app.color.ime_accent') : Color.Transparent)
-              .padding({ left: 6, right: 6, top: 6, bottom: 6 })
-              .borderRadius(8)
-              .margin({ left: 4, right: 4 })
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-              .onClick((): void => {
-                AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
-              })
+            Button({ type: ButtonType.Normal, stateEffect: true }) {
+              Text(c.name)
+                .fontSize(13)
+                .fontColor(index === this.catIndex()
+                  ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                .textAlign(TextAlign.Center)
+                .maxLines(1)
+            }
+            .backgroundColor(index === this.catIndex()
+              ? $r('app.color.ime_accent') : Color.Transparent)
+            // 统一占满列宽再居中：分类名长短不一，收缩布局会让文字起点参差
+            .width('100%')
+            .padding({ top: 9, bottom: 9 })
+            .borderRadius(8).margin({ left: 4, right: 4 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+            .onClick((): void => {
+              AppStorage.setOrCreate(ImeState.SYMBOL_CAT, index);
+            })
           }, (c: SymCategory) => `col_${c.name}`)
         }
       }
@@ -218,27 +244,21 @@ export struct SymbolPanel {
       .scrollBar(BarState.Off)
       .layoutWeight(1)
 
-      Text('返回')
-        .fontSize(13)
-        .fontColor($r('app.color.ime_key_text'))
-        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
-        .borderRadius(8)
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-        .onClick((): void => {
-          ImeSession.backToPrevMode();
-        })
-      SymbolGlyph($r('sys.symbol.keyboard'))
-        .fontSize(16)
-        .fontColor([$r('app.color.ime_key_icon')])
-        .padding({ left: 9, right: 9, top: 6, bottom: 8 })
-        .borderRadius(8)
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-        .onClick((): void => {
-          ImeSession.backToPrevMode();
-        })
+      // 左下角保留键盘图标（点了回键盘）；「返回」移到右列，与普通布局一致
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        SymbolGlyph($r('sys.symbol.keyboard'))
+          .fontSize(21)
+          .fontColor([$r('app.color.ime_key_icon')])
+      }.width("100%").height(42)
+      .backgroundColor(Color.Transparent)
+      .padding({ left: 9, right: 9, top: 9, bottom: 9 })
+      .borderRadius(8)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        ImeSession.backToPrevMode();
+      })
     }
-    .width(58)
-    .height('100%')
+    .width(58).height('100%')
     .alignItems(HorizontalAlign.Center)
   }
 
@@ -260,15 +280,8 @@ export struct SymbolPanel {
           .height('100%')
           .scrollBar(BarState.Off)
 
-          Column() {
-            this.delKey()
-            this.lockKey()
-          }
-          .width(46)
-          .height('100%')
-          .backgroundColor($r('app.color.ime_key_fn'))
-          .justifyContent(FlexAlign.SpaceAround)
-          .alignItems(HorizontalAlign.Center)
+          // 返回键位置与普通布局一致：始终在右列（返回/删除/锁定）
+          this.sideCol(true)
         }
         .width('100%')
         .layoutWeight(1)

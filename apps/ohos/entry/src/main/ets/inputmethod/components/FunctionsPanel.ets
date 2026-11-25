@@ -117,31 +117,35 @@ export struct FunctionsPanel {
 
   @Builder
   fnCell(item: FnItem) {
-    Column() {
-      if (item.glyph.length > 0) {
-        Text(item.glyph)
-          .fontSize(21)
-          .fontWeight(FontWeight.Medium)
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column() {
+        if (item.glyph.length > 0) {
+          Text(item.glyph)
+            .fontSize(21)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.isOn(item.id)
+              ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
+            .height(26)
+        } else if (item.icon !== undefined) {
+          SymbolGlyph(item.icon)
+            .fontSize(22)
+            .fontColor([this.isOn(item.id)
+              ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
+            .height(26)
+        }
+        Text(item.label)
+          .fontSize(11)
           .fontColor(this.isOn(item.id)
             ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
-          .height(26)
-      } else if (item.icon !== undefined) {
-        SymbolGlyph(item.icon)
-          .fontSize(22)
-          .fontColor([this.isOn(item.id)
-            ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
-          .height(26)
+          .maxLines(1)
+          .margin({ top: 7 })
       }
-      Text(item.label)
-        .fontSize(11)
-        .fontColor(this.isOn(item.id)
-          ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
-        .maxLines(1)
-        .margin({ top: 7 })
+      .alignItems(HorizontalAlign.Center)
     }
+    .backgroundColor(Color.Transparent)
+    .width('100%')
     .padding({ top: 6, bottom: 6 })
     .borderRadius(10)
-    .alignItems(HorizontalAlign.Center)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
       this.fire(item.id);

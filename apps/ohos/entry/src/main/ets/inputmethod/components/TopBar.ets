@@ -54,11 +54,14 @@ export struct TopBar {
       // 外层套 Stack 居中——直接给 Glyph 定高的话 Text 会贴顶，图标看着偏上
       Row() {
         ForEach(this.tools, (id: string) => {
-          Stack({ alignContent: Alignment.Center }) {
+          // 透明按钮包住图标：Button 自带按压效果，透明底也能看出点的是哪
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
             Glyph({ icon: toolIcon(id), iconSize: 19, tint: $r('app.color.ime_key_icon') })
           }
+          .backgroundColor(Color.Transparent)
           .width(44)
           .height(40)
+          .padding(0)
           .borderRadius(9)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick((): void => {
@@ -73,11 +76,13 @@ export struct TopBar {
 
       Divider().vertical(true).height(22).strokeWidth(0.5).color($r('app.color.ime_line'))
 
-      Stack({ alignContent: Alignment.Center }) {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
         Glyph({ icon: $r('sys.symbol.chevron_down'), iconSize: 18, tint: $r('app.color.ime_key_icon') })
       }
+      .backgroundColor(Color.Transparent)
       .width(40)
       .height(38)
+      .padding(0)
       .borderRadius(9)
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
       .onClick((): void => {

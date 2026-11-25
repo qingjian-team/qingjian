@@ -89,12 +89,15 @@ export struct PhraseEditor {
           .onSubmit((): void => {
             this.code = this.onlyLetters(this.code);
           })
-        Text('添加')
-          .fontSize(13)
-          .fontColor($r('app.color.ime_enter'))
-          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .borderRadius(6)
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Text('添加')
+            .fontSize(13)
+            .fontColor($r('app.color.ime_enter'))
+        }
+        .backgroundColor(Color.Transparent)
+        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+        .borderRadius(6)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick((): void => {
             ImeSession.addPhrase(this.draft, this.code);
             AppStorage.setOrCreate(ImeState.CLIP_TAB, 1);

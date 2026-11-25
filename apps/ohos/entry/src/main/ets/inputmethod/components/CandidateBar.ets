@@ -35,19 +35,21 @@ export struct CandidateBar {
           Scroll() {
             Row({ space: 6 }) {
               ForEach(this.candidates, (word: string, index: number) => {
-                Text(word)
-                  .fontSize(19)
-                  .fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
-                  .fontColor(index === 0
-                    ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
-                  .backgroundColor(index === 0 ? $r('app.color.ime_accent') : Color.Transparent)
-                  .padding({ left: 10, right: 10, top: 1, bottom: 1 })
-                  .borderRadius(7)
-                  .maxLines(1)
-                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-                  .onClick((): void => {
-                    ImeSession.selectCandidate(index);
-                  })
+                Button({ type: ButtonType.Normal, stateEffect: true }) {
+                  Text(word)
+                    .fontSize(19)
+                    .fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
+                    .fontColor(index === 0
+                      ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                    .maxLines(1)
+                }
+                .backgroundColor(index === 0 ? $r('app.color.ime_accent') : Color.Transparent)
+                .padding({ left: 10, right: 10, top: 1, bottom: 1 })
+                .borderRadius(7)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+                .onClick((): void => {
+                  ImeSession.selectCandidate(index);
+                })
               }, (word: string, index: number) => `${index}_${word}`)
             }
             .alignItems(VerticalAlign.Center)
@@ -64,11 +66,13 @@ export struct CandidateBar {
         .justifyContent(FlexAlign.Center)
 
         // 更多：右箭头，占满整条高度、垂直居中
-        Stack({ alignContent: Alignment.Center }) {
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
           Glyph({ icon: $r('sys.symbol.chevron_right'), iconSize: 16, tint: $r('app.color.ime_key_icon') })
         }
+        .backgroundColor(Color.Transparent)
         .width(38)
         .height('100%')
+        .padding(0)
         .borderRadius(8)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {

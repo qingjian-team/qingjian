@@ -43,7 +43,7 @@ struct PanelPreview {
       ['你好', '拟好', '你号', '倪浩', '泥壕', '逆号']);
     AppStorage.setOrCreate(ImeState.PREEDIT, "ni'hao");
     AppStorage.setOrCreate<number>(ImeState.CLIP_OPEN, 0);
-    ImeSession.addClip('cbc5c94562c17571296b59237599cf0a8f38c3a6916aa7bd36ae414f5c7abda6');
+    ImeSession.addClip('cbc5c94562c1757126aa7bd36ae414f5c7abda6');
     ImeSession.addClip('明天下午三点在会议室对齐鸿蒙端的键盘布局，记得带上原型图。');
     ImeSession.addPhrase('收到，我稍后回复你。', 'sd');
   }

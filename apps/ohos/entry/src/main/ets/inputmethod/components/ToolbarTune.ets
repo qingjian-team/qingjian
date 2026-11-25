@@ -23,6 +23,7 @@ export struct ToolbarTune {
 
   @Builder
   tuneCell(id: string, removable: boolean) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
     Stack({ alignContent: Alignment.TopEnd }) {
       Column() {
         SymbolGlyph(toolIcon(id))
@@ -40,20 +41,23 @@ export struct ToolbarTune {
 
       if (removable) {
         Text('-')
-          .fontSize(13)
+          .fontSize(15)
           .fontColor($r('app.color.ime_key_sub'))
           .textAlign(TextAlign.Center)
-          .width(16)
-          .height(16)
-          .borderRadius(8)
+          .width(22)
+          .height(22)
+          .borderRadius(11)
           .backgroundColor($r('app.color.ime_fill'))
-          .margin({ right: 6, top: 0 })
+          .margin({ right: 4, top: 0 })
           .onClick((): void => {
             ImeSession.removeTool(id);
           })
       }
     }
+    }
+    .backgroundColor(Color.Transparent)
     .width('100%')
+    .padding(4)
     .borderRadius(10)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {

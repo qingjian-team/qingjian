@@ -19,7 +19,8 @@ export struct NoticeBar {
   build() {
     Column() {
       Row({ space: 4 }) {
-        // 文案区：整块可点，将来直接跳到对应设置页
+        // 文案区：整块可点，将来直接跳到对应设置页；透明按钮给按压反馈
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
         Row({ space: 10 }) {
           SymbolGlyph($r('sys.symbol.info_circle'))
             .fontSize(17)
@@ -34,11 +35,16 @@ export struct NoticeBar {
             .fontSize(16)
             .fontColor([$r('app.color.ime_key_sub')])
         }
-        .layoutWeight(1)
+        .width('100%')
         .height('100%')
         .padding({ left: 14 })
-        .borderRadius(10)
         .alignItems(VerticalAlign.Center)
+        }
+        .backgroundColor(Color.Transparent)
+        .layoutWeight(1)
+        .height('100%')
+        .padding({ left: 4, right: 4 })
+        .borderRadius(10)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {
           try {
@@ -53,11 +59,13 @@ export struct NoticeBar {
         })
 
         // 退出提示条：回上一键盘形态
-        Stack({ alignContent: Alignment.Center }) {
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
           Glyph({ icon: $r('sys.symbol.xmark'), iconSize: 16, tint: $r('app.color.ime_key_sub') })
         }
+        .backgroundColor(Color.Transparent)
         .width(38)
         .height(46)
+        .padding(0)
         .borderRadius(10)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {

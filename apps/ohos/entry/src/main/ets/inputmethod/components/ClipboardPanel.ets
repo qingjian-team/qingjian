@@ -22,37 +22,55 @@ export struct ClipboardPanel {
   @Builder
   actRow(index: number, text: string, isPhrase: boolean) {
     Row({ space: 22 }) {
-      Text('编辑')
-        .fontSize(13)
-        .fontColor($r('app.color.ime_key_sub'))
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Text('编辑')
+          .fontSize(13)
+          .fontColor($r('app.color.ime_key_sub'))
+      }
+      .backgroundColor(Color.Transparent)
+      .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+      .borderRadius(6)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
+        ImeSession.openPieces(text);
+      })
+      if (!isPhrase) {
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Text('常用语')
+            .fontSize(13)
+            .fontColor($r('app.color.ime_key_sub'))
+        }
+        .backgroundColor(Color.Transparent)
+        .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+        .borderRadius(6)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        .onClick((): void => {
+          ImeSession.addPhrase(text, '');
+          AppStorage.setOrCreate(ImeState.CLIP_TAB, 1);
+        })
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Text('拆词')
+            .fontSize(13)
+            .fontColor($r('app.color.ime_key_sub'))
+        }
+        .backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6, top: 4, bottom: 4 })
         .borderRadius(6)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {
           ImeSession.openPieces(text);
         })
-      if (!isPhrase) {
-        Text('常用语')
-          .fontSize(13)
-          .fontColor($r('app.color.ime_key_sub'))
-          .onClick((): void => {
-            ImeSession.addPhrase(text, '');
-            AppStorage.setOrCreate(ImeState.CLIP_TAB, 1);
-          })
-        Text('拆词')
-          .fontSize(13)
-          .fontColor($r('app.color.ime_key_sub'))
-          .onClick((): void => {
-            ImeSession.openPieces(text);
-          })
       }
-      Text('删除')
-        .fontSize(13)
-        .fontColor($r('app.color.ime_danger'))
-        .padding({ left: 6, right: 6, top: 4, bottom: 4 })
-        .borderRadius(6)
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-        .onClick((): void => {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Text('删除')
+          .fontSize(13)
+          .fontColor($r('app.color.ime_danger'))
+      }
+      .backgroundColor(Color.Transparent)
+      .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+      .borderRadius(6)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+      .onClick((): void => {
           if (isPhrase) {
             ImeSession.removePhrase(index);
           } else {
@@ -77,12 +95,18 @@ export struct ClipboardPanel {
           .maxLines(this.openIndex === index ? 6 : 3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-        Glyph({ icon: $r('sys.symbol.chevron_down'), iconSize: 15, tint: $r('app.color.ime_key_sub') })
-          .width(20)
-          .rotate({ angle: this.openIndex === index ? 180 : 0 })
-          .onClick((): void => {
-            this.toggle(index);
-          })
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Glyph({ icon: $r('sys.symbol.chevron_down'), iconSize: 15, tint: $r('app.color.ime_key_sub') })
+        }
+        .backgroundColor(Color.Transparent)
+        .width(32)
+        .height(32)
+        .padding(0)
+        .rotate({ angle: this.openIndex === index ? 180 : 0 })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+        .onClick((): void => {
+          this.toggle(index);
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Top)

@@ -51,6 +51,7 @@ export struct KeyboardPicker {
         Grid() {
           ForEach(SCHEMES, (item: SchemeItem) => {
             GridItem() {
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
               Column() {
                 Stack({ alignContent: Alignment.TopEnd }) {
                   Column() {
@@ -94,8 +95,12 @@ export struct KeyboardPicker {
                   .maxLines(1)
                   .margin({ top: 4 })
               }
-              .borderRadius(12)
               .alignItems(HorizontalAlign.Center)
+              }
+              .backgroundColor(Color.Transparent)
+              .width('100%')
+              .padding(4)
+              .borderRadius(12)
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick((): void => {
                 ImeSession.selectScheme(item.id);

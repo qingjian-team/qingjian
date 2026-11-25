@@ -22,22 +22,25 @@ export struct CandidateExpand {
 
   @Builder
   tabItem(name: string, index: number) {
-    Column() {
-      Text(name)
-        .fontSize(15)
-        .fontWeight(index === this.tab ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(index === this.tab
-          ? $r('app.color.ime_enter') : $r('app.color.ime_key_sub'))
-      Column()
-        .width(24)
-        .height(2)
-        .borderRadius(1)
-        .backgroundColor(index === this.tab ? $r('app.color.ime_enter') : Color.Transparent)
-        .margin({ top: 2 })
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column() {
+        Text(name)
+          .fontSize(15)
+          .fontWeight(index === this.tab ? FontWeight.Bold : FontWeight.Normal)
+          .fontColor(index === this.tab
+            ? $r('app.color.ime_enter') : $r('app.color.ime_key_sub'))
+        Column()
+          .width(24)
+          .height(2)
+          .borderRadius(1)
+          .backgroundColor(index === this.tab ? $r('app.color.ime_enter') : Color.Transparent)
+          .margin({ top: 2 })
+      }
+      .alignItems(HorizontalAlign.Center)
     }
+    .backgroundColor(Color.Transparent)
     .padding({ left: 6, right: 6 })
     .borderRadius(6)
-    .alignItems(HorizontalAlign.Center)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
       this.tab = index;
@@ -60,11 +63,13 @@ export struct CandidateExpand {
         }
         .alignItems(VerticalAlign.Center)
 
-        Stack({ alignContent: Alignment.Center }) {
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
           Glyph({ icon: $r('sys.symbol.chevron_up'), iconSize: 17, tint: $r('app.color.ime_key_icon') })
         }
+        .backgroundColor(Color.Transparent)
         .width(30)
         .height(30)
+        .padding(0)
         .borderRadius(8)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {
@@ -84,24 +89,29 @@ export struct CandidateExpand {
         Grid() {
           ForEach(this.shown(), (word: string, index: number) => {
             GridItem() {
-              Text(word)
-                .fontSize(19)
-                .fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
-                .fontColor(index === 0
-                  ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
-                .padding({ left: 12, right: 8 })
-                .width('100%')
-                .height('100%')
-                .maxLines(1)
-                .textAlign(TextAlign.Start)
-                .border({
-                  width: { right: 0.5, bottom: 0.5 },
-                  color: $r('app.color.ime_grid_line')
-                })
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-                .onClick((): void => {
-                  ImeSession.selectCandidate(index);
-                })
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
+                Text(word)
+                  .fontSize(19)
+                  .fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
+                  .fontColor(index === 0
+                    ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
+                  .maxLines(1)
+                  .textAlign(TextAlign.Start)
+              }
+              .backgroundColor(Color.Transparent)
+              .width('100%')
+              .height('100%')
+              .padding({ left: 12, right: 8 })
+              .border({
+                width: { right: 0.5, bottom: 0.5 },
+                color: $r('app.color.ime_grid_line')
+              })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+              .onClick((): void => {
+                // 选完词回键盘：候选列表是一次性的，组字已清空
+                ImeSession.selectCandidate(index);
+                ImeSession.backToPrevMode();
+              })
             }
           }, (word: string, index: number) => `${this.tab}_${index}_${word}`)
         }
@@ -114,34 +124,46 @@ export struct CandidateExpand {
         .scrollBar(BarState.Off)
 
         Column() {
-          Text('返回')
-            .fontSize(13)
-            .fontColor($r('app.color.ime_key_text'))
-            .textAlign(TextAlign.Center)
-            .layoutWeight(1)
-            .borderRadius(8)
-            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-            .onClick((): void => {
-              ImeSession.backToPrevMode();
-            })
-          SymbolGlyph($r('sys.symbol.delete_left'))
-            .fontSize(20)
-            .fontColor([$r('app.color.ime_key_text')])
-            .layoutWeight(1)
-            .onClick((): void => {
-              ImeSession.backspace();
-            })
-          Text('重输')
-            .fontSize(13)
-            .fontColor($r('app.color.ime_key_text'))
-            .layoutWeight(1)
-            .onClick((): void => {
-              ImeSession.reinput();
-              ImeSession.backToPrevMode();
-            })
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
+            Text('返回')
+              .fontSize(13)
+              .fontColor($r('app.color.ime_key_text'))
+              .textAlign(TextAlign.Center)
+          }.width("100%")
+          .backgroundColor(Color.Transparent)
+          .layoutWeight(1).padding(4).borderRadius(8)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .onClick((): void => {
+            ImeSession.backToPrevMode();
+          })
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
+            SymbolGlyph($r('sys.symbol.delete_left'))
+              .fontSize(20)
+              .fontColor([$r('app.color.ime_key_text')])
+          }.width("100%")
+          .backgroundColor(Color.Transparent)
+          .layoutWeight(1).padding(4).borderRadius(8)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .onClick((): void => {
+            ImeSession.backspace();
+          })
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
+            Text('重输')
+              .fontSize(13)
+              .fontColor($r('app.color.ime_key_text'))
+              .textAlign(TextAlign.Center)
+          }.width("100%")
+          .backgroundColor(Color.Transparent)
+          .layoutWeight(1)
+          .padding(4)
+          .borderRadius(8)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .onClick((): void => {
+            ImeSession.reinput();
+            ImeSession.backToPrevMode();
+          })
         }
-        .width(62)
-        .height('100%')
+        .width(62).height('100%')
         .backgroundColor($r('app.color.ime_key_fn'))
         .borderRadius(8)
         .justifyContent(FlexAlign.SpaceAround)

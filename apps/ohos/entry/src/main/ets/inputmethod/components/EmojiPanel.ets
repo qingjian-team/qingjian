@@ -39,18 +39,22 @@ export struct EmojiPanel {
           Grid() {
             ForEach(this.emojis(), (emoji: string, index: number) => {
               GridItem() {
-                Text(emoji)
-                  .fontSize(24)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-                  .height('100%')
-                  .borderRadius(8)
-                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+                Button({ type: ButtonType.Normal, stateEffect: true }) {
+                  Text(emoji)
+                    .fontSize(24)
+                    .textAlign(TextAlign.Center)
+                }
+                .backgroundColor(Color.Transparent)
+                .width('100%')
+                .height('100%')
+                .padding(0)
+                .borderRadius(8)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+                .onClick((): void => {
+                  ImeSession.commitKeep(emoji);
+                })
               }
               .aspectRatio(1)
-              .onClick((): void => {
-                ImeSession.commitKeep(emoji);
-              })
             }, (emoji: string, index: number) => `e_${this.cat}_${index}`)
           }
           .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
@@ -104,20 +108,22 @@ export struct EmojiPanel {
         Scroll() {
           Row({ space: 2 }) {
             ForEach(EMOJI_CATS, (c: EmojiCat, index: number) => {
-              Text(c.name)
-                .fontSize(14)
-                .fontColor(index === this.cat && this.tab === 0
-                  ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
-                .backgroundColor(index === this.cat && this.tab === 0
-                  ? $r('app.color.ime_accent') : Color.Transparent)
-                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                .borderRadius(8)
-                .maxLines(1)
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-                .onClick((): void => {
-                  AppStorage.setOrCreate(ImeState.EMOJI_TAB, 0);
-                  AppStorage.setOrCreate(ImeState.EMOJI_CAT, index);
-                })
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
+                Text(c.name)
+                  .fontSize(14)
+                  .fontColor(index === this.cat && this.tab === 0
+                    ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                  .maxLines(1)
+              }.height(50)
+              .backgroundColor(index === this.cat && this.tab === 0
+                ? $r('app.color.ime_accent') : Color.Transparent)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(8)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+              .onClick((): void => {
+                AppStorage.setOrCreate(ImeState.EMOJI_TAB, 0);
+                AppStorage.setOrCreate(ImeState.EMOJI_CAT, index);
+              })
             }, (c: EmojiCat) => `ec_${c.name}`)
           }
         }
@@ -125,24 +131,24 @@ export struct EmojiPanel {
         .scrollBar(BarState.Off)
         .layoutWeight(1)
 
-        Stack({ alignContent: Alignment.Center }) {
-          Glyph({ icon: $r('sys.symbol.delete_left'), iconSize: 17, tint: $r('app.color.ime_key_icon') })
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          SymbolGlyph($r('sys.symbol.delete_left'))
+            .fontSize(21)
+            .fontColor([$r('app.color.ime_key_icon')])
         }
-        .width(40)
-        .height(32)
+        .backgroundColor(Color.Transparent)
+        .width(50).height(50) //.padding(0)
         .borderRadius(8)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {
             ImeSession.backspace();
           })
       }
-      .width('100%')
-      .height(40)
+      .width('100%').height(50)
       .padding({ left: 6 })
       .alignItems(VerticalAlign.Center)
     }
-    .width('100%')
-    .height('100%')
+    .width('100%').height('100%')
     .padding({ bottom: 2 })
   }
 }

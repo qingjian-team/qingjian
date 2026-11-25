@@ -36,12 +36,11 @@ export struct PanelHead {
   /** 表头图标位：30×30 热区 + 按压底色 */
   @Builder
   iconSlot(icon: Resource, size: number, tint: ResourceColor, act: () => void) {
-    Stack({ alignContent: Alignment.Center }) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
       Glyph({ icon: icon, iconSize: size, tint: tint })
     }
-    .width(30)
-    .height(30)
-    .borderRadius(8)
+    .backgroundColor(Color.Transparent)
+    .width(36).height(34).padding(0).borderRadius(8)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
       act();
@@ -50,22 +49,25 @@ export struct PanelHead {
 
   @Builder
   tabItem(name: string, index: number) {
-    Column() {
-      Text(name)
-        .fontSize(16)
-        .fontWeight(index === this.selectedTab ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(index === this.selectedTab
-          ? $r('app.color.ime_key_text') : $r('app.color.ime_key_sub'))
-      Column()
-        .width(26)
-        .height(2)
-        .borderRadius(1)
-        .backgroundColor(index === this.selectedTab ? $r('app.color.ime_enter') : Color.Transparent)
-        .margin({ top: 3 })
-    }
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column() {
+        Text(name)
+          .fontSize(16)
+          .fontWeight(index === this.selectedTab ? FontWeight.Bold : FontWeight.Normal)
+          .fontColor(index === this.selectedTab
+            ? $r('app.color.ime_key_text') : $r('app.color.ime_key_sub'))
+        Column()
+          .width(26)
+          .height(2)
+          .borderRadius(1)
+          .backgroundColor(index === this.selectedTab ? $r('app.color.ime_enter') : Color.Transparent)
+          .margin({ top: 3 })
+      }
+      .alignItems(HorizontalAlign.Center)
+    }.height("100%")
+    .backgroundColor(Color.Transparent)
     .padding({ left: 6, right: 6 })
     .borderRadius(8)
-    .alignItems(HorizontalAlign.Center)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
       this.onTab(index);
@@ -88,7 +90,7 @@ export struct PanelHead {
             this.onBack();
           })
         } else {
-          Column().width(30)
+          Column().width(36)
         }
 
         if (this.tabs.length > 0) {
@@ -118,12 +120,15 @@ export struct PanelHead {
         }
 
         if (this.actionText.length > 0) {
-          Text(this.actionText)
-            .fontSize(15)
-            .fontColor(this.actionAccent
-              ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
-            .padding({ left: 8, right: 8, top: 5, bottom: 5 })
-            .borderRadius(8)
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
+            Text(this.actionText)
+              .fontSize(15)
+              .fontColor(this.actionAccent
+                ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
+          }
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+          .borderRadius(8)
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
             .onClick((): void => {
               this.onAction();
@@ -141,11 +146,10 @@ export struct PanelHead {
             this.onAction();
           })
         } else {
-          Column().width(30)
+          Column().width(36)
         }
       }
-      .width('100%')
-      .height(46)
+      .width('100%').height(46)
       .borderRadius(13)
       .backgroundColor($r('app.color.ime_key'))
       .shadow({ radius: 1, offsetX: 0, offsetY: 1.5, color: $r('app.color.ime_key_shadow') })

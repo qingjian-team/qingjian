@@ -65,10 +65,6 @@
       "value": "#39393D"
     },
     {
-      "name": "ime_tap",
-      "value": "#1FFFFFFF"
-    },
-    {
       "name": "ime_danger",
       "value": "#FF6369"
     },
