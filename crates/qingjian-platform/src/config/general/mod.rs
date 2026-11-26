@@ -77,6 +77,9 @@ pub struct GeneralConfig {
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字。缺省看：笔画打错位时那里给标准笔顺，
     /// 用户照着就能看出自己哪一笔敲错了。
     pub u_mode_stroke_hint: bool,
+    /// v 模式的参数位置上打 `cb` 时换成剪贴板内容。缺省关：关着时 `cb` 只是普通参数。
+    /// 与以前「参数空着就自动取剪贴板」不同，这个只有用户自己打了 `cb` 才读。
+    pub v_mode_clipboard_cb: bool,
 
     /// 候选窗口竖排 / 横排。
     pub layout: LayoutMode,
@@ -306,6 +309,7 @@ impl Default for GeneralConfig {
             theme: DEFAULT_THEME.to_owned(),
             calendar_shortcuts_first: false,
             u_mode_stroke_hint: true,
+            v_mode_clipboard_cb: false,
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,
