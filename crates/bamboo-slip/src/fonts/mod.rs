@@ -7,10 +7,15 @@
 mod android;
 #[cfg(target_os = "windows")]
 pub mod directwrite;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_env = "ohos")]
+mod ohos;
 mod trak;
 mod ui_font;
 mod weight_aliases;
@@ -32,10 +37,15 @@ pub(crate) use weight_aliases::WeightAliases;
 use self::windows as platform;
 #[cfg(target_os = "android")]
 use android as platform;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
 use linux as platform;
 #[cfg(target_os = "macos")]
 use macos as platform;
+#[cfg(target_env = "ohos")]
+use ohos as platform;
 
 pub struct FontLibrary {
     /// 已加载的字体。

@@ -1,33 +1,199 @@
 /**
- * 按键动作统一入口：所有子组件的按键都调到这里，再由它写 AppStorage、
- * 调 ImeEngine 出候选、经 PanelController 上屏。UI 组件不直接碰框架接口。
+ * 按键动作统一入口：所有子组件的按键都调到这里，再由它调 ImeEngine（Rust NAPI）出 Frame、
+ * 把 Frame 翻成 InputClient 调用（commit → insertText、replace → 先删后插）并写 AppStorage。
+ * UI 组件不直接碰框架接口。引擎没装好时字母原样上屏。
  */
 import { inputMethod } from '@kit.IMEKit';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { connection } from '@kit.NetworkKit';
+import { ImeState } from './ImeState';
 import { ImeEngine } from './ImeEngine';
-import { ClipItem, ImeState, PhraseItem } from './ImeState';
+import { ImePrefs } from './ImePrefs';
+import { NativeFrame } from './Native';
 import { PanelController } from './PanelController';
+import { Palette } from './Palette';
+import { ClipboardStore, PhraseStore } from './PanelStores';
+import { CloudCfg, VoiceCfg } from './SettingsJson';
+import { SecretStore } from './SecretStore';
+import { ShuangpinKeys } from './ShuangpinKeys';
+import { StripRenderer } from './StripRenderer';
 
 export class ImeSession {
-  /** 九宫格数字组字标记：与 26 键字母组字共用 ImeEngine.code，显示走 toDigits */
-  private static isT9Mode(): boolean {
-    return AppStorage.get<string>(ImeState.MODE) === ImeState.MODE_NINE
-      || AppStorage.get<string>(ImeState.PREV_MODE) === ImeState.MODE_NINE;
-  }
+  /** 九宫格方案在引擎里的开关：跟当前键盘形态走，换形态时同步一次 */
+  private static nineSynced: boolean = false;
 
   /** 注册会话复位；在 InputMethodService.onCreate 里调用 */
   public static init(): void {
     ImeState.init();
+    Palette.refresh();
     PanelController.resetHook = (): void => {
       ImeState.resetSession();
       ImeEngine.reset();
+      StripRenderer.clear();
+    };
+    PanelController.startHook = (): void => {
+      ImeSession.syncEngine();
     };
   }
 
-  /** 清空组字与候选（重输键） */
+  /** 引擎装好（或换输入框）后同步一次方案与外观 */
+  public static syncEngine(): void {
+    if (!ImeEngine.ready()) {
+      return;
+    }
+    ImeSession.applyOptions();
+    ImeSession.applyScheme(ImePrefs.scheme());
+    ImeSession.syncNineKey();
+    // 中英状态与引擎对齐（进程重启后 AppStorage 回中文缺省，引擎也是中文）
+    ImeSession.applyFrame(ImeEngine.setEnglishMode(!(AppStorage.get<boolean>(ImeState.CHINESE) ?? true)));
+    ShuangpinKeys.refresh();
+    // 剪贴板历史与常用语从盘里读进来（面板打开时也会再刷）
+    ClipboardStore.reload();
+    PhraseStore.reload();
+    // 云端与语音（异步：密钥经 Asset Store Kit 读）
+    ImeSession.applyCloudVoice();
+    StripRenderer.setAppearance(ImePrefs.theme(), ImePrefs.candidateScale());
+    StripRenderer.update();
+  }
+
+  /** 外观页改主题 / 候选字号后立刻同步键盘配色与候选条，不等下一次输入 */
+  public static applyAppearance(): void {
+    Palette.refresh();
+    // 字号档即时生效：候选条与工具栏的高度跟它走（键盘按新顶区高度重排）
+    AppStorage.setOrCreate(ImeState.CANDIDATE_SCALE, ImePrefs.candidateScale());
+    if (ImeEngine.ready()) {
+      StripRenderer.setAppearance(ImePrefs.theme(), ImePrefs.candidateScale());
+      StripRenderer.update();
+    }
+  }
+
+  /** InputOptions 全量交进引擎（M3）：模糊音、纠错、学习、繁体字形、学习语言等 */
+  public static applyOptions(): void {
+    if (!ImeEngine.ready()) {
+      return;
+    }
+    ImeSession.applyFrame(ImeEngine.setOptions(ImePrefs.optionsObject()));
+  }
+
+  // ---------- M6：云端与语音 ----------
+
+  /**
+   * 云联想 / 释义兜底 / 语音识别按设置接进引擎（设置页存好、inputStart 各一次）。
+   * 密钥从 Asset Store Kit 读（明文只在这一瞬间的 JSON 里）；没配密钥就是 null（引擎断开，静默降级）。
+   */
+  public static async applyCloudVoice(): Promise<void> {
+    if (!ImeEngine.ready()) {
+      return;
+    }
+    const baseUrl = ImePrefs.cloudBaseUrl();
+    const model = ImePrefs.cloudModel();
+    const apiKey = await SecretStore.get(SecretStore.CLOUD_KEY);
+    // 「只在 Wi-Fi 下用」：当前网络是计费网络时按未配置处理（静默降级）
+    let netOk = true;
+    if (ImePrefs.cloudWifiOnly()) {
+      netOk = await ImeSession.onUnmetered();
+    }
+    let cloud: CloudCfg | null = null;
+    if (baseUrl.length > 0 && model.length > 0 && apiKey !== null && apiKey.length > 0 && netOk) {
+      cloud = {
+        base_url: baseUrl,
+        model: model,
+        api_key: apiKey,
+        predict: ImePrefs.cloudPredict()
+      };
+    }
+    ImeEngine.setCloud(cloud);
+    // 释义兜底是独立开关（手机上不随云联想开）
+    ImeEngine.setGlossFill(cloud !== null && ImePrefs.glossFill() ? cloud : null);
+
+    const voiceKey = await SecretStore.get(SecretStore.VOICE_KEY);
+    const provider = ImePrefs.voiceProvider();
+    let voice: VoiceCfg | null = null;
+    if (provider === 'volcengine' && voiceKey !== null && voiceKey.length > 0) {
+      voice = {
+        provider: provider,
+        api_key: voiceKey,
+        resource_id: ImePrefs.voiceResourceId()
+      };
+    }
+    ImeEngine.setVoice(voice);
+  }
+
+  /** 云联想结果轮询（停键后的防抖由引擎负责；有新帧就翻给界面） */
+  public static pollPrediction(): void {
+    const frame = ImeEngine.pollPrediction();
+    if (frame !== null) {
+      ImeSession.applyFrame(frame);
+    }
+  }
+
+  /** 快捷翻译：发一句（译文经 pollTranslation 轮询取，面板自己驱动） */
+  public static requestTranslation(text: string): boolean {
+    return ImeEngine.translate(text);
+  }
+
+  public static pollTranslation(): string | null {
+    return ImeEngine.pollTranslation();
+  }
+
+  public static cancelTranslation(): void {
+    ImeEngine.cancelTranslation();
+  }
+
+  /** 浮动编辑条开着时关输入统计（快捷翻译 / 常用语编辑） */
+  public static setMetered(metered: boolean): void {
+    ImeEngine.setMetered(metered);
+  }
+
+  /** 当前网络是不是不计量（Wi-Fi）；取不到按 true（网络判断失败时不拦云端） */
+  private static async onUnmetered(): Promise<boolean> {
+    try {
+      const netHandle = await connection.getDefaultNet();
+      const capabilities = await connection.getNetCapabilities(netHandle);
+      const caps: number[] = capabilities.networkCap ?? [];
+      return caps.indexOf(connection.NetCap.NET_CAPABILITY_NOT_METERED) >= 0;
+    } catch (err) {
+      return true;
+    }
+  }
+
+  /** 输入方案进引擎：pinyin26 全关；双拼 / 五笔 / 注音 / 日语各开各的（M3） */
+  public static applyScheme(id: string): void {
+    if (!ImeEngine.ready()) {
+      return;
+    }
+    // 先把别的方案都关掉，再开当前方案（引擎侧互斥）
+    ImeSession.applyFrame(ImeEngine.setShuangpin('', false));
+    ImeSession.applyFrame(ImeEngine.setWubi(false, false));
+    ImeSession.applyFrame(ImeEngine.setZhuyin(false));
+    ImeSession.applyFrame(ImeEngine.setJapanese(false));
+    if (id === 'shuangpin') {
+      ImeSession.applyFrame(
+        ImeEngine.setShuangpin(ImePrefs.shuangpinScheme(), ImePrefs.shuangpinRaw()));
+    } else if (id === 'wubi86') {
+      ImeSession.applyFrame(ImeEngine.setWubi(true, ImePrefs.wubiMixed()));
+    } else if (id === 'zhuyin') {
+      ImeSession.applyFrame(ImeEngine.setZhuyin(true));
+    } else if (id === 'japanese') {
+      ImeSession.applyFrame(ImeEngine.setJapanese(true));
+    }
+    // pinyin9 / pinyin26 / english26 不需要额外开关，九宫格由 syncNineKey 按键盘形态交
+  }
+
+  /** 键盘形态（九宫格）同步进引擎 */
+  private static syncNineKey(): void {
+    const nine = ImeState.mode() === ImeState.MODE_NINE;
+    if (ImeSession.nineSynced === nine) {
+      return;
+    }
+    ImeSession.nineSynced = nine;
+    ImeSession.applyFrame(ImeEngine.setNineKey(nine));
+  }
+
+  /** 清空组字与候选（重输键）；候选条上放着「撤销」等补全时先只收起它们 */
   public static reinput(): void {
-    ImeEngine.reset();
-    ImeState.setCode('');
+    ImeSession.exitNotice();
+    ImeSession.applyFrame(ImeEngine.escape());
   }
 
   /** 提示条（语音/翻译未配置）只是提示，一旦真的开始敲键盘就退回原键盘形态 */
@@ -52,8 +218,13 @@ export class ImeSession {
       ImeSession.commit(c);
       return;
     }
-    ImeEngine.code += ch.toLowerCase();
-    ImeSession.refresh();
+    const frame = ImeEngine.push(ch.toLowerCase());
+    if (frame === null) {
+      // 引擎没装好：字母原样上屏
+      ImeSession.commit(ch.toLowerCase());
+      return;
+    }
+    ImeSession.applyFrame(frame);
   }
 
   /** 九宫格数字键 */
@@ -61,29 +232,48 @@ export class ImeSession {
     ImeSession.exitNotice();
     const chinese = AppStorage.get<boolean>(ImeState.CHINESE) ?? true;
     if (!chinese) {
-      // 前端兜底：英文态九宫格直接上屏数字
+      // 英文态九宫格直接上屏数字
       ImeSession.commit(digit);
       return;
     }
-    ImeEngine.code += digit;
-    ImeSession.refresh();
+    const frame = ImeEngine.push(digit);
+    if (frame === null) {
+      ImeSession.commit(digit);
+      return;
+    }
+    ImeSession.applyFrame(frame);
+  }
+
+  /**
+   * 长按气泡里选的字符上屏（同安卓 Composer.onKeyChoice）：
+   * 小写字母当普通敲键；其余（数字、大写、符号）先把组字首选顶上屏，再按标点口径上屏。
+   */
+  public static inputChoice(text: string): void {
+    ImeSession.exitNotice();
+    if (text.length === 1 && text >= 'a' && text <= 'z') {
+      ImeSession.inputChar(text);
+      return;
+    }
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.select(0));
+    }
+    ImeSession.commit(ImeSession.mapPunct(text));
   }
 
   /** 分词键：组字中插入分词点，未组字无操作 */
   public static split(): void {
     ImeSession.exitNotice();
-    if (ImeEngine.code.length === 0) {
+    if (!ImeState.hasComposition()) {
       return;
     }
-    ImeEngine.code += "'";
-    ImeSession.refresh();
+    ImeSession.applyFrame(ImeEngine.push("'"));
   }
 
   /** 标点键：组字中先上屏首选再上标点 */
   public static inputPunct(raw: string): void {
     ImeSession.exitNotice();
-    if (ImeEngine.code.length > 0) {
-      ImeSession.selectCandidate(0);
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.select(0));
     }
     ImeSession.commit(ImeSession.mapPunct(raw));
   }
@@ -106,15 +296,15 @@ export class ImeSession {
     return raw;
   }
 
-  /** 退格：组字中缩码，否则删输入框字符 */
-  public static backspace(): void {
+  /** 退格：组字中缩码，否则删输入框字符；候选条上的补全先只收起 */
+  public static backspace(repeat: boolean = false): void {
     ImeSession.exitNotice();
-    if (ImeEngine.code.length > 0) {
-      ImeEngine.code = ImeEngine.code.substring(0, ImeEngine.code.length - 1);
-      ImeState.setCode(ImeEngine.code);
-      if (ImeEngine.code.length > 0) {
-        ImeSession.refresh();
-      }
+    if (!ImeState.hasComposition() && ImeEngine.hasOffer()) {
+      ImeSession.applyFrame(ImeEngine.escape());
+      return;
+    }
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.backspace(repeat));
       return;
     }
     PanelController.deleteForward(1);
@@ -123,35 +313,46 @@ export class ImeSession {
   /** 空格：组字中上首选，否则上空格 */
   public static space(): void {
     ImeSession.exitNotice();
-    if (ImeEngine.code.length > 0) {
-      ImeSession.selectCandidate(0);
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.space());
       return;
     }
     ImeSession.commit(' ');
   }
 
-  /** 回车：组字中上首选，否则按输入框的回车类型发送 */
+  /** 回车：组字中敲的字母原样上屏，否则按输入框的回车类型发送 */
   public static enter(): void {
     ImeSession.exitNotice();
-    if (ImeEngine.code.length > 0) {
-      const cands = ImeState.candidates();
-      if (cands.length > 0) {
-        ImeSession.commit(cands[0]);
-      } else {
-        ImeSession.commit(ImeEngine.code);
-      }
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.enter());
       return;
     }
     PanelController.sendEnter();
   }
 
-  /** 点选候选（index 从 0 起，0 是首选） */
+  /** 点选候选（index 从 0 起，0 是首选）；拼音没吃完就接着组句 */
   public static selectCandidate(index: number): void {
-    const word = ImeState.candidates()[index];
-    if (word === undefined) {
-      return;
-    }
-    ImeSession.commit(word);
+    ImeSession.applyFrame(ImeEngine.select(index));
+  }
+
+  /** 长按气泡里选了译文：上屏第 index 个候选的第 sense 条译文 */
+  public static selectTranslation(index: number, sense: number): void {
+    ImeSession.applyFrame(ImeEngine.selectTranslation(index, sense));
+  }
+
+  /** 长按气泡里选了「删除」：删候选（用户词、学习记录），结果在帧的 notice 里 */
+  public static forgetCandidate(index: number): void {
+    ImeSession.applyFrame(ImeEngine.forget(index));
+  }
+
+  /** 点拼音行把光标挪到第 index 个字之后 */
+  public static moveCaret(index: number): void {
+    ImeSession.applyFrame(ImeEngine.moveCaret(index));
+  }
+
+  /** 展开面板的「全部 / 单字」切换单字模式 */
+  public static toggleSingleChars(): void {
+    ImeSession.applyFrame(ImeEngine.toggleSingleChars());
   }
 
   /** 直接上屏（符号 / 表情 / 剪贴板 / 常用语）；未锁定时上屏一个就回键盘 */
@@ -159,7 +360,7 @@ export class ImeSession {
     ImeSession.commit(text);
     const mode = ImeState.mode();
     const panelMode = mode === ImeState.MODE_SYMBOL || mode === ImeState.MODE_EMOJI;
-    if (ImeEngine.code.length === 0 && panelMode
+    if (!ImeState.hasComposition() && panelMode
       && !(AppStorage.get<boolean>(ImeState.SYMBOL_LOCK) ?? false)) {
       ImeSession.backToPrevMode();
     }
@@ -183,7 +384,10 @@ export class ImeSession {
     const next = !cur;
     const mode = ImeState.mode();
     AppStorage.setOrCreate(ImeState.CHINESE, next);
-    ImeEngine.reset();
+    // 组句中的字母先原样上屏再切（引擎的 reset 只丢组句，落盘交 destroy / inputStop）
+    if (ImeState.hasComposition()) {
+      ImeSession.applyFrame(ImeEngine.enter());
+    }
     ImeState.setCode('');
     if (!next) {
       // 记下当前中文键盘形态；数字键盘、面板等临时形态不当成中文形态
@@ -232,6 +436,7 @@ export class ImeSession {
     }
     AppStorage.setOrCreate(ImeState.MODE, mode);
     AppStorage.setOrCreate(ImeState.CLIP_OPEN, -1);
+    ImeSession.syncNineKey();
     PanelController.applyKeyboardScale();
   }
 
@@ -251,6 +456,7 @@ export class ImeSession {
         AppStorage.get<string>(ImeState.PAD_BASE) ?? ImeState.MODE_QWERTY);
     }
     AppStorage.setOrCreate(ImeState.CLIP_OPEN, -1);
+    ImeSession.syncNineKey();
     PanelController.applyKeyboardScale();
   }
 
@@ -264,13 +470,15 @@ export class ImeSession {
     if (AppStorage.get<boolean>(ImeState.CHINESE) ?? true) {
       AppStorage.setOrCreate(ImeState.ZH_MODE, next);
     }
+    ImeSession.syncNineKey();
     PanelController.applyKeyboardScale();
   }
 
-  /** 收起键盘：回 26 键形态并通知框架 */
+  /** 收起键盘：回 26 键形态并通知框架；组句丢掉 */
   public static collapse(): void {
     AppStorage.setOrCreate(ImeState.MODE, ImeState.MODE_QWERTY);
     AppStorage.setOrCreate(ImeState.PREV_MODE, ImeState.MODE_QWERTY);
+    ImeSession.applyFrame(ImeEngine.reset());
     ImeState.setCode('');
     PanelController.hidePanel();
   }
@@ -297,11 +505,16 @@ export class ImeSession {
     ImeSession.setMode(ImeState.MODE_EMOJI);
   }
 
-  /** 打开剪贴板并读一次系统剪贴板 */
+  /** 打开剪贴板并读一次系统剪贴板（历史落盘见 ClipboardStore） */
   public static openClipboard(tab: number): void {
     AppStorage.setOrCreate(ImeState.CLIP_TAB, tab);
     ImeSession.setMode(ImeState.MODE_CLIPBOARD);
     ImeSession.syncPasteboard();
+    if (tab === 0) {
+      ClipboardStore.reload();
+    } else {
+      PhraseStore.reload();
+    }
   }
 
   /** 打开功能面板 */
@@ -313,6 +526,62 @@ export class ImeSession {
   /** 打开输入方式 */
   public static openPicker(): void {
     ImeSession.setMode(ImeState.MODE_PICKER);
+  }
+
+  /** 打开键盘面板里的设置（不依赖主应用；导入 / 通讯录只有主应用能做） */
+  public static openSettings(): void {
+    ImeSession.setMode(ImeState.MODE_SETTINGS);
+  }
+
+  /** 语音入口（工具栏 / 底部话筒，M6）：配好识别服务进语音面板，没配走提示条 */
+  public static openVoice(): void {
+    if (ImeEngine.voiceAvailable()) {
+      ImeSession.setMode(ImeState.MODE_VOICE);
+    } else {
+      ImeSession.setMode(ImeState.MODE_VOICE_NOTICE);
+    }
+  }
+
+  /** 语音识别出的一段文字上屏（VoicePanel 发送） */
+  public static commitVoiceText(text: string): void {
+    ImeSession.applyFrame(ImeEngine.commitVoice(text));
+  }
+
+  /** 快捷翻译入口（工具栏「翻译」，M6）：配好云端进翻译条，没配走提示条 */
+  public static openTranslate(): void {
+    if (ImePrefs.cloudBaseUrl().length > 0) {
+      ImeSession.setMode(ImeState.MODE_TRANSLATE);
+    } else {
+      ImeSession.setMode(ImeState.MODE_TRANSLATE_NOTICE);
+    }
+  }
+
+  /**
+   * 快捷翻译条的引擎侧：轻量 Engine（只做翻译，不占输入会话的云端词槽）。
+   * 返回发没发出去；译文经 translationPolling 取。
+   */
+  public static ensureTranslation(): boolean {
+    return ImeEngine.ensureTranslation(ImePrefs.learningLanguage());
+  }
+
+  public static translateText(text: string): boolean {
+    const sent = ImeSession.ensureTranslation() && ImeEngine.translate(text);
+    if (!sent) {
+      ImeSession.destroyTranslation();
+    }
+    return sent;
+  }
+
+  public static translationPolling(): string | null {
+    const text = ImeEngine.pollTranslation();
+    if (text !== null) {
+      ImeSession.destroyTranslation();
+    }
+    return text;
+  }
+
+  public static destroyTranslation(): void {
+    ImeEngine.destroyTranslation();
   }
 
   /** 打开定制工具栏 */
@@ -331,39 +600,73 @@ export class ImeSession {
     ImeSession.setMode(ImeState.MODE_PIECES);
   }
 
-  /** 打开添加常用语 */
-  public static openPhraseEditor(): void {
-    AppStorage.setOrCreate(ImeState.PHRASE_DRAFT, '');
+  /** 打开添加常用语；从剪贴板记录进来时带原文，用户确认后再存（可填输入码） */
+  public static openPhraseEditor(draft: string = ''): void {
+    AppStorage.setOrCreate(ImeState.PHRASE_DRAFT, draft);
     AppStorage.setOrCreate(ImeState.PHRASE_CODE, '');
     ImeSession.setMode(ImeState.MODE_PHRASE_EDIT);
   }
 
-  /** 切换输入方案 */
+  /** 切换输入方案（输入方式面板 K14 与 A3 输入页）：方案持久化并同步进引擎 */
   public static selectScheme(id: string): void {
-    AppStorage.setOrCreate(ImeState.SCHEME, id);
-    // 26 键 / 九宫格两种形态跟着方案走，其余方案先按 26 键画
+    ImePrefs.setScheme(id);
+    // 英文方案切英文态，其余方案回中文态
+    const english = id === 'english26';
+    if ((AppStorage.get<boolean>(ImeState.CHINESE) ?? true) !== !english) {
+      AppStorage.setOrCreate(ImeState.CHINESE, !english);
+      if (ImeEngine.ready()) {
+        ImeSession.applyFrame(ImeEngine.setEnglishMode(english));
+      }
+    }
+    ImeSession.applyScheme(id);
+    ShuangpinKeys.refresh();
     const mode = id === 'pinyin9' ? ImeState.MODE_NINE : ImeState.MODE_QWERTY;
     AppStorage.setOrCreate(ImeState.MODE, mode);
     AppStorage.setOrCreate(ImeState.PREV_MODE, mode);
     if (AppStorage.get<boolean>(ImeState.CHINESE) ?? true) {
       AppStorage.setOrCreate(ImeState.ZH_MODE, mode);
     }
-  }
-
-  /** 键盘高度缩放（0.8–1.3），并让面板跟着改高 */
-  public static setKeyboardScale(scale: number): void {
-    const v = Math.min(1.3, Math.max(0.8, scale));
-    AppStorage.setOrCreate(ImeState.KB_SCALE, v);
+    ImeSession.syncNineKey();
     PanelController.applyKeyboardScale();
   }
 
-  /** 工具开关（繁体 / 左手 / 震动 / 气泡 / 全面屏 / 保留中文） */
-  public static toggleBool(key: string): void {
-    const cur = AppStorage.get<boolean>(key) ?? false;
-    AppStorage.setOrCreate(key, !cur);
+  /** 键盘高度缩放（0.8–1.3），并让面板跟着改高；持久化 */
+  public static setKeyboardScale(scale: number): void {
+    const v = Math.min(1.3, Math.max(0.8, scale));
+    ImePrefs.setKeyboardScale(v);
+    PanelController.applyKeyboardScale();
   }
 
-  // ---------- 剪贴板 ----------
+  /** 工具开关（繁体 / 左手 / 震动 / 气泡 / 全面屏 / 保留中文）：写盘并接引擎 */
+  public static toggleBool(key: string): void {
+    const next = ImePrefs.toggleFlag(key);
+    if (key === ImeState.TRAD) {
+      ImeSession.applyFrame(ImeEngine.setTraditional(next));
+    }
+  }
+
+  // ---------- 工具栏 ----------
+
+  public static addTool(id: string): void {
+    const list = (AppStorage.get<string[]>(ImeState.TOOLS) ?? []).slice();
+    if (list.indexOf(id) >= 0) {
+      return;
+    }
+    list.push(id);
+    ImePrefs.setTools(list);
+  }
+
+  public static removeTool(id: string): void {
+    const list = (AppStorage.get<string[]>(ImeState.TOOLS) ?? [])
+      .filter((t: string): boolean => t !== id);
+    ImePrefs.setTools(list);
+  }
+
+  public static resetTools(): void {
+    ImePrefs.setTools(ImeState.DEFAULT_TOOLS.slice());
+  }
+
+  // ---------- 剪贴板（历史落盘见 ClipboardStore，M4 接） ----------
 
   /** 读系统剪贴板并并入列表（去重，最多 1000 条） */
   public static syncPasteboard(): void {
@@ -384,30 +687,62 @@ export class ImeSession {
     }
   }
 
-  /** 加入一条剪贴板记录（同文置顶） */
-  public static addClip(text: string): void {
-    const list = ImeState.clips().slice();
-    const idx = list.findIndex((c: ClipItem): boolean => c.text === text);
-    if (idx >= 0) {
-      list.splice(idx, 1);
+  /**
+   * 工具栏「安全粘贴」：PasteButton 授权成功后才走到这里，读系统剪贴板入历史并上屏。
+   * 空剪贴板或读取失败退回历史里最近一条（同简单输入法工具栏）。
+   */
+  public static safePaste(): void {
+    if (!PanelController.fullAccess()) {
+      ImeSession.pasteLastClip();
+      return;
     }
-    list.unshift(new ClipItem(text, Date.now()));
-    AppStorage.setOrCreate<ClipItem[]>(ImeState.CLIPS, list.slice(0, 1000));
+    try {
+      pasteboard.getSystemPasteboard().getData().then((data: pasteboard.PasteData): void => {
+        let text = '';
+        try {
+          text = data.getPrimaryText() ?? '';
+        } catch (err) {
+          text = '';
+        }
+        if (text.length > 0) {
+          ImeSession.addClip(text);
+          ImeSession.commitRaw(text);
+        } else {
+          ImeSession.pasteLastClip();
+        }
+      }).catch((): void => {
+        ImeSession.pasteLastClip();
+      });
+    } catch (err) {
+      ImeSession.pasteLastClip();
+    }
+  }
+
+  /** 剪贴板读不到时退回历史里最近一条 */
+  public static pasteLastClip(): void {
+    const clips = ImeState.clips();
+    if (clips.length > 0 && clips[0].text.length > 0) {
+      ImeSession.commitRaw(clips[0].text);
+    }
+  }
+
+  /** 加入一条剪贴板记录（同文置顶；落盘在 ClipboardStore） */
+  public static addClip(text: string): void {
+    ClipboardStore.add(text);
   }
 
   public static removeClip(index: number): void {
-    const list = ImeState.clips().slice();
-    if (index < 0 || index >= list.length) {
-      return;
-    }
-    list.splice(index, 1);
-    AppStorage.setOrCreate<ClipItem[]>(ImeState.CLIPS, list);
+    ClipboardStore.remove(index);
     AppStorage.setOrCreate(ImeState.CLIP_OPEN, -1);
   }
 
   public static clearClips(): void {
-    AppStorage.setOrCreate<ClipItem[]>(ImeState.CLIPS, []);
-    AppStorage.setOrCreate(ImeState.CLIP_OPEN, -1);
+    ClipboardStore.clear();
+  }
+
+  /** 剪贴板「编辑」：把原文是 from 的那条改掉 */
+  public static editClip(index: number, from: string, text: string): void {
+    ClipboardStore.edit(index, from, text);
   }
 
   /** 整条写回系统剪贴板（复制按钮） */
@@ -420,60 +755,39 @@ export class ImeSession {
     }
   }
 
-  // ---------- 常用语 ----------
+  // ---------- 常用语（落盘在 PhraseStore，带输入码的短语重挂进引擎） ----------
 
   public static addPhrase(text: string, code: string): void {
     const body = text.trim();
     if (body.length === 0) {
       return;
     }
-    const list = ImeState.phrases().slice();
-    list.unshift(new PhraseItem(body, code.trim().toLowerCase(), '默认'));
-    AppStorage.setOrCreate<PhraseItem[]>(ImeState.PHRASES, list);
+    PhraseStore.add(body, code.trim().toLowerCase(), PhraseStore.rules().group);
   }
 
   public static removePhrase(index: number): void {
-    const list = ImeState.phrases().slice();
-    if (index < 0 || index >= list.length) {
+    PhraseStore.remove(index);
+  }
+
+  /** 把 Core 的一帧翻译成壳的动作：先上屏（replace 是先删光标前几个字符），再写界面状态与候选条位图 */
+  private static applyFrame(frame: NativeFrame | null): void {
+    if (frame === null) {
       return;
     }
-    list.splice(index, 1);
-    AppStorage.setOrCreate<PhraseItem[]>(ImeState.PHRASES, list);
-  }
-
-  // ---------- 工具栏 ----------
-
-  public static addTool(id: string): void {
-    const list = (AppStorage.get<string[]>(ImeState.TOOLS) ?? []).slice();
-    if (list.indexOf(id) >= 0) {
-      return;
+    if (frame.replace > 0) {
+      PanelController.deleteForward(frame.replace);
     }
-    list.push(id);
-    AppStorage.setOrCreate<string[]>(ImeState.TOOLS, list);
+    if (frame.commit.length > 0) {
+      PanelController.insertText(frame.commit);
+    }
+    ImeState.applyFrame(frame);
+    StripRenderer.update();
   }
 
-  public static removeTool(id: string): void {
-    const list = (AppStorage.get<string[]>(ImeState.TOOLS) ?? []).filter((t: string): boolean => t !== id);
-    AppStorage.setOrCreate<string[]>(ImeState.TOOLS, list);
-  }
-
-  public static resetTools(): void {
-    AppStorage.setOrCreate<string[]>(ImeState.TOOLS, ImeState.DEFAULT_TOOLS.slice());
-  }
-
-  /** 组字刷新：出候选、写显示串 */
-  public static refresh(): void {
-    const isT9 = ImeSession.isT9Mode();
-    const code = ImeEngine.code;
-    ImeState.setCode(code);
-    AppStorage.setOrCreate(ImeState.PREEDIT, ImeEngine.preedit(code, isT9));
-    AppStorage.setOrCreate<string[]>(ImeState.CANDIDATE_KEY, ImeEngine.suggest(code, isT9));
-  }
-
-  /** 上屏并收尾：组字串、候选清空 */
+  /** 上屏并收尾：组字串、候选清空（面板与英文态直上用，不经引擎） */
   private static commit(text: string): void {
     PanelController.insertText(text);
-    ImeEngine.reset();
     ImeState.setCode('');
+    StripRenderer.clear();
   }
 }

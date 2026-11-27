@@ -9,6 +9,10 @@ import { PanelHead } from './PanelHead';
 @Component
 export struct ToolbarTune {
   @StorageLink(ImeState.TOOLS) tools: string[] = [];
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_KEY_FN) palKeyFn: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
 
   /** 还没加进工具栏的工具 */
   private rest(): string[] {
@@ -28,11 +32,11 @@ export struct ToolbarTune {
       Column() {
         SymbolGlyph(toolIcon(id))
           .fontSize(23)
-          .fontColor([$r('app.color.ime_key_text')])
+          .fontColor([this.palText])
           .height(26)
         Text(toolLabel(id))
           .fontSize(11)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .maxLines(1)
           .margin({ top: 6 })
       }
@@ -42,12 +46,12 @@ export struct ToolbarTune {
       if (removable) {
         Text('-')
           .fontSize(15)
-          .fontColor($r('app.color.ime_key_sub'))
+          .fontColor(this.palGloss)
           .textAlign(TextAlign.Center)
           .width(22)
           .height(22)
           .borderRadius(11)
-          .backgroundColor($r('app.color.ime_fill'))
+          .backgroundColor(this.palKeyFn)
           .margin({ right: 4, top: 0 })
           .onClick((): void => {
             ImeSession.removeTool(id);
@@ -87,7 +91,7 @@ export struct ToolbarTune {
         Column() {
           Text('工具栏（按这个顺序排）')
             .fontSize(12)
-            .fontColor($r('app.color.ime_key_sub'))
+            .fontColor(this.palGloss)
             .width('100%')
             .padding({ left: 4, bottom: 10 })
 
@@ -105,7 +109,7 @@ export struct ToolbarTune {
 
           Text('全部工具（点一下加到末尾）')
             .fontSize(12)
-            .fontColor($r('app.color.ime_key_sub'))
+            .fontColor(this.palGloss)
             .width('100%')
             .padding({ left: 4, top: 16, bottom: 10 })
 
@@ -129,7 +133,7 @@ export struct ToolbarTune {
       .width('100%')
       .padding({ left: 8, right: 8, top: 12, bottom: 12 })
       .margin({ left: 3, right: 3, top: 5 })
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .borderRadius(14)
     }
     .width('100%')

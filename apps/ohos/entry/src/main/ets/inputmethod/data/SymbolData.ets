@@ -1,117 +1,126 @@
 /**
- * 符号面板数据：分类与条目跟 Core 的面板目录同源——`crates/qingjian-core/data/panel/catalog.tsv`
- * 原样打进 `rawfile/panel/catalog.tsv`，第一次打开面板时读一次，之后常驻内存。
- * 这样鸿蒙端和其它设备的符号分类、顺序、条目完全一致（24 类，5297 个）。
- * 读不到时退回下面这份内置兜底，保证面板不空。
+ * 面板目录数据：符号与表情的分类条目都来自 Core（`panelCatalog` 出口，编在内核里的目录），
+ * 与其它设备完全一致；不再用 rawfile 手工副本。第一次取是同步调用（出口很快，目录是常量表）。
+ * 「常用」分类按 `panelCommon`（用户使用记录）在每次打开面板时刷新，用过的排前面。
+ * 内核目录取不到时退回内置兜底，保证面板不空。
  */
-import { common } from '@kit.AbilityKit';
-import { util } from '@kit.ArkTS';
+import { ImeEngine } from '../model/ImeEngine';
 
 export class SymCategory {
   public name: string = '';
-  public symbols: string[] = [];
+  public items: string[] = [];
 
-  constructor(name: string, symbols: string[]) {
+  constructor(name: string, items: string[]) {
     this.name = name;
-    this.symbols = symbols;
+    this.items = items;
   }
 }
 
-/** 兜底分类：catalog 读不到（没打包 / 权限异常）时用 */
-const FALLBACK: SymCategory[] = [
-  new SymCategory('常用', [
-    ',', '。', '!', '?', ';', ':',
-    '、', '.', '“', '”', '‘', '’',
-    '(', ')', '【', '】', '《', '》',
-    '〈', '〉', '「', '」', '『', '』'
-  ]),
-  new SymCategory('中文标点', [
-    '，', '。', '、', '；', '：', '？',
-    '！', '“', '”', '‘', '’', '（',
-    '）', '【', '】', '《', '》', '〈',
-    '〉', '「', '」', '『', '』', '～'
-  ]),
-  new SymCategory('英文标点', [
-    ',', '.', ';', ':', '?', '!',
-    '(', ')', '[', ']', '{', '}',
-    '@', '#', '$', '%', '^', '&',
-    '*', '_', '=', '|', '/', '\\'
-  ]),
-  new SymCategory('数学', [
-    '＋', '－', '×', '÷', '＝', '≠',
-    '＜', '＞', '≤', '≥', '≈', '±',
-    '√', '∑', '∫', '∞', 'π', '°',
-    '′', '″', '℃', '‰', '％', '§'
-  ])
-];
-
-/** catalog.tsv 里符号那一组的分组名 */
-const GROUP: string = '符号';
-/** rawfile 路径 */
-const FILE: string = 'panel/catalog.tsv';
-
-let cats: SymCategory[] = FALLBACK;
-let loaded: boolean = false;
-let loading: Promise<boolean> | undefined = undefined;
-
-/** 当前分类表（同步读；没加载完就是兜底那份） */
-export function symbolCategories(): SymCategory[] {
-  return cats;
+interface RawSection {
+  group: string;
+  name: string;
+  items: string[];
 }
 
-export function symbolCatalogLoaded(): boolean {
+/** 兜底分类：目录取不到（内核没装好）时用 */
+const FALLBACK_SYMBOLS: SymCategory[] = [
+  new SymCategory('常用', [',', '。', '!', '?', ';', ':', '、', '.', '“', '”', '‘', '’']),
+  new SymCategory('中文标点', ['，', '。', '、', '；', '：', '？', '！', '“', '”', '‘', '’', '（',
+    '）', '【', '】', '《', '》', '～']),
+  new SymCategory('英文标点', [',', '.', ';', ':', '?', '!', '(', ')', '[', ']', '{', '}',
+    '@', '#', '$', '%', '&', '*', '/', '\\']),
+  new SymCategory('数学', ['＋', '－', '×', '÷', '＝', '≠', '＜', '＞', '≤', '≥', '≈', '±',
+    '√', '∑', '∞', 'π', '°', '℃'])
+];
+
+const FALLBACK_EMOJI: SymCategory[] = [
+  new SymCategory('常用', ['😀', '😂', '🥰', '😍', '😭', '😅', '👍', '🙏', '🎉', '❤️', '🤝', '👌'])
+];
+
+let sections: RawSection[] = [];
+let loaded = false;
+
+/** 读一次目录（同步）；成功后 symbolCategories / emojiCategories 都有数据 */
+export function loadPanelCatalog(): boolean {
+  if (loaded) {
+    return true;
+  }
+  const raw = ImeEngine.panelCatalog();
+  if (raw === null || !Array.isArray(raw)) {
+    return false;
+  }
+  sections = raw as RawSection[];
+  loaded = sections.length > 0;
   return loaded;
 }
 
-/** 读一次面板目录；已加载或正在加载时直接复用 */
-export function loadSymbolCatalog(ctx: common.Context): Promise<boolean> {
-  if (loaded) {
-    return Promise.resolve(true);
+/** 取一组的分类（`group` 是「符号」或「表情」）；目录没加载好时给兜底 */
+export function panelCategories(group: string): SymCategory[] {
+  if (!loaded) {
+    return group === '符号' ? FALLBACK_SYMBOLS : FALLBACK_EMOJI;
   }
-  if (loading !== undefined) {
-    return loading;
-  }
-  loading = ctx.resourceManager.getRawFileContent(FILE).then((data: Uint8Array): boolean => {
-    const text = util.TextDecoder.create('utf-8').decodeToString(data);
-    const parsed = parseCatalog(text);
-    if (parsed.length > 0) {
-      cats = parsed;
-      loaded = true;
-    }
-    return loaded;
-  }).catch((): boolean => {
-    return false;
-  });
-  return loading;
-}
-
-/** `分组\t分类\t条目\t名字` 逐行解析，只取符号那一组；行序就是分类顺序 */
-function parseCatalog(text: string): SymCategory[] {
   const out: SymCategory[] = [];
-  const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    let line = lines[i];
-    if (line.length === 0) {
-      continue;
+  for (const section of sections) {
+    if (section.group === group) {
+      out.push(new SymCategory(section.name, section.items.slice()));
     }
-    if (line.charAt(line.length - 1) === '\r') {
-      line = line.substring(0, line.length - 1);
-    }
-    const fields = line.split('\t');
-    if (fields.length < 3 || fields[0] !== GROUP) {
-      continue;
-    }
-    const name = fields[1];
-    const item = fields[2];
-    if (name.length === 0 || item.length === 0) {
-      continue;
-    }
-    let last = out.length > 0 ? out[out.length - 1] : undefined;
-    if (last === undefined || last.name !== name) {
-      last = new SymCategory(name, []);
-      out.push(last);
-    }
-    last.symbols.push(item);
   }
   return out;
 }
+
+/** 符号面板的分类 */
+export function symbolCategories(): SymCategory[] {
+  return panelCategories('符号');
+}
+
+/** 表情面板 Emoji 页的分类（颜文字单独一页） */
+export function emojiCategories(): SymCategory[] {
+  return panelCategories('表情').filter((c: SymCategory): boolean =>
+    c.name !== '颜文字' && c.items.length > 0 && isEmoji(c.items[0]));
+}
+
+/** 表情面板颜文字页的条目 */
+export function kaomojiItems(): string[] {
+  const hit = panelCategories('表情').find((c: SymCategory): boolean =>
+    c.name === '颜文字' || (c.items.length > 0 && !isEmoji(c.items[0])));
+  return hit === undefined ? [] : hit.items;
+}
+
+/** 粗判一个条目是不是 emoji：首字符在 emoji 区段（颜文字由标点符号组成） */
+function isEmoji(item: string): boolean {
+  const code = item.codePointAt(0) ?? 0;
+  return code >= 0x1F000 || (code >= 0x2600 && code <= 0x27BF) ||
+    (code >= 0x2190 && code <= 0x21FF && item.length > 1 && item.codePointAt(0)! >= 0x1F000);
+}
+
+/** 「常用」该显示的条目（用过的在前），打开面板时刷新；记录为空时返回空数组（面板不显示常用页） */
+export function panelCommon(group: string): string[] {
+  return ImeEngine.panelCommon(group);
+}
+
+/** 面板里点了一格，记一次使用 */
+export function recordPanelUse(item: string): void {
+  ImeEngine.recordPanelUse(item);
+}
+
+/**
+ * 面板打开时的分类表：Core 目录自带「常用」分类（使用记录排序），这里用它自己的那份，
+ * 使用记录非空时排在最前；表情组滤掉颜文字（它单独一页）与非 emoji 的分类。
+ */
+export function categoriesWithCommon(group: string): SymCategory[] {
+  let base = panelCategories(group);
+  if (group === GROUP_EMOJI) {
+    base = base.filter((c: SymCategory): boolean =>
+      c.name !== '颜文字' && c.items.length > 0 && isEmoji(c.items[0]));
+  }
+  const rest = base.filter((c: SymCategory): boolean => c.name !== '常用');
+  const common = panelCommon(group);
+  if (common.length === 0) {
+    return rest;
+  }
+  return [new SymCategory('常用', common)].concat(rest);
+}
+
+/** 保持引用：分组名常量放这里给两个面板共用 */
+export const GROUP_SYMBOLS = '符号';
+export const GROUP_EMOJI = '表情';

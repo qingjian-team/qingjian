@@ -9,6 +9,12 @@ import { Glyph } from './Glyph';
 @Component
 export struct NoticeBar {
   @StorageLink(ImeState.MODE) mode: string = ImeState.MODE_VOICE_NOTICE;
+  @StorageProp(ImeState.CANDIDATE_SCALE) candScale: number = 1;
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_SHADOW) palShadow: string = '#BDC1BA';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
 
   private message(): string {
     return this.mode === ImeState.MODE_TRANSLATE_NOTICE
@@ -24,16 +30,16 @@ export struct NoticeBar {
         Row({ space: 10 }) {
           SymbolGlyph($r('sys.symbol.info_circle'))
             .fontSize(17)
-            .fontColor([$r('app.color.ime_enter')])
+            .fontColor([this.palBrand])
           Text(this.message())
             .fontSize(13)
-            .fontColor($r('app.color.ime_key_text'))
+            .fontColor(this.palText)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           SymbolGlyph($r('sys.symbol.chevron_right'))
             .fontSize(16)
-            .fontColor([$r('app.color.ime_key_sub')])
+            .fontColor([this.palGloss])
         }
         .width('100%')
         .height('100%')
@@ -60,7 +66,7 @@ export struct NoticeBar {
 
         // 退出提示条：回上一键盘形态
         Button({ type: ButtonType.Normal, stateEffect: true }) {
-          Glyph({ icon: $r('sys.symbol.xmark'), iconSize: 16, tint: $r('app.color.ime_key_sub') })
+          Glyph({ icon: $r('sys.symbol.xmark'), iconSize: 16, tint: this.palGloss })
         }
         .backgroundColor(Color.Transparent)
         .width(38)
@@ -73,10 +79,11 @@ export struct NoticeBar {
         })
       }
       .width('100%')
-      .height(46)
+      // 与工具栏 / 候选条同高（62 × max(1, 字号档)）：keyboardAreaVp 按这个扣，底行不会挤出面板
+      .height(53 * Math.max(1, this.candScale))
       .borderRadius(13)
-      .backgroundColor($r('app.color.ime_key'))
-      .shadow({ radius: 1, offsetX: 0, offsetY: 1.5, color: $r('app.color.ime_key_shadow') })
+      .backgroundColor(this.palKey)
+      .shadow({ radius: 1, offsetX: 0, offsetY: 1.5, color: this.palShadow })
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')

@@ -1,12 +1,28 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { ImePrefs } from '../inputmethod/model/ImePrefs';
+import { ImeEngine } from '../inputmethod/model/ImeEngine';
+import { ImeShare } from '../inputmethod/model/ImeShare';
+import { ImeSession } from '../inputmethod/model/ImeSession';
+import { ImeState } from '../inputmethod/model/ImeState';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    // 设置应用与键盘面板共用一份 AppStorage 状态；设置落盘（有 dataGroupIds 时走共享沙箱）
+    if (AppStorage.get<string>(ImeState.MODE) === undefined) {
+      ImeSession.init();
+    }
+    ImePrefs.init(this.context);
+    // store 出口按目录读：共享沙箱批下来时，学习数据与输入法扩展共用同一份
+    void ImeShare.init(this.context).then((): void => {
+      const group = ImeShare.groupDir();
+      const userDir = group !== '' ? `${group}/user` : `${this.context.filesDir}/user`;
+      ImeEngine.setDirs(userDir, userDir);
+    });
   }
 
   onDestroy(): void {

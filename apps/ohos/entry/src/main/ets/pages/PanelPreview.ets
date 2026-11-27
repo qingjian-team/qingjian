@@ -28,6 +28,7 @@ struct PanelPreview {
   @StorageLink(ImeState.MODE) mode: string = ImeState.MODE_QWERTY;
   @StorageLink(ImeState.HAS_COMPOSITION) hasComposition: boolean = false;
   @StorageLink(ImeState.KB_SCALE) kbScale: number = 1;
+  @StorageProp(ImeState.PAL_BOARD) palBoard: string = '#E7EBE3';
 
   aboutToAppear(): void {
     ImeSession.init();
@@ -135,7 +136,7 @@ struct PanelPreview {
       }
       .width('100%')
       .height((272 + (this.mode === ImeState.MODE_RESIZE ? 56 : 0)) * this.kbScale)
-      .backgroundColor($r('app.color.ime_board'))
+      .backgroundColor(this.palBoard)
     }
     .width('100%')
     .height('100%')

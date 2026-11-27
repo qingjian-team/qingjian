@@ -143,11 +143,13 @@ K1–K20 已有 ArkTS 实现（`apps/ohos/entry/src/main/ets/inputmethod/`），
 
 沿用青简私用区（PUA）图标字体，字体随包加载；系统级符号（返回、删除、空格）可用 `sys.symbol.*`。原型里的图标是同一套 24×24 线稿（见 `proto.js` 的 `ICONS`），只作占位。
 
+**应用图标**：与 macOS / Windows 端 `app.svg` 同源——竹青绿渐变底 + 五根白竹简 + 一根 `#94BE52` 点缀。分层图标（`layered_image.json`：`background.png` / `foreground.png`，entry 与 AppScope 各一套）按鸿蒙规范两层都是 1024×1024 纯方形不裁圆角，圆角由桌面启动器统一裁切；前景竹简 glyph 居中占约 26%×68%。启动页 `startIcon.png`（512×512）是同一构图的圆角方块（四角透明），glyph 与桌面图标同比例，冷启动→桌面的过渡不跳变。源 SVG 与渲染脚本在 `assets/icon/harmonyos/`（需 `rsvg-convert`）。
+
 ## 各界面布局
 
 ### 键盘
 
-**工具栏态**：白色圆角卡横在键盘上方，左端品牌 logo（绿底两根竹简）进功能面板，中间最多 5 个定制工具（表情、切换键盘、语音、符号、剪贴板；多出来的横滑，翻译与键盘高度在第二屏），右端 `⌄` 收起键盘，两侧各一道竖线。下面四行键：
+**工具栏态**：白色圆角卡横在键盘上方，左端品牌 logo（绿底两根竹简）进功能面板，中间是可左右滑动的工具列表（首格「安全粘贴」用系统粘贴安全控件，其后依次表情、切换键盘、语音、符号、剪贴板；翻译与键盘高度可在「定制工具栏」加进来），右端 `⌄` 收起键盘，两侧各一道竖线。下面四行键：
 
 - 第一行 `Q…P` 带 1–0 角标（角标在左上，8dp 灰）
 - 第二行 `A…L` 带 `~ ! @ # % “ ” * ?`，左右各内缩 13dp
@@ -155,7 +157,7 @@ K1–K20 已有 ArkTS 实现（`apps/ohos/entry/src/main/ets/inputmethod/`），
 - 第四行 `符` `123` `,` 空格（显示「青简」）`。` `中` `⏎`
 - 底部 26dp 条：左地球（切换输入法）、右麦克风（语音），全面屏适配时与手势条同色
 
-**候选态**：工具栏整条换成候选条——第一行小字拼音 + 光标，第二行候选横滑，首选套 `accent` 浅底、其余无底；右端 `⌄` 进候选展开。云词带云标、生词译文用 `fresh` 橙。
+**候选态**：工具栏整条换成候选条——第一行小字拼音 + 光标，第二行候选横滑，首选套 `accent` 浅底、其余无底；右端 `⌄` 进候选展开。云词带云标、生词译文用 `fresh` 橙。条底色取渲染器按当前主题算出的 `surface`（`StripMeta.background`），与键盘区一致；键盘色板也按用户选的主题推，不再固定青简绿。
 
 **九宫格**：左列四个标点（`'` `。` `?` `!`），中间 3×3（`分词` 在 1 位用 `accent`，2 ABC…9 WXYZ，数字标左上），右列 `⌫` / `重输` / `0`；底行 `符` `123` 空格 `中` `⏎`。
 
@@ -238,11 +240,11 @@ K1–K20 已有 ArkTS 实现（`apps/ohos/entry/src/main/ets/inputmethod/`），
 | 用途 | NAPI 出口（对应 Android） | 返回 | ArkTS 侧处理 |
 |---|---|---|---|
 | 建/销会话 | `create` / `destroy` | `i64` 句柄 | 主线程调用，销毁置 0 |
-| 打字/选词 | `push`/`backspace`/`select`/`space` 等 | `Frame` JSON | 解析后 `InputClient.insertText/setPreviewText/deleteForward` |
-| 候选条元数据 | `renderStrip` | `StripMeta` JSON（宽高、命中区、拼音行位置） | 分配 ArrayBuffer |
-| 候选条像素 | `copyStrip` | 预乘 RGBA | 建 PixelMap 贴 Panel |
-| 桌面候选窗 | `renderCandidates` / `copyCandidates` | 同上，尺寸按桌面规格 | 浮层位图，坐标取光标矩形 |
-| 主题色 | `keyboardPalette` | `Palette` JSON | 设到键盘/面板 |
+| 打字/选词 | `push`/`backspace`/`select`/`space` 等 | `Frame` JSON | 解析后 `InputClient.insertText`、`replace` 先 `deleteForward` 再插。**框架没有 setPreviewText**，preedit 只画在候选条（自己的面板）里，不上输入框 |
+| 候选条元数据 | `renderStrip` | `StripMeta` JSON（宽高、命中区、拼音行位置） | 按宽高备 ArrayBuffer |
+| 候选条像素 | `copyStrip` | 预乘 RGBA | `image.createPixelMapSync` 建 PixelMap 贴 Panel |
+| 桌面候选窗 | `renderCandidates` / `copyCandidates` | 同上，尺寸按桌面规格 | 浮层位图，坐标取光标矩形（M7） |
+| 主题色 | `keyboardPalette` | `Palette` JSON | 写 AppStorage 的 PAL_* 键，组件 `@StorageProp` 订阅 |
 | 词库/设置 | `store/*` | JSON | 各页读写 |
 
 约定：句柄只在 UI 线程用；每个出口拦 panic，失败返回 null 当空帧；命中区直接用，不在 ArkTS 重算布局；彩色 emoji 渲染器画不出时由壳补绘。
@@ -264,6 +266,9 @@ K1–K20 已有 ArkTS 实现（`apps/ohos/entry/src/main/ets/inputmethod/`），
 - **符号面板跟 Core 同源。** 分类与条目来自 `crates/qingjian-core/data/panel/catalog.tsv`（`tools/corpus/symbol_panel.py` 生成），原样拷一份到 `entry/src/main/resources/rawfile/panel/catalog.tsv`，`data/SymbolData.ets` 首次打开面板读一次并按行序分组（24 类、5297 项），读不到时退回内置兜底。网格每屏 4 行、上下滑看更多，底部分类条左右滑。
 - **返回目标只认键盘。** `ImeSession.setMode` 只在进出 26 键 / 九宫格时更新 `PREV_MODE`，面板返回不会落到另一个面板上；从功能面板进「键盘高度」，完成后回键盘。
 - **预览页。** `pages/PanelPreview.ets` 不接框架，直接按 272dp 挂各形态，真机截图校对布局用（`main_pages.json` 已注册，应用入口仍是设置首页 `pages/Index`）。
+- **候选条一次按键只重建一次。** `StripRenderer` 把位图、命中区、条底色和兜底帧数据打成一个 `StripSnapshot` 写进 `ImeState.STRIP`，`CandidateBar` 只订阅这一个键。原先位图与 meta 分两次写，会出现「新位图配旧命中区」的中间帧；每次按键触发两轮重建，肉眼就是候选条闪烁。
+- **工具栏是横向 `List`。** 定制工具超过一屏左右滑；首格「安全粘贴」是系统 `PasteButton`，授权成功后 `ImeSession.safePaste()` 读剪贴板、入历史、上屏，失败退回历史最近一条并提示开启完整体验模式。应用级输入法不能用普通按钮直接读剪贴板。
+- **按键反馈。** `KeyFeedback` 用 `media.SoundPool` 复用两段随包短音效（`rawfile/key_tap.wav`、`key_delete.wav`），`vibrator.startVibration` 按震动档位振动；基础体验模式下系统禁用扬声器与振动，静默降级。开关在 A4 键盘页与 K16 功能面板。
 
 ## 与已有文档的关系
 

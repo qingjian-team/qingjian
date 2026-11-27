@@ -12,6 +12,10 @@ const PHRASE_MAX: number = 500;
 export struct PhraseEditor {
   @StorageLink(ImeState.PHRASE_DRAFT) draft: string = '';
   @StorageLink(ImeState.PHRASE_CODE) code: string = '';
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
 
   private onlyLetters(text: string): string {
     let out = '';
@@ -44,9 +48,9 @@ export struct PhraseEditor {
       // 文本域
       Column() {
         TextArea({ text: this.draft, placeholder: '输入要保存的文字' })
-          .placeholderColor($r('app.color.ime_key_icon'))
+          .placeholderColor(this.palGloss)
           .fontSize(16)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .backgroundColor(Color.Transparent)
           .width('100%')
           .height(104)
@@ -56,25 +60,25 @@ export struct PhraseEditor {
           })
         Text(`${this.draft.length}/${PHRASE_MAX}`)
           .fontSize(12)
-          .fontColor($r('app.color.ime_key_sub'))
+          .fontColor(this.palGloss)
           .width('100%')
           .textAlign(TextAlign.End)
       }
       .width('100%')
       .padding({ left: 14, right: 14, top: 10, bottom: 8 })
       .margin({ left: 6, right: 6, top: 5 })
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .borderRadius(10)
 
       // 输入码
       Row({ space: 8 }) {
         Text('输入码')
           .fontSize(13)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
         TextInput({ text: this.code, placeholder: '只收字母' })
-          .placeholderColor($r('app.color.ime_key_icon'))
+          .placeholderColor(this.palGloss)
           .fontSize(13)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .backgroundColor(Color.Transparent)
           .layoutWeight(1)
           .maxLength(24)
@@ -92,7 +96,7 @@ export struct PhraseEditor {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           Text('添加')
             .fontSize(13)
-            .fontColor($r('app.color.ime_enter'))
+            .fontColor(this.palBrand)
         }
         .backgroundColor(Color.Transparent)
         .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -108,7 +112,7 @@ export struct PhraseEditor {
       .height(44)
       .padding({ left: 14, right: 14 })
       .margin({ left: 6, right: 6, top: 8 })
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .borderRadius(10)
       .alignItems(VerticalAlign.Center)
 

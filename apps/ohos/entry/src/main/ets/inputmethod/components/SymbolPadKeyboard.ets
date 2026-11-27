@@ -73,5 +73,7 @@ export struct SymbolPadKeyboard {
     .layoutWeight(1)
     .padding({ left: BOARD_PAD, right: BOARD_PAD })
     .justifyContent(FlexAlign.Start)
+    // 按键气泡浮在键上方（溢出键盘区、压到工具栏），整层提到工具栏之上才不被遮住
+    .zIndex(1)
   }
 }

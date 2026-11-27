@@ -85,6 +85,10 @@ export class KeyDef {
   public letter: boolean = false;
   /** 键面显示用（大写态时字母键要显示大写） */
   public upper: boolean = false;
+  /** 长按气泡里的候选字符（字母键是「大写、角标、小写」）；空表示只有单字放大气泡 */
+  public choices: string[] = [];
+  /** 长按气泡不滑时默认选中第几个（字母键是角标） */
+  public initialChoice: number = 0;
 
   public static flex(act: KeyAct, data: string, label: string, style: KeyStyle = KeyStyle.NORMAL,
     weight: number = 1, fontScale: number = 1): KeyDef {
@@ -171,7 +175,7 @@ export function fireKey(k: KeyDef): void {
       ImeSession.collapse();
       break;
     case KeyAct.VOICE:
-      ImeSession.setMode(ImeState.MODE_VOICE_NOTICE);
+      ImeSession.openVoice();
       break;
     case KeyAct.LANG:
     default:
@@ -196,6 +200,9 @@ export function qwertyRows(): KeyDef[][] {
     k.sub = ROW1_NUMS[i];
     k.letter = true;
     k.upper = true;
+    // 长按气泡：大写、角标数字、小写；不滑抬手出角标（同安卓 Letter.choices）
+    k.choices = [ROW1[i].toUpperCase(), ROW1_NUMS[i], ROW1[i]];
+    k.initialChoice = 1;
     row1.push(k);
   }
   rows.push(row1);
@@ -206,6 +213,8 @@ export function qwertyRows(): KeyDef[][] {
     k.hint = ROW2_HINTS[i];
     k.letter = true;
     k.upper = true;
+    k.choices = [ROW2[i].toUpperCase(), ROW2_HINTS[i], ROW2[i]];
+    k.initialChoice = 1;
     row2.push(k);
   }
   rows.push(row2);
@@ -219,6 +228,8 @@ export function qwertyRows(): KeyDef[][] {
     k.hint = ROW3_HINTS[i];
     k.letter = true;
     k.upper = true;
+    k.choices = [ROW3[i].toUpperCase(), ROW3_HINTS[i], ROW3[i]];
+    k.initialChoice = 1;
     row3.push(k);
   }
   const del = KeyDef.fixed(KeyAct.BACKSPACE, '', '', KeyStyle.FN, 44);
@@ -243,14 +254,18 @@ export function rowInset(rowIndex: number): number {
   return rowIndex === 1 ? 16 : 5;
 }
 
-/** 顶部条高度（vp）：工具栏 / 提示条 46 + 上下外边距 6 + 5 */
-export const TOP_STRIP_VP: number = 57;
+/** 顶部条内容高度（vp）：同安卓 barHeight = 62 × max(1, 候选字号档)，工具栏与候选条同高 */
+export function topStripContentVp(): number {
+  const scale = AppStorage.get<number>(ImeState.CANDIDATE_SCALE) ?? 1;
+  return 53 * Math.max(1, scale);
+}
+
 /** 键盘高度调节时多出的把手条（vp） */
 export const RESIZE_STRIP_VP: number = 56;
 
-/** 键盘可用高度（vp）：面板总高减去顶部条；面板还没测出来时兜底 150 */
+/** 键盘可用高度（vp）：面板总高减去顶部条（内容 + 上下外边距 6 + 5）；面板还没测出来时兜底 150 */
 export function keyboardAreaVp(panelH: number, resize: boolean): number {
-  const used = TOP_STRIP_VP + (resize ? RESIZE_STRIP_VP : 0);
+  const used = topStripContentVp() + 11 + (resize ? RESIZE_STRIP_VP : 0);
   return Math.max(150, panelH - used);
 }
 
@@ -360,8 +375,8 @@ export function symbolPadRows(chinese: boolean): KeyDef[][] {
   const enterKey = KeyDef.fixed(KeyAct.ENTER, '', '', KeyStyle.ENTER, 56);
   enterKey.icon = $r('sys.symbol.return_down_left');
   rows.push([
-    KeyDef.fixed(KeyAct.MORE_SYMBOL, '', '更多', KeyStyle.FN, 44, 0.78),
     KeyDef.fixed(KeyAct.BACK_PANEL, '', '返回', KeyStyle.FN, 44, 0.78),
+    KeyDef.fixed(KeyAct.MORE_SYMBOL, '', '更多', KeyStyle.FN, 44, 0.78),
     KeyDef.flex(KeyAct.SPACE, '', '空格', KeyStyle.NORMAL, 1, 0.82),
     KeyDef.fixed(KeyAct.CHINESE, '', '', KeyStyle.FN, 42),
     enterKey
@@ -403,13 +418,13 @@ export function numberRightCol(): KeyDef[] {
   ];
 }
 
-/** 数字键盘底行：符 / 返回 / 0 / 空格 / ⏎ */
+/** 数字键盘底行：符 / 返回 / 0 / 空格 / ⏎；返回与 0、空格同为弹性等宽 */
 export function numberBottomRow(): KeyDef[] {
   const enterKey = KeyDef.fixed(KeyAct.ENTER, '', '', KeyStyle.ENTER, 56);
   enterKey.icon = $r('sys.symbol.return_down_left');
   return [
     KeyDef.fixed(KeyAct.SYMBOL, '', '符', KeyStyle.FN, 44, 0.8),
-    KeyDef.fixed(KeyAct.BACK_PANEL, '', '返回', KeyStyle.FN, 44, 0.78),
+    KeyDef.flex(KeyAct.BACK_PANEL, '', '返回', KeyStyle.FN, 1, 0.78),
     KeyDef.flex(KeyAct.PUNCT, '0', '0', KeyStyle.NORMAL, 1, 0.95),
     KeyDef.flex(KeyAct.SPACE, '', '空格', KeyStyle.NORMAL, 1, 0.82),
     enterKey

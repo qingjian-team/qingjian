@@ -4098,7 +4098,11 @@ dependencies = [
 name = "qingjian-ohos"
 version = "0.1.0-dev"
 dependencies = [
+ "qingjian-core",
+ "qingjian-learning",
  "qingjian-shell",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 

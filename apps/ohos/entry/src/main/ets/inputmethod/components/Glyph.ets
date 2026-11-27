@@ -6,7 +6,7 @@
 export struct Glyph {
   icon: Resource = $r('sys.symbol.circle');
   @Prop iconSize: number = 19;
-  @Prop tint: ResourceColor = $r('app.color.ime_key_text');
+  @Prop tint: ResourceColor = '#272727';
 
   build() {
     Text() {

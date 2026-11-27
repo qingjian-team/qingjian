@@ -8,7 +8,8 @@
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
 import { KeyRepeat } from '../model/KeyRepeat';
-import { SymCategory, loadSymbolCatalog, symbolCatalogLoaded, symbolCategories } from '../data/SymbolData';
+import { GROUP_SYMBOLS, SymCategory, categoriesWithCommon, loadPanelCatalog,
+  panelCategories, recordPanelUse } from '../data/SymbolData';
 import { Glyph } from './Glyph';
 
 @Component
@@ -17,25 +18,21 @@ export struct SymbolPanel {
   @StorageLink(ImeState.SYMBOL_CAT) cat: number = 0;
   @StorageLink(ImeState.LEFT_HAND) leftHand: boolean = false;
   @StorageProp(ImeState.PANEL_H) panelH: number = 272;
-  /** 分类表：catalog 读完会替换成完整的那份 */
-  @State cats: SymCategory[] = symbolCategories();
+  @StorageProp(ImeState.PAL_KEY_FN) palKeyFn: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_ON_BRAND) palOnBrand: string = '#1F221A';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
+  @StorageProp(ImeState.PAL_FAINT) palFaint: string = '#D8D8DC';
+  /** 分类表：打开面板时刷新（「常用」按使用记录排前） */
+  @State cats: SymCategory[] = panelCategories(GROUP_SYMBOLS);
   /** 删除键长按连删 */
   private delRepeat: KeyRepeat = new KeyRepeat();
 
   aboutToAppear(): void {
-    if (symbolCatalogLoaded()) {
-      this.cats = symbolCategories();
-      return;
-    }
-    const ctx = this.getUIContext().getHostContext();
-    if (ctx === undefined) {
-      return;
-    }
-    loadSymbolCatalog(ctx).then((ok: boolean): void => {
-      if (ok) {
-        this.cats = symbolCategories();
-      }
-    });
+    loadPanelCatalog();
+    this.cats = categoriesWithCommon(GROUP_SYMBOLS);
   }
 
   aboutToDisappear(): void {
@@ -54,7 +51,7 @@ export struct SymbolPanel {
     if (this.cats.length === 0) {
       return [];
     }
-    return this.cats[this.catIndex()].symbols;
+    return this.cats[this.catIndex()].items;
   }
 
   /** 一格高度：正好排 4 行，多出来的上下滑 */
@@ -69,7 +66,7 @@ export struct SymbolPanel {
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         Text(sym)
           .fontSize(17)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .textAlign(TextAlign.Center)
           .maxLines(1)
       }
@@ -80,12 +77,13 @@ export struct SymbolPanel {
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
       .onClick((): void => {
         ImeSession.commitRaw(sym);
+        recordPanelUse(sym);
       })
     }
     .height(this.cellH())
     .border({
       width: { right: 0.5, bottom: 0.5 },
-      color: $r('app.color.ime_grid_line')
+      color: this.palFaint
     })
   }
 
@@ -95,7 +93,7 @@ export struct SymbolPanel {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       SymbolGlyph($r('sys.symbol.delete_left'))
         .fontSize(19)
-        .fontColor([$r('app.color.ime_key_text')])
+        .fontColor([this.palText])
     }
     .backgroundColor(Color.Transparent)
     .layoutWeight(1)
@@ -124,7 +122,7 @@ export struct SymbolPanel {
       SymbolGlyph($r('sys.symbol.lock'))
         .fontSize(17)
         .fontColor([this.lock
-          ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
+          ? this.palBrand : this.palText])
     }
     .backgroundColor(Color.Transparent)
     .layoutWeight(1)
@@ -144,7 +142,7 @@ export struct SymbolPanel {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           Text('返回')
             .fontSize(14)
-            .fontColor($r('app.color.ime_key_text'))
+            .fontColor(this.palText)
             .textAlign(TextAlign.Center)
         }
         .backgroundColor(Color.Transparent)
@@ -161,7 +159,7 @@ export struct SymbolPanel {
       this.lockKey()
     }
     .width(46).height('100%')
-    .backgroundColor($r('app.color.ime_key_fn'))
+    .backgroundColor(this.palKeyFn)
     .justifyContent(FlexAlign.SpaceAround)
     .alignItems(HorizontalAlign.Center)
   }
@@ -173,7 +171,7 @@ export struct SymbolPanel {
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         SymbolGlyph($r('sys.symbol.keyboard'))
           .fontSize(21)
-          .fontColor([$r('app.color.ime_key_icon')])
+          .fontColor([this.palGloss])
       }
       .backgroundColor(Color.Transparent)
       .width(50).height(50) //.padding(0)
@@ -189,11 +187,11 @@ export struct SymbolPanel {
               Text(c.name)
                 .fontSize(16)
                 .fontColor(index === this.catIndex()
-                  ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                  ? this.palOnBrand : this.palText)
                 .maxLines(1)
             }.height(50)
             .backgroundColor(index === this.catIndex()
-              ? $r('app.color.ime_accent') : Color.Transparent)
+              ? this.palPressed : Color.Transparent)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
             .borderRadius(8)
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
@@ -223,12 +221,12 @@ export struct SymbolPanel {
               Text(c.name)
                 .fontSize(13)
                 .fontColor(index === this.catIndex()
-                  ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                  ? this.palOnBrand : this.palText)
                 .textAlign(TextAlign.Center)
                 .maxLines(1)
             }
             .backgroundColor(index === this.catIndex()
-              ? $r('app.color.ime_accent') : Color.Transparent)
+              ? this.palPressed : Color.Transparent)
             // 统一占满列宽再居中：分类名长短不一，收缩布局会让文字起点参差
             .width('100%')
             .padding({ top: 9, bottom: 9 })
@@ -248,7 +246,7 @@ export struct SymbolPanel {
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         SymbolGlyph($r('sys.symbol.keyboard'))
           .fontSize(21)
-          .fontColor([$r('app.color.ime_key_icon')])
+          .fontColor([this.palGloss])
       }.width("100%").height(42)
       .backgroundColor(Color.Transparent)
       .padding({ left: 9, right: 9, top: 9, bottom: 9 })

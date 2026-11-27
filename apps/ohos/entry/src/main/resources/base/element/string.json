@@ -27,6 +27,10 @@
     {
       "name": "InputMethod_label",
       "value": "青简"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "语音输入需要使用麦克风把你说的话转成文字"
     }
   ]
 }

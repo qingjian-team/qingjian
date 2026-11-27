@@ -46,7 +46,10 @@ else()
 endif()
 set(OHOS_LLVM ${OHOS_NDK}/llvm/bin)
 
-# 生成交叉编译配置：两个 ABI 都写上，谁构建都齐（机器相关，core/.cargo/ 不入库）
+# 生成交叉编译配置：两个 ABI 都写上，谁构建都齐（机器相关，core/.cargo/ 不入库）。
+# soname 必须写：Rust 的 cdylib 默认不带 SONAME，ld 会把 NEEDED 记成构建时的相对路径
+# （rust/<target>/release/libqingjian_ohos.so），真机上按这个名字找不到库，dlopen 失败、
+# ArkTS 里 libentry.so 导进来的模块对象是 undefined（2026-11-27 真机踩过）。
 file(WRITE ${QINGJIAN_CORE_DIR}/.cargo/config.toml
 "# 交叉编译工具链：entry 的 CMakeLists.txt 在配置阶段生成（机器相关，不入库）。\n"
 "# 路径含空格，必须用 TOML 数组形式写 rustflags，不能用环境变量 RUSTFLAGS（空格会被切开）。\n\n"
@@ -55,12 +58,14 @@ file(WRITE ${QINGJIAN_CORE_DIR}/.cargo/config.toml
 "rustflags = [\n"
 "    \"-C\", \"link-arg=--target=aarch64-linux-ohos\",\n"
 "    \"-C\", \"link-arg=--sysroot=${OHOS_NDK}/sysroot\",\n"
+"    \"-C\", \"link-arg=-Wl,-soname,${QINGJIAN_SO_NAME}\",\n"
 "]\n\n"
 "[target.x86_64-unknown-linux-ohos]\n"
 "linker = \"${OHOS_LLVM}/${CLANG}\"\n"
 "rustflags = [\n"
 "    \"-C\", \"link-arg=--target=x86_64-linux-ohos\",\n"
 "    \"-C\", \"link-arg=--sysroot=${OHOS_NDK}/sysroot\",\n"
+"    \"-C\", \"link-arg=-Wl,-soname,${QINGJIAN_SO_NAME}\",\n"
 "]\n\n"
 "[env]\n"
 "CC_aarch64-unknown-linux-ohos = \"${OHOS_LLVM}/${CLANG}\"\n"

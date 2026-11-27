@@ -24,15 +24,20 @@ const SCHEMES: SchemeItem[] = [
   new SchemeItem('pinyin9', '拼', '9', '拼音 9 键'),
   new SchemeItem('pinyin26', '拼', '26', '拼音 26 键'),
   new SchemeItem('shuangpin', '双', '26', '双拼'),
-  new SchemeItem('wubi', '五', '86', '五笔 86'),
+  new SchemeItem('wubi86', '五', '86', '五笔 86'),
   new SchemeItem('zhuyin', 'ㄅ', '26', '注音大千'),
-  new SchemeItem('english', 'EN', '26', '英文 26'),
+  new SchemeItem('english26', 'EN', '26', '英文 26'),
   new SchemeItem('japanese', 'あ', '26', '日语 罗马音')
 ];
 
 @Component
 export struct KeyboardPicker {
   @StorageLink(ImeState.SCHEME) scheme: string = 'pinyin26';
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
 
   build() {
     Column() {
@@ -43,7 +48,7 @@ export struct KeyboardPicker {
           ImeSession.backToPrevMode();
         },
         onAction: (): void => {
-          ImeSession.openFunctions(1);
+          ImeSession.openSettings();
         }
       })
 
@@ -58,10 +63,10 @@ export struct KeyboardPicker {
                     Text(item.glyph)
                       .fontSize(17)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor($r('app.color.ime_key_text'))
+                      .fontColor(this.palText)
                     Text(item.num)
                       .fontSize(8)
-                      .fontColor($r('app.color.ime_key_sub'))
+                      .fontColor(this.palGloss)
                       .margin({ top: 1 })
                   }
                   .width(50)
@@ -70,10 +75,10 @@ export struct KeyboardPicker {
                   .border({
                     width: 1.5,
                     color: this.scheme === item.id
-                      ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')
+                      ? this.palBrand : this.palText
                   })
                   .backgroundColor(this.scheme === item.id
-                    ? $r('app.color.ime_accent') : Color.Transparent)
+                    ? this.palPressed : Color.Transparent)
                   .justifyContent(FlexAlign.Center)
 
                   if (this.scheme === item.id) {
@@ -84,14 +89,14 @@ export struct KeyboardPicker {
                       .width(16)
                       .height(16)
                       .borderRadius(8)
-                      .backgroundColor($r('app.color.ime_enter'))
+                      .backgroundColor(this.palBrand)
                       .offset({ x: 4, y: -6 })
                   }
                 }
 
                 Text(item.name)
                   .fontSize(11)
-                  .fontColor($r('app.color.ime_key_text'))
+                  .fontColor(this.palText)
                   .maxLines(1)
                   .margin({ top: 4 })
               }
@@ -119,7 +124,7 @@ export struct KeyboardPicker {
       .layoutWeight(1)
       .padding({ left: 6, right: 6, top: 10 })
       .margin({ left: 3, right: 3, top: 5 })
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .borderRadius(14)
       .align(Alignment.Top)
     }

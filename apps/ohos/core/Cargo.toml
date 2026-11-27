@@ -11,7 +11,11 @@ name = "qingjian_ohos"
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+qingjian-core.workspace = true
+qingjian-learning.workspace = true
 qingjian-shell.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 
 [lints]

@@ -14,6 +14,13 @@ export struct ClipboardPanel {
   @StorageLink(ImeState.CLIP_OPEN) openIndex: number = -1;
   @StorageLink(ImeState.CLIPS) clips: ClipItem[] = [];
   @StorageLink(ImeState.PHRASES) phrases: PhraseItem[] = [];
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_KEY_FN) palKeyFn: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_ON_BRAND) palOnBrand: string = '#1F221A';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
+  @StorageProp(ImeState.PAL_FAINT) palFaint: string = '#D8D8DC';
 
   private toggle(index: number): void {
     AppStorage.setOrCreate(ImeState.CLIP_OPEN, this.openIndex === index ? -1 : index);
@@ -25,7 +32,7 @@ export struct ClipboardPanel {
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         Text('编辑')
           .fontSize(13)
-          .fontColor($r('app.color.ime_key_sub'))
+          .fontColor(this.palGloss)
       }
       .backgroundColor(Color.Transparent)
       .padding({ left: 6, right: 6, top: 4, bottom: 4 })
@@ -38,20 +45,20 @@ export struct ClipboardPanel {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           Text('常用语')
             .fontSize(13)
-            .fontColor($r('app.color.ime_key_sub'))
+            .fontColor(this.palGloss)
         }
         .backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6, top: 4, bottom: 4 })
         .borderRadius(6)
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
         .onClick((): void => {
-          ImeSession.addPhrase(text, '');
-          AppStorage.setOrCreate(ImeState.CLIP_TAB, 1);
+          // 带原文进编辑页：确认文字并可选填输入码后再存
+          ImeSession.openPhraseEditor(text);
         })
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           Text('拆词')
             .fontSize(13)
-            .fontColor($r('app.color.ime_key_sub'))
+            .fontColor(this.palGloss)
         }
         .backgroundColor(Color.Transparent)
         .padding({ left: 6, right: 6, top: 4, bottom: 4 })
@@ -81,7 +88,7 @@ export struct ClipboardPanel {
     .width('100%')
     .margin({ top: 8 })
     .padding({ top: 8 })
-    .border({ width: { top: 0.5 }, color: $r('app.color.ime_line') })
+    .border({ width: { top: 0.5 }, color: this.palFaint })
   }
 
   @Builder
@@ -90,13 +97,13 @@ export struct ClipboardPanel {
       Row() {
         Text(item.text)
           .fontSize(13)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .lineHeight(20)
           .maxLines(this.openIndex === index ? 6 : 3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
         Button({ type: ButtonType.Normal, stateEffect: true }) {
-          Glyph({ icon: $r('sys.symbol.chevron_down'), iconSize: 15, tint: $r('app.color.ime_key_sub') })
+          Glyph({ icon: $r('sys.symbol.chevron_down'), iconSize: 15, tint: this.palGloss })
         }
         .backgroundColor(Color.Transparent)
         .width(32)
@@ -118,7 +125,7 @@ export struct ClipboardPanel {
     .width('100%')
     .padding({ left: 14, right: 14, top: 12, bottom: 12 })
     .margin({ left: 8, right: 8, bottom: 8 })
-    .backgroundColor($r('app.color.ime_key'))
+    .backgroundColor(this.palKey)
     .borderRadius(12)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
@@ -133,13 +140,13 @@ export struct ClipboardPanel {
         Column() {
           Text(item.text)
             .fontSize(15)
-            .fontColor($r('app.color.ime_key_text'))
+            .fontColor(this.palText)
             .maxLines(this.openIndex === index ? 6 : 2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (item.code.length > 0) {
             Text(item.code)
               .fontSize(11)
-              .fontColor($r('app.color.ime_key_sub'))
+              .fontColor(this.palGloss)
               .margin({ top: 3 })
           }
         }
@@ -148,8 +155,8 @@ export struct ClipboardPanel {
 
         Text(item.group)
           .fontSize(11)
-          .fontColor($r('app.color.ime_key_sub'))
-          .backgroundColor($r('app.color.ime_fill'))
+          .fontColor(this.palGloss)
+          .backgroundColor(this.palKeyFn)
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
           .borderRadius(6)
       }
@@ -163,7 +170,7 @@ export struct ClipboardPanel {
     .width('100%')
     .padding({ left: 14, right: 14, top: 12, bottom: 12 })
     .margin({ left: 8, right: 8, bottom: 8 })
-    .backgroundColor($r('app.color.ime_key'))
+    .backgroundColor(this.palKey)
     .borderRadius(12)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onClick((): void => {
@@ -175,7 +182,7 @@ export struct ClipboardPanel {
   emptyView(text: string) {
     Text(text)
       .fontSize(13)
-      .fontColor($r('app.color.ime_key_sub'))
+      .fontColor(this.palGloss)
       .textAlign(TextAlign.Center)
       .width('100%')
       .padding({ top: 42, bottom: 42 })
@@ -207,7 +214,7 @@ export struct ClipboardPanel {
         ? `共 ${this.clips.length}/1000 条`
         : `共 ${this.phrases.length} 条常用语，打输入码可直接出`)
         .fontSize(12)
-        .fontColor($r('app.color.ime_key_sub'))
+        .fontColor(this.palGloss)
         .textAlign(TextAlign.Center)
         .width('100%')
         .padding({ top: 8, bottom: 6 })
@@ -242,8 +249,8 @@ export struct ClipboardPanel {
         Row() {
           Text('默认')
             .fontSize(14)
-            .fontColor($r('app.color.ime_accent_ink'))
-            .backgroundColor($r('app.color.ime_accent'))
+            .fontColor(this.palOnBrand)
+            .backgroundColor(this.palPressed)
             .padding({ left: 12, right: 12, top: 5, bottom: 5 })
             .borderRadius(8)
         }

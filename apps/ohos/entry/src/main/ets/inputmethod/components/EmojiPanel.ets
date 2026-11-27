@@ -1,23 +1,73 @@
 /**
  * 表情面板（原型 K7 / K8）：表头 Emoji / 颜文字，8 列方格铺满，
  * 底部小类（常用 / 笑脸 / 人物…），右下角删除。上屏后留在面板里。
+ * 分类与条目来自 Core 的面板目录（表情组），「常用」按使用记录排前；
+ * 长按表情出五档肤色（`skinTones` 出口）。内核目录取不到时退回内置兜底。
  */
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
-import { EMOJI_CATS, EmojiCat, KAOMOJI } from '../data/EmojiData';
+import { Native } from '../model/Native';
+import { GROUP_EMOJI, SymCategory, categoriesWithCommon,
+  kaomojiItems, loadPanelCatalog, recordPanelUse } from '../data/SymbolData';
 import { PanelHead } from './PanelHead';
-import { Glyph } from './Glyph';
+
+/** 兜底小类：目录取不到时用 */
+const FALLBACK_CATS: SymCategory[] = [
+  new SymCategory('常用', ['😀', '😂', '🥰', '😍', '😭', '😅', '👍', '🙏', '🎉', '❤️', '🤝', '👌'])
+];
 
 @Component
 export struct EmojiPanel {
   @StorageLink(ImeState.EMOJI_TAB) tab: number = 0;
   @StorageLink(ImeState.EMOJI_CAT) cat: number = 0;
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_ON_BRAND) palOnBrand: string = '#1F221A';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
+  @StorageProp(ImeState.PAL_FAINT) palFaint: string = '#D8D8DC';
+  /** Emoji 页的小类 */
+  @State cats: SymCategory[] = FALLBACK_CATS;
+  /** 颜文字条目 */
+  @State kaomoji: string[] = [];
+  /** 长按出的肤色选择条：当前条目与五档 */
+  @State tonesFor: string = '';
+  @State tones: string[] = [];
+
+  aboutToAppear(): void {
+    loadPanelCatalog();
+    // 「常用」在前（用过的排前），颜文字滤到单独一页
+    this.cats = categoriesWithCommon(GROUP_EMOJI);
+    if (this.cats.length === 0) {
+      this.cats = FALLBACK_CATS;
+    }
+    this.kaomoji = kaomojiItems();
+    if (this.cat >= this.cats.length) {
+      AppStorage.setOrCreate(ImeState.EMOJI_CAT, 0);
+    }
+  }
 
   private emojis(): string[] {
-    if (this.cat < 0 || this.cat >= EMOJI_CATS.length) {
+    if (this.cat < 0 || this.cat >= this.cats.length) {
       return [];
     }
-    return EMOJI_CATS[this.cat].items;
+    return this.cats[this.cat].items;
+  }
+
+  /** 点一格：上屏、记使用、收起肤色条 */
+  private pick(item: string): void {
+    ImeSession.commitKeep(item);
+    recordPanelUse(item);
+    this.tonesFor = '';
+  }
+
+  /** 长按一格：出五档肤色（不能接肤色的表情是空数组，不出条） */
+  private longPress(item: string): void {
+    const tones = Native.skinTones(item);
+    if (tones !== null && tones.length > 1) {
+      this.tonesFor = item;
+      this.tones = tones;
+    }
   }
 
   build() {
@@ -30,8 +80,38 @@ export struct EmojiPanel {
         },
         onTab: (index: number): void => {
           AppStorage.setOrCreate(ImeState.EMOJI_TAB, index);
+          this.tonesFor = '';
         }
       })
+
+      // 肤色选择条（长按表情后出现）
+      if (this.tonesFor.length > 0) {
+        Row({ space: 8 }) {
+          Text(this.tonesFor)
+            .fontSize(22)
+          ForEach(this.tones, (tone: string, index: number) => {
+            Text(tone)
+              .fontSize(24)
+              .padding(4)
+              .borderRadius(8)
+              .backgroundColor(this.palPressed)
+              .onClick((): void => {
+                this.pick(tone);
+              })
+          }, (tone: string, index: number) => `tone_${index}`)
+          Blank()
+          Text('×')
+            .fontSize(16)
+            .fontColor(this.palGloss)
+            .padding(6)
+            .onClick((): void => {
+              this.tonesFor = '';
+            })
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .backgroundColor(this.palKey)
+      }
 
       // 内容卡
       Column() {
@@ -51,8 +131,12 @@ export struct EmojiPanel {
                 .borderRadius(8)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                 .onClick((): void => {
-                  ImeSession.commitKeep(emoji);
+                  this.pick(emoji);
                 })
+                .gesture(LongPressGesture({ repeat: false, duration: 500 })
+                  .onAction((): void => {
+                    this.longPress(emoji);
+                  }))
               }
               .aspectRatio(1)
             }, (emoji: string, index: number) => `e_${this.cat}_${index}`)
@@ -66,24 +150,25 @@ export struct EmojiPanel {
           .scrollBar(BarState.Off)
         } else {
           Grid() {
-            ForEach(KAOMOJI, (text: string, index: number) => {
+            ForEach(this.kaomoji, (text: string, index: number) => {
               GridItem() {
                 Text(text)
-                  .fontSize(14)
-                  .fontColor($r('app.color.ime_key_text'))
+                  .fontSize(13)
+                  .fontColor(this.palText)
                   .textAlign(TextAlign.Center)
                   .width('100%')
                   .height('100%')
                   .maxLines(1)
+                  .clip(true)
               }
               .height(52)
               .border({
                 width: { right: 0.5, bottom: 0.5 },
-                color: $r('app.color.ime_grid_line')
+                color: this.palFaint
               })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick((): void => {
-                ImeSession.commitKeep(text);
+                this.pick(text);
               })
             }, (text: string, index: number) => `k_${index}`)
           }
@@ -100,31 +185,32 @@ export struct EmojiPanel {
       .layoutWeight(1)
       .margin({ left: 6, right: 6, top: 5 })
       .borderRadius(14)
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .clip(true)
 
       // 底部小类
       Row({ space: 2 }) {
         Scroll() {
           Row({ space: 2 }) {
-            ForEach(EMOJI_CATS, (c: EmojiCat, index: number) => {
+            ForEach(this.cats, (c: SymCategory, index: number) => {
               Button({ type: ButtonType.Normal, stateEffect: true }) {
                 Text(c.name)
                   .fontSize(14)
                   .fontColor(index === this.cat && this.tab === 0
-                    ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+                    ? this.palOnBrand : this.palText)
                   .maxLines(1)
               }.height(50)
               .backgroundColor(index === this.cat && this.tab === 0
-                ? $r('app.color.ime_accent') : Color.Transparent)
+                ? this.palPressed : Color.Transparent)
               .padding({ left: 10, right: 10, top: 5, bottom: 5 })
               .borderRadius(8)
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick((): void => {
                 AppStorage.setOrCreate(ImeState.EMOJI_TAB, 0);
                 AppStorage.setOrCreate(ImeState.EMOJI_CAT, index);
+                this.tonesFor = '';
               })
-            }, (c: EmojiCat) => `ec_${c.name}`)
+            }, (c: SymCategory) => `ec_${c.name}`)
           }
         }
         .scrollable(ScrollDirection.Horizontal)
@@ -134,7 +220,7 @@ export struct EmojiPanel {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           SymbolGlyph($r('sys.symbol.delete_left'))
             .fontSize(21)
-            .fontColor([$r('app.color.ime_key_icon')])
+            .fontColor([this.palGloss])
         }
         .backgroundColor(Color.Transparent)
         .width(50).height(50) //.padding(0)

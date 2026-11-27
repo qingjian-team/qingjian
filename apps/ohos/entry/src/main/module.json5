@@ -12,6 +12,27 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    // 语音输入（M6）的麦克风权限与「只在 Wi-Fi 下用」的网络状态；剪贴板走 pasteboard 读取
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:microphone_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility",
+            "QingjianInputMethod"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.VIBRATE"
+      }
+      // 剪贴板读取走 PasteButton 安全控件的临时授权，不声明 READ_PASTEBOARD
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -55,6 +76,11 @@
         "srcEntry": "./ets/inputmethod/InputMethodService.ets",
         "type": "inputMethod",
         "exported": true,
+        // 共享沙箱（与主应用互传词库与设置）；data-group-id 要在 AGC「输入法应用内数据共享」申请，
+        // 没批下来时 getPreferencesSync / getGroupDir 会失败，代码里都退回本沙箱
+        "dataGroupIds": [
+          "qingjian_shared"
+        ],
         "metadata": [
           {
             "name": "ohos.extension.input_method",

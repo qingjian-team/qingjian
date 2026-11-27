@@ -47,6 +47,16 @@ export struct QwertyKeyboard {
     return out;
   }
 
+  /** 一个键左边缘在整排内容区里的 x（横滑选字换算手指位置用） */
+  private slideLeft(rowIndex: number, keyIndex: number): number {
+    const widths = this.layout()[rowIndex];
+    let left = rowInset(rowIndex);
+    for (let i = 0; i < keyIndex && i < widths.length; i++) {
+      left += widths[i] + KEY_GAP;
+    }
+    return left;
+  }
+
   build() {
     Column() {
       ForEach(this.rows, (row: KeyDef[], rowIndex: number) => {
@@ -55,7 +65,15 @@ export struct QwertyKeyboard {
             KeyCap({
               k: k,
               w: this.layout()[rowIndex][keyIndex],
-              h: this.keyH()
+              h: this.keyH(),
+              // 字母排带横滑选字上下文：按住后气泡跟随手指，松手上屏手指下的字符
+              slideRow: row,
+              slideWidths: this.layout()[rowIndex],
+              slideIndex: keyIndex,
+              slideLeft: this.slideLeft(rowIndex, keyIndex),
+              slideGap: KEY_GAP,
+              // 键左边缘在面板内的 x（长按气泡贴边夹紧用）
+              panelLeft: BOARD_PAD + this.slideLeft(rowIndex, keyIndex)
             })
           }, (k: KeyDef, keyIndex: number) => `${rowIndex}_${keyIndex}_${k.label}`)
         }
@@ -70,5 +88,7 @@ export struct QwertyKeyboard {
     .layoutWeight(1)
     .padding({ left: BOARD_PAD, right: BOARD_PAD })
     .justifyContent(FlexAlign.Start)
+    // 按键气泡浮在键上方（溢出键盘区、压到工具栏），整层提到工具栏之上才不被遮住
+    .zIndex(1)
   }
 }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#457F46"/>
+      <stop offset="1" stop-color="#2C5F2D"/>
+    </linearGradient>
+  </defs>
+  <!-- 鸿蒙分层图标背景层：整幅纯方形，圆角由桌面启动器统一裁切，这里不画圆角 -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+</svg>

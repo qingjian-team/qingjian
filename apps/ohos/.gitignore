@@ -12,3 +12,9 @@
 /.appanalyzer
 /build-profile.json5
 /core/.cargo
+# 随包数据是 scripts/stage-data.py 的产物：产品 .qj 与 manifest 不入库，
+# 只留样例 dict.tsv / english.tsv 作兜底（data/generated 优先，.qj 压过同名 TSV）
+/entry/src/main/resources/rawfile/data/*
+!/entry/src/main/resources/rawfile/data/dict.tsv
+!/entry/src/main/resources/rawfile/data/english.tsv
+/tools

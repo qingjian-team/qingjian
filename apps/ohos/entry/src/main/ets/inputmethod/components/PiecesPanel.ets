@@ -10,6 +10,11 @@ import { PanelHead } from './PanelHead';
 export struct PiecesPanel {
   @StorageLink(ImeState.PIECE_TEXT) text: string = '';
   @State selected: boolean = false;
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_ON_BRAND) palOnBrand: string = '#1F221A';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
 
   build() {
     Column() {
@@ -24,9 +29,9 @@ export struct PiecesPanel {
         Text(this.text)
           .fontSize(14)
           .fontColor(this.selected
-            ? $r('app.color.ime_accent_ink') : $r('app.color.ime_key_text'))
+            ? this.palOnBrand : this.palText)
           .backgroundColor(this.selected
-            ? $r('app.color.ime_accent') : $r('app.color.ime_key'))
+            ? this.palPressed : this.palKey)
           .padding({ left: 10, right: 10, top: 12, bottom: 12 })
           .width('100%')
           .borderRadius(10)
@@ -43,24 +48,24 @@ export struct PiecesPanel {
       Row({ space: 10 }) {
         Text('全选')
           .fontSize(16)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .textAlign(TextAlign.Center)
           .layoutWeight(1)
           .height(44)
           .borderRadius(10)
-          .backgroundColor($r('app.color.ime_key'))
+          .backgroundColor(this.palKey)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick((): void => {
             this.selected = !this.selected;
           })
         Text('复制')
           .fontSize(16)
-          .fontColor($r('app.color.ime_key_text'))
+          .fontColor(this.palText)
           .textAlign(TextAlign.Center)
           .layoutWeight(1)
           .height(44)
           .borderRadius(10)
-          .backgroundColor($r('app.color.ime_key'))
+          .backgroundColor(this.palKey)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick((): void => {
             ImeSession.copyToPasteboard(this.text);
@@ -73,7 +78,7 @@ export struct PiecesPanel {
           .layoutWeight(1)
           .height(44)
           .borderRadius(10)
-          .backgroundColor($r('app.color.ime_enter'))
+          .backgroundColor(this.palBrand)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick((): void => {
             ImeSession.backToPrevMode();

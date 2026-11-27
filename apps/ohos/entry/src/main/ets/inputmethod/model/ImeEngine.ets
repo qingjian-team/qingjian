@@ -1,187 +1,396 @@
 /**
- * 组字引擎（前端兜底实现）。
- * 按 docs/design/harmony-ui.md「与 Rust 帧的对接」，正式实现是 Rust NAPI 的 push/select 等
- * 出口返回 Frame JSON；接上后用 ImeEngine 的接口位置换成 NAPI 调用即可，UI 层不用动。
- * 这里先用一份内置小词表撑起组词、候选与分词显示，保证前端全链路可跑。
+ * 组字引擎：Rust NAPI 出口的封装（引擎本体在 `libqingjian_ohos.so`，装配与输入会话在 qingjian-shell）。
+ * 按 docs/design/harmony-ui.md「与 Rust 帧的对接」：每个动作调 Native 的对应出口，
+ * 拿回 Frame JSON 交给 ImeSession 翻译成 InputClient 调用与界面状态。
+ * 引擎没装配好（handle 为 0，数据解包或装配失败）时出口返回 null，壳让字母原样上屏。
  */
-
-/** T9 数字 → 字母组 */
-const T9_LETTERS: Map<string, string> = new Map([
-  ['2', 'abc'], ['3', 'def'], ['4', 'ghi'], ['5', 'jkl'],
-  ['6', 'mno'], ['7', 'pqrs'], ['8', 'tuv'], ['9', 'wxyz']
-]);
-
-/** 演示词表：拼音 → 候选（逗号分隔，首选在前） */
-const PINYIN_MAP: Map<string, string> = new Map([
-  ['a', '啊,阿'], ['ai', '爱,哎'], ['an', '安,按'], ['ba', '把,八'], ['bai', '白,百'],
-  ['bao', '包,报'], ['bei', '被,北'], ['ben', '本'], ['bi', '比,笔'], ['bian', '边,变'],
-  ['biao', '表'], ['bu', '不,步'], ['cai', '才,菜'], ['chang', '长,常'], ['che', '车'],
-  ['chi', '吃,尺'], ['chu', '出,处'], ['da', '大,打'], ['dai', '带,代'], ['dao', '到,道'],
-  ['de', '的,得'], ['dian', '点,电'], ['dong', '东,动'], ['du', '都,读'], ['dui', '对,队'],
-  ['er', '二,而'], ['fa', '发,法'], ['fan', '饭,反'], ['fang', '方,放'], ['fei', '飞,非'],
-  ['fen', '分,份'], ['fu', '福,服'], ['gao', '高,告'], ['ge', '个,歌'], ['gei', '给'],
-  ['gong', '工,公'], ['guan', '关,管'], ['guo', '国,果'], ['hai', '还,海'], ['hao', '好,号'],
-  ['he', '和,河'], ['hou', '后,候'], ['hua', '花,话'], ['huan', '换,欢'], ['hui', '会,回'],
-  ['huo', '火,活'], ['ji', '机,几'], ['jia', '家,加'], ['jian', '见,间'], ['jiao', '教,叫'],
-  ['jie', '接,节'], ['jin', '金,今'], ['jing', '京,经'], ['jiu', '就,九'], ['ju', '句,局'],
-  ['kai', '开'], ['kan', '看'], ['ke', '可,课'], ['kuai', '快,块'], ['lai', '来'],
-  ['lao', '老,劳'], ['le', '了,乐'], ['li', '里,力'], ['liang', '两,亮'], ['ling', '零,灵'],
-  ['liu', '六,流'], ['lu', '路,露'], ['ma', '妈,马'], ['mai', '买,卖'], ['man', '满,慢'],
-  ['mao', '猫,毛'], ['mei', '没,美'], ['men', '们,门'], ['mi', '米,蜜'], ['mian', '面,免'],
-  ['ming', '明,名'], ['na', '那,拿'], ['nan', '南,难'], ['nao', '脑,闹'], ['ne', '呢'],
-  ['ni', '你,泥'], ['nian', '年,念'], ['niu', '牛'], ['nong', '农'], ['pa', '怕'],
-  ['pai', '拍,牌'], ['pan', '盘'], ['pao', '跑,泡'], ['pei', '陪,配'], ['peng', '朋,碰'],
-  ['pi', '皮,批'], ['pian', '片'], ['piao', '票'], ['pin', '拼,品'], ['ping', '平,瓶'],
-  ['po', '破'], ['pu', '普,铺'], ['qi', '七,期'], ['qian', '前,钱'], ['qiang', '墙,强'],
-  ['qiao', '桥,巧'], ['qie', '切'], ['qin', '亲,琴'], ['qing', '清,请'], ['qiu', '球,秋'],
-  ['qu', '去,趣'], ['quan', '全,权'], ['que', '确'], ['ran', '然'], ['rang', '让'],
-  ['re', '热'], ['ren', '人,认'], ['ri', '日'], ['rong', '容'], ['rou', '肉'],
-  ['ru', '如,入'], ['san', '三'], ['se', '色'], ['sha', '沙'], ['shan', '山,善'],
-  ['shang', '上,商'], ['shao', '少,烧'], ['she', '蛇,社'], ['shei', '谁'], ['shen', '深,神'],
-  ['sheng', '生,声'], ['shi', '是,时'], ['shou', '手,首'], ['shu', '书,树'], ['shuang', '双'],
-  ['shui', '水,睡'], ['shuo', '说'], ['si', '四,思'], ['song', '送'], ['su', '素,速'],
-  ['suan', '算'], ['sui', '随,岁'], ['sun', '孙'], ['suo', '所,锁'], ['ta', '他,她'],
-  ['tai', '太,台'], ['tan', '谈'], ['tang', '糖,堂'], ['tao', '套,桃'], ['te', '特'],
-  ['ti', '题,体'], ['tian', '天,田'], ['tiao', '条,跳'], ['tie', '铁'], ['ting', '听,停'],
-  ['tong', '同,通'], ['tou', '头,投'], ['tu', '图,土'], ['tui', '推,腿'], ['tuo', '脱'],
-  ['wa', '娃'], ['wai', '外'], ['wan', '万,晚'], ['wang', '王,网'], ['wei', '为,位'],
-  ['wen', '问,文'], ['wo', '我,窝'], ['wu', '五,无'], ['xi', '西,希'], ['xia', '下,夏'],
-  ['xian', '先,现'], ['xiang', '想,香'], ['xiao', '小,笑'], ['xie', '写,些'], ['xin', '心,新'],
-  ['xing', '行,星'], ['xiu', '修'], ['xu', '需'], ['xuan', '选'], ['xue', '学,雪'],
-  ['ya', '呀'], ['yan', '烟,眼'], ['yang', '样,阳'], ['yao', '要,药'], ['ye', '也,夜'],
-  ['yi', '一,以'], ['yin', '音,因'], ['ying', '英,应'], ['yong', '用,永'], ['you', '有,又'],
-  ['yu', '鱼,于'], ['yuan', '元,园'], ['yue', '月,越'], ['yun', '云,运'], ['zai', '在,再'],
-  ['zao', '早,造'], ['ze', '则'], ['zen', '怎'], ['zha', '扎'], ['zhan', '站,战'],
-  ['zhang', '张,章'], ['zhao', '找,照'], ['zhe', '这,着'], ['zhen', '真,针'], ['zheng', '正,整'],
-  ['zhi', '知,只'], ['zhong', '中,种'], ['zhou', '周'], ['zhu', '住,主'], ['zhuan', '转'],
-  ['zhui', '追'], ['zhun', '准'], ['zi', '子,字'], ['zong', '总'], ['zou', '走'],
-  ['zu', '组,足'], ['zui', '最,嘴'], ['zuo', '作,左'],
-  // 多字词
-  ['nihao', '你好,你号,拟好,倪浩'], ['zhongguo', '中国,种过'], ['women', '我们,我校'],
-  ['tamen', '他们,她们,它们'], ['jintian', '今天,金田'], ['mingtian', '明天,名田'],
-  ['meitian', '每天,美田'], ['gongzuo', '工作,工坐'], ['xuexi', '学习,学戏'],
-  ['dianhua', '电话,电话号'], ['shijian', '时间,事件,实践'], ['xihuan', '喜欢,西环'],
-  ['pengyou', '朋友,朋有'], ['dianshi', '电视,点事'], ['shurufa', '输入法'],
-  ['jianpan', '键盘,简版'], ['buju', '布局,不顾'], ['hongmeng', '鸿蒙'], ['qingjian', '青简']
-]);
-
-const MAX_CANDIDATES = 9;
-
-/** 拼音音节按长度倒序，供贪心分词用 */
-const SORTED_KEYS: string[] = Array.from(PINYIN_MAP.keys()).sort((a: string, b: string): number => b.length - a.length);
-
-/** 只留单音节（词表里值是一两个字的），分词显示用它们，避免把整词当音节 */
-const SYLLABLES: string[] = SORTED_KEYS.filter((key: string): boolean => {
-  const v = PINYIN_MAP.get(key);
-  if (v === undefined || key.length > 6) {
-    return false;
-  }
-  // 首选是一个字的才算音节；「你好」「中国」这类整词不参与分词
-  return v.split(',')[0].length === 1;
-});
+import { Native, NativeFrame, NativePalette } from './Native';
 
 export class ImeEngine {
-  /** 当前组字串：26 键存字母、九宫格存数字 */
-  public static code: string = '';
+  /** 输入会话句柄；0 是没装好，字母原样上屏 */
+  public static handle: number = 0;
+  /** 随包数据目录与学习数据目录（store 出口按目录读，不要句柄），start 时记下 */
+  public static dataDir: string = '';
+  public static userDir: string = '';
+  /** 「青简翻译」浮动条的独立句柄（用到才建，0 是没建） */
+  public static translationHandle: number = 0;
 
-  public static reset(): void {
-    ImeEngine.code = '';
+  /** 引擎是否已装配（onCreate 里建好） */
+  public static ready(): boolean {
+    return ImeEngine.handle !== 0;
   }
 
-  /** 字母 → T9 数字；不是字母返回原字符 */
-  public static digitOf(ch: string): string {
-    const lower = ch.toLowerCase();
-    const entries = Array.from(T9_LETTERS.entries());
-    for (let i = 0; i < entries.length; i++) {
-      if (entries[i][1].indexOf(lower) >= 0) {
-        return entries[i][0];
-      }
-    }
-    return ch;
+  /** 建会话：随包数据目录 + 学习数据目录（InputMethodService.onCreate 调一次） */
+  public static start(dataDir: string, userDir: string): void {
+    ImeEngine.dataDir = dataDir;
+    ImeEngine.userDir = userDir;
+    ImeEngine.handle = Native.create(dataDir, userDir);
   }
 
-  /** 拼音串 → T9 数字串 */
-  public static toDigits(code: string): string {
-    let out = '';
-    for (let i = 0; i < code.length; i++) {
-      out += ImeEngine.digitOf(code.charAt(i));
-    }
-    return out;
+  /** 主应用进程里没有引擎，但 store 出口按目录读：把共享沙箱的目录记进来（EntryAbility 调） */
+  public static setDirs(dataDir: string, userDir: string): void {
+    ImeEngine.dataDir = dataDir;
+    ImeEngine.userDir = userDir;
   }
 
-  /** 按当前码生成候选；isT9 为真时 code 是数字串 */
-  public static suggest(code: string, isT9: boolean): string[] {
-    const cands: string[] = [];
-    if (isT9) {
-      // 数字精确命中优先，其次前缀扩展
-      const exact: string[] = [];
-      const extend: string[] = [];
-      SORTED_KEYS.forEach((key: string): void => {
-        const d = ImeEngine.toDigits(key);
-        if (d === code) {
-          exact.push(key);
-        } else if (d.startsWith(code)) {
-          extend.push(key);
-        }
-      });
-      exact.sort((a: string, b: string): number => a.length - b.length);
-      extend.sort((a: string, b: string): number => a.length - b.length);
-      exact.concat(extend).forEach((key: string): void => {
-        ImeEngine.pushFirst(cands, key);
-      });
-    } else {
-      const first = PINYIN_MAP.get(code);
-      if (first !== undefined) {
-        first.split(',').forEach((w: string): void => {
-          cands.push(w);
-        });
-      }
-      // 前缀扩展词
-      SORTED_KEYS.forEach((key: string): void => {
-        if (key !== code && key.startsWith(code)) {
-          ImeEngine.pushFirst(cands, key);
-        }
-      });
-    }
-    if (cands.length === 0) {
-      cands.push(code);
-    }
-    return cands.slice(0, MAX_CANDIDATES);
+  /** 销毁会话并落盘学习数据（onDestroy） */
+  public static stop(): void {
+    Native.destroy(ImeEngine.handle);
+    ImeEngine.handle = 0;
   }
 
-  /** 组字串的显示形式：按词表贪心分词，音节间用 ' 连接（原型 m't'hao 的样式） */
-  public static preedit(code: string, isT9: boolean): string {
-    if (code.length === 0) {
-      return '';
-    }
-    const parts: string[] = [];
-    let i = 0;
-    while (i < code.length) {
-      let matched = '';
-      for (let len = Math.min(6, code.length - i); len >= 1; len--) {
-        const seg = code.substring(i, i + len);
-        const hit = isT9
-          ? SYLLABLES.some((key: string): boolean => ImeEngine.toDigits(key) === seg)
-          : SYLLABLES.indexOf(seg) >= 0;
-        if (hit) {
-          matched = seg;
-          break;
-        }
-      }
-      parts.push(matched.length > 0 ? matched : code.charAt(i));
-      i += Math.max(1, matched.length);
-    }
-    return parts.join("'");
+  /** 输入框换了或键盘收起：丢组句、断上文、学习数据落盘 */
+  public static reset(): NativeFrame | null {
+    return Native.reset(ImeEngine.handle);
   }
 
-  private static pushFirst(cands: string[], key: string): void {
-    const v = PINYIN_MAP.get(key);
-    if (v === undefined) {
-      return;
+  /** 敲一个字符（字母 / 数字 / 分词点 `'`），返回操作后的一帧 */
+  public static push(ch: string): NativeFrame | null {
+    return Native.push(ImeEngine.handle, ch);
+  }
+
+  /** 退格；repeat 是长按连删的重发 */
+  public static backspace(repeat: boolean): NativeFrame | null {
+    return Native.backspace(ImeEngine.handle, repeat);
+  }
+
+  /** 选中上一帧的第 index 个候选 */
+  public static select(index: number): NativeFrame | null {
+    return Native.select(ImeEngine.handle, index);
+  }
+
+  /** 上屏第 index 个候选的第 sense 条译文（长按气泡） */
+  public static selectTranslation(index: number, sense: number): NativeFrame | null {
+    return Native.selectTranslation(ImeEngine.handle, index, sense);
+  }
+
+  /** 长按气泡的「删除」：删第 index 个候选（用户词、学习记录） */
+  public static forget(index: number): NativeFrame | null {
+    return Native.forget(ImeEngine.handle, index);
+  }
+
+  /** 展开面板的「全部 / 单字」切换单字模式 */
+  public static toggleSingleChars(): NativeFrame | null {
+    return Native.toggleSingleChars(ImeEngine.handle);
+  }
+
+  /** 点拼音行把光标挪到第 index 个字之后 */
+  public static moveCaret(index: number): NativeFrame | null {
+    return Native.moveCaret(ImeEngine.handle, index);
+  }
+
+  /** 空格：有候选选首选，没有原样上屏 */
+  public static space(): NativeFrame | null {
+    return Native.space(ImeEngine.handle);
+  }
+
+  /** 回车：敲的字母原样上屏 */
+  public static enter(): NativeFrame | null {
+    return Native.commitRaw(ImeEngine.handle);
+  }
+
+  /** 删除键上划清掉了光标前的 text（壳已经删了）：候选条放一个「撤销」 */
+  public static cleared(text: string): NativeFrame | null {
+    return Native.cleared(ImeEngine.handle, text);
+  }
+
+  /** 清空组句（重输键） */
+  public static escape(): NativeFrame | null {
+    return Native.clear(ImeEngine.handle);
+  }
+
+  /** 九宫格方案开关（进 / 出九宫格键盘时交一次） */
+  public static setNineKey(on: boolean): NativeFrame | null {
+    return Native.setNineKey(ImeEngine.handle, on);
+  }
+
+  /** 繁体输出开关（功能面板「繁体」） */
+  public static setTraditional(on: boolean): NativeFrame | null {
+    return Native.setTraditional(ImeEngine.handle, on);
+  }
+
+  /** 候选条换主题与字号档（键盘建起和设置改了时交） */
+  public static setAppearance(theme: string, textScale: number): void {
+    Native.setAppearance(ImeEngine.handle, theme, textScale);
+  }
+
+  /** 候选条上放着电话邮箱、撤销这类补全：删除、重输先只收起它们 */
+  public static hasOffer(): boolean {
+    return Native.hasOffer(ImeEngine.handle);
+  }
+
+  // ---------- M3：方案、选项、手势 ----------
+
+  /** 键盘选项整份交进来（InputOptions，字段名同 PC 配置） */
+  public static setOptions(options: object): NativeFrame | null {
+    return Native.setOptions(ImeEngine.handle, options);
+  }
+
+  /** 长按候选把一个别选法的词钉到首选位 */
+  public static pin(alternative: string): NativeFrame | null {
+    return Native.pin(ImeEngine.handle, alternative);
+  }
+
+  /** 光标前的字像算式 / 码点的结尾：交进去问补全 */
+  public static complete(beforeCursor: string): NativeFrame | null {
+    return Native.complete(ImeEngine.handle, beforeCursor);
+  }
+
+  public static setEnglishMode(on: boolean): NativeFrame | null {
+    return Native.setEnglishMode(ImeEngine.handle, on);
+  }
+
+  public static setZhuyin(on: boolean): NativeFrame | null {
+    return Native.setZhuyin(ImeEngine.handle, on);
+  }
+
+  /** 双拼方案（Core 方案名，空串为全拼）与 preedit 写法 */
+  public static setShuangpin(scheme: string, rawPreedit: boolean): NativeFrame | null {
+    return Native.setShuangpin(ImeEngine.handle, scheme, rawPreedit);
+  }
+
+  public static setWubi(on: boolean, mixed: boolean): NativeFrame | null {
+    return Native.setWubi(ImeEngine.handle, on, mixed);
+  }
+
+  public static setJapanese(on: boolean): NativeFrame | null {
+    return Native.setJapanese(ImeEngine.handle, on);
+  }
+
+  /** 中文标点键：返回要上屏的文字 */
+  public static punctuate(codepoint: number): string | null {
+    return Native.punctuate(ImeEngine.handle, codepoint);
+  }
+
+  /** 成对符号：照常上屏时返回 null */
+  public static pairPunctuation(text: string, english: boolean): string | null {
+    return Native.pairPunctuation(ImeEngine.handle, text, english);
+  }
+
+  /** 没在组句时的退格：刚补完一对时回这一对 */
+  public static pairBackspace(): string | null {
+    return Native.pairBackspace(ImeEngine.handle);
+  }
+
+  /** 私密输入开关 */
+  public static setPrivate(privateInput: boolean): void {
+    Native.setPrivate(ImeEngine.handle, privateInput);
+  }
+
+  /** 滑行输入：input 是 {points: [{x,y}], keys: [{letter,x,y,width,height}]} */
+  public static swipe(input: object): NativeFrame | null {
+    return Native.swipe(ImeEngine.handle, input);
+  }
+
+  /** 只解码不进组句（字母直接上屏的英文键盘） */
+  public static decodeSwipe(input: object): string {
+    return Native.decodeSwipe(ImeEngine.handle, input);
+  }
+
+  /** 通讯录整份交进来（Contact 数组），返回收进来的名字数 */
+  public static setContacts(contacts: object, details: boolean): number {
+    return Native.setContacts(ImeEngine.handle, contacts, details);
+  }
+
+  /** 算式里按了这个键：回要交给 push 的字符码点，不是算式字符回 0 */
+  public static expressionChar(codepoint: number): number {
+    return Native.expressionChar(codepoint);
+  }
+
+  /** 这个字符可能是一道算式的结尾 */
+  public static mayEndCalculation(codepoint: number): boolean {
+    return Native.mayEndCalculation(codepoint);
+  }
+
+  // ---------- M4：面板、剪贴板、常用语（store 出口按目录读，不要句柄） ----------
+
+  public static panelCatalog(): object | null {
+    return Native.panelCatalog();
+  }
+
+  public static panelCommon(group: string): string[] {
+    return Native.panelCommon(ImeEngine.userDir, group);
+  }
+
+  public static recordPanelUse(item: string): void {
+    Native.recordPanelUse(ImeEngine.userDir, item);
+  }
+
+  /** 剪贴板历史操作（ClipboardRequest：list/add/remove/edit/clear），回操作后的整份列表 */
+  public static clipboard(request: object, max: number): object | null {
+    return Native.clipboard(ImeEngine.userDir, request, max);
+  }
+
+  /** 常用语操作（PhraseRequest：list/add/update/remove/top），回操作后的整页 */
+  public static phrases(request: object): object | null {
+    return Native.phrases(ImeEngine.userDir, request);
+  }
+
+  public static phraseRules(): object | null {
+    return Native.phraseRules();
+  }
+
+  public static textPieces(text: string): string[] {
+    return Native.textPieces(ImeEngine.handle, text);
+  }
+
+  public static reloadPhrases(): void {
+    Native.reloadPhrases(ImeEngine.handle, ImeEngine.userDir);
+  }
+
+  public static codeView(text: string): object | null {
+    return Native.codeView(text);
+  }
+
+  // ---------- M5：store（设置应用页面数据，按目录读） ----------
+
+  public static usageStats(): object | null {
+    return Native.usageStats(ImeEngine.userDir);
+  }
+
+  public static statsDetail(language: string): object | null {
+    return Native.statsDetail(ImeEngine.dataDir, ImeEngine.userDir, language);
+  }
+
+  public static vocabulary(request: object): object | null {
+    return Native.vocabulary(ImeEngine.dataDir, ImeEngine.userDir, request);
+  }
+
+  /** 词库页（含导入 / 删除），dataDir / userDir 由调用方给（主应用导入用自己的目录） */
+  public static dictionariesAt(dataDir: string, userDir: string, request: object): object | null {
+    return Native.dictionaries(dataDir, userDir, request);
+  }
+
+  public static learningFiles(): object | null {
+    return Native.learningFiles(ImeEngine.userDir);
+  }
+
+  /** 清空学习数据（A9 数据页）：先落盘，删完重装引擎，返回删掉的文件数；-1 是失败 */
+  public static rebuildAfterClear(): number {
+    if (!Native.available()) {
+      return -1;
     }
-    const w = v.split(',')[0];
-    if (w !== undefined && cands.indexOf(w) < 0 && cands.length < MAX_CANDIDATES) {
-      cands.push(w);
+    if (ImeEngine.handle !== 0) {
+      Native.reset(ImeEngine.handle);
     }
+    const removed = Native.clearLearning(ImeEngine.userDir, true, true);
+    if (removed < 0) {
+      return -1;
+    }
+    if (ImeEngine.handle !== 0) {
+      Native.destroy(ImeEngine.handle);
+      ImeEngine.handle = 0;
+    }
+    ImeEngine.handle = Native.create(ImeEngine.dataDir, ImeEngine.userDir);
+    return removed;
+  }
+
+  public static settingChoices(): object | null {
+    return Native.settingChoices();
+  }
+
+  public static shuangpinChoices(): object | null {
+    return Native.shuangpinChoices();
+  }
+
+  public static shuangpinKeycaps(scheme: string): object | null {
+    return Native.shuangpinKeycaps(scheme);
+  }
+
+  /** 主题清单（外观页的主题网格） */
+  public static themes(): object | null {
+    return Native.themes();
+  }
+
+  /** 主题在 dark 外观下的键盘配色（外观页画主题格子用） */
+  public static keyboardPaletteRaw(theme: string, dark: boolean): NativePalette | null {
+    return Native.keyboardPalette(theme, dark);
+  }
+
+  // ---------- M6：云端与语音 ----------
+
+  public static setCloud(settings: object | null): boolean {
+    return Native.setCloud(ImeEngine.handle, settings);
+  }
+
+  public static setGlossFill(settings: object | null): boolean {
+    return Native.setGlossFill(ImeEngine.handle, settings);
+  }
+
+  public static translate(text: string): boolean {
+    return Native.translate(ImeEngine.translateTarget(), text);
+  }
+
+  public static pollTranslation(): string | null {
+    return Native.pollTranslation(ImeEngine.translateTarget());
+  }
+
+  public static cancelTranslation(): void {
+    Native.cancelTranslation(ImeEngine.translateTarget());
+  }
+
+  /** 翻译请求发到独立的轻量句柄（开着时），否则走主会话 */
+  private static translateTarget(): number {
+    return ImeEngine.translationHandle !== 0 ? ImeEngine.translationHandle : ImeEngine.handle;
+  }
+
+  public static setMetered(metered: boolean): void {
+    Native.setMetered(ImeEngine.handle, metered);
+  }
+
+  public static setSurrounding(before: string, after: string): void {
+    Native.setSurrounding(ImeEngine.handle, before, after);
+  }
+
+  public static pollPrediction(): NativeFrame | null {
+    return Native.pollPrediction(ImeEngine.handle);
+  }
+
+  /** 浮动「青简翻译」条：要用了才建句柄，用完 destroyTranslation */
+  public static ensureTranslation(language: string): boolean {
+    if (ImeEngine.translationHandle === 0) {
+      ImeEngine.translationHandle =
+        Native.createTranslation(ImeEngine.dataDir, ImeEngine.userDir, language);
+    }
+    return ImeEngine.translationHandle !== 0;
+  }
+
+  public static destroyTranslation(): void {
+    if (ImeEngine.translationHandle !== 0) {
+      Native.destroy(ImeEngine.translationHandle);
+      ImeEngine.translationHandle = 0;
+    }
+  }
+
+  public static commitVoice(text: string): NativeFrame | null {
+    return Native.commitVoice(ImeEngine.handle, text);
+  }
+
+  public static voiceAvailable(): boolean {
+    return Native.voiceAvailable(ImeEngine.handle);
+  }
+
+  public static voiceStart(sampleRate: number): void {
+    Native.voiceStart(ImeEngine.handle, sampleRate);
+  }
+
+  public static voiceFeed(samples: ArrayBuffer): void {
+    Native.voiceFeed(ImeEngine.handle, samples);
+  }
+
+  public static voiceFinish(): void {
+    Native.voiceFinish(ImeEngine.handle);
+  }
+
+  public static voiceCancel(): void {
+    Native.voiceCancel(ImeEngine.handle);
+  }
+
+  public static pollVoice(): object | null {
+    return Native.pollVoice(ImeEngine.handle);
+  }
+
+  public static setVoice(settings: object | null): void {
+    Native.setVoice(ImeEngine.handle, settings);
   }
 }

@@ -10,6 +10,9 @@ const BASE_VP: number = 272;
 @Component
 export struct ResizeOverlay {
   @StorageLink(ImeState.KB_SCALE) kbScale: number = 1;
+  @StorageProp(ImeState.PAL_KEY_FN) palKeyFn: string = '#D3D7CC';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
   /** 手势开始时的缩放，按位移增量重算，避免累加漂移 */
   private startScale: number = 1;
 
@@ -23,7 +26,7 @@ export struct ResizeOverlay {
           .width(52)
           .height(4)
           .borderRadius(2)
-          .backgroundColor($r('app.color.ime_key_fn'))
+          .backgroundColor(this.palKeyFn)
 
         Row() {
           Text('完成')
@@ -31,7 +34,7 @@ export struct ResizeOverlay {
             .fontColor(Color.White)
             .padding({ left: 18, right: 18, top: 7, bottom: 7 })
             .borderRadius(16)
-            .backgroundColor($r('app.color.ime_enter'))
+            .backgroundColor(this.palBrand)
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
             .onClick((): void => {
               ImeSession.backToPrevMode();
@@ -57,7 +60,7 @@ export struct ResizeOverlay {
 
       Text(`上下拖动调整键盘高度（${Math.round(this.kbScale * 100)}%）`)
         .fontSize(13)
-        .fontColor($r('app.color.ime_key_sub'))
+        .fontColor(this.palGloss)
         .textAlign(TextAlign.Center)
         .width('100%')
         .padding({ bottom: 6 })

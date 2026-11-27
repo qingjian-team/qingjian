@@ -7,6 +7,7 @@ import { display } from '@kit.ArkUI';
 import { InputMethodSubtype, inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ImeState } from './ImeState';
+import { Palette } from './Palette';
 
 /** 软键盘面板基础总高（vp）：工具栏 + 四行键；切输入法与收起的底栏由系统绘制 */
 const PANEL_BASE_VP: number = 272;
@@ -24,6 +25,8 @@ export class PanelController {
 
   /** inputStop 时由 ImeSession 注册的复位回调，避免 model 层相互 import */
   public static resetHook: (() => void) | undefined = undefined;
+  /** inputStart 时由 ImeSession 注册的引擎同步回调（方案、外观、候选条位图） */
+  public static startHook: (() => void) | undefined = undefined;
 
   public static vp2px(vp: number): number {
     return vp * (PanelController.densityDPI / 160);
@@ -70,6 +73,12 @@ export class PanelController {
     } catch (error) {
       // 取不到屏幕信息时沿用默认值，窗口尺寸在 initWindow 里再试
     }
+    // 键盘配色按系统深浅色从内核推一遍（候选条与键面同一份规则）
+    try {
+      Palette.bind(PanelController.mContext.resourceManager);
+    } catch (error) {
+      // 读不到配置就用浅色兜底
+    }
     PanelController.registerListeners();
     PanelController.syncPanelSize();
     PanelController.initWindow();
@@ -109,12 +118,18 @@ export class PanelController {
         PanelController.syncPanelSize();
         await inputPanel.setUiContent('inputmethod/pages/Index');
         inputPanel.on('show', (): void => {
+          // 面板每次弹出都按当前系统外观重刷配色（深色模式切换后第一帧就是对的）
+          Palette.refresh();
           PanelController.panelShow = true;
         });
         inputPanel.on('hide', (): void => {
           PanelController.panelShow = false;
-          // 键盘收起即作废本轮组字
-          ImeState.setCode('');
+          // 键盘收起即作废本轮组字（引擎丢组句、学习数据落盘）
+          if (PanelController.resetHook) {
+            PanelController.resetHook();
+          } else {
+            ImeState.setCode('');
+          }
         });
       })
       .catch((err: BusinessError): void => {
@@ -128,7 +143,12 @@ export class PanelController {
       textInputClient: inputMethodEngine.InputClient): void => {
       PanelController.textInputClient = textInputClient;
       PanelController.kbController = kbController;
+      // 扩展的 onConfigurationUpdate 常收不到系统深浅色切换，弹键盘时按当前配置重刷一遍配色
+      Palette.refresh();
       ImeState.init();
+      if (PanelController.startHook) {
+        PanelController.startHook();
+      }
       textInputClient.getEditorAttribute().then((attr: inputMethodEngine.EditorAttribute): void => {
         AppStorage.setOrCreate(ImeState.ENTER_TYPE, attr.enterKeyType);
       }).catch((): void => {
@@ -147,6 +167,7 @@ export class PanelController {
     PanelController.inputStopCallback = inputStopCallback;
     ability.on('inputStop', inputStopCallback);
     ability.on('keyboardShow', (): void => {
+      Palette.refresh();
       if (!PanelController.panelShow && PanelController.panel) {
         PanelController.panel.show();
       }
@@ -175,6 +196,16 @@ export class PanelController {
 
   public static hasClient(): boolean {
     return PanelController.textInputClient !== undefined;
+  }
+
+  /** 完整体验模式才允许声音 / 振动 / 读剪贴板；读不到按可用处理，真调用处再兜底 */
+  public static fullAccess(): boolean {
+    try {
+      return inputMethodEngine.getInputMethodAbility().getSecurityMode()
+        === inputMethodEngine.SecurityMode.FULL;
+    } catch (error) {
+      return true;
+    }
   }
 
   /** 上屏文本（对应 Frame 的 commit 操作） */

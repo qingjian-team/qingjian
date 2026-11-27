@@ -1,6 +1,8 @@
 /**
  * 功能面板（原型 K15 / K16）：表头两个 tab（常用功能 / 键盘设置）+ 齿轮。
- * 常用功能 5 列宫格 9 项，开着的是品牌色 + 对勾；键盘设置四个就地开关。
+ * 常用功能 5 列宫格 9 项，开着的是品牌色 + 对勾。「键盘设置」tab 与宫格里的「设置」
+ * 都进面板内同一个设置页（原 tab 里的快捷开关并进了设置页根列表，见 SettingsNav）；
+ * 齿轮只提示完整设置在青简应用里。
  */
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
@@ -33,40 +35,21 @@ const FN_ITEMS: FnItem[] = [
   new FnItem('settings', '设置', '', $r('sys.symbol.gearshape'))
 ];
 
-class ToggleItem {
-  public key: string = '';
-  public name: string = '';
-  public desc: string = '';
-
-  constructor(key: string, name: string, desc: string) {
-    this.key = key;
-    this.name = name;
-    this.desc = desc;
-  }
-}
-
-const TOGGLES: ToggleItem[] = [
-  new ToggleItem(ImeState.KEY_SOUND, '按键震动', ''),
-  new ToggleItem(ImeState.KEY_POPUP, '按键气泡', '按下字母时在上面放大显示'),
-  new ToggleItem(ImeState.FULL_FIT, '全面屏适配', '手势条那一截不留白，两个角各放一个键'),
-  new ToggleItem(ImeState.KEEP_CHINESE, '换语言时保留中文', '开着时总在中文和选的语言之间切')
-];
-
 @Component
 export struct FunctionsPanel {
   @StorageLink(ImeState.FN_TAB) tab: number = 0;
   @StorageLink(ImeState.TRAD) trad: boolean = false;
   @StorageLink(ImeState.LEFT_HAND) leftHand: boolean = false;
-  @StorageLink(ImeState.KEY_SOUND) keySound: boolean = true;
-  @StorageLink(ImeState.KEY_POPUP) keyPopup: boolean = true;
-  @StorageLink(ImeState.FULL_FIT) fullFit: boolean = true;
-  @StorageLink(ImeState.KEEP_CHINESE) keepChinese: boolean = true;
+  @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
+  @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
+  @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
+  @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
 
   private toast(message: string): void {
     try {
       this.getUIContext().getPromptAction().showToast({ message: message });
     } catch (err) {
-      // 弹提示失败不影响主流程
+      // 面板还没挂好时提示失败不影响主流程
     }
   }
 
@@ -78,19 +61,6 @@ export struct FunctionsPanel {
       return this.leftHand;
     }
     return false;
-  }
-
-  private value(key: string): boolean {
-    if (key === ImeState.KEY_SOUND) {
-      return this.keySound;
-    }
-    if (key === ImeState.KEY_POPUP) {
-      return this.keyPopup;
-    }
-    if (key === ImeState.FULL_FIT) {
-      return this.fullFit;
-    }
-    return this.keepChinese;
   }
 
   private fire(id: string): void {
@@ -111,7 +81,7 @@ export struct FunctionsPanel {
     } else if (id === 'switchIme') {
       ImeSession.openPicker();
     } else if (id === 'settings') {
-      this.toast('完整设置在青简应用里');
+      ImeSession.openSettings();
     }
   }
 
@@ -124,19 +94,19 @@ export struct FunctionsPanel {
             .fontSize(21)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.isOn(item.id)
-              ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
+              ? this.palBrand : this.palText)
             .height(26)
         } else if (item.icon !== undefined) {
           SymbolGlyph(item.icon)
             .fontSize(22)
             .fontColor([this.isOn(item.id)
-              ? $r('app.color.ime_enter') : $r('app.color.ime_key_text')])
+              ? this.palBrand : this.palText])
             .height(26)
         }
         Text(item.label)
           .fontSize(11)
           .fontColor(this.isOn(item.id)
-            ? $r('app.color.ime_enter') : $r('app.color.ime_key_text'))
+            ? this.palBrand : this.palText)
           .maxLines(1)
           .margin({ top: 7 })
       }
@@ -162,72 +132,32 @@ export struct FunctionsPanel {
           ImeSession.backToPrevMode();
         },
         onTab: (index: number): void => {
-          AppStorage.setOrCreate(ImeState.FN_TAB, index);
+          if (index === 1) {
+            // 「键盘设置」tab 与宫格里的「设置」进同一个面板内设置页（两个入口都保留）
+            ImeSession.openSettings();
+          }
         },
         onAction: (): void => {
           this.toast('完整设置在青简应用里');
         }
       })
 
-      Column() {
-        if (this.tab === 0) {
-          Grid() {
-            ForEach(FN_ITEMS, (item: FnItem) => {
-              GridItem() {
-                this.fnCell(item)
-              }
-            }, (item: FnItem) => `fn_${item.id}`)
+      Grid() {
+        ForEach(FN_ITEMS, (item: FnItem) => {
+          GridItem() {
+            this.fnCell(item)
           }
-          .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
-          .rowsGap(16)
-          .columnsGap(0)
-          .width('100%')
-        } else {
-          Column() {
-            ForEach(TOGGLES, (item: ToggleItem, index: number) => {
-              Row({ space: 10 }) {
-                Column() {
-                  Text(item.name)
-                    .fontSize(15)
-                    .fontColor($r('app.color.ime_key_text'))
-                  if (item.desc.length > 0) {
-                    Text(item.desc)
-                      .fontSize(11)
-                      .fontColor($r('app.color.ime_key_sub'))
-                      .margin({ top: 2 })
-                  }
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-
-                Toggle({ type: ToggleType.Switch, isOn: this.value(item.key) })
-                  .selectedColor($r('app.color.ime_enter'))
-                  .switchPointColor(Color.White)
-                  .onChange((isOn: boolean): void => {
-                    const cur = this.value(item.key);
-                    if (cur !== isOn) {
-                      ImeSession.toggleBool(item.key);
-                    }
-                  })
-              }
-              .width('100%')
-              .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-              .border({
-                width: { bottom: index === TOGGLES.length - 1 ? 0 : 0.5 },
-                color: $r('app.color.ime_line')
-              })
-              .alignItems(VerticalAlign.Center)
-            }, (item: ToggleItem) => `tg_${item.key}`)
-          }
-          .width('100%')
-        }
+        }, (item: FnItem) => `fn_${item.id}`)
       }
+      .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
+      .rowsGap(16)
+      .columnsGap(0)
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.Top)
       .padding({ left: 4, right: 4, top: 12 })
       .margin({ left: 3, right: 3, top: 5 })
-      .backgroundColor($r('app.color.ime_key'))
+      .backgroundColor(this.palKey)
       .borderRadius(14)
     }
     .width('100%')
