@@ -1,0 +1,18 @@
+[package]
+name = "qingjian-ohos"
+description = "鸿蒙输入法的 Rust 侧：qingjian-shell 的 C ABI 出口（entry 的 napi_init.cpp 包成 NAPI），编成 libqingjian_ohos.so"
+version = "0.1.0-dev"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "qingjian_ohos"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+qingjian-shell.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

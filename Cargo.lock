@@ -4095,6 +4095,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "qingjian-ohos"
+version = "0.1.0-dev"
+dependencies = [
+ "qingjian-shell",
+ "tracing",
+]
+
+[[package]]
 name = "qingjian-platform"
 version = "0.1.1"
 dependencies = [
@@ -4191,6 +4199,27 @@ dependencies = [
  "tracing-subscriber",
  "windows",
  "winresource",
+]
+
+[[package]]
+name = "qingjian-shell"
+version = "0.3.6-dev"
+dependencies = [
+ "bamboo-slip-i18n",
+ "jiff",
+ "qingjian-clipboard-sync",
+ "qingjian-core",
+ "qingjian-dictionary",
+ "qingjian-learning",
+ "qingjian-lm",
+ "qingjian-predict",
+ "qingjian-render",
+ "qingjian-translate",
+ "qingjian-voice",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

@@ -1,0 +1,31 @@
+[package]
+name = "qingjian-shell"
+description = "输入法外壳的平台无关部分：Engine 装配、输入会话、候选条绘制与面板数据读写，Android 与鸿蒙共用，平台侧只留 JNI / NAPI 出口层"
+version = "0.3.6-dev"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+jiff.workspace = true
+qingjian-clipboard-sync.workspace = true
+qingjian-core.workspace = true
+qingjian-dictionary.workspace = true
+qingjian-learning.workspace = true
+qingjian-lm.workspace = true
+# 安卓没有可链的系统 TLS，走 rustls；工作区那份默认开着 native-tls，这里直接引路径才关得掉
+qingjian-predict = { path = "../qingjian-predict", default-features = false, features = ["rustls"] }
+qingjian-render.workspace = true
+qingjian-translate.workspace = true
+qingjian-voice.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# 测试里固定界面语言，比对中文选项名
+bamboo-slip-i18n.workspace = true
+
+[lints]
+workspace = true

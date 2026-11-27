@@ -174,6 +174,7 @@
 - [~] Android（`apps/android`，`feat/android` 分支）：输入核心、学习与统计、词库与繁体、高级、云联想已与 PC 对齐，外观（主题）进行中；
   实现要点见 `docs/notes/android.md`
 - [ ] 移动端与平板：iOS、iPadOS、HarmonyOS
+  - HarmonyOS 壳（`apps/ohos`）UI 已落地，接 Rust 内核的任务规划见 [ohos-core.md](ohos-core.md)（2026-11-27）
   - 分工：候选条（显示面）由 `qingjian-render` 出位图，Android 现在的键盘与面板（输入面）由 Kotlin 自绘。
     只有 Android 一个移动端时这种分法可以接受；做第二个移动平台时，键盘与面板统一移到 Rust，各平台只接输入框连接、触摸转发、震动与无障碍
   - 统一之前先做：主题推导只留渲染器一份（键盘配色也从主题算出，壳只读）；键位表与尺寸计算挪进共享 crate、按宽度出布局；

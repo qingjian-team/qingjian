@@ -237,7 +237,7 @@ mac 存在 `Session::spelling`（`Host::follow_highlight`）、Windows / Linux �
 
 请求参数不按模型名区分：收到 400 / 422 且明确拒绝当前请求里的可选参数时，省略被拒的 `temperature`、`reasoning_effort` 或 `thinking`；`max_tokens` 被拒则改用 `max_completion_tokens`，在调用方上限上预留有限的 4096 token 供推理。替代的 token 字段也被拒时直接返回错误，不去掉生成上限。能力以客户端为单位记忆，后续请求直接使用兼容写法；每次重试都要实际改变请求，认证、限流、服务端错误与含糊的校验失败不触发参数降级。测试连接、联想、释义与翻译共用这条路径。
 
-TLS 由 feature 选：缺省 `native-tls`（系统 TLS，桌面各壳与 cli 都用这个）；`rustls`（关掉缺省时）走 ring + `webpki-roots` 内置的 Mozilla 根证书、`tls_backend_preconfigured` 交给 reqwest，不用平台证书库（`rustls-platform-verifier` 在安卓要 Java 侧组件），安卓 `apps/android/core` 直接按路径引、关缺省开 `rustls`。工作区的 `async-openai` 不带 TLS feature，直接用它的（`tools/gloss-gen`）自己开 `native-tls`。
+TLS 由 feature 选：缺省 `native-tls`（系统 TLS，桌面各壳与 cli 都用这个）；`rustls`（关掉缺省时）走 ring + `webpki-roots` 内置的 Mozilla 根证书、`tls_backend_preconfigured` 交给 reqwest，不用平台证书库（`rustls-platform-verifier` 在安卓要 Java 侧组件），平台无关的 `crates/qingjian-shell` 按路径引、关缺省开 `rustls`（内容拷贝自安卓 `apps/android/core`，安卓侧合入留到 feat/android 做）。工作区的 `async-openai` 不带 TLS feature，直接用它的（`tools/gloss-gen`）自己开 `native-tls`。
 
 API 用量由 ChatClient 的单次发送入口计入：每次 HTTP 尝试分别累计，关思考参数与回复格式的兼容重试都按实际次数计；SDK 隐式重试关闭。CloudPredictor、CloudGlossFiller、ConnectionTest 的 `*_with_usage` 接口可指定共享统计文件，旧构造入口保持无统计行为。`api-usage.json` 只保存计数，文件锁合并跨线程／进程更新，原子写入；损坏文件保留并报告错误。缺失 usage 记未知，不估算 Token。
 每个有结果的请求还在同一把锁里往旁边的 `api-usage-hourly.tsv` 追加一行（日期、时、请求、失败、输入、输出、合计），超过 256 KB 整理成一个时段一行，统计页画按天、按小时的图用（`ApiUsageHours`）。
@@ -856,3 +856,19 @@ Windows Server 受控退出使用 ExitCode 返回以刷新既有 tracing 队列�
 - 存储：Windows 的 `StoreReplica` 和面板各开一个连接，收到非 PNG 图片要留原始字节（`sync_original`），转过的 PNG 算不回原 id。Android 的 `HistoryReplica` 把 id、毫秒和删除状态记在 `clipboard-sync-state.json`，历史文件只有秒；面板和监听直接改历史，所以每次对账。
 - 霓虹灯：Windows 是每台显示器四条贴边的分层窗口（`system/neon/`，`--neon ok|fail` 可单独看效果），Android 是键盘内的 `NeonEdgeView`，要加在 `InputPanel` 的布局里：在输入法视图外再包一层，键盘会贴到屏幕顶上。节奏和颜色两边要一起改。
 - 真机对测用 `cargo run -p qingjian-clipboard-sync --example peer`，内容只在内存，不碰系统剪贴板。
+
+## crates/qingjian-shell
+
+移动端共用的平台无关壳逻辑（2026-11-27 建；内容是 `apps/android/core` 平台无关部分的拷贝——鸿蒙分支不动安卓，安卓侧合入共享 crate 留到 feat/android 做，改了两边要人工同步）：`assembly`（Engine 装配，与 Linux Server 一致）、`session`（软键盘操作 → Engine 调用，`keys` / `scheme` / `options` / `dictionaries` / `display` / `cloud` / `prediction` / `clipboard` / `voice` / `swipe` 等子模块）、`frame`（回给壳的一帧 JSON，`Frame::to_json`）、`store`（不经会话的数据读写：面板目录、剪贴板与常用语、词库页、统计、生词本、双拼方案、导出清空）、`strip`（候选条位图与命中区）、`appearance`（主题列表、键盘配色 `KeyboardColors`、预览）、`cloud` / `voice`（云端与语音配置）、`handle`（会话 + 画笔）。错误类型 `ShellError`。
+依赖约束同安卓：不引 `qingjian-platform`（native-tls / OpenSSL 交叉编译过不了），`qingjian-predict` 按路径引、关缺省开 `rustls`；安卓的 6 个 Session 集成测试也拷了过来（`cargo test -p qingjian-shell`）。
+
+## apps/ohos
+
+鸿蒙端（HarmonyOS NEXT，DevEco 工程）的 Rust 侧。`core/` 是 crate `qingjian-ohos`：`out.rs` 是 C ABI 出口（`qj_create` / `qj_push` / `qj_backspace` / `qj_select` / `qj_space` / `qj_commit_raw` / `qj_clear` / `qj_reset` / `qj_destroy` / `qj_free` / `qj_version`），句柄 `Box<Handle>` 进出，每个出口 `catch_unwind`、失败返回 null 当空帧——约定与安卓 JNI 相同。`entry/src/main/cpp/napi_init.cpp` 把 C ABI 包成 NAPI（module 名 `entry`，ArkTS `import native from 'libentry.so'`，类型声明在 `cpp/types/libentry/Index.d.ts`；字符串都过一层 JSON，`Frame` 直接 `to_json`）。会话逻辑全在 `qingjian-shell`，M0 只接打字 / 选词 / 空格 / 回车 / 退格 / 清空 / 复位。
+
+交叉编译（真机 aarch64 / 模拟器 x86_64，target `*-unknown-linux-ohos`）：
+
+- 工具链用 DevEco SDK 的 OHOS NDK：`<SDK>/default/openharmony/native/llvm/bin/clang.exe` 直接当 linker，`-C link-arg=--target=aarch64-linux-ohos -C link-arg=--sysroot=<NDK>/sysroot`（注意 NDK 路径带空格，**必须**写在 `core/.cargo/config.toml` 的 `[target.*] rustflags` 数组里，环境变量 `RUSTFLAGS` 会按空格切开；`CC_` / `CXX_` / `AR_` 也写在 config 的 `[env]` 段，ring 的 C 代码要它们）。
+- 构建入口是 `entry/src/main/cpp/CMakeLists.txt`：配置阶段生成上面的 config（读 hvigor 传进的 `OHOS_SDK_NATIVE` 与 `OHOS_ARCH`），构建阶段 `cargo build --release --target …`（`CARGO_TARGET_DIR` 指到 `.cxx` 下的 `rust/`），产物以 IMPORTED 库链接进 `entry`，hvigor 会连 `libqingjian_ohos.so` 一起打进 HAP。命令行构建要设 `JAVA_HOME`（DevEco 的 jbr）、`DEVECO_SDK_HOME` 与 node 的 PATH，跑 `hvigorw.bat --mode module -p module=entry@default assembleHap`。
+- 本机（Windows）host 工具链是 x86_64-pc-windows-gnu；rust-toolchain.toml 从 1.96.0 升到 1.97.1（镜像上 1.96.0 的 gnu 包 404）。
+- 冒烟：`InputMethodService.onCreate` 解 `rawfile/data`（样例 TSV，正式 `.qj` 进包后同名覆盖由 Rust 侧 `packed_or_tsv` 兜底）到 `filesDir/data`，`Native.create` + `push('n')` 经 hilog（tag `QingjianIme`）输出；M1 接上 ImeEngine 后删除。真机切换输入法要用系统设置或应用引导页，shell 的 `ime activate` 不生效（静默失败）。
