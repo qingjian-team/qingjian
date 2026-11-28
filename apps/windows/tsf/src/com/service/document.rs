@@ -60,17 +60,21 @@ impl TextService_Impl {
         }
         self.shared.end_composing();
         let Some(context) = self.shared.last_context() else {
-            log(&format!(
-                "commit on focus loss has no context, dropped {} chars",
-                text.as_deref().map_or(0, |text| text.chars().count())
-            ));
+            if !self.shared.is_private() {
+                log(&format!(
+                    "commit on focus loss has no context, dropped {} chars",
+                    text.as_deref().map_or(0, |text| text.chars().count())
+                ));
+            }
             self.shared.reset();
             return;
         };
-        log(&format!(
-            "commit on focus loss: {} chars",
-            text.as_deref().map_or(0, |text| text.chars().count())
-        ));
+        if !self.shared.is_private() {
+            log(&format!(
+                "commit on focus loss: {} chars",
+                text.as_deref().map_or(0, |text| text.chars().count())
+            ));
+        }
         let requested = request_update(
             &context,
             self.client_id.get(),

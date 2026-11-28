@@ -30,7 +30,7 @@ use qingjian_platform::protocol::{
     CaretEdit, ClientMessage, Frame, IndicatorState, InputSettings, ScreenRect, ServerMessage,
     SessionId,
 };
-use qingjian_platform::{LocalModelConfig, SchemeSlot};
+use qingjian_platform::{LocalModelConfig, LogLevel, SchemeSlot};
 use qingjian_render::Mode;
 
 pub use self::candidates::{
@@ -269,6 +269,7 @@ impl Router {
             annotation_font_size: self.config.font_sizes.1,
             candidate_weight: self.config.candidate_weight,
             reverse_above: self.config.reverse_above,
+            tsf_log: self.config.log_level == LogLevel::Debug,
         }
     }
 

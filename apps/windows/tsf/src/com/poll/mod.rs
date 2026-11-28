@@ -221,11 +221,13 @@ fn commit_clicked(context: &PollContext, frame: &Frame, commit: String) {
         .candidate_list()
         .show(frame, context.shared.last_context().as_ref());
     context.shared.refresh_remote();
-    log(&format!(
-        "clicked commit: {} chars, preedit_len={}",
-        commit.chars().count(),
-        preedit.chars().count()
-    ));
+    if !context.shared.is_private() {
+        log(&format!(
+            "clicked commit: {} chars, preedit_len={}",
+            commit.chars().count(),
+            preedit.chars().count()
+        ));
+    }
     if let Err(error) = request_update(
         &document,
         context.client_id,

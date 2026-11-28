@@ -87,6 +87,11 @@ pub struct InputSettings {
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     #[serde(default)]
     pub reverse_above: bool,
+
+    /// 是否允许 DLL 写排查日志（`[general] log_level = "debug"` 时开启，缺省关）。
+    /// 缺省关着时不落盘 `tsf.<日期>.log`，需要排查时切到调试级别热生效。
+    #[serde(default)]
+    pub tsf_log: bool,
 }
 
 fn english_candidates_default() -> bool {
@@ -113,6 +118,7 @@ impl Default for InputSettings {
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
             reverse_above: false,
+            tsf_log: false,
         }
     }
 }
@@ -152,9 +158,11 @@ mod tests {
             serde_json::from_str(r#"{"switch_mode":"shift","english_mode":true}"#).unwrap();
         assert!(old.toggle_traditional.is_none());
         assert!(old.english_candidates);
+        assert!(!old.tsf_log);
         let new = InputSettings {
             toggle_traditional: Some(KeyCombo::TRADITIONAL_DEFAULT),
             english_candidates: false,
+            tsf_log: true,
             ..old
         };
         assert_eq!(

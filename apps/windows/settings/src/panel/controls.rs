@@ -38,19 +38,38 @@ pub(super) fn log_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
-/// 把整个日志目录加 `config.toml` 打成 `qingjian-logs-<日期>.zip` 放到桌面，再在资源管理器里选中它——
+/// 把整个日志目录加脱敏后的 `config.toml` 打成 `qingjian-logs-<日期>.zip` 放到桌面，再在资源管理器里选中它——
 /// 用户反馈问题时一个附件搞定。压缩交给 PowerShell 的 Compress-Archive，不为此拉一个压缩库；
-/// 桌面路径也让 PowerShell 取（OneDrive 会把桌面挪到别处）。脚本先写成临时 .ps1 再跑，免得命令行引号转义。
+/// 桌面路径也让 PowerShell 取（OneDrive 会把桌面挪到别处）。临时目录用唯一名字并在打包后清理。
 pub(super) fn export_logs() {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let Some(logs) = log_dir() else {
         return;
     };
-    log::warn("用户导出日志");
+    log::warn("user exported logs");
+    let staging = std::env::temp_dir().join(format!(
+        "qingjian-export-legacy-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or_default()
+    ));
+    if let Err(error) = std::fs::create_dir_all(&staging) {
+        log::warn(format!(
+            "failed to create export staging directory: {error}"
+        ));
+        return;
+    }
     let mut sources = vec![format!("'{}\\*'", logs.display())];
-    if let Some(config) = qingjian_platform::dirs::config_path().filter(|path| path.is_file()) {
-        sources.push(format!("'{}'", config.display()));
+    if let Some(config) = qingjian_platform::dirs::config_path().filter(|path| path.is_file())
+        && let Ok(text) = std::fs::read_to_string(&config)
+    {
+        let redacted_path = staging.join("config.toml");
+        if std::fs::write(&redacted_path, redact_secrets(&text)).is_ok() {
+            sources.push(format!("'{}'", redacted_path.display()));
+        }
     }
     let zip_name = format!(
         "qingjian-logs-{}.zip",
@@ -58,13 +77,19 @@ pub(super) fn export_logs() {
     );
     let script = format!(
         "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) '{zip_name}'\n\
-         Compress-Archive -Path {} -DestinationPath $zip -Force\n\
-         explorer.exe \"/select,`\"$zip`\"\"\n",
-        sources.join(",")
+         try {{\n\
+             Compress-Archive -Path {} -DestinationPath $zip -Force\n\
+             explorer.exe \"/select,`\"$zip`\"\"\n\
+         }} finally {{\n\
+             Remove-Item -LiteralPath '{}' -Recurse -Force -ErrorAction SilentlyContinue\n\
+         }}\n",
+        sources.join(","),
+        staging.display()
     );
-    let script_path = std::env::temp_dir().join("qingjian-export-logs.ps1");
+    let script_path = staging.join("export-logs.ps1");
     if let Err(error) = std::fs::write(&script_path, script) {
-        log::warn(format!("写导出脚本失败: {error}"));
+        log::warn(format!("failed to write log export script: {error}"));
+        let _ = std::fs::remove_dir_all(&staging);
         return;
     }
     let spawned = std::process::Command::new("powershell")
@@ -79,8 +104,24 @@ pub(super) fn export_logs() {
         .creation_flags(CREATE_NO_WINDOW)
         .spawn();
     if let Err(error) = spawned {
-        log::warn(format!("导出日志失败: {error}"));
+        log::warn(format!("failed to launch log export script: {error}"));
+        let _ = std::fs::remove_dir_all(&staging);
     }
+}
+
+/// `api_key = "…"` 这样的行抹掉值；`api_key_env` 写的是变量名，不抹。
+fn redact_secrets(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("api_key") && !trimmed.starts_with("api_key_env") {
+                "api_key = \"<已抹掉>\"".to_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 一行设置：标签自动换行，控件按内容占宽。

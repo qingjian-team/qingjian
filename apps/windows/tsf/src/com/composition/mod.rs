@@ -88,6 +88,7 @@ pub(crate) fn apply(
     }
     shared.set_preedit(preedit);
     if let Some(InputContext { private, before }) = input {
+        shared.set_private(private);
         report_privacy(engine, private);
         if let Some(before) = before {
             report_surrounding(engine, before);

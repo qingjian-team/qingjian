@@ -34,7 +34,6 @@ pub(crate) fn input_context(context: &ITfContext, ec: u32) -> InputContext {
         };
     };
     if private_input(context, ec, &range) {
-        crate::com::log::log("私密输入框，不读光标前文");
         return InputContext {
             private: true,
             before: None,
@@ -93,11 +92,8 @@ const SECRET_SCOPES: [InputScope; 5] = [
 /// 输入框声明了私密类输入范围（`GUID_PROP_INPUTSCOPE` 里含 [`SECRET_SCOPES`] 之一）。拿不到属性按不私密。
 fn private_input(context: &ITfContext, ec: u32, range: &ITfRange) -> bool {
     match input_scopes(context, ec, range) {
-        Ok(scopes) => {
-            crate::com::log::log(&format!("输入范围: {scopes:?}"));
-            scopes.iter().any(|scope| SECRET_SCOPES.contains(scope))
-        }
-        // 不支持输入范围属性的应用（如记事本）GetValue 会失败，按不私密，不记日志
+        Ok(scopes) => scopes.iter().any(|scope| SECRET_SCOPES.contains(scope)),
+        // 不支持输入范围属性的应用（如记事本）GetValue 会失败，按不私密
         Err(_) => false,
     }
 }

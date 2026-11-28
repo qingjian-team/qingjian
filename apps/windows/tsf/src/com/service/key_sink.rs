@@ -119,18 +119,18 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 }
 
 impl TextService_Impl {
-    /// 没在组句时看上下文有没有禁键盘（密码框）：禁了整键放行、不组句。组句中不看——那段组句是我们自己的，
-    /// 应用要禁会先终止它。每键两次 compartment 读取，微秒级。
+    /// 始终检查上下文有没有禁键盘（密码框）：禁了整键放行、不组句、不记日志。
+    /// 若组句态尚未清零时切入了密码框，立即清理本地组句状态并放行，避免按键被拦截或进入日志。
     fn keyboard_disabled(&self, pic: &Ref<ITfContext>) -> bool {
-        if self.shared.composing() {
-            return false;
-        }
         let Ok(context) = pic.ok() else {
             return false;
         };
         let disabled = crate::com::context::keyboard_disabled(context);
         if disabled {
-            log("上下文禁用键盘（密码框），放行");
+            if self.shared.composing() {
+                self.shared.end_composing();
+            }
+            self.shared.set_private(true);
         }
         disabled
     }
@@ -349,22 +349,24 @@ impl TextService_Impl {
                 // 翻译评审的任何键都结束评审（Server 侧已同步结束）。
                 self.shared.set_translating(false);
                 let consumed = matches!(response.outcome, KeyOutcome::Consumed);
-                let m = event.modifiers;
-                log(&format!(
-                    "key {} ctrl={} alt={} shift={} caps={} en={} candidates={} preedit_len={} commit_len={} consumed={consumed}",
-                    key_label(event.virtual_key, event.character),
-                    m.ctrl,
-                    m.alt,
-                    m.shift,
-                    m.caps,
-                    m.english_mode,
-                    response.frame.candidates.items.len(),
-                    preedit.chars().count(),
-                    response
-                        .commit
-                        .as_deref()
-                        .map_or(0, |text| text.chars().count()),
-                ));
+                if !self.shared.is_private() {
+                    let m = event.modifiers;
+                    log(&format!(
+                        "key {} ctrl={} alt={} shift={} caps={} en={} candidates={} preedit_len={} commit_len={} consumed={consumed}",
+                        key_label(event.virtual_key, event.character),
+                        m.ctrl,
+                        m.alt,
+                        m.shift,
+                        m.caps,
+                        m.english_mode,
+                        response.frame.candidates.items.len(),
+                        preedit.chars().count(),
+                        response
+                            .commit
+                            .as_deref()
+                            .map_or(0, |text| text.chars().count()),
+                    ));
+                }
                 Next::Document {
                     commit: response.commit,
                     preedit,
