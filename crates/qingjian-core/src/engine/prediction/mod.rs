@@ -207,6 +207,7 @@ impl Engine {
             },
             want_sentence: policy.sentence && !question,
             text: String::new(),
+            source_language: String::new(),
             target_language: String::new(),
         };
         self.pending_predictions.insert(
@@ -225,7 +226,27 @@ impl Engine {
     /// （`translation_target`）。提供方不可用、私密输入中、文字为空时不发，返回 `None`；
     /// 译文从 [`Self::poll_prediction`] 的 `sentence` 里出。不进学习、不动缓冲区。
     pub fn request_translation(&mut self, text: &str) -> Option<u64> {
-        self.submit_translation_kind(text, true, PredictionKind::Translate, None)
+        self.submit_translation_kind(text, true, PredictionKind::Translate, None, None)
+    }
+
+    /// 指定语言对（`source` ⇄ `target`）发起翻译（不依赖学习语言设置）。
+    /// 提供方不可用、私密输入中、文字为空或两端语种相同时返回 `None`。
+    pub fn request_translation_between(
+        &mut self,
+        text: &str,
+        source: crate::Language,
+        target: crate::Language,
+    ) -> Option<u64> {
+        if source == target {
+            return None;
+        }
+        self.submit_translation_kind(
+            text,
+            true,
+            PredictionKind::Translate,
+            Some(source),
+            Some(target),
+        )
     }
 
     /// 为候选词按当前学习语言重新生成一条译文。结果在 `sentence` 字段返回。
@@ -235,6 +256,7 @@ impl Engine {
             restored.as_deref().unwrap_or(text),
             true,
             PredictionKind::CandidateTranslation,
+            None,
             None,
         )
     }
@@ -275,6 +297,7 @@ impl Engine {
             max_items: 1,
             want_sentence: true,
             text: text.to_owned(),
+            source_language: String::new(),
             target_language: language.code().to_owned(),
         });
         Some(sequence)
@@ -286,7 +309,7 @@ impl Engine {
         text: &str,
         language: crate::Language,
     ) -> Option<u64> {
-        self.submit_translation_kind(text, true, PredictionKind::Translate, Some(language))
+        self.submit_translation_kind(text, true, PredictionKind::Translate, None, Some(language))
     }
 
     /// `target` 为 `None` 时按学习语言定：候选译文就是学习语言，其余按原文是不是外文换（`translation_target`）。
@@ -295,6 +318,7 @@ impl Engine {
         text: &str,
         manual: bool,
         kind: PredictionKind,
+        source: Option<crate::Language>,
         target: Option<crate::Language>,
     ) -> Option<u64> {
         let candidate = kind == PredictionKind::CandidateTranslation;
@@ -332,6 +356,7 @@ impl Engine {
             max_items: 1,
             want_sentence: true,
             text: text.to_owned(),
+            source_language: source.map_or_else(String::new, |language| language.code().to_owned()),
             target_language: match target {
                 Some(language) => language.code(),
                 None if kind == PredictionKind::CandidateTranslation => learning.code(),

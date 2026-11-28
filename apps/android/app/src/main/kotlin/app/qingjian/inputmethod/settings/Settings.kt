@@ -28,6 +28,9 @@ data class Settings(
     /** 上次用的语言与中英键的另一边（[app.qingjian.inputmethod.service.input.Language] 的名字），没记过为 null。 */
     val language: String?,
     val partner: String?,
+    /** 快捷翻译上次选的双向语言对（ISO 639-1 代码），没记过为 null。 */
+    val translateSource: String?,
+    val translateTarget: String?,
     /** 长按挑语言时另一边固定中文。 */
     val keepChinese: Boolean,
     /** 按住空格不动进语音（缺省开）；关了长按空格只挪光标。 */
@@ -101,6 +104,8 @@ data class Settings(
         const val KEY_TRADITIONAL = "traditional"
         const val KEY_LANGUAGE = "language"
         const val KEY_PARTNER = "language_partner"
+        const val KEY_TRANSLATE_SOURCE = "translate_source"
+        const val KEY_TRANSLATE_TARGET = "translate_target"
         const val KEY_KEEP_CHINESE = "keep_chinese"
         const val KEY_VOICE_HOLD_SPACE = "voice_hold_space"
         const val KEY_SWIPE_INPUT = "swipe_input"
@@ -183,6 +188,8 @@ data class Settings(
                 traditional = prefs.getBoolean(KEY_TRADITIONAL, false),
                 language = prefs.getString(KEY_LANGUAGE, null),
                 partner = prefs.getString(KEY_PARTNER, null),
+                translateSource = prefs.getString(KEY_TRANSLATE_SOURCE, null),
+                translateTarget = prefs.getString(KEY_TRANSLATE_TARGET, null),
                 keepChinese = prefs.getBoolean(KEY_KEEP_CHINESE, true),
                 voiceHoldSpace = prefs.getBoolean(KEY_VOICE_HOLD_SPACE, true),
                 swipeInput = prefs.getBoolean(KEY_SWIPE_INPUT, false),

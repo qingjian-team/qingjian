@@ -186,6 +186,9 @@ internal object Native {
     /** 快捷翻译发一条；没接云端或文字为空返回 false。 */
     external fun translate(handle: Long, text: String): Boolean
 
+    /** 快捷翻译按指定双向语言对（[source] ⇄ [target]）发一条；语种无效、两端相同、没接云端或文字为空返回 false。 */
+    external fun translateBetween(handle: Long, text: String, source: String, target: String): Boolean
+
     /** 译文：null 是还没到，空串是模型没给出内容。 */
     external fun pollTranslation(handle: Long): String?
 

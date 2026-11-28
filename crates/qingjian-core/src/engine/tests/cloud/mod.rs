@@ -665,6 +665,20 @@ fn translation_requests_carry_the_text_and_target_language() {
     // 外文选区译回中文
     engine.request_translation("I want to eat.").unwrap();
     assert_eq!(sent.lock().unwrap()[1].target_language, "zh");
+    assert!(sent.lock().unwrap()[1].source_language.is_empty());
+
+    // 指定双向语言对（不依赖学习语言）
+    assert!(
+        engine
+            .request_translation_between("hello", Language::English, Language::English)
+            .is_none()
+    );
+    engine
+        .request_translation_between("hello", Language::English, Language::Japanese)
+        .unwrap();
+    let pair = &sent.lock().unwrap()[2];
+    assert_eq!(pair.source_language, "en");
+    assert_eq!(pair.target_language, "ja");
 }
 
 #[test]

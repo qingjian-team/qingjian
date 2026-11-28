@@ -44,6 +44,9 @@ pub struct PredictionRequest {
     /// 翻译请求的原文；其他种类为空。
     pub text: String,
 
-    /// 翻译请求的目标语言代码（`en` / `ja`，学习语言）；其他种类为空。
+    /// 双向翻译语言对的另一端语言代码（如 `zh` / `en` / `ja`）；单目标或非翻译请求为空。
+    pub source_language: String,
+
+    /// 翻译请求的目标语言代码（`en` / `ja`，学习语言或用户选定的目标语言）；其他种类为空。
     pub target_language: String,
 }

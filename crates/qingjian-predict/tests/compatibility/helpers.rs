@@ -54,6 +54,7 @@ pub fn prediction(predictor: &mut CloudPredictor, sequence: u64) -> Prediction {
         max_items: 2,
         want_sentence: true,
         text: String::new(),
+        source_language: String::new(),
         target_language: String::new(),
     });
     let deadline = Instant::now() + Duration::from_secs(3);

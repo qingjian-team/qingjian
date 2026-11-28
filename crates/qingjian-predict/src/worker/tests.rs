@@ -28,6 +28,7 @@ fn request(sequence: u64, manual: bool) -> PredictionRequest {
         max_items: 2,
         want_sentence: false,
         text: String::new(),
+        source_language: String::new(),
         target_language: String::new(),
     }
 }

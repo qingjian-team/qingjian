@@ -190,6 +190,9 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun translate(text: String): Boolean = ready && Native.translate(handle, text)
 
+    fun translate(text: String, source: String, target: String): Boolean =
+        ready && Native.translateBetween(handle, text, source, target)
+
     fun pollTranslation(): String? = if (ready) Native.pollTranslation(handle) else null
 
     fun setMetered(metered: Boolean) {

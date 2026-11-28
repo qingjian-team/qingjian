@@ -60,6 +60,7 @@ import app.qingjian.inputmethod.translate.TranslateBar
 import app.qingjian.inputmethod.voice.VoiceInput
 
 /** 输入法服务：管生命周期、设置与视图，输入逻辑在 [Composer]。 */
+import app.qingjian.inputmethod.translate.TranslateLanguage
 class QingjianInputMethodService :
     InputMethodService(), Composer.Host, CandidateBarView.Listener, KeyboardView.Listener, PanelActions, VoiceInput.Host,
     GameMode.Host {
@@ -613,6 +614,20 @@ class QingjianInputMethodService :
     override fun editPhrase(phrase: PhraseItem?, group: String) {
         closeEditor()
         closePanel()
+    override fun saveImage(path: String) {
+        val main = Handler(Looper.getMainLooper())
+        val app = applicationContext
+        thread(name = "qingjian-save-image") {
+            val outcome = ClipboardImageSaver.save(app, path)
+            main.post {
+                when (outcome) {
+                    ClipboardImageSaver.Outcome.Saved -> toast("已保存到相册")
+                    is ClipboardImageSaver.Outcome.Failed -> toast(outcome.message)
+                }
+            }
+        }
+    }
+
         composer.abandon()
         val groups = ClipboardStore.phrases(this).groups.let { if (group in it) it else it + group }
         val editor = PhraseEditor(
@@ -671,7 +686,7 @@ class QingjianInputMethodService :
 
     /**
      * 工具栏的翻译：开快捷翻译条（再点一下收起，译文留着）。没配云端就提示去设置。
-     * 方向胶囊写学习语言。
+     * 语言对记住上次选择，没选过时默认「中文 ⇄ 学习语言（缺省英语）」。
      */
     private fun toggleTranslate() {
         if (editor is TranslateBar) {
@@ -686,9 +701,26 @@ class QingjianInputMethodService :
         closePanel()
         composer.abandon()
         val bar = TranslateBar(
-            this, Palette.of(this), partner = "英",
+            this, Palette.of(this),
+            initialSource = initialSource,
+            initialTarget = initialTarget,
+            onLanguagesChanged = { source, target ->
+                writeSettings {
+                    Settings.preferences(this).edit()
+                        .putString(Settings.KEY_TRANSLATE_SOURCE, source.code)
+                        .putString(Settings.KEY_TRANSLATE_TARGET, target.code)
+                        .commit()
+                }
+                quickTranslate.setLanguages(source.code, target.code)
+            },
             onSource = quickTranslate::onSource,
             onConfirm = { closeEditor() },
+        val settings = Settings.load(this)
+        val initialSource = TranslateLanguage.of(settings.translateSource, TranslateLanguage.CHINESE)
+        val defaultTarget = TranslateLanguage.of(settings.inputOptions.learningLanguage, TranslateLanguage.ENGLISH)
+            .takeIf { it != initialSource }
+            ?: if (initialSource == TranslateLanguage.CHINESE) TranslateLanguage.ENGLISH else TranslateLanguage.CHINESE
+        val initialTarget = TranslateLanguage.of(settings.translateTarget, defaultTarget)
             onCancel = {
                 quickTranslate.discard()
                 closeEditor()
