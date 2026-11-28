@@ -15,9 +15,11 @@ When you pick a stretch of pinyin in several steps, the words picked first stay 
 
 ### Fixing one word in a long sentence
 
-When only one word in the middle of a long sentence is wrong, press `Ctrl + V` on Windows: the first word of the top sentence is kept in the input box and the candidates now start from the next word (the rest of the sentence and other ways to write the next word).
+When only one word in the middle of a long sentence is wrong, press `⌃ + V` on macOS or `Ctrl + V` on Windows: the first word of the top sentence is kept in the input box and the candidates now start from the next word (the rest of the sentence and other ways to write the next word).
 Press again to keep the next word; when you reach the wrong one, pick the right form and the rest follows as usual. `Backspace` undoes the last kept word.
-`Ctrl + V` is only taken while you are typing and still pastes otherwise; you can change or turn it off in 设置 → 快捷键 (Settings → Shortcuts).
+This combination is only taken while you are typing and passes through to the app otherwise; you can change or turn it off in 设置 → 快捷键 (Settings → Shortcuts).
+
+You can also press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor directly before a syllable starting with that letter (press repeatedly to cycle), or use `Ctrl + ← / →` (`⌥ + ← / →` on macOS) to move by syllable and `Ctrl + Backspace` (`⌥ + Backspace` on macOS) to delete the syllable before the cursor.
 
 ## Abbreviated pinyin
 

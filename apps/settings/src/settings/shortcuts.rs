@@ -83,6 +83,9 @@ impl Settings {
                 KeyCombo::NEXT_WORD_DEFAULT.key_string(),
             );
         }
+        if Feature::SyllableJump.here() {
+            self.write("shortcut", "syllable_jump", defaults.syllable_jump);
+        }
         if Feature::PickChar.here() {
             self.write("shortcut", "pick_char", "");
         }

@@ -146,6 +146,9 @@ pub struct RouterConfig {
     /// 组句中按词跳的快捷键（`[shortcut] next_word`）；与别的组合键撞了时不用，同 `single_chars`。
     pub next_word: Option<KeyCombo>,
 
+    /// 组句中按 `Ctrl + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`）。
+    pub syllable_jump: bool,
+
     /// 以词定字的快捷键（`[shortcut] pick_char`）：取高亮候选的第一个字，带 Shift 取最后一个字。
     /// 缺省关；撞了组合键、或那个键是翻页键时不用。
     pub pick_char: Option<KeyCombo>,
@@ -285,6 +288,7 @@ impl From<&Config> for RouterConfig {
                 .filter(|key| *key != config.shortcut.translate_selection),
             single_chars: single_chars_key(&config.shortcut),
             next_word: next_word_key(&config.shortcut),
+            syllable_jump: config.shortcut.syllable_jump,
             pick_char: pick_char_key(config),
             status_enabled: config.status_bar.enabled,
             status_pos: config.status_bar.x.zip(config.status_bar.y),

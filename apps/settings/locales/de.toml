@@ -399,6 +399,8 @@ enter_translation_info = "Die Eingabetaste übernimmt die Übersetzung des marki
 single_chars_info = "Beim Eingeben mit dem Kurzbefehl nur Einzelzeichen auflisten; erneut drücken stellt zurück"
 next_word = "Kurzbefehl für Wort für Wort"
 next_word_info = "Beim Eingeben mit dem Kurzbefehl das erste Wort festlegen und das nächste wählen; Rücktaste macht es rückgängig"
+syllable_jump = "Per Anfangsbuchstaben zur Silbe springen"
+syllable_jump_info = "Beim Eingeben mit {ctrl} plus Buchstabe vor eine passende Silbe springen; eingerichtete Kurzbefehle haben Vorrang, nicht passende Tasten gehen an die App"
 ctrl_key = "Strg"
 enter_translation = "Eingabetaste bevorzugt Übersetzung"
 

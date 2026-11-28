@@ -130,6 +130,47 @@ impl Router {
             }
             return Effect::Changed(None);
         }
+        // 组句中纯 Ctrl + ← / → / Backspace：按音节移光标或删前一个音节（对齐 macOS 的 ⌥← / ⌥→ / ⌥⌫）。
+        if self.composing() && ctrl_only(event.modifiers) {
+            match event.virtual_key {
+                codes::BACK => {
+                    return if self.engine.delete_syllable_backward() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                codes::LEFT => {
+                    return if self.engine.move_cursor_syllable_left() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                codes::RIGHT => {
+                    return if self.engine.move_cursor_syllable_right() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                _ => {}
+            }
+        }
+        // 组句中按音节首字母跳光标（`[shortcut] syllable_jump`，缺省开）：排在上方显式快捷键之后；
+        // 没匹配到对应音节时放行给应用。
+        if self.composing()
+            && self.config.syllable_jump
+            && ctrl_only(event.modifiers)
+            && (0x41..=0x5A).contains(&event.virtual_key)
+        {
+            let letter = (b'a' + (event.virtual_key - 0x41) as u8) as char;
+            return if self.engine.move_cursor_to_syllable(letter) {
+                Effect::Changed(None)
+            } else {
+                Effect::Passthrough
+            };
+        }
         if event.modifiers.has_command_key() {
             return Effect::Passthrough;
         }
@@ -716,4 +757,10 @@ impl Router {
 fn ctrl_without_alt_win(modifiers: KeyModifiers) -> bool {
     let chord = modifiers.chord();
     chord.ctrl && !chord.alt && !chord.win
+}
+
+/// 只按着 Ctrl（不带 Shift / Alt / Win）：用于按音节移/删光标与 `Ctrl + 字母` 音节定位。
+fn ctrl_only(modifiers: KeyModifiers) -> bool {
+    let chord = modifiers.chord();
+    chord.ctrl && !chord.shift && !chord.alt && !chord.win
 }

@@ -399,6 +399,8 @@ enter_translation_info = "Enter で選択中の候補の訳語を確定します
 single_chars_info = "入力中にショートカットを押すと単漢字だけを並べます。もう一度押すと戻ります"
 next_word = "語ごとに進むショートカット"
 next_word_info = "入力中にショートカットを押すと最初の語を確定して次の語を選べます。Backspace で取り消し"
+syllable_jump = "頭文字で音節にジャンプ"
+syllable_jump_info = "入力中に {ctrl} と文字キーで一致する音節の前に移動して連打で循環し、設定済みショートカット優先・未一致はアプリへ渡す"
 ctrl_key = "Ctrl"
 enter_translation = "Enter で訳語を優先して確定"
 

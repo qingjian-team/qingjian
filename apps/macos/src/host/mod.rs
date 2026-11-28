@@ -194,6 +194,12 @@ pub struct Host {
     /// 打开符号面板翻译组的组合键（`[shortcut] translate_panel`），缺省 ⌃⌥Y。
     pub translate_panel_keys: KeyCombo,
 
+    /// 组句中按词跳的组合键（`[shortcut] next_word`），缺省 ⌃V，空串关闭。
+    pub next_word_keys: Option<KeyCombo>,
+
+    /// 组句中按 `⌃ + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`），缺省开。
+    pub syllable_jump: bool,
+
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,
 

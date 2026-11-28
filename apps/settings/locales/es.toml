@@ -399,6 +399,8 @@ enter_translation_info = "Intro confirma la traducción del candidato resaltado 
 single_chars_info = "Mientras compones, pulsa el atajo para ver solo caracteres sueltos; púlsalo otra vez para volver"
 next_word = "Atajo de palabra a palabra"
 next_word_info = "Mientras compones, pulsa el atajo para fijar la primera palabra y elegir la siguiente; Retroceso lo deshace"
+syllable_jump = "Saltar a sílaba por inicial"
+syllable_jump_info = "Mientras compones, pulsa {ctrl} más una letra para saltar delante de una sílaba que coincida; los atajos configurados tienen prioridad y las teclas sin coincidencia pasan a la app"
 ctrl_key = "Ctrl"
 enter_translation = "Intro prefiere la traducción"
 

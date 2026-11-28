@@ -71,6 +71,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub next_word: Option<KeyCombo>,
 
+    /// 组句中按音节首字母跳光标（`[shortcut] syllable_jump`）；旧 Server 没有这项，DLL 就不吃它。
+    #[serde(default)]
+    pub syllable_jump: bool,
+
     /// 候选字号（点，`[general] candidate_font_size`）；0 为用主题的。TSF 进程内候选窗
     /// （系统界面宿主里那扇）按它建字体，否则那里只能看到主题缺省字号。
     #[serde(default)]
@@ -114,6 +118,7 @@ impl Default for InputSettings {
             show_english_pronunciation: false,
             single_chars: None,
             next_word: None,
+            syllable_jump: false,
             candidate_font_size: crate::config::FontSize::default(),
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
@@ -134,6 +139,7 @@ mod tests {
             predict: Some(KeyCombo::PREDICT_DEFAULT),
             single_chars: Some(KeyCombo::SINGLE_CHARS_DEFAULT),
             next_word: Some(KeyCombo::NEXT_WORD_DEFAULT),
+            syllable_jump: true,
             ..InputSettings::default()
         };
         let mut wire = serde_json::to_value(input).unwrap();
@@ -144,10 +150,12 @@ mod tests {
         wire.as_object_mut().unwrap().remove("predict");
         wire.as_object_mut().unwrap().remove("single_chars");
         wire.as_object_mut().unwrap().remove("next_word");
+        wire.as_object_mut().unwrap().remove("syllable_jump");
         let old = serde_json::from_value::<InputSettings>(wire).unwrap();
         assert_eq!(old.predict, None);
         assert_eq!(old.single_chars, None);
         assert_eq!(old.next_word, None);
+        assert!(!old.syllable_jump);
         assert_eq!(old.switch_mode, input.switch_mode);
         assert_eq!(old.english_mode, input.english_mode);
     }

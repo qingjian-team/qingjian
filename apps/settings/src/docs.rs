@@ -223,6 +223,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Shortcuts,
+        "shortcuts.syllable_jump",
+        "personalize/keys-settings",
+        "按音节首字母跳光标（macOS、Windows）",
+    ),
+    (
+        PageId::Shortcuts,
         "shortcuts.traditional",
         "personalize/keys-settings",
         "简繁切换快捷键（Windows）",

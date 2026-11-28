@@ -399,6 +399,8 @@ enter_translation_info = "Enter đưa lên bản dịch của gợi ý đang ch�
 single_chars_info = "Khi soạn, nhấn phím tắt để chỉ liệt kê chữ đơn; nhấn lần nữa để trở lại"
 next_word = "Phím tắt nhảy theo từ"
 next_word_info = "Khi soạn, nhấn phím tắt để chốt từ đầu tiên rồi chọn từ tiếp theo; Backspace để hoàn tác"
+syllable_jump = "Nhảy đến âm tiết theo chữ cái đầu"
+syllable_jump_info = "Khi soạn, nhấn {ctrl} cùng chữ cái để nhảy tới trước âm tiết khớp; phím tắt đã đặt được ưu tiên và phím không khớp sẽ trả về ứng dụng"
 ctrl_key = "Ctrl"
 enter_translation = "Enter ưu tiên bản dịch"
 

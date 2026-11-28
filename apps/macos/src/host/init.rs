@@ -199,6 +199,8 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             punctuation_keys: None,
             predict_keys: KeyCombo::PREDICT_DEFAULT,
             translate_panel_keys: KeyCombo::TRANSLATE_PANEL_DEFAULT,
+            next_word_keys: Some(KeyCombo::NEXT_WORD_DEFAULT),
+            syllable_jump: true,
             manual_prediction: None,
             candidate_translation: None,
             translation: None,
