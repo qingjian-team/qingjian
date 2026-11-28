@@ -189,7 +189,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
-        // 候选条上放着电话邮箱或「撤销」时，删除、重输先只收起它们，不动输入框里的字
+        // 候选条上放着电话邮箱、上屏后联想词或「撤销」时，删除、重输先只收起它们，不动输入框里的字
         if ((key == Key.Backspace || key == Key.Clear) && !composing && completing && engine.hasOffer()) {
             apply(engine.clear())
             return
@@ -590,17 +590,20 @@ class Composer(private val engine: Engine, private val host: Host) {
         } else {
             null
         }
-        connection.beginBatchEdit()
-        dropStalePreedit(connection)
-        if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
-        if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
-        if (frame.preedit.isNotEmpty()) {
-            connection.setComposingText(frame.preedit, 1)
-        } else if (frame.commit.isEmpty()) {
-            connection.setComposingText("", 1)
-            connection.finishComposingText()
+        val hadComposing = composing
+        if (hadComposing || composingLost || frame.replace > 0 || frame.commit.isNotEmpty() || frame.preedit.isNotEmpty()) {
+            connection.beginBatchEdit()
+            dropStalePreedit(connection)
+            if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
+            if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
+            if (frame.preedit.isNotEmpty()) {
+                connection.setComposingText(frame.preedit, 1)
+            } else if (frame.commit.isEmpty() && hadComposing) {
+                connection.setComposingText("", 1)
+                connection.finishComposingText()
+            }
+            connection.endBatchEdit()
         }
-        connection.endBatchEdit()
         preedit = frame.preedit
         if (preedit.isEmpty()) {
             sentPreedits.clear()
@@ -653,22 +656,22 @@ class Composer(private val engine: Engine, private val host: Host) {
             "insert" -> {
                 val pair = parts[2]
                 val back = parts[1].toInt().coerceIn(0, pair.length)
+                val left = pair.dropLast(back)
+                val right = pair.takeLast(back)
                 connection.beginBatchEdit()
                 connection.commitText(left, 1)
                 // 光标位置 0 落在这段的开头，也就是左右两半中间
-                val left = pair.dropLast(back)
-                val right = pair.takeLast(back)
                 connection.commitText(right, 0)
                 connection.endBatchEdit()
-            }
-            "skip" -> {
-                val closer = parts[1]
                 // 部分第三方输入框或 WebView 会忽略 newCursorPosition = 0，把光标留在右半边后；核对一下，停错位置就补发左方向键退回
                 if (back > 0 && cursorAfterInsertedPair(connection, pair, left, right)) {
                     repeat(Character.codePointCount(right, 0, right.length)) {
                         host.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
                     }
                 }
+            }
+            "skip" -> {
+                val closer = parts[1]
                 if (connection.getTextAfterCursor(closer.length, 0)?.toString() == closer) {
                     // 换掉光标后的那个再上屏同一个字：光标落到它后面，不用算绝对位置
                     connection.beginBatchEdit()
@@ -683,9 +686,6 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */
-    private fun deleteBackward() {
-        val pair = engine.pairBackspace()
     /** 核对成对符号上屏后光标是否错停在右半边之后（输入框忽略了 `commitText(..., 0)`）。 */
     private fun cursorAfterInsertedPair(
         connection: InputConnection,
@@ -699,6 +699,9 @@ class Composer(private val engine: Engine, private val host: Host) {
         return connection.getTextAfterCursor(right.length, 0)?.toString() != right
     }
 
+    /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */
+    private fun deleteBackward() {
+        val pair = engine.pairBackspace()
         val connection = host.connection
         if (pair != null && pair.length == 2 && connection != null &&
             connection.getTextBeforeCursor(1, 0)?.toString() == pair.substring(0, 1) &&
