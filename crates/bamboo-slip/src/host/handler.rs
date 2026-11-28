@@ -167,6 +167,9 @@ impl<A: App> Handler<A> {
         };
         self.runner
             .app_mut()
+            .set_window(super::ParentWindow::from_window(&window));
+        self.runner
+            .app_mut()
             .set_system_dark(window.theme() == Some(Theme::Dark));
         self.runner.set_maximized(window.is_maximized());
         self.window = Some(Host {

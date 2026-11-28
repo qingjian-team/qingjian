@@ -34,7 +34,9 @@ pub use error::RenderError;
 pub use fonts::directwrite as system_fonts;
 pub use fonts::{FontLibrary, UiFont};
 #[cfg(feature = "host")]
-pub use host::{HostError, TITLEBAR, WindowOptions, run as run_window, set_clipboard};
+pub use host::{
+    HostError, ParentWindow, TITLEBAR, WindowOptions, run as run_window, set_clipboard,
+};
 pub use scene::{BoxPaint, Effect, EffectKind, Fill, Icon, Scene, Visual};
 pub use stage::{Painted, Stage};
 pub use svg_image::SvgImage;

@@ -7,6 +7,7 @@ mod error;
 mod handler;
 mod input;
 mod options;
+mod parent;
 mod present;
 mod titlebar;
 
@@ -18,6 +19,7 @@ use crate::fonts::FontLibrary;
 pub use clipboard::set_clipboard;
 pub use error::HostError;
 pub use options::WindowOptions;
+pub use parent::ParentWindow;
 
 /// 宿主事件循环的自定义事件：后台线程叫醒窗口，以及 Windows 非客户区标题栏按钮的鼠标通知。
 #[derive(Debug, Clone, Copy)]

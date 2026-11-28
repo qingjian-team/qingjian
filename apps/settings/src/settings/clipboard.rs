@@ -11,7 +11,8 @@ impl Settings {
         } else {
             ("exe", "")
         };
-        let mut dialog = rfd::FileDialog::new()
+        let mut dialog = self
+            .file_dialog()
             .set_title(tr("experimental.clipboard_pick_app"))
             .add_filter(tr("experimental.clipboard_programs"), &[extension]);
         if !start.is_empty() {

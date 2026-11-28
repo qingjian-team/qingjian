@@ -722,6 +722,7 @@ clipboard_cleared = "クリップボードの履歴を消去しました"
 [library]
 export_title = "辞書を書き出す"
 tsv_filter = "TSV 辞書"
+exporting = "書き出し中…"
 exported = "{n} 件を {path} に書き出しました"
 export_failed = "書き出せませんでした：{error}"
 gone = "ファイルがもうありません"

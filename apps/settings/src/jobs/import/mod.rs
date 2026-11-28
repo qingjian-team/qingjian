@@ -10,7 +10,7 @@ pub use target::CodeTarget;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use bamboo_slip::Waker;
+use bamboo_slip::{ParentWindow, Waker};
 use qingjian_dictionary::import::{ImportedDictionary, import_code_words};
 use qingjian_dictionary::{Dictionary, DictionaryError, import, import_aux_code_table};
 
@@ -37,18 +37,23 @@ impl ImportJob {
         &mut self,
         kind: Kind,
         code: CodeTarget,
+        parent: Option<&ParentWindow>,
         waker: Option<Waker>,
     ) -> Result<bool, String> {
         let dir = kind.user_dir().ok_or(tr("common.no_data_dir"))?;
         let words_dir = Kind::CodeWords.user_dir().ok_or(tr("common.no_data_dir"))?;
+        let base = match parent {
+            Some(parent) => rfd::FileDialog::new().set_parent(parent),
+            None => rfd::FileDialog::new(),
+        };
         let dialog = match kind {
-            Kind::Dictionary | Kind::CodeWords => rfd::FileDialog::new()
+            Kind::Dictionary | Kind::CodeWords => base
                 .add_filter(
                     tr("import.dictionary_files"),
                     &["tsv", "txt", "yaml", "yml", "scel", "qj", "qjz"],
                 )
                 .set_title(tr("dictionaries.import")),
-            Kind::CodeTable => rfd::FileDialog::new()
+            Kind::CodeTable => base
                 .add_filter(tr("import.code_table_files"), &["yaml", "yml", "qj"])
                 .set_title(tr("input.import_code_table")),
         };

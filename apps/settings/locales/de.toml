@@ -722,6 +722,7 @@ clipboard_cleared = "Verlauf der Zwischenablage geleert"
 [library]
 export_title = "Wörterbuch exportieren"
 tsv_filter = "TSV-Wörterbuch"
+exporting = "Wird exportiert …"
 exported = "{n} Einträge nach {path} exportiert"
 export_failed = "Export fehlgeschlagen: {error}"
 gone = "Die Datei ist nicht mehr da"

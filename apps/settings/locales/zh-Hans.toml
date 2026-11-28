@@ -735,6 +735,7 @@ clear_failed = "清空失败：{error}"
 [library]
 export_title = "导出词库"
 tsv_filter = "TSV 词库"
+exporting = "正在导出…"
 exported = "已导出 {n} 条到 {path}"
 export_failed = "导出失败：{error}"
 gone = "文件已经不在了"

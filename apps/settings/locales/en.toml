@@ -735,6 +735,7 @@ clear_failed = "Clearing failed: {error}"
 [library]
 export_title = "Export dictionary"
 tsv_filter = "TSV dictionary"
+exporting = "Exporting…"
 exported = "Exported {n} entries to {path}"
 export_failed = "Export failed: {error}"
 gone = "The file is no longer there"

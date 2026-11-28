@@ -84,7 +84,8 @@ impl Settings {
 
     /// 选一个导出的短语文件（或「文字、Tab、输入码」一行一条的文本），短语并进现有的；同码同文本的不重复加。
     pub(super) fn import_phrases(&mut self) {
-        let Some(source) = rfd::FileDialog::new()
+        let Some(source) = self
+            .file_dialog()
             .set_title(tr("phrases.import_title"))
             .add_filter(tr("phrases.file_filter"), &["toml", "txt", "tsv"])
             .add_filter(tr("import.all_files"), &["*"])
@@ -127,7 +128,8 @@ impl Settings {
             return;
         }
         let name = tr_args("phrases.file_name", &[("date", &jiff::Zoned::now().date())]);
-        let Some(target) = rfd::FileDialog::new()
+        let Some(target) = self
+            .file_dialog()
             .set_title(tr("phrases.export_title"))
             .set_file_name(&name)
             .add_filter(tr("phrases.file_filter"), &["toml"])

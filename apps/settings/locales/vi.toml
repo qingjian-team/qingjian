@@ -722,6 +722,7 @@ clipboard_cleared = "Đã xóa sạch lịch sử bảng nhớ tạm"
 [library]
 export_title = "Xuất từ điển"
 tsv_filter = "Từ điển TSV"
+exporting = "Đang xuất…"
 exported = "Đã xuất {n} mục vào {path}"
 export_failed = "Xuất thất bại: {error}"
 gone = "Tệp không còn nữa"

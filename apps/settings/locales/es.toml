@@ -722,6 +722,7 @@ clipboard_cleared = "Historial del portapapeles vaciado"
 [library]
 export_title = "Exportar diccionario"
 tsv_filter = "Diccionario TSV"
+exporting = "Exportando…"
 exported = "{n} entradas exportadas a {path}"
 export_failed = "No se pudo exportar: {error}"
 gone = "El archivo ya no está"

@@ -32,6 +32,12 @@ pub trait App {
         let _ = waker;
     }
 
+    /// 开窗后调一次，交给应用原生窗口句柄（系统文件对话框设父窗口用）；不开窗口时不调。
+    #[cfg(feature = "host")]
+    fn set_window(&mut self, window: crate::ParentWindow) {
+        let _ = window;
+    }
+
     /// 有人调了 [`Waker::wake`]：看看后台的结果，返回要不要重建界面。
     fn wake(&mut self) -> bool {
         false

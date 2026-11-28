@@ -733,6 +733,7 @@ clipboard_cleared = "剪貼簿歷史已清空"
 [library]
 export_title = "匯出詞庫"
 tsv_filter = "TSV 詞庫"
+exporting = "正在匯出…"
 exported = "已匯出 {n} 條到 {path}"
 export_failed = "匯出失敗：{error}"
 gone = "檔案已經不在了"

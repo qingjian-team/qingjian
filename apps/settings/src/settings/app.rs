@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bamboo_slip::taffy::NodeId;
-use bamboo_slip::{App, FamilyList, FamilyTable, Key, Look, RenderError, TextPainter, Ui, Waker};
+use bamboo_slip::{
+    App, FamilyList, FamilyTable, Key, Look, ParentWindow, RenderError, TextPainter, Ui, Waker,
+};
 
 use super::{SIZES, Settings};
 
@@ -43,6 +45,7 @@ impl App for Settings {
                 | Message::DownloadModel(_)
                 | Message::DownloadDict(_)
                 | Message::Import(_)
+                | Message::ExportDict(_)
                 | Message::VocabularyExport(_)
                 | Message::ImportPhrases
                 | Message::ExportPhrases
@@ -116,10 +119,12 @@ impl App for Settings {
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
             Message::Import(kind) => {
-                match self
-                    .import
-                    .start(kind, self.code_target(), self.waker.clone())
-                {
+                match self.import.start(
+                    kind,
+                    self.code_target(),
+                    self.window.as_ref(),
+                    self.waker.clone(),
+                ) {
                     Ok(true) => {
                         self.notice = Some((kind.slot(), tr("common.importing").to_owned()))
                     }
@@ -375,6 +380,10 @@ impl App for Settings {
         self.restore_next();
     }
 
+    fn set_window(&mut self, window: ParentWindow) {
+        self.window = Some(window);
+    }
+
     fn wake(&mut self) -> bool {
         let mut changed = self.search.expire(Instant::now());
         if let Some(text) = self.cloud_test.finish() {
@@ -383,6 +392,12 @@ impl App for Settings {
         }
         if let Some(report) = self.import.finish() {
             self.imported(report);
+            changed = true;
+        }
+        if let Some(outcome) = self.export.finish() {
+            if let Some(text) = outcome {
+                self.notice = Some((library::Kind::Dictionary.slot(), text));
+            }
             changed = true;
         }
         // 下载线程每报一次进度都叫醒一次，重画进度条

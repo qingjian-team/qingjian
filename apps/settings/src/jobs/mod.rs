@@ -3,6 +3,7 @@
 pub mod cloud_test;
 pub mod dict_index;
 pub mod download;
+pub mod export;
 pub mod import;
 pub mod model_index;
 pub mod remote_index;
