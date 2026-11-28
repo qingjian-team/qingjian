@@ -33,11 +33,19 @@ impl Router {
                     .commit_index(self.highlight)
                     .map_or(Effect::Navigated, |text| Effect::Changed(Some(text)));
             }
-            codes::DOWN | codes::RIGHT => {
+            codes::DOWN => {
+                self.move_highlight(if self.candidates_reversed() { -1 } else { 1 });
+                return Effect::Navigated;
+            }
+            codes::UP => {
+                self.move_highlight(if self.candidates_reversed() { 1 } else { -1 });
+                return Effect::Navigated;
+            }
+            codes::RIGHT => {
                 self.move_highlight(1);
                 return Effect::Navigated;
             }
-            codes::UP | codes::LEFT => {
+            codes::LEFT => {
                 self.move_highlight(-1);
                 return Effect::Navigated;
             }

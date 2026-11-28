@@ -772,3 +772,51 @@ fn pronounce_shortcut_passes_through_without_a_composition_or_candidates() {
         KeyOutcome::Passthrough
     );
 }
+
+#[test]
+fn reversed_vertical_candidates_flip_up_and_down_arrows() {
+    use crate::dispatch::{CandidateSink, KeyHintView, PanelFrame, RenderSettings};
+    use qingjian_platform::protocol::ScreenRect;
+    use qingjian_render::Mode;
+
+    struct ReversedSink(bool);
+    impl CandidateSink for ReversedSink {
+        fn show(&self, _: Frame, _: Mode, _: ScreenRect, _: Option<KeyHintView>) {}
+        fn hide(&self) {}
+        fn show_panel(&self, _: PanelFrame, _: Option<ScreenRect>) {}
+        fn hide_panel(&self) {}
+        fn configure(&self, _: RenderSettings) {}
+        fn reversed(&self) -> bool {
+            self.0
+        }
+    }
+
+    let mut r = router(5);
+    r.config.layout = LayoutMode::Vertical;
+    r.config.reverse_above = true;
+    r.config.highlight_keys = HighlightKeys::UpDown;
+    r.set_candidate_sink(Box::new(ReversedSink(true)));
+
+    let normal = KeyModifiers::default();
+    compose(&mut r, "qq", normal);
+    assert_eq!(r.highlight, 0);
+
+    // 1 号在最底：按 ↑ 往上移到第 2 项，不误弹符号面板
+    let (outcome, _, frame) = key(&mut r, 0x26, None, normal);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(!r.panel_open());
+    assert_eq!(frame.highlight, 1);
+
+    // 再按 ↑ 到第 3 项，按 ↓ 退回第 2 项、第 1 项
+    assert_eq!(key(&mut r, 0x26, None, normal).2.highlight, 2);
+    assert_eq!(key(&mut r, 0x28, None, normal).2.highlight, 1);
+    assert_eq!(key(&mut r, 0x28, None, normal).2.highlight, 0);
+
+    // 重新组句（1 号位且未动过高亮）：按 ↓ 无处可去，打开符号面板
+    compose(&mut r, "qq", normal);
+    key(&mut r, 0x1B, None, normal);
+    compose(&mut r, "qq", normal);
+    assert_eq!(r.highlight, 0);
+    let _ = key(&mut r, 0x28, None, normal);
+    assert!(r.panel_open());
+}

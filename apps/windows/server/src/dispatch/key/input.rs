@@ -3,7 +3,7 @@
 use qingjian_core::candidate::arrows::{self, Arrow, ArrowAction, Focus};
 use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation};
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyModifiers};
-use qingjian_platform::{CommitRoute, HighlightKeys, NumpadDigit};
+use qingjian_platform::{CommitRoute, HighlightKeys, LayoutMode, NumpadDigit};
 
 use super::{Effect, codes, with_prefix};
 use crate::dispatch::Router;
@@ -287,19 +287,25 @@ impl Router {
                 }
             },
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
+            // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
+            codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
+                Effect::Navigated
+            }
             codes::DOWN => {
                 // 横排矩阵开着：↓ 展开成矩阵 / 往下换行；否则按 highlight_keys 移高亮
                 if self.grid_keys() {
                     self.move_rows(1);
                     Effect::Navigated
                 } else {
-                    self.vertical_key(1)
+                    self.vertical_key(if self.candidates_reversed() { -1 } else { 1 })
                 }
             }
             // 高亮还在第一个、没动过时 ↑ 没处可去，拿来开符号面板（矩阵开着时也一样，`↓` 照旧展开矩阵）
-            // 方向键分两区时候选里的 ↑ 是回拼音行，要在拼音行里再按一次才开面板
+            // 方向键分两区时候选里的 ↑ 是回拼音行，要在拼音行里再按一次才开面板；
+            // 竖排倒着排时 1 号在最底，↑ 要往上选第 2 项，不开面板。
             codes::UP
-                if (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
+                if !self.candidates_reversed()
+                    && (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
                     && self.open_panel_from_key() =>
             {
                 Effect::Navigated
@@ -313,7 +319,7 @@ impl Router {
                     }
                     Effect::Navigated
                 } else {
-                    self.vertical_key(-1)
+                    self.vertical_key(if self.candidates_reversed() { 1 } else { -1 })
                 }
             }
             codes::NEXT => {
@@ -368,6 +374,13 @@ impl Router {
             ArrowAction::Stay => {}
         }
         Effect::Navigated
+    }
+
+    /// 候选窗口当前在光标上方倒着排（1 号在最底，9 号在最顶）：`↑` 往序号大的方向走、`↓` 往序号小的方向走。
+    pub(super) fn candidates_reversed(&self) -> bool {
+        self.config.reverse_above
+            && self.config.layout == LayoutMode::Vertical
+            && self.candidates.reversed()
     }
 
     /// `↑` / `↓`：按 `[shortcut] highlight_keys` 移高亮。高亮键配成 `←` / `→` 时它俩没活干，

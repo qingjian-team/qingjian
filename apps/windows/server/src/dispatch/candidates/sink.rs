@@ -58,6 +58,11 @@ pub trait CandidateSink: Send {
 
     /// 收起还弹着的右键菜单（敲了键、候选窗收起）。
     fn close_menu(&self) {}
+
+    /// 候选窗口当前是不是在光标上方倒着排（1 号在最底，9 号在最顶）。
+    fn reversed(&self) -> bool {
+        false
+    }
 }
 
 /// 候选窗口上的鼠标操作（UI 线程经工人通道送给 Router）。
