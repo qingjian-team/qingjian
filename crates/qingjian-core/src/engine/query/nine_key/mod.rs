@@ -35,13 +35,31 @@ impl Engine {
 
         let start = Instant::now();
         let log_total = (self.total_frequency() as f64).max(1.0).ln();
-        ranking::rank(&mut scored, MAX_CANDIDATES, |item| {
+        let context = |item: &Scored<'_>| {
             let hit = &item.hit;
             // 按输入串记的选择用候选自己的拼音当键，与全拼共用一份学习数据
             let input: String = hit.syllables().collect();
             let choice = self.learner.choice_weight(&input, hit.text);
             (choice, self.word_log_prob(hit, log_total))
-        });
+        };
+        // 多音节九宫格时首音节单字单独排、单独留名额：长覆盖多字词极易占满 MAX_CANDIDATES，
+        // 合在一起截断会把单字全砍掉，切到单字模式时 `keep_only_single_chars` 见不到单字就会退回显示词语。
+        let mut singles = Vec::new();
+        if lattice.has_multi_syllable_path() {
+            let (chars, rest): (Vec<_>, Vec<_>) = scored.into_iter().partition(|item| {
+                item.hit.text.chars().count() == 1 && item.coverage < lattice.end()
+            });
+            singles = chars;
+            scored = rest;
+        }
+        ranking::rank(&mut scored, MAX_CANDIDATES, context);
+        let single_limit = if self.composition.single_chars() {
+            MAX_CANDIDATES
+        } else {
+            ranking::FIRST_SYLLABLE_CHARS_KEPT
+        };
+        ranking::rank(&mut singles, single_limit, context);
+        scored.append(&mut singles);
         let mut items: Vec<Candidate> = Vec::with_capacity(scored.len());
         for item in &scored {
             // 不同路径可能命中同一个词

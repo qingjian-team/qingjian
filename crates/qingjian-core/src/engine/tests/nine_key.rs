@@ -410,3 +410,34 @@ fn complete_sentence_is_not_hijacked_by_mid_word_single_digit_initial() {
     assert_eq!(texts_of(&query)[0], "入手渠道");
     assert_eq!(query.marked_text(), "ru'shou'qu'dao");
 }
+
+#[test]
+fn single_char_mode_keeps_first_syllable_chars_when_words_exceed_limit() {
+    // 构造超过 MAX_CANDIDATES（500）条覆盖更长的两字词 + 首音节单字，
+    // 确认九宫格多音节切到单字模式时单字不会被长词挤光而退回显示词语。
+    let mut dict_text = String::from("有\tyou\t9000\n游\tyou\t8000\n又\tyou\t7000\n");
+    for i in 0..600u32 {
+        let a = char::from_u32(0x4E00 + (i / 30)).unwrap();
+        let b = char::from_u32(0x4F00 + (i % 30)).unwrap();
+        dict_text.push_str(&format!("{a}{b}\tyou xie\t{}\n", 20000 - i));
+    }
+    let mut engine = Engine::new(Dictionary::parse(&dict_text).unwrap());
+    engine.set_nine_key(true);
+    engine.set_input("968943");
+
+    // 正常模式：多字词仍在前面
+    let normal = engine.query().unwrap();
+    assert!(normal.candidates.items[0].text.chars().count() >= 2);
+
+    // 单字模式：全部候选必须是单字，不能退回词语
+    assert!(engine.toggle_single_chars());
+    let single = engine.query().unwrap();
+    let texts = texts_of(&single);
+    assert!(!texts.is_empty());
+    assert!(
+        texts.iter().all(|t| t.chars().count() == 1),
+        "单字模式下出现多字词: {:?}",
+        &texts[..texts.len().min(10)]
+    );
+    assert!(texts.contains(&"有") && texts.contains(&"游"));
+}
