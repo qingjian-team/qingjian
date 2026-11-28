@@ -348,7 +348,7 @@ class ClipboardPanel(
     private fun actionLabels(): List<Pair<Icon, String>> = if (showingPhrases) {
         listOf(Icon.PEN to "编辑", Icon.TOP to "移至首位", Icon.TRASH to "删除")
     } else if (clips.getOrNull(expanded)?.image != null) {
-        listOf(Icon.TRASH to "删除")
+        listOf(Icon.SAVE to "保存相册", Icon.TRASH to "删除")
     } else {
         listOf(Icon.PEN to "编辑", Icon.PLUS to "常用语", Icon.SPLIT to "拆词", Icon.TRASH to "删除")
     }
@@ -377,9 +377,20 @@ class ClipboardPanel(
 
     override fun onTap(x: Float, y: Float) {
         preview?.let { path ->
-            val send = y > height - ink.dp(PREVIEW_BAR_DP) && x > width / 2f
-            closePreview()
-            if (send) actions.commitImage(path)
+            if (y > height - ink.dp(PREVIEW_BAR_DP)) {
+                val each = (width - ink.dp(20f)) / PREVIEW_BUTTONS.size
+                val button = ((x - ink.dp(10f)) / each).toInt().coerceIn(0, PREVIEW_BUTTONS.lastIndex)
+                when (button) {
+                    0 -> closePreview()
+                    1 -> actions.saveImage(path)
+                    2 -> {
+                        closePreview()
+                        actions.commitImage(path)
+                    }
+                }
+            } else {
+                closePreview()
+            }
             return
         }
         when {
@@ -459,6 +470,7 @@ class ClipboardPanel(
                 actions.toast("已加入常用语「$group」")
             }
             "拆词" -> actions.openPieces(clips[i].text)
+            "保存相册" -> clips[i].image?.let(actions::saveImage)
             "删除" -> removeClip(i)
         }
     }
@@ -484,7 +496,7 @@ class ClipboardPanel(
         private const val IMAGE_DP = 96f
         private const val CODE_LINE_DP = 24f
         private const val PREVIEW_BAR_DP = 60f
-        private val PREVIEW_BUTTONS = listOf("关闭", "发送")
+        private val PREVIEW_BUTTONS = listOf("关闭", "保存", "发送")
 
         /** 左滑松手时挪过面板宽度的这一成就删。 */
         private const val SWIPE_DELETE_SHARE = 0.4f

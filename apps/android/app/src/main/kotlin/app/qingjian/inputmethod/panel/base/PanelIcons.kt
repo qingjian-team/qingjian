@@ -7,7 +7,7 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS }
 
     private val path = Path()
     private val oval = RectF()
@@ -34,6 +34,7 @@ object PanelIcons {
             Icon.TOP -> { polyline(6f, 5f, 18f, 5f); polyline(12f, 20f, 12f, 9f); polyline(7.5f, 13f, 12f, 8.5f, 16.5f, 13f) }
             Icon.SPLIT -> split()
             Icon.COPY -> copy()
+            Icon.SAVE -> save()
             Icon.SETTINGS -> settings()
             Icon.GLOBE -> globe()
             Icon.LOCK -> lock(open = false)
@@ -131,6 +132,13 @@ object PanelIcons {
         oval.set(8.5f, 8.5f, 19.5f, 19.5f)
         path.addRoundRect(oval, 2f, 2f, Path.Direction.CW)
         polyline(15.5f, 8.5f, 15.5f, 4.5f, 4.5f, 4.5f, 4.5f, 15.5f, 8.5f, 15.5f)
+    }
+
+    /** 保存到相册：向下箭头落进托盘。 */
+    private fun save() {
+        polyline(12f, 4f, 12f, 15f)
+        polyline(7.5f, 10.5f, 12f, 15f, 16.5f, 10.5f)
+        polyline(5f, 16f, 5f, 19.5f, 19f, 19.5f, 19f, 16f)
     }
 
     /** 翻译：左上一个「文」，右下一个「A」。 */

@@ -57,6 +57,9 @@ interface PanelActions {
     /** 剪贴板里点了一张图（图片文件路径）：发进输入框，输入框不收图片就放回系统剪贴板。 */
     fun commitImage(path: String)
 
+    /** 把剪贴板里的图片保存到系统相册。 */
+    fun saveImage(path: String)
+
     /** 剪贴板里点了「拆词」。 */
     fun openPieces(text: String)
 

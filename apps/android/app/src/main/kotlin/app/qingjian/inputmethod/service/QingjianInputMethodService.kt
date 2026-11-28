@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -17,6 +19,7 @@ import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.clipboard.ClipboardImageProvider
+import app.qingjian.inputmethod.clipboard.ClipboardImageSaver
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.clipboard.ClipboardWatcher
 import app.qingjian.inputmethod.clipboard.sync.NeonEdgeView
@@ -57,10 +60,11 @@ import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 import app.qingjian.inputmethod.theme.Palette
 import app.qingjian.inputmethod.translate.QuickTranslate
 import app.qingjian.inputmethod.translate.TranslateBar
+import app.qingjian.inputmethod.translate.TranslateLanguage
 import app.qingjian.inputmethod.voice.VoiceInput
+import kotlin.concurrent.thread
 
 /** 输入法服务：管生命周期、设置与视图，输入逻辑在 [Composer]。 */
-import app.qingjian.inputmethod.translate.TranslateLanguage
 class QingjianInputMethodService :
     InputMethodService(), Composer.Host, CandidateBarView.Listener, KeyboardView.Listener, PanelActions, VoiceInput.Host,
     GameMode.Host {
@@ -472,13 +476,13 @@ class QingjianInputMethodService :
 
     override fun commitText(text: String) = composer.commitPanelText(text)
 
+    override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
+
     override fun deleteBackward() = composer.onKey(Key.Backspace)
 
     override fun startResize() {
         closePanel()
         panel?.bar?.startResize()
-    override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
-
     }
 
     override fun switchInputMethod() {
@@ -610,10 +614,6 @@ class QingjianInputMethodService :
         toast("这里不能直接发图片，已放进剪贴板，长按输入框粘贴")
     }
 
-    /** 加 / 改常用语：收起面板，键盘上方摆编辑框，打的字进编辑框；完成或收起回常用语页。 */
-    override fun editPhrase(phrase: PhraseItem?, group: String) {
-        closeEditor()
-        closePanel()
     override fun saveImage(path: String) {
         val main = Handler(Looper.getMainLooper())
         val app = applicationContext
@@ -628,6 +628,10 @@ class QingjianInputMethodService :
         }
     }
 
+    /** 加 / 改常用语：收起面板，键盘上方摆编辑框，打的字进编辑框；完成或收起回常用语页。 */
+    override fun editPhrase(phrase: PhraseItem?, group: String) {
+        closeEditor()
+        closePanel()
         composer.abandon()
         val groups = ClipboardStore.phrases(this).groups.let { if (group in it) it else it + group }
         val editor = PhraseEditor(
@@ -700,6 +704,12 @@ class QingjianInputMethodService :
         closeEditor()
         closePanel()
         composer.abandon()
+        val settings = Settings.load(this)
+        val initialSource = TranslateLanguage.of(settings.translateSource, TranslateLanguage.CHINESE)
+        val defaultTarget = TranslateLanguage.of(settings.inputOptions.learningLanguage, TranslateLanguage.ENGLISH)
+            .takeIf { it != initialSource }
+            ?: if (initialSource == TranslateLanguage.CHINESE) TranslateLanguage.ENGLISH else TranslateLanguage.CHINESE
+        val initialTarget = TranslateLanguage.of(settings.translateTarget, defaultTarget)
         val bar = TranslateBar(
             this, Palette.of(this),
             initialSource = initialSource,
@@ -715,18 +725,13 @@ class QingjianInputMethodService :
             },
             onSource = quickTranslate::onSource,
             onConfirm = { closeEditor() },
-        val settings = Settings.load(this)
-        val initialSource = TranslateLanguage.of(settings.translateSource, TranslateLanguage.CHINESE)
-        val defaultTarget = TranslateLanguage.of(settings.inputOptions.learningLanguage, TranslateLanguage.ENGLISH)
-            .takeIf { it != initialSource }
-            ?: if (initialSource == TranslateLanguage.CHINESE) TranslateLanguage.ENGLISH else TranslateLanguage.CHINESE
-        val initialTarget = TranslateLanguage.of(settings.translateTarget, defaultTarget)
             onCancel = {
                 quickTranslate.discard()
                 closeEditor()
             },
             onCursorMoved = composer::onCursorMovedAway,
         )
+        quickTranslate.setLanguages(bar.sourceLanguage.code, bar.targetLanguage.code)
         quickTranslate.bar = bar
         engine.setMetered(false)
         editor = bar
