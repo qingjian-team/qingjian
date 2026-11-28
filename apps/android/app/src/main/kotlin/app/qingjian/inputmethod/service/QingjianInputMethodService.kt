@@ -342,7 +342,12 @@ class QingjianInputMethodService :
         shownCandidates = candidates
         panel?.bar?.show(preedit, candidates)
         if (panel?.openPanel == PanelKind.CANDIDATES) {
-            if (candidates.isEmpty()) closePanel() else panel?.showCandidates(preedit, candidates, composer.singleChars)
+            // 组句结束（preedit 已空）即自动收起展开面板回到主键盘，即使上屏后联想仍带出了 candidates
+            if (preedit.isEmpty() || candidates.isEmpty()) {
+                closePanel()
+            } else {
+                panel?.showCandidates(preedit, candidates, composer.singleChars)
+            }
         }
     }
 
