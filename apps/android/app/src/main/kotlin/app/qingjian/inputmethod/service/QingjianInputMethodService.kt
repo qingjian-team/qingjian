@@ -476,6 +476,8 @@ class QingjianInputMethodService :
     override fun startResize() {
         closePanel()
         panel?.bar?.startResize()
+    override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
+
     }
 
     override fun switchInputMethod() {

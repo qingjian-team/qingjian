@@ -353,10 +353,16 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 符号 / 表情面板里点的一格：组句中先顶首选再上屏。 */
+    /** 表情 / 剪贴板 / 常用语面板里点的一格：组句中先顶首选再上屏。 */
     fun commitPanelText(text: String) {
         if (composing) selectFirst()
         commit(text)
+    }
+
+    /** 符号面板里点的一格：组句中先顶首选，再按成对符号规则上屏。 */
+    fun commitPanelSymbol(text: String) {
+        if (composing) selectFirst()
+        commitSymbol(text, pairable = !plainPunctuation && !directInput)
     }
 
     /** 开始说话前：组句落下（同回车），识别出的字接在后面。 */
@@ -648,13 +654,21 @@ class Composer(private val engine: Engine, private val host: Host) {
                 val pair = parts[2]
                 val back = parts[1].toInt().coerceIn(0, pair.length)
                 connection.beginBatchEdit()
-                connection.commitText(pair.dropLast(back), 1)
+                connection.commitText(left, 1)
                 // 光标位置 0 落在这段的开头，也就是左右两半中间
-                connection.commitText(pair.takeLast(back), 0)
+                val left = pair.dropLast(back)
+                val right = pair.takeLast(back)
+                connection.commitText(right, 0)
                 connection.endBatchEdit()
             }
             "skip" -> {
                 val closer = parts[1]
+                // 部分第三方输入框或 WebView 会忽略 newCursorPosition = 0，把光标留在右半边后；核对一下，停错位置就补发左方向键退回
+                if (back > 0 && cursorAfterInsertedPair(connection, pair, left, right)) {
+                    repeat(Character.codePointCount(right, 0, right.length)) {
+                        host.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
+                    }
+                }
                 if (connection.getTextAfterCursor(closer.length, 0)?.toString() == closer) {
                     // 换掉光标后的那个再上屏同一个字：光标落到它后面，不用算绝对位置
                     connection.beginBatchEdit()
@@ -672,6 +686,19 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */
     private fun deleteBackward() {
         val pair = engine.pairBackspace()
+    /** 核对成对符号上屏后光标是否错停在右半边之后（输入框忽略了 `commitText(..., 0)`）。 */
+    private fun cursorAfterInsertedPair(
+        connection: InputConnection,
+        pair: String,
+        left: String,
+        right: String,
+    ): Boolean {
+        val before = connection.getTextBeforeCursor(pair.length, 0)?.toString() ?: return false
+        if (before != pair) return false
+        if (left != right) return true
+        return connection.getTextAfterCursor(right.length, 0)?.toString() != right
+    }
+
         val connection = host.connection
         if (pair != null && pair.length == 2 && connection != null &&
             connection.getTextBeforeCursor(1, 0)?.toString() == pair.substring(0, 1) &&
