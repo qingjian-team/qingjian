@@ -23,6 +23,10 @@ pub(crate) const DOWN: u32 = 0x28;
 /// 翻页键对 `(上一页, 下一页)`：返回 -1 / +1。
 pub(crate) fn page_key(event: &KeyEvent, page_keys: (char, char)) -> Option<isize> {
     let c = event.character?;
+    // Linux 上 `+` 是 Shift+=；配置成 `-` `=` 时也当下一页。
+    if c == '+' && page_keys.1 == '=' {
+        return Some(1);
+    }
     if c == page_keys.0 {
         Some(-1)
     } else if c == page_keys.1 {
@@ -77,4 +81,17 @@ pub(crate) fn is_ctrl_alt_space(event: &KeyEvent) -> bool {
         && modifiers.alt
         && !modifiers.shift
         && !modifiers.win
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plus_pages_next_when_page_keys_are_minus_equals() {
+        let plus = KeyEvent::new(0, Some('+'), Default::default());
+        let underscore = KeyEvent::new(0, Some('_'), Default::default());
+        assert_eq!(page_key(&plus, ('-', '=')), Some(1));
+        assert_eq!(page_key(&underscore, ('-', '=')), None);
+    }
 }

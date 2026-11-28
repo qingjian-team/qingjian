@@ -12,7 +12,7 @@ All changeable keys are in 设置 → 快捷键 (Settings → Shortcuts), and ch
 
 - With `,` `.`, comma and full stop page while you're typing pinyin, instead of committing the candidate and adding punctuation.
 - With `-` `=`, **the two keys type normally when there's nowhere to page to**: with no previous page while typing pinyin, `-` is just `-` (entering direct English input); with no next page, `=` is just `=`. The same goes for `-` among English candidates: on the first page, `-` is the hyphen in a word (`well-known`).
-- `-` `=` mean those two keys themselves, not the `_` and `+` typed with Shift.
+- On Linux, `+` (`Shift + =`) also pages to the next page; `_` still does not. On macOS and Windows, `-` `=` do not include `+`.
 - With `[` `]` or `,` `.`, the keys still act as paging keys when there's nowhere to page to, and no punctuation is inserted into your text.
 
 macOS and Windows also have 额外翻页键 (Extra paging keys): three sets you can combine, used together with the paging keys above. While typing pinyin these keys page first; operators in calculations, direct English input and the auxiliary code trigger key keep their usual roles.
