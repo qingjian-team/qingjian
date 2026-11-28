@@ -186,6 +186,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "排布",
     ),
     (
+        PageId::Appearance,
+        "appearance.diff_highlight",
+        "personalize/appearance",
+        "候选差异字高亮",
+    ),
+    (
         PageId::Shortcuts,
         "shortcuts.page_keys",
         "personalize/keys-settings",

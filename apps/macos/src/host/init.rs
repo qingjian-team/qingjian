@@ -209,6 +209,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             preedit_mode: PreeditMode::default(),
             translation_pos: true,
             show_english_pronunciation: false,
+            candidate_diff_highlight: true,
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,

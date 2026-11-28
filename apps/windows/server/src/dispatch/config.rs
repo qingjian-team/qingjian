@@ -180,6 +180,9 @@ pub struct RouterConfig {
     /// 英文候选的 `reading` 是音标、用淡色画（`[general] show_english_pronunciation`）。随帧下发。
     pub show_english_pronunciation: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（`[general] candidate_diff_highlight`）。
+    pub candidate_diff_highlight: bool,
+
     /// 键位提示（`[general] key_hint`）。
     pub key_hint: KeyHintMode,
 
@@ -293,6 +296,7 @@ impl From<&Config> for RouterConfig {
             aux_code_show: config.general.aux_code_show,
             translation_pos: config.general.translation_pos,
             show_english_pronunciation: config.general.show_english_pronunciation,
+            candidate_diff_highlight: config.general.candidate_diff_highlight,
             key_hint: config.general.key_hint,
             key_hint_look: (
                 config.general.key_hint_opacity.clamp(30, 100),

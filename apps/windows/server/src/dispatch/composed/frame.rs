@@ -215,12 +215,16 @@ impl Router {
                             0,
                         ),
                     };
-                let differs = match layout.candidate(0) {
-                    Some(lead) => items
-                        .iter()
-                        .map(|candidate| differs_from_lead(lead, candidate))
-                        .collect(),
-                    None => Vec::new(),
+                let differs = if self.config.candidate_diff_highlight {
+                    match layout.candidate(0) {
+                        Some(lead) => items
+                            .iter()
+                            .map(|candidate| differs_from_lead(lead, candidate))
+                            .collect(),
+                        None => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
                 };
                 let mut candidates = CandidateList { items };
                 self.engine.annotate(&mut candidates);

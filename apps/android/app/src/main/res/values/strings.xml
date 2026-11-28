@@ -66,6 +66,8 @@
     <string name="text_size_large">大</string>
     <string name="text_size_larger">特大</string>
     <string name="text_size_note">候选和译词一起变；键上的字在「设置 → 键盘 → 键面字号」里调</string>
+    <string name="candidate_diff_highlight_title">候选差异字高亮</string>
+    <string name="candidate_diff_highlight_note">长候选（4 字及以上）里与首选不同的字换色标出</string>
 
     <string name="section_layout">中文输入方案</string>
     <string name="layout_shuangpin">双拼</string>

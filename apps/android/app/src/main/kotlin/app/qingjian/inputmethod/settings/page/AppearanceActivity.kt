@@ -45,6 +45,13 @@ class AppearanceActivity : PageActivity() {
                     prefs.edit().putString(Settings.KEY_TEXT_SIZE, TextSize.entries[it].key).apply()
                     rebuild()
                 },
+                ui.toggle(
+                    R.string.candidate_diff_highlight_title,
+                    R.string.candidate_diff_highlight_note,
+                    settings.inputOptions.candidateDiffHighlight,
+                ) {
+                    prefs.edit().putBoolean(Settings.KEY_CANDIDATE_DIFF_HIGHLIGHT, it).apply()
+                },
                 footer = R.string.text_size_note,
             ),
         )

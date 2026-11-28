@@ -81,6 +81,10 @@ pub struct InputOptions {
     #[serde(default = "default_true")]
     pub follow_ups: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（PC 的 `[general] candidate_diff_highlight`），缺省开。
+    #[serde(default = "default_true")]
+    pub candidate_diff_highlight: bool,
+
     /// 候选后面一次最多配几个 emoji（0–3，0 不配），同 PC 的 `[general] emoji`。
     #[serde(default = "default_emoji")]
     pub emoji: u8,
@@ -203,19 +207,21 @@ mod tests {
             r#""full_width_punctuation":true,"english_in_chinese":true,"chinese_first":false"#;
         let options: InputOptions = serde_json::from_str(&format!("{{{base}}}")).unwrap();
         assert_eq!((options.emoji, options.kaomoji, options.symbols), (3, 1, 1));
-        // 成对符号缺省同 PC：中文开、英文关；零声母简写缺省关；英文候选上限与最高位次同 PC（4、1）
+        // 成对符号缺省同 PC：中文开、英文关；零声母简写缺省关；候选差异字高亮缺省开；英文候选上限与最高位次同 PC（4、1）
         assert!(options.pair_punctuation && !options.english_pair_punctuation);
         assert!(!options.zero_initial_abbreviation);
+        assert!(options.candidate_diff_highlight);
         assert_eq!(
             (options.english_max_in_chinese, options.english_min_position),
             (4, 1)
         );
         let options: InputOptions = serde_json::from_str(&format!(
-            r#"{{{base},"emoji":0,"kaomoji":0,"symbols":2,"zero_initial_abbreviation":true,"english_max_in_chinese":2,"english_min_position":3}}"#
+            r#"{{{base},"emoji":0,"kaomoji":0,"symbols":2,"zero_initial_abbreviation":true,"candidate_diff_highlight":false,"english_max_in_chinese":2,"english_min_position":3}}"#
         ))
         .unwrap();
         assert_eq!((options.emoji, options.kaomoji, options.symbols), (0, 0, 2));
         assert!(options.zero_initial_abbreviation);
+        assert!(!options.candidate_diff_highlight);
         assert_eq!(
             (options.english_max_in_chinese, options.english_min_position),
             (2, 3)

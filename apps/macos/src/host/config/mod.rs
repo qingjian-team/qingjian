@@ -108,6 +108,7 @@ impl Host {
         self.engine
             .set_show_english_pronunciation(config.general.show_english_pronunciation);
         self.show_english_pronunciation = config.general.show_english_pronunciation;
+        self.candidate_diff_highlight = config.general.candidate_diff_highlight;
         self.english_candidates = config.general.english_candidates;
         self.apps = config.apps.clone();
         self.window.set_appearance(config.general.appearance());

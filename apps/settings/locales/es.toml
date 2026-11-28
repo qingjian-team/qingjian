@@ -21,6 +21,8 @@ section_motion = "Movimiento"
 reverse_above = "En vertical sobre el cursor, ordenar hacia arriba con el 1 junto a la línea de entrada"
 grid_page_keys = "Con disposición horizontal, las teclas de página también despliegan varias filas"
 candidate_weight_info = "400 normal, 700 negrita; sigue al tema hasta que lo cambies"
+diff_highlight = "Resaltar caracteres distintos"
+diff_highlight_info = "Colorea en candidatos largos (4 o más caracteres) los caracteres que difieren del primero"
 
 [page]
 input = "Entrada"

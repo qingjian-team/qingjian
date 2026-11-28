@@ -21,6 +21,8 @@ section_motion = "動き"
 reverse_above = "縦表示でカーソルの上に出すときは逆順に並べ、1 を入力行のすぐ隣に"
 grid_page_keys = "横並びのときページ送りキーでも複数行に展開"
 candidate_weight_info = "400 標準、700 太字。変更するまではテーマに従います"
+diff_highlight = "候補の差分文字を強調"
+diff_highlight_info = "4 文字以上の候補で第 1 候補と異なる文字を色分けします"
 
 [page]
 input = "入力"

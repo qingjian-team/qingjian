@@ -45,6 +45,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 | `1`–`4`，缺省 `4` |
 | `[general] english_min_position` | 候选 → 英文词最高排到第几位 | `1`–`9`，缺省 `1`（不限） |
 | `[general] show_english_pronunciation` | 候选 → 英文候选旁显示音标 | `true` / `false`（缺省） |
+| `[general] candidate_diff_highlight` | 外观 → 候选差异字高亮 | `true`（缺省）/ `false`；长候选（4 字及以上）里与首选不同的字换色标出，关掉后整条同色（macOS、Windows，青简渲染器） |
 | `[model] enabled` | 候选 → 本地整句模型 | `true` / `false`（缺省） |
 | `[model] name`、`zhiyi_model`、`zhiyi_tier` | 实验功能 → 用哪个模型、知意用哪一版、知意的性能模式 | `name`：`tongbian`（缺省）、`zhiyi`，选了没下载的不用模型（旧的 `zhiwei` 按 `tongbian` 读）；`zhiyi_model`：`zhiyi`（缺省，1.4V2-Long-L12）、`zhiyi-feather`（zhen-feather-preview-1121）；`zhiyi_tier`：`saver`、`balanced`（缺省）、`accurate` |
 | `[model] context_memory_seconds` | 只在配置文件里 | 应用不给光标前文时，刚打的字算作前文的时长，缺省 60，0 为一直算 |

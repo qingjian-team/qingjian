@@ -38,6 +38,8 @@ data class InputOptions(
     val zeroInitialAbbreviation: Boolean = false,
     /** 中文词上屏后候选条接着给可能跟在后面的词，点了直接上屏。 */
     val followUps: Boolean = true,
+    /** 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（PC 的 `[general] candidate_diff_highlight`），缺省开。 */
+    val candidateDiffHighlight: Boolean = true,
     /** 候选后面一次最多配几个 emoji（0 不配），PC 的 `[general] emoji`；颜文字、符号同理。 */
     val emoji: Int = SettingChoices.defaultEmoji,
     val kaomoji: Int = SettingChoices.defaultKaomoji,
@@ -65,6 +67,7 @@ data class InputOptions(
         .put("spelling_correction", spellingCorrection)
         .put("zero_initial_abbreviation", zeroInitialAbbreviation)
         .put("follow_ups", followUps)
+        .put("candidate_diff_highlight", candidateDiffHighlight)
         .put("emoji", emoji)
         .put("kaomoji", kaomoji)
         .put("symbols", symbols)

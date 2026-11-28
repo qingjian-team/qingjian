@@ -290,7 +290,9 @@ impl Host {
                 );
                 row.index = index;
                 row.cloud = candidate.kind == CandidateKind::Cloud;
-                if let Some(lead) = self.session.layout.candidate(0) {
+                if self.candidate_diff_highlight
+                    && let Some(lead) = self.session.layout.candidate(0)
+                {
                     row.diff = qingjian_core::differs_from_lead(lead, candidate);
                 }
                 row

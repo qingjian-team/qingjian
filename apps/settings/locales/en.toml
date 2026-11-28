@@ -21,6 +21,8 @@ animations = "Transition animations"
 section_motion = "Motion"
 reverse_above = "When vertical and above the cursor, list upward so 1 sits next to the text"
 grid_page_keys = "Page keys also expand to multiple rows when horizontal"
+diff_highlight = "Highlight differing characters"
+diff_highlight_info = "Colour characters that differ from the top candidate in longer (4+ char) choices"
 
 [page]
 input = "Input"

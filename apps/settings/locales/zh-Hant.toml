@@ -21,6 +21,8 @@ animations = "過渡動畫"
 section_motion = "動效"
 reverse_above = "直排在游標上方時倒著排，1 緊挨輸入行"
 grid_page_keys = "橫排時翻頁鍵也展開成多行"
+diff_highlight = "候選差異字高亮"
+diff_highlight_info = "長候選（4 字及以上）裡與首選不同的字換色標出"
 
 [page]
 input = "輸入"

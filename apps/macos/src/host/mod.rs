@@ -224,6 +224,9 @@ pub struct Host {
     /// 英文候选的 reading 是音标、用淡色画（配置 `[general] show_english_pronunciation`）。
     pub show_english_pronunciation: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（配置 `[general] candidate_diff_highlight`）。
+    pub candidate_diff_highlight: bool,
+
     /// 候选窗口竖排 / 横排（配置 `[general] layout`）。
     pub layout: LayoutMode,
 

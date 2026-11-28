@@ -21,6 +21,8 @@ section_motion = "Chuyển động"
 reverse_above = "Khi dọc và ở trên con trỏ thì xếp ngược lên, số 1 sát dòng nhập"
 grid_page_keys = "Khi xếp ngang, phím lật trang cũng mở rộng thành nhiều hàng"
 candidate_weight_info = "400 thường, 700 đậm; theo chủ đề cho tới khi bạn đổi"
+diff_highlight = "Tô màu chữ khác biệt"
+diff_highlight_info = "Đổi màu các chữ khác với gợi ý đầu tiên trong gợi ý dài (từ 4 chữ trở lên)"
 
 [page]
 input = "Nhập liệu"

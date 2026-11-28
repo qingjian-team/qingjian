@@ -132,6 +132,7 @@ data class Settings(
         const val KEY_SPELLING_CORRECTION = "spelling_correction"
         const val KEY_ZERO_INITIAL_ABBREVIATION = "zero_initial_abbreviation"
         const val KEY_FOLLOW_UPS = "follow_ups"
+        const val KEY_CANDIDATE_DIFF_HIGHLIGHT = "candidate_diff_highlight"
         const val KEY_EMOJI = "emoji"
         const val KEY_KAOMOJI = "kaomoji"
         const val KEY_SYMBOLS = "symbols"
@@ -216,6 +217,7 @@ data class Settings(
                     spellingCorrection = prefs.getBoolean(KEY_SPELLING_CORRECTION, true),
                     zeroInitialAbbreviation = prefs.getBoolean(KEY_ZERO_INITIAL_ABBREVIATION, false),
                     followUps = prefs.getBoolean(KEY_FOLLOW_UPS, true),
+                    candidateDiffHighlight = prefs.getBoolean(KEY_CANDIDATE_DIFF_HIGHLIGHT, true),
                     emoji = prefs.getInt(KEY_EMOJI, SettingChoices.defaultEmoji),
                     kaomoji = prefs.getInt(KEY_KAOMOJI, SettingChoices.defaultKaomoji),
                     symbols = prefs.getInt(KEY_SYMBOLS, SettingChoices.defaultSymbols),

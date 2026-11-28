@@ -41,6 +41,9 @@ pub struct GeneralConfig {
     /// 候选窗口顶部的拼音行按高亮候选显示带调拼音（`gān'gà`），应用里的拼音不变。缺省关。
     pub show_tones: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出。缺省开；关掉后整条候选同色。
+    pub candidate_diff_highlight: bool,
+
     /// 每页候选数，1–9。
     pub page_size: usize,
 
@@ -280,6 +283,7 @@ impl Default for GeneralConfig {
             learning_language: "en".to_owned(),
             translation_pos: true,
             show_tones: false,
+            candidate_diff_highlight: true,
             page_size: MAX_PAGE_SIZE,
             page_keys: PAGE_KEY_OPTIONS[0].to_owned(),
             appearance: Some(Appearance::default()),
