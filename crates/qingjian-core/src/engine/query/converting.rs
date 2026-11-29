@@ -50,7 +50,9 @@ impl Engine {
                 if let Some(mixed) = self.mixed_sentence(best, tail, typos) {
                     items.insert(0, mixed);
                 }
-                // 整段读成拼音的那条本来就是「另一种读法」，只给一条：与比分时同一种切分，取原样读的那条（第二条是纠正）
+                // 整段读成拼音的那条本来就是「另一种读法」，只给一条：与比分时同一种切分，取原样读的那条（第二条是纠正）。
+                // 英文尾胜出时词级只查了头段拼音，整段最优路径恰好是主词库里的单整词（如 `nailong` → 奶龙）时，
+                // `plain_sentence` 会误以为词级已出而返回空，这里补回（或从头段长补全里提上来）放到第二位，避免候选沉底或蒸发。
                 let segmentations = parser::segment(keys).ok();
                 if tail.competes
                     && let Some(full) = segmentations
@@ -60,6 +62,7 @@ impl Engine {
                         .plain_sentence(items, full, typos, false)
                         .into_iter()
                         .next()
+                        .or_else(|| self.plain_word_fallback(items, full))
                 {
                     let position = items.len().min(1);
                     items.insert(position, plain);
@@ -258,6 +261,36 @@ impl Engine {
         out
     }
 
+    /// 英文尾胜出时（词级只查了头段，未查整段），若 `plain_sentence` 因整段最优路径是主词库单整词
+    /// 而返回空，这里按原样音节取回该单整词作为第 2 位拼音兜底候选（若头段补全已将其沉在后面则一并去重）。
+    fn plain_word_fallback(
+        &self,
+        items: &mut Vec<Candidate>,
+        full: &Segmentation,
+    ) -> Option<Candidate> {
+        let conversion = self
+            .sentence_paths(&full.patterns(), false, false, 1)
+            .into_iter()
+            .next()?;
+        if conversion.has_placeholder()
+            || conversion.word_count() != 1
+            || conversion.syllables.len() != full.syllables.len()
+        {
+            return None;
+        }
+        if let Some(index) = items.iter().position(|c| c.text == conversion.text) {
+            items.remove(index);
+        }
+        Some(Candidate {
+            text: conversion.text,
+            kind: CandidateKind::Chinese,
+            syllables: conversion.syllables,
+            reading: None,
+            translation: None,
+            aux_code: None,
+        })
+    }
+
     /// 原样读出的路径上，纠正那条没有的词语言模型都认识（没接模型时退回主词库里的词都算），且至少有一个多字词：这样才算「读得通」。
     /// 只看有没有词等于从不纠：青简词库里几乎每种读音都有个词（赞恩、咋嫩），它们模型不认识；
     /// 每个音节也总有个常用字，全靠单字拼出来的（赞 + 恩）不算。
@@ -299,16 +332,19 @@ impl Engine {
         }
         // 不按原样读的路径（敲错边 / 模糊音）不许压过「敲的拼音本身就是一个词」：`jineng` 按 `jin eng` 切时
         // 词图里没有 技能，敲错边读出 近藤；`ceshi` 读出 的是。词级候选里有音节正好拼成整段输入的词时退回原样的路径。
-        // 只认语言模型认识的主词库词（没接模型时认全部主词库词）：青简词库里几乎每种读音都有个词
-        //（`zanen` 的 赞恩 / 咋嫩、`jiusi` 的 就死），算上它们敲错就再也纠不回 咱们 / 就是；模型没见过的词交给词图按兜底分去比
+        // 只认语言模型认识的主词库词（没接模型时认全部主词库词），以及用户在这串键下明确选过的词或用户自造词：
+        // 青简词库里几乎每种读音都有个冷门词（`zanen` 的 赞恩 / 咋嫩、`jiusi` 的 就死），算上它们敲错就再也纠不回
+        // 咱们 / 就是；但用户选过或自造的精确词（如 `nailong` 的 奶龙）不能反过来被敲错词压住。
         if !abbr_lattice && paths[0].altered() {
             let letters = best.joined("");
             let spelled_exactly = items.iter().any(|c| {
                 c.kind == CandidateKind::Chinese
                     && c.syllables.concat() == letters
-                    && self.in_primary_dictionary(&c.text, &c.syllables)
-                    && (self.language_model.is_empty()
-                        || self.language_model.log_prob(None, &c.text).is_some())
+                    && (self.learner.choice_weight(&letters, &c.text) > 0
+                        || self.is_user_word(c)
+                        || (self.in_primary_dictionary(&c.text, &c.syllables)
+                            && (self.language_model.is_empty()
+                                || self.language_model.log_prob(None, &c.text).is_some())))
             });
             if spelled_exactly {
                 paths = self.sentence_paths(&best.patterns(), false, false, wanted);

@@ -227,9 +227,9 @@ impl Engine {
         }
     }
 
-    /// 用户在这串键下选得比模型挑的 `best` 多的长词（在 `whole` 里的序号）：模型看不到个人学习，
-    /// 语言模型又不认识 多孩家庭 这种词库词，按分数它每次都输给拆开换字的 多还家庭。短词不这样，
-    /// 同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
+    /// 用户在这串键下选得比模型挑的 `best` 多的长词或用户自造词（在 `whole` 里的序号）：模型看不到个人学习，
+    /// 语言模型又不认识 多孩家庭 或自造短词（清简、奶龙），按分数它们每次都输给模型偏爱的候选。
+    /// 普通词库短词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
     fn chosen_long_word(
         &self,
         items: &[Candidate],
@@ -242,7 +242,8 @@ impl Engine {
             .filter(|&k| {
                 let candidate = &items[whole[k].0];
                 candidate.kind == CandidateKind::Chinese
-                    && candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                    && (candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                        || self.is_user_word(candidate))
             })
             .max_by_key(|&k| weight(k))
             .filter(|&k| weight(k) > weight(best))

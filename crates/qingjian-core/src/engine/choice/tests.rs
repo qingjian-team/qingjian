@@ -352,3 +352,75 @@ fn a_long_word_picked_under_these_keys_stays_ahead_of_the_sentences() {
     // 选过一次就排第一，模型偏爱的整句跟在后面
     assert_eq!(first_texts(&engine), ["多孩家庭", "多还家庭"]);
 }
+
+/// 记选择次数并支持用户自造词的学习器。
+#[derive(Default)]
+struct UserWordChoices {
+    choices: HashMap<String, u32>,
+    words: Vec<(String, Vec<String>)>,
+    dictionary: Option<Dictionary>,
+}
+
+impl crate::Learner for UserWordChoices {
+    fn record(&mut self, _candidate: &Candidate) {}
+
+    fn weight(&self, _text: &str) -> u32 {
+        0
+    }
+
+    fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
+        *self.choices.entry(format!("{input}\t{text}")).or_default() += 1;
+    }
+
+    fn choice_weight(&self, input: &str, text: &str) -> u32 {
+        self.choices
+            .get(&format!("{input}\t{text}"))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn learn_word(&mut self, text: &str, syllables: &[String]) {
+        self.words.push((text.to_owned(), syllables.to_vec()));
+        let tsv: String = self
+            .words
+            .iter()
+            .map(|(w, s)| format!("{w}\t{}\t100\n", s.join(" ")))
+            .collect();
+        self.dictionary = Dictionary::parse(&tsv).ok();
+    }
+
+    fn user_words(&self) -> Option<&Dictionary> {
+        self.dictionary.as_ref()
+    }
+}
+
+#[test]
+fn a_short_user_word_picked_under_these_keys_stays_ahead_of_the_choice_model() {
+    // 2 字用户自造词（清简）不在模型词表里：选词模型偏爱 氢键，但用户在该键串下选过后不该再被模型顶下去
+    let dictionary = "氢键\tqing jian\t90000\n清\tqing\t5000\n简\tjian\t5000\n";
+    let mut learner = UserWordChoices::default();
+    learner.learn_word("清简", &["qing".into(), "jian".into()]);
+    let mut engine =
+        Engine::new(Dictionary::parse(dictionary).unwrap()).with_learner(Box::new(learner));
+    engine.set_choice_model(Some(Arc::new(Prefers("氢键"))));
+
+    engine.set_input("qingjian");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "氢键");
+
+    let user_word = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "清简")
+        .unwrap();
+    engine.commit(&user_word);
+
+    engine.set_input("qingjian");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "清简");
+}
