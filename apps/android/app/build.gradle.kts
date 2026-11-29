@@ -47,6 +47,12 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // 方角那条用例只碰 Palette 与 Ink.corner()，不调 Android API；
+        // 打开 returnDefaultValues 让 android.jar 的桩返回默认值，省掉 Robolectric。
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         debug {
             // 手机上装着发版签名的包时并排装调试版（-PsideBySide），不用卸载、不丢数据；改叫「青简测试」，桌面与输入法列表里分得清
@@ -120,4 +126,8 @@ val stageData by tasks.registering(Sync::class) {
 
 tasks.named("preBuild") {
     dependsOn(cargoNdk, stageData)
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
