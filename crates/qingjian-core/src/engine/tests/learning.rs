@@ -608,6 +608,66 @@ fn annotate_fills_only_known_words() {
 }
 
 #[test]
+fn no_translator_also_silences_english_to_chinese_glosses() {
+    struct EnglishToChinese;
+    impl Translator for EnglishToChinese {
+        fn language(&self) -> Language {
+            Language::Chinese
+        }
+
+        fn translate(&self, text: &str) -> Option<Translation> {
+            (text == "hello").then(|| {
+                Translation::new(
+                    Language::Chinese,
+                    vec![Sense {
+                        part_of_speech: None,
+                        text: "你好".to_owned(),
+                        reading: None,
+                        pronunciation: None,
+                        fresh: false,
+                    }],
+                )
+            })
+        }
+    }
+
+    let mut engine = engine()
+        .with_english(qingjian_dictionary::WordList::parse("hello\thello\t500\n").unwrap())
+        .with_translator(Box::new(FixedTranslator))
+        .with_english_translator(Box::new(EnglishToChinese));
+
+    let check = |engine: &mut Engine, expect_gloss: bool| {
+        engine.set_input("kaifa");
+        let mut zh = engine.query().unwrap();
+        engine.annotate(&mut zh.candidates);
+        let kaifa = zh
+            .candidates
+            .items
+            .iter()
+            .find(|c| c.text == "开发")
+            .unwrap();
+        assert_eq!(kaifa.translation.is_some(), expect_gloss);
+
+        engine.set_input("hello");
+        let mut en = engine.query().unwrap();
+        engine.annotate(&mut en.candidates);
+        let hello = en
+            .candidates
+            .items
+            .iter()
+            .find(|c| c.kind == CandidateKind::English && c.text == "hello")
+            .unwrap();
+        assert_eq!(hello.translation.is_some(), expect_gloss);
+    };
+
+    check(&mut engine, true);
+    engine.set_translator(Box::new(crate::NoTranslator));
+    check(&mut engine, false);
+    engine.set_translator(Box::new(FixedTranslator));
+    check(&mut engine, true);
+}
+
+#[test]
 fn extra_dictionaries_join_lookup_and_sentences() {
     let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap());
     engine.set_input("zhangtao");

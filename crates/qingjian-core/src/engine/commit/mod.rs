@@ -55,6 +55,11 @@ impl Engine {
     /// `self.traditional.restore` 换回简体再传进来。查到的中文释义（英文候选的中文译词）
     /// 再跟着转成繁体——候选文本已经是繁体了，释义不能还是简体——并补上音标。自定义短语不标译文。
     fn displayed_translation(&self, kind: CandidateKind, simplified: &str) -> Option<Translation> {
+        // 学习语言关着（NoTranslator，language == Language::Chinese）时双向都不出译文，
+        // 避免把「译文」设为「不显示」后英文候选右侧仍显示中文释义。
+        if self.translator.language() == Language::Chinese {
+            return None;
+        }
         let mut translation = match kind {
             CandidateKind::Custom(_) => None,
             // 英文候选按敲的大小写显示（Company / COMPANY），释义表键是小写
