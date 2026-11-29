@@ -33,6 +33,10 @@ pub struct KeyboardColors {
     /// 回车键上的字。
     pub on_brand: Color,
 
+    /// 压在 `pressed`（accent 底色）上的字：按下的键帽、选中页签胶囊、选中拆词块、
+    /// 猜选气泡的高亮行都用它。浅色主题的 accent 往往很深，直接用 `text` 会变成深底深字。
+    pub on_accent: Color,
+
     /// 键下的投影。
     pub shadow: Color,
 
@@ -112,6 +116,9 @@ impl KeyboardColors {
             pressed: over(accent, key),
             brand: readable_on_white(given("kb_brand").unwrap_or(tint)),
             on_brand: white,
+            // accent 底色亮就配近黑，暗就配白：浅色主题 accent 深，深色主题 accent 也深，
+            // 但个别主题 accent 是浅色调，所以按亮度判而不是按 dark 判。
+            on_accent: if luminance(over(accent, key)) < 0.5 { white } else { Color::rgba(0, 0, 0, 0xd8) },
             shadow,
             text: get(
                 "text",
