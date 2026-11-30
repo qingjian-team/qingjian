@@ -395,4 +395,6 @@
     <string name="logs_export_short_note">日志、设置和机型信息打包成一个文件，反馈问题时附上；不含密钥</string>
     <string name="key_cleared">已清除密钥</string>
     <string name="test_failed">测试失败</string>
+    <string name="home_search_hint">搜索设置项</string>
+    <string name="home_search_none">没有找到「%1$s」</string>
 </resources>

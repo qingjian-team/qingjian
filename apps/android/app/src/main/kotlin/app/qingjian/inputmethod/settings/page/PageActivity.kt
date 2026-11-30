@@ -24,6 +24,7 @@ abstract class PageActivity : Activity() {
         super.onCreate(savedInstanceState)
         ui = SettingsWidgets(this, AppColors.of(this))
         rebuild()
+        if (savedInstanceState == null) intent.getStringExtra(Screen.EXTRA_HIGHLIGHT)?.let { screen?.highlight(it) }
     }
 
     protected abstract val title: Int

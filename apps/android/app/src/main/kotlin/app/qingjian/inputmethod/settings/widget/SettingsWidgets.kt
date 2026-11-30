@@ -54,6 +54,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     )
 
     fun card(vararg children: View) = LinearLayout(context).apply {
+        tag = CARD
         orientation = LinearLayout.VERTICAL
         background = rounded(colors.surface, CARD_RADIUS)
         clipToOutline = true
@@ -440,6 +441,9 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         private const val ICON_ROW_INSET_DP = 60
         private const val SEGMENT_WIDTH_DP = 52
         private const val ICON_ROW = "icon-row"
+
+        /** 分组卡片的 tag：搜索跳过来时按它找到要闪的那一行（卡片的直接子项）。 */
+        const val CARD = "card"
         private const val DISABLED_ALPHA = 0.42f
     }
 }

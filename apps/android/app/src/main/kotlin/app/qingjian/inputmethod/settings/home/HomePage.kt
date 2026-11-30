@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -32,6 +34,8 @@ import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
 import app.qingjian.inputmethod.settings.page.StatsActivity
 import app.qingjian.inputmethod.settings.page.VocabularyActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
+import app.qingjian.inputmethod.settings.widget.Screen
+import app.qingjian.inputmethod.settings.widget.SearchBox
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 import app.qingjian.inputmethod.settings.widget.Sheet
 import app.qingjian.inputmethod.voice.VoiceConfig
@@ -40,8 +44,26 @@ import app.qingjian.inputmethod.voice.VoiceConfig
  * App 唯一的一页：最上面是青简的状态（没启用时两步引导；在用时「正在用青简」、切换与试打框，下面一行今日字数），
  * 再往下按 学语言 / 打字 / 剪贴板 / 联网服务 / 数据与关于 分组，每行右边是当前值，点进对应的二级页。
  */
-class HomePage(private val activity: Activity, private val ui: SettingsWidgets, private val refresh: () -> Unit) {
+class HomePage(
+    private val activity: Activity,
+    private val ui: SettingsWidgets,
+    private val refresh: () -> Unit,
+    private val highlight: (String) -> Unit,
+) {
     private val colors get() = ui.colors
+
+    private var query = ""
+
+    /** 搜索框换页重建时原样挪回来，不丢已经打的字。 */
+    private val search by lazy {
+        SearchBox(activity, ui, activity.getString(R.string.home_search_hint)) {
+            query = it
+            fillBody()
+        }
+    }
+
+    /** 搜索框下面的一块：没搜时是状态与各组设置，搜的时候换成结果。 */
+    private var body: LinearLayout? = null
 
     /** 页面上画着的值；回到前台时变了才重建。 */
     private var shown: List<Any?> = emptyList()
@@ -55,6 +77,58 @@ class HomePage(private val activity: Activity, private val ui: SettingsWidgets, 
     fun stale() = signature(Settings.load(activity)) != shown
 
     fun build(): List<View> {
+        (search.parent as? ViewGroup)?.removeView(search)
+        search.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ui.dp(20) }
+        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        this.body = body
+        fillBody()
+        return listOf(search, body)
+    }
+
+    private fun fillBody() {
+        val body = body ?: return
+        body.removeAllViews()
+        if (query.isBlank()) sections().forEach(body::addView) else body.addView(results())
+    }
+
+    /** 搜索结果：标题、下面一行在哪一页（说明命中的接着那一段）；点了跳过去闪一下那一行。 */
+    private fun results(): View {
+        val hits = SearchIndex.search(activity, query)
+        if (hits.isEmpty()) {
+            return ui.card(ui.text(activity.getString(R.string.home_search_none, query.trim()), 15f, colors.secondary).apply {
+                setPadding(ui.dp(16), ui.dp(18), ui.dp(16), ui.dp(18))
+            })
+        }
+        val card = ui.card()
+        hits.forEachIndexed { index, hit ->
+            if (index > 0) card.addView(ui.divider())
+            card.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = ui.pressable()
+                setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+                addView(ui.text(hit.title, 16f, colors.text))
+                addView(ui.text(hit.where, 13f, colors.secondary).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, ui.dp(3), 0, 0)
+                })
+                setOnClickListener { jump(hit) }
+            })
+        }
+        return card
+    }
+
+    private fun jump(hit: SearchIndex.Hit) {
+        activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
+        if (hit.item.page == MainActivity::class.java) {
+            search.field.setText("")
+            highlight(hit.title)
+        } else {
+            activity.startActivity(Intent(activity, hit.item.page).putExtra(Screen.EXTRA_HIGHLIGHT, hit.title))
+        }
+    }
+
+    private fun sections(): List<View> {
         val settings = Settings.load(activity)
         shown = signature(settings)
         val state = ImeState.of(activity)

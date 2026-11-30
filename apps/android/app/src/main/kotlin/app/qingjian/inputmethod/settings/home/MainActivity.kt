@@ -19,7 +19,7 @@ class MainActivity : Activity() {
         // 进 App 时按「外观」对一次 App 自己的深浅色：设置可能是别处改的（值没变时系统不做事）
         Settings.load(this).appearance.applyToApp(this)
         ui = SettingsWidgets(this, AppColors.of(this))
-        home = HomePage(this, ui, ::show)
+        home = HomePage(this, ui, ::show) { screen?.highlight(it) }
         show()
     }
 

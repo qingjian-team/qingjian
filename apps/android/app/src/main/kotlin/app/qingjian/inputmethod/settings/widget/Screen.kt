@@ -1,12 +1,17 @@
 package app.qingjian.inputmethod.settings.widget
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
@@ -113,6 +118,50 @@ class Screen(activity: Activity, private val ui: SettingsWidgets, title: String,
         barTitle.animate().alpha(target).setDuration(FADE_MS).start()
     }
 
+    /** 搜索跳过来：找到写着 [title] 的那一行，滚到屏幕上三分之一处，底色闪一下竹青。找不到（比如那一行眼下不显示）就不动。 */
+    fun highlight(title: String) {
+        scroll.post {
+            val text = find(column, title) ?: return@post
+            var row: View = text
+            while (true) {
+                val parent = row.parent as? View ?: break
+                if (parent.tag == SettingsWidgets.CARD || parent === column) break
+                row = parent
+            }
+            var y = 0
+            var view: View? = row
+            while (view != null && view !== page) {
+                y += view.top
+                view = view.parent as? View
+            }
+            scroll.smoothScrollTo(0, (y - scroll.height / 3).coerceAtLeast(0))
+            flash(row)
+        }
+    }
+
+    private fun find(view: View, title: String): TextView? = when (view) {
+        is TextView -> view.takeIf { it.text.toString() == title }
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it), title) }
+        else -> null
+    }
+
+    private fun flash(row: View) {
+        val fill = ColorDrawable(colors.brand and 0x00FFFFFF or FLASH_ALPHA)
+        row.foreground = fill
+        ValueAnimator.ofInt(0, 255, 255, 0).apply {
+            duration = FLASH_MS
+            startDelay = FLASH_DELAY_MS
+            addUpdateListener { fill.alpha = it.animatedValue as Int }
+            doOnEnd { row.foreground = null }
+            start()
+        }
+        fill.alpha = 0
+    }
+
+    private fun ValueAnimator.doOnEnd(action: () -> Unit) = addListener(object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) = action()
+    })
+
     /** 记下的滚动位置（返回到这一屏、重建这一屏时用）。 */
     fun restore(y: Int) {
         scroll.post {
@@ -129,5 +178,11 @@ class Screen(activity: Activity, private val ui: SettingsWidgets, title: String,
         private const val BAR_DP = 52
         private const val COLLAPSE_DP = 44
         private const val FADE_MS = 160L
+        private const val FLASH_ALPHA = 0x33000000
+        private const val FLASH_MS = 1400L
+        private const val FLASH_DELAY_MS = 250L
+
+        /** 搜索跳到二级页时带上要闪的那一行的标题。 */
+        const val EXTRA_HIGHLIGHT = "app.qingjian.inputmethod.HIGHLIGHT"
     }
 }
