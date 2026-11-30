@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标的单色层（安卓 13 主题图标）：与前景同一字形，全白，系统只取形状按壁纸染色。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateX="117.3"
+        android:translateY="97.8">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="60" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M512 214V470" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="56" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M408 300H616" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="56" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M366 384H658" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="60" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M382 556V736Q382 802 322 818" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="60" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M382 556H642V772Q642 812 596 812" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="50" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M382 640H642" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="50" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M382 724H642" />
+        <path android:fillColor="#FFFFFF" android:pathData="M262.0 440.9L578.9 444.4C654.6 444.4 715.8 428.1 778.1 387.3C790.9 381.5 797.9 393.1 788.6 404.8C753.6 452.5 710.0 507.3 631.3 506.1C584.8 504.9 549.8 499.1 514.9 499.1L262.0 499.1Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M232.9 471.2a31.4 31.4 0 1 0 62.9 0a31.4 31.4 0 1 0 -62.9 0Z" />
+    </group>
+</vector>

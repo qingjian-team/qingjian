@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 把任务栏单色图标的 SVG 栅格化成 qingjian-mono-{dark,light}.ico（任务栏缺省的单色版，无边框）。
-# 与 render-app-icon.sh 同管线：16–48 存 BMP（老的读取方只认 BMP），64 起存 PNG。
+# 与 render-app-icon.sh 同管线与同样的三档字形（16 像素版 / 20–32 小尺寸版 / 48 起）：16–48 存 BMP（老的读取方只认 BMP），64 起存 PNG。
 #   assets/icon/windows/render-app-mono-icon.sh      # 需要 rsvg-convert 与 magick
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -8,7 +8,11 @@ SRC="$ROOT/assets/icon/windows"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 for variant in dark light; do
-  for size in 16 20 24 32 48 64 128 256; do
+  rsvg-convert -w 16 -h 16 "$SRC/app-mono-$variant-16.svg" -o "$TMP/m-$variant-16.png"
+  for size in 20 24 32; do
+    rsvg-convert -w "$size" -h "$size" "$SRC/app-mono-$variant-small.svg" -o "$TMP/m-$variant-$size.png"
+  done
+  for size in 48 64 128 256; do
     rsvg-convert -w "$size" -h "$size" "$SRC/app-mono-$variant.svg" -o "$TMP/m-$variant-$size.png"
   done
   for size in 16 20 24 32 48; do

@@ -1,7 +1,7 @@
 <p align="center"><a href="../../README.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a> | <b>Español</b> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="../../assets/icon/qingjian-mark.svg" alt="Icono de tablilla de bambú de Qingjian" height="108">
+  <img src="../../assets/icon/qingjian-mark.svg" alt="Icono de Qingjian" height="108">
 </p>
 
 <h1 align="center">青简 Qingjian</h1>

@@ -1,7 +1,7 @@
 <p align="center"><a href="../../README.md">简体中文</a> | <b>繁體中文</b> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.es.md">Español</a> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="../../assets/icon/qingjian-mark.svg" alt="青簡竹簡圖示" height="108">
+  <img src="../../assets/icon/qingjian-mark.svg" alt="青簡圖示" height="108">
 </p>
 
 <h1 align="center">青簡 Qingjian</h1>
