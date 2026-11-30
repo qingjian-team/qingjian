@@ -118,6 +118,7 @@ class InputSettingsActivity : PageActivity() {
 
     private fun layoutNote(layout: Settings.Layout) = when (layout) {
         Settings.Layout.NINE_KEY -> R.string.layout_nine_note
+        Settings.Layout.FOURTEEN_KEY -> R.string.layout_fourteen_note
         else -> R.string.layout_english_note
     }
 
@@ -167,6 +168,7 @@ class InputSettingsActivity : PageActivity() {
         /** 方案与方块上的字。 */
         private val LAYOUTS = listOf(
             Settings.Layout.QWERTY to "QW",
+            Settings.Layout.FOURTEEN_KEY to "14",
             Settings.Layout.NINE_KEY to "9",
             Settings.Layout.SHUANGPIN to "双",
             Settings.Layout.WUBI to "五",

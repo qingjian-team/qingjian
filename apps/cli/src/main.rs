@@ -498,7 +498,10 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
         args.shuangpin_full_pinyin || config.general.shuangpin_full_pinyin,
     );
     engine.set_zhuyin_mode(scheme == Scheme::Zhuyin);
-    engine.set_nine_key(args.nine_key);
+    engine.set_nine_key(args.nine_key || args.fourteen_key);
+    if args.fourteen_key {
+        engine.set_keypad(qingjian_core::nine_key::Keypad::Fourteen);
+    }
     // 拼音侧关掉且形码开着才是「只用形码」；两边都关着时留拼音兜底
     engine.set_phonetic(scheme.is_on() || !code);
     // 形码的码表由 `--code` 显式给（配置只说「用哪套」，码表文件在哪由壳决定）

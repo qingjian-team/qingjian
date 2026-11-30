@@ -62,6 +62,7 @@
     <string name="section_layout">中文输入方案</string>
     <string name="layout_shuangpin">双拼</string>
     <string name="layout_nine_note">九宫格左边一列点一下可以定下拼音；英文都用全键盘</string>
+    <string name="layout_fourteen_note">相邻两个字母并成一个键；英文都用全键盘</string>
     <string name="shuangpin_scheme">双拼方案</string>
     <string name="shuangpin_raw_title">输入时显示按键</string>
     <string name="shuangpin_raw_note">输入框里显示敲的字母（ljse），关掉显示全拼（lan\'se）</string>
@@ -152,7 +153,7 @@
     <string name="fuzzy_title">模糊音</string>
     <string name="fuzzy_off">不用</string>
     <string name="fuzzy_on">开了 %d 条</string>
-    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格暂不支持</string>
+    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格、14 键不支持</string>
     <string name="full_width_title">中文用全角标点</string>
     <string name="full_width_note">关掉中文键盘打半角标点</string>
     <string name="pair_punctuation_title">成对符号自动补全</string>
@@ -335,6 +336,7 @@
     <string name="value_unset">未设置</string>
     <string name="layout_qwerty_short">全键盘</string>
     <string name="layout_nine_short">九宫格</string>
+    <string name="layout_fourteen_short">14 键</string>
     <string name="layout_wubi_short">五笔</string>
     <string name="layout_zhuyin_short">注音</string>
     <string name="layout_english_note">英文都用全键盘。</string>

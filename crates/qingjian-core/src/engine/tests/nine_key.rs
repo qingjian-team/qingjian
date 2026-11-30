@@ -58,6 +58,14 @@ fn prefix_words_allow_word_by_word_commit() {
 }
 
 #[test]
+fn enter_commits_the_spelled_pinyin_not_the_digits() {
+    let mut engine = nine_key();
+    engine.set_input("52432");
+    assert_eq!(engine.take_raw(), "kaifa");
+    assert!(engine.composition().is_empty());
+}
+
+#[test]
 fn committing_consumes_the_separator() {
     let mut engine = nine_key();
     let query = query(&mut engine, "94'26");
@@ -279,7 +287,7 @@ fn single_n_or_m_offers_the_interjection_but_stays_an_initial() {
 #[test]
 fn interjection_is_not_cut_out_of_a_longer_pinned_syllable() {
     // 选定 hang 后不该再切出 ha + ng
-    let (shapes, _) = crate::nine_key::segment("hang");
+    let (shapes, _) = crate::nine_key::segment("hang", crate::nine_key::Keypad::Nine);
     assert!(
         shapes
             .iter()

@@ -1,11 +1,10 @@
-//! 九宫格字节偏移音节 DAG：保留全部合法音节切法与边界，供词级查找与统一整句 Viterbi 共用。
+//! 九宫格 / 十四键的字节偏移音节 DAG：保留全部合法音节切法与边界，供词级查找与统一整句 Viterbi 共用。
 
 use crate::parser::MAX_SYLLABLE_LEN;
 
-use super::table::CODE_TABLE;
-use super::{LatticeEdge, Position, Shape};
+use super::{Keypad, LatticeEdge, Position, Shape};
 
-/// 九宫格输入的字节偏移音节 DAG。
+/// 九宫格 / 十四键输入的字节偏移音节 DAG。
 ///
 /// 顶点是输入串的字节偏移 `0..=end`，`edges[start]` 存从 `start` 出发且能走到 `end` 的全部单音节边。
 /// 当存在「不靠中间单码简拼、全部由完整音节（或已选定字母与末尾前缀）走到 `end`」的路径时，
@@ -25,7 +24,8 @@ pub struct Lattice {
 
 impl Lattice {
     /// 从输入串构造音节 DAG，返回 `(lattice, tail)`；第一个字符都切不动时 `lattice.is_empty()`。
-    pub fn build(input: &str) -> (Self, &str) {
+    pub fn build(input: &str, keypad: Keypad) -> (Self, &str) {
+        let table = keypad.table();
         let bytes = input.as_bytes();
         let n = bytes.len();
         if n == 0 {
@@ -49,7 +49,7 @@ impl Lattice {
                 }
                 let last = raw_end == n;
                 let Some(position) =
-                    CODE_TABLE.position(&input[start..raw_end], start, last, pinned_here)
+                    table.position(&input[start..raw_end], start, last, pinned_here)
                 else {
                     continue;
                 };

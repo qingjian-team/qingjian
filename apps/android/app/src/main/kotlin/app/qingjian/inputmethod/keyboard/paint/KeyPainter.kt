@@ -92,6 +92,11 @@ class KeyPainter(
                 text(canvas, label, 17f, labelColor, bounds.centerX(), bounds.centerY())
             }
 
+            key is Key.Pair -> {
+                text(canvas, key.hint, 11f, palette.gloss, bounds.centerX(), bounds.top + bounds.height() * 0.24f)
+                text(canvas, label, 21f, labelColor, bounds.centerX(), bounds.top + bounds.height() * belowHint)
+            }
+
             key is Key.Digit -> {
                 text(canvas, key.digit.toString(), 11f, palette.faint, bounds.centerX(), bounds.top + bounds.height() * 0.24f)
                 text(canvas, label, 18f, palette.text, bounds.centerX(), bounds.top + bounds.height() * belowHint)

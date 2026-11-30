@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 
 use crate::candidate::Candidate;
-use crate::nine_key::{self, Lattice, Position, Shape};
+use crate::nine_key::{self, Keypad, Lattice, Position, Shape};
 
 /// 拼音列：从第一个未选定位置起枚举全部合法完整音节、叹词读法与兜底单字母，不按最长结构切法硬钉顶部。
 ///
@@ -11,6 +11,7 @@ use crate::nine_key::{self, Lattice, Position, Shape};
 /// 其次按词库最高字频与用户词频（`syllable_weight`），最后按长度降序与字典序。
 pub(super) fn pinyin_choices(
     keys: &str,
+    keypad: Keypad,
     shape: Option<&Shape>,
     items: &[Candidate],
     syllable_weight: impl Fn(&str) -> (u32, u32),
@@ -18,7 +19,7 @@ pub(super) fn pinyin_choices(
     let Some((index, position)) = shape.and_then(Shape::first_open) else {
         return Vec::new();
     };
-    let mut choices = nine_key::spellings_from(keys, position.start);
+    let mut choices = nine_key::spellings_from(keys, position.start, keypad);
     for alternative in &position.alternatives {
         if !choices.iter().any(|known| known == alternative) {
             choices.push(alternative.clone());

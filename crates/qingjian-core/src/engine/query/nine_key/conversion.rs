@@ -60,7 +60,7 @@ impl Engine {
                             .then(|| {
                                 let span = &keys
                                     [edge.position.start..edge.position.start + edge.position.len];
-                                nine_key::complete_syllables(span)
+                                nine_key::complete_syllables(span, self.keypad)
                             })
                             .filter(|list| !list.is_empty())
                     })
@@ -111,7 +111,7 @@ impl Engine {
         candidate: &Candidate,
     ) -> Option<Vec<SentenceWord>> {
         let keys = self.composition.scope();
-        let (lattice, _) = nine_key::lattice(keys);
+        let (lattice, _) = nine_key::lattice(keys, self.keypad);
         let conversion = self.convert_nine_key(keys, &lattice)?;
         (conversion.text == candidate.text).then_some(conversion.words)
     }

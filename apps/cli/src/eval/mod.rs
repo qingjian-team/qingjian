@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use qingjian_core::Engine;
+use qingjian_core::nine_key::Keypad;
 
 use crate::zhiyi::Reranker;
 
@@ -159,7 +160,7 @@ fn evaluate(
     engine.history_mut().record(&pair.context);
     let nine_key = engine.is_nine_key();
     let input = if nine_key {
-        nine_key_digits(&pair.pinyin)
+        keypad_codes(&pair.pinyin, engine.keypad())
     } else {
         pair.pinyin.clone()
     };
@@ -269,21 +270,20 @@ pub enum EvalError {
     Generate(#[from] qingjian_neural::NeuralError),
 }
 
-/// 冻结集里的全拼转成九宫格按键数字串，分隔符等非字母字符跳过。
-fn nine_key_digits(pinyin: &str) -> String {
-    pinyin
-        .chars()
-        .filter_map(|c| qingjian_core::nine_key::digit_of(c.to_ascii_lowercase()))
-        .collect()
+/// 冻结集里的全拼转成九宫格 / 十四键的码，分隔符等非字母字符跳过。
+fn keypad_codes(pinyin: &str, keypad: Keypad) -> String {
+    keypad.codes(&pinyin.to_ascii_lowercase())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::nine_key_digits;
+    use super::keypad_codes;
+    use qingjian_core::nine_key::Keypad;
 
     #[test]
-    fn nine_key_digits_maps_letters_and_skips_separators() {
-        assert_eq!(nine_key_digits("ku'guan"), "584826");
-        assert_eq!(nine_key_digits("NiHao"), "64426");
+    fn keypad_codes_map_letters_and_skip_separators() {
+        assert_eq!(keypad_codes("ku'guan", Keypad::Nine), "584826");
+        assert_eq!(keypad_codes("NiHao", Keypad::Nine), "64426");
+        assert_eq!(keypad_codes("Ni'hao", Keypad::Fourteen), "BUGAO");
     }
 }

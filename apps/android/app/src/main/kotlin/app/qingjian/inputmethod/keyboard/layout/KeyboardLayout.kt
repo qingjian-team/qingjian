@@ -123,6 +123,28 @@ object KeyboardLayout {
         listOf(Key.Symbols("符", 1.25f), Key.NumberPage("123"), Key.Space(5f), Key.Language, Key.Enter()),
     )
 
+    /**
+     * 十四键：全键盘三排两两并成一个键（qw er ty ui op / as df gh jk l / zx cv bn m），角标同全键盘的首排数字与常用符号。
+     * 中文里大小写没有用处，Shift 的位置放「分词」；底排同拼音全键盘。
+     */
+    fun fourteenKey(fullWidth: Boolean = true): List<List<Key>> {
+        fun row(pairs: String, hints: String, weight: Float, single: Float = weight) = pairs.split(' ').zip(hints.toList()) { letters, hint ->
+            Key.Pair(letters.first().uppercaseChar(), letters, hint.toString(), if (letters.length == 1) single else weight)
+        }
+        return listOf(
+            row("qw er ty ui op", "12345", 2f),
+            row("as df gh jk l", "67890", 2f),
+            listOf(Key.Separator) + row("zx cv bn m", "~!@?", PAIR_BOTTOM_WIDTH, PAIR_BOTTOM_WIDTH * PAIR_SINGLE) + Key.Backspace,
+            lettersBottom(chinese = true, fullWidth),
+        )
+    }
+
+    /** 十四键末排：分词与删除各 1.5，三个并键与 M 分剩下的七格。 */
+    private const val PAIR_BOTTOM_WIDTH = 7f / 3.65f
+
+    /** 末排单字母的 M 比并键窄些（照常见十四键）；二排的 L 不缩，凑满一排。 */
+    private const val PAIR_SINGLE = 0.65f
+
     /** 大千键位：注音符号与它在电脑键盘上的键，一行行对齐（同 Core 的 `zhuyin::map_key`）。 */
     private val ZHUYIN_ROWS = listOf(
         "1234567890-" to "ㄅㄉˇˋㄓˊ˙ㄚㄞㄢㄦ",

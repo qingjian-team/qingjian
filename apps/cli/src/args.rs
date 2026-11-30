@@ -142,6 +142,10 @@ pub struct Args {
     #[arg(long)]
     pub nine_key: bool,
 
+    /// 十四键方案：输入写十四键的码（全键盘两两并键，码是键上第一个字母的大写，`BUGAO` → 你好）；与 `--nine-key` 同给时也按十四键
+    #[arg(long)]
+    pub fourteen_key: bool,
+
     /// 形码：码表 TSV（`词\t编码\t词频`，按 86 五笔记日志、按键规则全关）或方案目录（`scheme.toml` + 码表）。
     /// 给了就开着形码；`--wubi` 是旧写法
     #[arg(long, alias = "wubi", value_name = "码表或方案目录")]

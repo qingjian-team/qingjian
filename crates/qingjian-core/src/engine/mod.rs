@@ -86,6 +86,7 @@ use crate::correction::{Correction, TypoCosts};
 use crate::emoji::EmojiTable;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
+use crate::nine_key::Keypad;
 use crate::panel::{NoPanelHistory, PanelGroup, PanelHistory, SymbolPanel, TranslationCache};
 use crate::parser::{self, ParseError, Segmentation};
 use crate::punctuation::Punctuation;
@@ -372,8 +373,11 @@ pub struct Engine {
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
 
-    /// 九宫格方案：缓冲区里是数字键（可混着已选定的字母），见 [`crate::nine_key`]。
+    /// 九宫格 / 十四键方案：缓冲区里是键码（可混着已选定的字母），见 [`crate::nine_key`]。
     nine_key: bool,
+
+    /// 开着 `nine_key` 时是哪种键盘。
+    keypad: Keypad,
 
     /// 九宫格要保住的读法：(当时的缓冲区, 各音节在缓冲区里的起点与写法)。退格把选定的音节退回成数字、
     /// 点拼音行把光标挪进中间时记下；之后只删键或挪光标时候选与拼音行仍按这些写法排
@@ -680,6 +684,7 @@ impl Engine {
             shuangpin_full_pinyin: false,
             zhuyin: false,
             nine_key: false,
+            keypad: Keypad::Nine,
             nine_key_unpinned: None,
             code: None,
             phonetic: true,

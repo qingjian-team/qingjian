@@ -364,6 +364,7 @@ class HomePage(
         fun layoutName(layout: Settings.Layout) = when (layout) {
             Settings.Layout.QWERTY -> R.string.layout_qwerty_short
             Settings.Layout.NINE_KEY -> R.string.layout_nine_short
+            Settings.Layout.FOURTEEN_KEY -> R.string.layout_fourteen_short
             Settings.Layout.SHUANGPIN -> R.string.layout_shuangpin
             Settings.Layout.WUBI -> R.string.layout_wubi_short
             Settings.Layout.ZHUYIN -> R.string.layout_zhuyin_short

@@ -54,7 +54,8 @@ internal object Native {
     /** 候选条上放着上屏名字后的电话邮箱、或清空后的「撤销」：删除键、重输键先只收起它们。 */
     external fun hasOffer(handle: Long): Boolean
 
-    external fun setNineKey(handle: Long, on: Boolean): String?
+    /** 九宫格方案开关；[fourteen] 是十四键（同一个方案，只换并键的码）。 */
+    external fun setNineKey(handle: Long, on: Boolean, fourteen: Boolean): String?
 
     external fun pin(handle: Long, alternative: String): String?
 

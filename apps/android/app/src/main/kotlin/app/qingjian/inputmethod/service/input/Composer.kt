@@ -128,6 +128,9 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 九宫格只管中文；英文模式退回全键盘。 */
     val nineKey: Boolean get() = layout == Settings.Layout.NINE_KEY && chinese
 
+    /** 十四键同样只管中文；引擎里与九宫格是同一个方案，只换并键的码。 */
+    val fourteenKey: Boolean get() = layout == Settings.Layout.FOURTEEN_KEY && chinese
+
     /** 注音（大千）同样只管中文，英文退回全键盘。 */
     val zhuyin: Boolean get() = layout == Settings.Layout.ZHUYIN && chinese
 
@@ -210,6 +213,11 @@ class Composer(private val engine: Engine, private val host: Host) {
                     consumeShift()
                 }
             }
+
+            is Key.Pair -> if (engine.ready) apply(engine.push(key.code.code))
+
+            // 分词键只在组句中有意义
+            Key.Separator -> if (composing && engine.ready) apply(engine.push('\''.code))
 
             is Key.Zhuyin ->
                 if (engine.ready && !directInput) apply(engine.push(key.code.code)) else commit(key.label)
@@ -396,7 +404,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     fun forget(index: Int) = apply(engine.forget(index))
 
     /**
-     * 长按气泡里选的字符。全键盘选小写 = 照常敲这个字母；九宫格组句中选小写 = 这一位就是这个字母
+     * 长按气泡里选的字符。全键盘选小写 = 照常敲这个字母；九宫格、十四键组句中选小写 = 这一位就是这个字母
      * （进缓冲区，和拼音列定音节一个道理）。其余（数字、大写、符号）先顶首选再上屏；
      * 角标里有全角写法的标点（`;` `?` 这些）同标点键一样交 Core 按设置转全角。
      */
@@ -404,7 +412,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         val letter = text.singleOrNull()?.takeIf { it in 'a'..'z' }
         when {
             // 全键盘长按选小写 = 照常敲这个字母
-            letter != null && !nineKey -> onKey(Key.Letter(letter))
+            letter != null && !nineKey && !fourteenKey -> onKey(Key.Letter(letter))
             composing && letter != null && engine.ready -> apply(engine.push(letter.code))
             else -> onKey(Key.Text(text, punct = text.singleOrNull()?.takeIf { it in FULL_WIDTH_HINTS }))
         }
@@ -547,7 +555,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 引擎的输入方案跟着键盘走；引擎装好、换布局、切中英时调。 */
     fun applyScheme() {
         if (!engine.ready) return
-        apply(engine.setNineKey(nineKey))
+        apply(engine.setNineKey(nineKey || fourteenKey, fourteenKey))
         apply(engine.setZhuyin(zhuyin))
         apply(engine.setShuangpin(if (shuangpin) shuangpinScheme else "", shuangpinRawPreedit))
         apply(engine.setWubi(wubi, wubiMixed))

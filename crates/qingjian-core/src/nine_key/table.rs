@@ -1,15 +1,14 @@
-//! 数字码到拼音写法的查表，从全拼音节表生成。
+//! 键码到拼音写法的查表，按键盘从全拼音节表生成。
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
 
-use super::{INTERJECTIONS, Position, digit_of, interjection};
+use super::{INTERJECTIONS, Keypad, Position, interjection};
 use crate::parser::{INITIALS, MAX_SYLLABLE_LEN, SYLLABLES};
 
-pub(super) static CODE_TABLE: LazyLock<CodeTable> = LazyLock::new(CodeTable::build);
-
-/// 数字码 → 写法的三张表，从全拼音节表生成。
+/// 一种键盘的键码 → 写法的三张表，从全拼音节表生成。
 pub(super) struct CodeTable {
+    keypad: Keypad,
+
     /// 码 → 完整音节。
     syllables: HashMap<String, Vec<&'static str>>,
 
@@ -21,7 +20,8 @@ pub(super) struct CodeTable {
 }
 
 impl CodeTable {
-    fn build() -> Self {
+    pub(super) fn build(keypad: Keypad) -> Self {
+        let code = |letters: &str| keypad.codes(letters);
         let mut syllables: HashMap<String, Vec<&'static str>> = HashMap::new();
         let mut prefixes: HashMap<String, Vec<String>> = HashMap::new();
         for syllable in SYLLABLES {
@@ -39,22 +39,23 @@ impl CodeTable {
             initials.entry(code(initial)).or_default().push(initial);
         }
         Self {
+            keypad,
             syllables,
             prefixes,
             initials,
         }
     }
 
-    /// 这段码（数字与已选定字母）对应的全部完整音节（不含未打完前缀与声母）。
+    /// 这段码（键码与已选定字母）对应的全部完整音节（不含未打完前缀与声母）。
     pub(super) fn complete_syllables(&self, span: &str) -> Vec<String> {
         if span.len() > 1 && interjection(span).is_some() {
             return vec![span.to_owned()];
         }
-        let code: String = span.chars().map(|c| digit_of(c).unwrap_or(c)).collect();
+        let code = self.code(span);
         let fits = |text: &str| {
             span.bytes()
                 .zip(text.bytes())
-                .all(|(typed, letter)| typed.is_ascii_digit() || typed == letter)
+                .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
         };
         self.syllables
             .get(&code)
@@ -66,7 +67,7 @@ impl CodeTable {
             .collect()
     }
 
-    /// `span`（数字与已选定字母）能不能当一个位置；`last` 表示它一直到输入末尾，`pinned_here` 表示它从开头或 `'` 后起。
+    /// `span`（键码与已选定字母）能不能当一个位置；`last` 表示它一直到输入末尾，`pinned_here` 表示它从开头或 `'` 后起。
     /// 完整音节优先；末尾按前缀读（打完的音节也算前缀）；中间只有声母能当简拼。
     pub(super) fn position(
         &self,
@@ -87,11 +88,11 @@ impl CodeTable {
                 pinned,
             });
         }
-        let code: String = span.chars().map(|c| digit_of(c).unwrap_or(c)).collect();
+        let code = self.code(span);
         let fits = |text: &str| {
             span.bytes()
                 .zip(text.bytes())
-                .all(|(typed, letter)| typed.is_ascii_digit() || typed == letter)
+                .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
         };
         let complete: Vec<&str> = self
             .syllables
@@ -142,11 +143,11 @@ impl CodeTable {
             if span.contains('\'') {
                 continue;
             }
-            let code: String = span.chars().map(|c| digit_of(c).unwrap_or(c)).collect();
+            let code = self.code(span);
             let fits = |text: &str| {
                 span.bytes()
                     .zip(text.bytes())
-                    .all(|(typed, letter)| typed.is_ascii_digit() || typed == letter)
+                    .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
             };
             let mut push = |text: &str| {
                 if fits(text) && !found.iter().any(|known| known == text) {
@@ -157,7 +158,7 @@ impl CodeTable {
                 push(text);
             }
             for (text, _) in INTERJECTIONS {
-                if text.len() > 1 && code == self::code(text) {
+                if text.len() > 1 && code == self.keypad.codes(text) {
                     push(text);
                 }
             }
@@ -169,8 +170,11 @@ impl CodeTable {
         }
         found
     }
-}
 
-fn code(letters: &str) -> String {
-    letters.chars().filter_map(digit_of).collect()
+    /// 一段输入的码：键码原样，已选定的字母换成所在键的码。
+    fn code(&self, span: &str) -> String {
+        span.chars()
+            .map(|c| self.keypad.code_of(c).unwrap_or(c))
+            .collect()
+    }
 }

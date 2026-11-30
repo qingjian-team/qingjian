@@ -22,7 +22,7 @@ use crate::sentence::MAX_WORD_SYLLABLES;
 impl Engine {
     /// 九宫格方案的候选。与形码一样是平行管线：拼写纠错、模糊音、英文尾段、表达式 / 问字都不走。
     pub(super) fn query_nine_key(&self, keys: &str, rest: String, start: Instant) -> Query {
-        let (lattice, tail) = nine_key::lattice(keys);
+        let (lattice, tail) = nine_key::lattice(keys, self.keypad);
         let best_shape = lattice.best_shape();
         let parse = start.elapsed();
 
@@ -92,7 +92,7 @@ impl Engine {
         let rank = start.elapsed();
 
         let pinyin_choices =
-            display::pinyin_choices(keys, best_shape.as_ref(), &items, |spelling| {
+            display::pinyin_choices(keys, self.keypad, best_shape.as_ref(), &items, |spelling| {
                 self.nine_key_syllable_weight(spelling)
             });
         let typed_display = display::marked(&lattice, best_shape.as_ref(), items.first(), tail);
@@ -222,7 +222,7 @@ impl Engine {
     pub(in crate::engine) fn nine_key_rest(&self, rest: &str) -> String {
         // 拼音行在这段前面自己接 `'`；选定的音节后面自动接的那个不再算一次
         let keys = rest.trim_start_matches('\'');
-        let (lattice, tail) = nine_key::lattice(keys);
+        let (lattice, tail) = nine_key::lattice(keys, self.keypad);
         let Some(shape) = lattice.best_shape() else {
             return rest.to_owned();
         };

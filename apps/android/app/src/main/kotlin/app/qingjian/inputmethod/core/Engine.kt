@@ -107,7 +107,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun hasOffer(): Boolean = ready && Native.hasOffer(handle)
 
-    fun setNineKey(on: Boolean): Frame = Frame.parse(Native.setNineKey(handle, on))
+    fun setNineKey(on: Boolean, fourteen: Boolean): Frame = Frame.parse(Native.setNineKey(handle, on, fourteen))
 
     fun pin(alternative: String): Frame = Frame.parse(Native.pin(handle, alternative))
 

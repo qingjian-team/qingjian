@@ -3,6 +3,10 @@
 手机上的 9 键拼音：`2`–`9` 每键三四个字母，`64426` → 你好。它是一种输入方案（`Engine::set_nine_key`），和双拼、注音一样是设置项，
 不是模式；歧义消解、排序、整句、学习全在 Core，壳只有一张键位表和一列「选拼音」。
 
+十四键（全键盘两两并键：qw er ty ui op / as df gh jk l / zx cv bn m）走同一条管线，只换码表：`Engine::set_keypad(Keypad::Fourteen)`，
+缓冲区里的码是键上第一个字母的大写（`BUGAO` → 你好）。两种键盘的码不重叠、都不是小写字母，所以「码与选定字母混排」「未选定 = 不是小写字母」
+这些规则不用分开写；码表（`nine_key::Keypad::table`）按键盘各建一张，选定的音节退回时按当前键盘换回码。
+
 ## 为什么能复用全拼的管线
 
 - **每个位置多种写法本来就有。** 词库的 `lookup_pattern_alt` / `lookup_exact_alt_step` 与整句词图 `sentence::convert_lattice`
