@@ -26,11 +26,11 @@ import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 
 /**
- * 生词本 tab：打字时候选旁见过的学习语言译词。固定的顶栏里是标题、搜索框与 全部 / 生词 / 近 7 天 / 认识了 分段，
+ * 生词本页：打字时候选旁见过的学习语言译词。固定的顶栏里是标题、搜索框与 全部 / 生词 / 近 7 天 / 认识了 分段，
  * 下面是等级筛选、词数与学习语言、词表（最近见到的在前）；点一个词弹出详情，可标认识或删除（同 PC 生词本的「词表」，时间线不做）。
  * 改了只重填这一列，滚动位置不丢。
  */
-class VocabularyPage(private val activity: Activity, private val ui: SettingsWidgets) : AppPage {
+class VocabularyPage(private val activity: Activity, private val ui: SettingsWidgets) {
     private val colors get() = ui.colors
 
     private var query = Vocabulary.Query()
@@ -54,7 +54,7 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
 
     private fun signature(vocabulary: Vocabulary) = Triple(vocabulary.language, vocabulary.seen, vocabulary.matched)
 
-    override fun stale() = signature(load()) != shown
+    fun stale() = signature(load()) != shown
 
     /** 换了学习语言后原来选的等级可能没有了，退回全部等级。 */
     private fun load(): Vocabulary {
@@ -64,9 +64,9 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         return Vocabulary.load(activity, query)
     }
 
-    override fun header(): View = LinearLayout(activity).apply {
+    fun header(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        addView(ui.pageTitle(R.string.tab_vocabulary))
+        addView(ui.topBar(activity.getString(R.string.tab_vocabulary)) { activity.finish() })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(10))
@@ -87,7 +87,7 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(10) })
     }
 
-    override fun build(): View = LinearLayout(activity).apply {
+    fun build(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         column = this
         fill(load())

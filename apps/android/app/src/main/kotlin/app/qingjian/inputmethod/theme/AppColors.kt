@@ -4,13 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 
 /**
- * App 页面的配色（「素笺」）：浅灰底、白色分组卡片、半透明的顶栏与底栏，只用一个竹青色做强调；
+ * App 页面的配色：浅灰底、白色大圆角卡片、滚动后浮起的半透明顶栏，只用一个竹青色做强调（厂商不给应用系统强调色，所以固定）；
  * 与键盘的 [Palette] 分开；深浅色按「外观」设置（Android 12 起，见 [Appearance.applyToApp]），更早的系统跟随系统。
  */
 class AppColors(
     val background: Int,
     val surface: Int,
-    /** 顶栏、底部 tab 栏的底色。 */
+    /** 滚动后浮起的顶栏底色（半透明）。 */
     val bar: Int,
     val text: Int,
     val secondary: Int,
@@ -31,6 +31,14 @@ class AppColors(
     val fresh: Int,
     /** 清空、清除密钥这类危险操作的字色。 */
     val danger: Int,
+    /** 按下时整行变的底色。 */
+    val press: Int,
+    /** 搜索框、试打框这类凹进去的底。 */
+    val field: Int,
+    /** 底部选项单与提示条的底。 */
+    val sheet: Int,
+    /** 选项单后面压暗页面的那层。 */
+    val scrim: Int,
     val dark: Boolean,
 ) {
     companion object {
@@ -41,40 +49,48 @@ class AppColors(
         }
 
         private val LIGHT = AppColors(
-            background = 0xFFF2F2F7.toInt(),
+            background = 0xFFF3F4F2.toInt(),
             surface = 0xFFFFFFFF.toInt(),
-            bar = 0xF0F9F9F9.toInt(),
-            text = 0xFF1C1C1E.toInt(),
-            secondary = 0xFF6C6C70.toInt(),
-            faint = 0xFFC4C4C7.toInt(),
-            divider = 0xFFD8D8DC.toInt(),
-            brand = 0xFF1F7A4A.toInt(),
+            bar = 0xDBF3F4F2.toInt(),
+            text = 0xFF1A1C1A.toInt(),
+            secondary = 0x8C1A1C1A.toInt(),
+            faint = 0x4D1A1C1A.toInt(),
+            divider = 0x0F000000,
+            brand = 0xFF336F33.toInt(),
             onBrand = 0xFFFFFFFF.toInt(),
-            brandSoft = 0xFFE3F1E8.toInt(),
-            tile = 0xFF1F7A4A.toInt(),
-            tileMuted = 0xFF8E8E93.toInt(),
-            fill = 0xFFE3E3E8.toInt(),
+            brandSoft = 0x1A336F33,
+            tile = 0xFF336F33.toInt(),
+            tileMuted = 0xFF6E7787.toInt(),
+            fill = 0xFFE2E4E1.toInt(),
             fresh = 0xFFC2410C.toInt(),
             danger = 0xFFD92D35.toInt(),
+            press = 0x0D000000,
+            field = 0x0D000000,
+            sheet = 0xFFFFFFFF.toInt(),
+            scrim = 0x52000000,
             dark = false,
         )
 
         private val DARK = AppColors(
-            background = 0xFF000000.toInt(),
-            surface = 0xFF1C1C1E.toInt(),
-            bar = 0xF0161618.toInt(),
-            text = 0xFFF2F2F7.toInt(),
-            secondary = 0xFF98989F.toInt(),
-            faint = 0xFF5A5A5E.toInt(),
-            divider = 0xFF38383A.toInt(),
-            brand = 0xFF3FBF7A.toInt(),
-            onBrand = 0xFF04150C.toInt(),
-            brandSoft = 0xFF12301F.toInt(),
-            tile = 0xFF2E8F5B.toInt(),
-            tileMuted = 0xFF636366.toInt(),
-            fill = 0xFF39393D.toInt(),
+            background = 0xFF0B0C0B.toInt(),
+            surface = 0xFF1B1D1B.toInt(),
+            bar = 0xDB0B0C0B.toInt(),
+            text = 0xFFECEEEB.toInt(),
+            secondary = 0x8CECEEEB.toInt(),
+            faint = 0x47ECEEEB,
+            divider = 0x0FFFFFFF,
+            brand = 0xFF6FAE6A.toInt(),
+            onBrand = 0xFFFFFFFF.toInt(),
+            brandSoft = 0x296FAE6A,
+            tile = 0xFF4E8F4A.toInt(),
+            tileMuted = 0xFF5A6270.toInt(),
+            fill = 0xFF3A3D3A.toInt(),
             fresh = 0xFFFF9F5A.toInt(),
             danger = 0xFFFF6369.toInt(),
+            press = 0x0FFFFFFF,
+            field = 0x14FFFFFF,
+            sheet = 0xFF222422.toInt(),
+            scrim = 0x8C000000.toInt(),
             dark = true,
         )
     }

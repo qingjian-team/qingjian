@@ -369,4 +369,22 @@
     <string name="section_cloud_uses">用在哪里</string>
     <string name="stats_quality">打字质量</string>
     <string name="cloud_uses_note">快捷翻译和翻译选中的文字也用这里的服务。</string>
+    <string name="setup_two_left">还差两步就能用青简</string>
+    <string name="setup_one_left">还差一步就能用青简</string>
+    <string name="setup_local">打字、词库、学习数据都只在这台手机上</string>
+    <string name="setup_enable_step">在系统里启用青简</string>
+    <string name="setup_enable_step_note">到「语言和输入法」里打开青简</string>
+    <string name="setup_pick_step_note">在输入法列表里选青简</string>
+    <string name="status_using">正在用青简</string>
+    <string name="try_tap">点这里试打几个字</string>
+    <string name="home_today">今天 %1$s 字</string>
+    <string name="home_today_speed"> · %1$.0f 字/分</string>
+    <string name="home_vocabulary_count">%1$s 个</string>
+    <string name="home_vocabulary_off">不记录</string>
+    <string name="page_candidates">候选</string>
+    <string name="sheet_done">完成</string>
+    <string name="section_english_keyboard">英文键盘</string>
+    <string name="section_punctuation_only">标点</string>
+    <string name="section_follow_ups">联想</string>
+    <string name="section_traditional">繁体</string>
 </resources>

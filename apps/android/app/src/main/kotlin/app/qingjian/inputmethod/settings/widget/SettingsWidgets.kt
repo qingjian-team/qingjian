@@ -1,5 +1,6 @@
 package app.qingjian.inputmethod.settings.widget
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -48,11 +49,11 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         cornerRadius = radiusDp * density
     }
 
-    /** 按下时的水波纹，按 [radiusDp] 的圆角裁。 */
-    fun pressable(radiusDp: Float = 0f) = RippleDrawable(
-        ColorStateList.valueOf(colors.divider),
+    /** 按下时整行变底色（水波纹用 [AppColors.press]），按 [radiusDp] 的圆角裁；[base] 是平时的底色。 */
+    fun pressable(radiusDp: Float = 0f, base: Int = colors.surface) = RippleDrawable(
+        ColorStateList.valueOf(colors.press),
         null,
-        if (radiusDp > 0f) rounded(colors.surface, radiusDp) else ColorDrawable(colors.surface),
+        if (radiusDp > 0f) rounded(base, radiusDp) else ColorDrawable(base),
     )
 
     fun card(vararg children: View) = LinearLayout(context).apply {
@@ -68,7 +69,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
      */
     fun group(title: String?, rows: List<View>, footer: String? = null) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(GROUP_GAP_DP), 0, 0)
+        setPadding(0, 0, 0, dp(GROUP_GAP_DP))
         title?.let { addView(label(it)) }
         val card = card()
         rows.forEachIndexed { index, row ->
@@ -83,8 +84,8 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         group(title?.let(context::getString), rows.toList(), footer?.let(context::getString))
 
     /** 卡片上方的灰色小标题。 */
-    fun label(value: String) = text(value, 13f, colors.secondary).apply {
-        setPadding(dp(16), 0, dp(16), dp(7))
+    fun label(value: String) = text(value, 14f, colors.secondary).apply {
+        setPadding(dp(16), 0, dp(16), dp(8))
     }
 
     /** 不带卡片的小标题（外观页主题列表上方）。 */
@@ -102,6 +103,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         setBackgroundColor(colors.divider)
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, maxOf(1, dp(1) / 2)).apply {
             marginStart = dp(insetDp)
+            marginEnd = dp(insetDp.coerceAtMost(16))
         }
     }
 
@@ -112,55 +114,55 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         override fun onDraw(canvas: Canvas) = PanelIcons.draw(canvas, icon, width / 2f, height / 2f, sizeDp * density, paint)
     }.apply { layoutParams = LinearLayout.LayoutParams(dp(sizeDp.toInt()), dp(sizeDp.toInt())) }
 
-    /** 圆角色块里一个白色线条图标；[muted] 用灰色块（次要入口）。 */
-    fun tile(icon: Icon, sizeDp: Int, muted: Boolean = false) = FrameLayout(context).apply {
-        background = rounded(if (muted) colors.tileMuted else colors.tile, sizeDp * 0.27f)
+    /** 圆角色块里一个白色线条图标，块的颜色是 [tint]。 */
+    fun tile(icon: Icon, sizeDp: Int, tint: Int = colors.tile) = FrameLayout(context).apply {
+        background = rounded(tint, sizeDp * 0.3f)
         val inner = (sizeDp * 0.6f).toInt()
         addView(icon(icon, 0xFFFFFFFF.toInt(), inner.toFloat()), FrameLayout.LayoutParams(dp(inner), dp(inner), Gravity.CENTER))
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     }
 
-    /** 设置入口行：小图标块、标题、右边灰字（当前值，可空）、›。 */
-    fun entry(icon: Icon, title: String, value: String?, muted: Boolean = false, onClick: () -> Unit) = LinearLayout(context).apply {
+    /** 设置入口行：彩色小图标块、标题、右边灰字（当前值，可空）、›。 */
+    fun entry(icon: Icon, title: String, value: String?, tint: Int = colors.tile, onClick: () -> Unit) = LinearLayout(context).apply {
         tag = ICON_ROW
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(ROW_HEIGHT_DP)
+        minimumHeight = dp(ENTRY_HEIGHT_DP)
         setPadding(dp(16), dp(8), dp(12), dp(8))
         background = pressable()
         setOnClickListener { onClick() }
-        addView(tile(icon, 30, muted))
-        addView(text(title, 16f, colors.text).apply { setPadding(dp(12), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        value?.let { addView(valueText(it)) }
+        addView(tile(icon, 30, tint))
+        addView(text(title, 16f, colors.text).apply { setPadding(dp(14), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        value?.let {
+            addView(valueText(it).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                maxWidth = context.resources.displayMetrics.widthPixels * 2 / 5
+            })
+        }
         addView(chevron())
     }
 
-    fun entry(icon: Icon, title: Int, value: String?, muted: Boolean = false, onClick: () -> Unit) =
-        entry(icon, context.getString(title), value, muted, onClick)
+    fun entry(icon: Icon, title: Int, value: String?, tint: Int = colors.tile, onClick: () -> Unit) =
+        entry(icon, context.getString(title), value, tint, onClick)
 
-    /** 不带图标块的跳转行：标题、右边灰字、›。 */
-    fun link(title: Int, value: String?, onClick: () -> Unit) = LinearLayout(context).apply {
+    /** 不带图标块的跳转行：标题（[note] 写在下面一行）、右边灰字、›。 */
+    fun link(title: Int, value: String?, note: Int? = null, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(ROW_HEIGHT_DP)
-        setPadding(dp(16), dp(8), dp(12), dp(8))
+        setPadding(0, 0, dp(12), 0)
         background = pressable()
         setOnClickListener { onClick() }
-        addView(text(context.getString(title), 16f, colors.text), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(row(title, note).apply { setPadding(dp(16), dp(12), dp(8), dp(12)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         value?.let { addView(valueText(it)) }
         addView(chevron())
     }
 
-    /** tab 页顶栏的标题：居中，与二级页同一个字号。 */
-    fun pageTitle(title: Int) = FrameLayout(context).apply {
-        minimumHeight = dp(BAR_HEIGHT_DP)
-        addView(barTitle(context.getString(title)), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-    }
-
-    /** 顶栏与 tab 栏的底：栏底色加一道细线，[bottomLine] 时线在下边（顶栏），否则在上边（tab 栏），把中间的内容区框出来。 */
-    fun barBackground(bottomLine: Boolean): Drawable {
+    /** 固定顶栏的底：栏底色加一道细线，[bottomLine] 时线在下边，否则在上边。 */
+    fun barBackground(bottomLine: Boolean, fill: Int = colors.bar): Drawable {
         val line = maxOf(1, dp(1) / 2)
-        return LayerDrawable(arrayOf(ColorDrawable(colors.bar), ColorDrawable(colors.divider))).apply {
+        return LayerDrawable(arrayOf(ColorDrawable(fill), ColorDrawable(colors.divider))).apply {
             setLayerHeight(1, line)
             setLayerGravity(1, if (bottomLine) Gravity.BOTTOM else Gravity.TOP)
         }
@@ -307,29 +309,18 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         }
     }
 
-    /** 点开弹单选框的一行：左边标题，右边当前选的与一个 ›。 */
-    fun picker(title: Int, value: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) =
-        link(title, value) {
-            AlertDialog.Builder(context)
-                .setTitle(title)
-                .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
-                    dialog.dismiss()
-                    onPick(which)
-                }
-                .show()
+    /** 点开弹单选选项单的一行：左边标题，右边当前选的与一个 ›；[note] 写在选项单标题下面。 */
+    fun picker(title: Int, value: String, options: List<String>, selected: Int, note: Int? = null, onPick: (Int) -> Unit) =
+        link(title, value, note) {
+            Sheet.pick(context as Activity, this, context.getString(title), note?.let(context::getString), options, selected, onPick)
         }
 
-    /** 点开弹多选框的一行：右边是 [value]（选了几项这类概括），点「确定」交出勾选结果。 */
-    fun multiPicker(title: Int, value: String, options: List<String>, checked: BooleanArray, onDone: (BooleanArray) -> Unit) =
-        link(title, value) {
-            val picked = checked.copyOf()
-            AlertDialog.Builder(context)
-                .setTitle(title)
-                .setMultiChoiceItems(options.toTypedArray(), picked) { _, which, on -> picked[which] = on }
-                .setPositiveButton(android.R.string.ok) { _, _ -> onDone(picked) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
+    /** 点开弹多选选项单的一行：右边是 [value]（选了几项这类概括），点「完成」交出勾选结果。 */
+    fun multiPicker(
+        title: Int, value: String, options: List<String>, checked: BooleanArray, note: Int? = null, onDone: (BooleanArray) -> Unit,
+    ) = link(title, value, note) {
+        Sheet.checks(context as Activity, this, context.getString(title), note?.let(context::getString), options, checked, onDone)
+    }
 
     /**
      * 点开弹输入框的一行：左边标题，右边 [value]（密钥这类只给提示）。输入框里预填 [current]；
@@ -435,11 +426,12 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     }
 
     companion object {
-        const val CARD_RADIUS = 12f
+        const val CARD_RADIUS = 22f
         private const val GROUP_GAP_DP = 24
-        private const val ROW_HEIGHT_DP = 48
+        private const val ROW_HEIGHT_DP = 52
+        private const val ENTRY_HEIGHT_DP = 60
         private const val BAR_HEIGHT_DP = 52
-        private const val ICON_ROW_INSET_DP = 58
+        private const val ICON_ROW_INSET_DP = 60
         private const val SEGMENT_WIDTH_DP = 52
         private const val ICON_ROW = "icon-row"
         private const val DISABLED_ALPHA = 0.42f
