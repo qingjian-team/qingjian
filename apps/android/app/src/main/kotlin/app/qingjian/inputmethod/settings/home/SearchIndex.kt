@@ -88,6 +88,8 @@ object SearchIndex {
             DictionariesActivity::class.java, R.string.page_dictionaries,
             R.string.section_domains to R.string.domains_note,
             R.string.section_imported to R.string.imported_note,
+            R.string.section_download_dicts to null,
+            R.string.section_download_glossaries to R.string.download_glossaries_note,
             R.string.contacts_title to R.string.contacts_note,
             R.string.contact_details_title to R.string.contact_details_note,
         ) + page(

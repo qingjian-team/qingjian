@@ -62,6 +62,9 @@ pub struct Session {
     /// 挂着的附加词库，见 [`Self::sync_dictionaries`]。
     dictionaries: Vec<Mounted>,
 
+    /// 挂着的学习语言释义表文件，变了就重挂；不翻译时为 `None`。
+    glossary: Option<Mounted>,
+
     /// 这段组句的光标前后文，发云联想时用；见 [`Self::set_surrounding`]。
     surrounding: Option<SurroundingText>,
 
@@ -121,6 +124,7 @@ impl Session {
             kana: None,
             traditional_variant: TraditionalVariant::Taiwan,
             dictionaries: Vec::new(),
+            glossary: None,
             surrounding: None,
             sentence_at: None,
             tools_open: false,

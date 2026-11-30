@@ -251,6 +251,15 @@ internal object Native {
     /** 词库页：按 [request]（`{import}` 或 `{remove}` 的 JSON，都不带只列）先导入或删除再列，回领域词库、导入的词库与一句结果；出错返回 null。 */
     external fun dictionaries(dataDir: String, userDir: String, request: String): String?
 
+    /**
+     * 词库页「可下载的」两组：按 [request]（`{fetch}`、`{download}`、`{cancel}`、`{remove}` 的 JSON，都不带只报进度）
+     * 取清单、开始或取消下载、删掉装好的，回清单、每本的状态与刚装好的；出错返回 null。下载在后台线程，这里马上返回。
+     */
+    external fun downloads(userDir: String, request: String): String?
+
+    /** 学习语言 [language]（代码，如 `ja`）有没有释义表（随包的或下载的）；首页据此提示去下载。 */
+    external fun hasGlossary(dataDir: String, userDir: String, language: String): Boolean
+
     /** 识别出的一段文字上屏（Core 转繁体、记历史与统计），回一帧。 */
     external fun commitVoice(handle: Long, text: String): String?
 

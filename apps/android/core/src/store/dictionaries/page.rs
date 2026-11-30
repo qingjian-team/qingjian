@@ -9,7 +9,7 @@ pub struct DictionaryPage {
     /// 随包的领域词库，按文件名排。
     pub domains: Vec<DictionaryEntry>,
 
-    /// 导入的词库，按文件名排。
+    /// 「我的词库」：导入的在前、下载的在后，各按文件名排。
     pub imported: Vec<DictionaryEntry>,
 
     /// 这次导入 / 删除的结果，一句话给用户看；只列时为空。

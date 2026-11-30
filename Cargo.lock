@@ -3912,6 +3912,8 @@ dependencies = [
  "qingjian-clipboard-sync",
  "qingjian-core",
  "qingjian-dictionary",
+ "qingjian-download",
+ "qingjian-format",
  "qingjian-learning",
  "qingjian-lm",
  "qingjian-predict",

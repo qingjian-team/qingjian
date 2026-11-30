@@ -36,6 +36,42 @@ fn import_list_and_remove() {
 }
 
 #[test]
+fn downloaded_dictionaries_join_mine_after_imported_and_can_be_removed() {
+    let data = temp_dir("dict-dl-data");
+    let user = temp_dir("dict-dl-user");
+    let source = temp_dir("dict-dl-source").join("food.tsv");
+    std::fs::write(&source, "螺蛳粉\tluo si fen\t100\n").unwrap();
+    let request = DictionaryRequest {
+        import: Some(source.display().to_string()),
+        remove: None,
+    };
+    dictionaries(&data, &user, &request);
+    std::fs::create_dir_all(downloaded_dir(&user)).unwrap();
+    std::fs::copy(
+        imported_dir(&user).join("food.qj"),
+        downloaded_dir(&user).join("domain-food.qj"),
+    )
+    .unwrap();
+
+    let page = dictionaries(&data, &user, &DictionaryRequest::default());
+    let rows: Vec<(&str, bool)> = page
+        .imported
+        .iter()
+        .map(|entry| (entry.id.as_str(), entry.downloaded))
+        .collect();
+    assert_eq!(rows, [("food", false), ("domain-food", true)]);
+
+    let request = DictionaryRequest {
+        import: None,
+        remove: Some("domain-food".to_owned()),
+    };
+    let page = dictionaries(&data, &user, &request);
+    assert_eq!(page.message, "已删除");
+    assert!(!downloaded_dir(&user).join("domain-food.qj").exists());
+    assert_eq!(page.imported.len(), 1);
+}
+
+#[test]
 fn import_rejects_files_without_entries() {
     let user = temp_dir("dict-bad");
     let source = user.join("notes.txt");

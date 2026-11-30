@@ -1,11 +1,11 @@
-//! App 页面的数据出口（首页统计、统计详情、生词本、词库、高级页的导出与清空）：不要句柄，读数据目录里的文件，每次进页面时读一次。
+//! App 页面的数据出口（首页统计、统计详情、生词本、词库与词库下载、高级页的导出与清空）：不要句柄，读数据目录里的文件，每次进页面时读一次。
 
 use std::panic::{UnwindSafe, catch_unwind};
 use std::path::Path;
 
 use ::jni::JNIEnv;
 use ::jni::objects::{JObject, JString};
-use ::jni::sys::{jboolean, jint, jstring};
+use ::jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jstring};
 
 /// [`crate::StatsSummary`] 的 JSON；出错返回 null，首页把统计卡显示成 0。
 #[unsafe(no_mangle)]
@@ -105,6 +105,44 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_dictionaries<'l
             &request,
         )
     })
+}
+
+/// 按 [`crate::DownloadRequest`]（JSON）取清单、开始或取消下载、删掉装好的，回 [`crate::DownloadPage`] 的 JSON；出错返回 null，两组显示成没取到。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_downloads<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    user_dir: JString<'local>,
+    request: JString<'local>,
+) -> jstring {
+    let Some([user_dir, request]) = strings(&mut env, [&user_dir, &request]) else {
+        return std::ptr::null_mut();
+    };
+    respond(&mut env, "下载词库", || {
+        crate::store::downloads::downloads_json(Path::new(&user_dir), &request)
+    })
+}
+
+/// 学习语言 `language`（代码）有没有释义表（随包的或下载的），见 [`crate::has_glossary`]；出错当没有。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_hasGlossary<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    data_dir: JString<'local>,
+    user_dir: JString<'local>,
+    language: JString<'local>,
+) -> jboolean {
+    let Some([data_dir, user_dir, language]) = strings(&mut env, [&data_dir, &user_dir, &language])
+    else {
+        return JNI_FALSE;
+    };
+    let found =
+        catch_unwind(|| crate::has_glossary(Path::new(&data_dir), Path::new(&user_dir), &language));
+    if found.unwrap_or(false) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 /// 导出数据要打包的文件（[`crate::export_files`]）的 JSON；出错返回 null，壳提示导出失败。

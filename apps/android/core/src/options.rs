@@ -61,7 +61,7 @@ pub struct InputOptions {
     #[serde(default = "default_domains")]
     pub domains: Vec<String>,
 
-    /// 关掉的导入词库（文件名不含扩展名），同 PC 的 `[dictionaries] disabled`。
+    /// 关掉的「我的词库」（导入的与词库页下载的，文件名不含扩展名），同 PC 的 `[dictionaries] disabled`。
     #[serde(default)]
     pub disabled_dictionaries: Vec<String>,
 

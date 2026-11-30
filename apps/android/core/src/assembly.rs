@@ -13,6 +13,7 @@ use qingjian_lm::BigramModel;
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
 
 use crate::error::AndroidError;
+use crate::store::downloads::downloads_dir;
 
 pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError> {
     let started = Instant::now();
@@ -113,9 +114,15 @@ pub(crate) fn load_translator(
 }
 
 /// `.qj` 优先，没有就用同名 TSV（开发时随包的是 assets/sample/ 样例）。
-/// 释义表：用户目录 `glossaries/` 里下载的优先，其次随包的（可能不存在，调用方再看）。
-fn glossary_path(data_dir: &Path, user_dir: &Path, language: Language) -> PathBuf {
-    let downloaded = downloaded_glossary(user_dir, language);
+/// 学习语言（代码，如 `ja`）有没有释义表可挂（随包的或词库页下载的）；`off` 为否。首页据此提示去下载。
+pub fn has_glossary(data_dir: &Path, user_dir: &Path, language: &str) -> bool {
+    crate::options::learning_language(language)
+        .is_some_and(|language| glossary_path(data_dir, user_dir, language).is_file())
+}
+
+/// 释义表：词库页下载的（`downloads/glossaries/`）优先，其次随包的（可能不存在，调用方再看）。
+pub(crate) fn glossary_path(data_dir: &Path, user_dir: &Path, language: Language) -> PathBuf {
+    let downloaded = downloaded_glossary(&downloads_dir(user_dir), language);
     if downloaded.is_file() {
         downloaded
     } else {

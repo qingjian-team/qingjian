@@ -14,7 +14,9 @@ import android.widget.LinearLayout
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.cloud.CloudConfig
+import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.InputOptions
+import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.core.store.StatsDetail
 import app.qingjian.inputmethod.core.store.Themes
@@ -39,6 +41,7 @@ import app.qingjian.inputmethod.settings.widget.SearchBox
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 import app.qingjian.inputmethod.settings.widget.Sheet
 import app.qingjian.inputmethod.voice.VoiceConfig
+import java.io.File
 import java.util.Locale
 
 /**
@@ -73,6 +76,7 @@ class HomePage(
         ImeState.of(activity), settings.layout, settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
         CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
+        glossaryMissing(settings),
     )
 
     fun stale() = signature(Settings.load(activity)) != shown
@@ -137,9 +141,19 @@ class HomePage(
         return top + listOf(
             ui.group(
                 activity.getString(R.string.section_learning_language),
-                listOf(
+                listOfNotNull(
                     ui.entry(Icon.TRANSLATE, R.string.learning_language_title, SettingChoices.learningLanguageName(settings.inputOptions.learningLanguage), TEAL) {
                         pickLearningLanguage(settings.inputOptions.learningLanguage)
+                    },
+                    if (glossaryMissing(settings)) {
+                        ui.action(R.string.home_glossary_missing, null) {
+                            activity.startActivity(
+                                Intent(activity, DictionariesActivity::class.java)
+                                    .putExtra(Screen.EXTRA_HIGHLIGHT, activity.getString(R.string.section_download_glossaries)),
+                            )
+                        }
+                    } else {
+                        null
                     },
                     ui.entry(Icon.BOOK, R.string.tab_vocabulary, vocabularyValue(settings), TEAL) { open(VocabularyActivity::class.java) },
                     ui.entry(Icon.CHART, R.string.page_stats, null, GREEN) { open(StatsActivity::class.java) },
@@ -184,6 +198,15 @@ class HomePage(
                 ),
             ),
         )
+    }
+
+    /** 选了学习语言、却没有这门语言的释义表（随包没带，也还没下载）：候选旁不会有译词，提示去词库页下载。 */
+    private fun glossaryMissing(settings: Settings): Boolean {
+        val language = settings.inputOptions.learningLanguage
+        val data = BundledData.dir(activity)
+        // 随包数据要等键盘第一次起来才解出来，没解过时看不出有没有
+        if (language == InputOptions.LEARNING_OFF || !data.isDirectory) return false
+        return !Native.hasGlossary(data.path, File(activity.filesDir, "user").path, language)
     }
 
     private fun setOrNot(set: Boolean) = activity.getString(if (set) R.string.value_set else R.string.value_unset)

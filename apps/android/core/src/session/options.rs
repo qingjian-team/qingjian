@@ -3,7 +3,8 @@
 use qingjian_core::{Language, NoTranslator, PairEdit, TraditionalVariant};
 
 use super::Session;
-use crate::assembly::load_translator;
+use super::dictionaries::mounted;
+use crate::assembly::{glossary_path, load_translator};
 use crate::frame::Frame;
 use crate::options::InputOptions;
 
@@ -44,12 +45,14 @@ impl Session {
         self.refresh(String::new())
     }
 
-    /// 学习语言变了才换释义表（每次交设置都走这里）：关是不翻译；没有这门语言的表就保持原样。
-    /// 换之前先落盘，旧语言的个人释义表与生词记录不丢。
+    /// 学习语言变了、或这门语言的释义表文件变了（词库页下载、更新、删除）才换释义表（每次交设置都走这里）：
+    /// 关是不翻译；没有这门语言的表就保持原样。换之前先落盘，旧语言的个人释义表与生词记录不丢。
     fn set_learning_language(&mut self, language: Option<Language>) {
         // 不翻译时 Core 报的学习语言是中文
         let current = Some(self.engine.learning_language()).filter(|l| *l != Language::Chinese);
-        if current == language {
+        let glossary = language
+            .map(|language| mounted(glossary_path(&self.data_dir, &self.user_dir, language)));
+        if current == language && glossary == self.glossary {
             return;
         }
         let translator = match language {
@@ -61,9 +64,10 @@ impl Session {
         };
         self.engine.flush_learning();
         self.engine.set_translator(translator);
+        self.glossary = glossary;
         tracing::info!(
             language = language.map_or("off", Language::code),
-            "学习语言已切换"
+            "learning language translator set"
         );
     }
 
