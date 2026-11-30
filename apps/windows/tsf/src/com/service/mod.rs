@@ -183,6 +183,11 @@ pub(super) fn on_shift_tick() {
     with_active(TextService_Impl::resolve_pending_shift);
 }
 
+/// 轮询在前台的一拍（见 [`super::poll`]）：任务栏深浅变了就让中 / 英图标重画。
+pub(super) fn on_theme_tick() {
+    with_active(|service| service.mode_state.follow_taskbar_theme());
+}
+
 /// 轮询取到了 Server 的全局模式（见 [`super::poll`]）；与当前相同就不动。
 pub(super) fn on_mode_sync(english: bool, vietnamese: Option<bool>) {
     with_active(|service| service.adopt_mode(english, vietnamese));

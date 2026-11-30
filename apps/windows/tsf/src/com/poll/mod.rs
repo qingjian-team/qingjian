@@ -1,5 +1,5 @@
 //! 轮询定时器：组句期间每隔一小段时间向 Server 拉一次异步结果（云端候选 / 整句补全）；
-//! 没在组句、本线程在前台时，隔几拍向 Server 取一次全局中英模式（别的应用、悬浮状态条可能切过）。
+//! 没在组句、本线程在前台时，隔几拍向 Server 取一次全局中英模式（别的应用、悬浮状态条可能切过），顺带看任务栏深浅变没变。
 //! 云端结果几百毫秒后才回，那时往往没有新按键来「顺手收一次」，所以在 TSF 线程上挂一个 `WM_TIMER`；
 //! 传输仍是一问一答。定时器挂在隐藏的消息窗口上，与按键同在 STA 消息泵上跑。回调上下文在 [`context`]。
 //! 鼠标点候选窗口上屏的文本也是这样拉回来的（Server 不能直接写文档），拉到就开编辑会话写进去。
@@ -127,6 +127,7 @@ fn poll_once(context: &PollContext) {
     let translating = context.shared.translating();
     if !context.shared.composing() && !translating {
         if tick.is_multiple_of(MODE_SYNC_EVERY) && in_foreground(context) {
+            super::service::on_theme_tick();
             sync_mode(context);
         }
         return;
