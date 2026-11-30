@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.settings.page
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.voice.VoiceConfig
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -12,7 +13,8 @@ class VoiceSettingsActivity : PageActivity() {
     override val title = R.string.page_voice
 
     /** 上次「测试连接」的结果；测试中是「测试中…」。 */
-    private var testResult: String? = null
+    /** 测试连接还在等结果；这时按钮显示「测试中…」、不响应。 */
+    private var testing = false
 
     override fun content(): List<View> {
         val config = VoiceConfig.load(this)
@@ -24,7 +26,6 @@ class VoiceSettingsActivity : PageActivity() {
         val rows = mutableListOf<View>(
             ui.picker(R.string.voice_provider, providers[provider].second, providers.map { it.second }, provider) {
                 VoiceConfig.set(this, VoiceConfig.KEY_PROVIDER, providers[it].first)
-                testResult = null
                 rebuild()
             },
         )
@@ -44,44 +45,53 @@ class VoiceSettingsActivity : PageActivity() {
         val rows = mutableListOf<View>(
             ui.picker(R.string.voice_resource, resources[resource].second, resources.map { it.second }, resource) {
                 VoiceConfig.set(this, VoiceConfig.KEY_RESOURCE, resources[it].first)
-                testResult = null
                 rebuild()
             },
             ui.input(R.string.voice_key, config.keyHint ?: getString(R.string.cloud_key_empty), "", secret = true) {
                 if (it.isNotEmpty()) VoiceConfig.saveKey(this, it)
-                testResult = null
                 rebuild()
             },
-            ui.action(R.string.cloud_test, testResult) { testConnection(config) },
+            pills(config),
         )
-        if (config.keyHint != null) {
-            rows += ui.action(R.string.cloud_clear_key, null, ui.colors.danger) {
+        return rows
+    }
+
+    /** 测试连接，填过密钥时多一个清除密钥。 */
+    private fun pills(config: VoiceConfig): View {
+        val labels = listOfNotNull(
+            getString(if (testing) R.string.cloud_testing else R.string.cloud_test),
+            getString(R.string.cloud_clear_key).takeIf { config.keyHint != null },
+        )
+        return ui.pills(labels, labels.indices.map { it != 0 || !testing }) {
+            if (it == 0) {
+                testConnection(config)
+            } else {
                 VoiceConfig.clearKey(this)
-                testResult = null
+                Notice.show(this, ui, getString(R.string.key_cleared), Notice.Kind.OK)
                 rebuild()
             }
         }
-        return rows
     }
 
     /** 测试连接要等网络（识别半秒静音），放后台线程；回来再重画这一页。 */
     private fun testConnection(config: VoiceConfig) {
-        if (testResult == getString(R.string.cloud_testing)) return
+        if (testing) return
         if (!config.ready) {
-            testResult = getString(R.string.voice_unavailable)
-            rebuild()
+            Notice.show(this, ui, getString(R.string.voice_unavailable), Notice.Kind.FAIL)
             return
         }
-        testResult = getString(R.string.cloud_testing)
+        testing = true
         rebuild()
         val settings = config.toJson()
         thread(name = "qingjian-voice-test") {
             val outcome = runCatching { JSONObject(Native.voiceTest(settings) ?: "{}") }.getOrNull()
-            val message = outcome?.optString("message")?.takeIf { it.isNotEmpty() } ?: "测试失败"
+            val message = outcome?.optString("message")?.takeIf { it.isNotEmpty() } ?: getString(R.string.test_failed)
+            val ok = outcome?.optBoolean("ok") == true
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                testResult = message
+                testing = false
                 rebuild()
+                Notice.show(this, ui, message, if (ok) Notice.Kind.OK else Notice.Kind.FAIL)
             }
         }
     }

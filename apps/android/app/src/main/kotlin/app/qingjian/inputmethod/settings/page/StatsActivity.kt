@@ -33,9 +33,9 @@ class StatsActivity : PageActivity() {
                 period = Period.entries[it]
                 rebuild()
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(16) }
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ui.dp(16) }
             },
-            periodCard(stats),
+            spaced(periodCard(stats)),
             ui.group(getString(R.string.stats_quality), listOf(quality(stats)), getString(R.string.stats_details_note)),
             others(stats),
             vocabulary(stats.vocabulary),

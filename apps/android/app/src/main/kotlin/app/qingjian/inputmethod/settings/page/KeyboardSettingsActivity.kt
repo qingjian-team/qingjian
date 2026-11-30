@@ -23,16 +23,15 @@ class KeyboardSettingsActivity : PageActivity() {
                 getString(R.string.section_size),
                 listOf(
                     ui.slider(
-                        R.string.height_title, null,
+                        R.string.height_title, R.string.height_note,
                         Settings.HEIGHT_MIN, Settings.HEIGHT_MAX, settings.heightPercent, step = 1,
                         format = { "$it%" },
                     ) { prefs.edit().putInt(Settings.KEY_HEIGHT, it).apply() },
-                    ui.toggle(R.string.fullscreen_title, null, settings.fullscreenAdapt) {
+                    ui.toggle(R.string.fullscreen_title, R.string.fullscreen_note, settings.fullscreenAdapt) {
                         prefs.edit().putBoolean(Settings.KEY_FULLSCREEN, it).apply()
                         rebuild()
                     },
                 ) + bottomPickers(settings),
-                getString(R.string.height_note) + "\n" + getString(R.string.fullscreen_note),
             ),
             ui.group(
                 R.string.section_keys,
@@ -45,7 +44,6 @@ class KeyboardSettingsActivity : PageActivity() {
                     prefs.edit().putBoolean(Settings.KEY_POPUP, it).apply()
                 },
                 arrangementPicker(settings),
-                footer = R.string.arrangement_note,
             ),
             ui.group(
                 R.string.section_gestures,
@@ -73,7 +71,7 @@ class KeyboardSettingsActivity : PageActivity() {
             ),
             ui.group(
                 null,
-                ui.link(R.string.page_game_keyboard, getString(if (GameKeyboard.load(this).enabled) R.string.value_on else R.string.value_off)) {
+                ui.link(R.string.page_game_keyboard, getString(if (GameKeyboard.load(this).enabled) R.string.value_on else R.string.value_off), R.string.game_link_note) {
                     startActivity(Intent(this, GameKeyboardActivity::class.java))
                 },
             ),
@@ -123,7 +121,7 @@ class KeyboardSettingsActivity : PageActivity() {
     private fun arrangementPicker(settings: Settings): View {
         val names = listOf(R.string.arrangement_standard, R.string.arrangement_left_thumb).map(::getString)
         val selected = settings.arrangement.ordinal
-        return ui.picker(R.string.arrangement_title, names[selected], names, selected) {
+        return ui.picker(R.string.arrangement_title, names[selected], names, selected, R.string.arrangement_note) {
             prefs.edit().putString(Settings.KEY_ARRANGEMENT, Settings.Arrangement.entries[it].name).apply()
             rebuild()
         }

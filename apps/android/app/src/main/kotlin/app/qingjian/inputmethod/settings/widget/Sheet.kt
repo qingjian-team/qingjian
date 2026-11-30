@@ -2,6 +2,7 @@ package app.qingjian.inputmethod.settings.widget
 
 import android.app.Activity
 import android.os.Build
+import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -9,7 +10,10 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.view.animation.PathInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,7 +24,8 @@ import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 
 /**
  * 底部浮起的选项单：盖在整个窗口上（压暗的底点了就收起），卡片离屏幕边留一圈、大圆角。
- * 单选点一项就收起；多选点「完成」才交出结果。返回键 / 返回手势先收起选项单。
+ * 单选点一项就收起；多选、填字点「完成」「保存」才交出结果；危险操作要再点一次红字按钮；动作列表点一项就做。
+ * 返回键 / 返回手势先收起选项单；填字时卡片跟着输入法升起来。
  */
 class Sheet private constructor(private val activity: Activity, private val ui: SettingsWidgets) {
     private val colors get() = ui.colors
@@ -29,7 +34,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
     private var backCallback: Any? = null
     private var closing = false
 
-    private fun show(title: String, note: String?, body: View, buttons: View) {
+    private fun show(title: String, note: String?, body: View?, buttons: View) {
         root.apply {
             setBackgroundColor(colors.scrim)
             isFocusableInTouchMode = true
@@ -53,8 +58,8 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                     setPadding(ui.dp(16), ui.dp(6), ui.dp(16), 0)
                 })
             }
-            addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) })
-            addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(8) })
+            body?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) }) }
+            addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(if (body == null) 16 else 8) })
         }
         val margin = ui.dp(10)
         root.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -62,8 +67,8 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener { _, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                (card.layoutParams as FrameLayout.LayoutParams).bottomMargin = bars.bottom + ui.dp(BOTTOM_GAP_DP)
+                val bottom = maxOf(insets.getInsets(WindowInsets.Type.systemBars()).bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
+                (card.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottom + ui.dp(BOTTOM_GAP_DP)
                 card.requestLayout()
                 insets
             }
@@ -87,6 +92,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
     fun close() {
         if (closing) return
         closing = true
+        activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let(activity.onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
         }
@@ -169,8 +175,11 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
             sheet.show(title, note, sheet.list(rows), sheet.buttons(sheet.cancel()))
         }
 
-        /** 多选：点行切换勾选，「完成」交出结果。 */
-        fun checks(activity: Activity, ui: SettingsWidgets, title: String, note: String?, options: List<String>, checked: BooleanArray, onDone: (BooleanArray) -> Unit) {
+        /** 多选：点行切换勾选，「完成」（或 [doneLabel]）交出结果；[needOne] 时一项都没勾按钮不响应。 */
+        fun checks(
+            activity: Activity, ui: SettingsWidgets, title: String, note: String?, options: List<String>, checked: BooleanArray,
+            doneLabel: String = activity.getString(R.string.sheet_done), needOne: Boolean = false, onDone: (BooleanArray) -> Unit,
+        ) {
             val sheet = Sheet(activity, ui)
             val picked = checked.copyOf()
             val rows = options.mapIndexed { index, label ->
@@ -181,11 +190,79 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                     holder.addView(sheet.checkCircle(picked[index]))
                 }
             }
-            val done = sheet.pill(activity.getString(R.string.sheet_done), ui.colors.brand, ui.colors.onBrand) {
+            val done = sheet.pill(doneLabel, ui.colors.brand, ui.colors.onBrand) {
+                if (needOne && picked.none { it }) return@pill
                 sheet.close()
                 onDone(picked)
             }
             sheet.show(title, note, sheet.list(rows), sheet.buttons(sheet.cancel(), done))
+        }
+
+        /** 危险操作确认：[note] 写后果，红底的 [action] 再点一次才做。 */
+        fun confirm(activity: Activity, ui: SettingsWidgets, title: String, note: String?, action: String, onConfirm: () -> Unit) {
+            val sheet = Sheet(activity, ui)
+            val go = sheet.pill(action, ui.colors.danger, 0xFFFFFFFF.toInt()) {
+                sheet.close()
+                onConfirm()
+            }
+            sheet.show(title, note, null, sheet.buttons(sheet.cancel(), go))
+        }
+
+        /** 动作列表：每项一行居中，[danger] 里的下标用红字；点一项收起再做。 */
+        fun actions(
+            activity: Activity, ui: SettingsWidgets, title: String, note: String?, labels: List<String>,
+            danger: Set<Int> = emptySet(), onPick: (Int) -> Unit,
+        ) {
+            val sheet = Sheet(activity, ui)
+            val rows = labels.mapIndexed { index, label ->
+                sheet.item(label, if (index in danger) ui.colors.danger else ui.colors.text, false, null) {
+                    sheet.close()
+                    onPick(index)
+                }.apply { (getChildAt(0) as android.widget.TextView).gravity = Gravity.CENTER }
+            }
+            sheet.show(title, note, sheet.list(rows), sheet.buttons(sheet.cancel()))
+        }
+
+        /**
+         * 填一行字：输入框预填 [current]（[secret] 时按密码显示、不预填），弹出时就拉起输入法；
+         * 「保存」（或 [action]）交出去掉首尾空白的字。
+         */
+        fun text(
+            activity: Activity, ui: SettingsWidgets, title: String, note: String?, current: String, hint: String?, inputType: Int,
+            secret: Boolean = false, action: String = activity.getString(R.string.sheet_save), onSave: (String) -> Unit,
+        ) {
+            val sheet = Sheet(activity, ui)
+            val field = EditText(activity).apply {
+                setSingleLine()
+                this.inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else inputType
+                if (!secret) {
+                    setText(current)
+                    setSelection(current.length)
+                }
+                hint?.let(::setHint)
+                setHintTextColor(ui.colors.faint)
+                setTextColor(ui.colors.text)
+                textSize = 16f
+                background = ui.rounded(ui.colors.field, 16f)
+                setPadding(ui.dp(16), 0, ui.dp(16), 0)
+                minimumHeight = ui.dp(52)
+                imeOptions = EditorInfo.IME_ACTION_DONE
+            }
+            val save = {
+                sheet.close()
+                onSave(field.text.toString().trim())
+            }
+            field.setOnEditorActionListener { _, id, _ -> (id == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
+            val go = sheet.pill(action, ui.colors.brand, ui.colors.onBrand) { save() }
+            val body = FrameLayout(activity).apply {
+                setPadding(ui.dp(4), 0, ui.dp(4), 0)
+                addView(field, FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(52)))
+            }
+            sheet.show(title, note, body, sheet.buttons(sheet.cancel(), go))
+            field.post {
+                field.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+            }
         }
     }
 }

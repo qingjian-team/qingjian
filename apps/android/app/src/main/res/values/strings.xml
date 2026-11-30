@@ -387,4 +387,12 @@
     <string name="section_punctuation_only">标点</string>
     <string name="section_follow_ups">联想</string>
     <string name="section_traditional">繁体</string>
+    <string name="sheet_save">保存</string>
+    <string name="sync_next">下一步</string>
+    <string name="sync_pair_action">配对</string>
+    <string name="game_link_note">横屏打字时换成半透明的悬浮小键盘</string>
+    <string name="export_short_note">学过的词、生词本、统计和常用语打包成一个 zip，不含剪贴板和导入的词库</string>
+    <string name="logs_export_short_note">日志、设置和机型信息打包成一个文件，反馈问题时附上；不含密钥</string>
+    <string name="key_cleared">已清除密钥</string>
+    <string name="test_failed">测试失败</string>
 </resources>

@@ -1,7 +1,6 @@
 package app.qingjian.inputmethod.settings.widget
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -18,10 +17,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.SeekBar
 import android.widget.TextView
 import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
@@ -83,15 +80,19 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     fun group(title: Int?, vararg rows: View, footer: Int? = null) =
         group(title?.let(context::getString), rows.toList(), footer?.let(context::getString))
 
+    /** 页面开头、大标题下面的一段说明（游戏键盘这类要先讲清是什么的页）。 */
+    fun intro(value: Int) = text(context.getString(value), 14f, colors.secondary).apply {
+        setLineSpacing(0f, 1.35f)
+        setPadding(dp(8), 0, dp(8), dp(20))
+    }
+
     /** 卡片上方的灰色小标题。 */
     fun label(value: String) = text(value, 14f, colors.secondary).apply {
         setPadding(dp(16), 0, dp(16), dp(8))
     }
 
     /** 不带卡片的小标题（外观页主题列表上方）。 */
-    fun sectionTitle(title: Int) = label(context.getString(title)).apply {
-        setPadding(dp(16), dp(GROUP_GAP_DP), dp(16), dp(7))
-    }
+    fun sectionTitle(title: Int) = label(context.getString(title))
 
     /** 卡片下方的灰色脚注。 */
     fun footnote(value: String) = text(value, 13f, colors.secondary).apply {
@@ -146,14 +147,17 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     fun entry(icon: Icon, title: Int, value: String?, tint: Int = colors.tile, onClick: () -> Unit) =
         entry(icon, context.getString(title), value, tint, onClick)
 
-    /** 不带图标块的跳转行：标题（[note] 写在下面一行）、右边灰字、›。 */
-    fun link(title: Int, value: String?, note: Int? = null, onClick: () -> Unit) = LinearLayout(context).apply {
+    /** 不带图标块的跳转行：标题（[note] 写在下面一行）、右边灰字、›；[enabled] 为 false 时置灰不能点。 */
+    fun link(title: Int, value: String?, note: Int? = null, enabled: Boolean = true, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(ROW_HEIGHT_DP)
         setPadding(0, 0, dp(12), 0)
-        background = pressable()
-        setOnClickListener { onClick() }
+        alpha = if (enabled) 1f else DISABLED_ALPHA
+        if (enabled) {
+            background = pressable()
+            setOnClickListener { onClick() }
+        }
         addView(row(title, note).apply { setPadding(dp(16), dp(12), dp(8), dp(12)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         value?.let { addView(valueText(it)) }
         addView(chevron())
@@ -310,8 +314,8 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     }
 
     /** 点开弹单选选项单的一行：左边标题，右边当前选的与一个 ›；[note] 写在选项单标题下面。 */
-    fun picker(title: Int, value: String, options: List<String>, selected: Int, note: Int? = null, onPick: (Int) -> Unit) =
-        link(title, value, note) {
+    fun picker(title: Int, value: String, options: List<String>, selected: Int, note: Int? = null, enabled: Boolean = true, onPick: (Int) -> Unit) =
+        link(title, value, note, enabled) {
             Sheet.pick(context as Activity, this, context.getString(title), note?.let(context::getString), options, selected, onPick)
         }
 
@@ -319,11 +323,11 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     fun multiPicker(
         title: Int, value: String, options: List<String>, checked: BooleanArray, note: Int? = null, onDone: (BooleanArray) -> Unit,
     ) = link(title, value, note) {
-        Sheet.checks(context as Activity, this, context.getString(title), note?.let(context::getString), options, checked, onDone)
+        Sheet.checks(context as Activity, this, context.getString(title), note?.let(context::getString), options, checked, onDone = onDone)
     }
 
     /**
-     * 点开弹输入框的一行：左边标题，右边 [value]（密钥这类只给提示）。输入框里预填 [current]；
+     * 点开填一行字的选项单的一行：左边标题，右边 [value]（密钥这类只给提示）。输入框里预填 [current]；
      * [secret] 时按密码显示、不预填。点「保存」交出去（去掉首尾空白）。
      */
     fun input(title: Int, value: String, current: String, secret: Boolean, onSave: (String) -> Unit) = LinearLayout(context).apply {
@@ -341,26 +345,8 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(chevron())
         setOnClickListener {
-            val field = EditText(context).apply {
-                setSingleLine()
-                if (secret) {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                } else {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                    setText(current)
-                    setSelection(current.length)
-                }
-            }
-            val box = FrameLayout(context).apply {
-                setPadding(dp(20), dp(8), dp(20), 0)
-                addView(field)
-            }
-            AlertDialog.Builder(context)
-                .setTitle(title)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok) { _, _ -> onSave(field.text.toString().trim()) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            Sheet.text(context as Activity, this@SettingsWidgets, context.getString(title), null, current, null, type, secret, onSave = onSave)
         }
     }
 
@@ -379,44 +365,64 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         setOnClickListener { onClick() }
     }
 
+    /** 滑杆一行：标题与右边的当前值、[note] 在下面一行、再下面是滑杆；拖着时数字跟着变，松手才交出 [onChange]。 */
     fun slider(
         title: Int, note: Int?, min: Int, max: Int, value: Int, step: Int,
-        format: (Int) -> String, onChange: (Int) -> Unit,
+        format: (Int) -> String, enabled: Boolean = true, onChange: (Int) -> Unit,
     ) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, dp(12))
+        alpha = if (enabled) 1f else DISABLED_ALPHA
+        setPadding(dp(16), dp(12), dp(16), dp(8))
         val label = valueText(format(value))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(2))
             addView(text(context.getString(title), 16f, colors.text), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(label)
         })
-        addView(SeekBar(context).apply {
-            this.max = (max - min) / step
-            progress = (value - min) / step
-            progressTintList = ColorStateList.valueOf(colors.brand)
-            thumbTintList = ColorStateList.valueOf(colors.brand)
-            progressBackgroundTintList = ColorStateList.valueOf(colors.faint)
-            setPadding(dp(24), dp(10), dp(24), dp(10))
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    val current = min + progress * step
-                    label.text = format(current)
-                    if (fromUser) onChange(current)
-                }
+        note?.let { addView(noteText(context.getString(it))) }
+        addView(Slider(context, min, max, step, value, colors.brand, colors.fill).apply {
+            isEnabled = enabled
+            this.onChange = { label.text = format(it) }
+            onCommit = onChange
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
 
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
-            })
-        })
-        note?.let {
-            addView(text(context.getString(it), 13f, colors.secondary).apply {
+    /** 点了做一件事的一行（导出、清空、打包日志）：标题（[danger] 时红字）、[note] 在下面，右边 ›，[busy] 不为空时换成这行灰字且不响应。 */
+    fun button(title: Int, note: Int?, danger: Boolean = false, busy: String? = null, onClick: () -> Unit) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(ROW_HEIGHT_DP)
+        background = pressable()
+        setPadding(0, 0, dp(12), 0)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(8), dp(12))
+            addView(text(context.getString(title), 16f, if (danger) colors.danger else colors.text))
+            note?.let { addView(noteText(context.getString(it))) }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (busy != null) addView(valueText(busy)) else addView(chevron())
+        setOnClickListener { if (busy == null) onClick() }
+    }
+
+    /** 一排竹青浅底的药丸按钮（测试连接、清除密钥），按 [labels] 的顺序，点了交出下标。 */
+    fun pills(labels: List<String>, enabled: List<Boolean> = labels.map { true }, onClick: (Int) -> Unit) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        labels.forEachIndexed { index, label ->
+            addView(text(label, 14f, colors.brand, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(colors.brandSoft, 18f)
                 setPadding(dp(16), 0, dp(16), 0)
-                setLineSpacing(0f, 1.2f)
-            })
+                alpha = if (enabled[index]) 1f else DISABLED_ALPHA
+                setOnClickListener { if (enabled[index]) onClick(index) }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(36)).apply { if (index > 0) marginStart = dp(8) })
         }
+    }
+
+    private fun noteText(value: String) = text(value, 13f, colors.secondary).apply {
+        setPadding(0, dp(4), 0, 0)
+        setLineSpacing(0f, 1.2f)
     }
 
     private fun valueText(value: String) = text(value, 15f, colors.secondary)

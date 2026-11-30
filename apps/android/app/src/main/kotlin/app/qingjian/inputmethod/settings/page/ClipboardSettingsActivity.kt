@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.settings.page
 import android.content.Intent
 import android.view.View
 import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.settings.Settings
 
@@ -12,23 +13,23 @@ class ClipboardSettingsActivity : PageActivity() {
 
     override fun content(): List<View> {
         val settings = Settings.load(this)
-        val rows = mutableListOf<View>(
-            ui.toggle(R.string.record_clipboard_title, null, settings.recordClipboard) {
+        val on = settings.recordClipboard
+        val rows = listOf(
+            ui.toggle(R.string.record_clipboard_title, R.string.record_clipboard_note, on) {
                 prefs.edit().putBoolean(Settings.KEY_RECORD_CLIPBOARD, it).apply()
                 rebuild()
             },
-        )
-        if (settings.recordClipboard) {
-            rows += limitPicker(settings)
-            rows += ui.toggle(R.string.code_highlight_title, R.string.code_highlight_note, settings.codeHighlight) {
+            limitPicker(settings),
+            ui.toggle(R.string.code_highlight_title, R.string.code_highlight_note, settings.codeHighlight, enabled = on) {
                 prefs.edit().putBoolean(Settings.KEY_CODE_HIGHLIGHT, it).apply()
-            }
-        }
+            },
+        )
+        val sync = getString(if (ClipboardSync.enabled(this)) R.string.value_on else R.string.value_off)
         return listOf(
-            ui.group(null, rows, getString(R.string.record_clipboard_note)),
+            ui.group(null, rows),
             ui.group(
                 null,
-                ui.link(R.string.page_clipboard_sync, null) { startActivity(Intent(this, ClipboardSyncActivity::class.java)) },
+                ui.link(R.string.page_clipboard_sync, sync) { startActivity(Intent(this, ClipboardSyncActivity::class.java)) },
             ),
         )
     }
@@ -39,7 +40,7 @@ class ClipboardSettingsActivity : PageActivity() {
         val selected = limits.indexOf(settings.clipboardLimit).coerceAtLeast(0)
         return ui.picker(
             R.string.clipboard_limit, getString(R.string.clipboard_limit_value, limits[selected]),
-            limits.map { getString(R.string.clipboard_limit_value, it) }, selected,
+            limits.map { getString(R.string.clipboard_limit_value, it) }, selected, enabled = settings.recordClipboard,
         ) {
             prefs.edit().putInt(Settings.KEY_CLIPBOARD_LIMIT, limits[it]).apply()
             rebuild()

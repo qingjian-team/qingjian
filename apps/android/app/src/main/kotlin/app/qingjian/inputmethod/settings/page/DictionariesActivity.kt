@@ -1,20 +1,20 @@
 package app.qingjian.inputmethod.settings.page
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
-import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.contacts.ContactsSync
 import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.widget.Notice
+import app.qingjian.inputmethod.settings.widget.Sheet
 import java.io.File
 import kotlin.concurrent.thread
 import org.json.JSONArray
@@ -76,7 +76,7 @@ class DictionariesActivity : PageActivity() {
         if (requestCode != REQUEST_CONTACTS) return
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         prefs.edit().putBoolean(Settings.KEY_CONTACTS, granted).apply()
-        if (!granted) Toast.makeText(this, R.string.contacts_denied, Toast.LENGTH_LONG).show()
+        if (!granted) Notice.show(this, ui, getString(R.string.contacts_denied), Notice.Kind.FAIL)
         rebuild()
     }
 
@@ -119,11 +119,9 @@ class DictionariesActivity : PageActivity() {
     }
 
     private fun confirmDelete(entry: Entry) {
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.dictionary_delete_confirm, entry.name))
-            .setPositiveButton(R.string.dictionary_delete) { _, _ -> load(JSONObject().put("remove", entry.id), changed = true) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.confirm(this, ui, getString(R.string.dictionary_delete_confirm, entry.name), null, getString(R.string.dictionary_delete)) {
+            load(JSONObject().put("remove", entry.id), changed = true)
+        }
     }
 
     /** TSV 与 Rime 的 MIME 类型各家文件管理器给得不一样，不按类型筛。 */
@@ -150,7 +148,7 @@ class DictionariesActivity : PageActivity() {
                 importing = false
                 touchStamp()
                 load(JSONObject())
-                Toast.makeText(this, messages.joinToString("\n"), Toast.LENGTH_LONG).show()
+                Notice.show(this, ui, messages.joinToString("\n"))
             }
         }
     }
@@ -184,7 +182,7 @@ class DictionariesActivity : PageActivity() {
         imported = page?.optJSONArray("imported").entries()
         if (changed) {
             touchStamp()
-            page?.optString("message")?.takeIf { it.isNotEmpty() }?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+            page?.optString("message")?.takeIf { it.isNotEmpty() }?.let { Notice.show(this, ui, it) }
         }
         rebuild()
     }

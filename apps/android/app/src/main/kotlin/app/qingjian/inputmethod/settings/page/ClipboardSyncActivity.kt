@@ -1,13 +1,13 @@
 package app.qingjian.inputmethod.settings.page
 
-import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.widget.EditText
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.settings.widget.Notice
+import app.qingjian.inputmethod.settings.widget.Sheet
 import org.json.JSONObject
 
 /** 局域网同步页：总开关、设备名、已配对和附近的设备、配对。服务只在开关打开时运行。 */
@@ -146,45 +146,26 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
         else -> getString(R.string.sync_connecting)
     }
 
-    private fun field(hint: Int, type: Int, value: String = "") = EditText(this).apply {
-        setHint(hint)
-        inputType = type
-        setText(value)
-        setSingleLine()
-    }
-
     private fun askAddress() {
-        val input = field(R.string.sync_address, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.sync_enter_address)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> askCode(input.text.toString()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.text(
+            this, ui, getString(R.string.sync_enter_address), null, "", getString(R.string.sync_address),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, action = getString(R.string.sync_next),
+        ) { askCode(it) }
     }
 
     private fun askCode(address: String) {
-        val input = field(R.string.sync_code, InputType.TYPE_CLASS_NUMBER)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.sync_pair)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val accepted = runCatching { Native.clipboardSyncJoin(address, input.text.toString()) }.getOrDefault(false)
-                status = if (accepted) null else getString(R.string.sync_bad_address)
-                rebuild()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.text(this, ui, getString(R.string.sync_pair), address, "", getString(R.string.sync_code), InputType.TYPE_CLASS_NUMBER, action = getString(R.string.sync_pair_action)) { code ->
+            val accepted = runCatching { Native.clipboardSyncJoin(address, code) }.getOrDefault(false)
+            status = if (accepted) null else getString(R.string.sync_bad_address)
+            if (!accepted) Notice.show(this, ui, getString(R.string.sync_bad_address), Notice.Kind.FAIL)
+            rebuild()
+        }
     }
 
     private fun confirmUnpair(id: String, name: String) {
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.sync_unpair_title, name))
-            .setPositiveButton(R.string.sync_unpair) { _, _ ->
-                runCatching { Native.clipboardSyncUnpair(id) }
-                rebuild()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.confirm(this, ui, getString(R.string.sync_unpair_title, name), null, getString(R.string.sync_unpair)) {
+            runCatching { Native.clipboardSyncUnpair(id) }
+            rebuild()
+        }
     }
 }

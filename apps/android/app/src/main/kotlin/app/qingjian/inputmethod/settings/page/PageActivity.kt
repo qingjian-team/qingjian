@@ -39,8 +39,8 @@ abstract class PageActivity : Activity() {
         if (scrolled > 0) screen.restore(scrolled)
     }
 
-    /** 卡片之间的间距。 */
-    protected fun spaced(view: View, topDp: Int = 12) = view.apply {
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(topDp) }
+    /** 不是分组的一块（预览、图表）下面留的间距，与分组之间的一样。 */
+    protected fun spaced(view: View, bottomDp: Int = 24) = view.apply {
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ui.dp(bottomDp) }
     }
 }

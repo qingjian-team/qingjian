@@ -1,19 +1,18 @@
 package app.qingjian.inputmethod.settings.home
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -24,6 +23,7 @@ import app.qingjian.inputmethod.core.store.Vocabulary.Filter
 import app.qingjian.inputmethod.core.store.VocabularyWord
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
+import app.qingjian.inputmethod.settings.widget.Sheet
 
 /**
  * 生词本页：打字时候选旁见过的学习语言译词。固定的顶栏里是标题、搜索框与 全部 / 生词 / 近 7 天 / 认识了 分段，
@@ -204,14 +204,13 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
 
     private fun pickLanguage(current: String) {
         val languages = SettingChoices.learningLanguages
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.learning_language_title)
-            .setSingleChoiceItems(languages.map { it.label }.toTypedArray(), languages.indexOfFirst { it.key == current }) { dialog, which ->
-                dialog.dismiss()
-                Settings.preferences(activity).edit().putString(Settings.KEY_LEARNING_LANGUAGE, languages[which].key).apply()
-                reload(Vocabulary.Query(search = query.search))
-            }
-            .show()
+        Sheet.pick(
+            activity, ui, activity.getString(R.string.learning_language_title), activity.getString(R.string.learning_language_note),
+            languages.map { it.label }, languages.indexOfFirst { it.key == current },
+        ) {
+            Settings.preferences(activity).edit().putString(Settings.KEY_LEARNING_LANGUAGE, languages[it].key).apply()
+            reload(Vocabulary.Query(search = query.search))
+        }
     }
 
     /** 一排可横滑的圆角选项，选中的填品牌色。 */
@@ -301,23 +300,19 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
             }
             add(counts.joinToString(" · "))
         }
-        AlertDialog.Builder(activity)
-            .setTitle(if (word.level.isEmpty()) word.word else "${word.word}  ${word.level}")
-            .setMessage(lines.joinToString("\n\n"))
-            .setPositiveButton(if (word.known) R.string.vocabulary_unmark else R.string.vocabulary_mark) { _, _ ->
-                refill(Vocabulary.setKnown(activity, query, word.word, !word.known))
-            }
-            .setNeutralButton(R.string.vocabulary_remove) { _, _ -> confirmRemove(word) }
-            .setNegativeButton(R.string.close, null)
-            .show()
+        Sheet.actions(
+            activity, ui, if (word.level.isEmpty()) word.word else "${word.word}  ${word.level}", lines.joinToString("\n\n"),
+            listOf(activity.getString(if (word.known) R.string.vocabulary_unmark else R.string.vocabulary_mark), activity.getString(R.string.vocabulary_remove)),
+            danger = setOf(1),
+        ) {
+            if (it == 0) refill(Vocabulary.setKnown(activity, query, word.word, !word.known)) else confirmRemove(word)
+        }
     }
 
     private fun confirmRemove(word: VocabularyWord) {
-        AlertDialog.Builder(activity)
-            .setMessage(activity.getString(R.string.vocabulary_remove_confirm, word.word))
-            .setPositiveButton(R.string.vocabulary_remove) { _, _ -> refill(Vocabulary.remove(activity, query, word.word)) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.confirm(activity, ui, activity.getString(R.string.vocabulary_remove_confirm, word.word), null, activity.getString(R.string.vocabulary_remove)) {
+            refill(Vocabulary.remove(activity, query, word.word))
+        }
     }
 
     companion object {
