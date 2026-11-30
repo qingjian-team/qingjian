@@ -73,3 +73,30 @@ fn surrounding_from_unfocused_session_is_dropped() {
     });
     assert!(router.surrounding_for_prediction().is_none());
 }
+
+#[test]
+fn candidate_diff_highlight_config_controls_frame_differs() {
+    let dict = Dictionary::parse(
+        "今天天气不错\tjin tian tian qi bu cuo\t9000\n今天天气不措\tjin tian tian qi bu cuo\t5000\n",
+    )
+    .unwrap();
+    let mut router = Router::new(Engine::new(dict), RouterConfig::default());
+    router.handle(ClientMessage::OpenSession {
+        session: SessionId(1),
+        app: None,
+        protocol: PROTOCOL_VERSION,
+    });
+    compose(&mut router, "jintiantianqibucuo");
+    let frame_on = router.current_frame();
+    assert!(
+        frame_on.differs.iter().any(|ranges| !ranges.is_empty()),
+        "differs should be populated when candidate_diff_highlight is enabled"
+    );
+
+    router.config.candidate_diff_highlight = false;
+    let frame_off = router.current_frame();
+    assert!(
+        frame_off.differs.is_empty(),
+        "differs should be empty when candidate_diff_highlight is disabled"
+    );
+}

@@ -21,14 +21,16 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bamboo_slip::{FamilyId, Key, SvgImage, TextEdit, Waker};
+use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TextEdit, Waker};
 use qingjian_platform::{Appearance, Config};
 use qingjian_render::{TextSizes, Theme, ThemeLibrary};
 
 use crate::jobs::cloud_test::CloudTest;
 use crate::jobs::dict_index::{DictIndex, Shelf};
 use crate::jobs::download::Downloads;
+use crate::jobs::export::ExportJob;
 use crate::jobs::import::ImportJob;
+use crate::jobs::model_index::ModelIndex;
 use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
 use crate::library::Library;
@@ -103,11 +105,16 @@ pub struct Settings {
 
     pub import: ImportJob,
 
+    pub export: ExportJob,
+
     /// 正在下的模型或词库，一次一个。
     pub download: Downloads,
 
     /// 「词库」页从词库仓库取的可下载清单。
     pub dict_index: DictIndex,
+
+    /// 「实验功能」从模型仓库取的模型清单。
+    pub model_index: ModelIndex,
 
     /// 从老版本升上来时要补下的词库，依次下。
     pub restore: Restore,
@@ -118,8 +125,8 @@ pub struct Settings {
     /// 点过一次「删除」、等再点一次确认的下载词库（id）；点了别的就作废。
     pub dict_remove_armed: Option<String>,
 
-    /// 点过一次「删除」、等再点一次确认的模型；点了别的就作废。
-    pub remove_armed: Option<qingjian_platform::LocalModel>,
+    /// 点过一次「删除」、等再点一次确认的模型（id）；点了别的就作废。
+    pub remove_armed: Option<String>,
 
     /// 开着的短语编辑卡片。
     pub phrase: Option<PhraseEditor>,
@@ -134,6 +141,9 @@ pub struct Settings {
     pub vocabulary: Option<Vocabulary>,
 
     waker: Option<Waker>,
+
+    /// 主窗口句柄：系统文件对话框挂成它的子窗口，防止 Windows 下二级确认框失去归属或卡死。
+    window: Option<ParentWindow>,
 
     /// 「关于」页的数据来源展开着。
     pub sources_open: bool,
@@ -216,8 +226,10 @@ impl Settings {
             recording: None,
             library: Library::scan(),
             import: ImportJob::default(),
+            export: ExportJob::default(),
             download: Downloads::default(),
             dict_index: DictIndex::default(),
+            model_index: ModelIndex::default(),
             restore: Restore::default(),
             dict_shelf: Shelf::default(),
             dict_remove_armed: None,
@@ -227,10 +239,20 @@ impl Settings {
             stats_cloud: false,
             vocabulary: None,
             waker: None,
+            window: None,
             search: Search::default(),
             ctrl_space: system_ctrl_space(),
         }
         .with_fields()
+    }
+
+    /// 新建一个挂在设置主窗口下的系统文件对话框。
+    pub(super) fn file_dialog(&self) -> rfd::FileDialog {
+        let dialog = rfd::FileDialog::new();
+        match &self.window {
+            Some(window) => dialog.set_parent(window),
+            None => dialog,
+        }
     }
 
     /// 候选窗该用深色：按「外观」设置，跟随系统时看系统。

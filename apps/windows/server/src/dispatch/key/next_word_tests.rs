@@ -60,3 +60,58 @@ fn ctrl_v_on_a_single_word_is_swallowed() {
     assert_eq!(router.engine.composition().text(), "nihao");
     assert_eq!(router.engine.held_text(), "");
 }
+
+#[test]
+fn ctrl_letter_jumps_to_matching_syllable_and_unmatched_passes_through() {
+    let mut r = router();
+    compose(&mut r, "jiaoyizhongxin", KeyModifiers::default());
+    // 按 z 跳到 zhong 之前，候选切到光标前的「交易」
+    let (outcome, commit, frame) = key(&mut r, 0x5A, Some('z'), ctrl());
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(commit.is_none());
+    assert_eq!(r.engine.composition().cursor(), 6);
+    assert_eq!(frame.candidates.items[0].text, "交易");
+
+    // 没匹配到音节（b）：交还应用、光标不动
+    let (outcome, _, _) = key(&mut r, 0x42, Some('b'), ctrl());
+    assert_eq!(outcome, KeyOutcome::Passthrough);
+    assert_eq!(r.engine.composition().cursor(), 6);
+
+    // 显式快捷键优先：Ctrl+D（单字模式）不落入字母跳转
+    let mut r = router();
+    compose(&mut r, "nihaodajia", KeyModifiers::default());
+    let (outcome, _, _) = key(&mut r, 0x44, Some('d'), ctrl());
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(r.engine.composition().single_chars());
+    assert_eq!(r.engine.composition().cursor(), 10);
+
+    // 关闭开关后一律交还应用
+    let mut r = router();
+    r.config.syllable_jump = false;
+    compose(&mut r, "jiaoyizhongxin", KeyModifiers::default());
+    let (outcome, _, _) = key(&mut r, 0x5A, Some('z'), ctrl());
+    assert_eq!(outcome, KeyOutcome::Passthrough);
+    assert_eq!(r.engine.composition().cursor(), 14);
+}
+
+#[test]
+fn ctrl_arrows_and_backspace_move_or_delete_by_syllable() {
+    let mut router = router();
+    compose(&mut router, "jiaoyizhongxin", KeyModifiers::default());
+    assert_eq!(router.engine.composition().cursor(), 14);
+
+    // Ctrl + ← 跳过 xin（3 字节）与 zhong（5 字节）
+    assert_eq!(key(&mut router, 0x25, None, ctrl()).0, KeyOutcome::Consumed);
+    assert_eq!(router.engine.composition().cursor(), 11);
+    assert_eq!(key(&mut router, 0x25, None, ctrl()).0, KeyOutcome::Consumed);
+    assert_eq!(router.engine.composition().cursor(), 6);
+
+    // Ctrl + → 往右跳回 zhong 后面
+    assert_eq!(key(&mut router, 0x27, None, ctrl()).0, KeyOutcome::Consumed);
+    assert_eq!(router.engine.composition().cursor(), 11);
+
+    // Ctrl + Backspace 删掉光标前一个音节（zhong）
+    assert_eq!(key(&mut router, 0x08, None, ctrl()).0, KeyOutcome::Consumed);
+    assert_eq!(router.engine.composition().text(), "jiaoyixin");
+    assert_eq!(router.engine.composition().cursor(), 6);
+}

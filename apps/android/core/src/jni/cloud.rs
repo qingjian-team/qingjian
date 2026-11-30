@@ -71,6 +71,31 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_translate<'loca
     to_jboolean(with_session(handle, |session| session.translate(&text)).unwrap_or(false))
 }
 
+/// 按指定语言对（`source` ⇄ `target`）发一条翻译请求；语种无效、没接云端或文字为空返回 false。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_translateBetween<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+    source: JString<'local>,
+    target: JString<'local>,
+) -> jboolean {
+    let (Ok(text), Ok(source), Ok(target)) = (
+        env.get_string(&text).map(String::from),
+        env.get_string(&source).map(String::from),
+        env.get_string(&target).map(String::from),
+    ) else {
+        return JNI_FALSE;
+    };
+    to_jboolean(
+        with_session(handle, |session| {
+            session.translate_between(&text, &source, &target)
+        })
+        .unwrap_or(false),
+    )
+}
+
 /// 取译文：null 是还没到，空串是模型没给出内容。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_pollTranslation<'local>(

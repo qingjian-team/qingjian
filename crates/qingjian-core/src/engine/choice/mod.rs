@@ -67,9 +67,6 @@ const CHINESE_RANK_LOG_PROB: [f64; WINDOW] = [
 /// 英文候选同上：冻结日志 269 次英文上屏。
 const ENGLISH_RANK_LOG_PROB: [f64; 5] = [-0.171, -3.02, -3.02, -4.561, -5.659];
 
-/// 整句词图里字分布得分的权重。
-const EMISSION_WEIGHT: f64 = 0.5;
-
 /// 字分布里一个字的最低分：字表外的字、概率极小的字都按它算，免得一个字把整条路径拖死。
 const EMISSION_FLOOR: f64 = -12.0;
 
@@ -230,9 +227,9 @@ impl Engine {
         }
     }
 
-    /// 用户在这串键下选得比模型挑的 `best` 多的长词（在 `whole` 里的序号）：模型看不到个人学习，
-    /// 语言模型又不认识 多孩家庭 这种词库词，按分数它每次都输给拆开换字的 多还家庭。短词不这样，
-    /// 同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
+    /// 用户在这串键下选得比模型挑的 `best` 多的长词或用户自造词（在 `whole` 里的序号）：模型看不到个人学习，
+    /// 语言模型又不认识 多孩家庭 或自造短词（清简、奶龙），按分数它们每次都输给模型偏爱的候选。
+    /// 普通词库短词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
     fn chosen_long_word(
         &self,
         items: &[Candidate],
@@ -245,7 +242,8 @@ impl Engine {
             .filter(|&k| {
                 let candidate = &items[whole[k].0];
                 candidate.kind == CandidateKind::Chinese
-                    && candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                    && (candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                        || self.is_user_word(candidate))
             })
             .max_by_key(|&k| weight(k))
             .filter(|&k| weight(k) > weight(best))
@@ -346,7 +344,7 @@ impl Engine {
     }
 }
 
-/// 词 `text`（从第 `start` 个音节起，读音 `syllables`）在字分布里的得分，乘 [`EMISSION_WEIGHT`]：
+/// 词 `text`（从第 `start` 个音节起，读音 `syllables`）在字分布里的得分，乘这张表的 [`CharTable::weight`]：
 /// 读音与敲的一致的字按「比这个位置最好的字差多少」算（下限 [`EMISSION_FLOOR`]）；敲错边、模糊音改过读音的字
 /// 字分布是按敲的音节出的、说明不了它，固定扣 [`ALTERED_EMISSION`]，取舍交给原来的纠错代价。
 pub(in crate::engine) fn char_emission(
@@ -379,7 +377,7 @@ pub(in crate::engine) fn char_emission(
                 .max(EMISSION_FLOOR)
         })
         .sum::<f64>()
-        * EMISSION_WEIGHT
+        * table.weight()
 }
 
 /// 字分布的缓存键：前文与音节串（敲全的音节后跟 `|`，没敲全的跟 `~`）。

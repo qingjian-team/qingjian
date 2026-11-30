@@ -155,6 +155,14 @@ fn export_logs(config: &Path) -> Result<PathBuf, String> {
     ));
     std::fs::create_dir_all(&staging)
         .map_err(|error| tr_args("action.cant_copy_config", &[("error", &error)]))?;
+    // 无论打包成功还是中途出错，离开本函数时统一清掉临时目录。
+    struct StagingGuard(PathBuf);
+    impl Drop for StagingGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _guard = StagingGuard(staging.clone());
     if let Ok(text) = std::fs::read_to_string(config) {
         let copy = staging.join("config.toml");
         std::fs::write(&copy, redact_secrets(&text))

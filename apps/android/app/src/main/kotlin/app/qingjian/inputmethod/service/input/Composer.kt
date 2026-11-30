@@ -189,7 +189,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
-        // 候选条上放着电话邮箱或「撤销」时，删除、重输先只收起它们，不动输入框里的字
+        // 候选条上放着电话邮箱、上屏后联想词或「撤销」时，删除、重输先只收起它们，不动输入框里的字
         if ((key == Key.Backspace || key == Key.Clear) && !composing && completing && engine.hasOffer()) {
             apply(engine.clear())
             return
@@ -353,10 +353,16 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 符号 / 表情面板里点的一格：组句中先顶首选再上屏。 */
+    /** 表情 / 剪贴板 / 常用语面板里点的一格：组句中先顶首选再上屏。 */
     fun commitPanelText(text: String) {
         if (composing) selectFirst()
         commit(text)
+    }
+
+    /** 符号面板里点的一格：组句中先顶首选，再按成对符号规则上屏。 */
+    fun commitPanelSymbol(text: String) {
+        if (composing) selectFirst()
+        commitSymbol(text, pairable = !plainPunctuation && !directInput)
     }
 
     /** 开始说话前：组句落下（同回车），识别出的字接在后面。 */
@@ -584,17 +590,20 @@ class Composer(private val engine: Engine, private val host: Host) {
         } else {
             null
         }
-        connection.beginBatchEdit()
-        dropStalePreedit(connection)
-        if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
-        if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
-        if (frame.preedit.isNotEmpty()) {
-            connection.setComposingText(frame.preedit, 1)
-        } else if (frame.commit.isEmpty()) {
-            connection.setComposingText("", 1)
-            connection.finishComposingText()
+        val hadComposing = composing
+        if (hadComposing || composingLost || frame.replace > 0 || frame.commit.isNotEmpty() || frame.preedit.isNotEmpty()) {
+            connection.beginBatchEdit()
+            dropStalePreedit(connection)
+            if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
+            if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
+            if (frame.preedit.isNotEmpty()) {
+                connection.setComposingText(frame.preedit, 1)
+            } else if (frame.commit.isEmpty() && hadComposing) {
+                connection.setComposingText("", 1)
+                connection.finishComposingText()
+            }
+            connection.endBatchEdit()
         }
-        connection.endBatchEdit()
         preedit = frame.preedit
         if (preedit.isEmpty()) {
             sentPreedits.clear()
@@ -647,11 +656,19 @@ class Composer(private val engine: Engine, private val host: Host) {
             "insert" -> {
                 val pair = parts[2]
                 val back = parts[1].toInt().coerceIn(0, pair.length)
+                val left = pair.dropLast(back)
+                val right = pair.takeLast(back)
                 connection.beginBatchEdit()
-                connection.commitText(pair.dropLast(back), 1)
+                connection.commitText(left, 1)
                 // 光标位置 0 落在这段的开头，也就是左右两半中间
-                connection.commitText(pair.takeLast(back), 0)
+                connection.commitText(right, 0)
                 connection.endBatchEdit()
+                // 部分第三方输入框或 WebView 会忽略 newCursorPosition = 0，把光标留在右半边后；核对一下，停错位置就补发左方向键退回
+                if (back > 0 && cursorAfterInsertedPair(connection, pair, left, right)) {
+                    repeat(Character.codePointCount(right, 0, right.length)) {
+                        host.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
+                    }
+                }
             }
             "skip" -> {
                 val closer = parts[1]
@@ -667,6 +684,19 @@ class Composer(private val engine: Engine, private val host: Host) {
             }
             else -> commit(text)
         }
+    }
+
+    /** 核对成对符号上屏后光标是否错停在右半边之后（输入框忽略了 `commitText(..., 0)`）。 */
+    private fun cursorAfterInsertedPair(
+        connection: InputConnection,
+        pair: String,
+        left: String,
+        right: String,
+    ): Boolean {
+        val before = connection.getTextBeforeCursor(pair.length, 0)?.toString() ?: return false
+        if (before != pair) return false
+        if (left != right) return true
+        return connection.getTextAfterCursor(right.length, 0)?.toString() != right
     }
 
     /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */

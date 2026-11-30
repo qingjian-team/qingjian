@@ -8,7 +8,7 @@ use crate::frame::Frame;
 use crate::options::InputOptions;
 
 impl Session {
-    /// 换模糊音、标点全半角、中英混输、学习语言、学习开关、繁体字形、附加词库、分次选词、拼写纠错、上屏后联想这几项；组句中的候选跟着重算。
+    /// 换模糊音、标点全半角、中英混输、学习语言、学习开关、繁体字形、附加词库、分次选词、拼写纠错、零声母简写、上屏后联想这几项；组句中的候选跟着重算。
     pub fn set_options(&mut self, options: &InputOptions) -> Frame {
         self.engine.set_fuzzy(options.fuzzy_rules());
         self.engine
@@ -17,6 +17,10 @@ impl Session {
             .set_pair_punctuation(options.pair_punctuation, options.english_pair_punctuation);
         self.engine
             .set_english_in_chinese(options.english_in_chinese);
+        self.engine
+            .set_english_max_in_chinese(options.english_max_in_chinese);
+        self.engine
+            .set_english_min_position(options.english_min_position);
         self.engine.set_chinese_first(options.chinese_first);
         self.set_learning_language(options.learning_language());
         self.engine.set_learning(options.learning);
@@ -28,7 +32,10 @@ impl Session {
         self.engine.set_symbol_limit(usize::from(options.symbols));
         self.engine
             .set_spelling_correction(options.spelling_correction);
+        self.engine
+            .set_zero_initial_abbreviation(options.zero_initial_abbreviation);
         self.follow_ups = options.follow_ups;
+        self.candidate_diff_highlight = options.candidate_diff_highlight;
         self.traditional_variant = options.traditional_variant();
         if self.engine.traditional() != TraditionalVariant::Off {
             self.engine.set_traditional(self.traditional_variant);
@@ -101,9 +108,10 @@ mod tests {
     use std::path::PathBuf;
 
     use qingjian_core::Engine;
-    use qingjian_core::dictionary::Dictionary;
+    use qingjian_core::dictionary::{Dictionary, WordList};
 
     use super::Session;
+    use crate::options::InputOptions;
 
     #[test]
     fn pair_edits_are_encoded_for_the_keyboard() {
@@ -123,5 +131,60 @@ mod tests {
         );
         // 英文缺省不成对
         assert_eq!(session.pair_punctuation("(", true), None);
+    }
+
+    #[test]
+    fn english_candidate_limits_apply_to_engine() {
+        let dict = Dictionary::parse("吃\tchi\t5000\n拿\tna\t5000\n吃拿\tchi na\t6000\n").unwrap();
+        let english = WordList::parse("china\tchina\t5000\nchinatown\tchinatown\t3000\n").unwrap();
+        let engine = Engine::new(dict).with_english(english);
+        let mut session = Session::new(engine, PathBuf::new(), PathBuf::new(), PathBuf::new());
+        for c in "china".chars() {
+            session.push(c);
+        }
+
+        let limited: InputOptions = serde_json::from_str(
+            r#"{"full_width_punctuation":true,"english_in_chinese":true,"chinese_first":false,"english_max_in_chinese":1,"english_min_position":3}"#,
+        )
+        .unwrap();
+        let frame = session.set_options(&limited);
+        let english_positions: Vec<usize> = frame
+            .candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.text.is_ascii())
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(english_positions, [2], "{:?}", frame.candidates);
+    }
+
+    #[test]
+    fn candidate_diff_highlight_option_toggles_diff_ranges() {
+        let dict = Dictionary::parse(
+            "今天天气不错\tjin tian tian qi bu cuo\t9000\n今天天气不措\tjin tian tian qi bu cuo\t5000\n",
+        )
+        .unwrap();
+        let engine = Engine::new(dict);
+        let mut session = Session::new(engine, PathBuf::new(), PathBuf::new(), PathBuf::new());
+        let mut frame = session.push('j');
+        for c in "intiantianqibucuo".chars() {
+            frame = session.push(c);
+        }
+        assert!(
+            frame.candidates.iter().any(|c| !c.diff.is_empty()),
+            "diff highlight should be on by default: {:?}",
+            frame.candidates
+        );
+
+        let off: InputOptions = serde_json::from_str(
+            r#"{"full_width_punctuation":true,"english_in_chinese":true,"chinese_first":false,"candidate_diff_highlight":false}"#,
+        )
+        .unwrap();
+        let frame = session.set_options(&off);
+        assert!(
+            frame.candidates.iter().all(|c| c.diff.is_empty()),
+            "diff ranges should be empty when disabled: {:?}",
+            frame.candidates
+        );
     }
 }

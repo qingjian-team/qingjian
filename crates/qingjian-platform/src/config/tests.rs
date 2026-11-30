@@ -337,15 +337,17 @@ fn missing_file_is_default() {
 #[test]
 fn font_sizes_and_animations_parse_and_default() {
     let config: Config = toml::from_str(
-        "[general]\ncandidate_font_size = 20\nannotation_font_size = 13.5\nanimations = false\n",
+        "[general]\ncandidate_font_size = 20\nannotation_font_size = 13.5\nanimations = false\ncandidate_diff_highlight = false\n",
     )
     .unwrap();
     assert_eq!(config.general.candidate_font_size.get(), Some(20.0));
     assert_eq!(config.general.annotation_font_size.get(), Some(13.5));
     assert!(!config.general.animations);
+    assert!(!config.general.candidate_diff_highlight);
     let default = Config::default();
     assert_eq!(default.general.candidate_font_size.get(), None);
     assert!(default.general.animations);
+    assert!(default.general.candidate_diff_highlight);
     assert_eq!(FontSize(-3.0).get(), None);
 }
 

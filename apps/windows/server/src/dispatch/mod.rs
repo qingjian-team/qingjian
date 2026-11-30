@@ -30,7 +30,7 @@ use qingjian_platform::protocol::{
     CaretEdit, ClientMessage, Frame, IndicatorState, InputSettings, ScreenRect, ServerMessage,
     SessionId,
 };
-use qingjian_platform::{CommitKey, LocalModelConfig, SchemeSlot};
+use qingjian_platform::{CommitKey, LocalModelConfig, LogLevel, SchemeSlot};
 use qingjian_render::Mode;
 
 pub use self::candidates::{
@@ -273,11 +273,13 @@ impl Router {
             wubi_follow_up_space: self.config.wubi_follow_ups
                 && self.config.commit_keys.candidate == CommitKey::SPACE,
             wubi_association: true,
+            syllable_jump: self.config.syllable_jump,
             // 系统界面宿主里那扇 TSF 进程内候选窗由 DLL 自己画，字号 / 字重 / 动画只能由 Server 告诉它。
             candidate_font_size: self.config.font_sizes.0,
             annotation_font_size: self.config.font_sizes.1,
             candidate_weight: self.config.candidate_weight,
             reverse_above: self.config.reverse_above,
+            tsf_log: self.config.log_level == LogLevel::Debug,
         }
     }
 

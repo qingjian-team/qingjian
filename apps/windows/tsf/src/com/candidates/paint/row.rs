@@ -73,7 +73,11 @@ pub(crate) fn from_candidate(
         .as_ref()
         .filter(|_| english_reading_ipa && candidate.kind == CandidateKind::English)
         .cloned();
-    if let Some(reading) = candidate.reading.as_ref().filter(|_| english_ipa.is_none()) {
+    if let Some(reading) = candidate
+        .reading
+        .as_ref()
+        .filter(|_| candidate.kind != CandidateKind::English)
+    {
         annotation.push(Seg {
             text: reading.clone(),
             tone: Tone::Gloss,
@@ -217,6 +221,17 @@ mod tests {
         let row = from_candidate(0, &candidate, false, true, true);
         assert_eq!(joined(&row), "v. develop /ˈkɑrˌɡoʊ/");
         assert_eq!(row.annotation.last().map(|seg| seg.tone), Some(Tone::Faint));
+    }
+
+    /// 关掉音标开关后，即使候选仍带着缓存的英文音标也不能掉进问字读音分支。
+    #[test]
+    fn english_reading_is_hidden_when_ipa_switch_is_off() {
+        let mut candidate = candidate_with_gloss();
+        candidate.text = "cargo".to_owned();
+        candidate.kind = CandidateKind::English;
+        candidate.reading = Some("/ˈkɑrˌɡoʊ/".to_owned());
+        let row = from_candidate(0, &candidate, false, true, false);
+        assert_eq!(joined(&row), "v. develop");
     }
 
     /// 非英文候选的读音（问字模式的带调拼音）仍留在最前面。

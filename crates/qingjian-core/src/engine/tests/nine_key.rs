@@ -83,7 +83,7 @@ fn pinyin_choices_list_first_open_position() {
 
 #[test]
 fn pinyin_choices_also_offer_shorter_syllables_and_letters() {
-    // 643226：最优切法开头是 nie / mie，还要能选 ni、mi 与单个字母，不然 你 这类字选不到
+    // 643226：完整音节（含短音节）全列在前，单字母兜底在后
     let mut engine = nine_key();
     let query = query(&mut engine, "643226");
     let choices = &query.pinyin_choices;
@@ -94,19 +94,85 @@ fn pinyin_choices_also_offer_shorter_syllables_and_letters() {
         );
     }
     let at = |s: &str| choices.iter().position(|c| c == s).unwrap();
-    assert!(at("nie") < at("ni") && at("ni") < at("n"));
+    assert!(at("nie") < at("n") && at("ni") < at("n"), "{choices:?}");
 }
 
 #[test]
 fn shorter_syllables_follow_the_candidates_that_read_them() {
-    // 6433：最优切法是 nie'e，你的 读 ni de；同样长的 ni 要排在没有候选的 mi 前面
+    // 6433：最优结构切法是 nie'e，但首选「你的」读 ni de，拼音列应把 ni 排第一，不被没候选的 nie / mie 压在下面
     let mut engine = Engine::new(Dictionary::parse("你的\tni de\t9000\n").unwrap());
     engine.set_nine_key(true);
     let query = query(&mut engine, "6433");
     let choices = &query.pinyin_choices;
     let at = |s: &str| choices.iter().position(|c| c == s).unwrap();
-    assert!(at("nie") < 2 && at("mie") < 2, "{choices:?}");
+    assert_eq!(choices[0], "ni", "{choices:?}");
+    assert!(at("ni") < at("nie") && at("ni") < at("mie"), "{choices:?}");
     assert!(at("ni") < at("mi"), "{choices:?}");
+}
+
+#[test]
+fn single_reading_first_segment_still_opens_pinyin_choices() {
+    // 584826：结构切法首位 584 只有 kui 一种完整写法，但输入仍是数字未选定，不能跳过它去列 826 的 tan / tao；
+    // 左侧拼音列应列出 lv / kui / ku 等首音节，选定 ku 后出「库管」
+    let dict = Dictionary::parse(
+        "旅馆\tlv guan\t9000\n窥探\tkui tan\t7000\n溃逃\tkui tao\t6000\n库管\tku guan\t5000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let query = query(&mut engine, "584826");
+    let choices = &query.pinyin_choices;
+    assert_eq!(&choices[..3], ["lv", "kui", "ku"], "{choices:?}");
+    assert!(
+        !choices.iter().any(|c| c == "tan" || c == "tao"),
+        "首段未选定，不应跳到第二段：{choices:?}"
+    );
+    // 拼音行应跟着首选「旅馆」的切法走，不显示 kui'tao
+    assert_eq!(query.marked_text(), "lü'guan");
+
+    // 选定 ku 后拆成 ku'4826，首选即为「库管」，拼音列切到第二段 4826
+    assert!(engine.pin_nine_key("ku"));
+    assert_eq!(engine.composition().text(), "ku'4826");
+    let pinned = engine.query().unwrap();
+    assert_eq!(texts_of(&pinned)[0], "库管");
+    assert!(pinned.pinyin_choices.iter().any(|c| c == "guan"));
+
+    // 单独输入单解数字码 584 时也不为空，选定 kui 后才算定下
+    let solo = self::query(&mut engine, "584");
+    assert!(
+        solo.pinyin_choices.iter().any(|c| c == "kui")
+            && solo.pinyin_choices.iter().any(|c| c == "ku"),
+        "{:?}",
+        solo.pinyin_choices
+    );
+    assert!(engine.pin_nine_key("kui"));
+    assert!(engine.query().unwrap().pinyin_choices.is_empty());
+}
+
+#[test]
+fn unmatched_pinyin_choices_follow_frequency_and_user_habit() {
+    // 584826 下只有「窥探」(kui tan) 命中两字词，lu / ju 都没进候选：
+    // 没进候选的音节应按词库字频（路 > 句）排，而不是字母序 ju < lu
+    let dict = Dictionary::parse("窥探\tkui tan\t9000\n路\tlu\t6000\n句\tju\t2000\n").unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let query = query(&mut engine, "584826");
+    let at = |s: &str| query.pinyin_choices.iter().position(|c| c == s).unwrap();
+    assert_eq!(query.pinyin_choices[0], "kui", "{:?}", query.pinyin_choices);
+    assert!(at("lu") < at("ju"), "{:?}", query.pinyin_choices);
+
+    // 用户常选「句」后，未进当前整词候选的 ju 凭借用户习惯压过 lu
+    let mut learner = HashMap::new();
+    learner.insert("句".to_owned(), 50);
+    let mut engine = Engine::new(
+        Dictionary::parse("窥探\tkui tan\t9000\n路\tlu\t6000\n句\tju\t2000\n").unwrap(),
+    )
+    .with_learner(Box::new(CountingLearner(learner)));
+    engine.set_nine_key(true);
+    let query = self::query(&mut engine, "584826");
+    let at = |s: &str| query.pinyin_choices.iter().position(|c| c == s).unwrap();
+    assert_eq!(query.pinyin_choices[0], "kui", "{:?}", query.pinyin_choices);
+    assert!(at("ju") < at("lu"), "{:?}", query.pinyin_choices);
 }
 
 #[test]
@@ -158,10 +224,10 @@ fn calendar_shortcuts_need_pinned_letters() {
     // 拼音列把 r、q 都定下来了才出日期
     let mut engine = nine_key();
     assert!(shortcut(&query(&mut engine, "r'q")));
-    // 全拼的 时间（744526）跟着现在的时间
+    // 全拼的 时间（7445426）跟着现在的时间
     let mut engine = Engine::new(Dictionary::parse(KEYWORDS).unwrap());
     engine.set_nine_key(true);
-    let query = query(&mut engine, "744526");
+    let query = query(&mut engine, "7445426");
     let texts = texts_of(&query);
     let at = texts.iter().position(|t| *t == "时间").unwrap();
     assert!(texts[at + 1].contains(':'), "{texts:?}");
@@ -297,4 +363,81 @@ fn an_unpinned_syllable_keeps_the_reading_the_user_picked() {
     engine.push('4');
     engine.backspace(false);
     assert_eq!(engine.query().unwrap().candidates.items[0].text, "米");
+}
+
+#[test]
+fn unified_dag_finds_sentence_beyond_structural_beam_and_aligns_preedit() {
+    // 五段连续 584826 重复（30 键）：每段至少有 584+826（结构更优：长音节在前）与 58+4826 两种完整切法，
+    // 共 2^5 = 32 种完整形状；纯结构 BEAM=12 会把全走 58+4826 的切法挤掉，统一 DAG 能一次找到并精确对齐拼音行
+    let dict = Dictionary::parse("旅馆\tlv guan\t9000\n窥\tkui\t50\n探\ttan\t50\n").unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let keys = "584826".repeat(5);
+    let query = query(&mut engine, &keys);
+    assert_eq!(texts_of(&query)[0], "旅馆旅馆旅馆旅馆旅馆");
+    assert_eq!(
+        query.marked_text(),
+        "lü'guan'lü'guan'lü'guan'lü'guan'lü'guan"
+    );
+    let sentence = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&sentence), "旅馆旅馆旅馆旅馆旅馆");
+    assert!(engine.composition().is_empty());
+}
+
+#[test]
+fn trailing_complete_syllable_does_not_expand_to_longer_prefix_in_sentence() {
+    // 8847426 (tui piao)：7426 本身是完整音节（piao / shan），整句不应借末尾前缀把 shan 扩成高频的 shang（上）
+    let dict =
+        Dictionary::parse("宁愿\tning yuan\t9000\n退票\ttui piao\t3000\n腿上\ttui shang\t50000\n")
+            .unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let query = query(&mut engine, "646498268847426");
+    assert_eq!(texts_of(&query)[0], "宁愿退票");
+    assert_eq!(query.marked_text(), "ning'yuan'tui'piao");
+}
+
+#[test]
+fn complete_sentence_is_not_hijacked_by_mid_word_single_digit_initial() {
+    // 78746878326 (ru shou qu dao)：完整路径存在时，中间的 7468（shou）不被拆成单码简拼 7(s) + 468(hou)
+    let dict = Dictionary::parse(
+        "入手\tru shou\t5000\n渠道\tqu dao\t5000\n去世\tqu shi\t90000\n后\thou\t90000\n入党\tru dang\t90000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let query = query(&mut engine, "78746878326");
+    assert_eq!(texts_of(&query)[0], "入手渠道");
+    assert_eq!(query.marked_text(), "ru'shou'qu'dao");
+}
+
+#[test]
+fn single_char_mode_keeps_first_syllable_chars_when_words_exceed_limit() {
+    // 构造超过 MAX_CANDIDATES（500）条覆盖更长的两字词 + 首音节单字，
+    // 确认九宫格多音节切到单字模式时单字不会被长词挤光而退回显示词语。
+    let mut dict_text = String::from("有\tyou\t9000\n游\tyou\t8000\n又\tyou\t7000\n");
+    for i in 0..600u32 {
+        let a = char::from_u32(0x4E00 + (i / 30)).unwrap();
+        let b = char::from_u32(0x4F00 + (i % 30)).unwrap();
+        dict_text.push_str(&format!("{a}{b}\tyou xie\t{}\n", 20000 - i));
+    }
+    let mut engine = Engine::new(Dictionary::parse(&dict_text).unwrap());
+    engine.set_nine_key(true);
+    engine.set_input("968943");
+
+    // 正常模式：多字词仍在前面
+    let normal = engine.query().unwrap();
+    assert!(normal.candidates.items[0].text.chars().count() >= 2);
+
+    // 单字模式：全部候选必须是单字，不能退回词语
+    assert!(engine.toggle_single_chars());
+    let single = engine.query().unwrap();
+    let texts = texts_of(&single);
+    assert!(!texts.is_empty());
+    assert!(
+        texts.iter().all(|t| t.chars().count() == 1),
+        "单字模式下出现多字词: {:?}",
+        &texts[..texts.len().min(10)]
+    );
+    assert!(texts.contains(&"有") && texts.contains(&"游"));
 }

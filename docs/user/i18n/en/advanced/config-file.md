@@ -28,7 +28,7 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | Entry | Settings window | Notes |
 |---|---|---|
 | `[general] scheme` | 输入 → 拼音 (Input → Pinyin) | `pinyin` (full pinyin), `xiaohe`, `ziranma`, `microsoft`, `sogou`, `abc`, `xiaolang`, `shoudao`, `jiajia`, `ziguang`, `zhuyin`, or the folder name of a custom scheme |
-| `[general] hold_selections` | 输入 → 分次选词先不上屏 (Input → Keep partial picks until done) | `true` / `false` |
+| `[general] hold_selections` | 输入 → 整段确认后上屏 (Input → Commit split selections together) | `true` / `false` |
 | `[fuzzy]` section | 输入 → 模糊音 (Input → Fuzzy pinyin) | The ten built-in pairs `z_zh` … `eng_ong` are each `true` / `false`; `custom` lists your own rules, e.g. `["ian=iang", "fa=hua"]`, and `custom_off` lists the ones turned off; see [Custom rules](../input/fuzzy-and-shuangpin.md#Custom-rules) |
 | `[auto_phrase] enabled` | Input → Automatic Wubi phrases → Learn new Wubi phrases automatically | `true` (default) / `false`; only controls consecutive Wubi learning, without affecting Pinyin, Shuangpin, existing words or frequency learning |
 | `[general] wubi_follow_ups` | Input → Wubi candidate selection and suggestions → Suggest word completions after Wubi commits | `true` (default) or `false`, for pure Wubi 86 on Windows |
@@ -43,21 +43,23 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 (Candidates → English words while typing pinyin) | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 (Candidates → Maximum English candidates) | `1`–`4`, default `4` |
 | `[general] english_min_position` | 候选 → 英文词最高排到第几位 (Candidates → Highest position for English words) | `1`–`9`, default `1` (no limit) |
+| `[general] candidate_diff_highlight` | 外观 → 候选差异字高亮 (Appearance → Highlight differing characters) | `true` (default) / `false`; colours differing characters in 4+ character choices; off shows every candidate in one colour (macOS, Windows, Qingjian renderer) |
 | `[model] enabled` | 候选 → 本地整句模型 (Candidates → Local sentence model) | `true` / `false` (default) |
-| `[model] name`, `zhiyi_tier` | 实验功能 (Experimental features) → which model, Zhiyi's level | `name`: `tongbian` (default), `zhiyi`; if the chosen model isn't downloaded, no model is used (an old `zhiwei` reads as `tongbian`). `zhiyi_tier`: `saver`, `balanced` (default), `accurate` |
+| `[model] name`, `zhiyi_model`, `zhiyi_tier` | 实验功能 (Experimental features) → which model, which Zhiyi version, Zhiyi's level | `name`: `tongbian` (default), `zhiyi`; if the chosen model isn't downloaded, no model is used (an old `zhiwei` reads as `tongbian`). `zhiyi_model`: `zhiyi` (default, 1.4V2-Long-L12), `zhiyi-feather` (zhen-feather-preview-1121). `zhiyi_tier`: `saver`, `balanced` (default), `accurate` |
 | `[model] context_memory_seconds` | Configuration file only | When an app doesn't share the text before the cursor, how long what you just typed counts as context; default 60, 0 means always |
 | `[general] english_mode` | 输入法切换 → 英文模式 (Input Method Switching → English mode) | `false` keeps it in Chinese |
 | `[shortcut] switch_mode` | 输入法切换 → 切换键 (Input Method Switching → Switch key) | A list, such as `["shift", "control"]` |
 | `[general] default_english`, `remember_mode_per_app` | 输入法切换 → 默认英文模式, 按应用记住中英模式 (Input Method Switching → Start in English mode, Remember mode per app) | `true` / `false` |
 | `[general] shift_letter` | 输入法切换 → Shift + 字母 (Input Method Switching → Shift + letter) | `passthrough` (to the app, default) or `compose` (join the input) |
-| `[general] zero_initial_abbreviation` | 只在配置文件里 (config file only) | `true` / `false` (default off). 全拼下零声母音节用一个字母代表 (In full pinyin a zero-initial syllable may be typed with one letter): `aquan` 出「安全」、`e'liao` 出「饵料」. Off, segmentation is exactly as without this option |
+| `[general] zero_initial_abbreviation` | 输入 → 零声母简写 (Input → Zero-initial abbreviations) | `true` / `false` (default off). 全拼下零声母音节用一个字母代表 (In full pinyin a zero-initial syllable may be typed with one letter): `aquan` 出「安全」、`e'liao` 出「饵料」. Off, segmentation is exactly as without this option |
 | `[general] punct_commits` | 输入法切换 → 标点先上屏候选 (Input Method Switching → Punctuation commits the candidate first) | `true` / `false` |
 | `[general] preedit` | 外观 → 拼音显示位置 (Appearance → Pinyin position) | `both`, `inline`, `window` |
 | `[general] page_keys` | 快捷键 → 翻页键 (Shortcuts → Paging keys) | `"[]"`, `",."`, `"-="` |
 | `[shortcut] extra_page_keys` | 快捷键 → 额外翻页键 (Shortcuts → Extra paging keys) | A list, such as `["[]", ",.", "-="]`; empty by default |
 | `[shortcut] highlight_keys` | 快捷键 → 高亮移动键 (Shortcuts → Highlight keys) | Up/down or left/right |
 | `[shortcut] toggle_punctuation` | 快捷键 → Ctrl + . 切换全半角标点 (Shortcuts → Ctrl + . switches punctuation width) | An empty string turns it off, `"ctrl+."` is Ctrl + full stop; modifiers plus a letter, digit or full stop also work, such as `"ctrl+shift+."` |
-| `[shortcut] next_word` | 快捷键 → 按词跳快捷键 (Shortcuts → Next-word key) | While typing a long sentence, press it to keep the first word of the top sentence and list choices for the next word; Backspace undoes it. Default `"ctrl+v"`, an empty string turns it off; modifiers plus a letter or digit also work. It is only taken while you are typing, so `Ctrl + V` still pastes otherwise. Windows only |
+| `[shortcut] next_word` | 快捷键 → 按词跳快捷键 (Shortcuts → Next-word key) | While typing a long sentence, press it to keep the first word of the top sentence and list choices for the next word; Backspace undoes it. Default `"ctrl+v"`, an empty string turns it off; modifiers plus a letter or digit also work. It is only taken while you are typing, so it still passes through to the app otherwise. macOS and Windows |
+| `[shortcut] syllable_jump` | 快捷键 → 按音节首字母跳光标 (Shortcuts → Jump to syllable by initial) | `true` (default) / `false`; while typing pinyin, press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor before a matching syllable and cycle on repeated presses. Configured shortcuts take priority, and unmatched keys pass through to the app. macOS and Windows |
 | `[shortcut] single_chars` | 快捷键 → 单字模式快捷键 (Shortcuts → Single-character mode) | While typing pinyin, press it to list only single characters; press again to go back, and normal candidates return after you commit. Default `"ctrl+d"`, an empty string turns it off; modifiers plus a letter or digit also work. It is only taken while you are typing. Windows only |
 | `[shortcut] toggle_traditional` | 快捷键 → Ctrl + Shift + F 切换简繁输出 (Shortcuts → Ctrl + Shift + F switches Simplified/Traditional) | An empty string turns it off (default), `"ctrl+shift+f"` is Ctrl + Shift + F; modifiers plus a letter or digit also work. Windows only |
 | `[clipboard] enabled`, `edge` | 实验功能 (Experimental features) → Qingjian Clipboard | `enabled` defaults to `false`. `edge`: `top`, `bottom` (default), `left`, `right` |

@@ -21,6 +21,7 @@ impl Settings {
             .get(&FieldId::VocabularySearch)
             .map(|edit| edit.text().to_owned())
             .unwrap_or_default();
+        let parent = self.window.clone();
         let Some(vocabulary) = self.vocabulary.as_mut() else {
             return;
         };
@@ -63,20 +64,22 @@ impl Settings {
                 vocabulary.confirm_clear = true;
                 Ok(())
             }
-            Message::VocabularyExport(format) => match vocabulary.export(format, &query) {
-                Ok(Some(path)) => {
-                    self.notice = Some((
-                        "vocabulary-export",
-                        tr_args("vocabulary.exported", &[("path", &path.display())]),
-                    ));
-                    Ok(())
+            Message::VocabularyExport(format) => {
+                match vocabulary.export(format, &query, parent.as_ref()) {
+                    Ok(Some(path)) => {
+                        self.notice = Some((
+                            "vocabulary-export",
+                            tr_args("vocabulary.exported", &[("path", &path.display())]),
+                        ));
+                        Ok(())
+                    }
+                    Ok(None) => Ok(()),
+                    Err(error) => {
+                        self.notice = Some(("vocabulary-export", error));
+                        Ok(())
+                    }
                 }
-                Ok(None) => Ok(()),
-                Err(error) => {
-                    self.notice = Some(("vocabulary-export", error));
-                    Ok(())
-                }
-            },
+            }
             _ => Ok(()),
         };
         if let Err(error) = result {

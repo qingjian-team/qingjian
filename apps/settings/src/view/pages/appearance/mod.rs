@@ -13,7 +13,7 @@ use crate::message::{Message, Popup, SizeKind};
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::branch::{branch, check_row, nested};
-use crate::view::parts::controls::{choice, select, toggle};
+use crate::view::parts::controls::{choice, select, toggle, toggle_info};
 
 pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -143,6 +143,17 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         );
     }
     rows.push(annotation);
+    if Feature::CandidateDiffHighlight.here() {
+        rows.push(toggle_info(
+            ui,
+            page,
+            tr("appearance.diff_highlight"),
+            Some(tr("appearance.diff_highlight_info")),
+            ("general", "candidate_diff_highlight"),
+            general.candidate_diff_highlight,
+            !own,
+        )?);
+    }
     out.push(section_title(ui, theme, tr("appearance.section_text"))?);
     out.push(group(ui, theme, &rows)?);
 

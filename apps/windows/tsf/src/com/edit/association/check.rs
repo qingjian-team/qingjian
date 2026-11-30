@@ -27,7 +27,9 @@ impl ITfEditSession_Impl for AssociationCheck_Impl {
         }))
         .is_err()
         {
-            crate::com::log::log("association anchor check panicked");
+            if !self.shared.is_private() {
+                crate::com::log::log("association anchor check panicked");
+            }
             self.shared.cancel_association_check(self.request);
             self.shared.end_composing();
         }

@@ -152,12 +152,24 @@ fn altered_readings_get_a_fixed_cost_not_the_table() {
     assert_eq!(char_emission(&table, &typed, 0, "再", &reading("zai")), 0.0);
     assert_eq!(
         char_emission(&table, &typed, 0, "在", &reading("zai")),
-        -6.0 * EMISSION_WEIGHT
+        -6.0 * table.weight()
     );
     // 敲错边读成 cai 的字：字分布是按 zai 出的，说明不了它
     assert_eq!(
         char_emission(&table, &typed, 0, "才", &reading("cai")),
-        ALTERED_EMISSION * EMISSION_WEIGHT
+        ALTERED_EMISSION * table.weight()
+    );
+}
+
+/// 模型给了自己的权重，字分布得分就按它乘，不按缺省的。
+#[test]
+fn a_model_can_weigh_its_own_char_table() {
+    let index: HashMap<char, u32> = [('再', 0), ('在', 1)].into_iter().collect();
+    let table = CharTable::new(Arc::new(index), vec![vec![0.0, -6.0]]).with_weight(0.25);
+    let typed = [qingjian_dictionary::SyllablePattern::complete("zai")];
+    assert_eq!(
+        char_emission(&table, &typed, 0, "在", &["zai".to_owned()]),
+        -1.5
     );
 }
 
@@ -339,4 +351,76 @@ fn a_long_word_picked_under_these_keys_stays_ahead_of_the_sentences() {
     settle(&mut engine);
     // 选过一次就排第一，模型偏爱的整句跟在后面
     assert_eq!(first_texts(&engine), ["多孩家庭", "多还家庭"]);
+}
+
+/// 记选择次数并支持用户自造词的学习器。
+#[derive(Default)]
+struct UserWordChoices {
+    choices: HashMap<String, u32>,
+    words: Vec<(String, Vec<String>)>,
+    dictionary: Option<Dictionary>,
+}
+
+impl crate::Learner for UserWordChoices {
+    fn record(&mut self, _candidate: &Candidate) {}
+
+    fn weight(&self, _text: &str) -> u32 {
+        0
+    }
+
+    fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
+        *self.choices.entry(format!("{input}\t{text}")).or_default() += 1;
+    }
+
+    fn choice_weight(&self, input: &str, text: &str) -> u32 {
+        self.choices
+            .get(&format!("{input}\t{text}"))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn learn_word(&mut self, text: &str, syllables: &[String]) {
+        self.words.push((text.to_owned(), syllables.to_vec()));
+        let tsv: String = self
+            .words
+            .iter()
+            .map(|(w, s)| format!("{w}\t{}\t100\n", s.join(" ")))
+            .collect();
+        self.dictionary = Dictionary::parse(&tsv).ok();
+    }
+
+    fn user_words(&self) -> Option<&Dictionary> {
+        self.dictionary.as_ref()
+    }
+}
+
+#[test]
+fn a_short_user_word_picked_under_these_keys_stays_ahead_of_the_choice_model() {
+    // 2 字用户自造词（清简）不在模型词表里：选词模型偏爱 氢键，但用户在该键串下选过后不该再被模型顶下去
+    let dictionary = "氢键\tqing jian\t90000\n清\tqing\t5000\n简\tjian\t5000\n";
+    let mut learner = UserWordChoices::default();
+    learner.learn_word("清简", &["qing".into(), "jian".into()]);
+    let mut engine =
+        Engine::new(Dictionary::parse(dictionary).unwrap()).with_learner(Box::new(learner));
+    engine.set_choice_model(Some(Arc::new(Prefers("氢键"))));
+
+    engine.set_input("qingjian");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "氢键");
+
+    let user_word = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "清简")
+        .unwrap();
+    engine.commit(&user_word);
+
+    engine.set_input("qingjian");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "清简");
 }

@@ -56,6 +56,8 @@
 
 - 模糊音：`[fuzzy]` 九条。
 - 拼写纠错：`spelling_correction`（同 PC 的 `[general]`），`Engine::set_spelling_correction`。
+- 零声母简写：`zero_initial_abbreviation`（同 PC 的 `[general]`，缺省关），`Engine::set_zero_initial_abbreviation`。
+- 候选差异字高亮：`candidate_diff_highlight`（同 PC 的 `[general]`，缺省开），外观页控制，`Session::frame` 按它决定是否调用 `differs_from_lead`。
 - 中文用全角标点：中文键盘的逗号句号与拼音列 ，。？！： 键带着对应的半角字符，上屏前经 `Engine::punctuate` 转换（引号成对、数字后的点保持半角）；关了出半角并 `note_passthrough`。
   符号页里的标点是明确挑的字符，不转换。
 - 打拼音时也给英文词 / 中文排在英文词前面：`english_in_chinese` / `chinese_first`。
@@ -90,7 +92,7 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
   监听在输入法没起来时收不到，所以键盘每次弹出也读一遍；同一份剪贴板按 `ClipDescription.timestamp` 只记一次（时间戳存在 `clipboard` prefs，进程重起也认得），不然用户删掉的那条只要还在系统剪贴板里，下次弹键盘又被记回来。
   存取在 Rust 侧 `qingjian_learning::ClipboardHistory`（`clipboard.jsonl`，图片另存 `clipboard-images/`）。
 - 像代码的文字（Core `code::looks_like_code`）用等宽字体原样显示，「代码高亮」按 Core `code::highlight` 上色。
-- 图片走 `commitContent` 发出去（`ClipboardImageProvider` 只读临时授权，`query` 要给 `OpenableColumns`，否则有的应用把 content:// 地址当文字插进去）；输入框不收图片就放回系统剪贴板。
+- 图片走 `commitContent` 发出去（`ClipboardImageProvider` 只读临时授权，`query` 要给 `OpenableColumns`，否则有的应用把 content:// 地址当文字插进去）；输入框不收图片就放回系统剪贴板。卡片展开后的「保存相册」与大图预览的「保存」走 `ClipboardImageSaver`（Android 10+ 写 `MediaStore.Images` `Pictures/Qingjian`，无需存储权限）。
 - 拆词（Core `text_pieces` 切块）可点选或横滑连选，选着的实时放进输入框、处在编辑中，返回或完成确认上屏。
 - 剪贴板卡片左滑删除：面板底子 `PanelView` 在落指后第一下拖动时定方向，横向多于纵向且子类 `swipeable` 认下才算横滑，否则照常给滚动；滑过面板宽度四成或往左一甩（1000 dp/s）就删。
   删除按列表下标；剪贴板一有新条目（系统复制、同步收完）面板整个重建，滑到一半被重建的那根手指收不到抬起，不会误删。
@@ -109,8 +111,8 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 
 - 常用语编辑框与快捷翻译条都是 `FloatingEditor`：开着时 Composer 的输入连接换成它的，键盘打的字进编辑条；打输入码时换英文全键盘。
   编辑条里打的字不进应用，开着时 `Engine::set_metered(false)`，不计今日字数。
-- 快捷翻译：原文（不含组句中的拼音）停顿 450 ms 后经 `Engine::request_translation` 发云端（汉字为主译成学习语言、外文译成中文），每 100 ms 取一次；
-  译文用组合文字放进外面的输入框，改原文跟着换，确定或回车落定，取消撤掉。
+- 快捷翻译：支持六种语言（中、英、日、西、越、德）任意双向语言对（`TranslateBar` 左侧 `[源语] ⇄ [目标语]` 行内选语种、点箭头一键互换，记进 prefs）；原文（不含组句中的拼音）停顿 450 ms 后经 `Engine::request_translation_between` 发云端，每 100 ms 取一次；
+  译文用组合文字放进外面的输入框，改原文或换语言对跟着换，确定或回车落定，取消撤掉。
 - 云端是 `qingjian-predict` 的 `CloudPredictor`，开 `rustls` feature（ring + `webpki-roots`，不用平台证书库）；云联想关着时配置只开翻译，平时打字不联网。
   `rustls` 的 crypto provider 要在 async-openai 建客户端之前装好，见 [crate-notes.md](crate-notes.md) 的 predict 一节。不记接口用量：用量文件靠文件锁合并，安卓上 `lock()` 不支持。
 - 密钥由 `SecretStore` 用 Android Keystore 里生成的 AES-256 钥匙（不可导出、卸载即毁）做 AES-GCM 加密后只存密文；明文只在调 JNI 时临时拼进 JSON，Rust 侧不派生 `Debug`、不进日志。

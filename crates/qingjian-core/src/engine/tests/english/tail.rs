@@ -320,3 +320,115 @@ fn the_pinyin_reading_competes_with_its_best_segmentation() {
     let all = texts_of(&engine);
     assert_eq!(all[0], "政策难题", "{all:?}");
 }
+
+/// 英文尾段胜出时，主词库里覆盖整段的单个中文词（如 `nailong` → 奶龙）不能因为词级只查头段而被整句兜底吞掉；
+/// 用户明确选过它（或逐字选出过它）之后，下次打 `nailong` 直接按拼音读并排第一位，不再被 `那long` 截断。
+#[test]
+fn english_tail_keeps_plain_word_fallback_and_yields_once_chosen() {
+    // 词典总频拉到千万级，使低频词 奶龙 与散字 龙 的静态分低于高频英文词 long，复现冷启动 那long 胜出
+    const DICT: &str = concat!(
+        "的\tde\t10000000\n那\tnai\t500000\n奶\tnai\t1000\n龙\tlong\t100\n",
+        "奶龙\tnai long\t5\n",
+    );
+    let words = WordList::parse("long\tlong\t6500\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_english(words)
+        .with_learner(Box::new(WordLearner::default()));
+
+    // 冷启动：那long 靠高英文词频胜出，但词库整词 奶龙 仍在第二位可见，不会被蒸发
+    engine.set_input("nailong");
+    let all = texts_of(&engine);
+    assert_eq!(all[0], "那long", "{all:?}");
+    assert_eq!(all[1], "奶龙", "{all:?}");
+
+    // 选过一次 奶龙 后：下次打 nailong 直接走拼音读法并排首位
+    let nailong = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "奶龙")
+        .unwrap();
+    assert_eq!(engine.commit(&nailong), "奶龙");
+    engine.note_passthrough('\n');
+
+    engine.set_input("nailong");
+    let all = texts_of(&engine);
+    assert_eq!(all[0], "奶龙", "{all:?}");
+}
+
+/// 逐字选出自造词（主词库里原本没有）后，下次打完整拼音不再被高频英文尾段截断。
+#[test]
+fn split_picked_user_word_overrides_english_tail_on_next_input() {
+    const DICT: &str = "的\tde\t10000000\n那\tnai\t500000\n奶\tnai\t1000\n龙\tlong\t100\n";
+    let words = WordList::parse("long\tlong\t6500\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_english(words)
+        .with_learner(Box::new(WordLearner::default()));
+
+    engine.set_input("nailong");
+    assert_eq!(texts_of(&engine)[0], "那long");
+    let nai = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "奶")
+        .unwrap();
+    engine.commit(&nai);
+    let long = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "龙")
+        .unwrap();
+    assert_eq!(engine.commit(&long), "奶龙");
+    engine.note_passthrough('\n');
+
+    engine.set_input("nailong");
+    assert_eq!(texts_of(&engine)[0], "奶龙");
+}
+
+/// 语言模型不认识的词库精确词，只要用户在该键串下选过，敲错变体（如 `nai` → `hai` 的 海龙）就不再压过它。
+#[test]
+fn chosen_exact_word_is_not_overridden_by_a_typo_sentence() {
+    struct HailongModel;
+
+    impl LanguageModel for HailongModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            match word {
+                "海龙" => Some(-3.0),
+                "奶" => Some(-12.0),
+                "龙" => Some(-10.0),
+                _ => None,
+            }
+        }
+    }
+
+    const DICT: &str = "奶龙\tnai long\t5\n海龙\thai long\t500000\n奶\tnai\t1000\n龙\tlong\t1000\n";
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(HailongModel))
+        .with_learner(Box::new(WordLearner::default()));
+
+    // 冷启动模型只认识 海龙，允许敲错变体胜出
+    engine.set_input("nailong");
+    assert_eq!(texts_of(&engine)[0], "海龙");
+    let nailong = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "奶龙")
+        .unwrap();
+    engine.commit(&nailong);
+    engine.note_passthrough('\n');
+
+    // 选过 奶龙 后：精确读音词不再被敲错变体 海龙 压下去
+    engine.set_input("nailong");
+    assert_eq!(texts_of(&engine)[0], "奶龙");
+}

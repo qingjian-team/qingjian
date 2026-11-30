@@ -59,6 +59,8 @@ pub enum Feature {
     KeyHint,
     /// 拼音行按高亮候选显示带调拼音。
     ShowTones,
+    /// 长候选里与首选不一样的字用主题差异色标出。
+    CandidateDiffHighlight,
     /// 「实验功能」页：下载、启用知意与含章·通变。
     ExperimentalModels,
     /// 「实验功能」页的青简剪贴板。
@@ -75,6 +77,8 @@ pub enum Feature {
     SingleChars,
     /// 组句时按词跳的快捷键。
     NextWord,
+    /// 组句时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母的音节前。
+    SyllableJump,
     /// 候选字字重。
     CandidateFontWeight,
     /// 成对符号（中文与英文两个开关）。
@@ -83,11 +87,13 @@ pub enum Feature {
     VerticalReverseAbove,
     /// 组句时朗读当前高亮候选的快捷键（Windows 用系统语音）。
     Pronounce,
+    /// 组句时取高亮候选第一个 / 最后一个字的快捷键。
+    PickChar,
 }
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 42] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -116,6 +122,7 @@ impl Feature {
         Self::VocabularyTranslation,
         Self::KeyHint,
         Self::ShowTones,
+        Self::CandidateDiffHighlight,
         Self::ExperimentalModels,
         Self::Clipboard,
         Self::NumpadDigit,
@@ -123,10 +130,12 @@ impl Feature {
         Self::TranslatePanel,
         Self::SingleChars,
         Self::NextWord,
+        Self::SyllableJump,
         Self::CandidateFontWeight,
         Self::PairPunctuation,
         Self::VerticalReverseAbove,
         Self::Pronounce,
+        Self::PickChar,
     ];
 
     /// 当前平台显示这一项。
@@ -185,6 +194,8 @@ impl Feature {
             Self::KeyHint => [Yes, Yes, Todo],
             // Fcitx 面板与应用里的行内拼音共用一串，还没分开
             Self::ShowTones => [Yes, Yes, Todo],
+            // Linux 用 Fcitx 自己的候选面板
+            Self::CandidateDiffHighlight => [Yes, Yes, No],
             // Windows、Linux 的服务进程还没接知意；没有 GPU 时 CPU 上打分要发烫，先只开 macOS（Metal）
             Self::ExperimentalModels => [Yes, Yes, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
@@ -194,7 +205,9 @@ impl Feature {
             // Fcitx 面板与应用里的行内拼音共用一串，还没分开
             Self::ShuangpinRawWindow => [Yes, Yes, Todo],
             Self::SingleChars => [Todo, Yes, Todo],
-            Self::NextWord => [Todo, Yes, Todo],
+            Self::NextWord => [Yes, Yes, Todo],
+            Self::SyllableJump => [Yes, Yes, Todo],
+            Self::PickChar => [Todo, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateFontWeight => [Todo, Yes, No],
             Self::VerticalReverseAbove => [Todo, Yes, No],
@@ -234,6 +247,7 @@ impl Feature {
             Self::VocabularyTranslation => "生词本整句翻译",
             Self::KeyHint => "双拼键位提示",
             Self::ShowTones => "拼音行显示声调",
+            Self::CandidateDiffHighlight => "候选差异字高亮",
             Self::ExperimentalModels => "实验功能（知意、含章·通变）",
             Self::Clipboard => "青简剪贴板",
             Self::NumpadDigit => "小键盘数字",
@@ -241,10 +255,12 @@ impl Feature {
             Self::TranslatePanel => "打开符号面板的翻译组",
             Self::SingleChars => "组句时切换单字模式",
             Self::NextWord => "组句时按词跳",
+            Self::SyllableJump => "按音节首字母跳光标",
             Self::CandidateFontWeight => "候选字粗细",
             Self::VerticalReverseAbove => "竖排在光标上方时倒着排",
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
+            Self::PickChar => "以词定字快捷键",
         }
     }
 
@@ -289,8 +305,10 @@ impl Feature {
             Self::VocabularyTranslation => &[(PageId::Cloud, "cloud.vocabulary_translation")],
             Self::TranslatePanel => &[(PageId::Shortcuts, "shortcut.translate_panel")],
             Self::Pronounce => &[(PageId::Shortcuts, "shortcut.pronounce")],
+            Self::PickChar => &[(PageId::Shortcuts, "shortcut.pick_char")],
             Self::KeyHint => &[(PageId::Input, "input.key_hint")],
             Self::ShowTones => &[(PageId::Candidates, "candidates.show_tones")],
+            Self::CandidateDiffHighlight => &[(PageId::Appearance, "appearance.diff_highlight")],
             Self::NumpadDigit => &[(PageId::Candidates, "candidates.numpad_digit")],
             Self::ShuangpinRawWindow => &[(PageId::Input, "input.raw_window")],
             Self::SingleChars => &[
@@ -301,6 +319,7 @@ impl Feature {
                 (PageId::Shortcuts, "shortcuts.next_word"),
                 (PageId::Shortcuts, "shortcut.next_word"),
             ],
+            Self::SyllableJump => &[(PageId::Shortcuts, "shortcuts.syllable_jump")],
             Self::CandidateFontWeight => &[(PageId::Appearance, "appearance.candidate_weight")],
             Self::VerticalReverseAbove => &[(PageId::Appearance, "appearance.reverse_above")],
             Self::PairPunctuation => &[

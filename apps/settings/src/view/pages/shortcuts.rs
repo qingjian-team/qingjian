@@ -133,6 +133,15 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?);
     }
+    if Feature::PickChar.here() {
+        rows.push(recorder(
+            ui,
+            page,
+            Shortcut::PickChar,
+            Some(tr("shortcuts.pick_char_info")),
+            false,
+        )?);
+    }
     if Feature::TranslatePanel.here() {
         rows.push(recorder(
             ui,
@@ -204,6 +213,19 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         } else {
             Branch::leaf(head)
         });
+    }
+    if Feature::SyllableJump.here() {
+        let ctrl = control_key();
+        let info = tr_args("shortcuts.syllable_jump_info", &[("ctrl", &ctrl)]);
+        rows.push(Branch::leaf(toggle_info(
+            ui,
+            page,
+            tr("shortcuts.syllable_jump"),
+            Some(&info),
+            ("shortcut", "syllable_jump"),
+            config.shortcut.syllable_jump,
+            false,
+        )?));
     }
     out.push(section_title(
         ui,

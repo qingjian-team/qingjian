@@ -4,8 +4,8 @@
 //! 这里只有规则和「补过、还没跳过的右半边」的记录。光标后面是什么只有壳读得到：跳过与删一对由壳核对文档里
 //! 真是这个字再做，对不上就照常插入 / 照常退格，所以用户自己挪了光标也不会删错字。
 
-/// 全角的左右半边：中文与日文标点。
-const FULL_WIDTH: [(char, char); 9] = [
+/// 全角的左右半边：中文与日文标点，覆盖符号面板中的全部成对括号与引号。
+const FULL_WIDTH: [(char, char); 14] = [
     ('（', '）'),
     ('【', '】'),
     ('「', '」'),
@@ -13,8 +13,13 @@ const FULL_WIDTH: [(char, char); 9] = [
     ('《', '》'),
     ('〈', '〉'),
     ('〔', '〕'),
+    ('［', '］'),
+    ('｛', '｝'),
+    ('〖', '〗'),
+    ('＜', '＞'),
     ('“', '”'),
     ('‘', '’'),
+    ('〝', '〞'),
 ];
 
 /// 半角的左右半边（英文）。不含 `'`（don't 里的撇号）与 `<`（比较号），补了反而要删。
@@ -177,6 +182,33 @@ mod tests {
         assert_eq!(pairs.backspace(), None);
         // 中间打过字，右半边仍然认得
         assert_eq!(pairs.edit("”", true), Some(PairEdit::Skip { closer: '”' }));
+    }
+
+    #[test]
+    fn extended_full_width_brackets_and_quotes_pair_and_skip() {
+        let mut pairs = Pairs::default();
+        for (open, close) in [
+            ("［", "］"),
+            ("｛", "｝"),
+            ("〖", "〗"),
+            ("＜", "＞"),
+            ("〝", "〞"),
+        ] {
+            let expected = format!("{open}{close}");
+            assert_eq!(pairs.edit(open, true), insert(&expected));
+            assert_eq!(
+                pairs.backspace(),
+                Some((open.chars().next().unwrap(), close.chars().next().unwrap()))
+            );
+            assert_eq!(pairs.edit(open, true), insert(&expected));
+            pairs.note_typed();
+            assert_eq!(
+                pairs.edit(close, true),
+                Some(PairEdit::Skip {
+                    closer: close.chars().next().unwrap()
+                })
+            );
+        }
     }
 
     #[test]

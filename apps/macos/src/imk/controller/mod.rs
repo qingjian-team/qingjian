@@ -396,6 +396,26 @@ impl QingjianInputController {
         // 以前在这里被截走后原样还给应用，全角转换就没机会做了。
         // 表达式模式（`v2^3`）里 ⇧+数字打的是 `^ * ( )`，不当快捷键
         let composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
+        // 按词跳快捷键（`[shortcut] next_word`，缺省 ⌃V）：只在组句时拿走；首选是整句时定住第一个词，
+        // 跳不动也吃掉，避免组句中误触发应用快捷键。
+        if composing
+            && let Some(combo) = host::with(|h| h.next_word_keys).flatten()
+            && pressed == combo.modifiers
+            && typed.as_deref().and_then(|t| t.chars().next()) == Some(combo.key)
+        {
+            let committed = host::with(|h| {
+                let lead = h.session.candidate(0)?;
+                h.engine.hold_next_word(&lead)
+            })
+            .flatten();
+            if let Some(text) = committed {
+                if !text.is_empty() {
+                    client.insert_text(&text);
+                }
+                self.refresh(client);
+            }
+            return true;
+        }
         let expression = composing && host::with(|h| h.engine.expression_mode()).unwrap_or(false);
         if composing
             && !expression
@@ -471,6 +491,20 @@ impl QingjianInputController {
         };
         if let Some(selector) = selector {
             return self.handle_command(selector, event.isARepeat(), client);
+        }
+        // 按音节首字母跳光标（`[shortcut] syllable_jump`，缺省开）：只在组句中且未命中上方显式快捷键时生效；
+        // 没匹配到对应音节时交还应用。
+        if composing
+            && pressed == Modifiers::CONTROL
+            && let Some(letter) = typed
+                .as_deref()
+                .and_then(|t| t.chars().next())
+                .filter(|c| c.is_ascii_lowercase())
+            && host::with(|h| h.syllable_jump && h.engine.move_cursor_to_syllable(letter))
+                .unwrap_or(false)
+        {
+            self.refresh(client);
+            return true;
         }
         if command || control {
             return false;

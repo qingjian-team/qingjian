@@ -28,6 +28,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Input,
+        "input.zero_initial_abbreviation",
+        "input/sentence",
+        "零声母简写",
+    ),
+    (
+        PageId::Input,
         "input.raw_preedit",
         "input/fuzzy-and-shuangpin",
         "双拼",
@@ -180,6 +186,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "排布",
     ),
     (
+        PageId::Appearance,
+        "appearance.diff_highlight",
+        "personalize/appearance",
+        "候选差异字高亮",
+    ),
+    (
         PageId::Shortcuts,
         "shortcuts.page_keys",
         "personalize/keys-settings",
@@ -208,6 +220,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "shortcuts.extra_candidate_navigation",
         "personalize/keys-settings",
         "Emacs 风格候选键（macOS）",
+    ),
+    (
+        PageId::Shortcuts,
+        "shortcuts.syllable_jump",
+        "personalize/keys-settings",
+        "按音节首字母跳光标（macOS、Windows）",
     ),
     (
         PageId::Shortcuts,

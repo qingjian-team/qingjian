@@ -18,6 +18,8 @@ mod window_class;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
@@ -62,6 +64,9 @@ pub struct UiHandle {
 
     /// UI 线程 id，`PostThreadMessageW` 用。
     thread_id: u32,
+
+    /// 候选窗口当前是否在光标上方倒着排（UI 线程写、Router 线程读）。
+    reversed: Arc<AtomicBool>,
 }
 
 impl UiHandle {
@@ -74,14 +79,26 @@ impl UiHandle {
         // 用 Option<u32> 而非 Result 回报，免得 windows Error 跨线程。
         let (ready_tx, ready_rx) = mpsc::channel::<Option<u32>>();
         let (command_tx, command_rx) = mpsc::channel::<UiCommand>();
+        let reversed = Arc::new(AtomicBool::new(false));
+        let ui_reversed = Arc::clone(&reversed);
         thread::Builder::new()
             .name("qingjian-candidates".to_owned())
-            .spawn(move || run(command_rx, &ready_tx, on_status, on_click, on_panel))
+            .spawn(move || {
+                run(
+                    command_rx,
+                    &ready_tx,
+                    on_status,
+                    on_click,
+                    on_panel,
+                    ui_reversed,
+                )
+            })
             .map_err(|_| Error::from(E_FAIL))?;
         match ready_rx.recv() {
             Ok(Some(thread_id)) => Ok(Self {
                 sender: command_tx,
                 thread_id,
+                reversed,
             }),
             _ => Err(Error::from(E_FAIL)),
         }
@@ -126,6 +143,10 @@ impl CandidateSink for UiHandle {
 
     fn close_menu(&self) {
         self.post(UiCommand::MenuClose);
+    }
+
+    fn reversed(&self) -> bool {
+        self.reversed.load(Ordering::Relaxed)
     }
 }
 
@@ -185,6 +206,7 @@ fn run(
     on_status: StatusEvents,
     on_click: CandidateClicks,
     on_panel: PanelEvents,
+    reversed: Arc<AtomicBool>,
 ) {
     // 按物理像素定位，与应用报来的组句屏幕矩形对齐；已设过会失败，忽略。
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -192,7 +214,7 @@ fn run(
     // 装上时随 Configure 命令建。
     let painter: SharedPainter = Rc::new(RefCell::new(None));
     // 先建窗口再报 id：建窗口顺带建起本线程的消息队列，之后 PostThreadMessageW 才有处可投。
-    let window = match CandidateWindow::new(painter.clone(), on_click) {
+    let window = match CandidateWindow::new(painter.clone(), on_click, reversed) {
         Ok(window) => window,
         Err(error) => {
             tracing::error!(%error, "建候选窗口失败，Server 将不显示候选框");

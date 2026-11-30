@@ -365,6 +365,114 @@ impl Engine {
         len > 0 && (0..len).all(|_| self.composition.move_right())
     }
 
+    /// 光标跳到首字母为 `letter` 的音节前（`Ctrl + 字母` / macOS `⌃ + 字母`）。
+    ///
+    /// 有多个同首字母音节时按光标位置往后循环（到末尾折回第一个）；
+    /// 当前拼音里没有该字母开头的音节，或不在拼音组句（英文、直输段、表达式、问字、注音、纯形码、九宫格）时返回 `false`，
+    /// 光标不动、壳把组合键交还应用。
+    pub fn move_cursor_to_syllable(&mut self, letter: char) -> bool {
+        if !letter.is_ascii_alphabetic()
+            || self.composition.is_empty()
+            || self.english_mode
+            || self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || !self.phonetic
+            || self.nine_key
+        {
+            return false;
+        }
+        let target = letter.to_ascii_lowercase();
+        let matches = self.syllable_positions_for(target);
+        if matches.is_empty() {
+            return false;
+        }
+        let cursor = self.composition.cursor();
+        let next = matches
+            .iter()
+            .copied()
+            .find(|&pos| pos > cursor)
+            .unwrap_or(matches[0]);
+        self.composition.move_to(next);
+        true
+    }
+
+    /// 缓冲区里所有以 `target`（小写 ASCII 字母）开头的音节起始字节位置，按出现先后排。
+    fn syllable_positions_for(&self, target: char) -> Vec<usize> {
+        let text = self.composition.text();
+        if let Some(layout) = &self.shuangpin {
+            let decoded = layout.decode_fuzzy(text, &self.fuzzy);
+            let mut offset = 0;
+            let mut by_pinyin = Vec::new();
+            let mut by_key = Vec::new();
+            for unit in decoded.units() {
+                if unit.is_separator() {
+                    offset += unit.keys.len();
+                    continue;
+                }
+                if unit.pinyin.starts_with(target) {
+                    by_pinyin.push(offset);
+                }
+                if unit.keys.starts_with(target) {
+                    by_key.push(offset);
+                }
+                offset += unit.keys.len();
+            }
+            // 解不动的尾巴按首字母兜底（如末尾敲错的音节）
+            let tail_start = offset + text[offset..].bytes().take_while(|&b| b == b'\'').count();
+            if tail_start < text.len() && text[tail_start..].starts_with(target) {
+                by_pinyin.push(tail_start);
+                by_key.push(tail_start);
+            }
+            let (primary, fallback) = if self.shuangpin_raw_preedit {
+                (by_key, by_pinyin)
+            } else {
+                (by_pinyin, by_key)
+            };
+            return if primary.is_empty() {
+                fallback
+            } else {
+                primary
+            };
+        }
+        let mut positions = Vec::new();
+        match segment_longest_prefix(text) {
+            Ok((segmentations, _)) => {
+                let mut pos = 0;
+                if let Some(best) = segmentations.first() {
+                    for syllable in &best.syllables {
+                        while text.as_bytes().get(pos) == Some(&b'\'') {
+                            pos += 1;
+                        }
+                        if text[pos..].starts_with(&syllable.text) {
+                            if syllable.text.starts_with(target) {
+                                positions.push(pos);
+                            }
+                            pos += syllable.text.len();
+                        }
+                    }
+                }
+                while text.as_bytes().get(pos) == Some(&b'\'') {
+                    pos += 1;
+                }
+                if pos < text.len() && text[pos..].starts_with(target) {
+                    positions.push(pos);
+                }
+            }
+            Err(_) => {
+                let mut pos = 0;
+                for part in text.split('\'') {
+                    if !part.is_empty() && part.starts_with(target) {
+                        positions.push(pos);
+                    }
+                    pos += part.len() + 1;
+                }
+            }
+        }
+        positions
+    }
+
     /// 删掉光标前的全部拼音（壳里 ⌘⌫），光标后的留着。光标在开头时返回 `false`。
     pub fn delete_to_start(&mut self) -> bool {
         self.note_edit();

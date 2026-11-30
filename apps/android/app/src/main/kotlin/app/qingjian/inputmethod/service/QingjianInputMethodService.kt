@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -17,6 +19,7 @@ import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.clipboard.ClipboardImageProvider
+import app.qingjian.inputmethod.clipboard.ClipboardImageSaver
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.clipboard.ClipboardWatcher
 import app.qingjian.inputmethod.clipboard.sync.NeonEdgeView
@@ -28,7 +31,6 @@ import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.store.ClipboardStore
 import app.qingjian.inputmethod.core.store.PhraseItem
-import app.qingjian.inputmethod.core.store.PhraseRules
 import app.qingjian.inputmethod.core.store.Shuangpin
 import app.qingjian.inputmethod.keyboard.KeyboardView
 import app.qingjian.inputmethod.keyboard.ShiftState
@@ -37,9 +39,7 @@ import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.panel.PanelActions
 import app.qingjian.inputmethod.panel.PanelKind
 import app.qingjian.inputmethod.panel.VoicePanel
-import app.qingjian.inputmethod.panel.clipboard.ClipboardPanel
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
-import app.qingjian.inputmethod.panel.editor.PhraseEditor
 import app.qingjian.inputmethod.service.input.Composer
 import app.qingjian.inputmethod.service.input.Language
 import app.qingjian.inputmethod.service.input.enterLabel
@@ -52,17 +52,15 @@ import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.settings.home.MainActivity
-import app.qingjian.inputmethod.settings.page.CloudSettingsActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
-import app.qingjian.inputmethod.theme.Palette
 import app.qingjian.inputmethod.translate.QuickTranslate
-import app.qingjian.inputmethod.translate.TranslateBar
 import app.qingjian.inputmethod.voice.VoiceInput
+import kotlin.concurrent.thread
 
 /** 输入法服务：管生命周期、设置与视图，输入逻辑在 [Composer]。 */
 class QingjianInputMethodService :
     InputMethodService(), Composer.Host, CandidateBarView.Listener, KeyboardView.Listener, PanelActions, VoiceInput.Host,
-    GameMode.Host {
+    GameMode.Host, FloatingEditors.Host {
     private lateinit var engine: Engine
     private lateinit var composer: Composer
     private var panel: InputPanel? = null
@@ -105,7 +103,8 @@ class QingjianInputMethodService :
     }
 
     /** 浮在键盘上方接管打字的编辑条（常用语编辑框、快捷翻译）；null 是没开。 */
-    private var editor: FloatingEditor? = null
+    private lateinit var editors: FloatingEditors
+    private val editor: FloatingEditor? get() = if (::editors.isInitialized) editors.current else null
 
     private lateinit var quickTranslate: QuickTranslate
 
@@ -149,6 +148,7 @@ class QingjianInputMethodService :
         cloud = CloudServices(this, engine)
         composer = Composer(engine, this)
         quickTranslate = QuickTranslate(engine) { currentInputConnection }
+        editors = FloatingEditors(this, engine, composer, cloud, quickTranslate, this)
         voice = VoiceInput(this, engine, this)
         Settings.load(this).let { settings ->
             composer.restoreLanguages(
@@ -342,7 +342,12 @@ class QingjianInputMethodService :
         shownCandidates = candidates
         panel?.bar?.show(preedit, candidates)
         if (panel?.openPanel == PanelKind.CANDIDATES) {
-            if (candidates.isEmpty()) closePanel() else panel?.showCandidates(preedit, candidates, composer.singleChars)
+            // 组句结束（preedit 已空）即自动收起展开面板回到主键盘，即使上屏后联想仍带出了 candidates
+            if (preedit.isEmpty() || candidates.isEmpty()) {
+                closePanel()
+            } else {
+                panel?.showCandidates(preedit, candidates, composer.singleChars)
+            }
         }
     }
 
@@ -466,6 +471,8 @@ class QingjianInputMethodService :
 
     override fun commitText(text: String) = composer.commitPanelText(text)
 
+    override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
+
     override fun deleteBackward() = composer.onKey(Key.Backspace)
 
     override fun startResize() {
@@ -564,7 +571,7 @@ class QingjianInputMethodService :
      * 要先配好才能用的功能（语音、快捷翻译）：在工具栏的位置放一句提示，点它打开 [page]；
      * 不只弹 toast：toast 一闪就过，也没有去设置的路。键盘没建起来时退回 toast。
      */
-    private fun needsSetup(message: String, page: Class<*>) {
+    override fun needsSetup(message: String, page: Class<*>) {
         val bar = panel?.bar ?: return toast(message)
         closePanel()
         bar.showNotice(message) {
@@ -602,110 +609,34 @@ class QingjianInputMethodService :
         toast("这里不能直接发图片，已放进剪贴板，长按输入框粘贴")
     }
 
-    /** 加 / 改常用语：收起面板，键盘上方摆编辑框，打的字进编辑框；完成或收起回常用语页。 */
-    override fun editPhrase(phrase: PhraseItem?, group: String) {
-        closeEditor()
-        closePanel()
-        composer.abandon()
-        val groups = ClipboardStore.phrases(this).groups.let { if (group in it) it else it + group }
-        val editor = PhraseEditor(
-            this, Palette.of(this), groups, phrase, group,
-            onDone = { text, chosenGroup, code ->
-                if (phrase == null) {
-                    ClipboardStore.addPhrase(this, text, chosenGroup, code)
-                } else {
-                    ClipboardStore.updatePhrase(this, phrase.index, text, chosenGroup, code)
+    override fun saveImage(path: String) {
+        val main = Handler(Looper.getMainLooper())
+        val app = applicationContext
+        thread(name = "qingjian-save-image") {
+            val outcome = ClipboardImageSaver.save(app, path)
+            main.post {
+                when (outcome) {
+                    ClipboardImageSaver.Outcome.Saved -> toast("已保存到相册")
+                    is ClipboardImageSaver.Outcome.Failed -> toast(outcome.message)
                 }
-                if (text.isNotBlank()) ClipboardPanel.lastGroup = chosenGroup.trim().ifEmpty { PhraseRules.defaultGroup }
-                phrasesChanged()
-                closeEditor()
-                openPanel(PanelKind.PHRASES)
-            },
-            onCancel = {
-                closeEditor()
-                openPanel(PanelKind.PHRASES)
-            },
-            onFocusCode = { code ->
-                composer.abandon()
-                composer.directInput = code || currentInputEditorInfo?.wantsDirectInput() == true
-                showKeyboard()
-            },
-            onCursorMoved = composer::onCursorMovedAway,
-        )
-        engine.setMetered(false)
-        this.editor = editor
+            }
+        }
+    }
+
+    override val wantsDirectInput: Boolean get() = currentInputEditorInfo?.wantsDirectInput() == true
+
+    override fun showEditor(editor: View?) {
         panel?.showEditor(editor)
     }
 
-    override fun editClip(index: Int, text: String) {
-        closeEditor()
-        closePanel()
-        composer.abandon()
-        val editor = PhraseEditor(
-            this, Palette.of(this), emptyList(), null, "",
-            onDone = { edited, _, _ ->
-                ClipboardStore.edit(this, index, text, edited, clipboardLimit)
-                ClipboardSync.changed()
-                closeEditor()
-                openPanel(PanelKind.CLIPBOARD)
-            },
-            onCancel = {
-                closeEditor()
-                openPanel(PanelKind.CLIPBOARD)
-            },
-            onFocusCode = {},
-            clip = text,
-            onCursorMoved = composer::onCursorMovedAway,
-        )
-        engine.setMetered(false)
-        this.editor = editor
-        panel?.showEditor(editor)
-    }
+    override fun editPhrase(phrase: PhraseItem?, group: String) = editors.editPhrase(phrase, group)
 
-    /**
-     * 工具栏的翻译：开快捷翻译条（再点一下收起，译文留着）。没配云端就提示去设置。
-     * 方向胶囊写学习语言。
-     */
-    private fun toggleTranslate() {
-        if (editor is TranslateBar) {
-            closeEditor()
-            return
-        }
-        if (!cloud.sync(translate = true)) {
-            needsSetup(getString(R.string.translate_needs_setup), CloudSettingsActivity::class.java)
-            return
-        }
-        closeEditor()
-        closePanel()
-        composer.abandon()
-        val bar = TranslateBar(
-            this, Palette.of(this), partner = "英",
-            onSource = quickTranslate::onSource,
-            onConfirm = { closeEditor() },
-            onCancel = {
-                quickTranslate.discard()
-                closeEditor()
-            },
-            onCursorMoved = composer::onCursorMovedAway,
-        )
-        quickTranslate.bar = bar
-        engine.setMetered(false)
-        editor = bar
-        panel?.showEditor(bar)
-        showKeyboard()
-    }
+    override fun editClip(index: Int, text: String) = editors.editClip(index, text)
+
+    private fun toggleTranslate() = editors.toggleTranslate()
 
     private fun closeEditor() {
-        if (editor == null) return
-        // 快捷翻译收起（确定、再点图标、换输入框）都把已有的译文落定；取消在这之前已经撤掉了
-        if (editor is TranslateBar) quickTranslate.finish()
-        composer.abandon()
-        // 编辑条里打的字不进应用，不算「打了多少字」；收起后照常记
-        engine.setMetered(true)
-        editor = null
-        composer.directInput = currentInputEditorInfo?.wantsDirectInput() == true
-        panel?.showEditor(null)
-        showKeyboard()
+        if (::editors.isInitialized) editors.close()
     }
 
     /** 工具栏的话筒、全面屏底栏的语音键：点一下开始说，说完点「完成」。 */

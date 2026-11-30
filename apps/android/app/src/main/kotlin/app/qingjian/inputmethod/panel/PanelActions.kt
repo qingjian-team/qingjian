@@ -10,8 +10,11 @@ interface PanelActions {
     /** 回到键盘。 */
     fun closePanel()
 
-    /** 面板里点了一个符号或表情：组句中先顶首选再上屏。 */
+    /** 面板里点了一个表情、剪贴板文字或常用语：组句中先顶首选再上屏。 */
     fun commitText(text: String)
+
+    /** 符号面板里点了一个符号：组句中先顶首选，再按成对符号规则上屏。 */
+    fun commitSymbol(text: String)
 
     fun deleteBackward()
 
@@ -53,6 +56,9 @@ interface PanelActions {
 
     /** 剪贴板里点了一张图（图片文件路径）：发进输入框，输入框不收图片就放回系统剪贴板。 */
     fun commitImage(path: String)
+
+    /** 把剪贴板里的图片保存到系统相册。 */
+    fun saveImage(path: String)
 
     /** 剪贴板里点了「拆词」。 */
     fun openPieces(text: String)

@@ -200,7 +200,12 @@ impl Vocabulary {
     }
 
     /// 弹出存文件的窗口，把当前筛出来的词写进去；没选位置返回 `Ok(None)`。
-    pub fn export(&self, format: Format, query: &str) -> Result<Option<PathBuf>, String> {
+    pub fn export(
+        &self,
+        format: Format,
+        query: &str,
+        parent: Option<&bamboo_slip::ParentWindow>,
+    ) -> Result<Option<PathBuf>, String> {
         let words = self.matching(query);
         if words.is_empty() {
             return Err(tr("vocabulary.nothing_to_export").to_owned());
@@ -209,12 +214,14 @@ impl Vocabulary {
             "vocabulary.file_name",
             &[("date", &self.today), ("extension", &format.extension())],
         );
-        let Some(target) = rfd::FileDialog::new()
+        let mut dialog = rfd::FileDialog::new()
             .set_title(tr("vocabulary.export_title"))
             .set_file_name(&name)
-            .add_filter(format.label(), &[format.extension()])
-            .save_file()
-        else {
+            .add_filter(format.label(), &[format.extension()]);
+        if let Some(parent) = parent {
+            dialog = dialog.set_parent(parent);
+        }
+        let Some(target) = dialog.save_file() else {
             return Ok(None);
         };
         // 补过中文的老记录导出时也带上

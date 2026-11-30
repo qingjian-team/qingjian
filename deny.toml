@@ -29,6 +29,10 @@ ignore = [
     # ttf-parser 停止维护。bamboo-slip 直接用它查字体轮廓表，fontdb / cosmic-text
     # 也依赖它；上游换成别的库之后再跟。
     "RUSTSEC-2026-0192",
+    # snow 0.10 / spake2 0.4 → curve25519-dalek 4.1.3 的 AVX-512 后端算术缺陷。
+    # 5.x 链路（ed25519-dalek）已升至 5.1.0；4.0–4.1.3 仅 nightly + AVX-512 触发，
+    # 本仓库使用 stable 编译不受影响，待 snow / spake2 升到 curve25519-dalek 5 后删掉。
+    "RUSTSEC-2026-0620",
 ]
 # yanked 版本意味着作者主动撤回（通常是严重缺陷或误发）。默认只是 warn，
 # 而 warn 不会让这一步失败，等于没查：这里设成 deny。

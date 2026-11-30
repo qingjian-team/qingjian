@@ -69,7 +69,6 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
             )?;
             if let Some(intent) = &self.association {
                 if !self.shared.association_pending(intent.request) {
-                    log("association request cancelled before anchor capture");
                     self.report_association(intent.request, false);
                     return Ok(());
                 }
@@ -77,9 +76,6 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
                     AssociationAnchor::capture(&self.context, ec, intent.request, text)
                 });
                 let anchored = anchor.is_some();
-                log(&format!(
-                    "association write acknowledged: anchored={anchored}"
-                ));
                 self.shared.set_association_anchor(anchor);
                 self.report_association(intent.request, anchored);
             }
@@ -110,6 +106,7 @@ impl UpdateSession_Impl {
         if let Ok(mut guard) = self.engine.try_borrow_mut()
             && let Some(client) = guard.as_mut()
             && let Err(error) = client.association_applied(request, anchored)
+            && !self.shared.is_private()
         {
             log(&format!("association acknowledgement failed: {error}"));
         }

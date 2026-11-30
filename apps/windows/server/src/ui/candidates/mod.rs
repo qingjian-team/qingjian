@@ -12,6 +12,8 @@ pub(crate) mod view;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{E_INVALIDARG, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
@@ -89,6 +91,9 @@ pub(crate) struct CandidateWindow {
     /// 高亮的过渡会把正着那帧当上一帧，每敲一键都从顶上滑到 1。
     reversed: Cell<bool>,
 
+    /// 同步给 Router 线程读的当前倒排状态，用来翻转竖排倒序时的上下方向键。
+    shared_reversed: Arc<AtomicBool>,
+
     /// 青简渲染器；`None` 走 GDI。
     painter: SharedPainter,
 
@@ -107,7 +112,11 @@ pub(crate) struct CandidateWindow {
 
 impl CandidateWindow {
     /// 建一个隐藏的候选窗口；点中候选或译词时调 `on_click`。
-    pub(crate) fn new(painter: SharedPainter, on_click: CandidateClicks) -> Result<Self> {
+    pub(crate) fn new(
+        painter: SharedPainter,
+        on_click: CandidateClicks,
+        shared_reversed: Arc<AtomicBool>,
+    ) -> Result<Self> {
         CLASS.ensure(|| WNDCLASSEXW {
             lpfnWndProc: Some(wndproc),
             hInstance: super::module_handle(),
@@ -150,6 +159,7 @@ impl CandidateWindow {
             dark: Cell::new(dark),
             logged_dpi: Cell::new(None),
             reversed: Cell::new(false),
+            shared_reversed,
             painter,
             position: Cell::new((0, 0)),
             backdrop: Backdrop::new(hwnd),
@@ -183,7 +193,7 @@ impl CandidateWindow {
         let guess = self.reversed.get();
         let rendered = self.render(guess).and_then(|rendered| {
             let reversed = self.reverses_above(&rendered, anchor);
-            self.reversed.set(reversed);
+            self.set_reversed(reversed);
             if reversed == guess {
                 Some(rendered)
             } else {
@@ -226,6 +236,7 @@ impl CandidateWindow {
                 })
             }
             None => {
+                self.set_reversed(false);
                 click::set_hits(Vec::new(), (0, 0), None);
                 self.backdrop.update(None, self.dark.get());
                 self.show_gdi(anchor).map(|()| None)
@@ -342,8 +353,14 @@ impl CandidateWindow {
         menu::close();
     }
 
+    fn set_reversed(&self, reversed: bool) {
+        self.reversed.set(reversed);
+        self.shared_reversed.store(reversed, Ordering::Relaxed);
+    }
+
     pub(crate) fn hide(&self) {
         menu::close();
+        self.set_reversed(false);
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
         if let Some(window) = &self.key_hint_window {
             window.hide();

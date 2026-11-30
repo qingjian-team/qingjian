@@ -41,6 +41,15 @@ With Ctrl + . 切换全半角标点 (Ctrl + . switches punctuation width) on, `C
 It's off by default so it doesn't take over the app's own shortcut. On macOS, English-mode punctuation is always half-width, so the shortcut doesn't switch there and the key goes to the app.
 To use a different key combination, see [Editing the configuration file](../advanced/config-file.md).
 
+## Jump to syllable by initial (macOS, Windows)
+
+按音节首字母跳光标 (Jump to syllable by initial) under 设置 → 快捷键 → 候选 (Settings → Shortcuts → Candidates) is on by default. While typing a long pinyin string, press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor before a matching syllable (such as `wo'jin'tian|'xiang'qu`), recalculating candidates for the pinyin before the cursor; press again to cycle through matching syllables.
+
+- Enabled explicit shortcuts take priority (such as `Ctrl + D` for single-character mode, `Ctrl + V` for next word, or Emacs-style candidate keys on macOS).
+- When no syllable starts with that letter, the key passes through to the app.
+- In Shuangpin, initials match the decoded pinyin first and fall back to the typed first key (reversed when raw keys are shown in the input box).
+- Controlled by `[shortcut] syllable_jump = true` in the configuration file.
+
 ## Shortcut for switching Simplified and Traditional (Windows)
 
 With Ctrl + Shift + F 切换简繁输出 (Ctrl + Shift + F switches Simplified/Traditional) on, `Ctrl + Shift + F` switches output between Simplified and Traditional. Candidates change to the new forms right away, the pinyin you are typing stays, and text already committed doesn't change.

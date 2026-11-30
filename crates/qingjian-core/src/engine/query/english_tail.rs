@@ -128,16 +128,27 @@ impl Engine {
     /// 头段只覆盖一部分音节，整段读法多出来的那几个音节会白拿一份按长度累积的个人加成。
     /// `woxiangxuexirust` 上实测头段拿 +6.9、整段拿 +21.2，个人模型越肥差距越大——
     /// 用户打得越多混输越打不出来。这是「哪种输入方式」的判断，本来也该由静态模型定，不归个人频次管。
+    ///
+    /// 例外：用户已经在这串完整键下明确选过中文词、或整段正好是一个用户自造词（例如 `nailong` 选过 奶龙）时，
+    /// 直接按拼音读，不再让英文尾段（`long` → 那long）把整段截断。
     pub(super) fn mixed_beats_plain(&self, scope: &str, tail: &EnglishTail) -> bool {
+        let Ok(plain_segmentations) = parser::segment(scope) else {
+            return false;
+        };
+        if self.has_chosen_plain_word(scope, &plain_segmentations) {
+            return false;
+        }
         // 按整句同一个规则挑切分：切分器打平时贪心取的那种（`zhengcenanti` 的 zheng cen an ti）会让拼音读法白白输掉
-        let convert = |text: &str, whole: bool| {
-            let segmentations = parser::segment(text).ok()?;
-            let best = self.sentence_segmentation(&segmentations, true)?;
+        let convert_from = |segmentations: &[Segmentation], whole: bool| {
+            let best = self.sentence_segmentation(segmentations, true)?;
             self.convert_sentence_with(&best.patterns(), true, whole)
         };
+        let Ok(head_segmentations) = parser::segment(&scope[..tail.head_len]) else {
+            return false;
+        };
         let (Some(head), Some(plain)) = (
-            convert(&scope[..tail.head_len], false),
-            convert(scope, true),
+            convert_from(&head_segmentations, false),
+            convert_from(&plain_segmentations, true),
         ) else {
             return false;
         };
@@ -153,9 +164,33 @@ impl Engine {
             plain = %plain.text, plain = plain_score,
             tail_log_prob = tail.log_prob, mixed,
             wins = mixed > plain_score,
-            "混输比分"
+            "mixed vs plain score"
         );
         mixed > plain_score
+    }
+
+    /// 整段完整切分是否命中了用户自造词，或用户在这串完整键下明确选过的词库词。
+    fn has_chosen_plain_word(&self, scope: &str, segmentations: &[Segmentation]) -> bool {
+        let dictionaries = self.all_dictionaries();
+        let user_words = self.learner.user_words();
+        for segmentation in segmentations {
+            if segmentation.incomplete_count() > 0 {
+                continue;
+            }
+            let patterns = segmentation.patterns();
+            if user_words.is_some_and(|words| !words.lookup_exact(&patterns).is_empty()) {
+                return true;
+            }
+            if dictionaries.iter().any(|dictionary| {
+                dictionary
+                    .lookup_exact(&patterns)
+                    .iter()
+                    .any(|hit| self.learner.choice_weight(scope, hit.text) > 0)
+            }) {
+                return true;
+            }
+        }
+        false
     }
 
     /// 头段拼音转成的汉字加上英文尾段：候选的音节是头段的全拼音节加上敲的尾段字母（上屏按它们消耗拼音）。

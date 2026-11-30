@@ -33,11 +33,19 @@ impl Router {
                     .commit_index(self.highlight)
                     .map_or(Effect::Navigated, |text| Effect::Changed(Some(text)));
             }
-            codes::DOWN | codes::RIGHT => {
+            codes::DOWN => {
+                self.move_highlight(if self.candidates_reversed() { -1 } else { 1 });
+                return Effect::Navigated;
+            }
+            codes::UP => {
+                self.move_highlight(if self.candidates_reversed() { 1 } else { -1 });
+                return Effect::Navigated;
+            }
+            codes::RIGHT => {
                 self.move_highlight(1);
                 return Effect::Navigated;
             }
-            codes::UP | codes::LEFT => {
+            codes::LEFT => {
                 self.move_highlight(-1);
                 return Effect::Navigated;
             }
@@ -93,24 +101,32 @@ impl Router {
             let raw = self.vietnamese.raw();
             let current = self.vietnamese.current();
             let phrase_prefix = self.vietnamese.phrase_prefix();
+            let show_translation =
+                self.engine.learning_language() != qingjian_core::Language::Chinese;
             let mut candidates: Vec<Candidate> = Vec::new();
             if let Some(words) = &self.vietnamese_words {
                 for word in qingjian_core::suggest_vietnamese(words, phrase_prefix, current, 7) {
                     if !candidates.iter().any(|candidate| candidate.text == word) {
-                        let translation = self
-                            .vietnamese_glossary
-                            .as_ref()
-                            .and_then(|glossary| glossary.translate(&word));
+                        let translation = show_translation
+                            .then(|| {
+                                self.vietnamese_glossary
+                                    .as_ref()
+                                    .and_then(|glossary| glossary.translate(&word))
+                            })
+                            .flatten();
                         candidates.push(vietnamese_candidate(&word, translation));
                     }
                 }
             }
             if !current.is_empty() && !candidates.iter().any(|candidate| candidate.text == current)
             {
-                let translation = self
-                    .vietnamese_glossary
-                    .as_ref()
-                    .and_then(|glossary| glossary.translate(current));
+                let translation = show_translation
+                    .then(|| {
+                        self.vietnamese_glossary
+                            .as_ref()
+                            .and_then(|glossary| glossary.translate(current))
+                    })
+                    .flatten();
                 let phrase_count = candidates
                     .iter()
                     .take_while(|candidate| candidate.text.starts_with(phrase_prefix))

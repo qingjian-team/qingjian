@@ -107,7 +107,13 @@ fn downloads_and_cache_go_to_local() {
     write(&root.join("models/zhiyi/model.bin"), "model");
     write(&root.join("update.json"), "{}");
     write(&root.join("user.tsv"), "words");
-    UserDirs::new(root.clone(), local.clone()).prepare();
+    let dirs = UserDirs::new(root.clone(), local.clone());
+    assert_eq!(dirs.clipboard(), local.join("clipboard"));
+    assert_eq!(
+        UserDirs::at(root.clone()).clipboard(),
+        root.join("clipboard")
+    );
+    dirs.prepare();
     assert!(local.join("downloads/models/zhiyi/model.bin").is_file());
     assert!(local.join("cache/update.json").is_file());
     assert!(root.join("learning/user.tsv").is_file());
@@ -211,5 +217,25 @@ fn nothing_to_move_means_no_backup() {
     write(&root.join("learning/user.tsv"), "words");
     UserDirs::at(root.clone()).prepare();
     assert!(!root.join("backup-before-0.3.4").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 知意的 ONNX 版从 `zhiyi-onnx/` 改到清单 id 的 `zhiyi/`；新目录已经在就两个都不动。
+#[test]
+fn zhiyi_onnx_folder_takes_the_index_id() {
+    let root = temp("zhiyi-onnx");
+    let dirs = UserDirs::at(root.clone());
+    write(&dirs.models().join("zhiyi-onnx/laya.int8g.onnx"), "onnx");
+    dirs.prepare();
+    assert!(dirs.models().join("zhiyi/laya.int8g.onnx").is_file());
+    assert!(!dirs.models().join("zhiyi-onnx").exists());
+
+    write(&dirs.models().join("zhiyi-onnx/laya.int8g.onnx"), "older");
+    dirs.prepare();
+    assert!(dirs.models().join("zhiyi-onnx/laya.int8g.onnx").is_file());
+    assert_eq!(
+        std::fs::read_to_string(dirs.models().join("zhiyi/laya.int8g.onnx")).unwrap(),
+        "onnx"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
