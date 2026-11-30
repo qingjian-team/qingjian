@@ -18,6 +18,15 @@ interface PanelActions {
 
     fun deleteBackward()
 
+    /** 编辑板：移光标；[selecting] 时光标那头跟着走、选区变大变小。 */
+    fun moveCursor(move: CursorMove, selecting: Boolean)
+
+    /** 编辑板：全选、复制、剪切、粘贴，[id] 是 `android.R.id` 里对应的那个，同长按输入框的菜单。 */
+    fun editText(id: Int)
+
+    /** 输入框里现在有没有选中的字；编辑板没选中时复制、剪切是灰的。 */
+    val hasSelection: Boolean
+
     /** 候选展开里点了第 [index] 个候选。 */
     fun selectCandidate(index: Int)
 

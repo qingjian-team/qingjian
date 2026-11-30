@@ -15,6 +15,7 @@ import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.KeyboardView
 import app.qingjian.inputmethod.panel.CatalogPanel
+import app.qingjian.inputmethod.panel.EditPanel
 import app.qingjian.inputmethod.panel.FunctionPanel
 import app.qingjian.inputmethod.panel.KeyboardPickerPanel
 import app.qingjian.inputmethod.panel.PanelActions
@@ -105,6 +106,7 @@ class InputPanel(
             PanelKind.CANDIDATES -> CandidateGrid(context, palette, actions, header, settings.textSize.scale)
             PanelKind.CLIPBOARD, PanelKind.PHRASES -> ClipboardPanel(context, palette, actions, header, phrasesFirst = kind == PanelKind.PHRASES)
             PanelKind.PIECES -> PiecesPanel(context, palette, actions, header, text)
+            PanelKind.EDIT -> EditPanel(context, palette, actions, header)
             // 语音面板带着回调，由 [openVoice] 盖上
             PanelKind.VOICE -> return
         }
@@ -144,6 +146,11 @@ class InputPanel(
     /** 剪贴板面板开着时重读（系统剪贴板刚记进一条）。 */
     fun refreshClipboard() {
         if (openPanel == PanelKind.CLIPBOARD) open(PanelKind.CLIPBOARD)
+    }
+
+    /** 编辑板开着时重画（输入框里选中的字变了，复制、剪切跟着亮或灰）。 */
+    fun refreshEdit() {
+        if (openPanel == PanelKind.EDIT) panelView?.invalidate()
     }
 
     /** 候选展开开着时换上这一帧的拼音与候选。 */

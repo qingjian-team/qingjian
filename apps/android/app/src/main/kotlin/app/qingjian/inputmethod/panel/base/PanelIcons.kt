@@ -1,16 +1,18 @@
 package app.qingjian.inputmethod.panel.base
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END }
 
     private val path = Path()
     private val oval = RectF()
+    private val turn = Matrix()
 
     fun draw(canvas: Canvas, icon: Icon, cx: Float, cy: Float, size: Float, paint: Paint) {
         path.rewind()
@@ -52,6 +54,17 @@ object PanelIcons {
             Icon.MINUS -> polyline(5f, 12f, 19f, 12f)
             Icon.SEARCH -> { circle(10.5f, 10.5f, 6.5f); polyline(15.5f, 15.5f, 20f, 20f) }
             Icon.DEVICE -> { polyline(4f, 6f, 20f, 6f, 20f, 16f, 4f, 16f, 4f, 6f); polyline(9f, 19.5f, 15f, 19.5f); polyline(12f, 16f, 12f, 19.5f) }
+            Icon.CURSOR -> cursor()
+            Icon.UP -> arrow(0f)
+            Icon.RIGHT -> arrow(90f)
+            Icon.DOWN -> arrow(180f)
+            Icon.LEFT -> arrow(270f)
+            Icon.BACKSPACE -> { polyline(9f, 5.5f, 21f, 5.5f, 21f, 18.5f, 9f, 18.5f, 3f, 12f, 9f, 5.5f); polyline(12f, 9.5f, 17f, 14.5f); polyline(17f, 9.5f, 12f, 14.5f) }
+            Icon.CUT -> cut()
+            Icon.PASTE -> paste()
+            Icon.SELECT_ALL -> { oval.set(4.5f, 4.5f, 19.5f, 19.5f); path.addRoundRect(oval, 2f, 2f, Path.Direction.CW); polyline(8f, 12.5f, 11f, 15.5f, 16.5f, 9f) }
+            Icon.TO_START -> { polyline(5f, 6f, 5f, 18f); polyline(19f, 12f, 9f, 12f); polyline(13f, 8f, 9f, 12f, 13f, 16f) }
+            Icon.TO_END -> { polyline(19f, 6f, 19f, 18f); polyline(5f, 12f, 15f, 12f); polyline(11f, 8f, 15f, 12f, 11f, 16f) }
         }
         val scale = size / 24f
         canvas.save()
@@ -277,5 +290,37 @@ object PanelIcons {
             path.lineTo(15.5f, 11f)
         }
         polyline(12f, 14.5f, 12f, 16.5f)
+    }
+
+    /** 编辑板入口：一道光标竖线，两边各一个朝外的三角。 */
+    private fun cursor() {
+        polyline(12f, 4f, 12f, 20f)
+        polyline(8.5f, 8.5f, 4.5f, 12f, 8.5f, 15.5f, 8.5f, 8.5f)
+        polyline(15.5f, 8.5f, 19.5f, 12f, 15.5f, 15.5f, 15.5f, 8.5f)
+    }
+
+    /** 空心粗箭头，朝上画好再顺时针转 [degrees] 度。 */
+    private fun arrow(degrees: Float) {
+        polyline(12f, 4f, 19.5f, 11.5f, 15f, 11.5f, 15f, 19.5f, 9f, 19.5f, 9f, 11.5f, 4.5f, 11.5f, 12f, 4f)
+        turn.setRotate(degrees, 12f, 12f)
+        path.transform(turn)
+    }
+
+    /** 剪刀：两个指环，两片刀刃交叉向上。 */
+    private fun cut() {
+        circle(7f, 17.5f, 2.8f)
+        circle(17f, 17.5f, 2.8f)
+        polyline(8.8f, 15.3f, 16.5f, 4.5f)
+        polyline(15.2f, 15.3f, 7.5f, 4.5f)
+    }
+
+    /** 粘贴：夹板上一个加号。 */
+    private fun paste() {
+        oval.set(5f, 5f, 19f, 21f)
+        path.addRoundRect(oval, 2.5f, 2.5f, Path.Direction.CW)
+        oval.set(9f, 3f, 15f, 7f)
+        path.addRoundRect(oval, 1.2f, 1.2f, Path.Direction.CW)
+        polyline(12f, 10.5f, 12f, 17.5f)
+        polyline(8.5f, 14f, 15.5f, 14f)
     }
 }
