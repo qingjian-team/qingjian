@@ -34,6 +34,9 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
     private var backCallback: Any? = null
     private var closing = false
 
+    /** 收起时调（点了按钮、点了外面、返回手势都算）。 */
+    private var onClosed: (() -> Unit)? = null
+
     private fun show(title: String, note: String?, body: View?, buttons: View) {
         root.apply {
             setBackgroundColor(colors.scrim)
@@ -96,6 +99,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let(activity.onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
         }
+        onClosed?.invoke()
         card.animate().translationY(card.height.toFloat() / 3).setDuration(FADE_MS).start()
         root.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
             (root.parent as? ViewGroup)?.removeView(root)
@@ -160,6 +164,9 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         private const val BOTTOM_GAP_DP = 12
         private const val FADE_MS = 180L
         private const val SLIDE_MS = 250L
+
+        /** 配对码的有效期，与 qingjian-clipboard-sync 的 `PAIR_CODE_LIFETIME` 一致。 */
+        private const val CODE_SECONDS = 120
         private val EASE = PathInterpolator(0.2f, 0.9f, 0.3f, 1f)
 
         /** 单选：当前项竹青字带勾，点一项交出下标并收起。 */
@@ -196,6 +203,55 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                 onDone(picked)
             }
             sheet.show(title, note, sheet.list(rows), sheet.buttons(sheet.cancel(), done))
+        }
+
+        /**
+         * 配对码：一格一个数字的大字，下面倒数还剩多久；到时间调 [onRenew] 换一个新的（拿不到就收起）。
+         * 返回这张选项单，配对成功时调用方收起它；[onClosed] 在收起时调。
+         */
+        fun code(activity: Activity, ui: SettingsWidgets, title: String, note: String, code: String, onRenew: () -> String?, onClosed: () -> Unit): Sheet {
+            val sheet = Sheet(activity, ui)
+            sheet.onClosed = onClosed
+            val digits = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val left = ui.text("", 13f, ui.colors.secondary).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, ui.dp(12), 0, 0)
+            }
+            fun fill(value: String) {
+                digits.removeAllViews()
+                value.forEachIndexed { index, digit ->
+                    digits.addView(ui.text(digit.toString(), 28f, ui.colors.text, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        background = ui.rounded(ui.colors.field, 14f)
+                    }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(56)).apply { if (index > 0) marginStart = ui.dp(8) })
+                }
+            }
+            fill(code)
+            var remaining = CODE_SECONDS
+            val tick = object : Runnable {
+                override fun run() {
+                    if (sheet.closing) return
+                    if (remaining <= 0) {
+                        val next = onRenew() ?: return sheet.close()
+                        fill(next)
+                        remaining = CODE_SECONDS
+                    }
+                    left.text = activity.getString(R.string.sync_code_left, remaining / 60, remaining % 60)
+                    remaining--
+                    left.postDelayed(this, 1000)
+                }
+            }
+            val body = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(digits)
+                addView(left)
+            }
+            sheet.show(title, note, body, sheet.buttons(sheet.pill(activity.getString(R.string.close), ui.colors.field, ui.colors.text) { sheet.close() }))
+            tick.run()
+            return sheet
         }
 
         /** 危险操作确认：[note] 写后果，红底的 [action] 再点一次才做。 */

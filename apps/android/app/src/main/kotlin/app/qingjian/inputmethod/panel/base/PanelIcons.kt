@@ -7,7 +7,7 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE }
 
     private val path = Path()
     private val oval = RectF()
@@ -51,6 +51,7 @@ object PanelIcons {
             Icon.TUNE -> tune()
             Icon.MINUS -> polyline(5f, 12f, 19f, 12f)
             Icon.SEARCH -> { circle(10.5f, 10.5f, 6.5f); polyline(15.5f, 15.5f, 20f, 20f) }
+            Icon.DEVICE -> { polyline(4f, 6f, 20f, 6f, 20f, 16f, 4f, 16f, 4f, 6f); polyline(9f, 19.5f, 15f, 19.5f); polyline(12f, 16f, 12f, 19.5f) }
         }
         val scale = size / 24f
         canvas.save()

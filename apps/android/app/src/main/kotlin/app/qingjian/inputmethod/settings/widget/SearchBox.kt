@@ -1,5 +1,6 @@
 package app.qingjian.inputmethod.settings.widget
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.text.Editable
 import android.text.TextWatcher
@@ -16,6 +17,7 @@ import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
  * 圆角搜索框：左边放大镜，有字时右边一个清除钮。字一变就交给 [onChange]（停手多久再查由调用方定）；
  * 回车键是「搜索」，结果已经跟着打字出来，按下只收起键盘。
  */
+@SuppressLint("ViewConstructor")
 class SearchBox(context: Context, ui: SettingsWidgets, hint: String, private val onChange: (String) -> Unit) : LinearLayout(context) {
     val field = EditText(context)
 

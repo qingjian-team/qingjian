@@ -273,22 +273,22 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         this.onChange = onChange
     }
 
-    /** 分段选择（几个选项并排、选中的浮起一块白）。 */
+    /** 分段选择：胶囊形的槽里几个选项并排，选中的浮起一块（浅色白、深色亮一档的灰），没选的字淡一些。 */
     fun segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        background = rounded(colors.fill, 9f)
-        setPadding(dp(2), dp(2), dp(2), dp(2))
+        background = rounded(colors.field, SEGMENT_HEIGHT_DP / 2f + 3)
+        setPadding(dp(3), dp(3), dp(3), dp(3))
         options.forEachIndexed { index, option ->
             val on = index == selected
-            addView(text(option, 13f, colors.text, bold = on).apply {
+            addView(text(option, 13.5f, if (on) colors.text else colors.secondary, bold = on).apply {
                 gravity = Gravity.CENTER
                 if (on) {
-                    background = rounded(if (colors.dark) 0xFF636366.toInt() else colors.surface, 7f)
+                    background = rounded(if (colors.dark) 0xFF3A3D3A.toInt() else colors.surface, SEGMENT_HEIGHT_DP / 2f)
                     elevation = dp(1).toFloat()
                 }
                 isSelected = on
                 setOnClickListener { if (!on) onPick(index) }
-            }, LinearLayout.LayoutParams(0, dp(28), 1f))
+            }, LinearLayout.LayoutParams(0, dp(SEGMENT_HEIGHT_DP), 1f))
         }
     }
 
@@ -440,6 +440,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         private const val BAR_HEIGHT_DP = 52
         private const val ICON_ROW_INSET_DP = 60
         private const val SEGMENT_WIDTH_DP = 52
+        private const val SEGMENT_HEIGHT_DP = 30
         private const val ICON_ROW = "icon-row"
 
         /** 分组卡片的 tag：搜索跳过来时按它找到要闪的那一行（卡片的直接子项）。 */

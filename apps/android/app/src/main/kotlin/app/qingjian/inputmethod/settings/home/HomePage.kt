@@ -39,6 +39,7 @@ import app.qingjian.inputmethod.settings.widget.SearchBox
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 import app.qingjian.inputmethod.settings.widget.Sheet
 import app.qingjian.inputmethod.voice.VoiceConfig
+import java.util.Locale
 
 /**
  * App 唯一的一页：最上面是青简的状态（没启用时两步引导；在用时「正在用青简」、切换与试打框，下面一行今日字数），
@@ -321,7 +322,7 @@ class HomePage(
     }
 
     /** 千位分隔：12,345。 */
-    private fun number(value: Long) = String.format("%,d", value)
+    private fun number(value: Long) = String.format(Locale.getDefault(), "%,d", value)
 
     private fun open(page: Class<*>) = activity.startActivity(Intent(activity, page))
 

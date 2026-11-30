@@ -6,7 +6,8 @@ import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.settings.Settings
 
 /**
- * 候选二级页：管「候选怎么排、配什么」——上屏后联想、打拼音时的英文词、候选后面配的 emoji / 颜文字 / 符号、繁体字形、学习输入习惯。
+ * 候选二级页：管「候选怎么排、配什么」——候选条（繁体字形、上屏后联想、差异字高亮）、候选后面配的 emoji / 颜文字 / 符号、
+ * 学习输入习惯、打拼音时的英文词。
  * 与 PC 设置程序「候选」「中英文」页的同名项一致；改了马上写设置，开着的键盘跟着重建。
  */
 class CandidatesActivity : PageActivity() {
@@ -17,32 +18,34 @@ class CandidatesActivity : PageActivity() {
         val options = settings.inputOptions
         return listOf(
             ui.group(
-                getString(R.string.section_follow_ups),
+                getString(R.string.section_candidate_bar),
                 listOf(
+                    variantPicker(settings),
                     ui.toggle(R.string.follow_ups_title, R.string.follow_ups_note, options.followUps) {
                         prefs.edit().putBoolean(Settings.KEY_FOLLOW_UPS, it).apply()
                     },
+                    ui.toggle(R.string.candidate_diff_highlight_title, R.string.candidate_diff_highlight_note, options.candidateDiffHighlight) {
+                        prefs.edit().putBoolean(Settings.KEY_CANDIDATE_DIFF_HIGHLIGHT, it).apply()
+                    },
                 ),
             ),
-            ui.group(getString(R.string.section_mixed), mixedRows(settings)),
             ui.group(
                 getString(R.string.section_extras),
                 listOf(
-                    extraRow(R.string.extras_emoji, Settings.KEY_EMOJI, options.emoji),
-                    extraRow(R.string.extras_kaomoji, Settings.KEY_KAOMOJI, options.kaomoji),
-                    extraRow(R.string.extras_symbols, Settings.KEY_SYMBOLS, options.symbols),
+                    extraRow(R.string.extras_emoji, R.string.extras_emoji_note, Settings.KEY_EMOJI, options.emoji),
+                    extraRow(R.string.extras_kaomoji, R.string.extras_kaomoji_note, Settings.KEY_KAOMOJI, options.kaomoji),
+                    extraRow(R.string.extras_symbols, R.string.extras_symbols_note, Settings.KEY_SYMBOLS, options.symbols),
                 ),
-                getString(R.string.extras_note),
             ),
-            ui.group(getString(R.string.section_traditional), listOf(variantPicker(settings))),
             ui.group(
-                null,
+                getString(R.string.section_sorting),
                 listOf(
                     ui.toggle(R.string.learning_title, R.string.learning_note, options.learning) {
                         prefs.edit().putBoolean(Settings.KEY_LEARNING, it).apply()
                     },
                 ),
             ),
+            ui.group(getString(R.string.section_english_words), mixedRows(settings)),
         )
     }
 
@@ -83,11 +86,12 @@ class CandidatesActivity : PageActivity() {
         )
     }
 
-    /** 不显示 / 1 / 2 / 3：一次最多配几个，同 PC 设置程序「候选后面」。 */
-    private fun extraRow(title: Int, key: String, current: Int): View {
+    /** 不显示 / 最多 1～3 个，点开选（同 PC 设置程序「候选后面」）。 */
+    private fun extraRow(title: Int, note: Int, key: String, current: Int): View {
         val counts = SettingChoices.extraCounts
-        val labels = counts.map { if (it == 0) getString(R.string.extras_off) else it.toString() }
-        return ui.segmentedRow(title, labels, counts.indexOf(current).coerceAtLeast(0)) {
+        val labels = counts.map { if (it == 0) getString(R.string.extras_off) else getString(R.string.extras_count, it) }
+        val selected = counts.indexOf(current).coerceAtLeast(0)
+        return ui.picker(title, labels[selected], labels, selected, note) {
             prefs.edit().putInt(key, counts[it]).apply()
             rebuild()
         }

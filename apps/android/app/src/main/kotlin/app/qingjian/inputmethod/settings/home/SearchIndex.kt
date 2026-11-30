@@ -50,9 +50,10 @@ object SearchIndex {
             R.string.english_max_title to R.string.english_max_note,
             R.string.english_position_title to R.string.english_position_note,
             R.string.chinese_first_title to null,
-            R.string.extras_emoji to R.string.extras_note,
-            R.string.extras_kaomoji to null,
-            R.string.extras_symbols to null,
+            R.string.candidate_diff_highlight_title to R.string.candidate_diff_highlight_note,
+            R.string.extras_emoji to R.string.extras_emoji_note,
+            R.string.extras_kaomoji to R.string.extras_kaomoji_note,
+            R.string.extras_symbols to R.string.extras_symbols_note,
             R.string.traditional_variant_title to R.string.traditional_variant_note,
             R.string.learning_title to R.string.learning_note,
         ) + page(
@@ -83,7 +84,6 @@ object SearchIndex {
             R.string.section_appearance to R.string.appearance_note,
             R.string.section_theme to null,
             R.string.section_text_size to R.string.text_size_note,
-            R.string.candidate_diff_highlight_title to R.string.candidate_diff_highlight_note,
         ) + page(
             DictionariesActivity::class.java, R.string.page_dictionaries,
             R.string.section_domains to R.string.domains_note,
