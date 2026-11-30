@@ -4062,6 +4062,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "qingjian-download"
+version = "0.1.1"
+dependencies = [
+ "flate2",
+ "qingjian-core",
+ "qingjian-format",
+ "qingjian-translate",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tar",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "webpki-roots",
+]
+
+[[package]]
 name = "qingjian-format"
 version = "0.1.1"
 dependencies = [
@@ -4274,11 +4294,11 @@ dependencies = [
  "bamboo-slip-i18n",
  "cosmic-text",
  "dotenvy",
- "flate2",
  "jiff",
  "qingjian-clipboard",
  "qingjian-core",
  "qingjian-dictionary",
+ "qingjian-download",
  "qingjian-format",
  "qingjian-learning",
  "qingjian-platform",
@@ -4286,13 +4306,9 @@ dependencies = [
  "qingjian-render",
  "qingjian-translate",
  "qingjian-update",
- "reqwest",
  "rfd",
  "serde",
  "serde_json",
- "sha2 0.11.0",
- "tar",
- "tokio",
  "toml",
  "toml_edit",
  "tracing",

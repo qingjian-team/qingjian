@@ -4,26 +4,35 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use bamboo_slip::Waker;
+use std::path::PathBuf;
 
-use super::fetch::{self, CANCELLED};
-use super::shared::Shared;
-use super::{Item, Stage, Target};
+use crate::fetch;
+use crate::shared::Shared;
+use crate::{DownloadError, Item, Notify, Stage, Target};
 
-use crate::i18n::{tr, tr_args};
-
-#[derive(Default)]
 pub struct Downloads {
+    /// 装到哪：下面的 `dicts/`、`glossaries/`、`models/`；没有数据目录时为 `None`，开始下就报错。
+    dir: Option<PathBuf>,
+
     current: Option<(Item, Arc<Shared>)>,
 
     /// 排着队的，按点的先后。
-    queue: VecDeque<(Target, Option<Waker>)>,
+    queue: VecDeque<(Target, Option<Notify>)>,
 
     /// 失败了的和原因：后面的接着下时，失败那一行仍显示原因与「重试」。
-    failures: Vec<(Item, String)>,
+    failures: Vec<(Item, DownloadError)>,
 }
 
 impl Downloads {
+    pub fn new(dir: Option<PathBuf>) -> Self {
+        Self {
+            dir,
+            current: None,
+            queue: VecDeque::new(),
+            failures: Vec::new(),
+        }
+    }
+
     /// 正在下（或刚下完、刚失败）的是哪个、走到哪了。
     pub fn stage(&self) -> Option<(Item, Stage)> {
         let (item, shared) = self.current.as_ref()?;
@@ -56,7 +65,7 @@ impl Downloads {
     }
 
     /// 下这一项：没有别的在下就马上开始，有就排到队尾；已经在下或在排队的不重复加。
-    pub fn start(&mut self, target: Target, waker: Option<Waker>) -> Result<(), String> {
+    pub fn start(&mut self, target: Target, notify: Option<Notify>) -> Result<(), DownloadError> {
         let item = &target.item;
         let running = self.busy() && self.current.as_ref().is_some_and(|(cur, _)| cur == item);
         if running || self.queue.iter().any(|(queued, _)| queued.item == *item) {
@@ -64,15 +73,15 @@ impl Downloads {
         }
         self.failures.retain(|(failed, _)| failed != item);
         if self.busy() {
-            self.queue.push_back((target, waker));
+            self.queue.push_back((target, notify));
             return Ok(());
         }
-        self.spawn(target, waker)
+        self.spawn(target, notify)
     }
 
-    fn spawn(&mut self, target: Target, waker: Option<Waker>) -> Result<(), String> {
-        let downloads = super::downloads_dir().ok_or(tr("common.no_data_dir"))?;
-        let shared = Arc::new(Shared::new(waker));
+    fn spawn(&mut self, target: Target, notify: Option<Notify>) -> Result<(), DownloadError> {
+        let downloads = self.dir.clone().ok_or(DownloadError::NoDataDir)?;
+        let shared = Arc::new(Shared::new(notify));
         let worker = Arc::clone(&shared);
         let item = target.item.clone();
         std::thread::Builder::new()
@@ -84,13 +93,13 @@ impl Downloads {
                         Stage::Done
                     }
                     Err(error) => {
-                        tracing::warn!(tag = target.tag, error, "download failed");
+                        tracing::warn!(tag = target.tag, %error, "download failed");
                         Stage::Failed(error)
                     }
                 };
                 worker.set(stage);
             })
-            .map_err(|error| tr_args("download.no_thread", &[("error", &error)]))?;
+            .map_err(|error| DownloadError::NoThread(error.to_string()))?;
         self.current = Some((item, shared));
         Ok(())
     }
@@ -115,7 +124,7 @@ impl Downloads {
         let done = match stage {
             Stage::Done => Some(item),
             Stage::Failed(error) => {
-                if error != CANCELLED {
+                if error != DownloadError::Cancelled {
                     self.failures.push((item, error));
                 }
                 None
@@ -123,9 +132,9 @@ impl Downloads {
             Stage::Downloading { .. } | Stage::Installing | Stage::Queued => return None,
         };
         self.current = None;
-        while let Some((target, waker)) = self.queue.pop_front() {
+        while let Some((target, notify)) = self.queue.pop_front() {
             let item = target.item.clone();
-            match self.spawn(target, waker) {
+            match self.spawn(target, notify) {
                 Ok(()) => break,
                 Err(error) => self.failures.push((item, error)),
             }

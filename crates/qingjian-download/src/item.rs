@@ -1,4 +1,4 @@
-//! 正在下的是什么：卡片与词库行按它认出自己那一个。
+//! 正在下的是什么：界面上的卡片与词库行按它认出自己那一个。
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {

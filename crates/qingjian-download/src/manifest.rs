@@ -1,3 +1,5 @@
+//! Release 里的 `manifest.json`。
+
 use serde::Deserialize;
 
 /// Release 里的 `manifest.json`（模型仓库 `pack.sh` 写的）：每块与拼起来的整个压缩包的大小和 SHA-256。

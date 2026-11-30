@@ -18,6 +18,7 @@ members = [
     "crates/qingjian-clipboard",
     "crates/qingjian-clipboard-sync",
     "crates/qingjian-code",
+    "crates/qingjian-download",
     "apps/linux/server", "apps/linux/ibus", "apps/android/core", "apps/cli", "apps/settings", "apps/clipboard", "apps/macos", "apps/windows/server", "apps/windows/tsf", "apps/windows/settings", "tools/dict-convert", "tools/gloss-gen", "tools/release-sign",
 ]
 
@@ -50,6 +51,7 @@ bamboo-slip = { path = "crates/bamboo-slip" }
 qingjian-clipboard = { path = "crates/qingjian-clipboard" }
 qingjian-clipboard-sync = { path = "crates/qingjian-clipboard-sync" }
 qingjian-code = { path = "crates/qingjian-code" }
+qingjian-download = { path = "crates/qingjian-download" }
 bamboo-slip-i18n = { path = "crates/bamboo-slip-i18n" }
 
 # 外部依赖统一在这里定版本，子 crate 一律 `xxx.workspace = true`

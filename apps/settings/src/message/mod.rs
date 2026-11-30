@@ -10,8 +10,8 @@ pub use size_kind::SizeKind;
 
 use bamboo_slip::{Edit, KeyPress};
 use qingjian_core::Language;
+use qingjian_download::Item;
 
-use crate::jobs::download::Item;
 use crate::library::Kind;
 use crate::page_id::PageId;
 use crate::shortcut::Shortcut;

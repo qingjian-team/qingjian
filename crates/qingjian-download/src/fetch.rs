@@ -1,5 +1,5 @@
-//! 下载，跑在下载线程里：清单 → 逐块下载并核对 → 核对拼起来的整个文件 → 交给 [`super::Install`] 装。
-//! 取小文件的 [`fetch_small`] 也给 `dict_index` 取词库清单用。
+//! 下载，跑在下载线程里：清单 → 逐块下载并核对 → 核对拼起来的整个文件 → 交给 [`Install`] 装。
+//! 取小文件的 [`fetch_small`] 也给取仓库清单用。
 
 use std::fs::File;
 use std::io::Write;
@@ -8,70 +8,52 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-use super::Target;
-use super::manifest::Manifest;
-use super::shared::Shared;
-use super::stage::Stage;
+use crate::http::client;
+use crate::manifest::Manifest;
+use crate::shared::Shared;
+use crate::{DownloadError, Install, Stage, Target};
 
-use crate::i18n::{tr, tr_args};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// 两次数据之间最多等这么久；整个下载不设上限，Gitee 限速时知意要一分多钟。
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// 进度最多这么久报一次，免得每个数据块都重画窗口。
+/// 进度最多这么久报一次，免得每个数据块都重画界面。
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
-pub(super) const CANCELLED: &str = "已取消";
-
-pub(super) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), String> {
+pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
     let runtime = runtime()?;
     let work = target.work_dir(downloads);
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work)
-        .map_err(|error| tr_args("download.cant_create_dir", &[("error", &error)]))?;
+        .map_err(|error| DownloadError::CantCreateDir(error.to_string()))?;
     let result = runtime.block_on(download(target, &work, shared));
     let result = result.and_then(|archive| {
         shared.set(Stage::Installing);
-        target.install.run(&archive, &work, downloads)
+        Install::run(&target.install, &archive, &work, downloads)
     });
     let _ = std::fs::remove_dir_all(&work);
     result
 }
 
-/// 同步版的 [`first_ok`]：几个地址同时取一个小文件，先取到且解析通过的用（给 `dict_index` 的线程用）。
+/// 几个地址同时取一个小文件，先取到且 `parse` 通过的用，全都失败时报最后一个错；同步的，取清单的线程用。
 pub fn fetch_small<T>(
     urls: Vec<String>,
-    parse: impl Fn(&[u8]) -> Result<T, String>,
-) -> Result<T, String> {
+    parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+) -> Result<T, DownloadError> {
     let client = client()?;
     runtime()?
         .block_on(first_ok(&client, urls, parse))
         .map(|(value, _)| value)
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime, String> {
+fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| tr_args("download.cant_start", &[("error", &error)]))
-}
-
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_TIMEOUT)
-        .user_agent(format!("qingjian/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|error| tr_args("download.cant_start", &[("error", &error)]))
+        .map_err(|error| DownloadError::CantStart(error.to_string()))
 }
 
 /// 下载全部分块拼成一个文件，返回它的路径。
-async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathBuf, String> {
+async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathBuf, DownloadError> {
     let client = client()?;
     let hosts = target.repo.release_hosts();
     let urls = hosts
@@ -84,14 +66,14 @@ async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathB
     let mut order = hosts.clone();
     order.rotate_left(first);
     let archive_path = work.join(format!("{}.download", target.tag));
-    let mut archive = File::create(&archive_path)
-        .map_err(|error| tr_args("download.cant_write", &[("error", &error)]))?;
+    let mut archive =
+        File::create(&archive_path).map_err(|error| DownloadError::CantWrite(error.to_string()))?;
     let mut whole = Sha256::new();
     let total = manifest.parts.iter().map(|part| part.bytes).sum();
     let mut done = 0;
     shared.set(Stage::Downloading { done, total });
     for part in &manifest.parts {
-        let mut last_error = String::new();
+        let mut last_error = DownloadError::Unreachable;
         let mut fetched = None;
         for host in &order {
             let url = format!("{host}/{}/{}", target.tag, part.name);
@@ -100,46 +82,50 @@ async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathB
                     fetched = Some(bytes);
                     break;
                 }
-                Ok(_) => last_error = tr_args("download.bad_checksum", &[("name", &part.name)]),
+                Ok(_) => {
+                    last_error = DownloadError::BadChecksum {
+                        name: part.name.clone(),
+                    }
+                }
                 Err(error) => last_error = error,
             }
             if shared.cancelled() {
-                return Err(CANCELLED.to_owned());
+                return Err(DownloadError::Cancelled);
             }
-            tracing::warn!(url, error = last_error, "part failed, trying the next host");
+            tracing::warn!(url, error = %last_error, "part failed, trying the next host");
         }
         let bytes = fetched.ok_or(last_error)?;
         whole.update(&bytes);
         archive
             .write_all(&bytes)
-            .map_err(|error| tr_args("download.cant_write", &[("error", &error)]))?;
+            .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
         done += part.bytes;
         shared.set(Stage::Downloading { done, total });
     }
     archive
         .flush()
-        .map_err(|error| tr_args("download.cant_write", &[("error", &error)]))?;
+        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
     if hex(&whole.finalize()) != manifest.archive.sha256 {
-        return Err(tr("download.bad_archive").to_owned());
+        return Err(DownloadError::BadArchive);
     }
     Ok(archive_path)
 }
 
 /// 清单的标签与大小要对得上。
-fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, String> {
+fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, DownloadError> {
     match serde_json::from_slice::<Manifest>(bytes) {
         Ok(manifest) if manifest.tag != tag || manifest.parts.is_empty() => {
-            Err(tr("download.wrong_manifest").to_owned())
+            Err(DownloadError::WrongManifest)
         }
         Ok(manifest) => {
             let sum: u64 = manifest.parts.iter().map(|part| part.bytes).sum();
             if sum == manifest.archive.bytes {
                 Ok(manifest)
             } else {
-                Err(tr("download.manifest_size").to_owned())
+                Err(DownloadError::ManifestSize)
             }
         }
-        Err(error) => Err(tr_args("download.bad_manifest", &[("error", &error)])),
+        Err(error) => Err(DownloadError::BadManifest(error.to_string())),
     }
 }
 
@@ -147,14 +133,14 @@ fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, String> {
 async fn first_ok<T>(
     client: &reqwest::Client,
     urls: Vec<String>,
-    parse: impl Fn(&[u8]) -> Result<T, String>,
-) -> Result<(T, usize), String> {
+    parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+) -> Result<(T, usize), DownloadError> {
     let mut pending = tokio::task::JoinSet::new();
     for (index, url) in urls.into_iter().enumerate() {
         let client = client.clone();
         pending.spawn(async move { (index, get_small(&client, &url).await, url) });
     }
-    let mut last_error = tr("download.unreachable").to_owned();
+    let mut last_error = DownloadError::Unreachable;
     while let Some(joined) = pending.join_next().await {
         let Ok((index, result, url)) = joined else {
             continue;
@@ -162,7 +148,7 @@ async fn first_ok<T>(
         match result.and_then(|bytes| parse(&bytes)) {
             Ok(value) => return Ok((value, index)),
             Err(error) => {
-                tracing::warn!(url, error, "small file not fetched");
+                tracing::warn!(url, %error, "small file not fetched");
                 last_error = error;
             }
         }
@@ -170,7 +156,7 @@ async fn first_ok<T>(
     Err(last_error)
 }
 
-async fn get_small(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
+async fn get_small(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, DownloadError> {
     let response = client
         .get(url)
         .send()
@@ -179,7 +165,7 @@ async fn get_small(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Strin
         .map_err(describe)?;
     let bytes = response.bytes().await.map_err(describe)?;
     if bytes.len() > MAX_SMALL_BYTES {
-        return Err(tr("download.manifest_too_large").to_owned());
+        return Err(DownloadError::ManifestTooLarge);
     }
     Ok(bytes.to_vec())
 }
@@ -192,7 +178,7 @@ async fn fetch_part(
     before: u64,
     total: u64,
     shared: &Shared,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, DownloadError> {
     let mut response = client
         .get(url)
         .send()
@@ -203,11 +189,11 @@ async fn fetch_part(
     let mut reported = Instant::now();
     while let Some(chunk) = response.chunk().await.map_err(describe)? {
         if shared.cancelled() {
-            return Err(CANCELLED.to_owned());
+            return Err(DownloadError::Cancelled);
         }
         bytes.extend_from_slice(&chunk);
         if bytes.len() as u64 > expected {
-            return Err(tr("download.too_large").to_owned());
+            return Err(DownloadError::TooLarge);
         }
         if reported.elapsed() >= REPORT_EVERY {
             reported = Instant::now();
@@ -220,15 +206,17 @@ async fn fetch_part(
     Ok(bytes)
 }
 
-fn describe(error: reqwest::Error) -> String {
+/// 分类会丢掉底层原因（TLS 握手、DNS、连接被拒都算连不上），先原样记一条 debug 日志好排查。
+fn describe(error: reqwest::Error) -> DownloadError {
+    tracing::debug!(?error, "request failed");
     if error.is_timeout() {
-        tr("download.timeout").to_owned()
+        DownloadError::Timeout
     } else if let Some(status) = error.status() {
-        tr_args("download.status", &[("status", &status.as_u16())])
+        DownloadError::Status(status.as_u16())
     } else if error.is_connect() {
-        tr("download.unreachable").to_owned()
+        DownloadError::Unreachable
     } else {
-        tr_args("download.network", &[("error", &error)])
+        DownloadError::Network(error.to_string())
     }
 }
 
@@ -243,25 +231,28 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::model_index::ModelEntry;
-    use crate::jobs::remote_index::Listing;
+    use crate::{Install, Item, Repo};
+    use qingjian_format::Kind;
 
     #[test]
-    #[ignore = "联网从模型仓库下 43 MB"]
-    fn downloads_and_installs_tongbian() {
-        let dir = std::env::temp_dir().join("qingjian-model-download-test");
+    #[ignore = "联网从词库仓库下一本几十 KB 的领域词库"]
+    fn downloads_and_installs_a_dictionary() {
+        let dir = std::env::temp_dir().join("qingjian-dict-download-test");
         let _ = std::fs::remove_dir_all(&dir);
         let shared = Shared::new(None);
-        let entry = ModelEntry::fallback()
-            .into_iter()
-            .find(|entry| entry.id == "hanzhang-tongbian")
-            .unwrap();
-        run(&entry.target().unwrap(), &dir, &shared).unwrap();
-        let installed = entry.install_path(&dir);
-        assert!(installed.join("hanzhang-tongbian-small.qjm").is_file());
-        assert!(installed.join("LICENSE").is_file());
+        let target = Target {
+            item: Item::Dict("domain-automotive".to_owned()),
+            repo: Repo::Dicts,
+            tag: "domain-automotive-v1.0.0".to_owned(),
+            install: Install::Qjz {
+                dest: "dicts/domain-automotive.qj".to_owned(),
+                kind: Kind::Dictionary,
+            },
+        };
+        run(&target, &dir, &shared).unwrap();
+        assert!(dir.join("dicts/domain-automotive.qj").is_file());
         assert!(
-            !dir.join("models/.download-hanzhang-tongbian-v1.0.0")
+            !dir.join("dicts/.download-domain-automotive-v1.0.0")
                 .exists()
         );
         std::fs::remove_dir_all(&dir).unwrap();

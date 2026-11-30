@@ -1,4 +1,4 @@
-//! 仓库根目录的清单 `index.json`（词库仓库与模型仓库各一份）：设置窗口打开时取一次，Gitee 与 GitHub 同时取、先回来的用；
+//! 仓库根目录的清单 `index.json`（词库仓库与模型仓库各一份）：打开设置时取一次，Gitee 与 GitHub 同时取、先回来的用；
 //! 取到的存进缓存目录，下次没取到时用它兜底。
 
 mod job;
@@ -9,7 +9,7 @@ pub use job::RemoteIndex;
 pub use state::IndexState;
 pub use status::Status;
 
-use crate::jobs::download::Repo;
+use crate::{DownloadError, Repo};
 
 /// 清单里的一条：哪个仓库的清单、缓存成什么文件、怎么读。
 pub trait Listing: Clone + Send + 'static {
@@ -23,7 +23,7 @@ pub trait Listing: Clone + Send + 'static {
     const WHAT: &'static str;
 
     /// 读整份 `index.json`，只留这一版输入法列得出的。
-    fn parse(bytes: &[u8]) -> Result<Vec<Self>, String>;
+    fn parse(bytes: &[u8]) -> Result<Vec<Self>, DownloadError>;
 
     fn id(&self) -> &str;
 

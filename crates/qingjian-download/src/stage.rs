@@ -1,5 +1,7 @@
 //! 下载走到哪了。
 
+use crate::DownloadError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stage {
     /// 排着队，前面的下完才轮到。
@@ -15,5 +17,5 @@ pub enum Stage {
 
     Done,
 
-    Failed(String),
+    Failed(DownloadError),
 }

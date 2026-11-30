@@ -1,6 +1,6 @@
 //! 「词库」页：随包领域词库（两列勾选），我的词库（导入的拼音与五笔词库、下载的词库：开关、移除、导入），从词库仓库下载的词库。基础词库一直启用，不列。
 //! 下载的词库装进用户词库目录，和导入的一样列在「我的词库」里开关、移除；下载的释义表装进用户目录 `glossaries/`，输入法换上就用。
-//! 可下载的清单在设置窗口打开时取（见 `jobs::dict_index`）。
+//! 可下载的清单在设置窗口打开时取（见 `qingjian_download::dicts`）。
 
 use std::time::SystemTime;
 
@@ -11,10 +11,12 @@ use bamboo_slip::{
 };
 
 use qingjian_core::Language;
+use qingjian_download::dicts::{DictEntry, IndexState};
+use qingjian_download::{Item, Status};
 
 use crate::i18n::{tr, tr_args};
-use crate::jobs::dict_index::{DictEntry, IndexState, Shelf, Status};
-use crate::jobs::download::Item;
+use crate::jobs::dict_index::Shelf;
+use crate::jobs::download::describe;
 use crate::library::Kind;
 use crate::message::Message;
 use crate::stats::language_name;
@@ -156,9 +158,11 @@ fn status_text(index: &IndexState, none: bool, empty: &str) -> String {
         (Status::Loading | Status::Idle, None) => tr("dictionaries.list_loading").to_owned(),
         (Status::Failed(error), Some(time)) => tr_args(
             "dictionaries.list_stale",
-            &[("error", error), ("time", time)],
+            &[("error", &describe(error)), ("time", time)],
         ),
-        (Status::Failed(error), None) => tr_args("dictionaries.index_failed", &[("error", error)]),
+        (Status::Failed(error), None) => {
+            tr_args("dictionaries.index_failed", &[("error", &describe(error))])
+        }
         (Status::Fetched, _) if none => empty.to_owned(),
         (Status::Fetched | Status::Idle, Some(time)) => {
             tr_args("dictionaries.list_source", &[("time", time)])

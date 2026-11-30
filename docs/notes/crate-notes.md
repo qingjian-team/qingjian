@@ -543,6 +543,14 @@ Windows Server 自绘候选窗（GDI）按 `Frame.columns` / `column_ems` 画矩
 大数的写法也跟着语言走（设置程序 `stats/numbers.rs`）：表里 `numbers.myriad = "true"` 的语言按万 / 亿，其余按 K / M。
 ⓘ 文档链接与支持表里的行名写文案键（`docs.rs` 的 `LINKS`），按当前语言的文字对上界面上的行。
 
+## crates/qingjian-download
+
+从词库仓库与模型仓库下载，桌面设置程序（`apps/settings`）与 Android（`apps/android/core` 的 `store/downloads/`）共用。
+`RemoteIndex<T: Listing>` 取仓库根的 `index.json`（Gitee 与 GitHub 同时取，先回来且读得懂的用），缓存到调用方给的目录；`dicts/` 是词库仓库清单的条目 `DictEntry`（模型清单的条目留在桌面 `jobs/model_index/`）。
+`Downloads` 是一次一个的下载队列：`fetch.rs` 取 Release 的 `manifest.json`、逐块下载核对 SHA-256、拼好再核整包，`install.rs` 解 `.qjz`（`qingjian_format::qjz::unpack`）或模型 tar.gz，中途失败不动原来装着的。
+错误是 `DownloadError`，不带文案：桌面在 `jobs/download/` 的 `describe` 翻，Android 分成四类交给 Kotlin。TLS 两个特性同云联想：桌面 `native-tls`（加系统代理），Android 只开 `rustls`（ring + webpki-roots）。
+连接类错误分类时丢了底层原因，`describe` 前先记一条 debug 日志（TLS 握手、连接被重置都会显示成「连不上」）。设 `QINGJIAN_DOWNLOAD_MIRROR` 只从这个地址下，本机起静态服务测下载用。
+
 ## crates/qingjian-update
 
 检查更新（设计见 `docs/design/update.md`）：`index/` 是索引的类型、下载（`fetch.rs`，复用 workspace 的 reqwest + 单线程 tokio，20 秒超时、2 MB 上限）与验签

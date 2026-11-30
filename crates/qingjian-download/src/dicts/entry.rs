@@ -6,7 +6,7 @@ use qingjian_translate::DOWNLOADED_DIR;
 use serde::Deserialize;
 
 use super::{Author, DictKind};
-use crate::jobs::download::{Install, Item, Repo, Target};
+use crate::{Install, Item, Repo, Target};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DictEntry {

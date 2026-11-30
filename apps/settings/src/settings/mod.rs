@@ -22,12 +22,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TextEdit, Waker};
+use qingjian_download::Downloads;
+use qingjian_download::dicts::DictIndex;
 use qingjian_platform::{Appearance, Config};
 use qingjian_render::{TextSizes, Theme, ThemeLibrary};
 
 use crate::jobs::cloud_test::CloudTest;
-use crate::jobs::dict_index::{DictIndex, Shelf};
-use crate::jobs::download::Downloads;
+use crate::jobs::dict_index::Shelf;
+use crate::jobs::download::{cache_dir, downloads_dir};
 use crate::jobs::export::ExportJob;
 use crate::jobs::import::ImportJob;
 use crate::jobs::model_index::ModelIndex;
@@ -227,9 +229,9 @@ impl Settings {
             library: Library::scan(),
             import: ImportJob::default(),
             export: ExportJob::default(),
-            download: Downloads::default(),
-            dict_index: DictIndex::default(),
-            model_index: ModelIndex::default(),
+            download: Downloads::new(downloads_dir()),
+            dict_index: DictIndex::new(cache_dir()),
+            model_index: ModelIndex::new(cache_dir()),
             restore: Restore::default(),
             dict_shelf: Shelf::default(),
             dict_remove_armed: None,

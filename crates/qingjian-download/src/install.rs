@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use qingjian_format::{Kind, qjz};
 
-use crate::i18n::{tr, tr_args};
+use crate::DownloadError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Install {
@@ -23,7 +23,7 @@ pub enum Install {
 
 impl Install {
     /// 装到的目录的上一级：下载的临时目录放这里。
-    pub(super) fn parent(&self, downloads: &Path) -> PathBuf {
+    pub(crate) fn parent(&self, downloads: &Path) -> PathBuf {
         let target = self.target(downloads);
         target.parent().map_or(target.clone(), Path::to_path_buf)
     }
@@ -36,11 +36,16 @@ impl Install {
     }
 
     /// 把下好的 `archive` 装进下载目录；`work` 是这次下载的临时目录。
-    pub(super) fn run(&self, archive: &Path, work: &Path, downloads: &Path) -> Result<(), String> {
+    pub(crate) fn run(
+        &self,
+        archive: &Path,
+        work: &Path,
+        downloads: &Path,
+    ) -> Result<(), DownloadError> {
         let target = self.target(downloads);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)
-                .map_err(|error| tr_args("download.cant_create_model_dir", &[("error", &error)]))?;
+                .map_err(|error| DownloadError::CantCreateInstallDir(error.to_string()))?;
         }
         match self {
             Self::Archive { archive_dir, .. } => {
@@ -49,7 +54,7 @@ impl Install {
             // unpack 先写旁边的 .qj.part、校验过种类才改名换上
             Self::Qjz { kind, .. } => qjz::unpack(archive, &target, *kind)
                 .map(|_| ())
-                .map_err(|error| tr_args("download.unpack_failed", &[("error", &error)])),
+                .map_err(|error| DownloadError::UnpackFailed(error.to_string())),
         }
     }
 }
@@ -60,26 +65,25 @@ fn unpack_archive(
     archive_dir: &str,
     work: &Path,
     target: &Path,
-) -> Result<(), String> {
+) -> Result<(), DownloadError> {
     let extracted = work.join("extracted");
-    let file =
-        File::open(archive).map_err(|error| tr_args("download.cant_open", &[("error", &error)]))?;
+    let file = File::open(archive).map_err(|error| DownloadError::CantOpen(error.to_string()))?;
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(BufReader::new(file)));
     // unpack 不放行绝对路径与 `..`，解不出包外
     tar.unpack(&extracted)
-        .map_err(|error| tr_args("download.unpack_failed", &[("error", &error)]))?;
+        .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
     let source = extracted.join(archive_dir);
     if !source.is_dir() {
-        return Err(tr("download.no_model_dir").to_owned());
+        return Err(DownloadError::NoArchiveDir);
     }
     let old = work.join("old");
     if target.exists() {
         std::fs::rename(target, &old)
-            .map_err(|error| tr_args("download.cant_move_old", &[("error", &error)]))?;
+            .map_err(|error| DownloadError::CantMoveOld(error.to_string()))?;
     }
     if let Err(error) = std::fs::rename(&source, target) {
         let _ = std::fs::rename(&old, target);
-        return Err(tr_args("download.cant_install", &[("error", &error)]));
+        return Err(DownloadError::CantInstall(error.to_string()));
     }
     Ok(())
 }

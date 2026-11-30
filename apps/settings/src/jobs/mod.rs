@@ -6,6 +6,5 @@ pub mod download;
 pub mod export;
 pub mod import;
 pub mod model_index;
-pub mod remote_index;
 pub mod restore;
 pub mod update_check;

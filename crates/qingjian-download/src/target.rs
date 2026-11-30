@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Install, Item, Repo};
+use crate::{Install, Item, Repo};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
@@ -18,7 +18,7 @@ pub struct Target {
 
 impl Target {
     /// 下载用的临时目录，放在装到的目录旁边（同一个盘，装的时候改名就行）；点开头，扫词库的不会看见。
-    pub(super) fn work_dir(&self, downloads: &Path) -> PathBuf {
+    pub(crate) fn work_dir(&self, downloads: &Path) -> PathBuf {
         self.install
             .parent(downloads)
             .join(format!(".download-{}", self.tag))

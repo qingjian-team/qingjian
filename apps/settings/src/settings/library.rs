@@ -1,11 +1,13 @@
 //! 词库导入完成后的收尾，升级后补下词库。
 
-use super::Settings;
+use qingjian_download::Item;
 use qingjian_platform::code_schemes::WUBI86;
+
+use super::Settings;
 
 #[cfg(not(windows))]
 use crate::i18n::tr;
-use crate::jobs::download::Item;
+use crate::jobs::download::notify;
 use crate::jobs::import::{CodeTarget, Report};
 use crate::library::{Kind, Library};
 
@@ -74,8 +76,11 @@ impl Settings {
                 continue;
             }
             tracing::info!(id = entry.id, "restoring dictionary after upgrade");
-            if let Err(error) = self.download.start(entry.target(), self.waker.clone()) {
-                tracing::warn!(id = entry.id, error, "restore download not started");
+            if let Err(error) = self
+                .download
+                .start(entry.target(), notify(self.waker.clone()))
+            {
+                tracing::warn!(id = entry.id, %error, "restore download not started");
             }
         }
     }

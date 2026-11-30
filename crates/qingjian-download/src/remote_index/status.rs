@@ -1,8 +1,10 @@
 //! 这次取清单走到哪了。
 
+use crate::DownloadError;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Status {
-    /// 还没开始取（设置窗口刚建、还没拿到叫醒的句柄）。
+    /// 还没开始取。
     #[default]
     Idle,
 
@@ -12,5 +14,5 @@ pub enum Status {
     Fetched,
 
     /// 没取到；手上有缓存时照样显示缓存的那份。
-    Failed(String),
+    Failed(DownloadError),
 }

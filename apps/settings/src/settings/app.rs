@@ -8,11 +8,13 @@ use bamboo_slip::{
     App, FamilyList, FamilyTable, Key, Look, ParentWindow, RenderError, TextPainter, Ui, Waker,
 };
 
+use qingjian_download::Item;
+use qingjian_download::dicts::is_safe_link;
+
 use super::{SIZES, Settings};
 
 use crate::i18n::tr;
-use crate::jobs::dict_index::is_safe_link;
-use crate::jobs::download::Item;
+use crate::jobs::download::{describe, notify};
 use crate::library::{self, Library};
 use crate::message::{FieldId, Message, Popup, SizeKind};
 use crate::system::action::{self, Action};
@@ -193,19 +195,24 @@ impl App for Settings {
             Message::DownloadModel(id) => {
                 let target = self.model_index.entry(&id).and_then(|entry| entry.target());
                 let started = match target {
-                    Some(target) => self.download.start(target, self.waker.clone()),
+                    Some(target) => self
+                        .download
+                        .start(target, notify(self.waker.clone()))
+                        .map_err(|error| describe(&error)),
                     None => Err(tr("download.not_needed").to_owned()),
                 };
                 if let Err(error) = started {
                     self.notice = Some(("download", error));
                 }
             }
-            Message::FetchDictIndex => self.dict_index.start(self.waker.clone()),
+            Message::FetchDictIndex => self.dict_index.start(notify(self.waker.clone())),
             Message::DownloadDict(id) => {
                 if let Some(entry) = self.dict_index.entry(&id)
-                    && let Err(error) = self.download.start(entry.target(), self.waker.clone())
+                    && let Err(error) = self
+                        .download
+                        .start(entry.target(), notify(self.waker.clone()))
                 {
-                    self.notice = Some(("dicts_download", error));
+                    self.notice = Some(("dicts_download", describe(&error)));
                 }
             }
             Message::DictShelf(shelf) => self.dict_shelf = shelf,
@@ -374,8 +381,8 @@ impl App for Settings {
     /// 窗口起来、拿到叫醒的句柄时取一次词库与模型清单：进「词库」「实验功能」页时多半已经取好了。
     /// 有上次缓存的清单就先按它补下升级前开着的词库。
     fn set_waker(&mut self, waker: Waker) {
-        self.dict_index.start(Some(waker.clone()));
-        self.model_index.start(Some(waker.clone()));
+        self.dict_index.start(notify(Some(waker.clone())));
+        self.model_index.start(notify(Some(waker.clone())));
         self.waker = Some(waker);
         self.restore_next();
     }
