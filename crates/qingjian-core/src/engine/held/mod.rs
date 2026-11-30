@@ -81,7 +81,7 @@ impl Engine {
             let commit = &mut self.recent_commits[index];
             commit.erased = commit.chars;
             let input = commit.input.clone();
-            self.apply_retraction(&input, "");
+            self.apply_retraction(&input, "", "");
         }
     }
 

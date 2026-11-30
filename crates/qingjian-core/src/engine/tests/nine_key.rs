@@ -449,3 +449,35 @@ fn single_char_mode_keeps_first_syllable_chars_when_words_exceed_limit() {
     );
     assert!(texts.contains(&"有") && texts.contains(&"游"));
 }
+
+#[test]
+fn chosen_three_char_word_stays_ahead_of_nine_key_sentence() {
+    struct SingleCharModel;
+    impl sentence::LanguageModel for SingleCharModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            matches!(word, "做" | "上" | "叫").then_some(-2.0)
+        }
+    }
+    let dictionary =
+        "左上角\tzuo shang jiao\t155\n做\tzuo\t90000\n上\tshang\t90000\n叫\tjiao\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(SingleCharModel))
+        .with_learner(Box::new(CountingLearner(HashMap::new())));
+    engine.set_nine_key(true);
+
+    let before = query(&mut engine, "986742645426");
+    assert_eq!(texts_of(&before)[0], "做上叫");
+    assert_eq!(texts_of(&before)[1], "左上角");
+
+    let word = before
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "左上角" && c.kind == CandidateKind::Chinese)
+        .unwrap();
+    engine.commit(&word);
+
+    let after = query(&mut engine, "986742645426");
+    assert_eq!(texts_of(&after)[0], "左上角");
+    assert_eq!(texts_of(&after)[1], "做上叫");
+}

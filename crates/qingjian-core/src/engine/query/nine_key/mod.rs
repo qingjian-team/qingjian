@@ -12,7 +12,7 @@ use std::time::Instant;
 use qingjian_dictionary::{Match, SyllablePattern};
 
 use super::chinese_candidate;
-use crate::candidate::{Candidate, CandidateList};
+use crate::candidate::{Candidate, CandidateKind, CandidateList};
 use crate::engine::{Engine, Learner, MAX_CANDIDATES, Query, Timings};
 use crate::nine_key::{self, Lattice};
 use crate::parser::umlaut_spelling;
@@ -60,6 +60,9 @@ impl Engine {
         };
         ranking::rank(&mut singles, single_limit, context);
         scored.append(&mut singles);
+        let first_covers_all = scored
+            .first()
+            .is_some_and(|item| item.hit.exact && item.coverage == lattice.end());
         let mut items: Vec<Candidate> = Vec::with_capacity(scored.len());
         for item in &scored {
             // 不同路径可能命中同一个词
@@ -74,7 +77,26 @@ impl Engine {
             }
         }
         if let Some(sentence) = self.nine_key_sentence(keys, &lattice, &items) {
-            items.insert(0, sentence);
+            // 与全拼整句插入同一规则：词级排第一、盖住整段数字的用户词或已选三字及以上词库词留在整句前面
+            let word_first = first_covers_all
+                && items.first().is_some_and(|c| {
+                    if c.kind != CandidateKind::Chinese {
+                        return false;
+                    }
+                    let reading = c.syllables.concat();
+                    let chosen = self.learner.choice_weight(&reading, &c.text);
+                    let sentence_reading = sentence.syllables.concat();
+                    let sentence_choice = self
+                        .learner
+                        .choice_weight(&sentence_reading, &sentence.text);
+                    if self.is_user_word(c) {
+                        chosen >= sentence_choice
+                    } else {
+                        c.text.chars().count() >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS
+                            && chosen > sentence_choice
+                    }
+                });
+            items.insert(usize::from(word_first), sentence);
         }
         if let Some((at, candidate)) = self.nine_key_interjection(keys, best_shape.as_ref()) {
             items.retain(|c| c.text != candidate.text);

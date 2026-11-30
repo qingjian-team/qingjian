@@ -35,8 +35,9 @@ pub use tier::ChoiceTier;
 /// 最多看前这么多条候选（知意 `laya` 的 2 × 每页 9 条），各档在这以内取。
 const WINDOW: usize = 18;
 
-/// 用户选过的词至少这么多字，选择次数才压过模型（[`Engine::chosen_long_word`]）。
-const CHOSEN_WORD_MIN_CHARS: usize = 4;
+/// 用户选过的词库词至少这么多字，选择次数才压过整句与选词模型（[`Engine::chosen_long_word`]、
+/// `insert_sentence` 与九宫格整句插入共用）。两字词库词仍交给上下文定（`shiyong` 选过 使用，这次要 是用）。
+pub(in crate::engine) const CHOSEN_WORD_MIN_CHARS: usize = 3;
 
 /// 至少这么多条可比的才重排。
 const MIN_CANDIDATES: usize = 2;
@@ -117,10 +118,14 @@ impl Engine {
         // 英文模式只比英文补全，和敲的一样的那个词留在原位；中文模式只比中文，夹在里面的英文词、emoji 不动
         let mut whole: Vec<(usize, Vec<u32>)> = Vec::new();
         // 敲错边读出的备选不比：知意把 `suran` 的 虽然 当成 `su` 是 `sui` 的简拼对齐上，重排里的语言模型分与位置先验
-        // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）
+        // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）。
+        // 用户在这串键下手动降权的候选也不参与重排，避免选词模型把刚降权的词又拉回首位。
         let corrected = self.corrected_alternates.borrow();
+        let scope = self.composition.scope();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
-            if corrected.contains(&candidate.text) {
+            if corrected.contains(&candidate.text)
+                || self.learner.demotion(scope, &candidate.text) > 0
+            {
                 continue;
             }
             let units = match candidate.kind {
@@ -227,9 +232,9 @@ impl Engine {
         }
     }
 
-    /// 用户在这串键下选得比模型挑的 `best` 多的长词或用户自造词（在 `whole` 里的序号）：模型看不到个人学习，
-    /// 语言模型又不认识 多孩家庭 或自造短词（清简、奶龙），按分数它们每次都输给模型偏爱的候选。
-    /// 普通词库短词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
+    /// 用户在这串键下选得比模型挑的 `best` 多的三字及以上词库词或用户自造词（在 `whole` 里的序号）：模型看不到个人学习，
+    /// 语言模型又不认识 左上角、多孩家庭 或自造短词（清简、奶龙），按分数它们每次都输给模型偏爱的候选。
+    /// 普通两字词库词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
     fn chosen_long_word(
         &self,
         items: &[Candidate],

@@ -300,9 +300,12 @@ fn the_choice_model_does_not_promote_a_corrected_sentence() {
     assert_eq!(first_texts(&engine)[0], "肃然");
 }
 
-/// 只记选择次数的学习器。
+/// 只记选择次数与降权的学习器。
 #[derive(Default)]
-struct Choices(HashMap<String, u32>);
+struct Choices {
+    choices: HashMap<String, u32>,
+    demotions: HashMap<String, u32>,
+}
 
 impl crate::Learner for Choices {
     fn record(&mut self, _candidate: &Candidate) {}
@@ -312,11 +315,25 @@ impl crate::Learner for Choices {
     }
 
     fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
-        *self.0.entry(format!("{input}\t{text}")).or_default() += 1;
+        *self.choices.entry(format!("{input}\t{text}")).or_default() += 1;
     }
 
     fn choice_weight(&self, input: &str, text: &str) -> u32 {
-        self.0
+        self.choices
+            .get(&format!("{input}\t{text}"))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn demote(&mut self, input: &str, text: &str) {
+        *self
+            .demotions
+            .entry(format!("{input}\t{text}"))
+            .or_default() += 1;
+    }
+
+    fn demotion(&self, input: &str, text: &str) -> u32 {
+        self.demotions
             .get(&format!("{input}\t{text}"))
             .copied()
             .unwrap_or(0)
@@ -423,4 +440,52 @@ fn a_short_user_word_picked_under_these_keys_stays_ahead_of_the_choice_model() {
     let _ = engine.query().unwrap();
     settle(&mut engine);
     assert_eq!(first_texts(&engine)[0], "清简");
+}
+
+#[test]
+fn a_three_char_dictionary_word_picked_under_these_keys_stays_ahead_of_the_choice_model() {
+    // 3 字词库词（左上角）在语言模型缺失、选词模型偏爱拆拼整句（做上叫）时，选过一次就该排在最前
+    let dictionary = "左上角\tzuo shang jiao\t5\n做上\tzuo shang\t9000\n叫\tjiao\t90000\n";
+    let mut engine =
+        Engine::new(Dictionary::parse(dictionary).unwrap()).with_learner(Box::<Choices>::default());
+    engine.set_choice_model(Some(Arc::new(Prefers("做上叫"))));
+
+    engine.set_input("zuoshangjiao");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine), ["做上叫", "左上角"]);
+
+    let word = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "左上角")
+        .unwrap();
+    engine.commit(&word);
+
+    engine.set_input("zuoshangjiao");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine), ["左上角", "做上叫"]);
+}
+
+#[test]
+fn demoted_candidate_is_not_repromoted_by_the_choice_model() {
+    let mut engine =
+        Engine::new(Dictionary::parse("开发\tkai fa\t9000\n开罚\tkai fa\t10\n").unwrap())
+            .with_learner(Box::<Choices>::default());
+    engine.set_choice_model(Some(Arc::new(Prefers("开罚"))));
+    engine.set_input("kaifa");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine), ["开罚", "开发"]);
+
+    let top = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(top.text, "开罚");
+    engine.demote(&top);
+
+    // 即使选词模型依然偏爱 开罚，手动降权后也不应把它再拉回第 1 位
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine), ["开发", "开罚"]);
 }

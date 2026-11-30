@@ -252,7 +252,7 @@ impl Engine {
                 self.whole_scope()
             }
         };
-        self.apply_retraction(&input, &candidate.text);
+        self.apply_retraction(&input, &reading, &candidate.text);
         self.recording.clear();
         for (typed, intended) in &typos {
             tracing::debug!(typed, intended, "记录敲错");
@@ -458,15 +458,13 @@ impl Engine {
         text
     }
 
-    /// 最近删掉的上屏里有一次是同一段拼音（或它的前缀）、这次却选了别的词：把那次记的学习退回去。
+    /// 最近删掉的上屏里有一次是同一段拼音（或它的前缀，或纠错后的读音与删掉那次完全一致）、这次却选了别的词：把那次记的学习退回去。
     /// 删掉几个词再从头重打是常事（「沃德 书」删掉重打成「我的 书」），所以往前找最近一次删干净的同段拼音；
     /// 重打后选的还是同一个词就不算选错，只把那条记录丢掉。这次的拼音与删掉的哪次都对不上时，删掉的那些当作在改别处，全忘掉。
-    pub(super) fn apply_retraction(&mut self, input: &str, text: &str) {
-        let Some(index) = self
-            .recent_commits
-            .iter()
-            .rposition(|c| c.is_erased() && c.same_input(input))
-        else {
+    pub(super) fn apply_retraction(&mut self, input: &str, reading: &str, text: &str) {
+        let Some(index) = self.recent_commits.iter().rposition(|c| {
+            c.is_erased() && (c.same_input(input) || (!reading.is_empty() && c.input == reading))
+        }) else {
             // 删掉的那次拼音与这次相近但不同（wode 删了重打 wodi）：重打了键，记进输入日志给敲错纠正当样本；学习不动
             if let Some(erased) = self
                 .recent_commits
@@ -487,7 +485,7 @@ impl Engine {
         if last.text == text {
             return;
         }
-        tracing::debug!(retracted = %last.text, chosen = %text, "上次选错了，撤销它的学习");
+        tracing::debug!(retracted = %last.text, chosen = %text, "retracting learning from previous commit");
         self.logger.record(InputLogEntry::Retract {
             of: last.log_id,
             text: last.text.clone(),

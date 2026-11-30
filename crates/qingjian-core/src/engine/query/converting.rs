@@ -112,20 +112,37 @@ impl Engine {
                         kept <= SENTENCE_CANDIDATES
                     });
                 }
-                // 词级排第一、盖住整段的用户词（逐字选出的自造词、整句记忆）排在整句与生成的整句前面，
-                // 除非排第一的整句在这串键下选得更多：简拼 `xmqlxx` 的 晓铭去了学校 没在这串键下选过，也不该排在 下面请来学习 后面。
-                // 词库里的词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）
+                // 词级排第一、盖住整段的词在下面两种情况下排在整句与生成的整句前面：
+                // 1. 用户词（逐字选出的自造词、整句记忆），除非排第一的整句在这串键下选得更多（简拼 `xmqlxx` 的
+                //    晓铭去了学校 没在这串键下选过，也不该排在 下面请来学习 后面）；
+                // 2. 三字及以上的词库整词，用户在这串键下（或纠正后的读音下）显式选得比排第一的整句多（如
+                //    `zuoshangjiao` 选过 左上角，不因语言模型缺词与单字叠分被 做上叫 压住）。
+                // 两字词库词仍交给上下文定（`shiyong` 选过 使用，这次要 是用）。
                 let letters = choice_key(keys, keys.len());
-                let lead_choice = ordered
-                    .first()
-                    .map_or(0, |s| self.learner.choice_weight(&letters, &s.text));
-                let user_word_first = items.get(position).is_some_and(|c| {
-                    c.kind == CandidateKind::Chinese
-                        && c.syllables.len() == best.syllables.len()
-                        && self.is_user_word(c)
-                        && self.learner.choice_weight(&letters, &c.text) >= lead_choice
+                let best_letters = best.joined("");
+                let choice_of = |text: &str| {
+                    let literal = self.learner.choice_weight(&letters, text);
+                    if best_letters != letters {
+                        literal.max(self.learner.choice_weight(&best_letters, text))
+                    } else {
+                        literal
+                    }
+                };
+                let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
+                let word_first = items.get(position).is_some_and(|c| {
+                    if c.kind != CandidateKind::Chinese || c.syllables.len() != best.syllables.len()
+                    {
+                        return false;
+                    }
+                    let chosen = choice_of(&c.text);
+                    if self.is_user_word(c) {
+                        chosen >= lead_choice
+                    } else {
+                        c.text.chars().count() >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS
+                            && chosen > lead_choice
+                    }
                 });
-                let position = position + usize::from(user_word_first);
+                let position = position + usize::from(word_first);
                 for (offset, candidate) in ordered.into_iter().enumerate() {
                     items.insert((position + offset).min(items.len()), candidate);
                 }

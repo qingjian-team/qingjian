@@ -384,3 +384,90 @@ fn extra_dictionaries_join_lookup_and_sentences() {
             .all(|c| c.text != "账套")
     );
 }
+
+#[test]
+fn chosen_three_char_dictionary_word_beats_sentence_even_without_user_word() {
+    // 词库三字词 左上角 不在语言模型里、分低于拆字整句 做上叫：选过一次 左上角 后，原键与纠错键下都留在整句前面
+    struct SingleCharModel;
+    impl sentence::LanguageModel for SingleCharModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            matches!(word, "做" | "上" | "叫").then_some(-2.0)
+        }
+    }
+    let dictionary =
+        "左上角\tzuo shang jiao\t155\n做\tzuo\t90000\n上\tshang\t90000\n叫\tjiao\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(SingleCharModel))
+        .with_learner(Box::new(CountingLearner(HashMap::new())));
+
+    engine.set_input("zuoshangjiao");
+    let before = texts_of(&engine);
+    assert_eq!(before[0], "做上叫");
+    assert_eq!(before[1], "左上角");
+
+    let word = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "左上角" && c.kind == CandidateKind::Chinese)
+        .unwrap();
+    engine.commit(&word);
+
+    engine.set_input("zuoshangjiao");
+    let after = texts_of(&engine);
+    assert_eq!(after[0], "左上角");
+    assert_eq!(after[1], "做上叫");
+
+    // 敲错一个字母纠回 zuo'shang'jiao 时，同样命中已选词保护
+    engine.set_input("zoshangjiao");
+    let corrected = texts_of(&engine);
+    assert_eq!(corrected[0], "左上角");
+}
+
+#[test]
+fn erasing_wrong_sentence_and_retyping_with_corrected_typo_retracts_its_transitions() {
+    struct SingleCharModel;
+    impl sentence::LanguageModel for SingleCharModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            matches!(word, "做" | "上" | "叫").then_some(-2.0)
+        }
+    }
+    let shared = Arc::new(Mutex::new((Vec::new(), sentence::UserNgram::default())));
+    let learner = WordLearner {
+        shared: Arc::clone(&shared),
+        ..WordLearner::default()
+    };
+    let dictionary =
+        "左上角\tzuo shang jiao\t155\n做\tzuo\t90000\n上\tshang\t90000\n叫\tjiao\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(SingleCharModel))
+        .with_learner(Box::new(learner));
+
+    // 先误上屏整句 做上叫，把 做→上→叫 记进个人 n-gram
+    engine.set_input("zuoshangjiao");
+    let wrong = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(wrong.text, "做上叫");
+    assert_eq!(wrong.kind, CandidateKind::Sentence);
+    engine.commit(&wrong);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("做"), "上"), 1);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("上"), "叫"), 1);
+
+    // 退三格删光，重打时手误少打一个字母（zuoshangjao 纠错为 zuo'shang'jiao）并选 左上角：应同步撤销 做上叫 的转移
+    for _ in 0..3 {
+        engine.note_backspace();
+    }
+    engine.set_input("zuoshangjao");
+    let right = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "左上角" && c.kind == CandidateKind::Chinese)
+        .unwrap();
+    engine.commit(&right);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("做"), "上"), 0);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("上"), "叫"), 0);
+}
