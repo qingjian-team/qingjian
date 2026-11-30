@@ -52,6 +52,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // 拖删步数这类纯函数用 JVM 单测覆盖，不调 Android API；让 android.jar 的桩返回默认值即可
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         debug {
             // 手机上装着发版签名的包时并排装调试版（-PsideBySide），不用卸载、不丢数据；改叫「青简测试」，桌面与输入法列表里分得清
@@ -89,6 +94,8 @@ val cargoNdk by tasks.registering(Exec::class) {
     group = "qingjian"
     description = "cargo ndk 编译 qingjian-android（${androidAbis.joinToString()}，release）"
     workingDir = repoRoot
+    // 与 android.defaultConfig.ndk.abiFilters 用同一个开关，-Pabi 决定编哪个 ABI
+    val abi = (project.findProperty("abi") as String?) ?: "arm64-v8a"
     val ndkDir = android.sdkDirectory.resolve("ndk/${android.ndkVersion}")
     environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
     commandLine(
@@ -128,6 +135,9 @@ tasks.named("preBuild") {
 }
 
 dependencies {
+<<<<<<< HEAD
     implementation("androidx.autofill:autofill:1.3.0")
+=======
+>>>>>>> 49b8117a (feat(android): 删除键划键统一成一套（按位移删词、右滑放回、上划清空、下滑删整行）)
     testImplementation("junit:junit:4.13.2")
 }

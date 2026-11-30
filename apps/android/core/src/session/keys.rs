@@ -199,7 +199,8 @@ impl Session {
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {
-        frame.candidates.push(FrameCandidate::plain(UNDO_LABEL));
+        // 「撤销」放第一个：清空/拖删之后最想点的就是它，排在候选末尾要点好几次才够得着
+        frame.candidates.insert(0, FrameCandidate::plain(UNDO_LABEL));
         self.completions.push((0, text.clone()));
         self.cleared = Some(text);
     }
