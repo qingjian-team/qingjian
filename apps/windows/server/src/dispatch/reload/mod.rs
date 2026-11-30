@@ -216,6 +216,10 @@ impl Router {
         }
         if !config_changed {
             if words_changed && let Ok(config) = Config::load(&path) {
+                self.pending_association = None;
+                if self.has_follow_ups() {
+                    self.hide_candidate_window();
+                }
                 self.reload_schemes(&config);
             }
             return;
@@ -254,6 +258,7 @@ impl Router {
 
     /// 应用新配置。学习语言变了换释义表（词汇等级表启动时已全装，不用换）。
     fn apply_config(&mut self, config: &Config) {
+        self.pending_association = None;
         if self.has_follow_ups() {
             self.hide_candidate_window();
         }

@@ -5,7 +5,7 @@ use qingjian_platform::protocol::KeyEvent;
 use crate::dispatch::Router;
 
 impl Router {
-    pub(super) fn page_step(&self, event: &KeyEvent) -> Option<isize> {
+    pub(in crate::dispatch) fn page_step(&self, event: &KeyEvent) -> Option<isize> {
         page_key(event, self.config.page_keys)
             .or_else(|| self.config.extra_page_keys.step(event.character?))
     }

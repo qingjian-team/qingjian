@@ -85,13 +85,22 @@ impl Router {
                 // 换成与自绘窗点击同一个目标，走同一条选词 / 翻页链路。
                 tracing::debug!(?session, ?hit, "进程内候选窗点击");
                 if self.focused == Some(session) {
-                    self.handle_candidate_mouse(super::CandidateMouse::Click(hit_target(hit)));
+                    match hit {
+                        CandidateHit::AssociationCandidate {
+                            batch,
+                            page,
+                            offset,
+                        } => self.handle_association_click(batch, page, offset),
+                        _ => self
+                            .handle_candidate_mouse(super::CandidateMouse::Click(hit_target(hit))),
+                    }
                 }
                 None
             }
             ClientMessage::HideCandidates { session } => {
                 // 组句在 DLL 侧结束（应用终止组句 / 翻译评审失焦）：只收窗口；缓冲留给下一键的 Commit 清。
                 if self.focused == Some(session) {
+                    self.pending_association = None;
                     if self.has_follow_ups() {
                         self.engine.break_chain();
                     }
@@ -99,6 +108,14 @@ impl Router {
                     self.cancel_prediction();
                     self.hide_candidate_window();
                 }
+                None
+            }
+            ClientMessage::AssociationApplied {
+                session,
+                request,
+                anchored,
+            } => {
+                self.finish_association(session, request, anchored);
                 None
             }
             ClientMessage::ModeChanged {
@@ -159,6 +176,14 @@ impl Router {
 
     fn handle_key(&mut self, session: SessionId, event: KeyEvent) -> ServerMessage {
         self.ensure_focus(session);
+        if self
+            .pending_association
+            .as_ref()
+            .is_some_and(|pending| pending.anchor.is_some())
+        {
+            self.clicked = None;
+        }
+        self.pending_association = None;
         self.pending_caret = None;
         self.notice = None;
         self.candidates.close_menu();
@@ -301,6 +326,9 @@ impl Router {
 fn hit_target(hit: CandidateHit) -> qingjian_render::HitTarget {
     match hit {
         CandidateHit::Candidate(offset) => qingjian_render::HitTarget::Candidate(offset),
+        CandidateHit::AssociationCandidate { .. } => {
+            unreachable!("association clicks are handled above")
+        }
         CandidateHit::Translation { candidate, sense } => {
             qingjian_render::HitTarget::Translation { candidate, sense }
         }

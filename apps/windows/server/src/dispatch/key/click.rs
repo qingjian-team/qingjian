@@ -24,6 +24,12 @@ impl Router {
         if self.translation.is_some() {
             return;
         }
+        if matches!(
+            self.composed,
+            Some(crate::dispatch::composed::Composed::WordAssociation { .. })
+        ) {
+            return;
+        }
         let text = match target {
             HitTarget::Candidate(offset) if self.has_follow_ups() => {
                 self.commit_follow_up_at(offset)
@@ -46,8 +52,35 @@ impl Router {
         self.deliver_clicked(session, text);
     }
 
+    pub(in crate::dispatch) fn handle_association_click(
+        &mut self,
+        batch: u64,
+        page: usize,
+        offset: usize,
+    ) {
+        self.expire_follow_ups();
+        if !matches!(&self.composed,
+            Some(crate::dispatch::composed::Composed::WordAssociation { view, page: current, .. })
+                if *view == batch && *current == page)
+        {
+            return;
+        }
+        let Some(session) = self.click_session() else {
+            return;
+        };
+        if let Some(text) = self.select_word_association(offset) {
+            self.deliver_clicked(session, text);
+        }
+    }
+
     /// 点翻页箭头或滚轮翻页：和翻页键一样走 `page`，只重画候选窗，组句文字不变、不用告诉 DLL。
     pub fn handle_page_turn(&mut self, step: isize) {
+        self.expire_follow_ups();
+        if self.page_word_association(step) {
+            let shown = self.self_drawn_frame();
+            self.reconcile_candidates(&shown);
+            return;
+        }
         if self.focused.is_none() || self.translation.is_some() || !self.composing() {
             return;
         }

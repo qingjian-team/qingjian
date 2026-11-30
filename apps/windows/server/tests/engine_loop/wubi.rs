@@ -35,9 +35,9 @@ impl LanguageModel for FollowModel {
     }
 }
 
-fn router(config: RouterConfig, mixed: bool) -> Router {
+fn router_with_protocol(config: RouterConfig, mixed: bool, protocol: u32) -> Router {
     let table = CodeTable::parse(
-        "首选\tgg\t100\n次选\tgg\t90\n第三\tgg\t80\n第四\tgg\t70\n第五\tgg\t60\n第六\tgg\t50\n开发\tgant\t100\n",
+        "首选\tgg\t100\n次选\tgg\t90\n第三\tgg\t80\n第四\tgg\t70\n第五\tgg\t60\n第六\tgg\t50\n开发\tgant\t100\n开发者\tgnft\t50\n",
     ).unwrap();
     let mut scheme = CodeScheme::new("wubi", table);
     scheme.code_length = 4;
@@ -47,8 +47,171 @@ fn router(config: RouterConfig, mixed: bool) -> Router {
     engine.set_code_scheme(Some(scheme));
     engine.set_phonetic(mixed);
     let mut router = Router::new(engine, config);
-    open_session(&mut router, SESSION, None);
+    router.handle(ClientMessage::OpenSession {
+        session: SESSION,
+        app: None,
+        protocol,
+    });
     router
+}
+
+fn router(config: RouterConfig, mixed: bool) -> Router {
+    router_with_protocol(config, mixed, 10)
+}
+
+#[test]
+fn current_protocol_keeps_followups_and_completions_together() {
+    let mut router = router_with_protocol(
+        RouterConfig {
+            page_size: 3,
+            ..RouterConfig::default()
+        },
+        false,
+        qingjian_platform::protocol::PROTOCOL_VERSION,
+    );
+    let (_, text, pending) = type_letters(&mut router, "gant");
+    assert_eq!(text.as_deref(), Some("开发"));
+    let request = pending.association.unwrap().request;
+    router.handle(ClientMessage::AssociationApplied {
+        session: SESSION,
+        request,
+        anchored: true,
+    });
+    let Some(ServerMessage::Update { frame, .. }) =
+        router.handle(ClientMessage::Poll { session: SESSION })
+    else {
+        panic!("expected Update");
+    };
+    assert_eq!(candidate_texts(&frame), ["软件", "人员", "开发者"]);
+    assert_eq!(frame.candidates.items[2].aux_code.as_deref(), Some("gnft"));
+    let space = KeyEvent::new(0x20, Some(' '), Default::default());
+    let (_, text, pending) = press(&mut router, space);
+    assert_eq!(text.as_deref(), Some("软件"));
+    let request = pending.association.unwrap().request;
+    router.handle(ClientMessage::AssociationApplied {
+        session: SESSION,
+        request,
+        anchored: true,
+    });
+    let Some(ServerMessage::Update { frame, .. }) =
+        router.handle(ClientMessage::Poll { session: SESSION })
+    else {
+        panic!("expected Update");
+    };
+    assert_eq!(candidate_texts(&frame), ["设计"]);
+}
+
+#[test]
+fn current_protocol_keeps_next_word_when_no_completion_exists() {
+    let mut router = router_with_protocol(
+        RouterConfig::default(),
+        false,
+        qingjian_platform::protocol::PROTOCOL_VERSION,
+    );
+    let table = CodeTable::parse("开发\tgant\t100\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi", table);
+    scheme.code_length = 4;
+    scheme.auto_commit = true;
+    router.engine_mut().set_code_scheme(Some(scheme));
+    let (_, text, frame) = type_letters(&mut router, "gant");
+    assert_eq!(text.as_deref(), Some("开发"));
+    assert_eq!(candidate_texts(&frame), ["软件", "人员", "工具"]);
+    let space = KeyEvent::new(0x20, Some(' '), Default::default());
+    assert_eq!(press(&mut router, space).1.as_deref(), Some("软件"));
+}
+
+#[test]
+fn combined_followups_keep_the_original_five_second_timeout() {
+    let mut router = router_with_protocol(
+        RouterConfig::default(),
+        false,
+        qingjian_platform::protocol::PROTOCOL_VERSION,
+    );
+    let (_, _, pending) = type_letters(&mut router, "gant");
+    router.handle(ClientMessage::AssociationApplied {
+        session: SESSION,
+        request: pending.association.unwrap().request,
+        anchored: true,
+    });
+    std::thread::sleep(Duration::from_millis(5100));
+    let space = KeyEvent::new(0x20, Some(' '), Default::default());
+    let (outcome, commit, frame) = press(&mut router, space);
+    assert_eq!(outcome, KeyOutcome::Passthrough);
+    assert!(commit.is_none() && frame.is_empty());
+}
+
+#[test]
+fn current_protocol_preserves_semicolon_and_apostrophe_selection() {
+    for (key, expected) in [(';', "人员"), ('\'', "开发者")] {
+        let mut router = router_with_protocol(
+            RouterConfig {
+                page_size: 3,
+                ..RouterConfig::default()
+            },
+            false,
+            qingjian_platform::protocol::PROTOCOL_VERSION,
+        );
+        let (_, _, pending) = type_letters(&mut router, "gant");
+        router.handle(ClientMessage::AssociationApplied {
+            session: SESSION,
+            request: pending.association.unwrap().request,
+            anchored: true,
+        });
+        let (_, committed, _) = press(&mut router, punct(key));
+        let expected = if expected == "开发者" {
+            "者"
+        } else {
+            expected
+        };
+        assert_eq!(committed.as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn failed_anchor_restores_legacy_followups() {
+    let mut router = router_with_protocol(
+        RouterConfig::default(),
+        false,
+        qingjian_platform::protocol::PROTOCOL_VERSION,
+    );
+    let (_, _, pending) = type_letters(&mut router, "gant");
+    router.handle(ClientMessage::AssociationApplied {
+        session: SESSION,
+        request: pending.association.unwrap().request,
+        anchored: false,
+    });
+    let Some(ServerMessage::Update { frame, .. }) =
+        router.handle(ClientMessage::Poll { session: SESSION })
+    else {
+        panic!("expected Update");
+    };
+    assert_eq!(candidate_texts(&frame), ["软件", "人员", "工具"]);
+    let space = KeyEvent::new(0x20, Some(' '), Default::default());
+    assert_eq!(press(&mut router, space).1.as_deref(), Some("软件"));
+}
+
+#[test]
+fn wubi_semicolon_takes_precedence_over_enabled_aux_code() {
+    use qingjian_dictionary::{AuxCodeLookup, AuxCodeTable};
+    use std::sync::Arc;
+
+    let table = CodeTable::parse("甲\tga\t100\n乙\tga\t90\n丙\tga\t80\n").unwrap();
+    let mut engine = Engine::new(Dictionary::default());
+    engine.set_code_scheme(Some(CodeScheme::new("wubi", table)));
+    engine.set_phonetic(false);
+    let aux: Arc<dyn AuxCodeLookup> = Arc::new(
+        AuxCodeTable::from_pairs([("甲".into(), "a".into()), ("乙".into(), "b".into())]).unwrap(),
+    );
+    engine.set_aux_codes(vec![aux]);
+    engine.set_aux_enabled(true);
+    let mut router = Router::new(engine, RouterConfig::default());
+    open_session(&mut router, SESSION, None);
+    type_letters(&mut router, "ga");
+    assert!(
+        router.engine_mut().aux_trigger(';'),
+        "fixture must reproduce the key conflict"
+    );
+    assert_eq!(press(&mut router, punct(';')).1.as_deref(), Some("乙"));
 }
 
 #[test]

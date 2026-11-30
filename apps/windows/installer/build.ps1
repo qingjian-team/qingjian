@@ -13,15 +13,20 @@
     uiAccess 跟着 -Sign 走，不用手设 QINGJIAN_UIACCESS（见 -Sign）。
 .PARAMETER SkipBuild
     跳过 cargo build（数据或 .iss 改了、二进制没变时重编安装包用）。
+.PARAMETER TestSuffix
+    给开发版安装包追加测试标识，避免不同测试包使用相同 DLL 文件名。
 .PARAMETER Sign
     自签产物（sign-local.ps1）并开 uiAccess（候选窗才能盖过商店 / 任务栏搜索）。uiAccess=true 的 exe 要本机受信任的签名
     才准启动，自签证书只有编译机信任——所以 -Sign 只用于本机真机测，对外分发的包不加此开关：不签名、关 uiAccess，
     候选窗在那几个系统界面里会被盖住，但任何机器都能起。
 #>
 [CmdletBinding()]
-param([switch]$SkipBuild, [switch]$Sign)
+param([switch]$SkipBuild, [switch]$Sign, [string]$TestSuffix)
 
 $ErrorActionPreference = 'Stop'
+if ($TestSuffix -and $TestSuffix -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$') {
+    throw 'TestSuffix 须由字母、数字、点或连字符组成'
+}
 
 # 仓库根：本脚本在 apps\windows\installer 下，往上三层是 ime\。
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -69,6 +74,7 @@ if (-not $SkipBuild) {
         $build = (git rev-parse --short HEAD 2>$null)
         if ($LASTEXITCODE -eq 0 -and $build) {
             if (git status --porcelain 2>$null) { $build = "$build+" }
+            if ($TestSuffix) { $build = "$build-$TestSuffix" }
             $env:QINGJIAN_BUILD = "$build · $(Get-Date -Format yyyy-MM-dd)"
         }
         cargo build --release --locked -p qingjian-windows-server -p qingjian-windows-tsf -p qingjian-settings -p qingjian-clipboard-app -p qingjian-windows-settings
@@ -139,6 +145,12 @@ if ($Version.EndsWith('-dev')) {
             $Version = "$Version-$rev"
         }
     } finally { Pop-Location }
+}
+if ($TestSuffix) {
+    if ($Version -notmatch '-dev-' -or $TestSuffix -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$') {
+        throw 'TestSuffix 只用于开发版，须由字母、数字、点或连字符组成'
+    }
+    $Version = "$Version-$TestSuffix"
 }
 # Inno 的 VersionInfoVersion 只认数字：去掉 -alpha.1 这类预发布后缀。
 $VersionNumeric = $Version -replace '-.*$', ''

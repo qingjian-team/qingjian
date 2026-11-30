@@ -15,6 +15,7 @@ impl Router {
     /// 焦点会话的 DLL 比 Server 老时按老协议降级（见 [`Self::downgrade_for_old_dll`]）。
     pub(in crate::dispatch) fn current_frame(&self) -> Frame {
         let mut frame = self.raw_frame();
+        frame.association = self.association_intent();
         self.show_typed_keys(&mut frame);
         self.downgrade_for_old_dll(&mut frame);
         frame
@@ -47,7 +48,7 @@ impl Router {
     /// 协议比 Server 老的 DLL 不认识 `AuxCode` 段与颜文字、符号两种候选，收到会整条消息解析失败：
     /// 码段降级成普通拼音段，那两种候选按 emoji 发（DLL 不看候选种类，只要解得出来）。
     fn downgrade_for_old_dll(&self, frame: &mut Frame) {
-        if self.focused_dll_protocol() >= PROTOCOL_VERSION {
+        if self.focused_dll_protocol() >= 9 {
             return;
         }
         for segment in &mut frame.preedit {
@@ -105,6 +106,9 @@ impl Router {
         match &self.composed {
             None => Frame::default(),
             Some(Composed::FollowUps { words, .. }) => self.follow_up_frame(words),
+            Some(Composed::WordAssociation {
+                words, page, view, ..
+            }) => self.word_association_frame(words, *page, *view),
             Some(Composed::Vietnamese { text, candidates }) => Frame {
                 preedit: vec![PreeditSegment {
                     text: text.clone(),
@@ -131,6 +135,8 @@ impl Router {
                 symbol_panel: false,
                 panel_text_box: false,
                 differs: Vec::new(),
+                association: None,
+                association_batch: None,
             },
             Some(Composed::Raw { text, cursor }) => Frame {
                 preedit: vec![PreeditSegment {
@@ -159,6 +165,8 @@ impl Router {
                 symbol_panel: false,
                 panel_text_box: false,
                 differs: Vec::new(),
+                association: None,
+                association_batch: None,
             },
             Some(Composed::Candidates {
                 preedit,
@@ -258,6 +266,8 @@ impl Router {
                     symbol_panel: false,
                     panel_text_box: false,
                     differs,
+                    association: None,
+                    association_batch: None,
                 }
             }
         }

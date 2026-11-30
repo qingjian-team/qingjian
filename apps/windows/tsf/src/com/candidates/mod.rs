@@ -185,6 +185,7 @@ struct Clicks {
     hits: Vec<paint::HitRegion>,
     origin: (i32, i32),
     client: SharedClient,
+    association: Option<(u64, usize)>,
 }
 
 thread_local! {
@@ -252,6 +253,7 @@ impl CandidateWindow {
                 hits: Vec::new(),
                 origin: (0, 0),
                 client,
+                association: None,
             })
         });
         Ok(Self {
@@ -319,6 +321,7 @@ impl CandidateWindow {
             if let Some(clicks) = clicks.borrow_mut().as_mut() {
                 clicks.hits = hits;
                 clicks.origin = (x, y);
+                clicks.association = frame.association_batch.map(|batch| (batch, frame.page));
             }
         });
         unsafe {
@@ -346,6 +349,7 @@ impl CandidateWindow {
             if let Some(clicks) = clicks.borrow_mut().as_mut() {
                 clicks.hits.clear();
                 clicks.origin = (0, 0);
+                clicks.association = None;
             }
         });
     }
@@ -528,7 +532,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             {
                 match target {
                     paint::HitTarget::Candidate(offset) => {
-                        send_hit(CandidateHit::Candidate(offset));
+                        let association = CLICKS.with(|clicks| {
+                            clicks
+                                .borrow()
+                                .as_ref()
+                                .and_then(|clicks| clicks.association)
+                        });
+                        let hit = match association {
+                            Some((batch, page)) => CandidateHit::AssociationCandidate {
+                                batch,
+                                page,
+                                offset,
+                            },
+                            None => CandidateHit::Candidate(offset),
+                        };
+                        send_hit(hit);
                     }
                     paint::HitTarget::Translation { candidate, sense } => {
                         send_hit(CandidateHit::Translation { candidate, sense });

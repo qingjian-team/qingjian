@@ -223,6 +223,15 @@ impl<S: Read + Write> EngineClient<S> {
         })
     }
 
+    /// 回报词语联想的异步写入结果。
+    pub fn association_applied(&mut self, request: u64, anchored: bool) -> Result<(), ClientError> {
+        self.send(&ClientMessage::AssociationApplied {
+            session: self.session,
+            request,
+            anchored,
+        })
+    }
+
     /// 关闭会话，释放 Server 侧状态。不回话。
     pub fn close(mut self) -> Result<(), ClientError> {
         self.send(&ClientMessage::CloseSession {

@@ -24,6 +24,12 @@ impl Router {
         english: bool,
         vietnamese: bool,
     ) {
+        if english || vietnamese {
+            self.pending_association = None;
+            if self.has_follow_ups() {
+                self.hide_candidate_window();
+            }
+        }
         self.mode_session = Some(session);
         self.english = english && self.config.english_mode;
         self.vietnamese_mode = vietnamese && !self.english;
@@ -44,6 +50,7 @@ impl Router {
     }
 
     pub(super) fn handle_ime_switched(&mut self) {
+        self.pending_association = None;
         if self.has_follow_ups() {
             self.hide_candidate_window();
         }
@@ -55,6 +62,7 @@ impl Router {
     pub fn handle_status_event(&mut self, event: StatusEvent) {
         match event {
             StatusEvent::ToggleMode => {
+                self.pending_association = None;
                 // 关掉内置英文模式后这一格不切模式：DLL 那边也会拦（配置改了没切走再切回时两边都挡住）
                 if !self.config.english_mode {
                     tracing::debug!("内置英文模式已关闭，状态条不切模式");

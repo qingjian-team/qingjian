@@ -151,6 +151,7 @@ impl Router {
             self.rescore.next_deadline(),
             self.key_hint.next_deadline(),
             self.follow_up_remaining(),
+            self.association_remaining(),
         ]
         .into_iter()
         .flatten()
@@ -160,6 +161,7 @@ impl Router {
     /// 到点了：接上加载好的模型、推进重排、键位提示停顿到点就弹出、看一眼配置文件。工人循环超时与 DLL 的 `Poll` 都会调。
     pub fn tick(&mut self) {
         self.expire_follow_ups();
+        self.expire_pending_association();
         self.attach_loaded_model();
         self.advance_rescoring();
         self.advance_key_hint();

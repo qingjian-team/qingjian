@@ -1,6 +1,7 @@
 //! 组句的展示状态：缓冲变化时重查候选并重建 [`Composed`]；云联想在 [`prediction`]，高亮 / 翻页在 [`navigation`]，
 //! 给 DLL 与自绘窗的帧在 [`frame`]。
 
+mod association;
 mod follow_up;
 mod frame;
 mod navigation;
@@ -11,12 +12,21 @@ use qingjian_core::candidate::arrows::Focus;
 use qingjian_core::{Candidate, CandidateLayout, Query};
 use qingjian_platform::protocol::PreeditSegment;
 
+pub(super) use self::association::PendingAssociation;
 pub(super) use self::state::{Composed, TypedKeys};
 use super::Router;
 
 impl Router {
     /// 缓冲变化后：按 Engine 状态重建 [`Composed`]，发一次云联想请求，归零高亮与整句补全。
     pub(super) fn recompose(&mut self, committed: Option<&str>) {
+        if self
+            .pending_association
+            .as_ref()
+            .is_some_and(|pending| pending.anchor.is_some())
+        {
+            self.composed = None;
+            return;
+        }
         self.composed = None;
         self.highlight = 0;
         self.navigated = false;
@@ -27,7 +37,9 @@ impl Router {
             // 清空时也要撤掉 worker 中的待发请求，避免无用请求占掉最短间隔。
             self.engine.cancel_prediction();
             self.stop_rescoring();
-            if let Some(text) = committed {
+            if let Some(text) = committed
+                && !self.offer_word_association(text)
+            {
                 self.offer_wubi_follow_ups(text);
             }
             return;

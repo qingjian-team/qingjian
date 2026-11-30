@@ -65,6 +65,15 @@ impl CodeSchemeEntry {
             }
         }
         let mut scheme = CodeScheme::new(self.log_key(), table);
+        #[cfg(target_os = "windows")]
+        if self.id == WUBI86
+            && self.bundled
+            && self.table.extension().and_then(|ext| ext.to_str()) == Some("qj")
+        {
+            scheme.association_extra = Some(CodeTable::parse(include_str!(
+                "../../../../assets/wubi-association/extra.tsv"
+            ))?);
+        }
         scheme.auto_commit = self.auto_commit;
         scheme.top = self.top;
         scheme.mixed_auto_commit = self.mixed_auto_commit;

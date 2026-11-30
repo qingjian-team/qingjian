@@ -71,6 +71,8 @@ powershell -ExecutionPolicy Bypass -File apps\windows\installer\build.ps1
 成品在 `target\installer\qingjian-<版本>-windows-x86_64-setup.exe`。改了数据 / 脚本但二进制没变时加 `-SkipBuild`；`-Sign` 用自签证书签产物
 （uiAccess 要求 Server 签名 + 装 Program Files）。
 
+同一提交需要多次分发开发测试包时，可传 `-TestSuffix wubi-fix`：后缀会加入安装包版本和 TSF DLL 文件名，避免旧 DLL 仍被应用占用时与新包同名。该参数不用于正式版。
+
 也可手动：`iscc /DAppVersion=0.1.0 apps\windows\installer\qingjian.iss`。
 
 ## 注意

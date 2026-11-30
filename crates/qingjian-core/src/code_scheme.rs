@@ -12,6 +12,9 @@ pub struct CodeScheme {
 
     pub table: CodeTable,
 
+    /// 只用于词语联想的补充词表。
+    pub association_extra: Option<CodeTable>,
+
     /// 满码几个字母：两条按键规则与混输下「超出码长只剩拼音」按它算。缺省取码表最常见的编码长度。
     pub code_length: usize,
 
@@ -38,6 +41,7 @@ impl CodeScheme {
             key: key.into(),
             code_length: table.full_code_len(),
             table,
+            association_extra: None,
             auto_commit: false,
             top: false,
             mixed_auto_commit: false,

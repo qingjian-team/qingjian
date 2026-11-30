@@ -51,12 +51,19 @@ impl Router {
     }
 
     pub(in crate::dispatch) fn has_follow_ups(&self) -> bool {
-        matches!(self.composed, Some(Composed::FollowUps { .. }))
+        matches!(
+            self.composed,
+            Some(Composed::FollowUps { .. } | Composed::WordAssociation { .. })
+        )
     }
 
     pub(in crate::dispatch) fn follow_up_remaining(&self) -> Option<Duration> {
-        let Some(Composed::FollowUps { expires_at, .. }) = &self.composed else {
-            return None;
+        let expires_at = match &self.composed {
+            Some(
+                Composed::FollowUps { expires_at, .. }
+                | Composed::WordAssociation { expires_at, .. },
+            ) => expires_at,
+            _ => return None,
         };
         Some(expires_at.saturating_duration_since(Instant::now()))
     }
@@ -71,6 +78,9 @@ impl Router {
     }
 
     pub(in crate::dispatch) fn commit_follow_up_at(&mut self, index: usize) -> Option<String> {
+        if matches!(self.composed, Some(Composed::WordAssociation { .. })) {
+            return self.select_word_association(index);
+        }
         let Some(Composed::FollowUps { words, .. }) = &self.composed else {
             return None;
         };
@@ -85,6 +95,19 @@ impl Router {
             return None;
         }
         if event.modifiers == Default::default() {
+            if matches!(self.composed, Some(Composed::WordAssociation { .. }))
+                && self.wubi_candidate_digit(event).is_none()
+            {
+                let step = match event.virtual_key {
+                    0x21 => Some(-1),
+                    0x22 => Some(1),
+                    _ => self.page_step(event),
+                };
+                if let Some(step) = step {
+                    self.page_word_association(step);
+                    return Some(Effect::Navigated);
+                }
+            }
             if self.config.commit_keys.candidate == CommitKey::SPACE
                 && CommitKey::SPACE.matches(event)
             {

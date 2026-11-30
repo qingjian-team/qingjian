@@ -103,6 +103,15 @@ pub enum ClientMessage {
         session: SessionId,
     },
 
+    /// 词语联想的异步文档写入已完成。
+    AssociationApplied {
+        session: SessionId,
+
+        request: u64,
+
+        anchored: bool,
+    },
+
     /// 点中了 TSF 进程内候选窗（系统界面宿主里那扇，由 DLL 画）：选词 / 译词 / 翻页。
     ///
     /// 这扇窗在 DLL 进程里，Server 的候选窗口根本看不见那些点击，只能由 DLL 报回来；
@@ -173,6 +182,7 @@ impl ClientMessage {
             | Self::Selection { session, .. }
             | Self::PositionCandidates { session, .. }
             | Self::HideCandidates { session }
+            | Self::AssociationApplied { session, .. }
             | Self::CandidateHit { session, .. }
             | Self::ModeChanged { session, .. }
             | Self::SyncMode { session }
@@ -191,6 +201,13 @@ impl ClientMessage {
 pub enum CandidateHit {
     /// 这一页第 `n` 个候选（从 0 起）。
     Candidate(usize),
+
+    /// 带绘制批次与页码的词语联想候选。
+    AssociationCandidate {
+        batch: u64,
+        page: usize,
+        offset: usize,
+    },
 
     /// 第 `candidate` 个候选右侧的第 `sense` 条译词。
     Translation { candidate: usize, sense: usize },

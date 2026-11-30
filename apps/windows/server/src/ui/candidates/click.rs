@@ -29,6 +29,8 @@ struct Clicks {
 
     /// 滚轮还没凑够一格的余量：触控板一次只给几十，累加到 120 才翻一页。
     wheel: i32,
+
+    association: Option<(u64, usize)>,
 }
 
 thread_local! {
@@ -43,16 +45,22 @@ pub(super) fn install(on_click: CandidateClicks) {
             hits: Vec::new(),
             origin: (0, 0),
             wheel: 0,
+            association: None,
         });
     });
 }
 
 /// 每次贴位图后换上新的点击区域；GDI 画法与收起时传空。
-pub(super) fn set_hits(hits: Vec<HitRegion>, origin: (i32, i32)) {
+pub(super) fn set_hits(
+    hits: Vec<HitRegion>,
+    origin: (i32, i32),
+    association: Option<(u64, usize)>,
+) {
     CLICKS.with(|clicks| {
         if let Some(clicks) = clicks.borrow_mut().as_mut() {
             clicks.hits = hits;
             clicks.origin = origin;
+            clicks.association = association;
         }
     });
 }
@@ -96,7 +104,22 @@ pub(super) fn button_down() {
         return;
     };
     tracing::debug!(?target, "点击候选窗口");
-    send(CandidateMouse::Click(target));
+    let association = CLICKS.with(|clicks| {
+        clicks
+            .borrow()
+            .as_ref()
+            .and_then(|clicks| clicks.association)
+    });
+    match (target, association) {
+        (HitTarget::Candidate(offset), Some((batch, page))) => {
+            send(CandidateMouse::AssociationClick {
+                batch,
+                page,
+                offset,
+            })
+        }
+        _ => send(CandidateMouse::Click(target)),
+    }
 }
 
 /// `WM_RBUTTONUP`：右键在候选或译词上就要菜单。

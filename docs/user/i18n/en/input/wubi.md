@@ -41,9 +41,11 @@ The first two can be turned off: when Pinyin is 关 (Off), 设置 → 输入 (Se
 
 In pure Wubi 86, press `;` for the second candidate on the current page or `'` for the third. A key with no candidate in its slot keeps its usual behavior.
 
-After committing a word, Qingjian suggests a page of words that can follow it and highlights the first suggestion. Your usual combinations appear first, then common combinations. If you use the default `Space` key to commit candidates, press `Space` again to commit the first suggestion. You can also select with a number, the second or third candidate key, or the mouse. Each suggestion page closes after five seconds without a selection. Press `Esc` or continue typing to dismiss it sooner.
+After committing a Wubi word, Qingjian keeps next-word predictions and also suggests complete words that begin with it, showing their Wubi codes. For example, after entering 中国, select 中国人 to append 人. You can continue selecting suggestions. With the default `Space` commit key, press `Space` again to choose the first suggestion. You can also use number keys, the second or third candidate key, or the mouse. Use the page keys to see more. Suggestions with next-word predictions close after 5 seconds of inactivity; completions alone close after 20 seconds. Pressing `Esc`, moving the cursor, or continuing to type also dismisses them.
 
-Both options are on by default. After selecting Wubi 86, you can change **Select candidates 2 and 3 with ; and '** and **Suggest the next word after Wubi commits** independently under Settings → Input → Wubi candidate selection and suggestions. You can configure them in mixed mode and turn off Pinyin to apply them.
+In text fields where Qingjian cannot confirm the location of the committed text, next-word predictions remain available, while word completions are omitted.
+
+Both options are on by default. After selecting Wubi 86, you can change **Select candidates 2 and 3 with ; and '** and **Suggest word completions after Wubi commits** independently under Settings → Input → Wubi candidate selection and suggestions. You can configure them in mixed mode and turn off Pinyin to apply them.
 
 ### Radical chart
 

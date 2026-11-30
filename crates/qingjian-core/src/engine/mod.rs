@@ -55,6 +55,7 @@ pub use aux_code::is_valid_aux_code_key;
 pub use backspace::Backspace;
 pub use choice::{CharTable, ChoiceModel, ChoiceScore, ChoiceTier};
 pub use commit::{LastCommit, Transition};
+pub use follow_up::CodeCompletion;
 pub use gloss::{FilledGloss, GlossFiller, NoGlossFiller};
 pub use input_log::{
     ChoiceNote, CommitEntry, INPUT_LOG_VERSION, InputLogEntry, InputLogger, InputSource,

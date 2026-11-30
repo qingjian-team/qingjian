@@ -17,3 +17,4 @@ mod shortcuts;
 mod status;
 mod support;
 mod wubi;
+mod wubi_association;

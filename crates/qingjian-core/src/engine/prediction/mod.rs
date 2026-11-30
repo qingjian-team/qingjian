@@ -507,6 +507,7 @@ impl Engine {
             None => self.chain.reset(),
         }
         let commit = LastCommit {
+            code_completion_anchor: false,
             text: text.to_owned(),
             chars: traditional_text.chars().count(),
             tail: traditional_text.chars().last(),

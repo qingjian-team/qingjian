@@ -38,6 +38,10 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
         self.note_key_down(vk, lparam);
+        if self.shared.has_pending_association() {
+            self.shared.cancel_association();
+            self.shared.hide_candidates();
+        }
         if self.keyboard_disabled(&pic) {
             if self.shared.following_up() {
                 self.shared.end_composing();
@@ -228,6 +232,7 @@ impl TextService_Impl {
         let input = self.input_settings.get().unwrap_or_default();
         if self.shared.following_up() {
             return event.virtual_key == u32::from(VK_ESCAPE.0)
+                || (input.wubi_association && matches!(event.virtual_key, 0x21 | 0x22))
                 || input.accepts_wubi_follow_up_space(event)
                 || eats_key(
                     event,
@@ -363,6 +368,10 @@ impl TextService_Impl {
                     && (self.shared.composing() || self.shared.emptied_backspace());
                 self.shared.set_emptied_backspace(emptied);
                 self.shared.follow_frame(&response.frame);
+                let association = response.frame.association.clone();
+                if let Some(intent) = &association {
+                    self.shared.begin_association(intent.request);
+                }
                 self.shared
                     .candidate_list()
                     .show(&response.frame, pic.ok().ok());
@@ -390,6 +399,7 @@ impl TextService_Impl {
                     preedit,
                     consumed,
                     caret: response.caret,
+                    association,
                 }
             }
             Ok(KeyReply::NeedSelection { request }) => {
@@ -434,7 +444,7 @@ impl TextService_Impl {
                 }
                 let mut text = commit.unwrap_or_default();
                 text.push(c);
-                self.update_document(pic, Some(text), String::new(), None);
+                self.update_document(pic, Some(text), String::new(), None, None);
                 true
             }
             // 放行的功能键：Server 没动缓冲区，交还应用（应用处理这个键时光标可能会移）。
@@ -449,11 +459,12 @@ impl TextService_Impl {
                     commit,
                     preedit,
                     caret,
+                    association,
                     ..
                 },
                 _,
             ) => {
-                self.update_document(pic, commit, preedit, caret);
+                self.update_document(pic, commit, preedit, caret, association);
                 true
             }
             // 读选区是异步的：先吃掉这个键，选区文本在回调里发给 Server。
@@ -505,6 +516,7 @@ fn digit_passthrough_native(next: &Next) -> bool {
             commit,
             preedit,
             caret: None,
+            ..
         } if preedit.is_empty() && commit.as_ref().is_none_or(|text| text.is_empty())
     ) || matches!(next, Next::Abort)
 }
@@ -757,6 +769,7 @@ mod tests {
             commit: None,
             preedit: String::new(),
             caret: None,
+            association: None,
         }));
         assert!(digit_passthrough_native(&Next::Abort));
         // `-` `=` 等非数字仍由壳插入；有前缀 / 已 Consumed 时不能 Test 放行
@@ -767,12 +780,14 @@ mod tests {
             commit: None,
             preedit: String::new(),
             caret: None,
+            association: None,
         }));
         assert!(!digit_passthrough_native(&Next::Document {
             consumed: false,
             commit: Some("hi".into()),
             preedit: String::new(),
             caret: None,
+            association: None,
         }));
     }
 

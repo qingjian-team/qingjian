@@ -20,6 +20,11 @@ use qingjian_platform::protocol::{
 /// 往返后要与原值相等，缺的字段必须两边一致地缺。
 fn frame() -> Frame {
     Frame {
+        association: Some(qingjian_platform::protocol::frame::AssociationIntent {
+            request: 19,
+            anchor: Some(18),
+        }),
+        association_batch: Some(20),
         preedit: vec![PreeditSegment {
             text: "ni'hao".to_owned(),
             kind: PreeditKind::Typed,
@@ -89,11 +94,24 @@ fn client_messages() -> Vec<ClientMessage> {
             rect: screen_rect(),
         },
         ClientMessage::HideCandidates { session },
+        ClientMessage::AssociationApplied {
+            session,
+            request: 19,
+            anchored: true,
+        },
         ClientMessage::CandidateHit {
             session,
             hit: qingjian_platform::protocol::CandidateHit::Translation {
                 candidate: 1,
                 sense: 0,
+            },
+        },
+        ClientMessage::CandidateHit {
+            session,
+            hit: qingjian_platform::protocol::CandidateHit::AssociationCandidate {
+                batch: 19,
+                page: 1,
+                offset: 2,
             },
         },
         ClientMessage::ModeChanged {

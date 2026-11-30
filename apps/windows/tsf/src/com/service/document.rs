@@ -1,7 +1,7 @@
 //! 往文档写字：按键结果经异步编辑会话写上屏文本 + 组句拼音行；失焦 / 停用 / 切模式时让 Server 交出缓冲区原样落定；
 //! 翻译选中文字时起只读会话读选区。
 
-use qingjian_platform::protocol::CaretEdit;
+use qingjian_platform::protocol::{CaretEdit, frame::AssociationIntent};
 use windows::Win32::UI::TextServices::ITfContext;
 use windows::core::Ref;
 
@@ -79,6 +79,7 @@ impl TextService_Impl {
             text.filter(|t| !t.is_empty()),
             String::new(),
             None,
+            None,
         );
         if let Err(error) = requested {
             log(&format!(
@@ -95,6 +96,7 @@ impl TextService_Impl {
         commit: Option<String>,
         preedit: String,
         caret: Option<CaretEdit>,
+        association: Option<AssociationIntent>,
     ) {
         // 退到最后一个字母时帧已空但组句句柄还在，得跑一次把它收掉。
         if commit.is_none()
@@ -121,6 +123,7 @@ impl TextService_Impl {
             commit,
             preedit,
             caret,
+            association,
         ) {
             log(&format!(
                 "requesting the composition update failed: {error}"

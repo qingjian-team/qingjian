@@ -109,6 +109,8 @@ impl Router {
             .clone()
             .unwrap_or_else(|| "翻译中…".to_owned());
         Frame {
+            association: None,
+            association_batch: None,
             preedit: Vec::new(),
             preedit_mode: self.config.preedit,
             cursor: 0,

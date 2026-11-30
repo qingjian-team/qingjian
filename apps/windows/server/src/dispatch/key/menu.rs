@@ -12,6 +12,11 @@ impl Router {
     pub fn handle_candidate_mouse(&mut self, mouse: CandidateMouse) {
         match mouse {
             CandidateMouse::Click(target) => self.handle_click(target),
+            CandidateMouse::AssociationClick {
+                batch,
+                page,
+                offset,
+            } => self.handle_association_click(batch, page, offset),
             CandidateMouse::Menu { offset, point } => self.handle_candidate_menu(offset, point),
             CandidateMouse::MenuPick { offset, id } => self.handle_candidate_menu_pick(offset, id),
             CandidateMouse::TranslationEdited { offset, text } => {

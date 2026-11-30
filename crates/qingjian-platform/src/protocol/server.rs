@@ -75,6 +75,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub wubi_follow_up_space: bool,
 
+    /// Server 支持词语联想异步写入回执。
+    #[serde(default)]
+    pub wubi_association: bool,
+
     /// 候选字号（点，`[general] candidate_font_size`）；0 为用主题的。TSF 进程内候选窗
     /// （系统界面宿主里那扇）按它建字体，否则那里只能看到主题缺省字号。
     #[serde(default)]
@@ -123,6 +127,7 @@ impl Default for InputSettings {
             single_chars: None,
             next_word: None,
             wubi_follow_up_space: false,
+            wubi_association: false,
             candidate_font_size: crate::config::FontSize::default(),
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
@@ -164,6 +169,7 @@ mod tests {
             single_chars: Some(KeyCombo::SINGLE_CHARS_DEFAULT),
             next_word: Some(KeyCombo::NEXT_WORD_DEFAULT),
             wubi_follow_up_space: true,
+            wubi_association: true,
             ..InputSettings::default()
         };
         let mut wire = serde_json::to_value(input).unwrap();
@@ -175,11 +181,13 @@ mod tests {
         wire.as_object_mut().unwrap().remove("single_chars");
         wire.as_object_mut().unwrap().remove("next_word");
         wire.as_object_mut().unwrap().remove("wubi_follow_up_space");
+        wire.as_object_mut().unwrap().remove("wubi_association");
         let old = serde_json::from_value::<InputSettings>(wire).unwrap();
         assert_eq!(old.predict, None);
         assert_eq!(old.single_chars, None);
         assert_eq!(old.next_word, None);
         assert!(!old.wubi_follow_up_space);
+        assert!(!old.wubi_association);
         assert_eq!(old.switch_mode, input.switch_mode);
         assert_eq!(old.english_mode, input.english_mode);
     }
