@@ -1,4 +1,4 @@
-//! 帧里的候选换成候选条要画的东西：译文只留第一条、长译文截断、emoji 与云端标记。
+//! 帧里的候选换成候选条要画的东西：译文只留第一条、日文译词注假名、长译文截断、emoji 与云端标记。
 
 use super::*;
 use crate::frame::FrameSense;
@@ -55,9 +55,62 @@ fn only_the_first_sense_goes_under_the_word() {
 
 #[test]
 fn long_glosses_are_cut_with_an_ellipsis() {
-    assert_eq!(fit("hello", 5.0, |t| chars(t, 0.0)), "hello");
-    assert_eq!(fit("hello world", 5.0, |t| chars(t, 0.0)), "hell…");
-    assert_eq!(fit("hello", 0.0, |t| chars(t, 0.0)), "…");
+    let fit = |text: &str, room: f32| {
+        fit_parts(vec![(text.to_owned(), Tone::Gloss)], room, |t| {
+            chars(t, 0.0)
+        })
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect::<String>()
+    };
+    assert_eq!(fit("hello", 5.0), "hello");
+    assert_eq!(fit("hello world", 5.0), "hell…");
+    assert_eq!(fit("hello", 0.0), "…");
+}
+
+#[test]
+fn japanese_glosses_carry_faint_kana_after_each_kanji_run() {
+    let mut word = candidate("开发", &[(Some("v."), "開発する", false)]);
+    word.senses[0].reading = Some("かいはつする".to_owned());
+    let rows = rows(&[word], 1.0, chars);
+    assert_eq!(
+        rows[0].annotation,
+        vec![
+            ("v. ".to_owned(), Tone::Pos),
+            ("開発".to_owned(), Tone::Gloss),
+            ("(かいはつ)".to_owned(), Tone::Faint),
+            ("する".to_owned(), Tone::Gloss),
+        ]
+    );
+}
+
+#[test]
+fn kana_that_does_not_fit_is_cut_with_the_gloss() {
+    let mut line = candidate("床前明月光", &[(None, "床前明月光", false)]);
+    line.senses[0].reading = Some("しょうぜんめいげつこう".to_owned());
+    let rows = rows(&[line], 0.1, chars);
+    assert_eq!(
+        rows[0].annotation,
+        vec![
+            ("床前明月光".to_owned(), Tone::Gloss),
+            ("(しょうぜん…".to_owned(), Tone::Faint),
+        ]
+    );
+}
+
+#[test]
+fn parts_are_cut_across_segments() {
+    let gloss = |t: &str| (t.to_owned(), Tone::Gloss);
+    let faint = |t: &str| (t.to_owned(), Tone::Faint);
+    let measure = |t: &str| chars(t, 0.0);
+    let all = vec![gloss("開発"), faint("(かい)")];
+    assert_eq!(fit_parts(all.clone(), 6.0, measure), all);
+    assert_eq!(
+        fit_parts(all.clone(), 4.0, measure),
+        vec![gloss("開発"), faint("(…")]
+    );
+    assert_eq!(fit_parts(all.clone(), 2.0, measure), vec![gloss("開…")]);
+    assert_eq!(fit_parts(all, 0.5, measure), vec![gloss("…")]);
 }
 
 #[test]
