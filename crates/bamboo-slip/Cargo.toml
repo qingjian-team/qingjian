@@ -52,7 +52,7 @@ windows = { version = "0.62.2", features = ["Win32_Graphics_DirectWrite", "Win32
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 系统强调色（`controlAccentColor`）
-objc2-app-kit = { workspace = true, features = ["NSColor", "NSColorSpace", "NSWorkspace", "NSAccessibility", "NSView", "NSVisualEffectView", "NSWindow", "NSResponder", "NSGraphics", "objc2-quartz-core"] }
+objc2-app-kit = { workspace = true, features = ["NSColor", "NSColorSpace", "NSWorkspace", "NSAccessibility", "NSView", "NSVisualEffectView", "NSWindow", "NSToolbar", "NSResponder", "NSGraphics", "objc2-quartz-core"] }
 # 窗口背后的毛玻璃（`host` 特性）：softbuffer 在 macOS 上丢掉 alpha，带系统材质的窗口自己往 CALayer 贴预乘位图
 objc2 = { workspace = true, optional = true }
 objc2-foundation = { workspace = true, optional = true }

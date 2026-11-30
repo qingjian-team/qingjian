@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bamboo_slip::taffy::{
     Dimension, FlexDirection, LengthPercentage, LengthPercentageAuto, NodeId, Rect, Size, Style,
 };
-use bamboo_slip::{BoxPaint, Color, Fill, RenderError, ScrollArea, TITLEBAR, Ui, Visual};
+use bamboo_slip::{BoxPaint, Color, Fill, RenderError, ScrollArea, Ui, Visual};
 
 use super::{language, logo, navigation, results, search_field};
 use crate::message::Message;
@@ -18,6 +18,10 @@ pub const WIDTH: f32 = 232.0;
 
 /// 面板离窗口左、上、下边的距离（点）。
 pub const MARGIN: f32 = 7.0;
+
+/// 面板顶部让给红绿灯的内边距（点）：Unified 标题栏下红绿灯在窗口 `y = 19..33`（离面板顶 12 pt），
+/// 留 38 pt 让搜索框在红绿灯下方再空 12 pt（对齐原型）。
+const TRAFFIC_LIGHT_CLEARANCE: f32 = 38.0;
 
 /// 侧栏的几段，段间留空，跟系统设置一样。
 const SECTIONS: [&[PageId]; 4] = [
@@ -92,8 +96,7 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
             padding: Rect {
                 left: side,
                 right: side,
-                // 红绿灯画在面板顶上那一条里
-                top: LengthPercentage::length(page.px(TITLEBAR + 14.0 - MARGIN)),
+                top: LengthPercentage::length(page.px(TRAFFIC_LIGHT_CLEARANCE)),
                 bottom: LengthPercentage::length(page.px(10.0)),
             },
             ..Style::default()

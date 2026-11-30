@@ -23,6 +23,10 @@ pub struct WindowOptions {
     /// Windows 上去掉原生标题栏、把客户区铺到窗口最顶（保留边框、阴影、圆角与贴靠布局）；
     /// 应用用 [`crate::WindowRegion`] 标出拖动区与右上角三个按钮。其他平台忽略。
     pub custom_titlebar: bool,
+
+    /// macOS 上挂空的 Unified `NSToolbar`（不画底线、不许定制），把红绿灯挪到 52 pt 工具栏高度的中心，
+    /// 落在浮起侧栏内部并与右侧自绘工具栏水平对齐。其他平台忽略。
+    pub unified_titlebar: bool,
 }
 
 impl WindowOptions {
@@ -35,6 +39,7 @@ impl WindowOptions {
             panel: false,
             backdrop: None,
             custom_titlebar: false,
+            unified_titlebar: false,
         }
     }
 
@@ -47,6 +52,14 @@ impl WindowOptions {
     pub fn custom_titlebar(self, custom_titlebar: bool) -> Self {
         Self {
             custom_titlebar,
+            ..self
+        }
+    }
+
+    /// 见 [`Self::unified_titlebar`]。
+    pub fn unified_titlebar(self, unified_titlebar: bool) -> Self {
+        Self {
+            unified_titlebar,
             ..self
         }
     }

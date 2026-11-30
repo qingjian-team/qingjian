@@ -1,7 +1,9 @@
-//! Windows 自绘标题栏：保留标准窗口样式（圆角、阴影、边缘缩放与 Aero Snap），通过子类钩子
-//! 在 `WM_NCCALCSIZE` 里把顶部非客户区缩到 0，把客户区铺到窗口最顶；在 `WM_NCHITTEST` 里按场景树
-//! 标出的 [`WindowRegion`] 给系统回报 `HTCAPTION`、`HTMINBUTTON`、`HTMAXBUTTON`、`HTCLOSE`，
-//! 使拖动、双击最大化、右键系统菜单与 Windows 11 最大化按钮的贴靠布局都按原生方式工作。
+//! 平台标题栏适配：
+//! - Windows：保留标准窗口样式（圆角、阴影、边缘缩放与 Aero Snap），通过子类钩子
+//!   在 `WM_NCCALCSIZE` 里把顶部非客户区缩到 0，把客户区铺到窗口最顶；在 `WM_NCHITTEST` 里按场景树
+//!   标出的 [`WindowRegion`] 给系统回报 `HTCAPTION`、`HTMINBUTTON`、`HTMAXBUTTON`、`HTCLOSE`，
+//!   使拖动、双击最大化、右键系统菜单与 Windows 11 最大化按钮的贴靠布局都按原生方式工作。
+//! - macOS：挂空的 Unified `NSToolbar`（不画底线、不许定制），让系统红绿灯落进现代 52 pt 工具栏中心。
 
 #[cfg(any(target_os = "windows", test))]
 use crate::ui::{WindowHit, WindowRegion};
@@ -316,6 +318,52 @@ mod win32 {
 
 #[cfg(target_os = "windows")]
 pub(crate) use win32::WindowsTitlebar;
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::{NSTitlebarSeparatorStyle, NSToolbar, NSView, NSWindowToolbarStyle};
+    use objc2_foundation::{NSObjectProtocol, ns_string};
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use winit::window::Window;
+
+    /// 挂一个空的 Unified `NSToolbar`，让 AppKit 把红绿灯放到现代 52 pt 工具栏高度的中心，
+    /// 落在浮起毛玻璃侧栏里并与右侧自绘工具栏水平对齐，不画底线、不许用户定制。
+    pub(crate) fn install_unified(window: &Window) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let Ok(handle) = window.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+            return;
+        };
+        // SAFETY: winit 给的 `ns_view` 是这个窗口还活着的内容视图
+        let Some(view): Option<Retained<NSView>> =
+            (unsafe { Retained::retain(handle.ns_view.as_ptr().cast()) })
+        else {
+            return;
+        };
+        let Some(ns_window) = view.window() else {
+            return;
+        };
+        let toolbar =
+            NSToolbar::initWithIdentifier(mtm.alloc(), ns_string!("bamboo-slip-unified-titlebar"));
+        toolbar.setAllowsUserCustomization(false);
+        // `allowsDisplayModeCustomization` 是 macOS 15+ 新接口，旧系统跳过以免抛异常
+        if toolbar.respondsToSelector(sel!(setAllowsDisplayModeCustomization:)) {
+            toolbar.setAllowsDisplayModeCustomization(false);
+        }
+        ns_window.setToolbar(Some(&toolbar));
+        ns_window.setToolbarStyle(NSWindowToolbarStyle::Unified);
+        ns_window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) use macos::install_unified as install_macos_unified;
 
 #[cfg(test)]
 mod tests {

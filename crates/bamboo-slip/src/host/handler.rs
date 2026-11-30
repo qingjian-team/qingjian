@@ -158,6 +158,10 @@ impl<A: App> Handler<A> {
                 .with_fullsize_content_view(true)
         };
         let window = Arc::new(event_loop.create_window(attributes)?);
+        #[cfg(target_os = "macos")]
+        if self.options.unified_titlebar && !self.options.panel {
+            super::titlebar::install_macos_unified(&window);
+        }
         let presenter = Presenter::new(&window, self.options.backdrop)?;
         #[cfg(target_os = "windows")]
         let titlebar = if self.options.custom_titlebar && !self.options.panel {
