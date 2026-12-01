@@ -3,6 +3,10 @@
 
   releases_json.py --changelog CHANGELOG.md --repo owner/name --api-json releases.api.json --meta-dir meta/ --out releases.json
   releases_json.py --changelog CHANGELOG.md --notes-for 0.1.0      # 只打印某版本的更新日志（给 gh release create 用）
+  releases_json.py --check                                         # 按写法约定检查全部版本，有问题打警告
+
+CHANGELOG.md 只留「未发布」与最近发布的一版，更早的每版一个文件放在往期目录（缺省是它旁边的 docs/changelog/，
+不存在就只读 CHANGELOG.md），文件内容就是原来那一节；两处的版本合起来读，同一个版本出现两次直接报错。
 
 CHANGELOG.md 的格式（一个版本一节，日期与发布渠道写在标题里，正文是一行一条的列表）：
 
@@ -15,6 +19,10 @@ CHANGELOG.md 的格式（一个版本一节，日期与发布渠道写在标题�
 
 「网盘：」一行可选，放 GitHub 下载不方便时的镜像（Markdown 链接，多个用空格隔开）：不进 notes，单独输出成 mirrors，
 官网单独渲染成按钮；--notes-for 把它放在更新日志前面，GitHub Release 页照样看得到。
+
+条目的写法约定（官网下载页按它分块，见 docs/notes/release.md「更新日志的写法」）：开头加粗的是重点，
+只属于一个平台的加 `Windows：` `macOS：` `Linux：` `Android：` 前缀，修复合成一条「修：」用「；」隔开。
+--notes-for 与 --check 会对不合约定的写法打警告，不拦发版。
 
 渠道只能是 alpha / beta / rc / stable，是**更新渠道**：定期发的版本标 stable，中间放给测试者的版本标 alpha / beta / rc，
 版本号带对应的预发布后缀（`0.1.4-beta.1`）。api-json 是 `gh api repos/<repo>/releases --paginate` 的输出（数组）。
@@ -55,6 +63,9 @@ MIRROR_LINE = re.compile(r"^网盘[：:]")
 MIRROR_LINK = re.compile(r"\[(?P<name>[^\]]+)\]\((?P<url>https?://[^)\s]+)\)")
 TAG = re.compile(r"^(?:(?:macos|windows|linux|android)-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$")
 CHANNELS = ("alpha", "beta", "rc", "stable")
+# 写法检查：平台前缀只认这四个英文名加全角冒号，下面这些近似写法官网认不出或不统一
+PLATFORM_PREFIX = re.compile(r"^(Windows|macOS|Linux|Android)：")
+LOOSE_PREFIX = re.compile(r"^(安卓|苹果|Win|Mac|windows|macos|MacOS|linux|android|Windows|macOS|Linux|Android)\s*[：:]")
 # 只加字段不用动；改了已有字段的含义或结构才加一，旧客户端见到不认识的号就不读
 SCHEMA_VERSION = 1
 
@@ -75,8 +86,9 @@ ASSET_KINDS = [
 ]
 
 
-def parse_changelog(path: Path) -> dict[str, dict]:
-    """按版本号收集 {version: {date, channel, notes}}。"""
+def parse_changelog(path: Path, unreleased: bool = False) -> dict[str, dict]:
+    """按版本号收集 {version: {date, channel, notes, mirrors, stray}}；unreleased 时连「未发布」那节也收（日期为空）。
+    stray 是节里既不是条目也不是「网盘：」的非空行，这些行不会进任何地方，检查时提示。"""
     entries: dict[str, dict] = {}
     current: dict | None = None
     for raw in path.read_text(encoding="utf-8").splitlines():
@@ -87,16 +99,57 @@ def parse_changelog(path: Path) -> dict[str, dict]:
                 sys.exit(f"CHANGELOG 标题格式不对，应为「## 版本 · YYYY-MM-DD/未发布 · 渠道」：{line}")
             if m["channel"] not in CHANNELS:
                 sys.exit(f"渠道只能是 {' / '.join(CHANNELS)}：{line}")
-            if m["date"] == "未发布":
+            if m["date"] == "未发布" and not unreleased:
                 current = None
                 continue
-            current = {"date": m["date"], "channel": m["channel"], "notes": [], "mirrors": []}
+            if m["version"] in entries:
+                sys.exit(f"{path} 里 {m['version']} 出现了两次")
+            date = "" if m["date"] == "未发布" else m["date"]
+            current = {"date": date, "channel": m["channel"], "notes": [], "mirrors": [], "stray": []}
             entries[m["version"]] = current
-        elif current is not None and line.startswith("- "):
+        elif current is None:
+            continue
+        elif line.startswith("- "):
             current["notes"].append(line[2:].strip())
-        elif current is not None and MIRROR_LINE.match(line):
+        elif MIRROR_LINE.match(line):
             current["mirrors"] += [{"name": m["name"], "url": m["url"]} for m in MIRROR_LINK.finditer(line)]
+        elif line.strip():
+            current["stray"].append(line.strip())
     return entries
+
+
+def history_dir(changelog: Path) -> Path:
+    """往期目录：CHANGELOG 旁边的 docs/changelog/。"""
+    return changelog.parent / "docs" / "changelog"
+
+
+def load_changelog(changelog: Path, unreleased: bool = False) -> dict[str, dict]:
+    """CHANGELOG.md 加往期目录里的每版一个文件，合成一个 {version: …}。"""
+    entries = parse_changelog(changelog, unreleased)
+    history = history_dir(changelog)
+    for path in sorted(history.glob("*.md")) if history.is_dir() else []:
+        for version, entry in parse_changelog(path).items():
+            if version in entries:
+                sys.exit(f"{version} 同时出现在 {changelog} 与 {path}")
+            if path.stem != version:
+                sys.exit(f"{path} 的文件名应与里面的版本号一致：{version}.md")
+            entries[version] = entry
+    return entries
+
+
+def lint(version: str, entry: dict) -> list[str]:
+    """不合写法约定的地方，一条一句；官网认不出这些写法时会把条目归进「新功能与改进」，所以只警告。"""
+    problems = [f"{version}：这一行不是条目，不会出现在任何地方（条目要以「- 」开头、一条一行）：{line}" for line in entry["stray"]]
+    for note in entry["notes"]:
+        loose = LOOSE_PREFIX.match(note)
+        if loose and not PLATFORM_PREFIX.match(note):
+            problems.append(f"{version}：平台前缀写成「Windows：」「macOS：」「Linux：」「Android：」（英文名、全角冒号）：{note[:40]}")
+        # 反引号里的 `***` 之类是原文，不算加粗
+        if "**" in re.sub(r"`[^`]*`", "", note) and not note.startswith("**"):
+            problems.append(f"{version}：加粗只用在开头标重点，中间加粗会被当成重点卡片：{note[:40]}")
+        if re.match(r"^修:", note):
+            problems.append(f"{version}：「修」后面用全角冒号：{note[:40]}")
+    return problems
 
 
 def semver_key(version: str) -> tuple:
@@ -204,15 +257,26 @@ def main() -> None:
     ap.add_argument("--meta-dir", type=Path, help="每个 tag 一个子目录，放 SHA256SUMS 与 build-info.json")
     ap.add_argument("--out", type=Path, help="releases.json 输出路径，缺省打印到 stdout")
     ap.add_argument("--notes-for", metavar="VERSION", help="只打印这个版本的更新日志（Markdown 列表）")
+    ap.add_argument("--check", action="store_true", help="按写法约定检查全部版本（含未发布那节），有问题打警告")
     args = ap.parse_args()
     # Windows 上 stdout 缺省是 cp1252，打印中文更新日志会 UnicodeEncodeError；这里的输出全走 UTF-8。
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
-    changelog = parse_changelog(args.changelog)
+    if args.check:
+        problems = [p for version, entry in load_changelog(args.changelog, unreleased=True).items() for p in lint(version, entry)]
+        for problem in problems:
+            print(f"警告：{problem}", file=sys.stderr)
+        print(f"写法检查：{len(problems)} 处警告")
+        return
+
+    changelog = load_changelog(args.changelog)
     if args.notes_for:
         log = changelog.get(args.notes_for)
         if log is None:
             sys.exit(f"CHANGELOG 里没有 {args.notes_for}")
+        for problem in lint(args.notes_for, log):
+            print(f"警告：{problem}", file=sys.stderr)
         if log["mirrors"]:
             links = " · ".join(f"[{m['name']}]({m['url']})" for m in log["mirrors"])
             print(f"**GitHub 下载慢可以用网盘：** {links}\n")

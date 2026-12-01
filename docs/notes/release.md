@@ -16,7 +16,8 @@
    **发版之间版本号一直带 `-dev`**（Rust nightly / Firefox Nightly 那套）：Cargo.toml 写 `0.1.5-dev`，打包脚本再接上 git 短哈希，
    本地装的、CI 中间构建的都显示 `0.1.5-dev-1a2b3c4`（工作区有改动加 `+`），测试时一眼知道装的是哪个提交；版本号干净的一定是线上包；带 `-dev` 的标签 CI 直接拒绝。
    pkg 的 `--version`、Inno 的 `VersionInfoVersion` 只认数字点号，`bundle.sh` / `build.ps1` 去掉后缀再传，文件名保留完整版本。
-2. `CHANGELOG.md` 顶上那一节把「未发布」换成日期：`## <版本> · <日期> · <渠道>`，一行一条、面向用户的措辞；只属于一个平台的条目加「macOS：」「Windows：」「Linux：」「Android：」前缀。
+2. `CHANGELOG.md` 顶上那一节把「未发布」换成日期：`## <版本> · <日期> · <渠道>`，一行一条、面向用户的措辞，写法见下面「更新日志的写法」；
+   定稿后跑 `python3 tools/release/releases_json.py --check`，有警告先改掉。
    渠道是**更新渠道**（2026-09-17 定）：定期发的版本标 `stable`、版本号干净（`0.1.4`）；中间放给测试者的版本标 `alpha` / `beta` / `rc`，
    版本号带同名预发布后缀（`0.1.5-beta.1`），`release.yml` 见到后缀就把 GitHub Release 标成预发布、不抢 latest。
    「产品还在测试期」由 0.x 的版本号表达，不占渠道字段；0.1.2 及更早的条目标的 `beta` 是旧含义，不回改。
@@ -28,7 +29,8 @@
    新文件随下一个提交进库（`tests/config_history.rs` 要求以后的版本都读得进它）。
 5. CI 跑完、GitHub Release 转正后，`tools/release/gitee-release.sh v<版本>` 在 Gitee 镜像上建同名发行版（官网下载页有它的链接）：
    标题、说明、预发布照搬 GitHub Release，不传安装包。要对 Gitee 仓库有推送权限的 `GITEE_TOKEN`；标签由镜像同步过去，还没到就先在 Gitee 仓库页点同步。
-6. 紧接一个普通提交把版本号改成下一个开发版（`0.1.5-dev`），CHANGELOG 顶上加 `## 0.1.5 · 未发布 · stable`；-dev 版本永远没有标签与 Release。
+6. 紧接一个普通提交把版本号改成下一个开发版（`0.1.5-dev`），再跑 `python3 tools/release/rotate_changelog.py --next 0.1.5`：
+   CHANGELOG 顶上加 `## 0.1.5 · 未发布 · stable`，上一版挪进 `docs/changelog/<版本>.md`，`CHANGELOG.md` 只留未发布与刚发的这一版；-dev 版本永远没有标签与 Release。
 
 `release.yml` 的流程：
 
@@ -139,9 +141,32 @@ gh secret set QINGJIAN_ANDROID_KEY_PASSWORD
 
 本机打签名包：把这四个值设成同名环境变量（`QINGJIAN_ANDROID_KEYSTORE` 写 .jks 的路径）再 `./gradlew assembleRelease`；没设时出未签名的 `app-release-unsigned.apk`。
 
+## 更新日志的写法
+
+`CHANGELOG.md` 只留未发布的那一节与最近发布的一版，更早的每版一个文件放 `docs/changelog/<版本>.md`，文件内容就是原来那一节（标题行起），
+文件名与标题里的版本号一致。`releases_json.py` 两处合起来读，同一个版本出现两次直接报错；文件列表按字典序排，不代表版本先后，排序一律按标题。
+`docs/changelog/` 不在 `docs/user/` 下，官网文档页不会收它。
+
+官网下载页（官网仓库 `src/lib/release-notes.ts` 的 `groupNotes`）按条目的写法分块，认不出的写法落进「新功能与改进」，不会出错：
+
+| 写法 | 官网放到 |
+|---|---|
+| `**标题**：正文`，只有开头一段加粗 | 重点更新卡片，加粗部分当标题 |
+| `**标题**（Windows、macOS）：正文` | 重点卡片，括号里的平台显示成小字 |
+| `Windows：` `macOS：` `Linux：` `Android：` 开头 | 各平台对应那一栏，前缀去掉 |
+| `修：A；B；C` | 问题修复，按全角「；」拆开 |
+| `**已知问题：…**`、`**已知问题（Windows）：…**` | 已知问题 |
+| `本版社区贡献：@login（贡献内容）、@login` | 贡献者头像，悬停显示括号里的内容 |
+| 其他（含 `双拼：` `五笔：` 这类按功能分的前缀） | 新功能与改进 |
+
+- 加粗只用来标重点，每版两三条、排在最前；条目中间不加粗。
+- 平台前缀只用这四个英文名加全角冒号；涉及几个平台的不加前缀，句末括号注明「（Windows、Android）」。0.3.4 及更早有写成「安卓：」的，官网仍认，新条目不再这么写。
+- 正文只用一层 `- ` 列表，一条一行；节里其他非空行（除「网盘：」）哪里都不会出现。
+- `releases_json.py --check` 检查全部版本、`--notes-for` 检查要发的那一版：非条目行、不规范的平台前缀、中间加粗、半角「修:」都打警告，不拦发版。
+
 ## releases.json：官网下载页的数据源
 
-`tools/release/releases_json.py` 从 `CHANGELOG.md`（日期、渠道、更新日志）、GitHub Releases API（附件、地址、大小）
+`tools/release/releases_json.py` 从 `CHANGELOG.md` 与 `docs/changelog/`（日期、渠道、更新日志）、GitHub Releases API（附件、地址、大小）
 与每次发布的 `SHA256SUMS` / `build-info.json`（每个包的 sha256、提交哈希、构建时间、工具链）生成，挂在每个版本的 Release 上；官网固定取
 `https://github.com/<repo>/releases/latest/download/releases.json`（仓库私有期间要带令牌走 API 下载附件）。
 
@@ -182,8 +207,7 @@ gh secret set QINGJIAN_ANDROID_KEY_PASSWORD
 - `schema_version` 现在是 1：只加字段不用动，改了已有字段的含义或结构才加一。
 - `mirrors` 来自 CHANGELOG 那一节的「网盘：」行，没有就是空数组；官网在下载按钮旁单独显示。
 - `SHA256SUMS` 与 `releases.json` 自己不列进 `assets`。
-- 官网侧要做的：构建时下载这个文件替代手写的 `releases` 数组（与拉 `docs/user` 的 `sync-docs.mjs` 同一处、同一个令牌），
-  `downloadsOpen` 开关仍由官网自己控制。
+- 官网构建时由 `scripts/sync-releases.mjs` 下载这个文件；本地开发时还会把 `CHANGELOG.md` 里未发布的那一节合进去预览。
 
 ## 青简剪贴板
 
