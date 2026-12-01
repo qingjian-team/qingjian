@@ -1,20 +1,14 @@
 package app.qingjian.inputmethod.settings.home
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import app.qingjian.inputmethod.R
@@ -23,22 +17,22 @@ import app.qingjian.inputmethod.core.store.Vocabulary
 import app.qingjian.inputmethod.core.store.Vocabulary.Filter
 import app.qingjian.inputmethod.core.store.VocabularyWord
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.widget.SearchBox
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
+import app.qingjian.inputmethod.settings.widget.Sheet
 
 /**
- * 生词本 tab：打字时候选旁见过的学习语言译词。固定的顶栏里是标题、搜索框与 全部 / 生词 / 近 7 天 / 认识了 分段，
+ * 生词本页：打字时候选旁见过的学习语言译词。最上面是搜索框与 全部 / 生词 / 近 7 天 / 认识了 分段，
  * 下面是等级筛选、词数与学习语言、词表（最近见到的在前）；点一个词弹出详情，可标认识或删除（同 PC 生词本的「词表」，时间线不做）。
  * 改了只重填这一列，滚动位置不丢。
  */
-class VocabularyPage(private val activity: Activity, private val ui: SettingsWidgets) : AppPage {
+class VocabularyPage(private val activity: Activity, private val ui: SettingsWidgets) {
     private val colors get() = ui.colors
 
     private var query = Vocabulary.Query()
 
     /** 画着的是哪门语言、多少词；回到前台时变了才重建。 */
     private var shown: Triple<String, Long, Long>? = null
-
-    private var column: LinearLayout? = null
 
     /** 搜索框下面的数目与词表；搜索时只重填这一块，搜索框不重建、不丢焦点。 */
     private var results: LinearLayout? = null
@@ -47,14 +41,24 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
 
     private val searchNow = Runnable { reloadResults() }
 
-    private val search: EditText by lazy { searchField() }
+    private val search: SearchBox by lazy {
+        SearchBox(activity, ui, activity.getString(R.string.vocabulary_search_hint)) { text ->
+            if (text == query.search) return@SearchBox
+            query = query.copy(search = text)
+            handler.removeCallbacks(searchNow)
+            handler.postDelayed(searchNow, SEARCH_DELAY_MS)
+        }
+    }
 
-    /** 顶栏里搜索框与分段那一块；没开学习语言时藏起来。 */
+    /** 页面最上面搜索框与筛选分段那一块；没开学习语言时藏起来。 */
     private var tools: LinearLayout? = null
+
+    /** 搜索框下面的等级、数目与词表；换筛选只重填这一块，搜索框不重建、不丢焦点。 */
+    private var body: LinearLayout? = null
 
     private fun signature(vocabulary: Vocabulary) = Triple(vocabulary.language, vocabulary.seen, vocabulary.matched)
 
-    override fun stale() = signature(load()) != shown
+    fun stale() = signature(load()) != shown
 
     /** 换了学习语言后原来选的等级可能没有了，退回全部等级。 */
     private fun load(): Vocabulary {
@@ -62,16 +66,6 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         if (query.level.isEmpty() || query.level in vocabulary.levels) return vocabulary
         query = query.copy(level = "")
         return Vocabulary.load(activity, query)
-    }
-
-    override fun header(): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(ui.pageTitle(R.string.tab_vocabulary))
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(10))
-            tools = this
-        })
     }
 
     /** 搜索框与筛选分段；换了筛选只重建这一块，搜索框原样挪回来、不丢焦点。 */
@@ -84,17 +78,26 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         tools.addView(search, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tools.addView(ui.segmented(Filter.entries.map(::filterLabel), query.filter.ordinal) { index ->
             reload(query.copy(filter = Filter.entries[index]))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(10) })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) })
     }
 
-    override fun build(): View = LinearLayout(activity).apply {
+    /** 整页的一列：上面搜索与筛选，下面等级、数目与词表。 */
+    fun build(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        column = this
-        fill(load())
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            tools = this
+        })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            body = this
+        })
+        refill(load())
     }
 
     private fun refill(vocabulary: Vocabulary) {
-        column?.run {
+        fillTools(vocabulary)
+        body?.run {
             removeAllViews()
             fill(vocabulary)
         }
@@ -102,7 +105,6 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
 
     private fun LinearLayout.fill(vocabulary: Vocabulary) {
         shown = signature(vocabulary)
-        fillTools(vocabulary)
         if (vocabulary.off) {
             addView(languageRow(vocabulary), spaced(16))
             addView(messageCard(activity.getString(R.string.vocabulary_off)))
@@ -150,34 +152,6 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         }
     }
 
-    /** 搜索框：停手 [SEARCH_DELAY_MS] 后再查，每敲一个字都读一遍文件太勤。 */
-    private fun searchField() = EditText(activity).apply {
-        setHint(R.string.vocabulary_search_hint)
-        setHintTextColor(colors.faint)
-        setTextColor(colors.text)
-        textSize = 15f
-        isSingleLine = true
-        imeOptions = EditorInfo.IME_ACTION_SEARCH
-        background = ui.rounded(colors.fill, 10f)
-        setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9))
-        // 回车键是「搜索」：结果已跟着打字出来，按下只收起键盘
-        setOnEditorActionListener { view, _, _ ->
-            activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
-            true
-        }
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                val text = s?.toString().orEmpty()
-                if (text == query.search) return
-                query = query.copy(search = text)
-                handler.removeCallbacks(searchNow)
-                handler.postDelayed(searchNow, SEARCH_DELAY_MS)
-            }
-        })
-    }
-
     private fun spaced(topDp: Int) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(topDp) }
 
     private fun filterLabel(filter: Filter) = activity.getString(
@@ -204,14 +178,13 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
 
     private fun pickLanguage(current: String) {
         val languages = SettingChoices.learningLanguages
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.learning_language_title)
-            .setSingleChoiceItems(languages.map { it.label }.toTypedArray(), languages.indexOfFirst { it.key == current }) { dialog, which ->
-                dialog.dismiss()
-                Settings.preferences(activity).edit().putString(Settings.KEY_LEARNING_LANGUAGE, languages[which].key).apply()
-                reload(Vocabulary.Query(search = query.search))
-            }
-            .show()
+        Sheet.pick(
+            activity, ui, activity.getString(R.string.learning_language_title), activity.getString(R.string.learning_language_note),
+            languages.map { it.label }, languages.indexOfFirst { it.key == current },
+        ) {
+            Settings.preferences(activity).edit().putString(Settings.KEY_LEARNING_LANGUAGE, languages[it].key).apply()
+            reload(Vocabulary.Query(search = query.search))
+        }
     }
 
     /** 一排可横滑的圆角选项，选中的填品牌色。 */
@@ -244,48 +217,43 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
         }
     }
 
-    /** 一行：译词与带它上屏的中文，下面次数与最近日期；右边等级与 认识 / 眼熟 / 生词 小标签。点开看详情。 */
+    /** 一行：生词前面一个竹青小点，译词、带它上屏的中文、右边最近见到的日期；下面是例句（没有就写见过几次）。认识了的、有等级的在右边带小标签。点开看详情。 */
     private fun wordRow(word: VocabularyWord) = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
         background = ui.pressable()
-        minimumHeight = ui.dp(60)
-        setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10))
+        setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
         setOnClickListener { showWord(word) }
         addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.BOTTOM
-                addView(ui.text(word.word, 17f, colors.text, bold = true))
-                if (word.source.isNotEmpty()) {
-                    addView(ui.text(word.source, 14f, colors.secondary).apply {
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(ui.dp(8), 0, 0, ui.dp(1))
-                    })
-                }
-            })
-            addView(ui.text(
-                activity.getString(R.string.vocabulary_seen_times, word.seen) + " · " + word.last.drop(5),
-                12f, colors.secondary,
-            ).apply { setPadding(0, ui.dp(4), 0, 0) })
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (word.level.isNotEmpty()) addView(tag(word.level, colors.secondary, colors.fill))
-        val (label, color) = when {
-            word.known -> R.string.vocabulary_known to colors.brand
-            word.fresh -> R.string.vocabulary_fresh to colors.fresh
-            else -> R.string.vocabulary_familiar to colors.secondary
-        }
-        addView(tag(label, color, color and 0x00FFFFFF or 0x24000000))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            if (word.fresh && !word.known) {
+                addView(View(activity).apply { background = ui.rounded(colors.brand, 3f) }, LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)).apply { marginEnd = ui.dp(8) })
+            }
+            addView(ui.text(word.word, 17f, colors.text, bold = true))
+            addView(ui.text(word.source, 15f, colors.secondary).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(ui.dp(8), 0, ui.dp(8), 0)
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (word.level.isNotEmpty()) addView(tag(word.level, colors.secondary, colors.field))
+            if (word.known) addView(tag(R.string.vocabulary_known, colors.brand, colors.brandSoft))
+            addView(ui.text(word.last.drop(5), 12f, colors.faint).apply { setPadding(ui.dp(8), 0, 0, 0) })
+        })
+        val second = word.example.ifEmpty { activity.getString(R.string.vocabulary_seen_times, word.seen) }
+        addView(ui.text(second, 13f, colors.secondary).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.2f)
+            setPadding(0, ui.dp(5), 0, 0)
+        })
     }
 
     private fun tag(label: Int, color: Int, fill: Int) = tag(activity.getString(label), color, fill)
 
     private fun tag(label: String, color: Int, fill: Int) = ui.text(label, 12f, color).apply {
         background = ui.rounded(fill, 10f)
-        setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3))
-        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ui.dp(8) }
+        setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2))
+        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ui.dp(6) }
     }
 
     /** 词的详情：中文、例句、几个次数；按钮是 认识了 / 不认识了、删除（再确认一次）。 */
@@ -301,23 +269,19 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
             }
             add(counts.joinToString(" · "))
         }
-        AlertDialog.Builder(activity)
-            .setTitle(if (word.level.isEmpty()) word.word else "${word.word}  ${word.level}")
-            .setMessage(lines.joinToString("\n\n"))
-            .setPositiveButton(if (word.known) R.string.vocabulary_unmark else R.string.vocabulary_mark) { _, _ ->
-                refill(Vocabulary.setKnown(activity, query, word.word, !word.known))
-            }
-            .setNeutralButton(R.string.vocabulary_remove) { _, _ -> confirmRemove(word) }
-            .setNegativeButton(R.string.close, null)
-            .show()
+        Sheet.actions(
+            activity, ui, if (word.level.isEmpty()) word.word else "${word.word}  ${word.level}", lines.joinToString("\n\n"),
+            listOf(activity.getString(if (word.known) R.string.vocabulary_unmark else R.string.vocabulary_mark), activity.getString(R.string.vocabulary_remove)),
+            danger = setOf(1),
+        ) {
+            if (it == 0) refill(Vocabulary.setKnown(activity, query, word.word, !word.known)) else confirmRemove(word)
+        }
     }
 
     private fun confirmRemove(word: VocabularyWord) {
-        AlertDialog.Builder(activity)
-            .setMessage(activity.getString(R.string.vocabulary_remove_confirm, word.word))
-            .setPositiveButton(R.string.vocabulary_remove) { _, _ -> refill(Vocabulary.remove(activity, query, word.word)) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.confirm(activity, ui, activity.getString(R.string.vocabulary_remove_confirm, word.word), null, activity.getString(R.string.vocabulary_remove)) {
+            refill(Vocabulary.remove(activity, query, word.word))
+        }
     }
 
     companion object {

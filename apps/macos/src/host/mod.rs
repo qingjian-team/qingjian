@@ -194,6 +194,12 @@ pub struct Host {
     /// 打开符号面板翻译组的组合键（`[shortcut] translate_panel`），缺省 ⌃⌥Y。
     pub translate_panel_keys: KeyCombo,
 
+    /// 组句中按词跳的组合键（`[shortcut] next_word`），缺省 ⌃V，空串关闭。
+    pub next_word_keys: Option<KeyCombo>,
+
+    /// 组句中按 `⌃ + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`），缺省开。
+    pub syllable_jump: bool,
+
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,
 
@@ -223,6 +229,9 @@ pub struct Host {
 
     /// 英文候选的 reading 是音标、用淡色画（配置 `[general] show_english_pronunciation`）。
     pub show_english_pronunciation: bool,
+
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（配置 `[general] candidate_diff_highlight`）。
+    pub candidate_diff_highlight: bool,
 
     /// 候选窗口竖排 / 横排（配置 `[general] layout`）。
     pub layout: LayoutMode,

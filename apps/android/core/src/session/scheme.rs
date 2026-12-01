@@ -1,7 +1,8 @@
-//! 输入方案与语言的切换：九宫格、注音、双拼、五笔、繁体、日语、中英。
+//! 输入方案与语言的切换：九宫格与十四键、注音、双拼、五笔、繁体、日语、中英。
 
 use std::str::FromStr;
 
+use qingjian_core::nine_key::Keypad;
 use qingjian_core::{CodeScheme, RomajiComposer, ShuangpinScheme, TraditionalVariant};
 use qingjian_dictionary::CodeTable;
 
@@ -9,10 +10,13 @@ use super::Session;
 use crate::frame::Frame;
 
 impl Session {
-    /// 切换九宫格方案：组句中的输入先原样上屏（数字与字母的缓冲区互不通用）。
-    pub fn set_nine_key(&mut self, on: bool) -> Frame {
+    /// 切换九宫格 / 十四键方案（`keypad` 为 `None` 是全键盘）：组句中的输入先原样上屏（各键盘的缓冲区互不通用）。
+    pub fn set_nine_key(&mut self, keypad: Option<Keypad>) -> Frame {
         let raw = self.engine.take_raw();
-        self.engine.set_nine_key(on);
+        self.engine.set_nine_key(keypad.is_some());
+        if let Some(keypad) = keypad {
+            self.engine.set_keypad(keypad);
+        }
         self.refresh(raw)
     }
 

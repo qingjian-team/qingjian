@@ -30,8 +30,8 @@ Kotlin 的 `InputMethodService` 壳 + Rust 的 `libqingjian_android.so`。Androi
   - `candidates/`：键盘上方那一条。`CandidateBarView` 在三种样子之间切：`CandidateStrip` 候选（贴 `StripSource` 给的位图，拼音行钉住、候选随滚动）、
     `Toolbar` 工具栏（浮在键盘上的圆角卡片，面板表头同样是浮起卡片）、`ResizeHandle` 调高度手柄。
   - `popup/`：`ChoicePopup` 长按气泡，候选条（译词）与数字键（字母 / 数字）共用。
-  - `settings/`：`Settings` 设置快照、`BottomAction` 与工具栏能放的 `ToolbarTool`；App 各页分三块：`home/` 启动页（`MainActivity` + 三个 `AppPage`：`HomePage` / `VocabularyPage` / `MePage`），
-    `page/` 二级页（`KeyboardSettingsActivity` / `AppearanceActivity` / `DictionariesActivity` / `StatsActivity` / `AdvancedActivity` / `AboutActivity` / `VoiceSettingsActivity` 继承 `PageActivity`），`widget/` 控件积木（`SettingsWidgets`、`TabBar`、`Wash` 渐变底、`BarChart` 柱状图、`ThemePreview` 主题预览）。
+  - `settings/`：`Settings` 设置快照、`BottomAction` 与工具栏能放的 `ToolbarTool`；App 各页分三块：`home/` 启动页（`MainActivity` 只有 `HomePage` 一页，另有生词本的 `VocabularyPage`），
+    `page/` 二级页（`InputSettingsActivity` / `CandidatesActivity` / `KeyboardSettingsActivity` / `AppearanceActivity` / `DictionariesActivity` / `StatsActivity` / `AdvancedActivity` / `AboutActivity` / `VoiceSettingsActivity` 等继承 `PageActivity`；`VocabularyActivity` 装生词本），`widget/` 控件积木（`SettingsWidgets`、`Screen` 大标题可收起的一屏、`Sheet` 底部选项单（单选、多选、填字、确认、动作列表）、`Notice` 屏幕中间的提示条、`Slider` 滑杆、`Wash` 纯色底、`BarChart` 柱状图、`ThemePreview` 主题预览）。App 的控件都自己画，不用安卓原生的对话框、开关与提示。
 
 ## 构建
 

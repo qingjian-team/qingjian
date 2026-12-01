@@ -12,13 +12,13 @@ impl Engine {
     pub fn pin_nine_key(&mut self, alternative: &str) -> bool {
         let text = self.composition.scope().to_owned();
         let rest = self.composition.rest().to_owned();
-        let (shapes, _) = nine_key::segment(&text);
+        let (shapes, _) = nine_key::segment(&text, self.keypad);
         let Some((_, position)) = shapes.first().and_then(|shape| shape.first_open()) else {
             return false;
         };
         let start = position.start;
         if !position.alternatives.iter().any(|a| a == alternative)
-            && !nine_key::spellings_from(&text, start)
+            && !nine_key::spellings_from(&text, start, self.keypad)
                 .iter()
                 .any(|a| a == alternative)
         {
@@ -66,9 +66,9 @@ impl Engine {
             return false;
         }
         let spelling = last.to_owned();
-        let digits: String = last.chars().filter_map(nine_key::digit_of).collect();
+        let digits = self.keypad.codes(last);
         let after = match after.strip_prefix('\'') {
-            Some(keys) if keys.bytes().next().is_some_and(|b| b.is_ascii_digit()) => keys,
+            Some(keys) if keys.chars().next().is_some_and(|c| self.keypad.is_code(c)) => keys,
             _ => after,
         };
         let cursor = start + digits.len();

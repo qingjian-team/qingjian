@@ -153,7 +153,8 @@ fn defer_altered_chars(items: &mut Vec<Scored<'_>>, chosen: impl Fn(&Scored<'_>)
 ///
 /// `whole` 是整段输入的字母数；`complete` 是其中完整音节的字母数（末尾没打完的音节不算：`woganj` 是 5），盖住它的词（我敢）
 /// 也算整词；`first` 是最好那种切法首音节的字母数（`daoshih` 是 `dao` 的 3，不是简拼 `d` 的 1）。
-/// 这个输入串下选过的（`chosen`）留在第 1 类里 [`rank`] 给的位置，不算进名额，也不被挤到单字后面。
+/// 这个输入串下选过的词（`chosen`）留在第 1 类里 [`rank`] 给的位置，不算进名额，也不被挤到单字后面；
+/// 多音节输入下首音节单字始终留在第 2 类（`singles` 内已按学习顺序排在前面），不混进词与前缀词之间。
 /// 输入只有一个音节时单字就是整词，顺序与 [`rank`] 一样，只把多出来的猜测排到后面、模糊音命中的单字排到原样读音的
 /// 头 [`SINGLE_CHARS_BEFORE_FUZZY`] 个单字之后（多个音节时模糊音命中的词照得分排，`lihao` 开 n-l 首选仍是 你好）。
 pub fn arrange(
@@ -174,19 +175,20 @@ pub fn arrange(
     }
     let single =
         |item: &Scored<'_>| several && item.coverage == first && item.hit.text.chars().count() == 1;
-    // 选过的（第二项为真）照 `rank` 的位置留在整词里：不提到最前面，也不被名额挤到单字后面
+    // 选过的词（第二项为真）照 `rank` 的位置留在整词里：不提到最前面，也不被名额挤到单字后面；
+    // 多音节输入的首音节单字始终归 `singles`，避免曾选过的单字插到前缀词之前（1 拿 2 那就只能 3 哪）
     let mut words = Vec::with_capacity(items.len());
     let mut guesses = Vec::new();
     let mut prefixes = Vec::new();
     let mut singles = Vec::new();
     let mut split = Vec::new();
     for item in items.drain(..) {
-        if chosen(&item) {
+        if single(&item) {
+            singles.push(item);
+        } else if chosen(&item) {
             words.push((item, true));
         } else if item.split && worded {
             split.push(item);
-        } else if single(&item) {
-            singles.push(item);
         } else if item.coverage < whole && item.coverage < complete {
             prefixes.push((item, false));
         } else if item.coverage < whole {

@@ -16,6 +16,7 @@ use crate::engine::Learner;
 use crate::engine::decoded::EngineDecoded;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
+use crate::nine_key::Keypad;
 use crate::panel::PanelHistory;
 use crate::sentence::{Interpolation, LanguageModel, Personal, SearchLimits, SentenceScorer};
 use crate::shuangpin::{Layout, Scheme};
@@ -129,6 +130,12 @@ impl Engine {
         self.aux_enabled = enabled;
     }
 
+    /// `u` 模式候选旁要不要那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省要）。
+    /// 关掉之后那行小字整行不出。
+    pub fn set_u_mode_stroke_hint(&mut self, on: bool) {
+        self.u_stroke_hint = on;
+    }
+
     /// 换「候选上显示码」开关（配置项 `[general] aux_code_show`，缺省关）：纯拼音态挂不挂首条码。
     pub fn set_aux_show(&mut self, show: bool) {
         self.aux_show = show;
@@ -169,7 +176,7 @@ impl Engine {
         self.zhuyin
     }
 
-    /// 九宫格方案开关（手机 9 键）。与双拼、注音一样是输入方案，不是模式。
+    /// 九宫格方案开关（手机 9 键或 14 键，见 [`Self::set_keypad`]）。与双拼、注音一样是输入方案，不是模式。
     pub fn set_nine_key(&mut self, on: bool) {
         if self.nine_key != on {
             self.chain.clear_code_words();
@@ -180,6 +187,20 @@ impl Engine {
 
     pub fn is_nine_key(&self) -> bool {
         self.nine_key
+    }
+
+    /// 九宫格方案用哪种并键键盘：九键的数字键，或十四键（全键盘两两并键）。只在 [`Self::set_nine_key`] 开着时起作用；
+    /// 换键盘时缓冲区里的码对不上，壳先清掉组句再换。
+    pub fn set_keypad(&mut self, keypad: Keypad) {
+        if self.keypad != keypad {
+            self.chain.clear_code_words();
+        }
+        self.keypad = keypad;
+        self.forget_span_cache();
+    }
+
+    pub fn keypad(&self) -> Keypad {
+        self.keypad
     }
 
     /// 设繁体输出：候选与上屏文本在出 Core 时换成繁体，词库与学习数据仍是简体（见 [`crate::traditional`]）。

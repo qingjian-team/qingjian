@@ -2,12 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use qingjian_download::dicts::Author;
+use qingjian_download::{Install, Item, Repo, Target};
 use qingjian_platform::LocalModel;
 use serde::Deserialize;
 
 use crate::i18n::{tr, tr_args};
-use crate::jobs::dict_index::Author;
-use crate::jobs::download::{Install, Item, Repo, Target, downloads_dir};
+use crate::jobs::download::downloads_dir;
 
 /// 跑模型的那套代码。认不得的（以后的新引擎）不列出来。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

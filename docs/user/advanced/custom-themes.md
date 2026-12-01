@@ -140,7 +140,7 @@ themes/
   "diff": { "if": "highlighted", "then": "@hl_diff", "else": "@diff" } }
 ```
 
-内置主题都写了 `diff` 与 `hl_diff` 两个变量，继承内置主题时改这两个变量就行。自己从头写的候选词节点不写 `diff`，就整条同色、不标。
+内置主题都写了 `diff` 与 `hl_diff` 两个变量，继承内置主题时改这两个变量就行。自己从头写的候选词节点不写 `diff`，就整条同色、不标。用户也可以在设置里关掉「候选差异字高亮」（`[general] candidate_diff_highlight = false`）统一不标差异字。
 
 ## 文字描边
 

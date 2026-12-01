@@ -86,6 +86,7 @@ use crate::correction::{Correction, TypoCosts};
 use crate::emoji::EmojiTable;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
+use crate::nine_key::Keypad;
 use crate::panel::{NoPanelHistory, PanelGroup, PanelHistory, SymbolPanel, TranslationCache};
 use crate::parser::{self, ParseError, Segmentation};
 use crate::punctuation::Punctuation;
@@ -109,6 +110,8 @@ pub struct Engine {
     aux_weighting: bool,
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
+    /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
+    u_stroke_hint: bool,
 
     /// 附加词库（领域词库、用户导入的），与主词库一起查词、一起进整句词图；不参与语言模型（它们没有 bigram，
     /// 走词频兜底）。壳按用户目录 `dicts/` 与配置 `[dictionaries]` 装配。
@@ -372,8 +375,11 @@ pub struct Engine {
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
 
-    /// 九宫格方案：缓冲区里是数字键（可混着已选定的字母），见 [`crate::nine_key`]。
+    /// 九宫格 / 十四键方案：缓冲区里是键码（可混着已选定的字母），见 [`crate::nine_key`]。
     nine_key: bool,
+
+    /// 开着 `nine_key` 时是哪种键盘。
+    keypad: Keypad,
 
     /// 九宫格要保住的读法：(当时的缓冲区, 各音节在缓冲区里的起点与写法)。退格把选定的音节退回成数字、
     /// 点拼音行把光标挪进中间时记下；之后只删键或挪光标时候选与拼音行仍按这些写法排
@@ -471,6 +477,11 @@ const ENGLISH_MODE_CANDIDATES: usize = 18;
 
 /// 英文补全至少要几个字母：太短的前缀谁都像。
 const MIN_COMPLETION_LETTERS: usize = 3;
+
+/// 中文模式下随包英文词表补全的最低词频（Zipf × 1000，对应 Zipf 3.0 即百万分之一）：
+/// 滤掉 `WSMan` / `Shijiazhuang` / `Wodehouse` / `danseuse` 这类冷门专名与生僻词对简拼和半打拼音的干扰；
+/// 个人英文词表（用户用过的词）不受此门槛限制。
+const MIN_COMPLETION_FREQUENCY: u32 = 3000;
 
 /// 整段末尾当英文词的尾段至少几个字母，前面的拼音头至少几个字母（见 `query::EnglishTail`）。
 const MIN_ENGLISH_TAIL_LETTERS: usize = 2;
@@ -585,6 +596,7 @@ impl Engine {
     pub fn new(dictionary: Dictionary) -> Self {
         Self {
             dictionary,
+            u_stroke_hint: true,
             extra_dictionaries: Vec::new(),
             model_words: None,
             companion_words: None,
@@ -675,6 +687,7 @@ impl Engine {
             shuangpin_full_pinyin: false,
             zhuyin: false,
             nine_key: false,
+            keypad: Keypad::Nine,
             nine_key_unpinned: None,
             code: None,
             phonetic: true,

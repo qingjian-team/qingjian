@@ -224,6 +224,25 @@ fn chat_response(
 ) -> Result<CreateChatCompletionResponse, serde_json::Error> {
     if let Some(object) = raw.as_object_mut() {
         object.remove("service_tier");
+        // 有的网关（如 Prism）把 role 放在 choice 上而不是 message 里，
+        // 这里补回标准位置，免得整条响应解析失败。
+        if let Some(choices) = object.get_mut("choices").and_then(|c| c.as_array_mut()) {
+            for choice in choices {
+                let Some(choice) = choice.as_object_mut() else {
+                    continue;
+                };
+                let role = choice.remove("role");
+                let Some(message) = choice.get_mut("message").and_then(|m| m.as_object_mut())
+                else {
+                    continue;
+                };
+                if !message.contains_key("role") {
+                    let role =
+                        role.unwrap_or_else(|| serde_json::Value::String("assistant".into()));
+                    message.insert("role".to_string(), role);
+                }
+            }
+        }
     }
     serde_json::from_value(raw)
 }
@@ -410,6 +429,27 @@ fn parse_reasoning_effort(value: &str) -> Option<ReasoningEffort> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn role_on_choice_level_is_normalized() {
+        let raw = serde_json::json!({
+            "id": "gen-2",
+            "object": "chat.completion",
+            "created": 1,
+            "model": "gateway-model",
+            "choices": [{
+                "index": 0,
+                "message": {"content": "{\"sentence\":\"hi\"}"},
+                "finish_reason": "stop",
+                "role": "assistant"
+            }]
+        });
+        let response = chat_response(raw).unwrap();
+        assert_eq!(
+            response.choices[0].message.content.as_deref(),
+            Some("{\"sentence\":\"hi\"}")
+        );
+    }
 
     #[test]
     fn unknown_service_tier_does_not_break_parsing() {

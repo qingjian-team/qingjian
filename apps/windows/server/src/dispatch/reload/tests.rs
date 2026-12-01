@@ -179,3 +179,114 @@ fn dictionary_changes_do_not_retry_broken_config() {
     drop(router);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn learning_language_off_reloads_and_disables_all_translation_directions() {
+    use qingjian_core::{CandidateKind, Language};
+    use qingjian_dictionary::WordList;
+    use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary};
+
+    let dir = std::env::temp_dir().join(format!(
+        "qingjian-translation-reload-{}",
+        std::process::id()
+    ));
+    let generated = dir.join("data/generated");
+    std::fs::create_dir_all(&generated).unwrap();
+    let en_path = generated.join("glossary-en.tsv");
+    let zh_path = generated.join("glossary-zh.tsv");
+    let vi_path = generated.join("vietnamese-chinese.tsv");
+    std::fs::write(&en_path, "你好\thello\n").unwrap();
+    std::fs::write(&zh_path, "hello\t你好\n").unwrap();
+    std::fs::write(&vi_path, "xin\t请\n").unwrap();
+
+    let config_path = dir.join("config.toml");
+    std::fs::write(
+        &config_path,
+        "[general]\nlearning_language = \"en\"\ntranslation_pos = true\nshow_english_pronunciation = false\n",
+    )
+    .unwrap();
+    modified_at(&config_path, 100);
+    let config = Config::load(&config_path).unwrap();
+
+    let dict = Dictionary::parse("你好\tni hao\t900\n").unwrap();
+    let english = WordList::parse("hello\thello\t500\n").unwrap();
+    let mut engine = Engine::new(dict)
+        .with_english(english)
+        .with_translator(Box::new(
+            Glossary::from_path(Language::English, &en_path).unwrap(),
+        ))
+        .with_english_translator(Box::new(
+            Glossary::from_path(Language::Chinese, &zh_path).unwrap(),
+        ));
+    engine.set_english_in_chinese(true);
+    let mut router = Router::new(engine, RouterConfig::from(&config));
+    router.set_vietnamese_words(Some(WordList::parse("xin\txin\t500\n").unwrap()));
+    router.set_vietnamese_glossary(Some(LayeredTranslator::new(
+        Glossary::from_path(Language::Chinese, &vi_path).unwrap(),
+        PersonalGlossary::in_memory(Language::Chinese),
+    )));
+    router.watch_config(
+        &config,
+        config_path.clone(),
+        dir.clone(),
+        DataDirs::default(),
+    );
+
+    let assert_state = |router: &mut Router, expect_gloss: bool, pos: bool, ipa: bool| {
+        router.engine.set_input("nihao");
+        router.recompose();
+        let zh_frame = router.self_drawn_frame();
+        assert_eq!(zh_frame.translation_pos, pos);
+        assert_eq!(zh_frame.english_reading_ipa, ipa);
+        let nihao = zh_frame
+            .candidates
+            .items
+            .iter()
+            .find(|c| c.text == "你好")
+            .unwrap();
+        assert_eq!(nihao.translation.is_some(), expect_gloss);
+
+        router.engine.set_input("hello");
+        router.recompose();
+        let en_frame = router.self_drawn_frame();
+        let hello = en_frame
+            .candidates
+            .items
+            .iter()
+            .find(|c| c.kind == CandidateKind::English && c.text == "hello")
+            .unwrap();
+        assert_eq!(hello.translation.is_some(), expect_gloss);
+
+        router.vietnamese.clear();
+        for ch in "xin".chars() {
+            router.vietnamese.push(ch);
+        }
+        router.sync_vietnamese_preedit();
+        let vi_frame = router.self_drawn_frame();
+        let xin = vi_frame
+            .candidates
+            .items
+            .iter()
+            .find(|c| c.text == "xin")
+            .unwrap();
+        assert_eq!(xin.translation.is_some(), expect_gloss);
+        router.vietnamese.clear();
+    };
+
+    assert_state(&mut router, true, true, false);
+
+    Config::set_value(&config_path, "general", "learning_language", "off").unwrap();
+    modified_at(&config_path, 200);
+    poll(&mut router);
+    assert_state(&mut router, false, true, false);
+
+    Config::set_value(&config_path, "general", "learning_language", "en").unwrap();
+    Config::set_value(&config_path, "general", "translation_pos", false).unwrap();
+    Config::set_value(&config_path, "general", "show_english_pronunciation", true).unwrap();
+    modified_at(&config_path, 300);
+    poll(&mut router);
+    assert_state(&mut router, true, false, true);
+
+    drop(router);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

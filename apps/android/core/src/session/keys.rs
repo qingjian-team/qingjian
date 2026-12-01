@@ -197,9 +197,9 @@ impl Session {
         frame
     }
 
-    /// 候选条上放着上屏名字后的电话邮箱、或清空后的「撤销」：删除键、重输键先只收起它们，不动输入框里的字。
+    /// 候选条上放着上屏名字后的电话邮箱、上屏后的联想词、或清空后的「撤销」：删除键、重输键先只收起它们，不动输入框里的字。
     pub fn has_offer(&self) -> bool {
-        self.after_contact.is_some() || self.cleared.is_some()
+        self.after_contact.is_some() || self.after_commit.is_some() || self.cleared.is_some()
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {

@@ -128,6 +128,9 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 九宫格只管中文；英文模式退回全键盘。 */
     val nineKey: Boolean get() = layout == Settings.Layout.NINE_KEY && chinese
 
+    /** 十四键同样只管中文；引擎里与九宫格是同一个方案，只换并键的码。 */
+    val fourteenKey: Boolean get() = layout == Settings.Layout.FOURTEEN_KEY && chinese
+
     /** 注音（大千）同样只管中文，英文退回全键盘。 */
     val zhuyin: Boolean get() = layout == Settings.Layout.ZHUYIN && chinese
 
@@ -189,7 +192,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
-        // 候选条上放着电话邮箱或「撤销」时，删除、重输先只收起它们，不动输入框里的字
+        // 候选条上放着电话邮箱、上屏后联想词或「撤销」时，删除、重输先只收起它们，不动输入框里的字
         if ((key == Key.Backspace || key == Key.Clear) && !composing && completing && engine.hasOffer()) {
             apply(engine.clear())
             return
@@ -210,6 +213,11 @@ class Composer(private val engine: Engine, private val host: Host) {
                     consumeShift()
                 }
             }
+
+            is Key.Pair -> if (engine.ready) apply(engine.push(key.code.code))
+
+            // 分词键只在组句中有意义
+            Key.Separator -> if (composing && engine.ready) apply(engine.push('\''.code))
 
             is Key.Zhuyin ->
                 if (engine.ready && !directInput) apply(engine.push(key.code.code)) else commit(key.label)
@@ -353,10 +361,16 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 符号 / 表情面板里点的一格：组句中先顶首选再上屏。 */
+    /** 表情 / 剪贴板 / 常用语面板里点的一格：组句中先顶首选再上屏。 */
     fun commitPanelText(text: String) {
         if (composing) selectFirst()
         commit(text)
+    }
+
+    /** 符号面板里点的一格：组句中先顶首选，再按成对符号规则上屏。 */
+    fun commitPanelSymbol(text: String) {
+        if (composing) selectFirst()
+        commitSymbol(text, pairable = !plainPunctuation && !directInput)
     }
 
     /** 开始说话前：组句落下（同回车），识别出的字接在后面。 */
@@ -390,7 +404,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     fun forget(index: Int) = apply(engine.forget(index))
 
     /**
-     * 长按气泡里选的字符。全键盘选小写 = 照常敲这个字母；九宫格组句中选小写 = 这一位就是这个字母
+     * 长按气泡里选的字符。全键盘选小写 = 照常敲这个字母；九宫格、十四键组句中选小写 = 这一位就是这个字母
      * （进缓冲区，和拼音列定音节一个道理）。其余（数字、大写、符号）先顶首选再上屏；
      * 角标里有全角写法的标点（`;` `?` 这些）同标点键一样交 Core 按设置转全角。
      */
@@ -398,7 +412,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         val letter = text.singleOrNull()?.takeIf { it in 'a'..'z' }
         when {
             // 全键盘长按选小写 = 照常敲这个字母
-            letter != null && !nineKey -> onKey(Key.Letter(letter))
+            letter != null && !nineKey && !fourteenKey -> onKey(Key.Letter(letter))
             composing && letter != null && engine.ready -> apply(engine.push(letter.code))
             else -> onKey(Key.Text(text, punct = text.singleOrNull()?.takeIf { it in FULL_WIDTH_HINTS }))
         }
@@ -541,7 +555,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 引擎的输入方案跟着键盘走；引擎装好、换布局、切中英时调。 */
     fun applyScheme() {
         if (!engine.ready) return
-        apply(engine.setNineKey(nineKey))
+        apply(engine.setNineKey(nineKey || fourteenKey, fourteenKey))
         apply(engine.setZhuyin(zhuyin))
         apply(engine.setShuangpin(if (shuangpin) shuangpinScheme else "", shuangpinRawPreedit))
         apply(engine.setWubi(wubi, wubiMixed))
@@ -584,17 +598,20 @@ class Composer(private val engine: Engine, private val host: Host) {
         } else {
             null
         }
-        connection.beginBatchEdit()
-        dropStalePreedit(connection)
-        if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
-        if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
-        if (frame.preedit.isNotEmpty()) {
-            connection.setComposingText(frame.preedit, 1)
-        } else if (frame.commit.isEmpty()) {
-            connection.setComposingText("", 1)
-            connection.finishComposingText()
+        val hadComposing = composing
+        if (hadComposing || composingLost || frame.replace > 0 || frame.commit.isNotEmpty() || frame.preedit.isNotEmpty()) {
+            connection.beginBatchEdit()
+            dropStalePreedit(connection)
+            if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
+            if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
+            if (frame.preedit.isNotEmpty()) {
+                connection.setComposingText(frame.preedit, 1)
+            } else if (frame.commit.isEmpty() && hadComposing) {
+                connection.setComposingText("", 1)
+                connection.finishComposingText()
+            }
+            connection.endBatchEdit()
         }
-        connection.endBatchEdit()
         preedit = frame.preedit
         if (preedit.isEmpty()) {
             sentPreedits.clear()
@@ -647,11 +664,19 @@ class Composer(private val engine: Engine, private val host: Host) {
             "insert" -> {
                 val pair = parts[2]
                 val back = parts[1].toInt().coerceIn(0, pair.length)
+                val left = pair.dropLast(back)
+                val right = pair.takeLast(back)
                 connection.beginBatchEdit()
-                connection.commitText(pair.dropLast(back), 1)
+                connection.commitText(left, 1)
                 // 光标位置 0 落在这段的开头，也就是左右两半中间
-                connection.commitText(pair.takeLast(back), 0)
+                connection.commitText(right, 0)
                 connection.endBatchEdit()
+                // 部分第三方输入框或 WebView 会忽略 newCursorPosition = 0，把光标留在右半边后；核对一下，停错位置就补发左方向键退回
+                if (back > 0 && cursorAfterInsertedPair(connection, pair, left, right)) {
+                    repeat(Character.codePointCount(right, 0, right.length)) {
+                        host.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
+                    }
+                }
             }
             "skip" -> {
                 val closer = parts[1]
@@ -667,6 +692,19 @@ class Composer(private val engine: Engine, private val host: Host) {
             }
             else -> commit(text)
         }
+    }
+
+    /** 核对成对符号上屏后光标是否错停在右半边之后（输入框忽略了 `commitText(..., 0)`）。 */
+    private fun cursorAfterInsertedPair(
+        connection: InputConnection,
+        pair: String,
+        left: String,
+        right: String,
+    ): Boolean {
+        val before = connection.getTextBeforeCursor(pair.length, 0)?.toString() ?: return false
+        if (before != pair) return false
+        if (left != right) return true
+        return connection.getTextAfterCursor(right.length, 0)?.toString() != right
     }
 
     /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */

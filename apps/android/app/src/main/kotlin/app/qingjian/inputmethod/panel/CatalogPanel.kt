@@ -334,7 +334,7 @@ class CatalogPanel(
     }
 
     private fun commit(item: String) {
-        actions.commitText(item)
+        if (symbols) actions.commitSymbol(item) else actions.commitText(item)
         Catalog.recordUse(context, item)
         if (symbols && !locked) actions.closePanel()
     }

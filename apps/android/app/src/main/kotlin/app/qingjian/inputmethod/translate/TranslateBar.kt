@@ -12,33 +12,68 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputConnection
+import app.qingjian.inputmethod.keyboard.Haptics
 import app.qingjian.inputmethod.panel.base.Ink
 import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
 import app.qingjian.inputmethod.theme.Palette
 
+/** 快捷翻译支持的 6 种语言，与 Core 的 `Language` 一致。 */
+enum class TranslateLanguage(val code: String, val short: String, val label: String) {
+    CHINESE("zh", "中", "中文"),
+    ENGLISH("en", "英", "英语"),
+    JAPANESE("ja", "日", "日语"),
+    SPANISH("es", "西", "西语"),
+    VIETNAMESE("vi", "越", "越语"),
+    GERMAN("de", "德", "德语"),
+    ;
+
+    companion object {
+        fun of(code: String?, fallback: TranslateLanguage): TranslateLanguage =
+            entries.firstOrNull { it.code == code } ?: fallback
+    }
+}
+
 /**
- * 快捷翻译：浮在工具栏上方的一条，左边「中⇌英」、中间翻译框、右边 取消 / 确定。
+ * 快捷翻译：浮在工具栏上方的一条，左边 `[源语] ⇄ [目标语]`、中间翻译框、右边 取消 / 确定。
+ * 点左右语种胶囊切语种（行内展开 6 语种选择），点中间 `⇄` 一键互换；选完立刻记住并重译。
  * 键盘打的字进翻译框；原文（不含还在组句的拼音）一变就交给 [onSource]，服务那边停顿后发云端，
  * 译文以组合文字（带下划线、未确认）放进外面的输入框，改原文就跟着换。确定（或回车）确认上屏，取消把它撤掉。
- * 方向由 Core 按原文定：汉字为主译成学习语言，外文译成中文。
  */
 @SuppressLint("ViewConstructor")
 class TranslateBar(
     context: Context,
     private val palette: Palette,
-    /** 学习语言的简称（英、日），画在方向胶囊上。 */
-    private val partner: String,
+    initialSource: TranslateLanguage,
+    initialTarget: TranslateLanguage,
+    private val onLanguagesChanged: (TranslateLanguage, TranslateLanguage) -> Unit,
     private val onSource: (String) -> Unit,
     private val onConfirm: () -> Unit,
     private val onCancel: () -> Unit,
     /** 点框里挪了光标：Composer 收掉组句。 */
     private val onCursorMoved: () -> Unit = {},
 ) : View(context), FloatingEditor {
+    private enum class Picking { SOURCE, TARGET }
+
     private val ink = Ink(palette, resources.displayMetrics.density)
     private val text = SpannableStringBuilder().also { Selection.setSelection(it, 0) }
     private val box = RectF()
-    private val chip = RectF()
+    private val sourceChip = RectF()
+    private val swapChip = RectF()
+    private val targetChip = RectF()
+    private val pickerRect = RectF()
+
+    var sourceLanguage = initialSource
+        private set
+    var targetLanguage = if (initialTarget == initialSource) {
+        if (initialSource == TranslateLanguage.CHINESE) TranslateLanguage.ENGLISH else TranslateLanguage.CHINESE
+    } else {
+        initialTarget
+    }
+        private set
+
+    /** 正在行内选哪一边的语种；null 是正常输入态。 */
+    private var picking: Picking? = null
 
     /** 翻译框右侧的状态（翻译中…、翻译失败）；null 不显示。 */
     var status: String? = null
@@ -126,17 +161,41 @@ class TranslateBar(
         box.set(ink.dp(10f), cy - ink.dp(20f), buttonLeft, cy + ink.dp(20f))
         ink.round(canvas, box, 20f, palette.surface)
 
-        val chipLabel = "中⇌$partner"
-        chip.set(box.left + ink.dp(5f), box.top + ink.dp(5f), box.left + ink.dp(14f) + ink.measure(chipLabel, 14f), box.bottom - ink.dp(5f))
-        ink.round(canvas, chip, 15f, palette.brand)
-        ink.text(canvas, chipLabel, 14f, palette.onBrand, chip.centerX(), cy, bold = true)
+        val activePicking = picking
+        if (activePicking != null) {
+            drawLanguagePicker(canvas, activePicking, cy, buttonLeft)
+            return
+        }
 
-        val textLeft = chip.right + ink.dp(10f)
+        val chipTop = box.top + ink.dp(5f)
+        val chipBottom = box.bottom - ink.dp(5f)
+        val langWidth = ink.dp(LANG_PILL_DP)
+        val swapWidth = ink.dp(SWAP_WIDTH_DP)
+        val x0 = box.left + ink.dp(5f)
+        sourceChip.set(x0, chipTop, x0 + langWidth, chipBottom)
+        swapChip.set(sourceChip.right, chipTop, sourceChip.right + swapWidth, chipBottom)
+        targetChip.set(swapChip.right, chipTop, swapChip.right + langWidth, chipBottom)
+
+        ink.round(canvas, sourceChip, 15f, palette.brand)
+        ink.text(canvas, sourceLanguage.short, 14f, palette.onBrand, sourceChip.centerX(), cy, bold = true)
+        ink.text(canvas, "⇄", 14.5f, palette.brand, swapChip.centerX(), cy, bold = true)
+        ink.round(canvas, targetChip, 15f, palette.brand)
+        ink.text(canvas, targetLanguage.short, 14f, palette.onBrand, targetChip.centerX(), cy, bold = true)
+
+        val textLeft = targetChip.right + ink.dp(8f)
         val clearX = box.right - ink.dp(CLEAR_DP) / 2
         val textRight = if (text.isEmpty()) box.right - ink.dp(10f) else clearX - ink.dp(CLEAR_DP) / 2
         val statusWidth = status?.let { ink.measure(it, 12.5f) + ink.dp(8f) } ?: 0f
         if (text.isEmpty()) {
-            ink.textStart(canvas, "输入要翻译的中/英文", 15.5f, palette.faint, textLeft + ink.dp(4f), cy, textRight)
+            ink.textStart(
+                canvas,
+                "输入${sourceLanguage.label}/${targetLanguage.label}",
+                15f,
+                palette.faint,
+                textLeft + ink.dp(4f),
+                cy,
+                textRight,
+            )
             drawCursor(canvas, textLeft, cy)
         } else {
             drawnLeft = textLeft
@@ -147,6 +206,39 @@ class TranslateBar(
             ink.icon(canvas, PanelIcons.Icon.CLEAR, clearX, cy, 20f, palette.gloss)
         }
         ink.text(canvas, if (text.isEmpty()) "取消" else "确定", 16f, palette.text, buttonLeft + ink.dp(BUTTON_DP) / 2, cy, bold = true)
+    }
+
+    /** 行内 6 语种选择条：当前正在选的一端用品牌色高亮，另一端用浅强调色标出（点了自动互换）。 */
+    private fun drawLanguagePicker(canvas: Canvas, mode: Picking, cy: Float, buttonLeft: Float) {
+        val languages = TranslateLanguage.entries
+        val current = if (mode == Picking.SOURCE) sourceLanguage else targetLanguage
+        val other = if (mode == Picking.SOURCE) targetLanguage else sourceLanguage
+        val pad = ink.dp(4f)
+        val innerLeft = box.left + pad
+        val slotWidth = (box.width() - pad * 2) / languages.size
+        val gap = ink.dp(2f)
+        languages.forEachIndexed { index, lang ->
+            pickerRect.set(
+                innerLeft + slotWidth * index + gap,
+                box.top + ink.dp(5f),
+                innerLeft + slotWidth * (index + 1) - gap,
+                box.bottom - ink.dp(5f),
+            )
+            when (lang) {
+                current -> {
+                    ink.round(canvas, pickerRect, 14f, palette.brand)
+                    ink.text(canvas, lang.label, 13f, palette.onBrand, pickerRect.centerX(), cy, bold = true, maxWidth = pickerRect.width() - ink.dp(4f))
+                }
+                other -> {
+                    ink.round(canvas, pickerRect, 14f, palette.accent)
+                    ink.text(canvas, lang.label, 13f, palette.text, pickerRect.centerX(), cy, maxWidth = pickerRect.width() - ink.dp(4f))
+                }
+                else -> {
+                    ink.text(canvas, lang.label, 13f, palette.text, pickerRect.centerX(), cy, maxWidth = pickerRect.width() - ink.dp(4f))
+                }
+            }
+        }
+        ink.text(canvas, "返回", 15.5f, palette.text, buttonLeft + ink.dp(BUTTON_DP) / 2, cy, bold = true)
     }
 
     /**
@@ -189,12 +281,76 @@ class TranslateBar(
         canvas.drawRect(x, cy - ink.dp(10f), x + ink.dp(1.5f), cy + ink.dp(10f), ink.fill)
     }
 
+    private fun pickLanguage(mode: Picking, chosen: TranslateLanguage) {
+        val oldSource = sourceLanguage
+        val oldTarget = targetLanguage
+        when (mode) {
+            Picking.SOURCE -> {
+                if (chosen == targetLanguage) {
+                    targetLanguage = sourceLanguage
+                }
+                sourceLanguage = chosen
+            }
+            Picking.TARGET -> {
+                if (chosen == sourceLanguage) {
+                    sourceLanguage = targetLanguage
+                }
+                targetLanguage = chosen
+            }
+        }
+        picking = null
+        invalidate()
+        if (sourceLanguage != oldSource || targetLanguage != oldTarget) {
+            onLanguagesChanged(sourceLanguage, targetLanguage)
+        }
+    }
+
+    private fun swapLanguages() {
+        val prev = sourceLanguage
+        sourceLanguage = targetLanguage
+        targetLanguage = prev
+        invalidate()
+        onLanguagesChanged(sourceLanguage, targetLanguage)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_UP) return true
         val x = event.x
+        val activePicking = picking
+        if (activePicking != null) {
+            when {
+                x > width - ink.dp(BUTTON_DP) -> {
+                    picking = null
+                    invalidate()
+                }
+                x >= box.left && x <= box.right -> {
+                    val pad = ink.dp(4f)
+                    val innerLeft = box.left + pad
+                    val slotWidth = (box.width() - pad * 2) / TranslateLanguage.entries.size
+                    val index = ((x - innerLeft) / slotWidth).toInt().coerceIn(0, TranslateLanguage.entries.lastIndex)
+                    Haptics.tap(context)
+                    pickLanguage(activePicking, TranslateLanguage.entries[index])
+                }
+            }
+            return true
+        }
         when {
             x > width - ink.dp(BUTTON_DP) -> if (text.isEmpty()) onCancel() else onConfirm()
+            x >= box.left && x < sourceChip.right -> {
+                Haptics.tap(context)
+                picking = Picking.SOURCE
+                invalidate()
+            }
+            x >= sourceChip.right && x < targetChip.left -> {
+                Haptics.tap(context)
+                swapLanguages()
+            }
+            x >= targetChip.left && x <= targetChip.right + ink.dp(4f) -> {
+                Haptics.tap(context)
+                picking = Picking.TARGET
+                invalidate()
+            }
             text.isNotEmpty() && x > box.right - ink.dp(CLEAR_DP) && x < box.right -> {
                 connection.finishComposingText()
                 text.clear()
@@ -209,6 +365,8 @@ class TranslateBar(
         const val HEIGHT_DP = 54f
         const val BUTTON_DP = 72f
         const val CLEAR_DP = 36f
+        const val LANG_PILL_DP = 30f
+        const val SWAP_WIDTH_DP = 24f
         const val MAX_TEXT = 500
 
         /** 失败提示的红字。 */

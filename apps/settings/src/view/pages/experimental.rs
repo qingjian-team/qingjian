@@ -8,10 +8,10 @@ use bamboo_slip::{
     Button, DownloadRow, DownloadState, FieldValue, Look, RenderError, SettingRow, Ui, fields,
     group, paragraph, section_title, toolbar,
 };
+use qingjian_download::Item;
 use qingjian_platform::{CLIPBOARD_HISTORY_LIMITS, ClipboardEdge, ZhiyiTier};
 
 use crate::i18n::{tr, tr_args};
-use crate::jobs::download::Item;
 use crate::jobs::model_index::{Engine, ModelEntry};
 use crate::message::Message;
 use crate::shortcut::Shortcut;

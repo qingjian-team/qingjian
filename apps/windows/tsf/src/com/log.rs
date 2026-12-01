@@ -6,7 +6,7 @@
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use qingjian_platform::logs::daily::{self, KEEP_DAYS};
 use windows::Win32::Foundation::SYSTEMTIME;
@@ -14,10 +14,21 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 
 const PREFIX: &str = "tsf";
 
+/// 是否允许写 DLL 排查日志：由 Server 下发的 `[general] log_level = "debug"` 决定，缺省关。
+static ENABLED: AtomicBool = AtomicBool::new(false);
+
 /// 本进程上次写日志的日子（自 1970 起的天数）；换了天才清一次旧文件。
 static LAST_DAY: AtomicU32 = AtomicU32::new(0);
 
+/// 更新 DLL 日志开关（来自 Server 的 `InputSettings::tsf_log`）。
+pub(crate) fn set_enabled(enabled: bool) {
+    ENABLED.store(enabled, Ordering::Relaxed);
+}
+
 pub(crate) fn log(message: &str) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     let Some(dir) = dir() else { return };
     let t = unsafe { GetLocalTime() };
     let day = day_number(&t);

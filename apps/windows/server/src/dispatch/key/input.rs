@@ -3,7 +3,7 @@
 use qingjian_core::candidate::arrows::{self, Arrow, ArrowAction, Focus};
 use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation};
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyModifiers};
-use qingjian_platform::{CommitRoute, HighlightKeys, NumpadDigit};
+use qingjian_platform::{CommitRoute, HighlightKeys, LayoutMode, NumpadDigit};
 
 use super::{Effect, codes, with_prefix};
 use crate::dispatch::Router;
@@ -129,6 +129,47 @@ impl Router {
                 self.engine.enter_aux();
             }
             return Effect::Changed(None);
+        }
+        // 组句中纯 Ctrl + ← / → / Backspace：按音节移光标或删前一个音节（对齐 macOS 的 ⌥← / ⌥→ / ⌥⌫）。
+        if self.composing() && ctrl_only(event.modifiers) {
+            match event.virtual_key {
+                codes::BACK => {
+                    return if self.engine.delete_syllable_backward() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                codes::LEFT => {
+                    return if self.engine.move_cursor_syllable_left() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                codes::RIGHT => {
+                    return if self.engine.move_cursor_syllable_right() {
+                        Effect::Changed(None)
+                    } else {
+                        Effect::Navigated
+                    };
+                }
+                _ => {}
+            }
+        }
+        // 组句中按音节首字母跳光标（`[shortcut] syllable_jump`，缺省开）：排在上方显式快捷键之后；
+        // 没匹配到对应音节时放行给应用。
+        if self.composing()
+            && self.config.syllable_jump
+            && ctrl_only(event.modifiers)
+            && (0x41..=0x5A).contains(&event.virtual_key)
+        {
+            let letter = (b'a' + (event.virtual_key - 0x41) as u8) as char;
+            return if self.engine.move_cursor_to_syllable(letter) {
+                Effect::Changed(None)
+            } else {
+                Effect::Passthrough
+            };
         }
         if event.modifiers.has_command_key() {
             return Effect::Passthrough;
@@ -287,19 +328,25 @@ impl Router {
                 }
             },
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
+            // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
+            codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
+                Effect::Navigated
+            }
             codes::DOWN => {
                 // 横排矩阵开着：↓ 展开成矩阵 / 往下换行；否则按 highlight_keys 移高亮
                 if self.grid_keys() {
                     self.move_rows(1);
                     Effect::Navigated
                 } else {
-                    self.vertical_key(1)
+                    self.vertical_key(if self.candidates_reversed() { -1 } else { 1 })
                 }
             }
             // 高亮还在第一个、没动过时 ↑ 没处可去，拿来开符号面板（矩阵开着时也一样，`↓` 照旧展开矩阵）
-            // 方向键分两区时候选里的 ↑ 是回拼音行，要在拼音行里再按一次才开面板
+            // 方向键分两区时候选里的 ↑ 是回拼音行，要在拼音行里再按一次才开面板；
+            // 竖排倒着排时 1 号在最底，↑ 要往上选第 2 项，不开面板。
             codes::UP
-                if (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
+                if !self.candidates_reversed()
+                    && (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
                     && self.open_panel_from_key() =>
             {
                 Effect::Navigated
@@ -313,7 +360,7 @@ impl Router {
                     }
                     Effect::Navigated
                 } else {
-                    self.vertical_key(-1)
+                    self.vertical_key(if self.candidates_reversed() { 1 } else { -1 })
                 }
             }
             codes::NEXT => {
@@ -368,6 +415,13 @@ impl Router {
             ArrowAction::Stay => {}
         }
         Effect::Navigated
+    }
+
+    /// 候选窗口当前在光标上方倒着排（1 号在最底，9 号在最顶）：`↑` 往序号大的方向走、`↓` 往序号小的方向走。
+    pub(super) fn candidates_reversed(&self) -> bool {
+        self.config.reverse_above
+            && self.config.layout == LayoutMode::Vertical
+            && self.candidates.reversed()
     }
 
     /// `↑` / `↓`：按 `[shortcut] highlight_keys` 移高亮。高亮键配成 `←` / `→` 时它俩没活干，
@@ -703,4 +757,10 @@ impl Router {
 fn ctrl_without_alt_win(modifiers: KeyModifiers) -> bool {
     let chord = modifiers.chord();
     chord.ctrl && !chord.alt && !chord.win
+}
+
+/// 只按着 Ctrl（不带 Shift / Alt / Win）：用于按音节移/删光标与 `Ctrl + 字母` 音节定位。
+fn ctrl_only(modifiers: KeyModifiers) -> bool {
+    let chord = modifiers.chord();
+    chord.ctrl && !chord.shift && !chord.alt && !chord.win
 }

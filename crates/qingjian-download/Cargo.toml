@@ -1,0 +1,34 @@
+[package]
+name = "qingjian-download"
+description = "从词库仓库与模型仓库下载：取清单、分块下载并核对、装进下载目录；桌面设置程序与安卓共用"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2 = "1.1.10"
+qingjian-core.workspace = true
+qingjian-format.workspace = true
+qingjian-translate.workspace = true
+reqwest.workspace = true
+rustls = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+webpki-roots = { workspace = true, optional = true }
+
+[features]
+default = ["native-tls"]
+# 桌面：系统 TLS 与系统代理
+native-tls = ["reqwest/native-tls", "reqwest/system-proxy"]
+# 安卓没有可链的系统 TLS：ring 做加密、内置 Mozilla 根证书
+rustls = ["reqwest/rustls-no-provider", "dep:rustls", "dep:webpki-roots"]

@@ -8,8 +8,8 @@ use qingjian_core::Language;
 use qingjian_dictionary::GENERAL_DICTIONARY;
 use qingjian_platform::Config;
 
-use super::dict_index::DictEntry;
 use crate::library::Library;
+use qingjian_download::dicts::DictEntry;
 
 #[derive(Debug, Default)]
 pub struct Restore {

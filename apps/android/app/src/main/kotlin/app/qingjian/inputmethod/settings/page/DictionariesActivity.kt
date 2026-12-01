@@ -1,20 +1,20 @@
 package app.qingjian.inputmethod.settings.page
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
-import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.contacts.ContactsSync
 import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.widget.Notice
+import app.qingjian.inputmethod.settings.widget.Sheet
 import java.io.File
 import kotlin.concurrent.thread
 import org.json.JSONArray
@@ -23,11 +23,12 @@ import org.json.JSONObject
 /**
  * 词库页（PC 设置程序的「词库」）：随包领域词库勾选开关，导入的词库可开关、删除；「导入词库」用系统文件选择器，
  * 选中的文件拷进缓存目录后交给 Rust 转成 `.qj` 放进学习数据目录。开关存设置，键盘重建时随选项交给会话重挂。
+ * 词库仓库里能下载的词库与释义表见 [DownloadShelf]；下载好的附加词库也列在「我的词库」，与导入的同一组开关、同样能删。
  */
 class DictionariesActivity : PageActivity() {
     override val title = R.string.page_dictionaries
 
-    private class Entry(val id: String, val name: String, val entries: Int, val license: String)
+    private class Entry(val id: String, val name: String, val entries: Int, val license: String, val downloaded: Boolean)
 
     private var domains: List<Entry> = emptyList()
     private var imported: List<Entry> = emptyList()
@@ -35,9 +36,26 @@ class DictionariesActivity : PageActivity() {
     /** 正在导入（后台线程），按钮显示「导入中…」。 */
     private var importing = false
 
+    private val shelf by lazy {
+        DownloadShelf(this, ui, userDir(), ::rebuild) {
+            touchStamp()
+            load(JSONObject())
+        }
+    }
+
+    /** 这次进页面取过清单没有：从别的页回来不重取。 */
+    private var fetched = false
+
     override fun onResume() {
         super.onResume()
         load(JSONObject())
+        shelf.resume(fetch = !fetched)
+        fetched = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        shelf.pause()
     }
 
     override fun content(): List<View> {
@@ -45,6 +63,7 @@ class DictionariesActivity : PageActivity() {
         return listOf(
             ui.group(getString(R.string.section_domains), domainRows(options), getString(R.string.domains_note)),
             ui.group(getString(R.string.section_imported), importedRows(options), getString(R.string.imported_note)),
+        ) + shelf.groups() + listOf(
             ui.group(getString(R.string.section_contacts), contactRows(), getString(R.string.contacts_footer)),
         )
     }
@@ -76,7 +95,7 @@ class DictionariesActivity : PageActivity() {
         if (requestCode != REQUEST_CONTACTS) return
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         prefs.edit().putBoolean(Settings.KEY_CONTACTS, granted).apply()
-        if (!granted) Toast.makeText(this, R.string.contacts_denied, Toast.LENGTH_LONG).show()
+        if (!granted) Notice.show(this, ui, getString(R.string.contacts_denied), Notice.Kind.FAIL)
         rebuild()
     }
 
@@ -119,11 +138,11 @@ class DictionariesActivity : PageActivity() {
     }
 
     private fun confirmDelete(entry: Entry) {
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.dictionary_delete_confirm, entry.name))
-            .setPositiveButton(R.string.dictionary_delete) { _, _ -> load(JSONObject().put("remove", entry.id), changed = true) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        val note = getString(if (entry.downloaded) R.string.download_remove_note else R.string.dictionary_delete_note)
+        Sheet.confirm(this, ui, getString(R.string.dictionary_delete_confirm, entry.name), note, getString(R.string.dictionary_delete)) {
+            load(JSONObject().put("remove", entry.id), changed = true)
+            if (entry.downloaded) shelf.refresh()
+        }
     }
 
     /** TSV 与 Rime 的 MIME 类型各家文件管理器给得不一样，不按类型筛。 */
@@ -150,7 +169,7 @@ class DictionariesActivity : PageActivity() {
                 importing = false
                 touchStamp()
                 load(JSONObject())
-                Toast.makeText(this, messages.joinToString("\n"), Toast.LENGTH_LONG).show()
+                Notice.show(this, ui, messages.joinToString("\n"))
             }
         }
     }
@@ -184,7 +203,7 @@ class DictionariesActivity : PageActivity() {
         imported = page?.optJSONArray("imported").entries()
         if (changed) {
             touchStamp()
-            page?.optString("message")?.takeIf { it.isNotEmpty() }?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+            page?.optString("message")?.takeIf { it.isNotEmpty() }?.let { Notice.show(this, ui, it) }
         }
         rebuild()
     }
@@ -197,7 +216,7 @@ class DictionariesActivity : PageActivity() {
         if (this == null) return emptyList()
         return List(length()) { i ->
             val item = getJSONObject(i)
-            Entry(item.getString("id"), item.getString("name"), item.getInt("entries"), item.optString("license"))
+            Entry(item.getString("id"), item.getString("name"), item.getInt("entries"), item.optString("license"), item.optBoolean("downloaded"))
         }
     }
 

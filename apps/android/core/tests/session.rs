@@ -2,6 +2,7 @@
 use std::path::Path;
 
 use qingjian_android::{Frame, InputOptions, Session};
+use qingjian_core::nine_key::Keypad;
 use qingjian_core::{Engine, Language};
 use qingjian_dictionary::Dictionary;
 use qingjian_translate::Glossary;
@@ -120,7 +121,7 @@ fn forgetting_reports_a_notice() {
 #[test]
 fn nine_key_digits_compose_and_pin() {
     let mut session = session();
-    session.set_nine_key(true);
+    session.set_nine_key(Some(Keypad::Nine));
     type_keys(&mut session, "5243");
     let frame = session.push('2');
     assert_eq!(frame.preedit, "kai'fa");
@@ -132,6 +133,23 @@ fn nine_key_digits_compose_and_pin() {
     let frame = session.select(0);
     assert_eq!(frame.commit, "开发");
     assert!(frame.preedit.is_empty());
+}
+
+#[test]
+fn fourteen_key_codes_compose_and_pin() {
+    let mut session = session();
+    session.set_nine_key(Some(Keypad::Fourteen));
+    type_keys(&mut session, "JAUD");
+    let frame = session.push('A');
+    assert_eq!(frame.preedit, "kai'fa");
+    assert_eq!(frame.candidates[0].text, "开发");
+
+    session.pin("kai");
+    let frame = session.select(0);
+    assert_eq!(frame.commit, "开发");
+    session.set_nine_key(None);
+    type_keys(&mut session, "kaifa");
+    assert_eq!(session.select(0).commit, "开发");
 }
 
 #[test]

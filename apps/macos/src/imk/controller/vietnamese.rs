@@ -108,26 +108,33 @@ impl QingjianInputController {
             let current = h.vietnamese.current().to_owned();
             let phrase_prefix = h.vietnamese.phrase_prefix().to_owned();
             let raw = h.vietnamese.raw().to_owned();
+            let show_translation = h.engine.learning_language() != qingjian_core::Language::Chinese;
             let mut candidates: Vec<Candidate> = Vec::new();
             if !current.is_empty()
                 && let Some(words) = &h.vietnamese_words
             {
                 for word in qingjian_core::suggest_vietnamese(words, &phrase_prefix, &current, 7) {
                     if !candidates.iter().any(|candidate| candidate.text == word) {
-                        let translation = h
-                            .vietnamese_glossary
-                            .as_ref()
-                            .and_then(|glossary| glossary.translate(&word));
+                        let translation = show_translation
+                            .then(|| {
+                                h.vietnamese_glossary
+                                    .as_ref()
+                                    .and_then(|glossary| glossary.translate(&word))
+                            })
+                            .flatten();
                         candidates.push(vietnamese_candidate(&word, translation));
                     }
                 }
             }
             if !current.is_empty() && !candidates.iter().any(|candidate| candidate.text == current)
             {
-                let translation = h
-                    .vietnamese_glossary
-                    .as_ref()
-                    .and_then(|glossary| glossary.translate(&current));
+                let translation = show_translation
+                    .then(|| {
+                        h.vietnamese_glossary
+                            .as_ref()
+                            .and_then(|glossary| glossary.translate(&current))
+                    })
+                    .flatten();
                 // 连续短语优先；当前词本身放在短语之后、当前词补全之前较难从平铺结果区分，
                 // 至少保证不再固定压过完整短语。
                 let phrase_count = candidates

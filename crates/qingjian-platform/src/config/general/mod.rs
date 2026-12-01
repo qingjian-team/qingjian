@@ -44,6 +44,9 @@ pub struct GeneralConfig {
     /// 候选窗口顶部的拼音行按高亮候选显示带调拼音（`gān'gà`），应用里的拼音不变。缺省关。
     pub show_tones: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出。缺省开；关掉后整条候选同色。
+    pub candidate_diff_highlight: bool,
+
     /// 每页候选数，1–[`MAX_PAGE_SIZE`]（缺省 9）。
     pub page_size: usize,
 
@@ -61,6 +64,10 @@ pub struct GeneralConfig {
     /// 单打 `rq` / `sj` / `xq` / `jq` / `jr` 时，把整组写法排到词的前面。
     /// 缺省关：只用简拼的人（`sj` 想打「手机」）会整页看不到词。
     pub calendar_shortcuts_first: bool,
+
+    /// `u` 模式候选旁看不看那行笔顺 / 读音小字。缺省看：笔画打错位时那里给标准笔顺，
+    /// 用户照着就能看出自己哪一笔敲错了。
+    pub u_mode_stroke_hint: bool,
 
     /// 候选窗口竖排 / 横排。
     pub layout: LayoutMode,
@@ -283,11 +290,13 @@ impl Default for GeneralConfig {
             learning_language: "en".to_owned(),
             translation_pos: true,
             show_tones: false,
+            candidate_diff_highlight: true,
             page_size: DEFAULT_PAGE_SIZE,
             page_keys: PAGE_KEY_OPTIONS[0].to_owned(),
             appearance: Some(Appearance::default()),
             theme: DEFAULT_THEME.to_owned(),
             calendar_shortcuts_first: false,
+            u_mode_stroke_hint: true,
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,

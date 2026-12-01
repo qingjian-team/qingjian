@@ -31,6 +31,7 @@ class KeyboardPickerPanel(
     private val choices = listOf(
         Choice(Mode.CHINESE, Settings.Layout.NINE_KEY, "拼", "9", "拼音 9 键"),
         Choice(Mode.CHINESE, Settings.Layout.QWERTY, "拼", "26", "拼音 26 键"),
+        Choice(Mode.CHINESE, Settings.Layout.FOURTEEN_KEY, "拼", "14", "拼音 14 键"),
         Choice(Mode.CHINESE, Settings.Layout.SHUANGPIN, "双", "26", "双拼"),
         Choice(Mode.CHINESE, Settings.Layout.WUBI, "五", "86", "五笔 86 版"),
         Choice(Mode.CHINESE, Settings.Layout.ZHUYIN, "ㄅ", "", "注音 大千"),

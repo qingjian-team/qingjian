@@ -2,18 +2,11 @@
 <resources>
     <string name="app_name">青简</string>
     <string name="subtype_pinyin">拼音</string>
-    <string name="tagline">打字的时候，顺便学一门语言</string>
 
-    <string name="setup_enable">先在系统设置里启用青简</string>
-    <string name="setup_enable_note">启用后回到这里，再切换成青简</string>
-    <string name="setup_pick">当前输入法还不是青简</string>
-    <string name="setup_pick_note">切换后就能在任何输入框里用</string>
     <string name="setup_go">去启用</string>
     <string name="setup_switch">切换</string>
 
-    <string name="stats_today">今日字数</string>
     <string name="stats_recent">近 7 天</string>
-    <string name="stats_keys_per_hanzi">每字键数</string>
 
     <string name="page_stats">输入统计</string>
     <string name="stats_unavailable">统计数据读取失败</string>
@@ -44,15 +37,12 @@
     <string name="stats_level_value">见过 %1$d · 看熟 %2$d / 共 %3$d</string>
     <string name="stats_levels_note">深色是看熟的，浅色是见过的</string>
 
-    <string name="section_try">试一试</string>
-    <string name="try_hint">在这里试打</string>
     <string name="voice_unavailable">语音输入还不能用，先在青简的「语音识别」里选好识别服务</string>
     <string name="voice_no_permission">没有麦克风权限，到系统设置里允许青简使用麦克风</string>
     <string name="voice_done">完成</string>
 
     <string name="page_keyboard">键盘</string>
     <string name="page_about">关于</string>
-    <string name="keyboard_summary">尺寸、按键、手势</string>
     <string name="page_appearance">外观</string>
     <string name="section_appearance">深浅色</string>
     <string name="appearance_system">跟随系统</string>
@@ -65,11 +55,14 @@
     <string name="text_size_standard">标准</string>
     <string name="text_size_large">大</string>
     <string name="text_size_larger">特大</string>
-    <string name="text_size_note">候选和译词一起变；键上的字在「设置 → 键盘 → 键面字号」里调</string>
+    <string name="text_size_note">候选和译词一起变；键上的字在「键盘 → 键面字号」里调</string>
+    <string name="candidate_diff_highlight_title">候选差异字高亮</string>
+    <string name="candidate_diff_highlight_note">长候选（4 字及以上）里与首选不同的字换色标出</string>
 
     <string name="section_layout">中文输入方案</string>
     <string name="layout_shuangpin">双拼</string>
     <string name="layout_nine_note">九宫格左边一列点一下可以定下拼音；英文都用全键盘</string>
+    <string name="layout_fourteen_note">相邻两个字母并成一个键；英文都用全键盘</string>
     <string name="shuangpin_scheme">双拼方案</string>
     <string name="shuangpin_raw_title">输入时显示按键</string>
     <string name="shuangpin_raw_note">输入框里显示敲的字母（ljse），关掉显示全拼（lan\'se）</string>
@@ -93,10 +86,8 @@
     <string name="sync_unreachable">连不上</string>
     <string name="sync_just_now">刚刚</string>
     <string name="sync_unreachable_since">连不上 · 上次同步：%1$s</string>
-    <string name="sync_pairing">配对</string>
     <string name="sync_show_code">显示配对码</string>
     <string name="sync_enter_address">手动输入地址</string>
-    <string name="sync_code_hint">在另一台设备上输入上面的配对码，2 分钟内有效，输错一次就作废</string>
     <string name="sync_address">地址（如 192.168.1.5:53319）</string>
     <string name="sync_code">6 位配对码</string>
     <string name="sync_pair">输入对方显示的配对码</string>
@@ -162,7 +153,7 @@
     <string name="fuzzy_title">模糊音</string>
     <string name="fuzzy_off">不用</string>
     <string name="fuzzy_on">开了 %d 条</string>
-    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格暂不支持</string>
+    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格、14 键不支持</string>
     <string name="full_width_title">中文用全角标点</string>
     <string name="full_width_note">关掉中文键盘打半角标点</string>
     <string name="pair_punctuation_title">成对符号自动补全</string>
@@ -171,8 +162,12 @@
     <string name="english_pair_punctuation_note">半角括号与双引号；写代码的应用自己会补时别开</string>
     <string name="english_in_chinese_title">打拼音时也给英文词</string>
     <string name="english_in_chinese_note">打 compa 也出 company</string>
-    <string name="hold_selections_title">分次选词先不上屏</string>
-    <string name="hold_selections_note">先选的词留在输入框里，整段选完再上屏；选错了按删除键撤回</string>
+    <string name="english_max_title">英文候选最多几个</string>
+    <string name="english_max_note">1 时只留最靠前的一条</string>
+    <string name="english_position_title">英文词最高排到第几位</string>
+    <string name="english_position_note">有中文候选时生效；1 为不限</string>
+    <string name="hold_selections_title">整段确认后上屏</string>
+    <string name="hold_selections_note">分次选词时先留在输入框里，选完一起上屏；选错了按删除键撤回</string>
     <string name="chinese_first_title">中文排在英文词前面</string>
     <string name="english_candidates_title">英文键盘给候选</string>
     <string name="english_candidates_note">要词点候选；空格、数字、标点前照敲的字母上屏。关掉英文键盘直接上屏字母</string>
@@ -183,15 +178,41 @@
     <string name="page_dictionaries">词库</string>
     <string name="section_domains">领域词库</string>
     <string name="domains_note">勾上的词库里的词也能打出来</string>
-    <string name="section_imported">导入的词库</string>
+    <string name="section_imported">我的词库</string>
     <string name="dictionary_import">导入词库</string>
     <string name="dictionary_importing">导入中…</string>
     <string name="dictionary_entries">%1$d 条</string>
     <string name="dictionary_entries_license">%1$d 条 · %2$s</string>
     <string name="dictionary_delete">删除</string>
-    <string name="dictionary_delete_confirm">删除「%1$s」？要用得重新导入</string>
-    <string name="dictionary_none">还没有导入词库。</string>
-    <string name="imported_note">可以一次选好几个文件</string>
+    <string name="dictionary_delete_confirm">删除「%1$s」？</string>
+    <string name="dictionary_delete_note">要用得重新导入</string>
+    <string name="dictionary_none">还没有导入或下载的词库</string>
+    <string name="imported_note">导入可以一次选好几个文件；下载的词库也列在这里，同样能开关、删除</string>
+    <string name="section_download_dicts">可下载的词库</string>
+    <string name="section_download_glossaries">可下载的释义表</string>
+    <string name="download_glossaries_note">学习语言要有对应的释义表，候选旁才有译词</string>
+    <string name="download_what_dicts">词库</string>
+    <string name="download_what_glossaries">释义表</string>
+    <string name="download_list_loading">正在获取%1$s列表…</string>
+    <string name="download_list_failed">%1$s列表获取失败</string>
+    <string name="download_list_empty">词库仓库里暂时没有能下载的%1$s</string>
+    <string name="download_get">下载</string>
+    <string name="download_update">更新</string>
+    <string name="download_retry">重试</string>
+    <string name="download_queued">排队中</string>
+    <string name="download_installing">安装中</string>
+    <string name="download_needs_app">需更新青简</string>
+    <string name="download_installed">已装好</string>
+    <string name="download_done">「%1$s」已装好</string>
+    <string name="download_cancel">取消下载</string>
+    <string name="download_cancel_confirm">取消下载「%1$s」？</string>
+    <string name="download_remove_confirm">删除「%1$s」？</string>
+    <string name="download_remove_note">要用得重新下载</string>
+    <string name="download_removed">已删除「%1$s」</string>
+    <string name="download_error_network">网络不通，检查网络后再试</string>
+    <string name="download_error_corrupt">下到的文件不完整，再试一次</string>
+    <string name="download_error_storage">存不下，看看手机剩余空间</string>
+    <string name="download_error_newer">词库列表是新格式，先更新青简</string>
     <string name="section_contacts">通讯录</string>
     <string name="contacts_title">通讯录里的名字</string>
     <string name="contacts_note">打名字的拼音或简拼，通讯录里的人排在第一页，右上角带人头</string>
@@ -225,6 +246,8 @@
     <string name="space_cursor_title">空格滑动移动光标</string>
     <string name="space_cursor_note">按住空格左右滑，按滑过的距离逐字移动光标；打拼音时不响应</string>
     <string name="spelling_correction_title">拼写纠错</string>
+    <string name="zero_initial_abbreviation_title">零声母简写</string>
+    <string name="zero_initial_abbreviation_note">全拼下用 a / e / o 代表零声母音节，如 aquan → 安全；可能与全拼重码</string>
     <string name="follow_ups_title">上屏后联想</string>
     <string name="follow_ups_note">选完一个词，候选条接着给可能跟在后面的词，点一下直接上屏；先按你自己常接的，再按常见搭配</string>
     <string name="spelling_correction_note">拼音敲错时给纠正后的候选；敲的拼音照原样读得通时，纠正只排在后面当备选</string>
@@ -233,15 +256,12 @@
     <string name="arrangement_left_thumb">左手便捷</string>
     <string name="arrangement_note">左手便捷：符号面板的分类竖排在左边、返回在左下角，左手大拇指够得着</string>
 
-    <string name="tab_home">首页</string>
     <string name="tab_vocabulary">生词本</string>
 
     <string name="vocabulary_intro">打字时候选旁见过的译词都记在这里</string>
     <string name="vocabulary_off">学习语言选了「不显示」，没有在记生词
 点右上角的语言重新选</string>
-    <string name="vocabulary_familiar">眼熟</string>
     <string name="vocabulary_known">认识</string>
-    <string name="vocabulary_fresh">生词</string>
     <string name="vocabulary_all_levels">全部等级</string>
     <string name="vocabulary_filter_all">全部</string>
     <string name="vocabulary_filter_fresh">生词</string>
@@ -276,16 +296,13 @@
     <string name="voice_none_note">没选识别服务时语音输入用不了</string>
     <string name="voice_note">在火山引擎开通「豆包流式语音识别」，把 API Key 填在这里，计费方式选你开通的那种；说话的录音会发给火山引擎，会产生费用</string>
     <string name="export_title">导出数据</string>
-    <string name="export_value">存为 zip</string>
     <string name="export_running">导出中…</string>
-    <string name="export_note">学过的词、生词本、统计和常用语打包成一个文件，不含剪贴板和导入的词库</string>
     <string name="export_done">已导出 %1$d 个文件</string>
     <string name="export_failed">导出失败，换个位置再试</string>
     <string name="logs_section">日志</string>
     <string name="logs_export_title">打包日志</string>
     <string name="logs_send">发送给…</string>
     <string name="logs_save">存到手机</string>
-    <string name="logs_export_note">日志、设置和机型信息打包成一个文件，直接发到 QQ、微信或存到手机，反馈问题时附上；不含密钥，不开详细日志时也不含打的字</string>
     <string name="logs_export_done">已打包 %1$d 个文件</string>
     <string name="logs_export_empty">还没有日志</string>
     <string name="logs_verbose_title">详细日志</string>
@@ -309,37 +326,28 @@
     <string name="about_license_note">GPL-3.0-or-later</string>
 
     <!-- App 的设置 tab 与拆开后的二级页 -->
-    <string name="tab_settings">设置</string>
     <string name="section_typing">打字</string>
     <string name="page_input">输入</string>
     <string name="section_learning_language">学语言</string>
     <string name="section_online">联网服务</string>
-    <string name="online_note">都用你自己填的服务；不填时青简完全离线。</string>
     <string name="value_on">开</string>
     <string name="value_off">关</string>
     <string name="value_set">已设置</string>
     <string name="value_unset">未设置</string>
-    <string name="status_current">青简是当前输入法</string>
     <string name="layout_qwerty_short">全键盘</string>
     <string name="layout_nine_short">九宫格</string>
+    <string name="layout_fourteen_short">14 键</string>
     <string name="layout_wubi_short">五笔</string>
     <string name="layout_zhuyin_short">注音</string>
     <string name="layout_english_note">英文都用全键盘。</string>
-    <string name="welcome_note">候选旁边显示译词，见过的词自动记进生词本。全部在本机，不联网也能用。</string>
-    <string name="section_setup">开始使用</string>
     <string name="setup_pick_step">切换成青简</string>
-    <string name="setup_done">已完成</string>
     <string name="stats_today_unit">字 · 英文 %1$d 词</string>
-    <string name="home_recent_words">最近见过的生词</string>
     <string name="section_pinyin">拼音</string>
-    <string name="section_mixed">中英混打</string>
-    <string name="section_punctuation">标点与字形</string>
     <string name="section_extras">候选后面</string>
     <string name="extras_emoji">emoji</string>
     <string name="extras_kaomoji">颜文字</string>
     <string name="extras_symbols">符号</string>
     <string name="extras_off">不显示</string>
-    <string name="extras_note">一次最多配几个：kaixin → 开心 😄，ku → 哭 (T_T)，yuedengyu → 约等于 ≈；不显示时候选里只有字词</string>
     <string name="section_gestures">手势</string>
 
     <string name="page_game_keyboard">游戏键盘</string>
@@ -361,4 +369,43 @@
     <string name="section_cloud_uses">用在哪里</string>
     <string name="stats_quality">打字质量</string>
     <string name="cloud_uses_note">快捷翻译和翻译选中的文字也用这里的服务。</string>
+    <string name="setup_two_left">还差两步就能用青简</string>
+    <string name="setup_one_left">还差一步就能用青简</string>
+    <string name="setup_local">打字、词库、学习数据都只在这台手机上</string>
+    <string name="setup_enable_step">在系统里启用青简</string>
+    <string name="setup_enable_step_note">到「语言和输入法」里打开青简</string>
+    <string name="setup_pick_step_note">在输入法列表里选青简</string>
+    <string name="status_using">正在用青简</string>
+    <string name="try_tap">点这里试打几个字</string>
+    <string name="home_today">今天 %1$s 字</string>
+    <string name="home_today_speed"> · %1$.0f 字/分</string>
+    <string name="home_vocabulary_count">%1$s 个</string>
+    <string name="home_glossary_missing">这门语言的释义表还没装 · 去下载</string>
+    <string name="home_vocabulary_off">不记录</string>
+    <string name="page_candidates">候选</string>
+    <string name="sheet_done">完成</string>
+    <string name="section_english_keyboard">英文键盘</string>
+    <string name="section_punctuation_only">标点</string>
+    <string name="sheet_save">保存</string>
+    <string name="sync_next">下一步</string>
+    <string name="sync_pair_action">配对</string>
+    <string name="game_link_note">横屏打字时换成半透明的悬浮小键盘</string>
+    <string name="export_short_note">学过的词、生词本、统计和常用语打包成一个 zip，不含剪贴板和导入的词库</string>
+    <string name="logs_export_short_note">日志、设置和机型信息打包成一个文件，反馈问题时附上；不含密钥</string>
+    <string name="key_cleared">已清除密钥</string>
+    <string name="test_failed">测试失败</string>
+    <string name="home_search_hint">搜索设置项</string>
+    <string name="home_search_none">没有找到「%1$s」</string>
+    <string name="section_candidate_bar">候选条</string>
+    <string name="section_sorting">排序</string>
+    <string name="section_english_words">英文词</string>
+    <string name="extras_count">最多 %1$d 个</string>
+    <string name="extras_emoji_note">如 kaixin → 开心 😄</string>
+    <string name="extras_kaomoji_note">如 ku → 哭 (T_T)</string>
+    <string name="extras_symbols_note">如 yuedengyu → 约等于 ≈</string>
+    <string name="sync_code_title">配对码</string>
+    <string name="sync_code_note">在另一台设备上输入这串数字</string>
+    <string name="sync_code_left">%1$d:%2$02d 后失效，输错一次就作废</string>
+    <string name="sync_no_peers">还没有配对的设备</string>
+    <string name="sync_off_nearby">打开局域网同步后才会搜索附近的设备</string>
 </resources>

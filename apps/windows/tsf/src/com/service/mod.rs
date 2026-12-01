@@ -126,7 +126,8 @@ pub struct TextService {
 
     /// `OnTestKeyDown` 已问过 Server 的数字键结果；`OnKeyDown` 取走应用，避免再送一次。
     /// 仅注音等会 Consumed 的数字会进这里；Passthrough 的数字在 Test 里直接放行、不缓存。
-    pending_digit: RefCell<Option<next::Next>>,
+    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通与按音节首字母跳光标共用）。
+    pending_preflight: RefCell<Option<next::Next>>,
 }
 
 thread_local! {
@@ -182,6 +183,11 @@ pub(super) fn on_shift_tick() {
     with_active(TextService_Impl::resolve_pending_shift);
 }
 
+/// 轮询在前台的一拍（见 [`super::poll`]）：任务栏深浅变了就让中 / 英图标重画。
+pub(super) fn on_theme_tick() {
+    with_active(|service| service.mode_state.follow_taskbar_theme());
+}
+
 /// 轮询取到了 Server 的全局模式（见 [`super::poll`]）；与当前相同就不动。
 pub(super) fn on_mode_sync(english: bool, vietnamese: Option<bool>) {
     with_active(|service| service.adopt_mode(english, vietnamese));
@@ -227,7 +233,7 @@ impl TextService {
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),
-            pending_digit: RefCell::new(None),
+            pending_preflight: RefCell::new(None),
         }
     }
 }

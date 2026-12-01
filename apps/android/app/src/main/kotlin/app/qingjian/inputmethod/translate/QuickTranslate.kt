@@ -5,9 +5,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.inputmethod.InputConnection
 import app.qingjian.inputmethod.core.Engine
+
 /**
- * 快捷翻译的流程：翻译框的原文停顿 [DEBOUNCE_MS] 后交 Core 发云端，轮询取译文，
- * 译文用组合文字（未确认）放进外面的输入框 [output]，原文再变就换掉；[finish] 确认上屏，[discard] 撤掉。
+ * 快捷翻译的流程：翻译框的原文停顿 [DEBOUNCE_MS] 后交 Core 按选定的双向语言对发云端，轮询取译文，
+ * 译文用组合文字（未确认）放进外面的输入框 [output]，原文或语言对变化就换掉；[finish] 确认上屏，[discard] 撤掉。
  * 过期的译文 Core 自己丢（只留最新一条翻译请求）。
  */
 class QuickTranslate(private val engine: Engine, private val output: () -> InputConnection?) {
@@ -17,7 +18,21 @@ class QuickTranslate(private val engine: Engine, private val output: () -> Input
     var bar: TranslateBar? = null
 
     private var source = ""
+    private var sourceLanguage = TranslateLanguage.CHINESE.code
+    private var targetLanguage = TranslateLanguage.ENGLISH.code
     private var sentAt = 0L
+
+    /** 切换语言对：有原文时立刻按新语言对重译。 */
+    fun setLanguages(sourceCode: String, targetCode: String) {
+        if (sourceLanguage == sourceCode && targetLanguage == targetCode) return
+        sourceLanguage = sourceCode
+        targetLanguage = targetCode
+        if (source.isNotEmpty()) {
+            stop()
+            show(null)
+            handler.post(send)
+        }
+    }
 
     /** 原文变了：作废在飞的，停顿后再发；清空了就撤掉译文。 */
     fun onSource(text: String) {
@@ -32,7 +47,7 @@ class QuickTranslate(private val engine: Engine, private val output: () -> Input
     }
 
     private val send = Runnable {
-        if (engine.translate(source)) {
+        if (engine.translate(source, sourceLanguage, targetLanguage)) {
             sentAt = SystemClock.uptimeMillis()
             show("翻译中…")
             handler.postDelayed(poll, POLL_MS)
@@ -69,6 +84,7 @@ class QuickTranslate(private val engine: Engine, private val output: () -> Input
     /** 确认：输入框里的译文落定。 */
     fun finish() {
         stop()
+        source = ""
         output()?.finishComposingText()
         bar = null
     }
@@ -76,6 +92,7 @@ class QuickTranslate(private val engine: Engine, private val output: () -> Input
     /** 取消：撤掉输入框里的译文。 */
     fun discard() {
         stop()
+        source = ""
         output()?.run {
             setComposingText("", 1)
             finishComposingText()

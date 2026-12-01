@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
+use windows::core::Interface;
 
 use qingjian_platform::protocol::{Frame, ScreenRect};
 
@@ -34,6 +35,10 @@ pub(crate) struct Shared {
     /// 这一段的输入框状态（私密与否、光标前文）已经报给 Server 了。
     /// 行内模式下靠「组句刚起」判断，`preedit = window` 模式应用里没有组句，得另记一个标记。
     context_reported: Cell<bool>,
+
+    /// 当前上下文声明了私密 / 密码 / PIN（`IS_PRIVATE`、`IS_PASSWORD` 等）：即使开了 debug 日志也不记输入事件。
+    /// 同一上下文里保留到换输入框或失焦，确保连续输入下一段时的首键同样静音。
+    private: Cell<bool>,
 
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
@@ -84,6 +89,7 @@ impl Shared {
             emptied_backspace: Cell::new(false),
             anchor: Cell::new(None),
             context_reported: Cell::new(false),
+            private: Cell::new(false),
             text_box: Cell::new(false),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
@@ -117,7 +123,23 @@ impl Shared {
     }
 
     pub(crate) fn set_last_context(&self, context: Option<ITfContext>) {
-        *self.last_context.borrow_mut() = context;
+        let mut slot = self.last_context.borrow_mut();
+        let same = match (slot.as_ref(), context.as_ref()) {
+            (Some(old), Some(new)) => old.as_raw() == new.as_raw(),
+            _ => false,
+        };
+        if !same {
+            self.private.set(false);
+        }
+        *slot = context;
+    }
+
+    pub(crate) fn is_private(&self) -> bool {
+        self.private.get()
+    }
+
+    pub(crate) fn set_private(&self, value: bool) {
+        self.private.set(value);
     }
 
     pub(crate) fn take_server_stale(&self) -> bool {

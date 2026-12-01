@@ -7,6 +7,8 @@ use windows::Win32::UI::TextServices::{ITfLangBarItemSink, TF_LBI_ICON, TF_LBI_S
 
 use qingjian_platform::{SwitchKey, SwitchKeys, ThirdInputMethod};
 
+use super::icon::taskbar_is_light;
+
 /// 当前中英模式 + 语言栏更新回调，文本服务与语言栏按钮共享（STA 单线程）。
 pub(crate) struct ModeState {
     /// `true` 是英文模式。
@@ -26,6 +28,9 @@ pub(crate) struct ModeState {
 
     third: Cell<ThirdInputMethod>,
 
+    /// 上次看到的任务栏深浅（`true` 浅色），还没看过是 `None`；变了要让系统重取图标，见 [`Self::follow_taskbar_theme`]。
+    light_taskbar: Cell<Option<bool>>,
+
     /// 系统登记进来的语言栏更新回调；由 [`super::ModeButton`] 的 `ITfSource` 登记 / 撤销。
     pub(super) sink: RefCell<Option<ITfLangBarItemSink>>,
 }
@@ -39,6 +44,7 @@ impl ModeState {
             enabled: Cell::new(true),
             switch_keys: Cell::new(SwitchKeys::default()),
             third: Cell::new(ThirdInputMethod::Off),
+            light_taskbar: Cell::new(None),
             sink: RefCell::new(None),
         })
     }
@@ -133,6 +139,19 @@ impl ModeState {
 
     pub(crate) fn third_enabled(&self) -> bool {
         self.third.get() == ThirdInputMethod::Vietnamese
+    }
+
+    /// 任务栏深浅变了就通知系统重取图标。图标在 `GetIcon` 时按当时的深浅现画，但切深浅色时系统不会来取，
+    /// DLL 又没有顶层窗口收不到 `WM_SETTINGCHANGE`，所以由轮询定时器在前台时顺带看一眼。
+    pub(crate) fn follow_taskbar_theme(&self) {
+        let light = taskbar_is_light();
+        if self
+            .light_taskbar
+            .replace(Some(light))
+            .is_some_and(|seen| seen != light)
+        {
+            self.notify();
+        }
     }
 
     /// 通知系统重取图标 / 文字。

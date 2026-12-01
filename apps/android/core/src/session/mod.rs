@@ -62,6 +62,9 @@ pub struct Session {
     /// 挂着的附加词库，见 [`Self::sync_dictionaries`]。
     dictionaries: Vec<Mounted>,
 
+    /// 挂着的学习语言释义表文件，变了就重挂；不翻译时为 `None`。
+    glossary: Option<Mounted>,
+
     /// 这段组句的光标前后文，发云联想时用；见 [`Self::set_surrounding`]。
     surrounding: Option<SurroundingText>,
 
@@ -76,6 +79,9 @@ pub struct Session {
 
     /// 中文词上屏后候选条给不给联想词（键盘设置里的开关）。
     follow_ups: bool,
+
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（外观设置里的开关）。
+    candidate_diff_highlight: bool,
 
     /// 候选条上放着联想词时，刚上屏的那段文字；光标前的文字不再以它结尾、或有别的操作就清掉。
     after_commit: Option<String>,
@@ -118,12 +124,14 @@ impl Session {
             kana: None,
             traditional_variant: TraditionalVariant::Taiwan,
             dictionaries: Vec::new(),
+            glossary: None,
             surrounding: None,
             sentence_at: None,
             tools_open: false,
             contact_details: false,
             after_contact: None,
             follow_ups: true,
+            candidate_diff_highlight: true,
             after_commit: None,
             follow_up_at: None,
             cleared: None,
@@ -230,11 +238,14 @@ impl Session {
                 .items
                 .iter()
                 .map(|candidate| {
-                    let diff = self
-                        .candidates
-                        .items
-                        .first()
-                        .map_or_else(Vec::new, |lead| differs_from_lead(lead, candidate));
+                    let diff = if self.candidate_diff_highlight {
+                        self.candidates
+                            .items
+                            .first()
+                            .map_or_else(Vec::new, |lead| differs_from_lead(lead, candidate))
+                    } else {
+                        Vec::new()
+                    };
                     FrameCandidate::from(candidate)
                         .with_contact(self.engine.is_contact(&candidate.text))
                         .with_diff(diff)

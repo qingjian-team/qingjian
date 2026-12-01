@@ -34,6 +34,20 @@ impl Session {
         self.engine.request_translation(text).is_some()
     }
 
+    /// 快捷翻译（指定双向语言对 `source` ⇄ `target`，不依赖学习语言设置）。
+    /// 语种代码无效、两端相同、没接云端或文字为空返回 `false`。
+    pub fn translate_between(&mut self, text: &str, source: &str, target: &str) -> bool {
+        let (Ok(source), Ok(target)) = (
+            source.parse::<qingjian_core::Language>(),
+            target.parse::<qingjian_core::Language>(),
+        ) else {
+            return false;
+        };
+        self.engine
+            .request_translation_between(text, source, target)
+            .is_some()
+    }
+
     /// 取回译文：没到返回 `None`，模型没给出内容返回空串（壳停止等待）。
     pub fn poll_translation(&mut self) -> Option<String> {
         self.engine

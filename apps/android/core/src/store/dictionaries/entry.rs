@@ -13,4 +13,7 @@ pub struct DictionaryEntry {
 
     /// 许可证，没写为空。
     pub license: String,
+
+    /// 是词库页下载的（删掉后要用得重新下载），不是导入的。
+    pub downloaded: bool,
 }

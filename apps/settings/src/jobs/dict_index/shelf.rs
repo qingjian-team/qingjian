@@ -1,6 +1,6 @@
 //! 「可下载的」那一节的两个标签：词库与释义表，一次只列一种。
 
-use crate::jobs::dict_index::DictEntry;
+use qingjian_download::dicts::DictEntry;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Shelf {

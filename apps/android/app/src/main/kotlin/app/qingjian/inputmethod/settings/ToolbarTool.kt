@@ -17,11 +17,12 @@ enum class ToolbarTool(val label: String, val icon: Icon) {
     PHRASES("常用语", Icon.PHRASES),
     SWITCH_INPUT_METHOD("切换输入法", Icon.GLOBE),
     SETTINGS("设置", Icon.SETTINGS),
+    EDIT("编辑", Icon.CURSOR),
     ;
 
     companion object {
         /** 没定制过的工具栏，也是「恢复默认」回到的样子。 */
-        val DEFAULT = listOf(EMOJI, KEYBOARDS, VOICE, SYMBOLS, CLIPBOARD, TRANSLATE, RESIZE)
+        val DEFAULT = listOf(EMOJI, KEYBOARDS, VOICE, SYMBOLS, CLIPBOARD, TRANSLATE, RESIZE, EDIT)
 
         /** 存的是逗号分隔的名字；没存过为 null，用 [DEFAULT]；空串是全部移除了。认不出的名字（降级装回旧版）跳过。 */
         fun parse(value: String?): List<ToolbarTool> {

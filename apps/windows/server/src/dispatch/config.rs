@@ -2,8 +2,8 @@ use qingjian_core::TraditionalVariant;
 use qingjian_platform::protocol::KeyModifiers;
 use qingjian_platform::{
     Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
-    KeyCombo, KeyHintMode, LayoutMode, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
-    Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
+    KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
+    PreeditMode, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
 };
 
 use super::RenderSettings;
@@ -146,6 +146,9 @@ pub struct RouterConfig {
     /// 组句中按词跳的快捷键（`[shortcut] next_word`）；与别的组合键撞了时不用，同 `single_chars`。
     pub next_word: Option<KeyCombo>,
 
+    /// 组句中按 `Ctrl + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`）。
+    pub syllable_jump: bool,
+
     /// 以词定字的快捷键（`[shortcut] pick_char`）：取高亮候选的第一个字，带 Shift 取最后一个字。
     /// 缺省关；撞了组合键、或那个键是翻页键时不用。
     pub pick_char: Option<KeyCombo>,
@@ -180,11 +183,17 @@ pub struct RouterConfig {
     /// 英文候选的 `reading` 是音标、用淡色画（`[general] show_english_pronunciation`）。随帧下发。
     pub show_english_pronunciation: bool,
 
+    /// 长候选（4 字及以上）里与首选不一样的字用主题差异色标出（`[general] candidate_diff_highlight`）。
+    pub candidate_diff_highlight: bool,
+
     /// 键位提示（`[general] key_hint`）。
     pub key_hint: KeyHintMode,
 
     /// 键位提示窗口的不透明度与键盘大小，百分比（`[general] key_hint_opacity` / `key_hint_size`，已夹到范围内）。
     pub key_hint_look: (u8, u8),
+
+    /// 日志级别（`[general] log_level`）：`Debug` 时允许 TSF DLL 写排查日志，缺省 `Info` 不落盘。
+    pub log_level: LogLevel,
 }
 
 impl RouterConfig {
@@ -279,6 +288,7 @@ impl From<&Config> for RouterConfig {
                 .filter(|key| *key != config.shortcut.translate_selection),
             single_chars: single_chars_key(&config.shortcut),
             next_word: next_word_key(&config.shortcut),
+            syllable_jump: config.shortcut.syllable_jump,
             pick_char: pick_char_key(config),
             status_enabled: config.status_bar.enabled,
             status_pos: config.status_bar.x.zip(config.status_bar.y),
@@ -290,11 +300,13 @@ impl From<&Config> for RouterConfig {
             aux_code_show: config.general.aux_code_show,
             translation_pos: config.general.translation_pos,
             show_english_pronunciation: config.general.show_english_pronunciation,
+            candidate_diff_highlight: config.general.candidate_diff_highlight,
             key_hint: config.general.key_hint,
             key_hint_look: (
                 config.general.key_hint_opacity.clamp(30, 100),
                 config.general.key_hint_size.clamp(60, 150),
             ),
+            log_level: config.general.log_level,
         }
     }
 }

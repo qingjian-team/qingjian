@@ -28,7 +28,7 @@ To make a theme of your own, see [Custom themes](../advanced/custom-themes.md); 
 ## Layout
 
 - **Vertical or horizontal**: vertical shows one candidate per row; horizontal puts the candidates in one row, with only the highlighted candidate's gloss on a separate line below and the page number at the end of the row.
-- **List upward above the cursor**: when the input box is near the bottom of the screen and the candidate window goes above the cursor, candidates run bottom to top so 1 sits next to the text. Unticked by default (1 is always at the top); Windows only for now, with the Qingjian renderer.
+- **List upward above the cursor**: when the input box is near the bottom of the screen and the candidate window goes above the cursor, candidates run bottom to top so 1 sits next to the text, and `↑` / `↓` follow the visual direction. Unticked by default (1 is always at the top); Windows only for now, with the Qingjian renderer.
 - **Candidates per page**: choose 1 to 9 under 设置 → 候选 (Settings → Candidates).
 - **Pinyin position**: inline and in the window, inline only, or in the window only. "Inline" shows the pinyin you're typing in the app's input box; terminals and some apps don't display inline pinyin well, so choose "in the window only" for them.
 
@@ -50,6 +50,11 @@ Once expanded, `↑` `↓` `←` `→` move as in the grid described above, whet
 
 On macOS and Windows you can turn on 拼音行显示声调 (Show tones on the pinyin line) under 设置 → 候选 (Settings → Candidates): the pinyin at the top of the candidate window is marked with the tones of the highlighted candidate's reading (`ganga` with 尴尬 highlighted shows `gān'gà`), and abbreviated pinyin is replaced with the full reading.
 For candidates whose reading doesn't match the input (fuzzy pinyin, corrections, AI suggestions), the pinyin you typed is shown; characters whose reading is uncertain aren't marked. The pinyin in the app's input box doesn't change.
+
+## Candidate difference highlight
+
+For longer candidates (four or more characters), Qingjian colours the characters in secondary choices that differ from the top candidate using the theme's diff colour so you can spot the difference at a glance.
+If you prefer candidates in a single colour, turn off 候选差异字高亮 (Highlight differing characters) under 设置 → 外观 (Settings → Appearance) on macOS, Windows (`[general] candidate_diff_highlight = false`) and Android. It applies with the Qingjian renderer; Linux uses Fcitx's own candidate panel and does not draw diff highlights.
 
 ## Text
 

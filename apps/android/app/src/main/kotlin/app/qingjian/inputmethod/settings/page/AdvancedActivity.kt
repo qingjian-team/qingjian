@@ -1,14 +1,14 @@
 package app.qingjian.inputmethod.settings.page
 
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.view.View
-import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.core.Engine
+import app.qingjian.inputmethod.settings.widget.Notice
+import app.qingjian.inputmethod.settings.widget.Sheet
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -29,23 +29,15 @@ class AdvancedActivity : PageActivity() {
     override fun content(): List<View> = listOf(
         ui.group(
             null,
-            ui.action(R.string.export_title, getString(if (exporting) R.string.export_running else R.string.export_value)) {
-                if (!exporting) pickTarget()
-            },
-            footer = R.string.export_note,
-        ),
-        ui.group(
-            null,
-            ui.action(R.string.clear_learning_title, null, ui.colors.danger) { chooseParts() },
-            footer = R.string.clear_learning_note,
+            ui.button(R.string.export_title, R.string.export_short_note, busy = getString(R.string.export_running).takeIf { exporting }) { pickTarget() },
+            ui.button(R.string.clear_learning_title, R.string.clear_learning_note, danger = true) { chooseParts() },
         ),
         ui.group(
             R.string.logs_section,
-            ui.action(R.string.logs_export_title, null) { chooseLogTarget() },
             ui.toggle(R.string.logs_verbose_title, R.string.logs_verbose_note, AppLog.verbose(this)) {
                 AppLog.setVerbose(this, it)
             },
-            footer = R.string.logs_export_note,
+            ui.button(R.string.logs_export_title, R.string.logs_export_short_note) { chooseLogTarget() },
         ),
     )
 
@@ -73,25 +65,24 @@ class AdvancedActivity : PageActivity() {
         exporting = true
         rebuild()
         thread(name = "qingjian-export") {
-            val message = runCatching { writeZip(target, files) }
-                .fold({ getString(R.string.export_done, it) }, { getString(R.string.export_failed) })
+            val result = runCatching { writeZip(target, files) }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 exporting = false
                 rebuild()
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                result.fold(
+                    { Notice.show(this, ui, getString(R.string.export_done, it), Notice.Kind.OK) },
+                    { Notice.show(this, ui, getString(R.string.export_failed), Notice.Kind.FAIL) },
+                )
             }
         }
     }
 
     /** 发出去排第一：手机上存下来的文件多数人找不到，反馈又多在 QQ 群里。 */
     private fun chooseLogTarget() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.logs_export_title)
-            .setItems(arrayOf(getString(R.string.logs_send), getString(R.string.logs_save))) { _, which ->
-                if (which == 0) shareLogs() else pickTarget(PACK_LOGS)
-            }
-            .show()
+        Sheet.actions(this, ui, getString(R.string.logs_export_title), null, listOf(getString(R.string.logs_send), getString(R.string.logs_save))) {
+            if (it == 0) shareLogs() else pickTarget(PACK_LOGS)
+        }
     }
 
     private fun shareLogs() {
@@ -102,8 +93,8 @@ class AdvancedActivity : PageActivity() {
                 if (isDestroyed) return@runOnUiThread
                 val zip = file.getOrNull()
                 when {
-                    file.isFailure -> Toast.makeText(this, R.string.export_failed, Toast.LENGTH_SHORT).show()
-                    zip == null -> Toast.makeText(this, R.string.logs_export_empty, Toast.LENGTH_SHORT).show()
+                    file.isFailure -> Notice.show(this, ui, getString(R.string.export_failed), Notice.Kind.FAIL)
+                    zip == null -> Notice.show(this, ui, getString(R.string.logs_export_empty))
                     else -> {
                         val uri = LogShareProvider.uriOf(zip)
                         val send = Intent(Intent.ACTION_SEND)
@@ -120,15 +111,16 @@ class AdvancedActivity : PageActivity() {
 
     private fun packLogs(target: Uri) {
         thread(name = "qingjian-logs") {
-            val message = runCatching { LogPack.save(this, target) }.fold(
-                { if (it == 0) getString(R.string.logs_export_empty) else getString(R.string.logs_export_done, it) },
-                {
-                    AppLog.error("log export failed: ${android.util.Log.getStackTraceString(it)}")
-                    getString(R.string.export_failed)
-                },
-            )
+            val result = runCatching { LogPack.save(this, target) }
+                .onFailure { AppLog.error("log export failed: ${android.util.Log.getStackTraceString(it)}") }
             runOnUiThread {
-                if (!isDestroyed) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                result.fold(
+                    {
+                        if (it == 0) Notice.show(this, ui, getString(R.string.logs_export_empty))
+                        else Notice.show(this, ui, getString(R.string.logs_export_done, it), Notice.Kind.OK)
+                    },
+                    { Notice.show(this, ui, getString(R.string.export_failed), Notice.Kind.FAIL) },
+                )
             }
         }
     }
@@ -151,17 +143,11 @@ class AdvancedActivity : PageActivity() {
 
     /** 第一次：勾清哪几样（缺省全勾）；第二次：确认不能恢复。 */
     private fun chooseParts() {
-        val checked = booleanArrayOf(true, true)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.clear_learning_title)
-            .setMultiChoiceItems(
-                arrayOf(getString(R.string.clear_habits), getString(R.string.clear_vocabulary)), checked,
-            ) { _, which, on -> checked[which] = on }
-            .setPositiveButton(R.string.clear_next) { _, _ ->
-                if (checked.any { it }) confirm(checked[0], checked[1])
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.checks(
+            this, ui, getString(R.string.clear_learning_title), null,
+            listOf(getString(R.string.clear_habits), getString(R.string.clear_vocabulary)), booleanArrayOf(true, true),
+            doneLabel = getString(R.string.clear_next), needOne = true,
+        ) { confirm(it[0], it[1]) }
     }
 
     private fun confirm(habits: Boolean, vocabulary: Boolean) {
@@ -169,17 +155,11 @@ class AdvancedActivity : PageActivity() {
             getString(R.string.clear_habits_short).takeIf { habits },
             getString(R.string.clear_vocabulary_short).takeIf { vocabulary },
         ).joinToString("和")
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.clear_confirm, parts))
-            .setPositiveButton(R.string.clear_do) { _, _ ->
-                val removed = Engine.clearLearning(this, habits, vocabulary)
-                val message = if (removed < 0) R.string.clear_failed else R.string.clear_done
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-            .getButton(AlertDialog.BUTTON_POSITIVE)
-            .setTextColor(ui.colors.danger)
+        Sheet.confirm(this, ui, getString(R.string.clear_confirm, parts), null, getString(R.string.clear_do)) {
+            val removed = Engine.clearLearning(this, habits, vocabulary)
+            if (removed < 0) Notice.show(this, ui, getString(R.string.clear_failed), Notice.Kind.FAIL)
+            else Notice.show(this, ui, getString(R.string.clear_done), Notice.Kind.OK)
+        }
     }
 
     private companion object {

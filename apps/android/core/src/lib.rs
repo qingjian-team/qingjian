@@ -15,7 +15,7 @@ mod store;
 mod strip;
 mod voice;
 
-pub use assembly::{assemble, assemble_translation};
+pub use assembly::{assemble, assemble_translation, has_glossary};
 pub use cloud::{CloudSettings, test_connection};
 pub use error::AndroidError;
 pub use frame::{Frame, FrameCandidate, FrameSense};
@@ -23,12 +23,13 @@ pub use options::InputOptions;
 pub use session::Session;
 pub use store::{
     CatalogSection, Choice, ClipboardItem, ClipboardRequest, CodeView, DictionaryEntry,
-    DictionaryPage, DictionaryRequest, HistoryReplica, PhrasePage, PhraseRequest, PhraseRules,
-    SettingChoices, ShuangpinChoice, ShuangpinKeycap, StatsCount, StatsDay, StatsDetail,
-    StatsLevel, StatsSummary, StatsVocabulary, VocabularyChange, VocabularyFilter, VocabularyPage,
-    VocabularyRequest, VocabularyWord, catalog, clear_learning, clipboard, clipboard_add_image,
-    code_view, dictionaries, export_files, phrase_rules, phrases, setting_choices,
-    shuangpin_choices, shuangpin_keycaps, stats, stats_detail, vocabulary,
+    DictionaryPage, DictionaryRequest, DownloadItem, DownloadPage, DownloadRequest, DownloadState,
+    HistoryReplica, PhrasePage, PhraseRequest, PhraseRules, SettingChoices, ShuangpinChoice,
+    ShuangpinKeycap, StatsCount, StatsDay, StatsDetail, StatsLevel, StatsSummary, StatsVocabulary,
+    VocabularyChange, VocabularyFilter, VocabularyPage, VocabularyRequest, VocabularyWord, catalog,
+    clear_learning, clipboard, clipboard_add_image, code_view, dictionaries, downloads,
+    export_files, phrase_rules, phrases, setting_choices, shuangpin_choices, shuangpin_keycaps,
+    stats, stats_detail, vocabulary,
 };
 pub use strip::{StripHit, StripMeta, StripPainter};
 pub use voice::{VoiceSettings, test_voice};

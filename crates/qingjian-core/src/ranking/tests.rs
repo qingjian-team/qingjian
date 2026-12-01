@@ -262,3 +262,29 @@ fn a_single_syllable_puts_fuzzy_chars_after_the_first_typed_chars() {
     expected.extend(["只", "之", "孖"]);
     assert_eq!(texts, expected);
 }
+
+#[test]
+fn chosen_first_syllable_chars_stay_after_prefix_words_in_multi_syllable_input() {
+    // 多音节输入（如 `na jiu zhi neng ...`）：即使首音节单字「那」「拿」曾在 `na` 下被选过，
+    // 也应留在单字段（且仍排在未选单字前面），不能插到前缀长词「那就只能」之前
+    let mut items = vec![
+        candidate("那就只能", 11, false),
+        candidate("那就", 5, false),
+        candidate("那", 2, false),
+        candidate("拿", 2, false),
+        candidate("哪", 2, false),
+        candidate("纳", 2, false),
+        candidate("娜", 2, false),
+    ];
+    arrange(
+        &mut items,
+        18,
+        18,
+        2,
+        true,
+        |item| matches!(item.hit.text, "那就" | "那" | "拿"),
+        |_| false,
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts, ["那就", "那就只能", "那", "拿", "哪", "纳", "娜"]);
+}

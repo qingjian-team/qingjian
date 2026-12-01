@@ -1,12 +1,15 @@
 //! 词库导入完成后的收尾，升级后补下词库。
 
-use super::Settings;
+use qingjian_download::Item;
 use qingjian_platform::code_schemes::WUBI86;
 
-use crate::i18n::{tr, tr_args};
-use crate::jobs::download::Item;
+use super::Settings;
+
+#[cfg(not(windows))]
+use crate::i18n::tr;
+use crate::jobs::download::notify;
 use crate::jobs::import::{CodeTarget, Report};
-use crate::library::{self, Kind, Library};
+use crate::library::{Kind, Library};
 
 impl Settings {
     /// 导入的形码词库记给哪套方案：现在选的形码方案，没开形码就是 86 五笔。
@@ -47,26 +50,17 @@ impl Settings {
         self.notice = Some((kind.slot(), report.lines.join("\n")));
     }
 
-    /// 把「我的词库」里的一本导出成 TSV：选存到哪，结果显示在词库那一组下面。
+    /// 把「我的词库」里的一本导出成 TSV：选存到哪，后台写出，结果显示在词库那一组下面。
     pub(super) fn export_dict(&mut self, stem: &str) {
-        let Some(target) = rfd::FileDialog::new()
-            .set_title(tr("library.export_title"))
-            .set_file_name(format!("{stem}.tsv"))
-            .add_filter(tr("library.tsv_filter"), &["tsv"])
-            .save_file()
-        else {
-            return;
-        };
-        let notice = library::export_tsv(stem, &target).map(|count| {
-            tr_args(
-                "library.exported",
-                &[("n", &count), ("path", &target.display())],
-            )
-        });
-        self.notice = Some((
-            Kind::Dictionary.slot(),
-            notice.unwrap_or_else(|error| error),
-        ));
+        let started = self
+            .export
+            .start(stem.to_owned(), self.window.clone(), self.waker.clone());
+        #[cfg(not(windows))]
+        if started {
+            self.notice = Some((Kind::Dictionary.slot(), tr("library.exporting").to_owned()));
+        }
+        #[cfg(windows)]
+        let _ = started;
     }
 
     /// 升级后要补下的词库全部排进下载队列（已经在下、在排的不重复加）。词库清单到手时调；
@@ -82,8 +76,11 @@ impl Settings {
                 continue;
             }
             tracing::info!(id = entry.id, "restoring dictionary after upgrade");
-            if let Err(error) = self.download.start(entry.target(), self.waker.clone()) {
-                tracing::warn!(id = entry.id, error, "restore download not started");
+            if let Err(error) = self
+                .download
+                .start(entry.target(), notify(self.waker.clone()))
+            {
+                tracing::warn!(id = entry.id, %error, "restore download not started");
             }
         }
     }

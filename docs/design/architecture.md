@@ -42,26 +42,33 @@ qingjian/
 │   ├── qingjian-translate/     # 候选翻译 annotation
 │   ├── qingjian-learning/      # 用户词频、用户词、个人英文词、个人 n-gram、个人敲错表、候选降权（user.tsv / user-words.tsv / user-english.tsv / user-ngram.tsv / user-typos.tsv / user-demoted.tsv）、输入日志（input-log.jsonl）、输入统计（usage-hourly.tsv）、词汇记录（user-vocab.tsv）
 │   ├── qingjian-predict/       # 云联想：Predictor 的网络实现（OpenAI 兼容接口）
+│   ├── qingjian-voice/         # 语音识别客户端（OpenAI / 豆包等后端，流式与整段转写）
 │   ├── qingjian-lm/            # 整句转换的 bigram 语言模型：LanguageModel 的实现
 │   ├── qingjian-neural/        # 字级 Transformer 的本地推理（candle）：SentenceScorer 的实现，给整句前几条路径重打分
 │   ├── qingjian-format/        # .qj 数据容器：mmap 打开、零拷贝视图、写入器、可落盘的哈希索引（dictionary / lm 依赖它）
+│   ├── qingjian-code/          # 形码 / 辅码码表与编码规则
+│   ├── qingjian-clipboard/     # 剪贴板历史存储（SQLite）、搜索与筛选
+│   ├── qingjian-clipboard-sync/# 剪贴板局域网发现、配对与增量同步协议
 │   ├── qingjian-render/        # 自绘渲染器：候选窗一帧 + 主题 → 位图，各平台贴图
-│   ├── bamboo-slip/            # 自绘 UI 引擎：场景树、布局、文字、动画、控件 → 位图；候选窗与设置程序共用
+│   ├── bamboo-slip/            # 自绘 UI 引擎：场景树、布局、文字、动画、控件 → 位图；候选窗、设置与剪贴板共用
+│   ├── bamboo-slip-i18n/       # 多语言文案加载与翻译表
 │   ├── qingjian-update/        # 检查更新：读 releases.json、验 ed25519 签名、按平台与渠道挑新版本
-│   └── qingjian-platform/      # 平台层共用的部分：配置文件、协议类型
+│   └── qingjian-platform/      # 平台层共用的部分：配置文件、用户目录分类、协议类型
 │
 ├── apps/
 │   ├── cli/                    # 测试工具：查询、逐键计时、输入日志回放评测、整句评测
 │   ├── settings/               # 设置程序：三平台共用，画在 bamboo-slip 上，读写同一份配置
+│   ├── clipboard/              # 剪贴板面板程序（Windows / macOS，画在 bamboo-slip 上）
 │   ├── macos/                  # IMK 输入法壳（app / host / imk / candidates / menubar / preferences（旧版设置））
 │   ├── windows/                # 同一个产品的四个 package：server（IPC 分派 + Engine + 命名管道 + 自绘候选窗）、
 │   │                           #   tsf（TSF 文本服务 DLL：COM 链路 + 连 Server 的管道客户端）、settings（旧版设置，WinUI 3）、installer
-│   ├── linux/                  # server（Engine + Unix socket）+ fcitx5（C++ 插件）+ scripts
+│   ├── linux/                  # server（Engine + Unix socket）+ ibus（Rust D-Bus 前端）+ fcitx5（C++ 插件）+ scripts
 │   └── android/                # core（Rust：Engine 装配 + JNI，cdylib）+ app（Kotlin InputMethodService 壳）；Engine 在输入法进程内
 │
 ├── tools/
 │   ├── dict-convert/           # 产品数据生成：lexicon / bigram / mine / english / emoji / pack
 │   ├── gloss-gen/              # LLM 批量生成释义表与多音字标注
+│   ├── release-sign/           # 发版清单的 ed25519 签名工具
 │   └── corpus/                 # 语料预处理脚本（uv）
 │
 ├── assets/                     # 随仓库的产品数据源：词库源、释义表、emoji 表、词汇等级表（levels/，CEFR-J / Octanove / JLPT）、图标、样例
@@ -86,7 +93,7 @@ qingjian-core
 ├── fuzzy           # 模糊音：FuzzyRules（配置 [fuzzy]）把每个音节扩展成多种写法，Expanded 借出给词库多写法查询
 ├── shuangpin       # 双拼：Scheme 九套方案的键位表，decode 把敲的键解成全拼（音节间带 '），Decoded 把上屏消耗换算回键数；切分之后全部复用全拼
 │                   # engine::ModeKeys（配置 [shortcut]）：表达式 / 问字前缀键，只能是 v / u / i；问字键后跟十六进制出码点字符
-├── nine_key        # 九宫格：数字串按边界切成若干形状，每个位置带同码的全部写法，交给词库多写法查询与整句词图；见 nine-key.md
+├── nine_key        # 九宫格：数字串构造字节偏移音节 DAG，每个位置带同码的全部写法，交给词库多写法查询与统一整句词图；见 nine-key.md
 ├── engine          # 对外门面：Engine，以及 Translator / Learner trait 与空实现
 └── storage         # 小文件落盘原语：write_atomic（临时文件 + fsync + 改名）、read_text_lossy；学习 crate 与配置都用它
 ```
@@ -143,17 +150,55 @@ qingjian-core
 
 ## crate 依赖方向
 
+工作区共 17 个库 crate，按职责分五层（箭头指向被依赖方）：
+
 ```text
-qingjian-dictionary        （纯数据加载与查询，依赖 qingjian-format 的 .qj 容器）
-        ▲
-qingjian-core              （定义 Translator / Learner / Predictor trait，依赖 dictionary）
-        ▲           ▲            ▲
-qingjian-translate  qingjian-learning  qingjian-predict  qingjian-lm  qingjian-neural   （实现 core 的 trait，依赖 core；learning 另依赖 translate 的 LevelTable 做词汇按级汇总）
-        ▲           ▲            ▲
-qingjian-platform          （配置文件 Config：general / shortcut / fuzzy / predict 分节，toml_edit 原地改键保留注释；协议类型，可序列化；依赖 core、predict）
-        ▲
-apps/*                     （组装：Engine::new(dict).with_translator(..).with_learner(..).with_predictor(..)）
+基础叶子（零内部依赖）
+  qingjian-format   qingjian-code   bamboo-slip   bamboo-slip-i18n   qingjian-clipboard-sync
+        ▲                 ▲              ▲               ▲                     ▲
+领域层  │                 │              │               │                     │
+  qingjian-dictionary ────┘              │               │                     │
+        ▲                                │               │                     │
+  qingjian-core ─────────────────────────┼───────────────┘                     │
+        ▲                                │                                     │
+  qingjian-translate / qingjian-learning / qingjian-predict                    │
+  qingjian-lm / qingjian-neural / qingjian-voice                               │
+  qingjian-clipboard ─────── (qingjian-code) ──────────────────────────────────┘
+        ▲                                │
+渲染层  │                        qingjian-render（只依赖 bamboo-slip）
+        │                                ▲
+平台适配│                                │
+  qingjian-platform（core / dictionary / format / predict / bamboo-slip-i18n）
+        ▲                                │
+  qingjian-update（只依赖 platform）     │
+        ▲                                │
+壳层    └────────────────────────────────┘
+  apps/*（cli / settings / clipboard / macos / windows/{server,tsf,settings} /
+          linux/{server,ibus} / android/core）
 ```
+
+各 crate 的直接内部依赖（以各自 `Cargo.toml` 为准）：
+
+| 分层 | crate | 直接内部依赖 |
+| --- | --- | --- |
+| 基础叶子 | `qingjian-format`、`qingjian-code`、`bamboo-slip`、`bamboo-slip-i18n`、`qingjian-clipboard-sync` | 无 |
+| 领域 | `qingjian-dictionary` | `qingjian-format` |
+| 领域 | `qingjian-core` | `qingjian-dictionary`、`qingjian-code`、`bamboo-slip-i18n` |
+| 领域 | `qingjian-translate`、`qingjian-lm`、`qingjian-neural` | `qingjian-core`、`qingjian-format` |
+| 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-translate` |
+| 领域 | `qingjian-predict`、`qingjian-voice` | `qingjian-core` |
+| 领域 | `qingjian-clipboard` | `qingjian-clipboard-sync`、`qingjian-code` |
+| 渲染 | `qingjian-render` | `bamboo-slip` |
+| 平台适配 | `qingjian-platform` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-predict`、`bamboo-slip-i18n` |
+| 平台适配 | `qingjian-update` | `qingjian-platform` |
+
+依赖规则：
+
+- **领域层不依赖渲染层与平台适配层**：所有领域 crate 都只依赖基础叶子与其他领域 crate，不碰 `qingjian-render`、`bamboo-slip` 与 `qingjian-platform`。
+- **Core 只靠 trait 扩展**：`qingjian-core` 只依赖 `dictionary`、`code`、`bamboo-slip-i18n`，不依赖 `translate`、`learning`、`predict`、`lm`、`neural`、`voice`；这些能力都通过 trait 注入（`Translator` / `Learner` / `Predictor` / `LanguageModel` / `SentenceScorer` 等，缺省为空操作），单元测试与 CLI 不需要真实数据或网络也能跑。
+- **渲染层干净独立**：`qingjian-render` 只依赖 `bamboo-slip`，`bamboo-slip` 本身零内部依赖，方便独立演进和复用。
+- **壳之间基本互不依赖**：`apps/*` 按平台装配上述各层；壳之间的路径依赖只有 `apps/windows/tsf` → `apps/windows/server` 一条（共享启动协调等原语，运行时通过命名管道通信）。
+- **`qingjian-platform` 的协议类型必须可序列化（serde）**：macOS 与 Android 上 Core 与壳同进程，Windows 和 Linux 上 Core 在独立 Server 进程，同一套协议类型两边共用；`storage` 只放 Core 自己的持久化原语，用户词频的数据模型归 `qingjian-learning`。
 
 `apps/cli` 是 Phase 1 的测试壳：`cargo run -p qingjian-cli -- kaifa` 直接查询，
 不带参数进入交互模式（拼音查询、序号上屏、`:q` 退出），`--user-dict` 指定用户词频文件，
@@ -161,12 +206,6 @@ apps/*                     （组装：Engine::new(dict).with_translator(..).wit
 `--typing` 是性能测试模式：把输入当一键一键敲进去，每个前缀查一次并标注译文，一行一键打印各阶段耗时
 （这是输入法每键的真实工作量，联想在后台线程不算），启动日志里带各数据文件的加载耗时。
 性能改动要用 release 构建跑它看数字，目标每键 10 ms 以内。
-
-- Core 只依赖 dictionary，不依赖 translate 和 learning。翻译与学习通过 trait 注入（`Translator` / `Learner` / `InputLogger` / `UsageMeter` / `VocabularyTracker`，
-  缺省实现都是空操作），这样 Core 的单元测试和 CLI 工具不需要真实词典也能跑。
-- `qingjian-platform` 里的类型必须可序列化（serde）：macOS 上 Core 与壳同进程，
-  Windows 和 Linux 上 Core 在独立 Server 进程，同一套协议类型两边都用。
-- `storage` 只放 Core 自己的持久化原语，用户词频的数据模型归 `qingjian-learning`。
 
 ## 翻译的异步模型
 
@@ -512,7 +551,7 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   COM 层：`DllGetClassObject` → `IClassFactory` → `#[implement(ITfTextInputProcessor, ITfKeyEventSink, ITfDisplayAttributeProvider)]` → `Activate` 挂击键 sink + 登记翻译保留键 + 语言栏中英按钮 + 连管道 → `OnKeyDown` 转发按键、经异步编辑会话（`TF_ES_READWRITE`，不带 SYNC）写组句 / 上屏；`DllRegisterServer` 写 InprocServer32 并经 `ITfInputProcessorProfiles` / `ITfCategoryMgr` 注册文本服务与各能力类别。
   组句拼音的**内联下划线**（对应 macOS marked text 下划线）走 TSF 显示属性协议（`com/display_attribute/`）：注册 `GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER` 类别 + 一个自定义显示属性 GUID（细实线、`TF_ATTR_INPUT`），
   `ITfDisplayAttributeProvider`（实现在 TextService 上）把 GUID 对应的 `TF_DISPLAYATTRIBUTE` 交给系统；收键写组句时用 `ITfCategoryMgr::RegisterGUID` 把 GUID 换成 atom，`SetValue` 进组句范围的 `GUID_PROP_ATTRIBUTE` 属性，宿主据此在拼音底下画线。
-  收键与运行细节记进 `%LOCALAPPDATA%\Qingjian\logs\tsf.<日期>.log`（与 Server / 设置程序同目录，按天一个文件、留 7 天；多进程追加同一文件）。这份日志不随 `log_level` 变、写在每个应用进程里，所以不记用户打的内容：可打印键只记类别（字母 / 数字 / 符号，不记虚拟键码），拼音与上屏文字只记长度，功能键才记键码（`com::log::key_label`）；候选窗口不再由 DLL 自绘（已搬到 Server 进程，见上「候选窗口」），DLL 侧只做 preedit 内联 + 上报光标矩形；云联想已接。
+  收键与运行细节记进 `%LOCALAPPDATA%\Qingjian\logs\tsf.<日期>.log`（与 Server / 设置程序同目录，按天一个文件、留 7 天；多进程追加同一文件）。这份日志跟随 Server 下发的 `[general] log_level = "debug"` 热开关（`InputSettings::tsf_log`），缺省 `info` 下不落盘；开启后也不记用户打的内容（可打印键只记类别、拼音与上屏文字只记长度、功能键才记键码，`com::log::key_label`），且在私密 / 密码上下文静音；候选窗口不再由 DLL 自绘（已搬到 Server 进程，见上「候选窗口」），DLL 侧只做 preedit 内联 + 上报光标矩形；云联想已接。
 - **交叉编译验证**：`qingjian-core` / `-dictionary` / `-format` / `-lm` / `-platform` / `apps/windows/{server,tsf}` 已能
   `cargo check --target x86_64-pc-windows-gnu` 通过（借此修掉 `qingjian-format` 里 unix 专有的 `Mmap::advise` 未 `cfg` 的移植 bug）；
   本机只 `check`，真正编译在 Windows 机器上做（`qingjian-neural` 的 candle 后端在 Windows 走 CPU，已接进 Server，见下「本地整句模型」）。
@@ -520,7 +559,7 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   Server 没有定时器：缓冲变化后 `schedule_rescoring` 起防抖，工人循环 `recv_timeout(router.next_tick())` 按 `RescoreState` 的节拍醒来（防抖 30 ms → `request_rescoring`；后台线程交了结果经 `Engine::set_rescoring_wake` 往工人循环投 `Work::Wake` 马上收，另有 20 ms 一次的 `poll_rescoring` 兜底，最多等 2 s），DLL 组句期间每 80 ms 的 `Poll` 也顺带 `tick`。分到了重查一次、重建候选布局（云端词与整句补全留着）、由 Server 自绘的候选窗直接重画，DLL 下一次 `Poll` 拿到新帧更新内联 preedit；翻过页 / 动过高亮不动。热加载 `[model]` 变了才重载 / 卸载。
   前文：DLL 在**起组句的那次读写编辑会话**里顺手读选区起点前 64 个 UTF-16 单元（`com/edit/surrounding.rs::text_before_caret`，拼音还没插进去、不用再开一次会话），随 `ClientMessage::Surrounding` 单向送来。**密码框与私密输入**（2026-09-12 查了微软文档 / SampleIME / Chromium 源码后定）：
   TSF 规定键盘类 TIP 必须看上下文的 `GUID_COMPARTMENT_KEYBOARD_DISABLED`（微软文档明说密码框应禁用文本服务、`IS_PASSWORD` 只是标注不提供保护；Chromium 给密码框的上下文设的就是它），
-  DLL 在 `OnTestKeyDown` / `OnKeyDown` / 保留键里没在组句时先查它（连同 `EMPTYCONTEXT`，`com/context.rs`），非零整键放行、不组句——与 macOS 的 Secure Input 同一语义；
+  DLL 在 `OnTestKeyDown` / `OnKeyDown` / 保留键里始终先查它（连同 `EMPTYCONTEXT`，`com/context.rs`），非零即清掉本地残留组句态并静默放行、不组句——与 macOS 的 Secure Input 同一语义；
   输入范围（`GUID_PROP_INPUTSCOPE`）只在起组句那次编辑会话里读一次（`com/edit/surrounding.rs::input_context`）：含 `IS_PRIVATE` / 密码 / PIN 之一算**私密**——Chromium 源码里密码框与不学习的输入框映射成 `IS_PRIVATE`（含义「别学」；2026-09-12 box 实测 Edge InPrivate 的网页文本框报的仍是 `IS_SEARCH`，`IS_PRIVATE` 只在密码框见过，这条是兜底）——私密时不读前文，并随 `ClientMessage::Privacy` 告诉 Server（客户端只在变了时发；记事本等不支持该属性的应用 `GetValue` 失败按不私密）。
   Server 按会话记 `private`、焦点切换时重设，Core `Engine::set_private`：学习器与输入日志外面各套一层 `Muted*`（写吞掉、读照常，排序不变），联想 / 翻译 / 释义兜底不发。协议版本见 `qingjian-platform::protocol::PROTOCOL_VERSION`。
 - **版本与发布**：各平台壳版本号独立（见 `docs/notes/release.md`）；`apps/windows/server/Cargo.toml` 写死自己的 `version`，

@@ -48,12 +48,14 @@ question（输入法本地把拼音转成的汉字，可能有错字，只是帮
 answers：1 到 max_items 个，按可能性排序。text 是能直接上屏的字、词或短答案，不要解释；\
 pinyin 是 text 的带声调拼音（如 sēn），非中文答案给空字符串。不确定就少给，实在不懂就给空数组。";
 
-/// 翻译的系统提示：中文选区译成学习语言，外文选区译回中文，只要译文。方向由 Core 按文字判断，模型兜底。
+/// 翻译的系统提示：支持单目标语言与双向语言对（`source_language` ⇄ `target_language`），只要译文。
 pub const TRANSLATE_SYSTEM_PROMPT: &str = "\
-你是一个输入法的翻译助手。用户在应用里选中了一段文字并按了翻译快捷键，你会收到 JSON：\
-text（选中的原文）、target_language（目标语言代码：zh 中文、en 英语、ja 日语、es 西班牙语、vi 越南语、de 德语）。\
+你是一个输入法的翻译助手。用户在应用里输入或选中了一段文字触发翻译，你会收到 JSON：\
+text（原文）、target_language（目标语言代码：zh 中文、en 英语、ja 日语、es 西班牙语、vi 越南语、de 德语），\
+以及可选的 source_language（语言对的另一端语言代码）。\
 把 text 完整、自然地译成目标语言，保留原文的语气、换行与标点习惯；\
-原文已经是目标语言时：目标不是中文就改译成中文，目标是中文就原样返回。\
+若同时给出 source_language 且原文已经是 target_language，则改译成 source_language；\
+未给出 source_language 时，原文已经是目标语言则目标不是中文就改译成中文，目标是中文就原样返回。\
 目标语言是德语时遵守德语正写法：名词首字母必须大写，使用变元音 ä/ö/ü 与 ß，不要写成 ae/oe/ue/ss。\
 不要解释、不要加引号、不要加「译文：」之类的前缀。\
 输出 JSON：{\"sentence\": \"译文\"}";
@@ -151,6 +153,9 @@ struct QuestionMessage<'a> {
 struct TranslateMessage<'a> {
     text: &'a str,
 
+    #[serde(skip_serializing_if = "str::is_empty")]
+    source_language: &'a str,
+
     target_language: &'a str,
 }
 
@@ -161,6 +166,7 @@ pub fn user_prompt(request: &PredictionRequest) -> String {
     ) {
         return serde_json::to_string(&TranslateMessage {
             text: &request.text,
+            source_language: &request.source_language,
             target_language: &request.target_language,
         })
         .unwrap_or_default();
@@ -381,6 +387,7 @@ mod tests {
             max_items: 2,
             want_sentence,
             text: String::new(),
+            source_language: String::new(),
             target_language: String::new(),
         }
     }
@@ -476,7 +483,13 @@ mod tests {
         translate.text = "我想去吃饭".to_owned();
         translate.target_language = "en".to_owned();
         assert_eq!(system_prompt(&translate), TRANSLATE_SYSTEM_PROMPT);
-        assert!(user_prompt(&translate).contains("\"target_language\":\"en\""));
+        let single_prompt = user_prompt(&translate);
+        assert!(single_prompt.contains("\"target_language\":\"en\""));
+        assert!(!single_prompt.contains("source_language"));
+        translate.source_language = "ja".to_owned();
+        let pair_prompt = user_prompt(&translate);
+        assert!(pair_prompt.contains("\"source_language\":\"ja\""));
+        assert!(pair_prompt.contains("\"target_language\":\"en\""));
         let reply = parse_reply(r#"{"sentence": "  I want to go eat.\n"}"#, &translate);
         assert_eq!(reply.sentence.as_deref(), Some("I want to go eat."));
         assert!(reply.words.is_empty());

@@ -45,6 +45,21 @@ sealed class Key(val label: String, val weight: Float = 1f) {
         override val initialChoice: Int get() = choices.indexOf(digit.toString()).coerceAtLeast(0)
     }
 
+    /**
+     * 十四键的并键：键面画 [letters]（一个或两个字母），进引擎的是这个键的码 [code]（Core 的 `Keypad::Fourteen`），
+     * 角上印 [hint]。长按气泡：小写字母、角标、大写字母，不滑抬手出角标；组句中选小写 = 这一位就是这个字母。
+     */
+    class Pair(val code: Char, val letters: String, val hint: String, weight: Float) :
+        Key(letters.uppercase().toList().joinToString(" "), weight) {
+        override val choices: List<String>
+            get() = letters.map(Char::toString) + hint + letters.uppercase().map(Char::toString)
+
+        override val initialChoice: Int get() = letters.length
+    }
+
+    /** 十四键的「分词」：组句中接一个 `'`，同九宫格的 `1` 键。 */
+    data object Separator : Key("分词", 1.5f)
+
     /** 注音大千键：键面画注音符号 [label]，进引擎的是它在大千键位上的 ASCII [code]（Core 的 `zhuyin::map_key`）。 */
     class Zhuyin(val code: Char, symbol: String, weight: Float) : Key(symbol, weight)
 
@@ -84,7 +99,7 @@ sealed class Key(val label: String, val weight: Float = 1f) {
     /** 功能键用深一档的底色。 */
     val functional: Boolean
         get() = this is Shift || this is Backspace || this is Symbols || this is SymbolPage ||
-            this is NumberPage || this is Letters || this is Language || this is Clear ||
+            this is NumberPage || this is Letters || this is Language || this is Clear || this is Separator ||
             (this is Digit && digit == '1')
 
     /** 按下时弹气泡的键。 */

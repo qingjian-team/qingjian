@@ -71,6 +71,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub next_word: Option<KeyCombo>,
 
+    /// 组句中按音节首字母跳光标（`[shortcut] syllable_jump`）；旧 Server 没有这项，DLL 就不吃它。
+    #[serde(default)]
+    pub syllable_jump: bool,
+
     /// 候选字号（点，`[general] candidate_font_size`）；0 为用主题的。TSF 进程内候选窗
     /// （系统界面宿主里那扇）按它建字体，否则那里只能看到主题缺省字号。
     #[serde(default)]
@@ -87,6 +91,11 @@ pub struct InputSettings {
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     #[serde(default)]
     pub reverse_above: bool,
+
+    /// 是否允许 DLL 写排查日志（`[general] log_level = "debug"` 时开启，缺省关）。
+    /// 缺省关着时不落盘 `tsf.<日期>.log`，需要排查时切到调试级别热生效。
+    #[serde(default)]
+    pub tsf_log: bool,
 }
 
 fn english_candidates_default() -> bool {
@@ -109,10 +118,12 @@ impl Default for InputSettings {
             show_english_pronunciation: false,
             single_chars: None,
             next_word: None,
+            syllable_jump: false,
             candidate_font_size: crate::config::FontSize::default(),
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
             reverse_above: false,
+            tsf_log: false,
         }
     }
 }
@@ -128,6 +139,7 @@ mod tests {
             predict: Some(KeyCombo::PREDICT_DEFAULT),
             single_chars: Some(KeyCombo::SINGLE_CHARS_DEFAULT),
             next_word: Some(KeyCombo::NEXT_WORD_DEFAULT),
+            syllable_jump: true,
             ..InputSettings::default()
         };
         let mut wire = serde_json::to_value(input).unwrap();
@@ -138,10 +150,12 @@ mod tests {
         wire.as_object_mut().unwrap().remove("predict");
         wire.as_object_mut().unwrap().remove("single_chars");
         wire.as_object_mut().unwrap().remove("next_word");
+        wire.as_object_mut().unwrap().remove("syllable_jump");
         let old = serde_json::from_value::<InputSettings>(wire).unwrap();
         assert_eq!(old.predict, None);
         assert_eq!(old.single_chars, None);
         assert_eq!(old.next_word, None);
+        assert!(!old.syllable_jump);
         assert_eq!(old.switch_mode, input.switch_mode);
         assert_eq!(old.english_mode, input.english_mode);
     }
@@ -152,9 +166,11 @@ mod tests {
             serde_json::from_str(r#"{"switch_mode":"shift","english_mode":true}"#).unwrap();
         assert!(old.toggle_traditional.is_none());
         assert!(old.english_candidates);
+        assert!(!old.tsf_log);
         let new = InputSettings {
             toggle_traditional: Some(KeyCombo::TRADITIONAL_DEFAULT),
             english_candidates: false,
+            tsf_log: true,
             ..old
         };
         assert_eq!(

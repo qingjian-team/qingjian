@@ -23,7 +23,7 @@ Typing an opening bracket, quote or title mark also adds the closing one, with t
 - When you finish typing inside and type the closing mark right away, it steps over the one that was added instead of adding another.
 - On Android, pressing Backspace right after the pair is added, before typing anything inside, deletes both; on Windows Backspace only deletes the opening mark as usual (Windows doesn't pass Backspace to the input method when you're not typing pinyin).
 - Once you move the cursor yourself or click elsewhere, closing marks are inserted as usual.
-- This covers brackets （） 【】, corner quotes 「」 『』, title marks 《》 〈〉 and curly quotes “” ‘’; 「」 『』 in Japanese mode are closed too.
+- This covers brackets （） 【】 〔〕 ［］ ｛｝ 〖〗, corner quotes 「」 『』, title marks 《》 〈〉 ＜＞ and curly quotes “” ‘’ 〝〞; 「」 『』 in Japanese mode are closed too. On Android, tapping a paired mark in the symbol panel auto-closes it as well.
 - 成对符号自动补全 (Auto-close paired punctuation) in 设置 → 输入法切换 (Settings → Input Method Switching) covers Chinese and Japanese modes and is on by default. 英文模式也补全 (Also in English mode) covers half-width ( ) [ ] { } and " in English mode and is off by default: code editors and browser address bars already do this, and doing it twice leaves an extra mark. The single quote ' and < aren't paired (apostrophes in don't, comparison signs).
 - Available on Windows and Android for now.
 

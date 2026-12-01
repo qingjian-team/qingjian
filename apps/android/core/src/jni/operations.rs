@@ -3,6 +3,7 @@
 use ::jni::JNIEnv;
 use ::jni::objects::{JObject, JString};
 use ::jni::sys::{jboolean, jint, jlong, jstring};
+use qingjian_core::nine_key::Keypad;
 
 use super::frame;
 use crate::session::Session;
@@ -132,8 +133,14 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setNineKey<'loc
     _this: JObject<'local>,
     handle: jlong,
     on: jboolean,
+    fourteen: jboolean,
 ) -> jstring {
-    frame(env, handle, |session| session.set_nine_key(on != 0))
+    let keypad = match (on != 0, fourteen != 0) {
+        (false, _) => None,
+        (true, false) => Some(Keypad::Nine),
+        (true, true) => Some(Keypad::Fourteen),
+    };
+    frame(env, handle, |session| session.set_nine_key(keypad))
 }
 
 #[unsafe(no_mangle)]

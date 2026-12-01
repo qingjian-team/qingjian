@@ -1,10 +1,9 @@
 //! `index.json` 本身：清单格式版本与各个模型。
 
+use qingjian_download::DownloadError;
 use serde::Deserialize;
 
 use super::ModelEntry;
-
-use crate::i18n::{tr, tr_args};
 
 /// 这一版输入法读得懂的清单格式；模型仓库改了清单的写法就加一，旧输入法提示更新。
 const INDEX_FORMAT: u32 = 1;
@@ -17,11 +16,11 @@ pub(super) struct IndexFile {
 }
 
 impl IndexFile {
-    pub(super) fn parse(bytes: &[u8]) -> Result<Vec<ModelEntry>, String> {
+    pub(super) fn parse(bytes: &[u8]) -> Result<Vec<ModelEntry>, DownloadError> {
         let file: Self = serde_json::from_slice(bytes)
-            .map_err(|error| tr_args("download.bad_index", &[("error", &error)]))?;
+            .map_err(|error| DownloadError::BadIndex(error.to_string()))?;
         if file.format != INDEX_FORMAT {
-            return Err(tr("download.index_too_new").to_owned());
+            return Err(DownloadError::IndexTooNew);
         }
         Ok(file.models.into_iter().filter(ModelEntry::listed).collect())
     }
@@ -30,7 +29,7 @@ impl IndexFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::download::Install;
+    use qingjian_download::Install;
 
     const TEXT: &str = r#"{
   "format": 1,

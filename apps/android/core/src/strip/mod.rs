@@ -4,6 +4,7 @@ mod hit;
 mod meta;
 mod painter;
 
+use qingjian_core::candidate::furigana;
 use qingjian_render::{Preedit, PreeditSegment, PreeditStyle, Row, Tone};
 
 use crate::frame::{Frame, FrameCandidate};
@@ -19,6 +20,7 @@ const MAX_GLOSS_WIDTH: f32 = 120.0;
 const GLOSS_SIZE: f32 = 11.5;
 
 /// 每个候选只带第一条译文（词性 + 释义），长的截断；更多的译文在长按气泡里。`text_scale` 是设置里的字号档，宽度与字号一起放大。
+/// 日文译词同桌面候选窗按汉字段注假名（`開発(かいはつ)する`），假名淡色：汉字写法与中文相同的（`床前明月光`）不注就看不出是日语。
 fn rows(
     candidates: &[FrameCandidate],
     text_scale: f32,
@@ -45,7 +47,6 @@ fn rows(
             if let Some(sense) = candidate.senses.first() {
                 let pos = sense.pos.map(|pos| format!("{pos} ")).unwrap_or_default();
                 let room = room - measure(&pos, size);
-                let gloss = fit(&sense.text, room, |text| measure(text, size));
                 if !pos.is_empty() {
                     row.annotation.push((pos, Tone::Pos));
                 }
@@ -54,7 +55,18 @@ fn rows(
                 } else {
                     Tone::Gloss
                 };
-                row.annotation.push((gloss, tone));
+                let parts = match &sense.reading {
+                    Some(reading) => furigana(&sense.text, reading)
+                        .into_iter()
+                        .flat_map(|segment| {
+                            let reading = segment.reading.map(|r| (format!("({r})"), Tone::Faint));
+                            std::iter::once((segment.text, tone)).chain(reading)
+                        })
+                        .collect(),
+                    None => vec![(sense.text.clone(), tone)],
+                };
+                row.annotation
+                    .extend(fit_parts(parts, room, |text| measure(text, size)));
             }
             row
         })
@@ -84,20 +96,38 @@ fn preedit(frame: &Frame) -> Preedit {
     }
 }
 
-/// 放不下 `room` 点宽就从尾部去字加「…」。
-fn fit(text: &str, room: f32, mut width: impl FnMut(&str) -> f32) -> String {
-    if width(text) <= room {
-        return text.to_owned();
+/// 几段连着放进 `room` 点宽：整条放得下原样返回；放不下就先给「…」留出宽度，按字往里填，「…」接在最后一段留下的字后面。
+fn fit_parts(
+    parts: Vec<(String, Tone)>,
+    room: f32,
+    mut width: impl FnMut(&str) -> f32,
+) -> Vec<(String, Tone)> {
+    let whole: String = parts.iter().map(|(text, _)| text.as_str()).collect();
+    if width(&whole) <= room {
+        return parts;
     }
-    let mut chars: Vec<char> = text.chars().collect();
-    while !chars.is_empty() {
-        chars.pop();
-        let candidate: String = chars.iter().collect::<String>() + "…";
-        if width(&candidate) <= room {
-            return candidate;
+    let budget = room - width("…");
+    let mut kept: Vec<(String, Tone)> = Vec::new();
+    let mut taken = String::new();
+    'parts: for (text, tone) in parts {
+        let mut piece = String::new();
+        for c in text.chars() {
+            taken.push(c);
+            if width(&taken) > budget {
+                if !piece.is_empty() {
+                    kept.push((piece, tone));
+                }
+                break 'parts;
+            }
+            piece.push(c);
         }
+        kept.push((piece, tone));
     }
-    String::from("…")
+    match kept.last_mut() {
+        Some((last, _)) => last.push('…'),
+        None => kept.push(("…".to_owned(), Tone::Gloss)),
+    }
+    kept
 }
 
 /// 文本里有没有要按彩色 emoji 画的字：象形符号区、杂项技术符号（⌚⌛⏰ 这些默认就是 emoji，不带 FE0F）、

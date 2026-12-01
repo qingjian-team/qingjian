@@ -172,7 +172,7 @@ pub fn independent_actions(
     if engine.external_candidate_demotion(&key, &candidate.text) > 0 {
         actions.push(CandidateAction::Undemote);
     }
-    if engine.prediction_enabled() {
+    if engine.learning_language() != Language::Chinese && engine.prediction_enabled() {
         actions.push(CandidateAction::RegenerateTranslation);
     }
     actions

@@ -18,12 +18,12 @@ class GameKeyboardActivity : PageActivity() {
     override fun content(): List<View> {
         val game = GameKeyboard.load(this)
         return listOf(
+            ui.intro(R.string.game_keyboard_note),
             ui.group(
                 null,
                 ui.toggle(R.string.page_game_keyboard, null, game.enabled) {
                     prefs.edit().putBoolean(GameKeyboard.KEY_ENABLED, it).apply()
                 },
-                footer = R.string.game_keyboard_note,
             ),
             ui.group(
                 R.string.section_game_look,

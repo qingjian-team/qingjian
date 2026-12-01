@@ -26,6 +26,9 @@ pub const STAT_KEYWORD: &str = "stat";
 /// 颜色子模式的名字（`vcol` 与 `vcolor` 都认）。
 pub const COLOR_KEYWORD: &str = "col";
 
+/// 变换子模式的名字：`vtrans;sort;3;1;2` 对一串数做变换。
+pub const TRANS_KEYWORD: &str = "trans";
+
 /// 子模式。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode<'a> {
@@ -64,6 +67,12 @@ pub enum Mode<'a> {
         /// 冒号之后的参数原文。
         args: &'a str,
     },
+
+    /// 变换：`vtrans;log;1;2;4` 对一串数做变换（排序、归一化、差分…）。
+    Trans {
+        /// 冒号之后的参数原文。
+        args: &'a str,
+    },
 }
 
 impl Mode<'_> {
@@ -81,8 +90,8 @@ impl Mode<'_> {
             Self::Timestamp { .. } => {
                 c.is_ascii_digit() || matches!(c, '-' | '.' | '/' | ':' | ';' | '；')
             }
-            // 进制与统计：数字、字母（进制名）、小数、负号与分号
-            Self::Base { .. } | Self::Stat { .. } => {
+            // 进制、统计与变换：数字、字母（进制名 / 算子名）、小数、负号与分号
+            Self::Base { .. } | Self::Stat { .. } | Self::Trans { .. } => {
                 c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ';' | '；')
             }
             // 颜色：hex 的 `#`、函数式的 `rgb(…)`、逗号与百分号都要进得来
@@ -116,7 +125,7 @@ struct Spec {
 }
 
 /// 全部子模式。加一个在这里登记，`Mode` 与 `mode_forms` 跟上即可。
-const SPECS: [Spec; 7] = [
+const SPECS: [Spec; 8] = [
     Spec {
         name: BIT_KEYWORD,
         numbered: true,
@@ -139,6 +148,10 @@ const SPECS: [Spec; 7] = [
     },
     Spec {
         name: COLOR_KEYWORD,
+        numbered: false,
+    },
+    Spec {
+        name: TRANS_KEYWORD,
         numbered: false,
     },
     Spec {
@@ -196,6 +209,9 @@ fn named<'a>(name: &str, rest: &'a str) -> Option<Mode<'a>> {
     if name == COLOR_KEYWORD || name == "color" {
         return Some(Mode::Color { args: rest });
     }
+    if name == TRANS_KEYWORD || name == "transform" {
+        return Some(Mode::Trans { args: rest });
+    }
     // 位宽可以写在参数里：`vbit;8u;1+2` 与 `vbit8u;1+2` 等价。名字上那些（`bit8`、`bitu`）照旧
     if name == BIT_KEYWORD
         && let Some((width, body)) = width_argument(rest)
@@ -223,6 +239,26 @@ pub fn split_args(args: &str) -> Vec<&str> {
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .collect()
+}
+
+/// 把分号分隔的参数解析成有限浮点数（`vstat` 等数值子模式共用）。
+///
+/// 有一个认不出来、或解析成非有限数（`nan`、`inf`、`infinity`、`1e400` 溢出）就返回 `None`，
+/// 避免把无效参数悄悄吞掉或算出 `NaN` / `inf` 放进候选。
+pub fn parse_finite_numbers(args: &str) -> Option<Vec<f64>> {
+    let texts = split_args(args);
+    if texts.is_empty() {
+        return None;
+    }
+    let mut numbers = Vec::with_capacity(texts.len());
+    for text in texts {
+        let value: f64 = text.parse().ok()?;
+        if !value.is_finite() {
+            return None;
+        }
+        numbers.push(value);
+    }
+    Some(numbers)
 }
 
 /// `body` 是不是某个子模式名的开头：`b`、`bi`、`bit`、`bit8`、`uu`、`t` 这些。
@@ -417,6 +453,15 @@ mod tests {
         assert!(!is_name_prefix("123"));
     }
 
+    /// 新登记的子模式也要能被敲完名后接分隔符：`vtrans;sort;1;2` 一路都进缓冲区。
+    #[test]
+    fn trans_name_takes_the_separator_then_letters() {
+        assert_eq!(accepts_key("trans", ';'), Some(true));
+        assert_eq!(accepts_key("trans;", 's'), Some(true));
+        assert_eq!(accepts_key("trans;sort", ';'), Some(true));
+        assert_eq!(accepts_key("trans;sort;3", '1'), Some(true));
+    }
+
     /// 名字敲全、还没填参数时给一句用法；一填参数就不再提示。
     #[test]
     fn hint_only_while_the_name_stands_alone() {
@@ -455,5 +500,23 @@ mod tests {
         assert_eq!(accepts_key("ts;2024", ':'), Some(true));
         // 不是子模式
         assert_eq!(accepts_key("123", '+'), None);
+    }
+
+    #[test]
+    fn parse_finite_numbers_rejects_nan_and_inf() {
+        assert_eq!(parse_finite_numbers("1;2.5;-3"), Some(vec![1.0, 2.5, -3.0]));
+        assert_eq!(parse_finite_numbers("1；2；3"), Some(vec![1.0, 2.0, 3.0]));
+        for bad in [
+            "",
+            "nan;1",
+            "NaN;1",
+            "inf;1",
+            "-inf;1",
+            "infinity;1",
+            "1e400;1",
+            "1;x",
+        ] {
+            assert_eq!(parse_finite_numbers(bad), None, "{bad}");
+        }
     }
 }

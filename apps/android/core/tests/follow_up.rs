@@ -65,12 +65,19 @@ fn follow_ups_go_away_when_the_word_is_no_longer_before_the_cursor() {
 }
 
 #[test]
-fn typing_replaces_follow_ups_with_candidates_and_backspace_is_not_held() {
+fn typing_replaces_follow_ups_and_clear_dismisses_the_offer() {
     let mut session = session();
     commit_women(&mut session);
-    assert!(!session.has_offer(), "删除键照常删字");
+    assert!(session.has_offer(), "删除键与重输先收起联想推荐，不删字");
+    let dismissed = session.clear();
+    assert!(dismissed.commit.is_empty());
+    assert!(dismissed.candidates.is_empty());
+    assert!(!session.has_offer());
+
+    commit_women(&mut session);
     let frame = session.push('n');
     assert!(!texts(&frame).contains(&"一起"));
+    assert!(!session.has_offer());
 }
 
 #[test]

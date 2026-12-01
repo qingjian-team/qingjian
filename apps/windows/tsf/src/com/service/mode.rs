@@ -64,6 +64,8 @@ impl TextService_Impl {
     /// 应用 Server 下发的按键行为设置：`OpenSession` 的回包给一次，之后每一拍 `SyncMode` 也都带着。
     /// 值没变就什么都不做，所以设置窗口改完在下一拍（约 320 ms）生效，不用切走再切回输入法。
     pub(super) fn apply_input_settings(&self, input: InputSettings) {
+        // DLL 排查日志开关跟随 Server 的 `[general] log_level = "debug"`，缺省关闭不落盘。
+        crate::com::log::set_enabled(input.tsf_log);
         // 候选窗画法（字号 / 字重 / 倒排）也只有 Server 知道；系统界面宿主里那扇窗按它重建字体。
         self.shared
             .set_candidate_style(crate::com::candidates::Style::from_settings(&input));
@@ -299,6 +301,7 @@ impl TextService_Impl {
         self.shared.set_foreground(foreground);
         if !foreground {
             self.shared.clear_injected_shift();
+            self.shared.set_private(false);
         }
         // AdviseKeyEventSink 会在 Activate 尚未准备好 thread_mgr 时同步获焦；连接由 Activate 随后补上。
         if foreground && self.thread_mgr.borrow().is_some() {

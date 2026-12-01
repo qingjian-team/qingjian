@@ -1,21 +1,29 @@
 package app.qingjian.inputmethod.settings.page
 
-import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
-import android.widget.EditText
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
+import app.qingjian.inputmethod.settings.widget.Notice
+import app.qingjian.inputmethod.settings.widget.Sheet
 import org.json.JSONObject
 
 /** 局域网同步页：总开关、设备名、已配对和附近的设备、配对。服务只在开关打开时运行。 */
 class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
     override val title = R.string.page_clipboard_sync
 
-    private var showingCode: String? = null
-    private var status: String? = null
+    /** 开着的配对码选项单；配对成功或失败时收起。 */
+    private var codeSheet: Sheet? = null
+
+    /** 配对结束了（成功或失败），收起配对码选项单时不用再取消配对。 */
+    private var pairingDone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ClipboardSync.apply(this)
@@ -33,10 +41,7 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
     override fun onStop() {
         ClipboardSync.removeListener(this)
         runCatching { Native.clipboardSyncWatch(false) }
-        if (showingCode != null) {
-            runCatching { Native.clipboardSyncCancelPairing() }
-            showingCode = null
-        }
+        codeSheet?.close()
         super.onStop()
     }
 
@@ -44,13 +49,13 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
         when (type) {
             "nearby" -> rebuild()
             "paired" -> {
-                showingCode = null
-                status = getString(R.string.sync_paired_ok, event.optString("name"))
+                endPairing()
+                Notice.show(this, ui, getString(R.string.sync_paired_ok, event.optString("name")), Notice.Kind.OK)
                 rebuild()
             }
             "pair_failed" -> {
-                showingCode = null
-                status = getString(R.string.sync_pair_failed)
+                endPairing()
+                Notice.show(this, ui, getString(R.string.sync_pair_failed), Notice.Kind.FAIL)
                 rebuild()
             }
         }
@@ -58,74 +63,106 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
 
     override fun content(): List<View> {
         val on = ClipboardSync.enabled(this)
-        val views = mutableListOf<View>(
-            ui.group(
-                null,
-                ui.toggle(R.string.sync_enabled_title, R.string.sync_enabled_note, on) {
-                    prefs.edit().putBoolean(ClipboardSync.KEY_ENABLED, it).apply()
-                    ClipboardSync.apply(this)
-                    if (it) runCatching { Native.clipboardSyncWatch(true) }
-                    rebuild()
-                },
-                ui.toggle(R.string.sync_neon_title, R.string.sync_neon_note, ClipboardSync.neonEnabled(this)) {
-                    prefs.edit().putBoolean(ClipboardSync.KEY_NEON, it).apply()
-                },
-            ),
-        )
-        if (!on) return views
-        // 配对结果放在最上面：放到页面最后要滚动才看得见，以为没配上
-        status?.let { views += ui.footnote(it) }
-        val name = ClipboardSync.deviceName(this)
-        views += ui.group(
-            R.string.sync_this_device,
-            ui.input(R.string.sync_device_name, name, prefs.getString(ClipboardSync.KEY_DEVICE_NAME, "").orEmpty(), false) {
-                prefs.edit().putString(ClipboardSync.KEY_DEVICE_NAME, it.trim()).apply()
-                ClipboardSync.restart(this)
-                runCatching { Native.clipboardSyncWatch(true) }
-                rebuild()
-            },
-        )
         val devices = runCatching { Native.clipboardSyncDevices() }.getOrNull()?.let(::JSONObject)
         val peers = devices?.optJSONArray("peers")
         val nearby = devices?.optJSONArray("nearby")
         val paired = HashSet<String>()
-        if (peers != null && peers.length() > 0) {
-            val rows = mutableListOf<View>()
+        val peerRows = mutableListOf<View>()
+        if (peers != null) {
             for (i in 0 until peers.length()) {
                 val peer = peers.getJSONObject(i)
                 val id = peer.getString("id")
+                val name = peer.getString("name")
                 paired += id
-                val state = peerState(peer)
-                rows += ui.row(peer.getString("name"), state).apply { setOnClickListener { confirmUnpair(id, peer.getString("name")) } }
+                peerRows += device(name, peerState(peer), peer.optString("status") == "connected", chevron = false) { confirmUnpair(id, name) }
             }
-            views += ui.group(getString(R.string.sync_paired), rows)
         }
-        val rows = mutableListOf<View>()
-        if (nearby != null) {
+        val nearbyRows = mutableListOf<View>()
+        if (on && nearby != null) {
             for (i in 0 until nearby.length()) {
-                val device = nearby.getJSONObject(i)
-                if (device.getString("id") in paired) continue
-                val address = device.getString("address")
-                rows += ui.row(device.getString("name"), device.optString("model")).apply {
-                    setOnClickListener { askCode(address) }
-                }
+                val one = nearby.getJSONObject(i)
+                if (one.getString("id") in paired) continue
+                val address = one.getString("address")
+                nearbyRows += device(one.getString("name"), one.optString("model"), connected = false, chevron = true) { askCode(address) }
             }
         }
-        views += ui.group(getString(R.string.sync_nearby), rows, if (rows.isEmpty()) getString(R.string.sync_none_nearby) else null)
-        val code = showingCode
-        views += ui.group(
-            getString(R.string.sync_pairing),
-            listOf(
-                ui.action(R.string.sync_show_code, code) {
-                    showingCode = runCatching { Native.clipboardSyncBeginPairing() }.getOrNull()
-                    status = null
-                    rebuild()
-                },
-                ui.action(R.string.sync_enter_address, null) { askAddress() },
+        val nearbyEmpty = getString(if (on) R.string.sync_none_nearby else R.string.sync_off_nearby)
+        return listOf(
+            ui.group(
+                null,
+                listOf(
+                    ui.toggle(R.string.sync_enabled_title, R.string.sync_enabled_note, on) {
+                        prefs.edit().putBoolean(ClipboardSync.KEY_ENABLED, it).apply()
+                        ClipboardSync.apply(this)
+                        if (it) runCatching { Native.clipboardSyncWatch(true) }
+                        rebuild()
+                    },
+                    ui.toggle(R.string.sync_neon_title, R.string.sync_neon_note, ClipboardSync.neonEnabled(this), enabled = on) {
+                        prefs.edit().putBoolean(ClipboardSync.KEY_NEON, it).apply()
+                    },
+                ),
             ),
-            if (code != null) getString(R.string.sync_code_hint) else null,
+            ui.group(
+                getString(R.string.sync_this_device),
+                listOf(
+                    ui.input(R.string.sync_device_name, ClipboardSync.deviceName(this), prefs.getString(ClipboardSync.KEY_DEVICE_NAME, "").orEmpty(), false) {
+                        prefs.edit().putString(ClipboardSync.KEY_DEVICE_NAME, it.trim()).apply()
+                        ClipboardSync.restart(this)
+                        runCatching { Native.clipboardSyncWatch(true) }
+                        rebuild()
+                    },
+                ),
+            ),
+            ui.group(getString(R.string.sync_paired), peerRows.ifEmpty { listOf(empty(getString(R.string.sync_no_peers))) }),
+            ui.group(getString(R.string.sync_nearby), nearbyRows.ifEmpty { listOf(empty(nearbyEmpty)) }).apply { setPadding(0, 0, 0, ui.dp(12)) },
+            ui.pills(listOf(getString(R.string.sync_show_code), getString(R.string.sync_enter_address)), listOf(on, on)) {
+                if (it == 0) showCode() else askAddress()
+            }.apply { setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(24)) },
         )
-        return views
+    }
+
+    /** 一台设备：圆底设备图标、名字，下面一行状态（连着时竹青色）；[chevron] 时右边一个 ›（点了去配对）。 */
+    private fun device(name: String, state: String, connected: Boolean, chevron: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = ui.dp(60)
+        background = ui.pressable()
+        setPadding(ui.dp(16), ui.dp(10), ui.dp(12), ui.dp(10))
+        setOnClickListener { onClick() }
+        addView(FrameLayout(this@ClipboardSyncActivity).apply {
+            background = ui.rounded(ui.colors.field, 18f)
+            addView(ui.icon(Icon.DEVICE, ui.colors.text, 18f), FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)))
+        addView(LinearLayout(this@ClipboardSyncActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(12), 0, ui.dp(8), 0)
+            addView(ui.text(name, 16f, ui.colors.text))
+            if (state.isNotEmpty()) addView(ui.text(state, 13f, if (connected) ui.colors.brand else ui.colors.secondary).apply { setPadding(0, ui.dp(2), 0, 0) })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (chevron) addView(ui.icon(Icon.CHEVRON, ui.colors.faint, 18f))
+    }
+
+    private fun empty(message: String) = ui.text(message, 14f, ui.colors.secondary).apply {
+        setLineSpacing(0f, 1.25f)
+        setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+    }
+
+    /** 弹出配对码，到时间换一个；收起时（不是因为配对结束）取消这次配对。 */
+    private fun showCode() {
+        val code = runCatching { Native.clipboardSyncBeginPairing() }.getOrNull() ?: return
+        pairingDone = false
+        codeSheet = Sheet.code(
+            this, ui, getString(R.string.sync_code_title), getString(R.string.sync_code_note), code,
+            onRenew = { runCatching { Native.clipboardSyncBeginPairing() }.getOrNull() },
+        ) {
+            if (!pairingDone) runCatching { Native.clipboardSyncCancelPairing() }
+            codeSheet = null
+        }
+    }
+
+    private fun endPairing() {
+        pairingDone = true
+        codeSheet?.close()
     }
 
     private fun peerState(peer: JSONObject): String = when (peer.optString("status")) {
@@ -146,45 +183,25 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
         else -> getString(R.string.sync_connecting)
     }
 
-    private fun field(hint: Int, type: Int, value: String = "") = EditText(this).apply {
-        setHint(hint)
-        inputType = type
-        setText(value)
-        setSingleLine()
-    }
-
     private fun askAddress() {
-        val input = field(R.string.sync_address, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.sync_enter_address)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> askCode(input.text.toString()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.text(
+            this, ui, getString(R.string.sync_enter_address), null, "", getString(R.string.sync_address),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, action = getString(R.string.sync_next),
+        ) { askCode(it) }
     }
 
     private fun askCode(address: String) {
-        val input = field(R.string.sync_code, InputType.TYPE_CLASS_NUMBER)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.sync_pair)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val accepted = runCatching { Native.clipboardSyncJoin(address, input.text.toString()) }.getOrDefault(false)
-                status = if (accepted) null else getString(R.string.sync_bad_address)
-                rebuild()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.text(this, ui, getString(R.string.sync_pair), address, "", getString(R.string.sync_code), InputType.TYPE_CLASS_NUMBER, action = getString(R.string.sync_pair_action)) { code ->
+            val accepted = runCatching { Native.clipboardSyncJoin(address, code) }.getOrDefault(false)
+            if (!accepted) Notice.show(this, ui, getString(R.string.sync_bad_address), Notice.Kind.FAIL)
+            rebuild()
+        }
     }
 
     private fun confirmUnpair(id: String, name: String) {
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.sync_unpair_title, name))
-            .setPositiveButton(R.string.sync_unpair) { _, _ ->
-                runCatching { Native.clipboardSyncUnpair(id) }
-                rebuild()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        Sheet.confirm(this, ui, getString(R.string.sync_unpair_title, name), null, getString(R.string.sync_unpair)) {
+            runCatching { Native.clipboardSyncUnpair(id) }
+            rebuild()
+        }
     }
 }
