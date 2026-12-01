@@ -128,8 +128,9 @@ fn styled_text(content: &str, attributes: Vec<Variant<'static>>) -> Variant<'sta
 pub fn lookup_table(candidates: &[String], cursor: u32, visible: bool) -> Variant<'static> {
     // `av` 的元素同样要各自包成变体
     let items: Vec<Variant<'static>> = candidates.iter().map(|c| Variant::new(text(c))).collect();
+    // 第 10 个由数字键 0 选，角标写 0
     let labels: Vec<Variant<'static>> = (1..=candidates.len())
-        .map(|i| Variant::new(text(&i.to_string())))
+        .map(|i| Variant::new(text(&(i % 10).to_string())))
         .collect();
     let structure = Structure::builder()
         .add_field("IBusLookupTable".to_owned())

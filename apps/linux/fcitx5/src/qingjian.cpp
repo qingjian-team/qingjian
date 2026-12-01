@@ -380,8 +380,9 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
         if (*alive && ic && ic->hasFocus() && ic->propertyFor(&sessions_)->revision == revision)
             exchange(ic, {{"Page", {{"identity", identity}, {"next", next}}}});
     });
-    list->setPageSize(9);
-    list->setLabels({"1", "2", "3", "4", "5", "6", "7", "8", "9"});
+    // Server 每页最多 10 个（[general] page_size），第 10 个由数字键 0 选，角标写 0
+    list->setPageSize(10);
+    list->setLabels({"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"});
     list->setLayoutHint(frame.value("layout", "horizontal") == "vertical" ? CandidateLayoutHint::Vertical : CandidateLayoutHint::Horizontal);
     nlohmann::json senses = nlohmann::json::array();
     size_t index = 0;
