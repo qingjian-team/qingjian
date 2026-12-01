@@ -61,6 +61,8 @@ pub enum Feature {
     CandidateDiffHighlight,
     /// 「实验功能」页：下载、启用知意与含章·通变。
     ExperimentalModels,
+    /// 知意性能模式里的「自动」档：按供电与低电量状态自动切档。
+    ZhiyiAutoTier,
     /// 「实验功能」页的青简剪贴板。
     Clipboard,
     /// 中文组句中的小键盘数字：选候选还是进组句。
@@ -91,7 +93,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -121,6 +123,7 @@ impl Feature {
         Self::ShowTones,
         Self::CandidateDiffHighlight,
         Self::ExperimentalModels,
+        Self::ZhiyiAutoTier,
         Self::Clipboard,
         Self::NumpadDigit,
         Self::ShuangpinRawWindow,
@@ -194,6 +197,7 @@ impl Feature {
             Self::CandidateDiffHighlight => [Yes, Yes, No],
             // Windows、Linux 的服务进程还没接知意；没有 GPU 时 CPU 上打分要发烫，先只开 macOS（Metal）
             Self::ExperimentalModels => [Yes, Yes, Todo],
+            Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
             // 朗读接的是 Windows 的 SAPI
             Self::Pronounce => [Todo, Yes, Todo],
@@ -244,6 +248,7 @@ impl Feature {
             Self::ShowTones => "拼音行显示声调",
             Self::CandidateDiffHighlight => "候选差异字高亮",
             Self::ExperimentalModels => "实验功能（知意、含章·通变）",
+            Self::ZhiyiAutoTier => "知意按电源自动切档",
             Self::Clipboard => "青简剪贴板",
             Self::NumpadDigit => "小键盘数字",
             Self::ShuangpinRawWindow => "双拼候选窗显示按键",
@@ -329,6 +334,7 @@ impl Feature {
             | Self::GridPageKeys
             | Self::ApiUsage
             | Self::ExperimentalModels
+            | Self::ZhiyiAutoTier
             | Self::Clipboard => &[],
         }
     }

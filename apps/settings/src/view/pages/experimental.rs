@@ -300,18 +300,29 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let mut rows = vec![row];
     if matches!(state, DownloadState::Installed { .. }) && on && entry.engine == Engine::Zhiyi {
         let model = &settings.config.model;
+        let tier_options: &[ZhiyiTier] =
+            if Feature::ZhiyiAutoTier.here() || model.zhiyi_tier == ZhiyiTier::Auto {
+                &ZhiyiTier::ALL
+            } else {
+                &ZhiyiTier::MANUAL
+            };
+        let tier_info = if Feature::ZhiyiAutoTier.here() {
+            tr("experimental.tier_info_auto")
+        } else {
+            tr("experimental.tier_info")
+        };
         let tiers = choice(
             ui,
             page,
             "zhiyi-tier",
-            &ZhiyiTier::ALL,
+            tier_options,
             model.zhiyi_tier,
             ZhiyiTier::label,
             |tier| Message::set("model", "zhiyi_tier", tier.key()),
         )?;
         rows.push(
             SettingRow::new(tr("experimental.tier"))
-                .info(tr("experimental.tier_info"))
+                .info(tier_info)
                 .control(tiers)
                 .build(ui, theme)?,
         );

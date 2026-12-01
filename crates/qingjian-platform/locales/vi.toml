@@ -55,6 +55,7 @@ tongbian = "Hanzhang Tongbian"
 zhiyi = "Zhiyi"
 
 [zhiyi_tier]
+auto = "Tự động"
 saver = "Tiết kiệm pin"
 balanced = "Cân bằng"
 accurate = "Chính xác"
