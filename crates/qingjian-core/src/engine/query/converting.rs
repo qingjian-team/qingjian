@@ -19,6 +19,10 @@ const DIGRAPH_INITIAL_PENALTY: f64 = 3.0;
 /// 词级已按上下文分公平竞争，不必用 DAG 拼出「从上海」「年之后」这类整句压过词级首选。
 const MIN_ABBR_LATTICE_LETTERS: usize = 4;
 
+/// 两字词库整词在这串键下至少选过这么多次，才压过本地 Viterbi 整句：既防止单次误选把上下文两字整句
+///（`shiyong` 的 是用）锁死，又保证用户反复选择的两字词（`yijie` 的 已接、`weixin` 的 微信）能稳居首选。
+const CHOSEN_TWO_CHAR_WORD_MIN_CHOICES: u32 = 2;
+
 impl Engine {
     /// 整句候选。没有英文尾段时是整段拼音的转换（[`Self::plain_sentence`]），排在开头的英文候选之后。
     /// 有英文尾段且英文读法胜出（`head_wins`）时，头段的转换加上那个词排第一（`woxiangxuehaorust` → 我想学好rust），
@@ -112,12 +116,10 @@ impl Engine {
                         kept <= SENTENCE_CANDIDATES
                     });
                 }
-                // 词级排第一、盖住整段的词在下面两种情况下排在整句与生成的整句前面：
-                // 1. 用户词（逐字选出的自造词、整句记忆），除非排第一的整句在这串键下选得更多（简拼 `xmqlxx` 的
-                //    晓铭去了学校 没在这串键下选过，也不该排在 下面请来学习 后面）；
-                // 2. 三字及以上的词库整词，用户在这串键下（或纠正后的读音下）显式选得比排第一的整句多（如
-                //    `zuoshangjiao` 选过 左上角，不因语言模型缺词与单字叠分被 做上叫 压住）。
-                // 两字词库词仍交给上下文定（`shiyong` 选过 使用，这次要 是用）。
+                // 词级排第一、盖住整段的词在下面三种情况下排在整句与生成的整句前面（见 `chosen_word_beats_sentence`）：
+                // 1. 用户词（逐字选出的自造词、整句记忆），除非排第一的整句在这串键下选得更多；
+                // 2. 三字及以上的词库整词，用户在这串键下（或纠正后的读音下）显式选得比排第一的整句多；
+                // 3. 两字词库整词，用户至少显式选过两次且比排第一的整句多（有上下文时仍交给知意选词模型裁决）。
                 let letters = choice_key(keys, keys.len());
                 let best_letters = best.joined("");
                 let choice_of = |text: &str| {
@@ -130,17 +132,8 @@ impl Engine {
                 };
                 let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
                 let word_first = items.get(position).is_some_and(|c| {
-                    if c.kind != CandidateKind::Chinese || c.syllables.len() != best.syllables.len()
-                    {
-                        return false;
-                    }
-                    let chosen = choice_of(&c.text);
-                    if self.is_user_word(c) {
-                        chosen >= lead_choice
-                    } else {
-                        c.text.chars().count() >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS
-                            && chosen > lead_choice
-                    }
+                    c.syllables.len() == best.syllables.len()
+                        && self.chosen_word_beats_sentence(c, choice_of(&c.text), lead_choice)
                 });
                 let position = position + usize::from(word_first);
                 for (offset, candidate) in ordered.into_iter().enumerate() {
@@ -694,9 +687,32 @@ impl Engine {
                 return false;
             };
             let word_score = self.word_log_prob(&hit, log_total)
-                + crate::ranking::weight_bonus(self.learner.weight(&c.text));
+                + crate::ranking::path_weight_bonus(self.learner.weight(&c.text), count);
             word_score > sentence_score
         })
+    }
+
+    /// 词级首选（已确认覆盖整段输入）是否应留在本地整句前面：
+    /// 用户词只要选次不低于整句即优先；三字及以上词库词选得比整句多即优先；
+    /// 两字词库词至少选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次且多于整句时优先。
+    pub(super) fn chosen_word_beats_sentence(
+        &self,
+        candidate: &Candidate,
+        chosen: u32,
+        lead_choice: u32,
+    ) -> bool {
+        if candidate.kind != CandidateKind::Chinese {
+            return false;
+        }
+        if self.is_user_word(candidate) {
+            return chosen >= lead_choice;
+        }
+        let chars = candidate.text.chars().count();
+        if chars >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS {
+            chosen > lead_choice
+        } else {
+            chars == 2 && chosen >= CHOSEN_TWO_CHAR_WORD_MIN_CHOICES && chosen > lead_choice
+        }
     }
 }
 

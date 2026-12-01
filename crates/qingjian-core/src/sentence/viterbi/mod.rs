@@ -11,7 +11,7 @@ use super::{
     SpanCache, SpanWord, TONE_PENALTY, fallback_log_prob, kept_hits, reading_cost,
     transition_log_prob,
 };
-use crate::ranking::weight_bonus;
+use crate::ranking::path_weight_bonus;
 use crate::zhuyin::tone;
 
 mod diverse;
@@ -180,7 +180,7 @@ where
             }
             any = true;
             for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
-                let bonus = weight_bonus((input.weight)(&hit.text));
+                let bonus = path_weight_bonus((input.weight)(&hit.text), end - start);
                 let fallback =
                     fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
                 let emitted = (input.emission)(start, &hit.text, &hit.syllables);

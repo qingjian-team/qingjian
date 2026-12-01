@@ -471,3 +471,47 @@ fn erasing_wrong_sentence_and_retyping_with_corrected_typo_retracts_its_transiti
     assert_eq!(shared.lock().unwrap().1.pair(Some("做"), "上"), 0);
     assert_eq!(shared.lock().unwrap().1.pair(Some("上"), "叫"), 0);
 }
+
+#[test]
+fn chosen_two_char_dictionary_word_beats_sentence_after_two_selections() {
+    struct SingleCharModel;
+    impl sentence::LanguageModel for SingleCharModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            matches!(word, "一" | "接").then_some(-0.5)
+        }
+    }
+    let dictionary = "已接\tyi jie\t10\n一\tyi\t90000\n接\tjie\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(SingleCharModel))
+        .with_learner(Box::new(WordLearner::default()));
+
+    // 未选过时：模型不认识 已接，单字整句 一接 排第一
+    engine.set_input("yijie");
+    let before = texts_of(&engine);
+    assert_eq!(before[0], "一接");
+    assert_eq!(before[1], "已接");
+
+    // 选第 1 次后：Viterbi 仍偏 一接，本地整句插入不因单次选择就锁死两字词库词
+    let pick_word = |engine: &mut Engine| {
+        engine.set_input("yijie");
+        let word = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "已接" && c.kind == CandidateKind::Chinese)
+            .unwrap();
+        engine.commit(&word);
+    };
+    pick_word(&mut engine);
+    engine.set_input("yijie");
+    assert_eq!(texts_of(&engine)[0], "一接");
+
+    // 选满 2 次后：已接 排在 一接 整句之前
+    pick_word(&mut engine);
+    engine.set_input("yijie");
+    let after = texts_of(&engine);
+    assert_eq!(after[0], "已接");
+    assert_eq!(after[1], "一接");
+}

@@ -35,8 +35,9 @@ pub use tier::ChoiceTier;
 /// 最多看前这么多条候选（知意 `laya` 的 2 × 每页 9 条），各档在这以内取。
 const WINDOW: usize = 18;
 
-/// 用户选过的词库词至少这么多字，选择次数才压过整句与选词模型（[`Engine::chosen_long_word`]、
-/// `insert_sentence` 与九宫格整句插入共用）。两字词库词仍交给上下文定（`shiyong` 选过 使用，这次要 是用）。
+/// 选词模型重排里，用户选过的词库词至少这么多字才无条件压过模型（[`Engine::chosen_long_word`]）；
+/// 两字词库词在有上下文时仍交给选词模型裁决（`shiyong` 选过 使用，这次要 是用）。
+/// 本地整句插入（`Engine::chosen_word_beats_sentence`）也以此为单次即可优先的长词门槛。
 pub(in crate::engine) const CHOSEN_WORD_MIN_CHARS: usize = 3;
 
 /// 至少这么多条可比的才重排。

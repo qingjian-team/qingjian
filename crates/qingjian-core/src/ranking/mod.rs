@@ -75,9 +75,17 @@ pub const USER_WORDS_BEFORE_SINGLES: usize = 5;
 /// 光靠扣分 `zi` 开 z-zh 首选会是 只 而不是 子；不排在这里则沉到原样读音的几百个生僻字之后。
 pub const SINGLE_CHARS_BEFORE_FUZZY: usize = 9;
 
-/// 用户选择次数换算成得分加成，词级排序与整句路径共用，见 [`WEIGHT_BONUS`]。
+/// 用户选择次数换算成得分加成，词级排序用，见 [`WEIGHT_BONUS`]。
 pub fn weight_bonus(count: u32) -> f64 {
     WEIGHT_BONUS * (1.0 + f64::from(count.min(WEIGHT_CAP))).ln()
+}
+
+/// 整句路径里每个词节点的用户选择加成：按词覆盖的音节数缩放。
+/// 整句 Viterbi 按词节点累加得分，若不按音节数缩放，拆成多个高频单字的路径会叠加多份
+/// [`weight_bonus`] 压过同样高频的多字整词（`weixin` 出 为新、`huancun` 出 换寸）；
+/// 按音节数缩放后，相同音节长度的整词路径与拆字路径加成上限一致，且单字仍保留原加成对抗冷门未选词。
+pub fn path_weight_bonus(count: u32, syllables: usize) -> f64 {
+    weight_bonus(count) * (syllables.max(1) as f64)
 }
 
 /// 排序并按词文本去重（同一个词可能被多种切分命中，保留得分最高的一条），最多留 `limit` 条。
