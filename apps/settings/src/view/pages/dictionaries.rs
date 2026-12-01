@@ -80,7 +80,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     )?);
     out.push(group(ui, theme, &rows)?);
 
-    // 屏蔽词：导入的词库带进来一堆用不上的品牌词时，把词挡掉（含它的整条都不出）
+    // 屏蔽词：导入的词库带进来一堆用不上的词时，把词挡掉（含它的整条都不出）
     out.push(section_title(
         ui,
         theme,
@@ -338,28 +338,14 @@ fn caption(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<NodeI
     fields(ui, theme, &items)
 }
 
-/// 「屏蔽词」区：已挡掉的词逐条（右侧「移除」），末尾一个输入框回车加进去。
+/// 「屏蔽词」区：最上面一个输入框回车加进去，下面是已挡掉的词（新加的在前，右侧「移除」）。
 ///
-/// 判定：候选文本里含有其中任何一个就整条不出 —— 挡 `搜狗` 也就挡掉了 `搜狗拼音`。
+/// 判定：候选文本里含有其中任何一个就整条不出 —— 挡 `优惠券` 也就挡掉了 `优惠券领取`。
 /// 自定义短语不受影响（那是用户自己写下的原文）。
 fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
-    let words = &page.settings.config.dictionaries.blocked;
     let mut rows = Vec::new();
-    for word in words {
-        let remove = Button::new(tr("dictionaries.blocked_remove")).build(
-            ui,
-            theme,
-            ("unblock", word.as_str()),
-            Message::BlockWord(word.clone(), false),
-        )?;
-        rows.push(
-            SettingRow::new(word.as_str())
-                .control(remove)
-                .build(ui, theme)?,
-        );
-    }
-    // 输入框：回车把这一条加进去。用短语那套编辑字段（不存配置，提交时读文本清空）
+    // 输入框放在列表前面：词多了也不用翻到底才能加。用短语那套编辑字段（不存配置，提交时读文本清空）
     if let Some(edit) = page.settings.fields.get(&FieldId::BlockedWord) {
         let input = TextField::new(edit)
             .placeholder(tr("dictionaries.blocked_placeholder"))
@@ -375,6 +361,19 @@ fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
             SettingRow::new(tr("dictionaries.blocked_new"))
                 .info(tr("dictionaries.blocked_info"))
                 .control(input)
+                .build(ui, theme)?,
+        );
+    }
+    for word in page.settings.config.dictionaries.blocked.iter().rev() {
+        let remove = Button::new(tr("dictionaries.blocked_remove")).build(
+            ui,
+            theme,
+            ("unblock", word.as_str()),
+            Message::BlockWord(word.clone(), false),
+        )?;
+        rows.push(
+            SettingRow::new(word.as_str())
+                .control(remove)
                 .build(ui, theme)?,
         );
     }
