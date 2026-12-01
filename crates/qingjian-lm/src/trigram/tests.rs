@@ -315,3 +315,29 @@ fn qjm_round_trip_preserves_metadata_and_scores() {
         source.score_texts("", &["我想", "我去"])
     );
 }
+
+#[test]
+fn successors_merge_bigrams_and_compound_word_prefixes() {
+    use qingjian_core::sentence::LanguageModel;
+
+    // 词表含复合词「谢谢你」「谢谢您」，二元表含「谢谢 大家」：合并后高频复合词后缀「你」排最前，
+    // 二元「大家」校准后与「您」正确穿插排序，且不重复。
+    let file = build(
+        &["<unk>", "大家", "谢谢", "谢谢你", "谢谢大家", "谢谢您"],
+        &[
+            (-6.0, 0.0),
+            (-3.0, 0.0),
+            (-4.2, -0.3),
+            (-4.8, 0.0),
+            (-6.8, 0.0),
+            (-5.9, 0.0),
+        ],
+        &[("谢谢", "大家", -2.1, 0.0)],
+        &[],
+        "compound-successors",
+    );
+    let model = TrigramModel::open(file.path()).unwrap();
+    assert_eq!(model.successors("谢谢", 5), vec!["你", "大家", "您"]);
+    // 词表里不存在的前词也能凭前缀复合词补全
+    assert_eq!(model.successors("谢", 2), vec!["谢", "谢你"]);
+}

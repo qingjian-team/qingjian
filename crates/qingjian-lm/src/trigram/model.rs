@@ -23,6 +23,12 @@ const SCALE: f64 = 1.0 / 2048.0;
 /// 又避免 `bow(<s>)` 把非句首常见词压到低于 OOV 兜底分（如 `傻逼` 被 `沙比` 反超）。
 const BOS_WEIGHT: f64 = 0.5;
 
+/// 上屏后继联想合并复合词（`vw`）与二元（`v, w`）时的 log10 校准偏置：
+/// Modified Kneser-Ney 一元续接概率 `p1(v)` 相对真实词频偏低，使 `p1(vw) - p1(v)` 系统性高于
+/// 条件概率 `bi_p(v, w)`；在 `zhangju-lite`（1,934 词）与 `zhangju-full`（2,599 词）上两者顶部
+/// 差值的中位数约 0.66、均值约 0.70，取 0.70 对齐两者量纲。
+const COMPOUND_SUCCESSOR_OFFSET: f64 = 0.7;
+
 /// 三元载荷的底层映射：裸 `.ngram` 直接 mmap，`.qjm` 共享容器的零拷贝分节。
 enum Backing {
     Raw(Mmap),
@@ -199,52 +205,86 @@ impl TrigramModel {
         self.unknown
     }
 
-    /// 前词 `previous` 在二元表里概率最高的至多 `limit` 个后继词（过滤 `<s>`/`<unk>` 等控制记号）。
+    /// 前词 `previous` 最可能接续的至多 `limit` 个后继词（过滤 `<s>`/`<unk>` 等控制记号）。
+    ///
+    /// 同时查两处并取最高分：二元表 `(previous, w)` 的条件概率，以及词表里以 `previous` 为前缀的
+    /// 复合词 `previous + w` 的后缀 `w`（分词器最大匹配会把「谢谢你」「今天晚上」整词切走，不扫前缀会漏掉这些高频搭配）。
     pub(super) fn successors_of(&self, previous: &str, limit: usize) -> Vec<String> {
-        if limit == 0 {
+        if limit == 0 || previous.is_empty() {
             return Vec::new();
         }
-        let Some(id) = self.word(previous) else {
-            return Vec::new();
-        };
+        let target = previous.as_bytes();
+        let mut cursor = self.lower_bound(target);
         let raw = self.data.as_bytes();
-        let (start, end) = self.segment(self.bi_start, id as usize);
-        let mut next: Vec<(u32, i16)> = (start..end)
-            .filter_map(|k| {
+        let mut scores: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
+
+        let mut base_p1 = None;
+        if cursor < self.n1 && self.word_bytes(cursor) == target {
+            base_p1 = Some(self.unigram(cursor as u32));
+            let (start, end) = self.segment(self.bi_start, cursor);
+            for k in start..end {
                 let word = read_u32(raw, self.bi_w + 4 * k);
                 let bytes = self.word_bytes(word as usize);
                 if is_special_token(bytes) {
-                    return None;
+                    continue;
                 }
-                let prob = read_i16(raw, self.bi_p + 2 * k);
-                Some((word, prob))
-            })
-            .collect();
-        let by_prob = |a: &(u32, i16), b: &(u32, i16)| b.1.cmp(&a.1).then(a.0.cmp(&b.0));
+                if let Ok(text) = std::str::from_utf8(bytes) {
+                    record_max(&mut scores, text, self.value(self.bi_p, k));
+                }
+            }
+            cursor += 1;
+        }
+
+        // 词表按 UTF-8 字节序排好，紧跟在 `previous` 之后且以其开头的词条即为复合词 `previous + suffix`
+        while cursor < self.n1 {
+            let bytes = self.word_bytes(cursor);
+            if !bytes.starts_with(target) {
+                break;
+            }
+            let suffix = &bytes[target.len()..];
+            if !suffix.is_empty()
+                && !is_special_token(bytes)
+                && let Ok(text) = std::str::from_utf8(suffix)
+            {
+                let up = self.unigram(cursor as u32);
+                let score = match base_p1 {
+                    Some(p1) => up - p1 - COMPOUND_SUCCESSOR_OFFSET,
+                    None => up,
+                };
+                record_max(&mut scores, text, score);
+            }
+            cursor += 1;
+        }
+
+        let mut next: Vec<(&str, f64)> = scores.into_iter().collect();
+        let by_score = |a: &(&str, f64), b: &(&str, f64)| b.1.total_cmp(&a.1).then(a.0.cmp(b.0));
         if next.len() > limit {
-            next.select_nth_unstable_by(limit - 1, by_prob);
+            next.select_nth_unstable_by(limit - 1, by_score);
             next.truncate(limit);
         }
-        next.sort_by(by_prob);
-        next.into_iter()
-            .filter_map(|(word, _)| std::str::from_utf8(self.word_bytes(word as usize)).ok())
-            .map(str::to_owned)
-            .collect()
+        next.sort_by(by_score);
+        next.into_iter().map(|(word, _)| word.to_owned()).collect()
     }
 
     /// 词的编号：词表按字节序排好，二分查。
     pub(super) fn word(&self, text: &str) -> Option<u32> {
         let target = text.as_bytes();
+        let index = self.lower_bound(target);
+        (index < self.n1 && self.word_bytes(index) == target).then_some(index as u32)
+    }
+
+    /// 词表里第一个字节序不小于 `target` 的下标。
+    fn lower_bound(&self, target: &[u8]) -> usize {
         let (mut lo, mut hi) = (0, self.n1);
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            match self.word_bytes(mid).cmp(target) {
-                std::cmp::Ordering::Equal => return Some(mid as u32),
-                std::cmp::Ordering::Less => lo = mid + 1,
-                std::cmp::Ordering::Greater => hi = mid,
+            if self.word_bytes(mid) < target {
+                lo = mid + 1;
+            } else {
+                hi = mid;
             }
         }
-        None
+        lo
     }
 
     /// 句首第 1 词的 log10 P：含 `<s>` 时把 `P(w | <s>)` 与一元 `p1(w)` 线性插值，不含则退回 `p1(w)`。
@@ -360,6 +400,13 @@ fn blend_log10(first: f64, second: f64, weight: f64) -> f64 {
     let m = first.max(second);
     let p = weight * 10.0_f64.powf(first - m) + (1.0 - weight) * 10.0_f64.powf(second - m);
     m + p.max(f64::MIN_POSITIVE).log10()
+}
+
+fn record_max<'a>(scores: &mut std::collections::HashMap<&'a str, f64>, word: &'a str, score: f64) {
+    scores
+        .entry(word)
+        .and_modify(|best| *best = best.max(score))
+        .or_insert(score);
 }
 
 fn is_special_token(bytes: &[u8]) -> bool {

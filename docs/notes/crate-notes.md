@@ -429,7 +429,7 @@ P2C 自由生成实验：`--eval-text <集> --eval-generate data/models/hanzhang
 `cargo run --release -p qingjian-dict-convert -- bigram --phrases ../qingjian-dicts/official/lexicon/zh/base/inputs/phrases.tsv --phrases ../qingjian-dicts/official/lexicon/zh/base/inputs/manual.tsv --brand ../qingjian-dicts/official/lexicon/zh/base/inputs/brands.tsv --brand ../qingjian-dicts/official/lexicon/zh/base/inputs/mixed.tsv data/corpus/*.txt` 生成；语料在 `data/corpus/`（gitignore）。
 短语层不当 token 统计（分词时摘掉、统计完按成分合成一元 / 二元，短语得分等于原来两个词的路径，见 `bigram.rs` 模块注释），品牌词按给定次数写进一元与句首二元。
 `LanguageModel::successors`（上屏后的联想，`Engine::follow_ups`）：`BigramModel` 从前词的 CSR 段里按二元计数取前 N 个（`select_nth_unstable` 只排前 N，「的」这类上万条后继的词也在 0.2 ms 内），
-`TrigramModel` 从前词的二元 CSR 段里过滤 `<...>` 控制记号后按概率取前 N 个，`MixedModel` 先列第一个模型的再补第二个的。Engine 先列个人 n-gram 里用户接过的，再补模型的，只给全汉字、1–4 字的词（`MAX_FOLLOW_UP_CHARS`）；
+`TrigramModel` 从前词的二元 CSR 段与按字节序排好的词表前缀复合词 `previous + suffix` 合并取前 N 个（复合词分 `p1(vw) - p1(v) - COMPOUND_SUCCESSOR_OFFSET`，`COMPOUND_SUCCESSOR_OFFSET = 0.7`，补回被分词器最大匹配吞进合成词的「谢谢→你」「今天→晚上」等高频搭配，过滤 `<...>` 控制记号），`MixedModel` 先列第一个模型的再补第二个的。Engine 先列个人 n-gram 里用户接过的，再补模型的，只给全汉字、1–4 字的词（`MAX_FOLLOW_UP_CHARS`）；
 联想词上屏走 `commit_follow_up`：记词频与转移（按自选记双份）、推进上文，输入日志与统计的来源是 `follow_up`，不算选词、不计键数。现在只有 Android 候选条用。
 
 `TrigramModel`（`trigram/`）：青简默认随包语言模型「含章·章句」的加载器（桌面端随包完整版 `zhangju-full.qjm`，移动端随包轻量版 `zhangju-lite.qjm`，由 `LanguageModelFiles` 统一查找定位；旧二元 `lm.qj` 不再随包，仅作向下兼容）。读青简 `.qjm` 容器（`Kind::TrigramModel`，`NGRM` 分节存 `ZYNGRAM1` 载荷，带 `META` 元数据，`TrigramModel::write_qjm` 封装，`dict-convert pack trigram` 生成），同时向下兼容裸 `ZYNGRAM1`（`.ngram`，如知意 `zh.ngram`），ARPA 回退、log10 量化成 i16，整文件零拷贝 mmap；通过 `Arc<TrigramModel>` 共用一次映射，同时挂到 `Engine` 的 `LanguageModel` 与 `PhraseModel`（随包含章·章句不启 `supplement` 补词）。
