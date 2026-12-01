@@ -42,6 +42,10 @@ impl Router {
         if !self.engine.open_symbol_panel() {
             return false;
         }
+        self.pending_association = None;
+        if self.has_follow_ups() {
+            self.hide_candidate_window();
+        }
         tracing::debug!("打开符号面板");
         self.load_panel();
         true
@@ -52,6 +56,10 @@ impl Router {
         if !self.engine.open_translate_panel() {
             tracing::info!("translate panel unavailable: cloud translation is off");
             return false;
+        }
+        self.pending_association = None;
+        if self.has_follow_ups() {
+            self.hide_candidate_window();
         }
         self.load_panel();
         true
@@ -120,12 +128,12 @@ impl Router {
                 if !self.pick_into_box(first + offset) {
                     return;
                 }
-                self.recompose();
+                self.recompose(None);
                 true
             }
             PanelMouse::Close => {
                 self.close_panel();
-                self.recompose();
+                self.recompose(None);
                 true
             }
         };

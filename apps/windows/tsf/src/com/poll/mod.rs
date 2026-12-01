@@ -122,6 +122,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 /// 组句中或翻译评审中拉云结果；否则前台时隔几拍问一次切模式（顺路取回按键行为设置）。引擎正被按键处理借用时跳过这一拍；连接坏了断开。
 fn poll_once(context: &PollContext) {
     super::service::on_shift_tick();
+    if context.shared.following_up()
+        && let Some(document) = context.shared.last_context()
+    {
+        super::edit::request_association_check(
+            &document,
+            context.client_id,
+            context.shared.clone(),
+        );
+    }
     let tick = context.ticks.get().wrapping_add(1);
     context.ticks.set(tick);
     let translating = context.shared.translating();
@@ -144,6 +153,15 @@ fn poll_once(context: &PollContext) {
             commit_clicked(context, &frame, commit);
         }
         Ok((frame, None)) => {
+            if frame.is_empty()
+                && frame.association.is_none()
+                && context.shared.has_pending_association()
+            {
+                context.shared.cancel_association();
+            }
+            if !frame.is_empty() && context.shared.has_pending_association() {
+                context.shared.follow_frame(&frame);
+            }
             context
                 .shared
                 .candidate_list()
@@ -162,7 +180,10 @@ fn poll_once(context: &PollContext) {
                 drop(guard);
                 context.shared.set_translating(false);
                 context.shared.hide_candidates();
-            } else if frame.is_empty() && !context.shared.has_composition() {
+            } else if frame.is_empty()
+                && !context.shared.has_composition()
+                && !context.shared.has_pending_association()
+            {
                 // 没在组句时打开的符号面板被鼠标关掉了：文档里没有组句要收，回到没在组句
                 context.shared.set_composing(false);
             }
@@ -196,6 +217,7 @@ fn follow_panel_preedit(context: &PollContext, frame: &Frame) {
         None,
         preedit,
         None,
+        None,
     ) {
         log(&format!("panel preedit update rejected: {error}"));
     }
@@ -217,6 +239,9 @@ fn commit_clicked(context: &PollContext, frame: &Frame, commit: String) {
         String::new()
     };
     context.shared.follow_frame(frame);
+    if let Some(intent) = &frame.association {
+        context.shared.begin_association(intent.request);
+    }
     context
         .shared
         .candidate_list()
@@ -237,6 +262,7 @@ fn commit_clicked(context: &PollContext, frame: &Frame, commit: String) {
         Some(commit),
         preedit,
         None,
+        frame.association.clone(),
     ) {
         log(&format!(
             "edit session for the clicked commit was rejected: {error}"

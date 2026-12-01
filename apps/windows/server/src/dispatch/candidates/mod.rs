@@ -49,6 +49,9 @@ impl Router {
     }
 
     pub(super) fn hide_candidate_window(&mut self) {
+        if self.has_follow_ups() {
+            self.composed = None;
+        }
         self.last_rect = None;
         self.last_shown = None;
         self.candidates.hide();
@@ -60,6 +63,9 @@ impl Router {
             return;
         }
         self.last_rect = Some(rect);
+        if self.pending_association.is_some() {
+            return;
+        }
         // 自绘窗吃未降级的帧（降级只作用于发给 DLL 的那份）
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);

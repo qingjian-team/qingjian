@@ -37,6 +37,16 @@ With Wubi only, a few more rules apply:
 
 The first two can be turned off: when Pinyin is 关 (Off), 设置 → 输入 (Settings → Input) shows two switches under 形码 (Shape-based), 满码唯一自动上屏 (Auto-commit unique full codes) and 顶字 (Commit on next code), remembered separately for each shape-based scheme.
 
+### Candidate keys and next-word suggestions on Windows
+
+In pure Wubi 86, press `;` for the second candidate on the current page or `'` for the third. A key with no candidate in its slot keeps its usual behavior.
+
+After committing a Wubi word, Qingjian keeps next-word predictions and also suggests complete words that begin with it, showing their Wubi codes. For example, after entering 中国, select 中国人 to append 人. You can continue selecting suggestions. With the default `Space` commit key, press `Space` again to choose the first suggestion. You can also use number keys, the second or third candidate key, or the mouse. Use the page keys to see more. Suggestions with next-word predictions close after 5 seconds of inactivity; completions alone close after 20 seconds. Pressing `Esc`, moving the cursor, or continuing to type also dismisses them.
+
+In text fields where Qingjian cannot confirm the location of the committed text, next-word predictions remain available, while word completions are omitted.
+
+Both options are on by default. After selecting Wubi 86, you can change **Select candidates 2 and 3 with ; and '** and **Suggest word completions after Wubi commits** independently under Settings → Input → Wubi candidate selection and suggestions. You can configure them in mixed mode and turn off Pinyin to apply them.
+
 ### Radical chart
 
 With 五笔（86） (Wubi 86) selected as the shape-based scheme, 设置 → 输入 (Settings → Input) also has 键位提示 (Key hints): the Wubi 86 radical chart appears next to the candidate window, with all the radicals of each key on it and the key name and zone number on the bottom row.

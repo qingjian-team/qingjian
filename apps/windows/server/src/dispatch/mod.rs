@@ -30,13 +30,13 @@ use qingjian_platform::protocol::{
     CaretEdit, ClientMessage, Frame, IndicatorState, InputSettings, ScreenRect, ServerMessage,
     SessionId,
 };
-use qingjian_platform::{LocalModelConfig, LogLevel, SchemeSlot};
+use qingjian_platform::{CommitKey, LocalModelConfig, LogLevel, SchemeSlot};
 use qingjian_render::Mode;
 
 pub use self::candidates::{
     CandidateMenu, CandidateMouse, CandidateSink, NoopSink, RenderSettings,
 };
-use self::composed::Composed;
+use self::composed::{Composed, PendingAssociation};
 pub use self::config::RouterConfig;
 use self::key_hint::KeyHintState;
 pub use self::key_hint::{KeyHintContent, KeyHintView};
@@ -70,6 +70,10 @@ pub struct Router {
 
     /// 当前组句的展示状态；没在组句时为 `None`。
     composed: Option<Composed>,
+
+    pending_association: Option<PendingAssociation>,
+
+    association_seq: u64,
 
     /// 「翻译选中文字」进行态；与 `composed` 互斥。
     translation: Option<Translation>,
@@ -202,6 +206,8 @@ impl Router {
             sessions: HashMap::new(),
             focused: None,
             composed: None,
+            pending_association: None,
+            association_seq: 0,
             translation: None,
             pending_selection: None,
             clicked: None,
@@ -264,6 +270,9 @@ impl Router {
             show_english_pronunciation: self.config.show_english_pronunciation,
             single_chars: self.config.single_chars,
             next_word: self.config.next_word,
+            wubi_follow_up_space: self.config.wubi_follow_ups
+                && self.config.commit_keys.candidate == CommitKey::SPACE,
+            wubi_association: true,
             syllable_jump: self.config.syllable_jump,
             // 系统界面宿主里那扇 TSF 进程内候选窗由 DLL 自己画，字号 / 字重 / 动画只能由 Server 告诉它。
             candidate_font_size: self.config.font_sizes.0,

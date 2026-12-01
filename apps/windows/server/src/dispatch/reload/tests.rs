@@ -234,7 +234,7 @@ fn learning_language_off_reloads_and_disables_all_translation_directions() {
 
     let assert_state = |router: &mut Router, expect_gloss: bool, pos: bool, ipa: bool| {
         router.engine.set_input("nihao");
-        router.recompose();
+        router.recompose(None);
         let zh_frame = router.self_drawn_frame();
         assert_eq!(zh_frame.translation_pos, pos);
         assert_eq!(zh_frame.english_reading_ipa, ipa);
@@ -247,7 +247,7 @@ fn learning_language_off_reloads_and_disables_all_translation_directions() {
         assert_eq!(nihao.translation.is_some(), expect_gloss);
 
         router.engine.set_input("hello");
-        router.recompose();
+        router.recompose(None);
         let en_frame = router.self_drawn_frame();
         let hello = en_frame
             .candidates

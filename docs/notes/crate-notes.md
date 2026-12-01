@@ -34,6 +34,7 @@ TSV 的音节可带数字声调（`ni3`，轻声 5 或 0），键一律去调，
 
 `CodeTable` 是形码码表（五笔），与词库并列的另一类查表：键是编码本身（`ggll`），不是拼音音节序列，
 格式 `词\t编码\t词频`（随包五笔是词库仓库发的 `wubi86.qj`，8.9 万条：`Kind::CodeTable`，`TEXT` 一节是按原行序写回的 TSV，打开时照旧解析；`dict-convert pack codetable` 打），按编码排序、`lookup` 二分定位前缀区间。
+`CodeTable::complete_text` 用按词文本排序的下标查询词内补全，合并时重建索引、插入时更新下标；同一词优先取最长码，再按词频和编码选一条，候选按词频降序。Core 的 `Engine::code_completions` 返回完整词、编码、显示后缀与原文后缀，供 Windows 五笔联想使用。
 编码打全的词（`exact`）排在同前缀的更长编码词前面；单字母精确码按码表行序排列（五笔生成器保留上游行序），其他命中仍按词频排序，
 引擎在上下文排序后恢复这组单字候选的码表顺序。二级 / 三级简码仍是编码前缀查询的自然结果。
 与词库的一处关键差别：码表的 `.qj` 只是把 TSV 原文装进容器（带元数据、方便分发），打开时仍逐行解析、不映射。
@@ -659,6 +660,10 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 端到端验证可用 `osascript` 的 System Events 往 TextEdit 发按键再读回文本（终端需要辅助功能权限；输入法得在中文模式）。
 
 ## apps/windows
+
+Windows 纯五笔 86 可用 `[shortcut] wubi_candidate_keys`（默认开）将分号、单引号映射到页内第 2、3 格，优先于普通辅码触发。`[general] wubi_follow_ups`（默认开）保留原有接续词预测；协议 11 下还通过 Core 的词文本前缀索引给出完整词和编码，合计最多 45 项，每页最多 9 项。Server 以写入请求号等待 DLL 回执，DLL 在同一编辑会话核对文档范围和光标后才追加后缀；帧中的批次与页码用于丢弃过期点击。无法确认锚点时回退原有接续词。含接续词的候选 5 秒无操作收起，只有词内补全时为 20 秒。Windows 随包五笔增加 `assets/wubi-association/extra.tsv` 作为联想专用补充词表，源码与许可见其 README。
+上屏高亮候选使用默认空格键时，Server 通过 `InputSettings::wubi_follow_up_space` 告诉 DLL 转发联想帧上的空格。Server 只用新按下的空格确认首项，自动重复的空格留在当前联想页。
+联想期限计入 Server 的工人节拍。键盘或鼠标选词前也会检查期限，防止提交已经过期的候选。
 
 候选窗 `ui::candidates::CandidateWindow::show` 每次更新内容后用 `SetWindowPos(HWND_TOPMOST)` 重新升到置顶序列首位，并保留 `SWP_NOACTIVATE`；Windows 搜索页后弹出的置顶窗口可能盖住较早创建的候选窗。
 

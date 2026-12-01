@@ -423,6 +423,8 @@ impl Engine {
         };
         let commit = if learned {
             LastCommit {
+                code_completion_anchor: candidate.kind == CandidateKind::Code
+                    && source != InputSource::Translation,
                 // 文本是学习键，记简体；字符数按真正上屏的那份算，退格撤销数的是屏幕上的字
                 text: candidate.text.clone(),
                 chars: text.chars().count(),

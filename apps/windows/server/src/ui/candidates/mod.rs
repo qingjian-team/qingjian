@@ -76,6 +76,8 @@ pub(crate) struct CandidateWindow {
     /// 绘制内容。
     data: RefCell<RenderData>,
 
+    association: Cell<Option<(u64, usize)>>,
+
     /// 上次用的 DPI，变了重建字体。
     dpi: Cell<u32>,
 
@@ -152,6 +154,7 @@ impl CandidateWindow {
         Ok(Self {
             hwnd,
             data,
+            association: Cell::new(None),
             dpi: Cell::new(dpi),
             dark: Cell::new(dark),
             logged_dpi: Cell::new(None),
@@ -168,6 +171,8 @@ impl CandidateWindow {
     /// 刷新内容（不定位、不显示）。
     pub(crate) fn set_content(&self, frame: &Frame, mode: Mode, key_hint: Option<KeyHintView>) {
         self.data.borrow_mut().set(frame, mode);
+        self.association
+            .set(frame.association_batch.map(|batch| (batch, frame.page)));
         *self.key_hint.borrow_mut() = key_hint;
     }
 
@@ -214,7 +219,11 @@ impl CandidateWindow {
                 );
                 self.position.set(position);
                 self.schedule(rendered.next_frame);
-                click::set_hits(rendered.hits.clone(), (content_x, content_y));
+                click::set_hits(
+                    rendered.hits.clone(),
+                    (content_x, content_y),
+                    self.association.get(),
+                );
                 // 先垫材质再贴图：反过来的话刚换到玻璃主题那一帧会闪一下没底色的字
                 self.backdrop.update(rendered.material, self.dark.get());
                 layered::present(self.hwnd, &rendered.pixmap, position).map(|()| {
@@ -228,7 +237,7 @@ impl CandidateWindow {
             }
             None => {
                 self.set_reversed(false);
-                click::set_hits(Vec::new(), (0, 0));
+                click::set_hits(Vec::new(), (0, 0), None);
                 self.backdrop.update(None, self.dark.get());
                 self.show_gdi(anchor).map(|()| None)
             }
@@ -356,7 +365,7 @@ impl CandidateWindow {
         if let Some(window) = &self.key_hint_window {
             window.hide();
         }
-        click::set_hits(Vec::new(), (0, 0));
+        click::set_hits(Vec::new(), (0, 0), None);
         self.stop_animation();
         if let Some(painter) = self.painter.borrow_mut().as_mut() {
             painter.forget();

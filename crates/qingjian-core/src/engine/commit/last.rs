@@ -17,6 +17,9 @@ pub struct Choice {
 /// 没记学习的上屏（英文词、标点、原样上屏）也留一条只有长度的记录，退格数过它才能数到更早的词。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LastCommit {
+    /// 这次上屏是形码原文，可作为词内补全的锚点。
+    pub code_completion_anchor: bool,
+
     /// 上屏的文本。
     pub text: String,
 
@@ -69,6 +72,7 @@ impl LastCommit {
     /// 没记任何学习的上屏：只记文本长度。
     pub fn plain(text: &str) -> Self {
         Self {
+            code_completion_anchor: false,
             text: text.to_owned(),
             chars: text.chars().count(),
             tail: text.chars().last(),

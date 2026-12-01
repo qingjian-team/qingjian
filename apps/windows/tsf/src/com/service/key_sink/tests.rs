@@ -210,6 +210,7 @@ fn passthrough_digits_go_to_the_app_not_ime_insert() {
         commit: None,
         preedit: String::new(),
         caret: None,
+        association: None,
     }));
     assert!(digit_passthrough_native(&Next::Abort));
     // `-` `=` 等非数字仍由壳插入；有前缀 / 已 Consumed 时不能 Test 放行
@@ -220,12 +221,14 @@ fn passthrough_digits_go_to_the_app_not_ime_insert() {
         commit: None,
         preedit: String::new(),
         caret: None,
+        association: None,
     }));
     assert!(!digit_passthrough_native(&Next::Document {
         consumed: false,
         commit: Some("hi".into()),
         preedit: String::new(),
         caret: None,
+        association: None,
     }));
 }
 

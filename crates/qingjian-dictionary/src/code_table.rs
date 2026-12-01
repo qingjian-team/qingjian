@@ -53,6 +53,9 @@ pub struct CodeTable {
     /// 按编码字节序升序，同一个编码下按词频降序。
     entries: Vec<Entry>,
 
+    /// 按词文本排序的条目下标，供上屏后的词语补全查询。
+    text_index: Vec<usize>,
+
     /// 全部词频之和，上下文得分的兜底用。
     total_frequency: u64,
 
@@ -125,6 +128,7 @@ impl CodeTable {
         tracing::debug!(entries = entries.len(), full_code_len, "code table loaded");
         Ok(Self {
             full_codes: full_codes(&entries),
+            text_index: text_index(&entries),
             entries,
             total_frequency,
             full_code_len,
@@ -175,6 +179,7 @@ impl CodeTable {
         sort_and_dedup(&mut self.entries);
         self.total_frequency = self.entries.iter().map(|e| u64::from(e.frequency)).sum();
         self.full_codes = full_codes(&self.entries);
+        self.text_index = text_index(&self.entries);
     }
 
     /// 单字最长编码；同长时按码表排序取第一条，不用用户敲入的简码取词码。
@@ -206,8 +211,9 @@ impl CodeTable {
             entry.frequency > frequency
                 || (entry.frequency == frequency && entry.text.as_str() < text)
         });
+        let inserted = start + offset;
         self.entries.insert(
-            start + offset,
+            inserted,
             Entry {
                 code: code.to_owned(),
                 order: self.next_order,
@@ -217,7 +223,56 @@ impl CodeTable {
         );
         self.next_order += 1;
         self.total_frequency += u64::from(frequency);
+        for index in &mut self.text_index {
+            if *index >= inserted {
+                *index += 1;
+            }
+        }
+        let position = self.text_index.partition_point(|&index| {
+            compare_text_entries(&self.entries[index], &self.entries[inserted]).is_lt()
+        });
+        self.text_index.insert(position, inserted);
         true
+    }
+
+    /// 查询以文本开头的完整词，按词频降序返回。
+    pub fn complete_text(&self, prefix: &str, limit: usize) -> Vec<Match<'_>> {
+        if prefix.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let start = self
+            .text_index
+            .partition_point(|&index| self.entries[index].text.as_str() < prefix);
+        let mut hits: Vec<&Entry> = self.text_index[start..]
+            .iter()
+            .map(|&index| &self.entries[index])
+            .take_while(|entry| entry.text.starts_with(prefix))
+            .filter(|entry| entry.text != prefix)
+            .collect();
+        // 同一个词的最合适编码已在建索引时排到最前。
+        hits.dedup_by(|a, b| a.text == b.text);
+        let order = |a: &&Entry, b: &&Entry| {
+            b.frequency
+                .cmp(&a.frequency)
+                .then_with(|| a.text.cmp(&b.text))
+                .then_with(|| a.code.cmp(&b.code))
+        };
+        if hits.len() > limit {
+            hits.select_nth_unstable_by(limit, order);
+        }
+        hits.truncate(limit);
+        hits.sort_by(order);
+        hits.into_iter()
+            .map(|entry| Match {
+                text: &entry.text,
+                pinyin: &entry.code,
+                frequency: entry.frequency,
+                reading_total: 0,
+                tones: Tones::default(),
+                secondary: false,
+                exact: false,
+            })
+            .collect()
     }
 
     /// 编码正好等于输入，或输入是它的前缀的词，最多 `limit` 条。
@@ -285,6 +340,20 @@ impl CodeTable {
     }
 }
 
+fn text_index(entries: &[Entry]) -> Vec<usize> {
+    let mut indices: Vec<usize> = (0..entries.len()).collect();
+    indices.sort_unstable_by(|&a, &b| compare_text_entries(&entries[a], &entries[b]));
+    indices
+}
+
+fn compare_text_entries(a: &Entry, b: &Entry) -> std::cmp::Ordering {
+    a.text
+        .cmp(&b.text)
+        .then_with(|| b.code.len().cmp(&a.code.len()))
+        .then_with(|| b.frequency.cmp(&a.frequency))
+        .then_with(|| a.code.cmp(&b.code))
+}
+
 fn full_codes(entries: &[Entry]) -> BTreeMap<char, String> {
     let mut codes: BTreeMap<char, String> = BTreeMap::new();
     for entry in entries {
@@ -332,6 +401,50 @@ fn most_common_len(entries: &[Entry]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_completions_survive_insert_and_merge() {
+        let mut table = CodeTable::parse(
+            "中国\tkhlg\t30\n中国人\tklw\t100\n中国人\tklww\t20\n中国话\tklyt\t50\n",
+        )
+        .unwrap();
+        let hits = table.complete_text("中国", 3);
+        assert_eq!(
+            hits.iter()
+                .map(|hit| (hit.text, hit.pinyin))
+                .collect::<Vec<_>>(),
+            [("中国话", "klyt"), ("中国人", "klww")]
+        );
+        assert!(table.insert_phrase("中国队", "klbw", 80));
+        table.merge(CodeTable::parse("中国画\tklgl\t70\n").unwrap());
+        let hits = table.complete_text("中国", 2);
+        assert_eq!(
+            hits.iter().map(|hit| hit.text).collect::<Vec<_>>(),
+            ["中国队", "中国画"]
+        );
+        assert!(table.complete_text("", 5).is_empty());
+        assert!(table.complete_text("中国", 0).is_empty());
+    }
+
+    #[test]
+    fn text_completions_keep_index_valid_when_codes_are_inserted_before_existing_rows() {
+        let mut table = CodeTable::parse(
+            "中国人\tklw\t100\n中国人\tklww\t10\n中国话\tklyt\t30\n开发者\tgnft\t10\n",
+        )
+        .unwrap();
+        assert!(table.insert_phrase("中国人", "aaaa", 40));
+        assert!(table.insert_phrase("中国队", "aaab", 25));
+        assert!(table.insert_phrase("中国画", "zzzz", 20));
+        assert_eq!(
+            table
+                .complete_text("中国", 3)
+                .iter()
+                .map(|hit| (hit.text, hit.pinyin))
+                .collect::<Vec<_>>(),
+            [("中国人", "aaaa"), ("中国话", "klyt"), ("中国队", "aaab")]
+        );
+        assert!(table.complete_text("中国人", 5).is_empty());
+    }
 
     #[test]
     fn inserts_phrases_without_changing_shortcut_order_or_duplicates() {

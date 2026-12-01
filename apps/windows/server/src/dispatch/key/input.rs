@@ -658,6 +658,14 @@ impl Router {
             self.engine.push(c);
             return Effect::Changed(None);
         }
+        // 纯五笔启用次选键时优先选词，避免默认的分号辅码触发键抢走第二候选。
+        if self.engine.composing_code()
+            && let Some(digit) = self.wubi_candidate_digit(event)
+            && let Some(index) = self.slot_index(digit)
+            && let Some(text) = self.commit_index(index)
+        {
+            return Effect::Changed(Some(text));
+        }
         // 辅码触发键：拼音打完整了、这个键也没被键盘方案吃掉 → 进辅码态（触发键不进缓冲区）
         if self.engine.aux_trigger(c) {
             self.engine.enter_aux();

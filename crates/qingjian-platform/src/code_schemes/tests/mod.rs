@@ -257,6 +257,18 @@ fn a_packed_bundled_scheme_reads_its_metadata() {
     assert_eq!(wubi.meta.description, "86 版五笔");
     assert!(wubi.bundled && wubi.auto_commit && wubi.top);
     assert_eq!(wubi.load().unwrap().table.len(), 1);
+    #[cfg(windows)]
+    {
+        let scheme = wubi.load().unwrap();
+        let extra = scheme.association_extra.as_ref().unwrap();
+        assert!(
+            extra
+                .complete_text("中国", 100)
+                .iter()
+                .any(|hit| hit.text == "中国人" && hit.pinyin == "klww")
+        );
+        assert!(scheme.table.lookup("klww", 10).is_empty());
+    }
 
     let user = root.join("user");
     write(
@@ -267,6 +279,8 @@ fn a_packed_bundled_scheme_reads_its_metadata() {
     let wubi = find(WUBI86, Some(&user), Some(&bundled)).unwrap();
     assert_eq!(wubi.label, "我的五笔");
     assert!(!wubi.bundled);
+    #[cfg(windows)]
+    assert!(wubi.load().unwrap().association_extra.is_none());
 
     // 用户目录里的 .qj 不当方案：那边一套方案一个目录
     std::fs::copy(bundled.join("wubi86.qj"), user.join("schemes/huma.qj")).unwrap();

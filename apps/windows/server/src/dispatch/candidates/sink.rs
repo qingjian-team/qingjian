@@ -71,6 +71,13 @@ pub enum CandidateMouse {
     /// 左键点中候选或译词。
     Click(HitTarget),
 
+    /// 来自指定候选帧的词语联想点击。
+    AssociationClick {
+        batch: u64,
+        page: usize,
+        offset: usize,
+    },
+
     /// 右键这一页第 `offset` 格，光标在屏幕 `point`（物理像素）。
     Menu { offset: usize, point: (i32, i32) },
 

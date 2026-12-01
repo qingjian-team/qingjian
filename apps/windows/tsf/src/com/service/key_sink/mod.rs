@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use windows::Win32::Foundation::{FALSE, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+    VK_BACK, VK_CAPITAL, VK_ESCAPE, VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
 use windows::core::{BOOL, GUID, Ref, Result};
@@ -38,8 +38,18 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
         self.note_key_down(vk, lparam);
+        if self.shared.has_pending_association() {
+            self.shared.cancel_association();
+            self.shared.hide_candidates();
+        }
         if self.keyboard_disabled(&pic) {
+            if self.shared.following_up() {
+                self.shared.end_composing();
+            }
             return Ok(FALSE);
+        }
+        if self.shared.following_up() && self.shared.last_context().as_ref() != pic.ok().ok() {
+            self.shared.end_composing();
         }
         let event = self.key_event(vk, is_repeat(lparam));
         if let Some(eat) = self
@@ -54,6 +64,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         // 下一轮在组句外长按退格时第一记被吃、系统的自动重复被截断，
         // 表现为「只删一个就不动了」。
         if !eat {
+            if self.shared.following_up() {
+                self.shared.end_composing();
+            }
             self.shared.set_emptied_backspace(false);
         }
         Ok(eat.into())
@@ -220,6 +233,18 @@ impl TextService_Impl {
             return true;
         }
         let input = self.input_settings.get().unwrap_or_default();
+        if self.shared.following_up() {
+            return event.virtual_key == u32::from(VK_ESCAPE.0)
+                || (input.wubi_association && matches!(event.virtual_key, 0x21 | 0x22))
+                || input.accepts_wubi_follow_up_space(event)
+                || eats_key(
+                    event,
+                    false,
+                    false,
+                    input.shift_letter_compose,
+                    input.english_candidates,
+                );
+        }
         eats_key(
             event,
             self.shared.composing(),
@@ -379,6 +404,10 @@ impl TextService_Impl {
                     && (self.shared.composing() || self.shared.emptied_backspace());
                 self.shared.set_emptied_backspace(emptied);
                 self.shared.follow_frame(&response.frame);
+                let association = response.frame.association.clone();
+                if let Some(intent) = &association {
+                    self.shared.begin_association(intent.request);
+                }
                 self.shared
                     .candidate_list()
                     .show(&response.frame, pic.ok().ok());
@@ -408,6 +437,7 @@ impl TextService_Impl {
                     preedit,
                     consumed,
                     caret: response.caret,
+                    association,
                 }
             }
             Ok(KeyReply::NeedSelection { request }) => {
@@ -452,7 +482,7 @@ impl TextService_Impl {
                 }
                 let mut text = commit.unwrap_or_default();
                 text.push(c);
-                self.update_document(pic, Some(text), String::new(), None);
+                self.update_document(pic, Some(text), String::new(), None, None);
                 true
             }
             // 放行的功能键：Server 没动缓冲区，交还应用（应用处理这个键时光标可能会移）。
@@ -467,11 +497,12 @@ impl TextService_Impl {
                     commit,
                     preedit,
                     caret,
+                    association,
                     ..
                 },
                 _,
             ) => {
-                self.update_document(pic, commit, preedit, caret);
+                self.update_document(pic, commit, preedit, caret, association);
                 true
             }
             // 读选区是异步的：先吃掉这个键，选区文本在回调里发给 Server。
@@ -523,6 +554,7 @@ fn digit_passthrough_native(next: &Next) -> bool {
             commit,
             preedit,
             caret: None,
+            ..
         } if preedit.is_empty() && commit.as_ref().is_none_or(|text| text.is_empty())
     ) || matches!(next, Next::Abort)
 }

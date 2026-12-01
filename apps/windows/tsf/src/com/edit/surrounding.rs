@@ -98,6 +98,12 @@ fn private_input(context: &ITfContext, ec: u32, range: &ITfRange) -> bool {
     }
 }
 
+/// 联想轮询不重复记录输入范围。
+pub(super) fn private_for_association(context: &ITfContext, ec: u32, range: &ITfRange) -> bool {
+    input_scopes(context, ec, range)
+        .is_ok_and(|scopes| scopes.iter().any(|scope| SECRET_SCOPES.contains(scope)))
+}
+
 /// 应用给 `range` 声明的全部输入范围；哪一步拿不到就说哪一步。
 fn input_scopes(
     context: &ITfContext,

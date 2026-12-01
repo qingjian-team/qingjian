@@ -14,16 +14,27 @@ const CLICK_SINCE: u32 = 8;
 impl Router {
     /// 候选窗口上点中了候选或译词（UI 线程经工人通道送来）。
     pub fn handle_click(&mut self, target: HitTarget) {
+        self.expire_follow_ups();
         if let HitTarget::Page(step) = target {
             return self.handle_page_turn(step);
         }
         let Some(session) = self.click_session() else {
             return;
         };
-        if self.translation.is_some() || !self.composing() {
+        if self.translation.is_some() {
+            return;
+        }
+        if matches!(
+            self.composed,
+            Some(crate::dispatch::composed::Composed::WordAssociation { .. })
+        ) {
             return;
         }
         let text = match target {
+            HitTarget::Candidate(offset) if self.has_follow_ups() => {
+                self.commit_follow_up_at(offset)
+            }
+            _ if !self.composing() => None,
             HitTarget::Candidate(offset) => self
                 .slot_index(offset + 1)
                 .and_then(|index| self.commit_index(index)),
@@ -41,8 +52,35 @@ impl Router {
         self.deliver_clicked(session, text);
     }
 
+    pub(in crate::dispatch) fn handle_association_click(
+        &mut self,
+        batch: u64,
+        page: usize,
+        offset: usize,
+    ) {
+        self.expire_follow_ups();
+        if !matches!(&self.composed,
+            Some(crate::dispatch::composed::Composed::WordAssociation { view, page: current, .. })
+                if *view == batch && *current == page)
+        {
+            return;
+        }
+        let Some(session) = self.click_session() else {
+            return;
+        };
+        if let Some(text) = self.select_word_association(offset) {
+            self.deliver_clicked(session, text);
+        }
+    }
+
     /// 点翻页箭头或滚轮翻页：和翻页键一样走 `page`，只重画候选窗，组句文字不变、不用告诉 DLL。
     pub fn handle_page_turn(&mut self, step: isize) {
+        self.expire_follow_ups();
+        if self.page_word_association(step) {
+            let shown = self.self_drawn_frame();
+            self.reconcile_candidates(&shown);
+            return;
+        }
         if self.focused.is_none() || self.translation.is_some() || !self.composing() {
             return;
         }
@@ -66,7 +104,7 @@ impl Router {
         let pending = self.take_clicked(session).unwrap_or_default() + &text;
         // 选的词没选完一段拼音时留在组句里，没有要交给 DLL 的
         self.clicked = (!pending.is_empty()).then_some((session, pending));
-        self.recompose();
+        self.recompose(Some(&text));
         let shown = self.self_drawn_frame();
         self.reconcile_candidates(&shown);
     }

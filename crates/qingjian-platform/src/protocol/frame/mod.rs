@@ -1,14 +1,16 @@
 //! 一次要绘制的组句状态：preedit 行加候选页。
 
+mod association;
 pub mod preedit;
 
+pub use association::AssociationIntent;
 pub use preedit::{PreeditKind, PreeditSegment};
 
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use qingjian_core::CandidateList;
+use qingjian_core::{CandidateKind, CandidateList};
 
 use crate::{Appearance, LayoutMode, PreeditMode};
 
@@ -16,6 +18,13 @@ use crate::{Appearance, LayoutMode, PreeditMode};
 /// 空 [`Frame`]（`preedit` 与 `candidates` 都空）表示没有在组句，DLL 收起候选窗口。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Frame {
+    /// 跟随本帧上屏文本执行的词语联想写入请求。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub association: Option<AssociationIntent>,
+
+    /// 词语联想候选批次，用于识别排队的鼠标点击。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub association_batch: Option<u64>,
     /// 组句拼音行的分段，按顺序拼成整行。
     pub preedit: Vec<PreeditSegment>,
 
@@ -103,6 +112,17 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// 只有形码词、没有组句文本的帧是上屏后的接续词，仍可用普通候选的协议显示。
+    pub fn is_code_follow_up(&self) -> bool {
+        !self.symbol_panel
+            && self.preedit.is_empty()
+            && self
+                .candidates
+                .items
+                .first()
+                .is_some_and(|item| item.kind == CandidateKind::Code)
+    }
+
     /// 没有在组句：DLL 据此收起候选窗口。提示不算数（见 [`notice`](Self::notice)），开着的符号面板算。
     pub fn is_empty(&self) -> bool {
         self.preedit.is_empty() && self.candidates.items.is_empty() && !self.symbol_panel
