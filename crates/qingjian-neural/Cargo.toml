@@ -19,6 +19,8 @@ metal = ["candle-core/metal", "candle-nn/metal"]
 zhiyi = []
 # 知意的 int8 ONNX 走 ONNX Runtime（Windows 用，CPU）；运行库在运行时按路径加载，编译时不用
 zhiyi-onnx = ["zhiyi", "dep:ort"]
+# ochwpro 手写识别（StrokeTransformer，鸿蒙手写面板用）
+ochw = []
 
 [dependencies]
 qingjian-core.workspace = true

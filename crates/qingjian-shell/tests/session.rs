@@ -1,9 +1,9 @@
 //! 会话层端到端：样例词库上走一遍 敲键 → 选词 → 上屏。
 use std::path::Path;
 
-use qingjian_shell::{Frame, InputOptions, Session};
 use qingjian_core::{Engine, Language};
 use qingjian_dictionary::Dictionary;
+use qingjian_shell::{Frame, InputOptions, Session};
 use qingjian_translate::Glossary;
 
 fn sample(name: &str) -> std::path::PathBuf {
@@ -16,8 +16,7 @@ fn session() -> Session {
     let glossary = Glossary::from_path(Language::English, sample("glossary-en.tsv")).unwrap();
     let engine = Engine::new(Dictionary::from_path(sample("dict.tsv")).unwrap())
         .with_translator(Box::new(glossary));
-    let code_table =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
+    let code_table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
     let user_dir = std::env::temp_dir().join(format!("qingjian-session-{}", std::process::id()));
     Session::new(engine, code_table, sample(""), user_dir)
 }

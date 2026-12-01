@@ -150,6 +150,7 @@
 - [ ] 安卓设置里加「拼写纠错」开关（`[general] spelling_correction`，2026-10-26 桌面三平台已接；安卓引擎缺省开着，Kotlin 设置页与 `InputOptions` 还没传这一项）
 - [ ] 安卓的自定义短语与设置导入导出（#746）：桌面设置程序已能导入导出短语（与配置文件同一写法的 TOML）与设置（「高级」页），安卓的短语另存在 `PhraseBook`，要在安卓设置里加同样的导入导出、读写同一种文件，两边才能互相搬
 - [ ] ★ 鸿蒙端接入 qingjian 内核（`apps/ohos`，壳 UI 已完成）：分期任务与验收见 [ohos-core.md](ohos-core.md)，M0 Rust 交叉编译与 NAPI 基建是第一步
+- [ ] 鸿蒙手写一期真机验收（识别 / 入口 / 设置页代码已接，见 [design/harmony-handwriting.md](../design/harmony-handwriting.md) 分期一节）：写「青」「简」候选前五、抬笔到首候选耗时（目标 150 ms）、CASIA 再分发条款发布前确认；二期叠写（Rust 移植 DP 切分）待做
 - [ ] 设置项的平台缺口（设置程序 `apps/settings/src/support/` 表里标「待实现」的项，输入法接上之前设置里不显示；测试逐条对照这里）：
   - [ ] 辅码：Linux
   - [ ] 默认英文模式：macOS
@@ -183,4 +184,4 @@
   `[general] scheme` 收敛与配置迁移一起做（顺带解掉〇里的「配置文件版本迁移」）
 - [ ] 自定义形码方案：Core / 平台 / CLI / Windows / macOS / 新版设置程序已做（2026-10-20，见 [wubi.md](wubi.md) 五之三），
   Linux 壳已接形码（2026-11-05，见 [验证记录](../notes/linux-wubi.md)）；剩 Windows 与 macOS 真机验顶字和满码自动上屏
-- [ ] 复杂方案收尾（与上一条共用「输入方案」抽象）：注音只在 Core 与 Windows 接了，macOS 侧还没接；双拼的方案切换要等 `[general] scheme`
+- [ ] 复杂方案收尾（与上一条共用「输入方案」抽象）：注音在 Core、Windows 与鸿蒙端都接了（鸿蒙键盘布局 2026-11-28，键位对齐安卓；真机验收未做），macOS 侧还没接；双拼的方案切换要等 `[general] scheme`

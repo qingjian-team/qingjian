@@ -23,6 +23,9 @@ DATA = RAWFILE / "data"
 PRODUCT = ["dict.qj", "lm.qj", "glossary-en.qj", "glossary-zh.qj", "english.qj", "dicts/idioms.qj", "dicts/general.qj"]
 SAMPLE = ["dict.tsv", "glossary-en.tsv", "english.tsv"]
 ALWAYS = ["emoji-zh.tsv", "emoji-en.tsv"]
+# 手写识别模型（ochwpro，assets/handwriting，转换脚本 tools/ochw-convert）：没转出来就跳过，
+# 手写面板提示「模型未就绪」，入口不灰（docs/design/harmony-handwriting.md）
+HANDWRITING = ["handwriting/ochw_model_fp16.safetensors", "handwriting/char_index.json"]
 
 
 def copy_into(source: Path, rel: str, target_rel: str | None = None) -> None:
@@ -50,6 +53,9 @@ def main() -> int:
             copy_into(ROOT / "assets/sample", rel)
     for rel in ALWAYS:
         copy_into(ROOT / "assets/emoji", rel)
+    for rel in HANDWRITING:
+        if (ROOT / "assets" / rel).is_file():
+            copy_into(ROOT / "assets", rel)
     for rel in sorted((ROOT / "assets/levels").glob("levels-*.tsv")):
         copy_into(ROOT / "assets/levels", rel.name)
     # 键一律 / 分隔（鸿蒙 rawfile 路径不认 Windows 反斜杠）；manifest 不算自己

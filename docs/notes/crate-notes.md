@@ -307,6 +307,17 @@ ONNX 版另有 composition 头 `char_logits`（每个拼音槽位一行、6163 �
 `ChoiceScorer::compose` 取它、逐行 log softmax，接到 Core 的 `ChoiceModel::compose`；candle 版没接这个头，返回 `None`。
 它对每个音节各自出分布，字与字之间不管连贯（单用它逐位取最好：`yanxiashigong` → 眼下是公），所以只当整句词图里的字分数用，成词交给词图。
 
+feature `ochw` 是手写识别模型 ochwpro（`ochw::OchwRecognizer`，实现 Core 的 `HandwritingRecognizer`）：StrokeTransformer
+（github.com/ximeiorg/ochwpro，CASIA-OLHWDB 训练，7356 类汉字，约 1.72M 参数）——每笔先均匀下采样到 8 点（必留首尾，
+对齐上游 `demo.py::_simplify_strokes`），再转 5 维笔画特征（bbox 归一的 x/y、按跨度归一的 dx/dy、笔末 pen_down=0，
+超 512 点截断）→ Linear(5→192) → [CLS] + 可学习位置编码 → 3 层 pre-norm Transformer（4 头、FFN 384、GELU）→
+[CLS] 过 LayerNorm 与两层 MLP 头。候选先取 top_k×5 再滤杂符号（`is_usable`：汉字 + ASCII 数字字母都留，字表里本来就有这些类并训练过；滤掉的是 `∑ ∫ ↖ ①` 之类），
+滤完取 8 条。权重 `assets/handwriting/ochw_model_fp16.safetensors`
+（FP16，3.3 MB，`tools/ochw-convert/convert.py` 从 ModelScope `bikeand/ochwpro` 的 `.pt` 转出，键名保持上游）+
+`char_index.json`，随 HAP 打包、沙箱 `data/handwriting/` 加载；推理批量恒为 1、序列取实际长度，不用 padding 与掩码。
+两个必要的预处理都不能省：不下采样时真机密集点（每笔几十~几百）会让「十」认成符号 `+`，不过滤时非汉字会占满候选。
+torch 对拍的坑：`nn.TransformerEncoderLayer` 位置参数第 6 个是 `layer_norm_eps` 不是 `batch_first`，复现结构时必须用关键字参数。
+
 Core 侧（`engine/choice`）：整句转换前按（前文, 音节串）取这张字分布表（`Engine::char_table`），没有就记下、和选词打分一起在停顿后送后台，
 回来后重查（与选词重排同一条 `request_rescoring` / `poll_rescoring` 流程，最近 8 张缓存）。停键后要过两轮后台（出字中位约 15 ms，重查后再选词打分约 23 ms），
 两个后台线程交了结果都调壳给的 `Engine::set_rescoring_wake` 回调（`rescoring/wake.rs`），Windows Server 拿它往工人循环投 `Work::Wake`，不等 20 ms 一拍的轮询；
@@ -480,6 +491,8 @@ id 不能撞拼音侧的写法与日志里的 `wubi`（`is_valid_id`），因为
 这里留下帧数据、主题格式、`renderer/build/` 建树、点击区域、状态条与云朵 / 齿轮图标（`icon/`，实现引擎的 `Icon` trait）。改了引擎回来跑本 crate 的快照测试。
 拼音行的段样式 `PreeditStyle`：`Typed` / `Rest`（淡）/ `Struck`（删除线）/ `AuxCode`（淡 + 下划线）/ `Pinned`（同 `Typed` + 下划线，九宫格定下的音节，现在只有 Android 用）。
 拼音行除了 `hits` 另出 `Rendered.preedit`（`PreeditHit`：行的上下沿与各字之间那道缝的 x，按敲的那段样式量，同光标的量法），壳点拼音行时按最近的缝定光标（Android 候选条，Core 的 `Engine::move_cursor_to_marked` 换回缓冲区位置：全拼按字母、双拼按音节、九宫格按键（读出的拼音一个字母对一个键；挪的时候 `keep_nine_key_reading` 把挪之前拼音行的读法记进 `nine_key_unpinned`（键没变只挪光标时留着最早那份，在中间退格时 `follow_nine_key_deletion` 跟着删、后面的前移；光标前是选定的音节时退格先退回成数字，同末尾），光标前的候选按它排、光标后的键由 `nine_key_rest` 按它读，没记到的取第一种写法；`pin_nine_key` 只看光标前的作用域），纠错 / 辅码 / 注音不挪）；按住拼音行拖动时壳按手指横坐标逐格调同一个接口。
+九宫格的退格按字母来源分流：`Engine::nine_key_pinned_spellings` 记着由拼音列 `pin_nine_key` 钉出来的字母段（从前往后），`unpin_nine_key` 只在末尾字母段与栈顶拼写相同时先退回数字重选。长按气泡选的小写字母是 `push` 直接进缓冲区的、不算钉选，所以第一下退格就删掉它（2026-12-01 修鸿蒙「选中小写字母后退格第一下无效」）；`set_input` / `clear` 清钉选记录，`replace_nine_key_input` 替换缓冲区时保住它（pin 追加、unpin 弹出最后一段）。
+
 候选词的差异范围 `Row::diff`：主题的 `text` 节点绑定 `text` 且写了 `diff` 颜色时画成引擎的 `RichText`（`leaf.rs` 的 `spans` 铺满整段），没写就整条同色；截断改了显示文字时 `Row::show_text` 只留没被截掉的范围。Windows 的 GDI 退路不画。
 候选文字的显示截断在 `renderer/build/clip.rs`：建树前把带换行 / 制表符的画成一行（`↵` / `⇥`），超过 `MAX_TEXT_EMS` = 30 字宽的截尾加「…」（字宽估法与矩阵相同）；只改画出来的，壳按序号上屏不受影响。
 
@@ -876,3 +889,4 @@ Windows Server 受控退出使用 ExitCode 返回以刷新既有 tracing 队列�
 - M2 候选条与配色：`fonts/ohos.rs` 在 `bamboo-slip`（ohos target 是 `target_env = "ohos"`，`target_os` 仍是 `linux`，linux.rs 的 cfg 要排除它），字体文件清单按 HarmonyOS Sans 候选列的，缺的跳过走回退、真机实测后收窄。ArkTS 侧 `StripRenderer`（renderStrip + copyStrip → `image.createPixelMapSync`，`srcPixelFormat` RGBA_8888、渲染器出的就是预乘 RGBA）把位图写进 AppStorage，`CandidateBar` 贴图并按 StripMeta 的命中区转发点击、按 `preedit_edges` 挪光标；位图画不出来时退回 ArkTS 按 Frame JSON 自画。配色 `Palette.ets`（keyboardPalette 出口）按（主题, 深浅）缓存写进 AppStorage 的 PAL_* 键，组件 `@StorageProp` 订阅；深浅色读 `resourceManager` 的 `getConfigurationSync().colorMode`（注意 `Configuration.colorMode` 是 `ConfigurationConstant.ColorMode`，两个枚举不能混比）。
 - M3–M6 出口分了四个文件：`out.rs`（会话操作 + M3 的方案 / 选项 / 手势：`qj_set_options` / `qj_set_shuangpin` / `qj_set_wubi` / `qj_set_zhuyin` / `qj_set_japanese` / `qj_set_english_mode` / `qj_pin` / `qj_complete` / `qj_punctuate` / `qj_pair_*` / `qj_set_private` / `qj_swipe` / `qj_set_contacts` / `qj_expression_char`）+ `panels.rs`（面板目录 / 剪贴板 / 常用语：`qj_panel_catalog` / `qj_panel_common` / `qj_record_panel_use` / `qj_skin_tones` / `qj_clipboard` / `qj_phrases` / `qj_phrase_rules` / `qj_text_pieces` / `qj_reload_phrases` / `qj_code_view`）+ `store.rs`（设置页数据：`qj_usage_stats` / `qj_stats_detail` / `qj_vocabulary` / `qj_dictionaries` / `qj_learning_files` / `qj_clear_learning` / `qj_setting_choices` / `qj_shuangpin_choices` / `qj_shuangpin_keycaps` / `qj_themes`）+ `cloud.rs`（`qj_set_cloud` / `qj_set_gloss_fill` / `qj_translate` / `qj_poll_translation` / `qj_set_metered` / `qj_cloud_test` / `qj_set_surrounding` / `qj_poll_prediction` / `qj_create_translation` 与语音的 `qj_set_voice` / `qj_voice_*` / `qj_commit_voice` / `qj_poll_voice` / `qj_voice_test`）。store 出口不要句柄、按目录读文件；可空配置（云端 / 语音 settings）走 null 指针 =「没配」。napi_init.cpp 按参数形状封装（`FrameStrOp` / `Str3JsonFn` / `BoolOptStrOp`…），新出口加一行声明一行注册。
 - ArkTS 壳侧：设置落 `ImePrefs`（preferences，dataGroupIds 批下来走共享沙箱，`getGroupDir` 是异步的所以 `ImeShare.init` 先探测再缓存），影响候选的项由 `optionsObject()` 拼 `InputOptions` JSON 整份交 `set_options`；store 数据经 `ImeEngine` 的薄封装（`ImeEngine.dataDir/userDir` 在 start 时记下，主应用进程里由 `setDirs` 给共享沙箱路径）。密钥在 `SecretStore`（`@kit.AssetStoreKit` 的 asset：Tag.ALIAS / Tag.SECRET / Tag.RETURN_TYPE + ReturnType.ALL，值要 Uint8Array）。
+- M7 手写（2026-11-28）：`out.rs` 加 `qj_handwrite_load`（同步加载 `data/handwriting/` 下的 ochwpro 权重并 `set_handwriting` 进 Session，进面板时调一次）/ `qj_handwrite_available` / `qj_handwrite_recognize`（笔迹 `[[[x,y],…],…]` JSON，候选走普通帧回壳）/ `qj_handwrite_clear`。`qingjian-shell` 的 Session 加 `handwrite.rs`：候选只在空闲态放着，`select` / `space` 优先走手写分支（`Engine::commit_handwrite`，输入日志来源 `handwrite`），任何打字操作收掉；`Frame` 加 `handwriting_status`（「手写 · N 笔」，painter 画在拼音行位）。ArkTS：`HandwritePanel` 抬笔即识别、有候选时候选条位挂真 `CandidateBar`、`ImeState.HANDWRITE_COMMIT` 计数清笔迹；入口三处（K22 工具栏 / K23 功能面板 / K24 输入方式）+ A12 设置页（田字格开关 `hwGrid`）。candle 对 ohos target 编译通过（gemm 纯 Rust，无需额外配置）。

@@ -20,6 +20,7 @@ export const reset: (handle: number) => string | undefined;
 export const setNineKey: (handle: number, on: boolean) => string | undefined;
 export const setTraditional: (handle: number, on: boolean) => string | undefined;
 export const hasOffer: (handle: number) => boolean;
+export const hasFollowUps: (handle: number) => boolean;
 export const setAppearance: (handle: number, theme: string, textScale: number) => void;
 export const renderStrip: (handle: number, highlighted: number, scale: number,
   dark: boolean, visibleWidth: number) => string | undefined;
@@ -89,3 +90,9 @@ export const voiceCancel: (handle: number) => void;
 export const pollVoice: (handle: number) => string | undefined;
 export const setVoice: (handle: number, settings: string | undefined | null) => void;
 export const voiceTest: (settings: string) => string | undefined;
+
+// ---------- M7：手写识别 ----------
+export const handwriteAvailable: (handle: number) => boolean;
+export const handwriteLoad: (handle: number, modelDir: string) => boolean;
+export const handwriteRecognize: (handle: number, strokes: string) => string | undefined;
+export const handwriteClear: (handle: number) => string | undefined;

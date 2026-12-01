@@ -13,8 +13,10 @@ const BOARD_PAD: number = 4;
 const GAP: number = 3.5;
 const BOTTOM_H: number = 50;
 const BOTTOM_GAP: number = 5;
-/** 左右功能列同宽 */
-const SIDE_W: number = 44;
+/** 左侧标点/符号列宽 */
+const SIDE_W: number = 46;
+/** 右侧功能列宽：与底行绿色回车键同宽（KeyLayout 里回车固定 56） */
+const RIGHT_W: number = 56;
 
 @Component
 export struct NineKeyKeyboard {
@@ -22,6 +24,8 @@ export struct NineKeyKeyboard {
   @StorageProp(ImeState.PANEL_W) panelW: number = 360;
   @StorageProp(ImeState.PANEL_H) panelH: number = 272;
   @StorageProp(ImeState.MODE) mode: string = ImeState.MODE_NINE;
+  /** 全角标点开关变了重画左列（，。？！的键面换全 / 半角） */
+  @StorageProp(ImeState.FULL_WIDTH) fullWidth: boolean = true;
 
   /** 数字九宫格：键位表整组换成数字那套 */
   private isPad(): boolean {
@@ -50,7 +54,7 @@ export struct NineKeyKeyboard {
   }
 
   private gridW(): number {
-    return Math.max(60, this.panelW - BOARD_PAD * 2 - SIDE_W * 2 - GAP * 2);
+    return Math.max(60, this.panelW - BOARD_PAD * 2 - SIDE_W - RIGHT_W - GAP * 2);
   }
 
   private cellW(): number {
@@ -70,14 +74,25 @@ export struct NineKeyKeyboard {
     return (this.topH() - GAP * 3) / 4;
   }
 
-  /** 左列：一列可上下滑的按键（九宫格是标点，数字键盘是符号），一屏 4 个 */
+  /** 3×3 区左边缘在面板内的 x（长按气泡贴边夹紧要用真值） */
+  private gridLeft(): number {
+    return BOARD_PAD + SIDE_W + GAP;
+  }
+
+  /** 一个格键左边缘在面板内的 x */
+  private gridKeyLeft(col: number): number {
+    return this.gridLeft() + col * (this.cellW() + GAP);
+  }
+
+  /** 左列：一列可上下滑的按键（九宫格是标点，数字键盘是符号），一屏 4 个。
+   *  列里的键不接管滑动（cursorDrag: false），上下滑留给 Scroll。 */
   @Builder
   sideColumn() {
     Scroll() {
       Column({ space: GAP }) {
         ForEach(this.leftCol(), (k: KeyDef, idx: number) => {
-          KeyCap({ k: k, w: SIDE_W, h: this.leftCellH() })
-        }, (k: KeyDef, idx: number) => `side_${this.mode}_${idx}_${k.data}`)
+          KeyCap({ k: k, w: SIDE_W, h: this.leftCellH(), cursorDrag: false })
+        }, (k: KeyDef, idx: number) => `side_${this.mode}_${idx}_${k.data}_${k.label}`)
       }
     }
     .width(SIDE_W)
@@ -96,9 +111,13 @@ export struct NineKeyKeyboard {
         Column({ space: GAP }) {
           ForEach(this.gridRows(), (row: KeyDef[], rowIndex: number) => {
             Row({ space: GAP }) {
-              ForEach(row, (k: KeyDef, colIndex: number) => {
-                KeyCap({ k: k, w: this.cellW(), h: this.cellH() })
-              }, (k: KeyDef, colIndex: number) => `g_${this.mode}_${rowIndex}_${colIndex}`)
+          ForEach(row, (k: KeyDef, colIndex: number) => {
+            KeyCap({
+              k: k, w: this.cellW(), h: this.cellH(),
+              // 数字键有长按气泡（选字母 / 数字），气泡比键宽要贴边夹紧
+              panelLeft: this.gridKeyLeft(colIndex)
+            })
+          }, (k: KeyDef, colIndex: number) => `g_${this.mode}_${rowIndex}_${colIndex}`)
             }
             .width('100%')
             .height(this.cellH())
@@ -108,13 +127,13 @@ export struct NineKeyKeyboard {
         .width(this.gridW())
         .height('100%')
 
-        // 右列
+        // 右列（与底行回车键同宽）
         Column({ space: GAP }) {
           ForEach(this.rightCol(), (k: KeyDef, idx: number) => {
-            KeyCap({ k: k, w: SIDE_W, h: this.cellH() })
+            KeyCap({ k: k, w: RIGHT_W, h: this.cellH() })
           }, (k: KeyDef, idx: number) => `r_${this.mode}_${idx}_${k.label}`)
         }
-        .width(SIDE_W)
+        .width(RIGHT_W)
         .height('100%')
       }
       .width('100%')

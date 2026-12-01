@@ -25,6 +25,8 @@ export struct TopBar {
       ImeSession.openPicker();
     } else if (id === 'voice') {
       ImeSession.openVoice();
+    } else if (id === 'handwrite') {
+      ImeSession.toggleHandwrite();
     } else if (id === 'symbol') {
       ImeSession.openSymbol(0);
     } else if (id === 'clipboard') {
@@ -47,22 +49,18 @@ export struct TopBar {
   build() {
     Column() {
       Row({ space: 0 }) {
-        // 品牌标：绿底两根竹简，点进功能面板
-        Row({ space: 2 }) {
-          Column().width(4).height(15).borderRadius(1).backgroundColor('#F2FFFFFF')
-          Column().width(4).height(15).borderRadius(1).backgroundColor('#F2FFFFFF')
-        }
-        .width(30)
-        .height(30)
-        .borderRadius(8)
-        .backgroundColor(this.palBrand)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .margin({ left: 6 })
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
-        .onClick((): void => {
-          ImeSession.openFunctions(0);
-        })
+        // 品牌标：软件图标（前景 glyph 叠品牌底，与桌面图标同源），点进功能面板。
+        // 原来画的两根白竖条太像暂停键，换掉
+        Image($r('app.media.foreground'))
+          .width(30)
+          .height(30)
+          .borderRadius(8)
+          .backgroundColor(this.palBrand)
+          .margin({ left: 6 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .onClick((): void => {
+            ImeSession.openFunctions(0);
+          })
 
         Divider().vertical(true).height(22).strokeWidth(0.5).color(this.palFaint).margin({ left: 6 })
 
@@ -127,7 +125,7 @@ export struct TopBar {
       }
       .width('100%')
       // 高度随候选字号档：candScale 变化触发重建，设置页改完立即生效
-      .height(53 * Math.max(1, this.candScale))
+      .height(59 * Math.max(1, this.candScale))
       .borderRadius(13)
       .backgroundColor(this.palKey)
       .shadow({ radius: 1, offsetX: 0, offsetY: 1.5, color: this.palShadow })

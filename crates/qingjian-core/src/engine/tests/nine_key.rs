@@ -293,3 +293,28 @@ fn an_unpinned_syllable_keeps_the_reading_the_user_picked() {
     engine.backspace(false);
     assert_eq!(engine.query().unwrap().candidates.items[0].text, "米");
 }
+
+/// 长按气泡选的小写字母是直接 push 进缓冲区的，不算拼音列钉选：
+/// 第一下退格就该删掉它，不要先退回数字（鸿蒙「点删除第一下无效」）。
+#[test]
+fn bubbled_letter_backspace_deletes_without_unpinning() {
+    let mut engine = nine_key();
+    engine.push('6');
+    engine.push('4');
+    engine.push('g');
+    assert_eq!(engine.composition().text(), "64g");
+    engine.backspace(false);
+    assert_eq!(engine.composition().text(), "64", "气泡选的字母直接删掉");
+}
+
+/// 拼音列钉选的字母段仍先退回数字，不受气泡选字母修复影响。
+#[test]
+fn pinned_syllable_unpins_when_typed_not_set_input() {
+    let mut engine = nine_key();
+    engine.push('6');
+    engine.push('4');
+    assert!(engine.pin_nine_key("ni"));
+    assert_eq!(engine.composition().text(), "ni");
+    engine.backspace(false);
+    assert_eq!(engine.composition().text(), "64", "钉选段退回成数字，可重选");
+}

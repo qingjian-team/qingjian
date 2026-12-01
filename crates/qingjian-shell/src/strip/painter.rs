@@ -68,17 +68,30 @@ impl StripPainter {
             .filter(|(_, candidate)| has_emoji(&candidate.text))
             .map(|(i, _)| i)
             .collect();
+        let rows = rows(&frame.candidates, self.text_scale, |text, size| {
+            self.renderer.measure_points(text, size)
+        });
+        // 联想 / 补全 / 手写帧没有拼音行：放一个空格占住拼音行那一截（同一样式同高），
+        // 候选行与组字时从同一个高度开始，条也不会在字底下露出一道位图边。
+        // 提示（删词结果）优先。手写态不再往拼音行画「手写 · N 笔」：顶栏工具栏已表明
+        // 手写态，那行文字与工具栏叠着显示会重影（2026-12-01），有空格占位时拼音行
+        // 点击区域是空的，点了没有副作用。
+        let status = if !frame.notice.is_empty() {
+            Some(frame.notice.clone())
+        } else if frame.preedit.is_empty() && !rows.is_empty() {
+            Some(" ".to_owned())
+        } else {
+            None
+        };
         self.content = RenderFrame {
             preedit: (!frame.preedit.is_empty()).then(|| preedit(frame)),
-            rows: rows(&frame.candidates, self.text_scale, |text, size| {
-                self.renderer.measure_points(text, size)
-            }),
+            rows,
             highlighted: None,
             footer: None,
             previous_page: false,
             next_page: false,
             sentence: None,
-            status: (!frame.notice.is_empty()).then(|| frame.notice.clone()),
+            status,
             mode: Mode::default(),
             columns: 0,
             column_ems: Vec::new(),

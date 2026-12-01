@@ -19,6 +19,7 @@ pub mod emoji;
 pub mod engine;
 pub mod english;
 pub mod fuzzy;
+pub mod handwriting;
 pub mod history;
 mod i18n;
 pub mod japanese;
@@ -66,6 +67,9 @@ pub use engine::{
 };
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};
+pub use handwriting::{
+    HANDWRITE_CANDIDATES_MAX, HandwritingRecognizer, NoHandwriting, Stroke, StrokeCandidate,
+};
 pub use japanese::RomajiComposer;
 pub use panel::{
     NoPanelHistory, PANEL_COLUMNS, PanelGroup, PanelHistory, PanelSection, PanelUse, SymbolPanel,

@@ -150,8 +150,7 @@ pub extern "C" fn qj_shuangpin_keycaps(scheme: *const c_char) -> *mut c_char {
     let scheme = catch(|| c_str(scheme)).flatten();
     match scheme {
         Some(scheme) => read_json("取双拼键印", || {
-            serde_json::to_string(&qingjian_shell::shuangpin_keycaps(&scheme))
-                .unwrap_or_default()
+            serde_json::to_string(&qingjian_shell::shuangpin_keycaps(&scheme)).unwrap_or_default()
         }),
         None => std::ptr::null_mut(),
     }

@@ -7,6 +7,7 @@
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
 import { Native } from '../model/Native';
+import { GridSource } from '../model/GridSource';
 import { GROUP_EMOJI, SymCategory, categoriesWithCommon,
   kaomojiItems, loadPanelCatalog, recordPanelUse } from '../data/SymbolData';
 import { PanelHead } from './PanelHead';
@@ -19,7 +20,7 @@ const FALLBACK_CATS: SymCategory[] = [
 @Component
 export struct EmojiPanel {
   @StorageLink(ImeState.EMOJI_TAB) tab: number = 0;
-  @StorageLink(ImeState.EMOJI_CAT) cat: number = 0;
+  @StorageLink(ImeState.EMOJI_CAT) @Watch('syncEmojiSource') cat: number = 0;
   @StorageProp(ImeState.PAL_KEY) palKey: string = '#FFFFFF';
   @StorageProp(ImeState.PAL_PRESSED) palPressed: string = '#D3D7CC';
   @StorageProp(ImeState.PAL_ON_BRAND) palOnBrand: string = '#1F221A';
@@ -30,6 +31,9 @@ export struct EmojiPanel {
   @State cats: SymCategory[] = FALLBACK_CATS;
   /** 颜文字条目 */
   @State kaomoji: string[] = [];
+  /** Emoji 与颜文字的懒加载源：大分类几百条，ForEach 全建会卡面板 */
+  private emojiSource: GridSource = new GridSource();
+  private kaomojiSource: GridSource = new GridSource();
   /** 长按出的肤色选择条：当前条目与五档 */
   @State tonesFor: string = '';
   @State tones: string[] = [];
@@ -42,9 +46,16 @@ export struct EmojiPanel {
       this.cats = FALLBACK_CATS;
     }
     this.kaomoji = kaomojiItems();
+    this.kaomojiSource.set(this.kaomoji);
     if (this.cat >= this.cats.length) {
       AppStorage.setOrCreate(ImeState.EMOJI_CAT, 0);
     }
+    this.syncEmojiSource();
+  }
+
+  /** 小类切了：把新一类的表情换给懒加载源 */
+  private syncEmojiSource(): void {
+    this.emojiSource.set(this.emojis());
   }
 
   private emojis(): string[] {
@@ -117,7 +128,7 @@ export struct EmojiPanel {
       Column() {
         if (this.tab === 0) {
           Grid() {
-            ForEach(this.emojis(), (emoji: string, index: number) => {
+            LazyForEach(this.emojiSource, (emoji: string, index: number) => {
               GridItem() {
                 Button({ type: ButtonType.Normal, stateEffect: true }) {
                   Text(emoji)
@@ -150,7 +161,7 @@ export struct EmojiPanel {
           .scrollBar(BarState.Off)
         } else {
           Grid() {
-            ForEach(this.kaomoji, (text: string, index: number) => {
+            LazyForEach(this.kaomojiSource, (text: string, index: number) => {
               GridItem() {
                 Text(text)
                   .fontSize(13)

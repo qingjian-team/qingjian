@@ -1,9 +1,9 @@
 //! 语音：识别结果经会话上屏，按设置接识别方，没接时报不可用。
 use std::path::Path;
 
-use qingjian_shell::{Session, VoiceSettings};
 use qingjian_core::Engine;
 use qingjian_dictionary::Dictionary;
+use qingjian_shell::{Session, VoiceSettings};
 
 fn sample(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

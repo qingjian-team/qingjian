@@ -1,7 +1,9 @@
 /**
  * 按键长按候选气泡：横排槽位的命中逻辑（纯逻辑，无 ArkUI 声明，宿主机可自检）。
- * 照搬安卓 ChoicePopup.track()：气泡按槽位等宽横排、对着键居中，手指 x 落在哪个
- * 槽位就高亮哪个；抖过阈值才开始跟随，横滑出气泡一段或往下滑出键底一行算取消。
+ * 照搬安卓 ChoicePopup.track()：气泡按槽位等宽横排、对着键居中，手指滑到哪项高亮哪项；
+ * 抖过阈值才开始跟随，往下滑出键底一行算取消。
+ * 气泡浮在键上方、手指一直停在键上，所以命中按「相对按下点的位移」算：按下点就是
+ * 默认选中项，往左滑只往左、往右滑往右，不会因气泡贴边夹紧而一动手就先跳到另一侧。
  */
 export class ChoicePopup {
   /** 当前候选字符 */
@@ -18,6 +20,8 @@ export class ChoicePopup {
   public tracking: boolean = false;
   /** 按下时的 x（vp，相对键左上角） */
   private anchorX: number = 0;
+  /** 弹开时的默认高亮：按位移映射的零点 */
+  private baseHighlight: number = 0;
 
   /**
    * 弹气泡：按 items 数与键宽算横排位置；initial 是长按不滑时默认选中的项。
@@ -39,6 +43,7 @@ export class ChoicePopup {
     }
     this.left = left;
     this.highlight = initial >= 0 && initial < items.length ? initial : 0;
+    this.baseHighlight = this.highlight;
     this.tracking = false;
   }
 
@@ -64,21 +69,15 @@ export class ChoicePopup {
       this.highlight = -1;
       return -1;
     }
-    const inBubble: number = x - this.left;
-    // 横向滑出气泡一段也算取消（仿安卓 SIDE_SLOP）
-    if (inBubble < -24 || inBubble > this.totalW + 24) {
+    // 相对按下点：每过半格挪一项，滑出两端取消
+    const steps: number = Math.floor((x - this.anchorX) / this.slotW + 0.5);
+    const idx: number = this.baseHighlight + steps;
+    if (idx < 0 || idx >= this.items.length) {
       this.highlight = -1;
       return -1;
     }
-    const idx: number = Math.floor(inBubble / this.slotW);
-    if (idx < 0) {
-      this.highlight = 0;
-    } else if (idx >= this.items.length) {
-      this.highlight = this.items.length - 1;
-    } else {
-      this.highlight = idx;
-    }
-    return this.highlight;
+    this.highlight = idx;
+    return idx;
   }
 
   /** 抬手取结果并清空；返回 -1 是取消（不上屏） */

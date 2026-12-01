@@ -394,6 +394,9 @@ struct SetRowProxy {
 @Component
 export struct AboutSettingsPage {
   @State version: string = '';
+  /** 进开源许可页（SettingsNav 把栈操作传进来） */
+  onOpenLicenses: () => void = (): void => {
+  };
 
   aboutToAppear(): void {
     try {
@@ -446,18 +449,28 @@ export struct AboutSettingsPage {
           .width('100%')
           .padding(14)
           Divider().color($r('app.color.set_line')).strokeWidth(0.5).margin({ left: 14, right: 14 })
-          Column() {
-            Text('开源许可')
-              .fontSize(16)
-              .fontColor($r('app.color.set_text'))
-            Text('GPL-3.0-or-later。词库与数据各有自己的许可，随包说明。')
-              .fontSize(13)
-              .fontColor($r('app.color.set_sub'))
-              .margin({ top: 4 })
+          Row({ space: 10 }) {
+            Column() {
+              Text('开源许可')
+                .fontSize(16)
+                .fontColor($r('app.color.set_text'))
+              Text('开源库与数据资源的来源和许可。')
+                .fontSize(13)
+                .fontColor($r('app.color.set_sub'))
+                .margin({ top: 4 })
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Text('›')
+              .fontSize(18)
+              .fontColor($r('app.color.set_faint'))
           }
-          .alignItems(HorizontalAlign.Start)
           .width('100%')
           .padding(14)
+          .alignItems(VerticalAlign.Center)
+          .onClick((): void => {
+            this.onOpenLicenses();
+          })
         }
 
         Column().height(24)

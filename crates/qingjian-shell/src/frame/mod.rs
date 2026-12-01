@@ -39,6 +39,9 @@ pub struct Frame {
     /// 组句处在算式（`v1+2`）或码点（`u4e00`）里：壳应把数字与运算符交进缓冲区，换数字键盘也不顶首选。
     pub expression: bool,
 
+    /// 手写态的拼音行文字（「手写 · N 笔」）；不在手写态为空。候选条画在拼音行位。
+    pub handwriting_status: String,
+
     /// 这段组句在单字模式（#848）：候选只有单字，展开面板的「单字」标签亮着。
     pub single_chars: bool,
 }
@@ -51,7 +54,7 @@ impl Frame {
         serde_json::to_string(self).unwrap_or_else(|error| {
             tracing::error!(%error, "帧序列化失败");
             String::from(
-                r#"{"commit":"","replace":0,"preedit":"","preedit_cursor":0,"notice":"","pinyin_choices":[],"candidates":[],"expression":false,"single_chars":false}"#,
+                r#"{"commit":"","replace":0,"preedit":"","preedit_cursor":0,"notice":"","pinyin_choices":[],"candidates":[],"expression":false,"handwriting_status":"","single_chars":false}"#,
             )
         })
     }

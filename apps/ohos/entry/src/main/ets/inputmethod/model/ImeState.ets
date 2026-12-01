@@ -3,6 +3,10 @@
  * 框架事件由 PanelController 写入，按键动作由 ImeSession 写入，UI 只读。
  */
 import { NativeCandidate, NativeFrame } from './Native';
+import { DeviceKind } from './DeviceKind';
+
+/** 开源鸿蒙适配底栏的高度（vp）：面板加高与键盘扣高共用这一个数 */
+export const OHOS_BAR_VP: number = 34;
 
 /** 剪贴板条目 */
 export class ClipItem {
@@ -47,6 +51,8 @@ export const ALL_TOOLS: ToolDef[] = [
   new ToolDef('emoji', '表情'),
   new ToolDef('keyboard', '切换键盘'),
   new ToolDef('voice', '语音'),
+  // 手写（K22）：键盘区整块换书写区，与 K23 / K24 同一入口
+  new ToolDef('handwrite', '手写'),
   new ToolDef('symbol', '符号'),
   new ToolDef('clipboard', '剪贴板'),
   new ToolDef('translate', '翻译'),
@@ -66,6 +72,9 @@ export function toolIcon(id: string): Resource {
   }
   if (id === 'voice') {
     return $r('sys.symbol.mic');
+  }
+  if (id === 'handwrite') {
+    return $r('sys.symbol.paintbrush');
   }
   if (id === 'symbol') {
     return $r('sys.symbol.hash');
@@ -118,10 +127,23 @@ export class ImeState {
   public static readonly SINGLE_CHARS: string = 'imeSingleChars';
   /** 是否处于组字状态（候选条替换工具栏） */
   public static readonly HAS_COMPOSITION: string = 'imeHasComposition';
+  /** 有没有候选（组字候选或上屏后的联想词）：入口页只订阅这个布尔，
+   *  不订阅候选数组本身——数组每键都换新实例，订阅它会整页每键重建一遍 */
+  public static readonly HAS_CANDIDATES: string = 'imeHasCandidates';
+  /** 上屏计数（帧 commit 非空时 +1）：手写面板据此清笔迹 */
+  public static readonly HANDWRITE_COMMIT: string = 'handwriteCommit';
+  /** 手写面板的田字参考格（A12 手写设置，缺省开） */
+  public static readonly HW_GRID: string = 'imeHandwriteGrid';
   /** 中 / 英 */
   public static readonly CHINESE: string = 'imeChinese';
-  /** 大写锁定（英文态） */
+  /** 大写键状态（ImeState.SHIFT_OFF / SHIFT_ONCE / SHIFT_LOCKED） */
   public static readonly SHIFT: string = 'imeShift';
+  /** 大写键：灭 */
+  public static readonly SHIFT_OFF: number = 0;
+  /** 大写键：单次（英文态，上屏一个大写字母后自动熄掉） */
+  public static readonly SHIFT_ONCE: number = 1;
+  /** 大写键：锁定（连续大写，再点一次解除） */
+  public static readonly SHIFT_LOCKED: number = 2;
   /** 输入框回车键类型（editorAttribute.enterKeyType） */
   public static readonly ENTER_TYPE: string = 'imeEnterType';
   /** 符号面板锁定：上屏一个符号后不回键盘 */
@@ -156,8 +178,10 @@ export class ImeState {
   public static readonly KEY_CLICK_SOUND: string = 'imeKeyClickSound';
   /** 按键气泡 */
   public static readonly KEY_POPUP: string = 'imeKeyPopup';
-  /** 全面屏适配 */
+  /** 开源鸿蒙适配（原「全面屏适配」）：开源鸿蒙默认开、鸿蒙 OS 默认关 */
   public static readonly FULL_FIT: string = 'imeFullFit';
+  /** 中文标点全角（A3「中文标点」）：标点键的键面与转换跟着它走（KeyLayout 读） */
+  public static readonly FULL_WIDTH: string = 'imeFullWidth';
   /** 换语言时保留中文 */
   public static readonly KEEP_CHINESE: string = 'imeKeepChinese';
   /** 剪贴板条目 */
@@ -244,6 +268,8 @@ export class ImeState {
   public static readonly MODE_VOICE_NOTICE: string = 'voiceNotice';
   /** 翻译未配置提示条（不覆盖键盘） */
   public static readonly MODE_TRANSLATE_NOTICE: string = 'translateNotice';
+  /** 手写输入（开源鸿蒙底栏右键进出，覆盖键盘；候选条保留） */
+  public static readonly MODE_HANDWRITE: string = 'handwrite';
   /** 设置（键盘面板里的设置二级页，M5） */
   public static readonly MODE_SETTINGS: string = 'settings';
   /** 语音录入面板（配好识别服务后，M6） */
@@ -278,8 +304,9 @@ export class ImeState {
     AppStorage.setOrCreate(ImeState.EXPRESSION, false);
     AppStorage.setOrCreate(ImeState.SINGLE_CHARS, false);
     AppStorage.setOrCreate(ImeState.HAS_COMPOSITION, false);
+    AppStorage.setOrCreate(ImeState.HAS_CANDIDATES, false);
     AppStorage.setOrCreate(ImeState.CHINESE, true);
-    AppStorage.setOrCreate(ImeState.SHIFT, false);
+    AppStorage.setOrCreate(ImeState.SHIFT, ImeState.SHIFT_OFF);
     AppStorage.setOrCreate(ImeState.ENTER_TYPE, 0);
     AppStorage.setOrCreate(ImeState.SYMBOL_LOCK, false);
     AppStorage.setOrCreate(ImeState.SYMBOL_CAT, 0);
@@ -297,7 +324,9 @@ export class ImeState {
     AppStorage.setOrCreate(ImeState.KEY_SOUND, true);
     AppStorage.setOrCreate(ImeState.KEY_CLICK_SOUND, true);
     AppStorage.setOrCreate(ImeState.KEY_POPUP, true);
-    AppStorage.setOrCreate(ImeState.FULL_FIT, true);
+    // 开源鸿蒙缺系统底栏，缺省开适配；商业版鸿蒙有系统底栏，缺省关（老用户以存盘为准）
+    AppStorage.setOrCreate(ImeState.FULL_FIT, DeviceKind.isOhos());
+    AppStorage.setOrCreate(ImeState.FULL_WIDTH, true);
     AppStorage.setOrCreate(ImeState.KEEP_CHINESE, true);
     AppStorage.setOrCreate<ClipItem[]>(ImeState.CLIPS, []);
     AppStorage.setOrCreate<PhraseItem[]>(ImeState.PHRASES, []);
@@ -325,50 +354,107 @@ export class ImeState {
     AppStorage.setOrCreate(ImeState.PAL_RADIUS, 0);
   }
 
-  /** 一轮输入会话结束（inputStop）：清组字，形态回 26 键 */
+  /** 中文态基准键盘形态：存盘的布局（ZH_MODE），英文态没有九宫格一律 26 键 */
+  public static baseMode(): string {
+    const chinese = AppStorage.get<boolean>(ImeState.CHINESE) ?? true;
+    return chinese && AppStorage.get<string>(ImeState.ZH_MODE) === ImeState.MODE_NINE
+      ? ImeState.MODE_NINE : ImeState.MODE_QWERTY;
+  }
+
+  /** 一轮输入会话结束（inputStop）：清组字，形态回用户选的键盘布局（不再硬编码 26 键，
+   *  否则九宫格每收起一次就被打回 26 键，重启后更是回不到） */
   public static resetSession(): void {
     ImeState.setCode('');
-    AppStorage.setOrCreate(ImeState.MODE, ImeState.MODE_QWERTY);
-    AppStorage.setOrCreate(ImeState.PREV_MODE, ImeState.MODE_QWERTY);
-    AppStorage.setOrCreate(ImeState.SHIFT, false);
+    const base = ImeState.baseMode();
+    AppStorage.setOrCreate(ImeState.MODE, base);
+    AppStorage.setOrCreate(ImeState.PREV_MODE, base);
+    AppStorage.setOrCreate(ImeState.SHIFT, ImeState.SHIFT_OFF);
     AppStorage.setOrCreate(ImeState.SYMBOL_LOCK, false);
     AppStorage.setOrCreate(ImeState.CLIP_OPEN, -1);
   }
 
+  // ---------- 变了才写的守卫：AppStorage.setOrCreate 值没变也会惊动一串订阅组件，
+  //  打字时一帧十来个键全写一遍，键盘与顶区就每键白白重建一轮 ----------
+
+  private static setString(key: string, value: string): void {
+    if ((AppStorage.get<string>(key) ?? '') !== value) {
+      AppStorage.setOrCreate(key, value);
+    }
+  }
+
+  private static setNumber(key: string, value: number): void {
+    if ((AppStorage.get<number>(key) ?? 0) !== value) {
+      AppStorage.setOrCreate(key, value);
+    }
+  }
+
+  private static setBool(key: string, value: boolean): void {
+    if ((AppStorage.get<boolean>(key) ?? false) !== value) {
+      AppStorage.setOrCreate(key, value);
+    }
+  }
+
+  /** 字符串数组：逐项比对（候选一页就十几条，比整份换新实例再让组件重建便宜） */
+  private static setStringArray(key: string, value: string[]): void {
+    const cur = AppStorage.get<string[]>(key) ?? [];
+    if (cur.length === value.length) {
+      let same = true;
+      for (let i = 0; i < value.length; i++) {
+        if (cur[i] !== value[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        return;
+      }
+    }
+    AppStorage.setOrCreate(key, value);
+  }
+
   public static setCode(code: string): void {
-    AppStorage.setOrCreate(ImeState.CODE, code);
-    AppStorage.setOrCreate(ImeState.HAS_COMPOSITION, code.length > 0);
+    ImeState.setString(ImeState.CODE, code);
+    ImeState.setBool(ImeState.HAS_COMPOSITION, code.length > 0);
     if (code.length === 0) {
-      AppStorage.setOrCreate<string[]>(ImeState.CANDIDATE_KEY, []);
+      ImeState.setStringArray(ImeState.CANDIDATE_KEY, []);
       AppStorage.setOrCreate<NativeCandidate[]>(ImeState.CANDIDATE_FULL, []);
-      AppStorage.setOrCreate<string[]>(ImeState.CANDIDATE_SENSES, []);
-      AppStorage.setOrCreate(ImeState.PREEDIT, '');
+      ImeState.setStringArray(ImeState.CANDIDATE_SENSES, []);
+      ImeState.setString(ImeState.PREEDIT, '');
+      ImeState.setBool(ImeState.HAS_CANDIDATES, false);
     }
   }
 
   /** 把 Core 的一帧写进界面状态（ImeSession 上屏完调用） */
   public static applyFrame(frame: NativeFrame): void {
     const composing = frame.preedit.length > 0;
-    AppStorage.setOrCreate(ImeState.CODE, composing ? frame.preedit : '');
-    AppStorage.setOrCreate(ImeState.PREEDIT, frame.preedit);
-    AppStorage.setOrCreate(ImeState.PREEDIT_CURSOR, frame.preedit_cursor);
-    AppStorage.setOrCreate<string[]>(ImeState.CANDIDATE_KEY,
-      frame.candidates.map((c: NativeCandidate): string => c.text));
-    AppStorage.setOrCreate<NativeCandidate[]>(ImeState.CANDIDATE_FULL, frame.candidates);
+    ImeState.setCode(composing ? frame.preedit : '');
+    ImeState.setString(ImeState.PREEDIT, frame.preedit);
+    ImeState.setNumber(ImeState.PREEDIT_CURSOR, frame.preedit_cursor);
     // 每个候选的第一条译文（展开面板词下面那行），写法同安卓 CandidateGrid.glossText
-    AppStorage.setOrCreate<string[]>(ImeState.CANDIDATE_SENSES,
-      frame.candidates.map((c: NativeCandidate): string => {
-        const sense = c.senses.length > 0 ? c.senses[0] : undefined;
-        if (sense === undefined) {
-          return '';
-        }
-        return sense.pos !== undefined ? `${sense.pos} ${sense.text}` : sense.text;
-      }));
-    AppStorage.setOrCreate<string[]>(ImeState.PINYIN_CHOICES, frame.pinyin_choices);
-    AppStorage.setOrCreate(ImeState.NOTICE, frame.notice);
-    AppStorage.setOrCreate(ImeState.EXPRESSION, frame.expression);
-    AppStorage.setOrCreate(ImeState.SINGLE_CHARS, frame.single_chars);
-    AppStorage.setOrCreate(ImeState.HAS_COMPOSITION, composing);
+    const senses = frame.candidates.map((c: NativeCandidate): string => {
+      const sense = c.senses.length > 0 ? c.senses[0] : undefined;
+      if (sense === undefined) {
+        return '';
+      }
+      return sense.pos !== undefined ? `${sense.pos} ${sense.text}` : sense.text;
+    });
+    const texts: string[] = [];
+    for (const c of frame.candidates) {
+      texts.push(c.text);
+    }
+    ImeState.setStringArray(ImeState.CANDIDATE_KEY, texts);
+    AppStorage.setOrCreate<NativeCandidate[]>(ImeState.CANDIDATE_FULL, frame.candidates);
+    ImeState.setStringArray(ImeState.CANDIDATE_SENSES, senses);
+    ImeState.setStringArray(ImeState.PINYIN_CHOICES, frame.pinyin_choices);
+    ImeState.setString(ImeState.NOTICE, frame.notice);
+    ImeState.setBool(ImeState.EXPRESSION, frame.expression);
+    ImeState.setBool(ImeState.SINGLE_CHARS, frame.single_chars);
+    ImeState.setBool(ImeState.HAS_COMPOSITION, composing);
+    ImeState.setBool(ImeState.HAS_CANDIDATES, texts.length > 0);
+    if (frame.commit.length > 0) {
+      AppStorage.setOrCreate<number>(ImeState.HANDWRITE_COMMIT,
+        (AppStorage.get<number>(ImeState.HANDWRITE_COMMIT) ?? 0) + 1);
+    }
   }
 
   /** 是否在组字中（候选条替换工具栏） */

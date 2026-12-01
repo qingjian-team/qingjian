@@ -6,6 +6,7 @@ mod contacts;
 mod dictionaries;
 mod display;
 mod follow_up;
+mod handwrite;
 mod keys;
 mod options;
 mod prediction;
@@ -17,8 +18,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use qingjian_core::{
-    CandidateList, Engine, NoTranscriber, RomajiComposer, ShapeDecoder, SurroundingText,
-    SwipeDecoder, SwipeLexicon, TraditionalVariant, Transcriber, differs_from_lead,
+    CandidateList, Engine, HandwritingRecognizer, NoHandwriting, NoTranscriber, RomajiComposer,
+    ShapeDecoder, SurroundingText, SwipeDecoder, SwipeLexicon, TraditionalVariant,
+    Transcriber, differs_from_lead,
 };
 
 use crate::frame::{Frame, FrameCandidate};
@@ -92,6 +94,16 @@ pub struct Session {
     /// Rust 侧的语音识别方（云端、离线模型）；系统识别器在壳里，不经这里。
     transcriber: Box<dyn Transcriber>,
 
+    /// Rust 侧的手写识别方（模型装好后壳交进来）；没装是 [`NoHandwriting`]。
+    handwriting: Box<dyn HandwritingRecognizer>,
+
+    /// 手写识别出的候选字（下标同帧候选，[`Self::select_handwrite`] 的参数）；
+    /// 任何打字操作与 [`Session::reset`] 都收掉，手写只在空闲态出候选。
+    handwrite_candidates: Vec<String>,
+
+    /// 交进识别的累计笔数，状态行用。
+    handwrite_strokes: usize,
+
     /// 滑行轨迹的解码。
     swipe_decoder: Box<dyn SwipeDecoder>,
 
@@ -128,6 +140,9 @@ impl Session {
             follow_up_at: None,
             cleared: None,
             transcriber: Box::new(NoTranscriber),
+            handwriting: Box::new(NoHandwriting),
+            handwrite_candidates: Vec::new(),
+            handwrite_strokes: 0,
             swipe_decoder: Box::new(ShapeDecoder),
             swipe_pinyin: OnceLock::new(),
             swipe_english: OnceLock::new(),
@@ -151,12 +166,17 @@ impl Session {
         self.after_commit = None;
         self.follow_up_at = None;
         self.cleared = None;
+        self.handwrite_candidates.clear();
+        self.handwrite_strokes = 0;
         if let Some(kana) = &mut self.kana {
             kana.clear();
         }
     }
 
     fn refresh(&mut self, commit: String) -> Frame {
+        // 手写候选只在空闲态放着：任何打字操作都把它收掉
+        self.handwrite_candidates.clear();
+        self.handwrite_strokes = 0;
         self.pinyin_choices.clear();
         self.preedit_pinned = (0, 0);
         self.completions.clear();
@@ -183,6 +203,7 @@ impl Session {
                 pinyin_choices: Vec::new(),
                 candidates,
                 expression: false,
+                handwriting_status: String::new(),
                 single_chars: false,
             };
         }
@@ -217,6 +238,27 @@ impl Session {
 
     /// 按现在的拼音与候选出一帧（不重查）。
     fn frame(&self, commit: String) -> Frame {
+        let mut candidates: Vec<FrameCandidate> = self
+            .candidates
+            .items
+            .iter()
+            .map(|candidate| {
+                let diff = self
+                    .candidates
+                    .items
+                    .first()
+                    .map_or_else(Vec::new, |lead| differs_from_lead(lead, candidate));
+                FrameCandidate::from(candidate)
+                    .with_contact(self.engine.is_contact(&candidate.text))
+                    .with_diff(diff)
+            })
+            .collect();
+        // 手写候选排在引擎候选后面（手写只在空闲态出候选，那时引擎候选是空的）
+        candidates.extend(
+            self.handwrite_candidates
+                .iter()
+                .map(|text| FrameCandidate::plain(text)),
+        );
         Frame {
             commit,
             replace: 0,
@@ -225,23 +267,18 @@ impl Session {
             preedit_pinned: self.preedit_pinned,
             notice: String::new(),
             pinyin_choices: self.pinyin_choices.clone(),
-            candidates: self
-                .candidates
-                .items
-                .iter()
-                .map(|candidate| {
-                    let diff = self
-                        .candidates
-                        .items
-                        .first()
-                        .map_or_else(Vec::new, |lead| differs_from_lead(lead, candidate));
-                    FrameCandidate::from(candidate)
-                        .with_contact(self.engine.is_contact(&candidate.text))
-                        .with_diff(diff)
-                })
-                .collect(),
+            candidates,
             expression: self.engine.expression_mode() || self.engine.unicode_entry(),
+            handwriting_status: self.handwrite_status(),
             single_chars: self.engine.composition().single_chars(),
         }
+    }
+
+    /// 手写态候选条拼音行位的文字（设计文档 harmony-handwriting.md）；不在手写态为空。
+    fn handwrite_status(&self) -> String {
+        if self.handwrite_candidates.is_empty() || self.handwrite_strokes == 0 {
+            return String::new();
+        }
+        format!("手写 · {} 笔", self.handwrite_strokes)
     }
 }

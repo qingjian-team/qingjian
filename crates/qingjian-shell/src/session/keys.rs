@@ -80,8 +80,11 @@ impl Session {
         self.frame(String::new())
     }
 
-    /// 选中上一帧的第 `index` 个候选；拼音没吃完就接着组句。
+    /// 选中上一帧的第 `index` 个候选；手写候选（空闲态放着的那批）优先，拼音没吃完就接着组句。
     pub fn select(&mut self, index: usize) -> Frame {
+        if !self.handwrite_candidates.is_empty() {
+            return self.select_handwrite(index);
+        }
         if !self.completions.is_empty() {
             let (replace, commit) = self.completions.get(index).cloned().unwrap_or_default();
             if self.follow_up_at.is_some_and(|at| index >= at) {
@@ -178,7 +181,8 @@ impl Session {
         }
         let selectable = match &self.kana {
             Some(kana) => !kana.candidates().is_empty(),
-            None => !self.candidates.items.is_empty(),
+            // 手写候选也算可选：空格顶首选（设计文档 harmony-handwriting.md 功能行）
+            None => !self.candidates.items.is_empty() || !self.handwrite_candidates.is_empty(),
         };
         if selectable {
             self.select(0)
@@ -198,8 +202,14 @@ impl Session {
     }
 
     /// 候选条上放着上屏名字后的电话邮箱、或清空后的「撤销」：删除键、重输键先只收起它们，不动输入框里的字。
+    /// 联想词不算 offer：上屏词后第一下退格照常删词（同安卓），联想帧被退格的新帧顶掉。
     pub fn has_offer(&self) -> bool {
         self.after_contact.is_some() || self.cleared.is_some()
+    }
+
+    /// 候选条上放着上屏后的联想词：壳的退格对它要删词并收起候选条（电话邮箱 / 撤销只收起）。
+    pub fn has_follow_ups(&self) -> bool {
+        self.follow_up_at.is_some()
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {
@@ -212,5 +222,78 @@ impl Session {
     pub fn pin(&mut self, alternative: &str) -> Frame {
         self.engine.pin_nine_key(alternative);
         self.refresh(String::new())
+    }
+}
+
+#[cfg(test)]
+mod nine_bubble_tests {
+    use std::path::PathBuf;
+
+    use qingjian_core::dictionary::Dictionary;
+    use qingjian_core::Engine;
+
+    use super::Session;
+
+    fn session() -> Session {
+        let dictionary = Dictionary::parse("你好\tni hao\t5000\n你\tni\t9000\n好\thao\t8000\n").unwrap();
+        let engine = Engine::new(dictionary);
+        Session::new(engine, PathBuf::new(), PathBuf::new(), PathBuf::new())
+    }
+
+    /// 九宫格：数字进组句、气泡选的字母接在后面，退格一次删一个（鸿蒙 #删不掉 复现）
+    #[test]
+    fn nine_key_letter_then_backspace() {
+        let mut session = session();
+        session.set_nine_key(true);
+        session.push('9');
+        session.push('4');
+        let frame = session.push('g');
+        assert_eq!(frame.preedit, "yi'g", "字母接在九键拼音后（起一个新段）");
+        let frame = session.backspace(false);
+        assert_eq!(frame.preedit, "yi", "第一次退格删掉气泡选的字母");
+        let frame = session.backspace(false);
+        assert!(!frame.preedit.is_empty(), "第二次退格还在组句里");
+        let frame = session.backspace(false);
+        assert!(frame.preedit.is_empty(), "第三次退格组句删空");
+    }
+
+    /// 九宫格：长按气泡选的小写字母直接 push 进组句，第一下退格就删掉它。
+    /// 不能当成拼音列钉选先退回数字（鸿蒙「点删除第一下无效」）。
+    #[test]
+    fn nine_key_bubbled_letter_backspace_deletes_first() {
+        let mut session = session();
+        session.set_nine_key(true);
+        let frame = session.push('g');
+        assert_eq!(frame.preedit, "g", "字母进组句");
+        let frame = session.backspace(false);
+        assert!(frame.preedit.is_empty(), "气泡选的字母第一下退格就删掉");
+    }
+
+    /// 九宫格：拼音列钉选的字母段仍保留「先退回数字重选、再退格才删键」，
+    /// 不受气泡选字母修复的影响（来源不同，缓冲区文本长得一样）。
+    #[test]
+    fn nine_key_pinned_syllable_still_unpins_first() {
+        let mut session = session();
+        session.set_nine_key(true);
+        session.push('6');
+        session.push('4');
+        let frame = session.pin("ni");
+        assert_eq!(frame.preedit, "ni", "钉选后拼音行显示 ni");
+        let frame = session.backspace(false);
+        // 退回成数字后仍按用户选过的 ni 显示，但组句还在（不会像气泡字母那样第一下删空）
+        assert!(!frame.preedit.is_empty(), "钉选段先退回数字，可重选");
+    }
+
+    /// 九宫格：滑选字母后接着按数字、再退格
+    #[test]
+    fn nine_key_letter_digit_backspace() {
+        let mut session = session();
+        session.set_nine_key(true);
+        session.push('g');
+        let frame = session.push('9');
+        let mixed = frame.preedit.clone();
+        assert!(!mixed.is_empty());
+        let frame = session.backspace(false);
+        assert_eq!(frame.preedit, "g", "退格先删数字");
     }
 }

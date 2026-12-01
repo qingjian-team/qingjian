@@ -9,6 +9,7 @@
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { ImeState } from './ImeState';
+import { DeviceKind } from './DeviceKind';
 import { InputOptionsJson } from './SettingsJson';
 
 /** AGC「输入法应用内数据共享」批下来的 data-group-id；没申请到时 getPreferencesSync 会抛，走本地沙箱 */
@@ -20,6 +21,9 @@ export class ImePrefs {
   private static store: preferences.Preferences | undefined = undefined;
   /** 共享沙箱是否可用（决定设置页要不要提示「另一端不同步」） */
   public static shared: boolean = false;
+  /** 设置写盘后的通知钩子：主应用与输入法扩展是两个进程，另一端要靠它知道设置变了
+   *  （ImeSession.init 里挂上广播，避免 ImePrefs ↔ ImeSession 循环 import） */
+  public static onSettingsPersisted: (() => void) | undefined = undefined;
 
   /** 进程内一次：InputMethodService.onCreate 与 EntryAbility.onCreate 各调一次 */
   public static init(context: Context): void {
@@ -50,9 +54,20 @@ export class ImePrefs {
     AppStorage.setOrCreate(ImeState.KEY_SOUND, ImePrefs.getBool('keyVibrate', true));
     AppStorage.setOrCreate(ImeState.KEY_CLICK_SOUND, ImePrefs.getBool('keySound', true));
     AppStorage.setOrCreate(ImeState.KEY_POPUP, ImePrefs.getBool('keyPopup', true));
-    AppStorage.setOrCreate(ImeState.FULL_FIT, ImePrefs.getBool('fullFit', true));
+    // 缺省按设备：开源鸿蒙（缺系统底栏）开，鸿蒙 OS 关；存过值的老用户不变
+    AppStorage.setOrCreate(ImeState.FULL_FIT, ImePrefs.getBool('fullFit', DeviceKind.isOhos()));
+    // 标点键的键面与转换跟着这个开关走（KeyLayout 读 AppStorage 这一个键）
+    AppStorage.setOrCreate(ImeState.FULL_WIDTH, ImePrefs.fullWidthPunctuation());
     AppStorage.setOrCreate(ImeState.KEEP_CHINESE, ImePrefs.getBool('keepChinese', true));
     AppStorage.setOrCreate(ImeState.LEFT_HAND, ImePrefs.getBool('leftHand', false));
+    // 手写面板的田字参考格（A12，缺省开）
+    AppStorage.setOrCreate(ImeState.HW_GRID, ImePrefs.getBool('hwGrid', true));
+    // 键盘布局（中文基准形态）也持久化：九宫格收起 / 重启后还是九宫格（ImeState.init 在
+    // 本函数之前跑过，这里的覆盖就是恢复存盘值）
+    const zhMode = ImePrefs.zhMode();
+    AppStorage.setOrCreate(ImeState.ZH_MODE, zhMode);
+    AppStorage.setOrCreate(ImeState.MODE, zhMode);
+    AppStorage.setOrCreate(ImeState.PREV_MODE, zhMode);
     AppStorage.setOrCreate(ImeState.KB_SCALE, ImePrefs.getNumber('kbScale', 1));
     AppStorage.setOrCreate(ImeState.CANDIDATE_SCALE, ImePrefs.candidateScale());
     // 老版本保存的工具栏没有安全粘贴：升级后补到最前面，其余顺序不动
@@ -115,6 +130,10 @@ export class ImePrefs {
       ImePrefs.store?.flush();
     } catch (err) {
       // 写盘失败不影响本次会话
+    }
+    // 每次写盘都广播（防抖在钩子实现里）：另一端进程收到后重读配置
+    if (ImePrefs.onSettingsPersisted !== undefined) {
+      ImePrefs.onSettingsPersisted();
     }
   }
 
@@ -217,6 +236,28 @@ export class ImePrefs {
     ImePrefs.setBool('wubiMixed', mixed);
   }
 
+  /** 中文基准键盘形态（'qwerty' | 'nine'）：持久化的键盘布局，键盘切换 / 九键方案都写它 */
+  public static zhMode(): string {
+    return ImePrefs.getString('zhMode', ImeState.MODE_QWERTY) === ImeState.MODE_NINE
+      ? ImeState.MODE_NINE : ImeState.MODE_QWERTY;
+  }
+
+  public static setZhMode(mode: string): void {
+    const v = mode === ImeState.MODE_NINE ? ImeState.MODE_NINE : ImeState.MODE_QWERTY;
+    ImePrefs.setString('zhMode', v);
+    AppStorage.setOrCreate(ImeState.ZH_MODE, v);
+  }
+
+  /** 手写面板的田字参考格（A12 手写设置） */
+  public static handwriteGrid(): boolean {
+    return ImePrefs.getBool('hwGrid', true);
+  }
+
+  public static setHandwriteGrid(on: boolean): void {
+    ImePrefs.setBool('hwGrid', on);
+    AppStorage.setOrCreate(ImeState.HW_GRID, on);
+  }
+
   public static keyboardScale(): number {
     return ImePrefs.getNumber('kbScale', 1);
   }
@@ -309,7 +350,9 @@ export class ImePrefs {
     return ImePrefs.getBool('fullWidthPunct', true);
   }
 
+  /** 全角标点（A3「中文标点」）：写盘的同时刷新 AppStorage，标点键键面即时换 */
   public static setFullWidthPunctuation(on: boolean): void {
+    AppStorage.setOrCreate(ImeState.FULL_WIDTH, on);
     ImePrefs.setBool('fullWidthPunct', on);
   }
 

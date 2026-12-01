@@ -1,9 +1,9 @@
 //! 滑行输入：解出的字母像点出来的一样进组句。
 use std::path::Path;
 
-use qingjian_shell::Session;
 use qingjian_core::{Engine, SwipeKey, SwipePoint};
 use qingjian_dictionary::Dictionary;
+use qingjian_shell::Session;
 
 fn sample(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

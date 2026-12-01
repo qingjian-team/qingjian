@@ -4100,6 +4100,7 @@ version = "0.1.0-dev"
 dependencies = [
  "qingjian-core",
  "qingjian-learning",
+ "qingjian-neural",
  "qingjian-shell",
  "serde",
  "serde_json",

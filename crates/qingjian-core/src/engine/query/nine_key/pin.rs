@@ -39,6 +39,7 @@ impl Engine {
         pinned.push_str(&rest);
         self.nine_key_unpinned = None;
         self.replace_nine_key_input(&pinned);
+        self.nine_key_pinned_spellings.push(alternative.to_owned());
         if !rest.is_empty() {
             self.composition.move_to(cursor);
         }
@@ -66,6 +67,11 @@ impl Engine {
             return false;
         }
         let spelling = last.to_owned();
+        // 只有拼音列钉出来的字母段才先退回数字重选。长按气泡选的小写字母是直接
+        // `push` 进缓冲区的，不算钉选，第一下退格就该删掉它。
+        if self.nine_key_pinned_spellings.last() != Some(&spelling) {
+            return false;
+        }
         let digits: String = last.chars().filter_map(nine_key::digit_of).collect();
         let after = match after.strip_prefix('\'') {
             Some(keys) if keys.bytes().next().is_some_and(|b| b.is_ascii_digit()) => keys,
@@ -88,6 +94,7 @@ impl Engine {
         let input = format!("{}{digits}{after}", &before[..start]);
         let has_after = !after.is_empty();
         self.replace_nine_key_input(&input);
+        self.nine_key_pinned_spellings.pop();
         if has_after {
             self.composition.move_to(cursor);
         }
@@ -240,7 +247,11 @@ impl Engine {
     /// 换掉缓冲区、光标放到末尾，前面选好还没上屏的词留着（[`Self::set_input`] 会把它们清掉）。
     fn replace_nine_key_input(&mut self, input: &str) {
         let held = std::mem::take(&mut self.held);
+        // set_input 会清掉钉选记录（它是逐字符 push 的替身），这里要把本轮钉选保住，
+        // 由调用方（pin / unpin）在替换后追加或弹出最后一段。
+        let pinned = std::mem::take(&mut self.nine_key_pinned_spellings);
         self.set_input(input);
+        self.nine_key_pinned_spellings = pinned;
         self.held = held;
     }
 }

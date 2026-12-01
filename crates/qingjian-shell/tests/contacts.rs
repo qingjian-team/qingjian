@@ -1,15 +1,14 @@
 //! 通讯录：名字候选带人头标记，上屏后接着给电话、邮箱，光标前不再是这个名字就收起。
 use std::path::Path;
 
-use qingjian_shell::Session;
 use qingjian_core::{Contact, Engine};
 use qingjian_dictionary::Dictionary;
+use qingjian_shell::Session;
 
 fn session(details: bool) -> Session {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample");
     let engine = Engine::new(Dictionary::from_path(sample.join("dict.tsv")).unwrap());
-    let code_table =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
+    let code_table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
     let user_dir = std::env::temp_dir().join(format!("qingjian-contacts-{}", std::process::id()));
     let mut session = Session::new(engine, code_table, sample, user_dir);
     let contacts = [Contact {

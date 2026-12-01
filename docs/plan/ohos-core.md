@@ -90,7 +90,8 @@
 - [x] 学习闭环：用户词 / 词频 / 个人 n-gram 落盘、删候选 `forget`、`note_displayed` 生词「看到」轮次、候选 `fresh` 橙标。
   ——`forget` / `note_displayed`（renderStrip 视口记账）M1/M2 已接；学习数据落共享沙箱（dataGroupIds 批下来时）或扩展沙箱。
 - [ ] 手势对齐安卓键面规则：上滑角标 / 长按气泡 / Shift 三态 / 删除键上划清空 / 空格挪光标 / 滑行输入（Core `ShapeDecoder`，壳只判定记点画线；
-  判定阈值以共享 crate 的常量为准，见下「共享前置」）。——**没做**，`qj_swipe` / `qj_decode_swipe` / `qj_pin` 出口已备好，缺 ArkTS 手势判定（挪到「共享前置」一起做）。
+  判定阈值以共享 crate 的常量为准，见下「共享前置」）。长按气泡与 Shift 三态已做；键上直接滑动挪光标 2026-11-28 已做（与安卓的空格挪光标不同，见 [design/harmony-ui.md](../design/harmony-ui.md)）；
+  上滑角标 / 删除键上划清空 / 滑行输入**没做**，`qj_swipe` / `qj_decode_swipe` / `qj_pin` 出口已备好，缺 ArkTS 手势判定（挪到「共享前置」一起做）。
 - 验收：九宫格 / 双拼 / 五笔 / 注音各打一段对照安卓行为；快捷候选与算式、邮箱补全、滑行真机各验一条。**未做**。
 
 ## M4 — 面板、剪贴板与常用语

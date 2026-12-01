@@ -5,7 +5,7 @@
  * 这样不会被 Row 的默认测量撑破（旧版靠 layoutWeight 会溢出、把删除键挤出屏幕）。
  */
 import { ImeSession } from '../model/ImeSession';
-import { ImeState } from '../model/ImeState';
+import { ImeState, OHOS_BAR_VP } from '../model/ImeState';
 
 /** 键的行为类型 */
 export enum KeyAct {
@@ -44,7 +44,13 @@ export enum KeyAct {
   /** 切换系统输入法（地球，仅提示条态用） */
   LANG,
   /** 语音（打开语音未配置提示条） */
-  VOICE
+  VOICE,
+  /** 成对符号：data 是整对（如 “”），上屏一对、光标退回中间（符号键盘的引号键） */
+  PAIR,
+  /** 符号原文上屏：点的是什么字符就上什么字符（符号键盘、数字键盘；不走引擎转换） */
+  SYM,
+  /** 无动作（符号键盘的行首标签） */
+  NONE
 }
 
 /** 键的风格 */
@@ -130,6 +136,14 @@ export function fireKey(k: KeyDef): void {
     case KeyAct.PUNCT:
       ImeSession.inputPunct(k.data);
       break;
+    case KeyAct.SYM:
+      ImeSession.inputSym(k.data);
+      break;
+    case KeyAct.PAIR:
+      ImeSession.insertPair(k.data);
+      break;
+    case KeyAct.NONE:
+    case KeyAct.LANG:
     case KeyAct.SHIFT:
       ImeSession.toggleShift();
       break;
@@ -239,14 +253,45 @@ export function qwertyRows(): KeyDef[][] {
 
   const symbolKey = KeyDef.fixed(KeyAct.SYMBOL, '', '符', KeyStyle.FN, 32, 0.8);
   const numberKey = KeyDef.fixed(KeyAct.NUMBER, '', '123', KeyStyle.FN, 44, 0.78);
-  const comma = KeyDef.fixed(KeyAct.PUNCT, ',', ',', KeyStyle.NORMAL, 30);
   const spaceKey = KeyDef.flex(KeyAct.SPACE, '', '青简', KeyStyle.NORMAL, 1, 0.82);
-  const period = KeyDef.fixed(KeyAct.PUNCT, '。', '。', KeyStyle.NORMAL, 26);
   const chineseKey = KeyDef.fixed(KeyAct.CHINESE, '', '', KeyStyle.FN, 42);
   const enterKey = KeyDef.fixed(KeyAct.ENTER, '', '', KeyStyle.ENTER, 56);
   enterKey.icon = $r('sys.symbol.return_down_left');
-  rows.push([symbolKey, numberKey, comma, spaceKey, period, chineseKey, enterKey]);
+  rows.push(mainBottomRow());
   return rows;
+}
+
+/** 26 键与注音共用的底行：符 / 123 / ，空格 。/ 中 / ⏎ */
+function mainBottomRow(): KeyDef[] {
+  const symbolKey = KeyDef.fixed(KeyAct.SYMBOL, '', '符', KeyStyle.FN, 32, 0.8);
+  const numberKey = KeyDef.fixed(KeyAct.NUMBER, '', '123', KeyStyle.FN, 44, 0.78);
+  const spaceKey = KeyDef.flex(KeyAct.SPACE, '', '青简', KeyStyle.NORMAL, 1, 0.82);
+  const chineseKey = KeyDef.fixed(KeyAct.CHINESE, '', '', KeyStyle.FN, 42);
+  const enterKey = KeyDef.fixed(KeyAct.ENTER, '', '', KeyStyle.ENTER, 56);
+  enterKey.icon = $r('sys.symbol.return_down_left');
+  return [symbolKey, numberKey, punctKey('，', 30), spaceKey, punctKey('。', 26),
+    chineseKey, enterKey];
+}
+
+/** 中文标点键的全角样子与对应的半角字符（对齐安卓 KeyboardLayout.PUNCTUATION） */
+const PUNCT_PAIRS: string[][] = [['，', ','], ['。', '.'], ['？', '?'], ['！', '!'], ['：', ':']];
+
+/** 全角标点开关的当前值（AppStorage，ImePrefs 写、syncEngine 跨进程刷新） */
+function fullWidthOn(): boolean {
+  return AppStorage.get<boolean>(ImeState.FULL_WIDTH) ?? true;
+}
+
+/** 中文标点键：全角开着印全角的样子、关着印半角；data 恒为半角码，
+ *  全 / 半角转换交给 Core（开关在引擎里热生效）。之前句号键直接传 '。'，
+ *  开关关了也照样出全角——键面与上屏都看不到开关的效果。 */
+export function punctKey(full: string, width: number): KeyDef {
+  const hit = PUNCT_PAIRS.find((p: string[]): boolean => p[0] === full || p[1] === full);
+  if (hit === undefined) {
+    // 、… 这类没有半角对应的：原样上屏，键面不随开关变
+    return KeyDef.fixed(KeyAct.PUNCT, full, full, KeyStyle.NORMAL, width);
+  }
+  const label = fullWidthOn() ? hit[0] : hit[1];
+  return KeyDef.fixed(KeyAct.PUNCT, hit[1], label, KeyStyle.NORMAL, width);
 }
 
 /** 行尾缩进：第二行左右各内缩 16，其余 5（原型 .kr 的 padding） */
@@ -254,18 +299,62 @@ export function rowInset(rowIndex: number): number {
   return rowIndex === 1 ? 16 : 5;
 }
 
+// ---------- 注音大千键盘（方案 zhuyin 的中文态；键位对齐安卓 KeyboardLayout.zhuyin） ----------
+
+/** 大千键位：注音符号与它在电脑键盘上的键，一行行对齐（同 Core 的 `zhuyin::layout::map_key`，
+ *  data 发的就是那个 ASCII 码，引擎解码成注音）。 */
+const ZHUYIN_CODES: string[] = ['1234567890-', 'qwertyuiop', 'asdfghjkl;', 'zxcvbnm,./'];
+const ZHUYIN_SYMBOLS: string[] = ['ㄅㄉˇˋㄓˊ˙ㄚㄞㄢㄦ', 'ㄆㄊㄍㄐㄔㄗㄧㄛㄟㄣ',
+  'ㄇㄋㄎㄑㄕㄘㄨㄜㄠㄤ', 'ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ'];
+
+/** 注音键：键面印注音符号，左上角标是大千键位的 ASCII 码（会上屏的那个码）。
+ *  长按气泡选键面上显示的备用字符：注音符号（不滑抬手默认，同直接敲键）与左上角标的大千码；
+ *  选中大千码字母（大小写都算）直接上屏，不进注音组字 */
+function zhuyinKey(code: string, symbol: string, weight: number): KeyDef {
+  const k = KeyDef.flex(KeyAct.CHAR, code, symbol, KeyStyle.NORMAL, weight);
+  k.sub = code;
+  k.letter = true;
+  k.choices = [symbol, code];
+  k.initialChoice = 0;
+  return k;
+}
+
+/** 注音四行键位：首行 11 键平分自然略窄；末行十键缩 0.85 给删除让位（同安卓）。
+ *  空格键是一声（组字中还缺声调时，引擎在 Session::space 里补）。 */
+export function zhuyinRows(): KeyDef[][] {
+  const rows: KeyDef[][] = [];
+  for (let r = 0; r < ZHUYIN_CODES.length; r++) {
+    const codes = ZHUYIN_CODES[r];
+    const symbols = ZHUYIN_SYMBOLS[r];
+    const row: KeyDef[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      row.push(zhuyinKey(codes[i], symbols[i], r === 3 ? 0.85 : 1));
+    }
+    if (r === 3) {
+      const del = KeyDef.fixed(KeyAct.BACKSPACE, '', '', KeyStyle.FN, 44);
+      del.icon = $r('sys.symbol.delete_left');
+      row.push(del);
+    }
+    rows.push(row);
+  }
+  rows.push(mainBottomRow());
+  return rows;
+}
+
 /** 顶部条内容高度（vp）：同安卓 barHeight = 62 × max(1, 候选字号档)，工具栏与候选条同高 */
 export function topStripContentVp(): number {
   const scale = AppStorage.get<number>(ImeState.CANDIDATE_SCALE) ?? 1;
-  return 53 * Math.max(1, scale);
+  return 59 * Math.max(1, scale);
 }
 
 /** 键盘高度调节时多出的把手条（vp） */
 export const RESIZE_STRIP_VP: number = 56;
 
-/** 键盘可用高度（vp）：面板总高减去顶部条（内容 + 上下外边距 6 + 5）；面板还没测出来时兜底 150 */
+/** 键盘可用高度（vp）：面板总高减去顶部条（内容 + 上下外边距 6 + 5）与开源鸿蒙底栏；
+ *  面板还没测出来时兜底 150 */
 export function keyboardAreaVp(panelH: number, resize: boolean): number {
-  const used = topStripContentVp() + 11 + (resize ? RESIZE_STRIP_VP : 0);
+  const fit = AppStorage.get<boolean>(ImeState.FULL_FIT) ?? false;
+  const used = topStripContentVp() + 11 + (fit ? OHOS_BAR_VP : 0) + (resize ? RESIZE_STRIP_VP : 0);
   return Math.max(150, panelH - used);
 }
 
@@ -294,12 +383,36 @@ export function rowWidths(row: KeyDef[], inner: number, gap: number): number[] {
   return out;
 }
 
-/** 九宫格左列：一列可上下滑的标点（对齐安卓 sidePunctuation 的 7 个） */
-const NINE_SIDE: string[] = [',', '。', '?', '!', '、', '：', '…'];
+/** 九宫格左列：一列可上下滑的标点（对齐安卓 sidePunctuation 的 7 个；
+ *  ，。？！：五个键面随全角开关换、上屏码恒为半角，、与 … 没有半角对应原样上屏） */
+const NINE_SIDE: string[] = ['，', '。', '？', '！', '、', '：', '…'];
 
 export function nineLeftCol(): KeyDef[] {
-  return NINE_SIDE.map((s: string): KeyDef => KeyDef.flex(KeyAct.PUNCT, s, s, KeyStyle.FN, 1));
+  return NINE_SIDE.map((s: string): KeyDef => {
+    const k = punctKey(s, 0);
+    k.weight = 1;
+    k.style = KeyStyle.FN;
+    return k;
+  });
 }
+
+/** 九宫格长按气泡的候选：小写字母 + 数字 + 大写字母（abc2ABC，对齐安卓 Key.Digit），
+ *  不滑直接抬手出数字。选中小写字母直接进拼音组字（与敲键一致，没在组句也开始组字）；数字先顶首选再上屏 */
+function t9Choices(digit: string, letters: string): string[] {
+  const lower = letters.toLowerCase();
+  const out: string[] = [];
+  for (let i = 0; i < lower.length; i++) {
+    out.push(lower[i]);
+  }
+  out.push(digit);
+  for (let i = 0; i < letters.length; i++) {
+    out.push(letters[i]);
+  }
+  return out;
+}
+
+/** 九宫格 1 键（分词）长按气泡的候选：数字和几个常用符号（对齐安卓 Key.Digit('1')） */
+const SPLIT_CHOICES: string[] = ['1', '@', '-', '_', '/'];
 
 export function nineGridRows(): KeyDef[][] {
   const t9Labels: string[] = ['分词', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'];
@@ -311,10 +424,13 @@ export function nineGridRows(): KeyDef[][] {
       if (n === 1) {
         const k = KeyDef.flex(KeyAct.SPLIT, '', '分词', KeyStyle.ACCENT, 1, 0.82);
         k.sub = '1';
+        k.choices = SPLIT_CHOICES;
         row.push(k);
       } else {
         const k = KeyDef.flex(KeyAct.T9, String(n), t9Labels[n - 1], KeyStyle.NORMAL, 1, 0.85);
         k.sub = String(n);
+        k.choices = t9Choices(String(n), t9Labels[n - 1]);
+        k.initialChoice = t9Labels[n - 1].length;
         row.push(k);
       }
     }
@@ -347,26 +463,97 @@ export function nineBottomRow(): KeyDef[] {
 
 /** 数字行（中英共用） */
 const SYM_DIGITS: string[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
-/** 中文标点行 */
-const SYM_ZH_ROW: string[] = ['、', '；', '：', '？', '！', '（', '）', '《', '》', '～'];
-/** 中文长标点行（后面跟删除键） */
-const SYM_ZH_ROW2: string[] = ['…', '“', '”', '‘', '’', '【', '】', '—', '〈', '〉'];
-/** 英文符号行 */
-const SYM_EN_ROW: string[] = ['@', '#', '$', '_', '&', '-', '+', '(', ')', '/'];
-/** 英文符号行二（后面跟删除键） */
-const SYM_EN_ROW2: string[] = ['*', '"', '\'', ':', ';', '!', '?', '[', ']', '\\'];
 
 function symRow(chars: string[]): KeyDef[] {
-  return chars.map((s: string): KeyDef => KeyDef.flex(KeyAct.PUNCT, s, s, KeyStyle.NORMAL, 1, 1.1));
+  return chars.map((s: string): KeyDef => KeyDef.flex(KeyAct.SYM, s, s, KeyStyle.NORMAL, 1, 1.1));
 }
 
-/** 26 键符号键盘四行：数字 / 标点 / 长标点 + ⌫ / 底行 更多·返回·空格·中英·⏎ */
+/** 符号键：点按上屏 data（看到的字符就是输出的字符）；长按气泡列 alt（对面的全 / 半角字符） */
+class SymKey {
+  public label: string = '';
+  public data: string = '';
+  public alt: string = '';
+
+  constructor(label: string, data: string, alt: string) {
+    this.label = label;
+    this.data = data;
+    this.alt = alt;
+  }
+}
+
+/** 中文符号第一行：长按出半角（英文字符）；引号是成对键（一次上屏一对、光标落中间） */
+const SYM_ZH_KEYS_ROW1: SymKey[] = [
+  new SymKey('-', '-', '－'),
+  new SymKey('/', '/', '／'),
+  new SymKey('：', '：', ':'),
+  new SymKey('；', '；', ';'),
+  new SymKey('（', '（', '('),
+  new SymKey('）', '）', ')'),
+  new SymKey('—', '—', '-'),
+  new SymKey('“”', '“”', '""'),
+  new SymKey('@', '@', '＠'),
+  new SymKey('…', '…', '...')
+];
+
+/** 中文符号第二行（剩下的字符 + 补几个额外成对键） */
+const SYM_ZH_KEYS_ROW2: SymKey[] = [
+  new SymKey('～', '～', '~'),
+  new SymKey('、', '、', ','),
+  new SymKey('？', '？', '?'),
+  new SymKey('！', '！', '!'),
+  new SymKey('.', '.', '。'),
+  new SymKey('‘’', '‘’', "''"),
+  new SymKey('《》', '《》', '<>'),
+  new SymKey('【】', '【】', '[]')
+];
+
+/** 英文符号第一行：长按出全角（中文字符） */
+const SYM_EN_KEYS_ROW1: SymKey[] = [
+  new SymKey('-', '-', '－'),
+  new SymKey('/', '/', '／'),
+  new SymKey(':', ':', '：'),
+  new SymKey(';', ';', '；'),
+  new SymKey('(', '(', '（'),
+  new SymKey(')', ')', '）'),
+  new SymKey('_', '_', '＿'),
+  new SymKey('$', '$', '￥'),
+  new SymKey('&', '&', '＆'),
+  new SymKey('""', '""', '“”')
+];
+
+/** 英文符号第二行（剩下的字符 + 补几个额外符号） */
+const SYM_EN_KEYS_ROW2: SymKey[] = [
+  new SymKey('~', '~', '～'),
+  new SymKey('…', '…', '……'),
+  new SymKey('@', '@', '＠'),
+  new SymKey('?', '?', '？'),
+  new SymKey('!', '!', '！'),
+  new SymKey("''", "''", '‘’'),
+  new SymKey('+', '+', '＋'),
+  new SymKey('=', '=', '＝'),
+  new SymKey('*', '*', '＊')
+];
+
+/** 符号键 → KeyDef：点按 SYM 原文上屏；两字符的成对符走 PAIR（上屏一对、光标退一格）；
+ *  长按气泡只有一个候选 = 对面的全 / 半角字符（中文行长按出英文半角，英文行长按出中文全角） */
+function symKeyRow(keys: SymKey[]): KeyDef[] {
+  return keys.map((s: SymKey): KeyDef => {
+    const k = KeyDef.flex(s.data.length > 1 ? KeyAct.PAIR : KeyAct.SYM, s.data, s.label,
+      KeyStyle.NORMAL, 1, 1.1);
+    k.choices = [s.alt];
+    return k;
+  });
+}
+
+/** 26 键符号键盘四行（布局不变，换中英字符集）：数字 / 标点行 / 长标点行 + ⌫ / 底行。
+ *  点按原文上屏（看到的字符就是输出的字符）；中文行长按气泡出半角（英文字符），
+ *  英文行长按气泡出全角（中文字符）；引号是成对键（一次上屏一对、光标落中间）。 */
 export function symbolPadRows(chinese: boolean): KeyDef[][] {
   const rows: KeyDef[][] = [];
   rows.push(symRow(SYM_DIGITS));
-  rows.push(symRow(chinese ? SYM_ZH_ROW : SYM_EN_ROW));
+  rows.push(symKeyRow(chinese ? SYM_ZH_KEYS_ROW1 : SYM_EN_KEYS_ROW1));
 
-  const third: KeyDef[] = symRow(chinese ? SYM_ZH_ROW2 : SYM_EN_ROW2);
+  const third = symKeyRow(chinese ? SYM_ZH_KEYS_ROW2 : SYM_EN_KEYS_ROW2);
   const del = KeyDef.fixed(KeyAct.BACKSPACE, '', '', KeyStyle.FN, 44);
   del.icon = $r('sys.symbol.delete_left');
   third.push(del);
@@ -390,7 +577,7 @@ export function symbolPadRows(chinese: boolean): KeyDef[][] {
 const NUMBER_SIDE: string[] = ['%', '/', '-', '+', '=', '*', ',', ':', '(', ')', '#', '$'];
 
 export function numberLeftCol(): KeyDef[] {
-  return NUMBER_SIDE.map((s: string): KeyDef => KeyDef.flex(KeyAct.PUNCT, s, s, KeyStyle.FN, 1));
+  return NUMBER_SIDE.map((s: string): KeyDef => KeyDef.flex(KeyAct.SYM, s, s, KeyStyle.FN, 1));
 }
 
 /** 中间 3×3：1–9（0 在底行，与安卓一致） */
@@ -400,7 +587,7 @@ export function numberGridRows(): KeyDef[][] {
     const row: KeyDef[] = [];
     for (let c = 0; c < 3; c++) {
       const n: string = String(r * 3 + c + 1);
-      row.push(KeyDef.flex(KeyAct.PUNCT, n, n, KeyStyle.NORMAL, 1, 0.95));
+      row.push(KeyDef.flex(KeyAct.SYM, n, n, KeyStyle.NORMAL, 1, 0.95));
     }
     rows.push(row);
   }
@@ -413,8 +600,8 @@ export function numberRightCol(): KeyDef[] {
   del.icon = $r('sys.symbol.delete_left');
   return [
     del,
-    KeyDef.flex(KeyAct.PUNCT, '.', '.', KeyStyle.NORMAL, 1),
-    KeyDef.flex(KeyAct.PUNCT, '@', '@', KeyStyle.NORMAL, 1)
+    KeyDef.flex(KeyAct.SYM, '.', '.', KeyStyle.NORMAL, 1),
+    KeyDef.flex(KeyAct.SYM, '@', '@', KeyStyle.NORMAL, 1)
   ];
 }
 
@@ -425,7 +612,7 @@ export function numberBottomRow(): KeyDef[] {
   return [
     KeyDef.fixed(KeyAct.SYMBOL, '', '符', KeyStyle.FN, 44, 0.8),
     KeyDef.flex(KeyAct.BACK_PANEL, '', '返回', KeyStyle.FN, 1, 0.78),
-    KeyDef.flex(KeyAct.PUNCT, '0', '0', KeyStyle.NORMAL, 1, 0.95),
+    KeyDef.flex(KeyAct.SYM, '0', '0', KeyStyle.NORMAL, 1, 0.95),
     KeyDef.flex(KeyAct.SPACE, '', '空格', KeyStyle.NORMAL, 1, 0.82),
     enterKey
   ];

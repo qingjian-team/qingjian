@@ -1,10 +1,10 @@
 //! 上屏后的联想（#861）：选词后候选条接着给联想词，点了上屏并接着联想；光标前不再是刚上屏的词、或开关关着就不给。
 use std::path::Path;
 
-use qingjian_shell::{Frame, InputOptions, Session};
 use qingjian_core::Engine;
 use qingjian_dictionary::Dictionary;
 use qingjian_lm::BigramModel;
+use qingjian_shell::{Frame, InputOptions, Session};
 
 const UNIGRAM: &str = "<s>\t100\n我们\t50\n一起\t30\n去\t20\n吧\t10\n";
 const BIGRAM: &str = "我们\t一起\t25\n我们\t去\t5\n一起\t去\t9\n";
@@ -14,8 +14,7 @@ fn session() -> Session {
     let model = BigramModel::parse(UNIGRAM, BIGRAM).unwrap();
     let engine = Engine::new(Dictionary::from_path(sample.join("dict.tsv")).unwrap())
         .with_language_model(Box::new(model));
-    let code_table =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
+    let code_table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/wubi86.tsv");
     let user_dir = std::env::temp_dir().join(format!("qingjian-follow-{}", std::process::id()));
     Session::new(engine, code_table, sample, user_dir)
 }

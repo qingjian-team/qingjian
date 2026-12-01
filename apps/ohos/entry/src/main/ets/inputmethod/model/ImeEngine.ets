@@ -89,6 +89,28 @@ export class ImeEngine {
     return Native.commitRaw(ImeEngine.handle);
   }
 
+  // ---------- 手写识别（K21，模型 ochwpro） ----------
+
+  /** 手写识别模型装好没有 */
+  public static handwriteAvailable(): boolean {
+    return Native.handwriteAvailable(ImeEngine.handle);
+  }
+
+  /** 加载手写识别模型（dataDir 下的 handwriting/），成功返回 true；同步，进面板调一次 */
+  public static handwriteLoad(): boolean {
+    return Native.handwriteLoad(ImeEngine.handle, `${ImeEngine.dataDir}/handwriting`);
+  }
+
+  /** 累计笔迹交识别（[[[x, y], …], …]，书写区像素坐标），返回带候选的一帧 */
+  public static handwriteRecognize(strokes: number[][][]): NativeFrame | null {
+    return Native.handwriteRecognize(ImeEngine.handle, strokes);
+  }
+
+  /** 收掉手写候选（重输、回键盘） */
+  public static handwriteClear(): NativeFrame | null {
+    return Native.handwriteClear(ImeEngine.handle);
+  }
+
   /** 删除键上划清掉了光标前的 text（壳已经删了）：候选条放一个「撤销」 */
   public static cleared(text: string): NativeFrame | null {
     return Native.cleared(ImeEngine.handle, text);
@@ -117,6 +139,11 @@ export class ImeEngine {
   /** 候选条上放着电话邮箱、撤销这类补全：删除、重输先只收起它们 */
   public static hasOffer(): boolean {
     return Native.hasOffer(ImeEngine.handle);
+  }
+
+  /** 候选条上放着上屏后的联想词：退格删词并收起候选条 */
+  public static hasFollowUps(): boolean {
+    return Native.hasFollowUps(ImeEngine.handle);
   }
 
   // ---------- M3：方案、选项、手势 ----------

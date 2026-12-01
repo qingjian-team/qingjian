@@ -80,7 +80,7 @@ export struct NoticeBar {
       }
       .width('100%')
       // 与工具栏 / 候选条同高（62 × max(1, 字号档)）：keyboardAreaVp 按这个扣，底行不会挤出面板
-      .height(53 * Math.max(1, this.candScale))
+      .height(59 * Math.max(1, this.candScale))
       .borderRadius(13)
       .backgroundColor(this.palKey)
       .shadow({ radius: 1, offsetX: 0, offsetY: 1.5, color: this.palShadow })

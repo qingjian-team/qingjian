@@ -20,6 +20,7 @@ mod dictionaries;
 mod extras;
 mod follow_up;
 mod gloss;
+mod handwrite;
 mod held;
 mod input_log;
 mod key_hint;
@@ -366,6 +367,12 @@ pub struct Engine {
     /// （`ni` 退回成 `64` 还读 ni，不换成默认的 mi），见 `unpin_nine_key`、`keep_nine_key_reading`。
     nine_key_unpinned: Option<(String, Vec<(usize, String)>)>,
 
+    /// 九宫格里由「拼音列选定 / 精确选音节」钉出来的字母段（从前往后）。
+    /// 退格遇到末尾字母段时，只有它是钉出来的才先退回数字重选；长按气泡选的字母
+    /// 是直接 `push` 进缓冲区的，不算钉选，第一下退格就该删掉它——两种字母在缓冲区
+    /// 文本上长得一样，必须记来源才能分开（见 `unpin_nine_key`）。
+    nine_key_pinned_spellings: Vec<String>,
+
     /// 形码方案（五笔或用户导入的）。`Some` 时编码参与查询，按前缀查表（见 [`Engine::query_code`]）。
     code: Option<CodeScheme>,
 
@@ -651,6 +658,7 @@ impl Engine {
             zhuyin: false,
             nine_key: false,
             nine_key_unpinned: None,
+            nine_key_pinned_spellings: Vec::new(),
             code: None,
             phonetic: true,
             emoji: None,

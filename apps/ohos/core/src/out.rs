@@ -9,7 +9,7 @@ use std::os::raw::{c_char, c_float, c_int};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 
-use qingjian_core::{Contact, SwipeKey, SwipePoint};
+use qingjian_core::{Contact, Stroke, SwipeKey, SwipePoint};
 use qingjian_shell::handle::Handle;
 use qingjian_shell::options::InputOptions;
 use qingjian_shell::{Frame, Session, appearance, assemble};
@@ -211,6 +211,7 @@ pub extern "C" fn qj_reset(handle: i64) -> *mut c_char {
             pinyin_choices: Vec::new(),
             candidates: Vec::new(),
             expression: false,
+            handwriting_status: String::new(),
             single_chars: false,
         }
     })
@@ -306,6 +307,14 @@ pub extern "C" fn qj_keyboard_palette(theme: *const c_char, dark: c_int) -> *mut
 #[unsafe(no_mangle)]
 pub extern "C" fn qj_has_offer(handle: i64) -> c_int {
     catch(|| handle_of(handle).map(|h| i32::from(h.session.has_offer())))
+        .flatten()
+        .unwrap_or(0)
+}
+
+/// 候选条上放着上屏后的联想词（[`Session::has_follow_ups`]）：壳的退格对它删词并收起候选条。
+#[unsafe(no_mangle)]
+pub extern "C" fn qj_has_follow_ups(handle: i64) -> c_int {
+    catch(|| handle_of(handle).map(|h| i32::from(h.session.has_follow_ups())))
         .flatten()
         .unwrap_or(0)
 }
@@ -512,4 +521,73 @@ pub extern "C" fn qj_may_end_calculation(codepoint: c_int) -> c_int {
 struct SwipeInput {
     points: Vec<SwipePoint>,
     keys: Vec<SwipeKey>,
+}
+
+// ---------- M7：手写识别 ----------
+// 识别方（qingjian-neural 的 ochwpro）由壳在进手写面板时加载一次；候选走普通帧回壳。
+
+/// 手写识别模型装好没有（[`qj_handwrite_load`] 成功过没有）。
+#[unsafe(no_mangle)]
+pub extern "C" fn qj_handwrite_available(handle: i64) -> c_int {
+    catch(|| handle_of(handle).map(|h| i32::from(h.session.handwrite_available())))
+        .flatten()
+        .unwrap_or(0)
+}
+
+/// 加载手写识别模型并交给会话；`model_dir` 是随包数据解出的 `handwriting/` 目录
+/// （里面要有 `ochw_model_fp16.safetensors` 与 `char_index.json`）。成功返回 1。
+/// 加载是同步的（3MB 权重 + 建图），壳在进手写面板时调一次。
+#[unsafe(no_mangle)]
+pub extern "C" fn qj_handwrite_load(handle: i64, model_dir: *const c_char) -> c_int {
+    let dir = catch(|| c_str(model_dir)).flatten();
+    match dir {
+        Some(dir) => catch(|| {
+            let dir = PathBuf::from(&dir);
+            handle_of(handle).and_then(|h| {
+                match qingjian_neural::ochw::OchwRecognizer::load(
+                    &dir.join("ochw_model_fp16.safetensors"),
+                    &dir.join("char_index.json"),
+                ) {
+                    Ok(recognizer) => {
+                        h.session.set_handwriting(Box::new(recognizer));
+                        Some(1)
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "手写识别模型加载失败");
+                        Some(0)
+                    }
+                }
+            })
+        })
+        .flatten()
+        .unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// 累计笔迹交识别。`strokes` 是 `[[[x, y], …], …]` 的 JSON（书写区像素坐标，
+/// 归一化由识别方自己做，同安卓的滑行轨迹）。返回带候选的一帧 JSON。
+#[unsafe(no_mangle)]
+pub extern "C" fn qj_handwrite_recognize(handle: i64, strokes: *const c_char) -> *mut c_char {
+    let strokes = catch(|| c_str(strokes))
+        .flatten()
+        .and_then(|json| serde_json::from_str::<Vec<Vec<[f32; 2]>>>(&json).ok());
+    match strokes {
+        Some(strokes) => operate(handle, |session| {
+            let strokes: Vec<Stroke> = strokes
+                .into_iter()
+                .map(|points| Stroke {
+                    points: points.into_iter().map(|[x, y]| (x, y)).collect(),
+                })
+                .collect();
+            session.recognize_handwriting(&strokes)
+        }),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// 收掉手写候选（重输、回键盘），返回一帧空候选的 JSON；笔迹由壳清。
+#[unsafe(no_mangle)]
+pub extern "C" fn qj_handwrite_clear(handle: i64) -> *mut c_char {
+    operate(handle, Session::clear_handwriting)
 }

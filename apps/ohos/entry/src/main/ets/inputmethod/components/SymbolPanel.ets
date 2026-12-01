@@ -8,6 +8,7 @@
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
 import { KeyRepeat } from '../model/KeyRepeat';
+import { GridSource } from '../model/GridSource';
 import { GROUP_SYMBOLS, SymCategory, categoriesWithCommon, loadPanelCatalog,
   panelCategories, recordPanelUse } from '../data/SymbolData';
 import { Glyph } from './Glyph';
@@ -15,7 +16,7 @@ import { Glyph } from './Glyph';
 @Component
 export struct SymbolPanel {
   @StorageLink(ImeState.SYMBOL_LOCK) lock: boolean = false;
-  @StorageLink(ImeState.SYMBOL_CAT) cat: number = 0;
+  @StorageLink(ImeState.SYMBOL_CAT) @Watch('syncSource') cat: number = 0;
   @StorageLink(ImeState.LEFT_HAND) leftHand: boolean = false;
   @StorageProp(ImeState.PANEL_H) panelH: number = 272;
   @StorageProp(ImeState.PAL_KEY_FN) palKeyFn: string = '#D3D7CC';
@@ -27,12 +28,20 @@ export struct SymbolPanel {
   @StorageProp(ImeState.PAL_FAINT) palFaint: string = '#D8D8DC';
   /** 分类表：打开面板时刷新（「常用」按使用记录排前） */
   @State cats: SymCategory[] = panelCategories(GROUP_SYMBOLS);
+  /** 当前分类的条目（懒加载）：大分类上千条，ForEach 全建会卡死面板 */
+  private source: GridSource = new GridSource();
   /** 删除键长按连删 */
   private delRepeat: KeyRepeat = new KeyRepeat();
 
   aboutToAppear(): void {
     loadPanelCatalog();
     this.cats = categoriesWithCommon(GROUP_SYMBOLS);
+    this.syncSource();
+  }
+
+  /** 分类切了：把新分类的条目换给懒加载源 */
+  private syncSource(): void {
+    this.source.set(this.symbols());
   }
 
   aboutToDisappear(): void {
@@ -267,7 +276,7 @@ export struct SymbolPanel {
           this.catsCol()
 
           Grid() {
-            ForEach(this.symbols(), (sym: string, idx: number) => {
+            LazyForEach(this.source, (sym: string, idx: number) => {
               this.gridCell(sym, idx)
             }, (sym: string, idx: number) => `lh_${this.catIndex()}_${idx}_${sym}`)
           }
@@ -286,7 +295,7 @@ export struct SymbolPanel {
       } else {
         Row({ space: 3 }) {
           Grid() {
-            ForEach(this.symbols(), (sym: string, idx: number) => {
+            LazyForEach(this.source, (sym: string, idx: number) => {
               this.gridCell(sym, idx)
             }, (sym: string, idx: number) => `${this.catIndex()}_${idx}_${sym}`)
           }

@@ -36,6 +36,8 @@ export interface NativeFrame {
   pinyin_choices: string[];
   candidates: NativeCandidate[];
   expression: boolean;
+  /** 手写态拼音行位的文字（「手写 · N 笔」），不在手写态为空 */
+  handwriting_status: string;
   single_chars: boolean;
 }
 
@@ -188,6 +190,11 @@ export class Native {
   /** 候选条上放着电话邮箱、撤销这类补全：删除、重输先只收起它们 */
   public static hasOffer(handle: number): boolean {
     return native !== undefined && native.hasOffer(handle);
+  }
+
+  /** 候选条上放着上屏后的联想词：退格删词并收起候选条 */
+  public static hasFollowUps(handle: number): boolean {
+    return native !== undefined && native.hasFollowUps(handle);
   }
 
   /** 候选条画笔换主题与字号档 */
@@ -575,6 +582,32 @@ export class Native {
       return null;
     }
     return parseJson(native.voiceTest(JSON.stringify(settings)));
+  }
+
+  // ---------- M7：手写识别 ----------
+
+  /** 手写识别模型装好没有（handwriteLoad 成功过没有） */
+  public static handwriteAvailable(handle: number): boolean {
+    return native !== undefined && native.handwriteAvailable(handle);
+  }
+
+  /** 加载手写识别模型（modelDir 下要有 ochw_model_fp16.safetensors 与 char_index.json），成功返回 true。
+   *  同步加载（3MB 权重 + 建图），进手写面板时调一次。 */
+  public static handwriteLoad(handle: number, modelDir: string): boolean {
+    return native !== undefined && native.handwriteLoad(handle, modelDir);
+  }
+
+  /** 累计笔迹交识别（strokes 是 [[[x, y], …], …]，书写区像素坐标），返回带候选的一帧 */
+  public static handwriteRecognize(handle: number, strokes: number[][][]): NativeFrame | null {
+    if (native === undefined) {
+      return null;
+    }
+    return parseFrame(native.handwriteRecognize(handle, JSON.stringify(strokes)));
+  }
+
+  /** 收掉手写候选（重输、回键盘），返回空候选的一帧；笔迹由壳清 */
+  public static handwriteClear(handle: number): NativeFrame | null {
+    return native === undefined ? null : parseFrame(native.handwriteClear(handle));
   }
 }
 

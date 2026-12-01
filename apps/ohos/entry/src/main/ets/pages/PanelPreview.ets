@@ -6,6 +6,7 @@ import { display } from '@kit.ArkUI';
 import { TopBar } from '../inputmethod/components/TopBar';
 import { CandidateBar } from '../inputmethod/components/CandidateBar';
 import { QwertyKeyboard } from '../inputmethod/components/QwertyKeyboard';
+import { ZhuyinKeyboard } from '../inputmethod/components/ZhuyinKeyboard';
 import { NineKeyKeyboard } from '../inputmethod/components/NineKeyKeyboard';
 import { SymbolPadKeyboard } from '../inputmethod/components/SymbolPadKeyboard';
 import { SymbolPanel } from '../inputmethod/components/SymbolPanel';
@@ -29,6 +30,13 @@ struct PanelPreview {
   @StorageLink(ImeState.HAS_COMPOSITION) hasComposition: boolean = false;
   @StorageLink(ImeState.KB_SCALE) kbScale: number = 1;
   @StorageProp(ImeState.PAL_BOARD) palBoard: string = '#E7EBE3';
+  /** 预览注音键盘用：切方案 chip 改这里，键盘派发跟着换 */
+  @StorageProp(ImeState.SCHEME) scheme: string = 'pinyin26';
+  @StorageProp(ImeState.CHINESE) chinese: boolean = true;
+
+  private useZhuyin(): boolean {
+    return this.scheme === 'zhuyin' && this.chinese;
+  }
 
   aboutToAppear(): void {
     ImeSession.init();
@@ -70,10 +78,27 @@ struct PanelPreview {
       })
   }
 
+  /** 连方案一起切的 chip（26 键 / 注音） */
+  @Builder
+  schemeChip(label: string, m: string, scheme: string) {
+    Text(label)
+      .fontSize(11)
+      .fontColor(this.mode === m && this.scheme === scheme ? Color.White : '#333333')
+      .backgroundColor(this.mode === m && this.scheme === scheme ? '#6E9237' : '#E3E3E8')
+      .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+      .borderRadius(6)
+      .margin({ right: 5, bottom: 5 })
+      .onClick((): void => {
+        AppStorage.setOrCreate(ImeState.SCHEME, scheme);
+        this.mode = m;
+      })
+  }
+
   build() {
     Column() {
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.chip('26键', ImeState.MODE_QWERTY)
+        this.schemeChip('26键', ImeState.MODE_QWERTY, 'pinyin26')
+        this.schemeChip('注音', ImeState.MODE_QWERTY, 'zhuyin')
         this.chip('九宫格', ImeState.MODE_NINE)
         this.chip('数字键', ImeState.MODE_NUMBER)
         this.chip('符号键', ImeState.MODE_SYMBOL_PAD)
@@ -106,11 +131,17 @@ struct PanelPreview {
           }
           if (this.mode === ImeState.MODE_RESIZE) {
             ResizeOverlay()
-            QwertyKeyboard()
+            if (this.useZhuyin()) {
+              ZhuyinKeyboard()
+            } else {
+              QwertyKeyboard()
+            }
           } else if (this.mode === ImeState.MODE_NINE || this.mode === ImeState.MODE_NUMBER) {
             NineKeyKeyboard()
           } else if (this.mode === ImeState.MODE_SYMBOL_PAD) {
             SymbolPadKeyboard()
+          } else if (this.useZhuyin()) {
+            ZhuyinKeyboard()
           } else {
             QwertyKeyboard()
           }

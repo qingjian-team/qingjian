@@ -32,6 +32,10 @@ export class StripSnapshot {
 }
 
 export class StripRenderer {
+  /** 当前高亮的候选下标：平时 0（首选套品牌浅底，同安卓 popupIndex.coerceAtLeast(0)）；
+   *  长按气泡开着时指到按住的候选。之前一直传 -1（不高亮），首选就没有主色调。 */
+  private static highlight: number = 0;
+
   /** 画最新一帧并写进 AppStorage；画不出来清掉位图，壳退回自画 */
   public static update(): void {
     const handle = ImeEngine.handle;
@@ -43,7 +47,8 @@ export class StripRenderer {
     const panelW = AppStorage.get<number>(ImeState.PANEL_W) ?? 360;
     const visibleWidth = Math.floor(
       (panelW - STRIP_PAD_VP * 2 - EXPAND_SLOT_VP) * density);
-    const strip = Native.renderStrip(handle, -1, density, Palette.dark, visibleWidth);
+    const strip = Native.renderStrip(handle, StripRenderer.highlight, density,
+      Palette.dark, visibleWidth);
     if (strip === null || strip.width <= 0 || strip.height <= 0) {
       StripRenderer.clear();
       return;
@@ -80,6 +85,25 @@ export class StripRenderer {
     snap.candidates = ImeState.candidates();
     snap.notice = AppStorage.get<string>(ImeState.NOTICE) ?? '';
     AppStorage.setOrCreate<object>(ImeState.STRIP, snap);
+  }
+
+  /** 长按气泡打开：位图按目标词重画（浅底落在按住的候选上） */
+  public static setHighlight(index: number): void {
+    if (StripRenderer.highlight === index) {
+      return;
+    }
+    StripRenderer.highlight = Math.max(0, index);
+    StripRenderer.update();
+  }
+
+  /** 回到首选高亮（新帧 / 气泡关闭） */
+  public static resetHighlight(): void {
+    StripRenderer.highlight = 0;
+  }
+
+  /** 当前高亮下标（气泡关闭时判断要不要重画位图用） */
+  public static highlightIndex(): number {
+    return StripRenderer.highlight;
   }
 
   /** 主题或字号档变了：画笔换外观，下一帧起生效 */

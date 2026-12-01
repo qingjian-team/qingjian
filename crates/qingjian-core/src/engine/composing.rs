@@ -288,6 +288,7 @@ impl Engine {
         self.retract_held_learning();
         self.composition.clear();
         self.held.clear();
+        self.nine_key_pinned_spellings.clear();
         self.take_panel();
         self.aux_code = None;
         self.chain.leave_buffer();
@@ -462,6 +463,7 @@ impl Engine {
     pub fn set_input(&mut self, input: &str) {
         self.composition.clear();
         self.held.clear();
+        self.nine_key_pinned_spellings.clear();
         for c in input.chars() {
             self.push(c);
         }

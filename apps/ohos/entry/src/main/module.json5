@@ -5,7 +5,8 @@
     "description": "$string:module_desc",
     "mainElement": "EntryAbility",
     "deviceTypes": [
-      "phone",
+      //"phone",
+      "default",
       "tablet",
       "2in1"
     ],
@@ -27,6 +28,9 @@
       },
       {
         "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.INTERNET"
       },
       {
         "name": "ohos.permission.VIBRATE"

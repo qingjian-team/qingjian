@@ -3,11 +3,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use qingjian_shell::Session;
 use qingjian_core::{
     CloudWord, Engine, Prediction, PredictionPolicy, PredictionRequest, Predictor,
 };
 use qingjian_dictionary::Dictionary;
+use qingjian_shell::Session;
 
 fn sample(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

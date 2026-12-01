@@ -41,6 +41,9 @@ pub enum InputSource {
 
     /// 上屏后点的联想词（见 [`crate::Engine::commit_follow_up`]）。
     FollowUp,
+
+    /// 手写识别出的字（见 [`crate::Engine::commit_handwrite`]）。
+    Handwrite,
 }
 
 impl From<CandidateKind> for InputSource {

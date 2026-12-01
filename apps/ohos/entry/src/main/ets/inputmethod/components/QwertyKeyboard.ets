@@ -23,9 +23,22 @@ export struct QwertyKeyboard {
   /** 面板实际高度（vp） */
   @StorageProp(ImeState.PANEL_H) panelH: number = 272;
   @StorageProp(ImeState.MODE) mode: string = ImeState.MODE_QWERTY;
+  /** 全角标点开关变了重排键位（逗号句号的键面换全 / 半角） */
+  @StorageProp(ImeState.FULL_WIDTH) fullWidth: boolean = true;
   /** 宽度缓存：只在面板宽度变化时重算，避免每帧每键都算一遍 */
   private cacheW: number = -1;
   private cache: number[][] = [];
+  /** 键位缓存跟着全角开关走：开关变了键面标签要换 */
+  private cacheFull: boolean | null = null;
+
+  /** 四排键位（全角开关变了重取一遍，逗号句号的键面与上屏码跟着换） */
+  private keyboardRows(): KeyDef[][] {
+    if (this.cacheFull !== this.fullWidth) {
+      this.rows = qwertyRows();
+      this.cacheFull = this.fullWidth;
+    }
+    return this.rows;
+  }
 
   /** 一排键高：面板总高减去顶部条后四行平分（面板缩放时窗口高度会跟着变） */
   private keyH(): number {
@@ -47,8 +60,8 @@ export struct QwertyKeyboard {
     return out;
   }
 
-  /** 一个键左边缘在整排内容区里的 x（横滑选字换算手指位置用） */
-  private slideLeft(rowIndex: number, keyIndex: number): number {
+  /** 一个键左边缘在整排内容区里的 x（长按气泡贴边夹紧换算用） */
+  private keyLeft(rowIndex: number, keyIndex: number): number {
     const widths = this.layout()[rowIndex];
     let left = rowInset(rowIndex);
     for (let i = 0; i < keyIndex && i < widths.length; i++) {
@@ -59,21 +72,15 @@ export struct QwertyKeyboard {
 
   build() {
     Column() {
-      ForEach(this.rows, (row: KeyDef[], rowIndex: number) => {
+      ForEach(this.keyboardRows(), (row: KeyDef[], rowIndex: number) => {
         Row({ space: KEY_GAP }) {
           ForEach(row, (k: KeyDef, keyIndex: number) => {
             KeyCap({
               k: k,
               w: this.layout()[rowIndex][keyIndex],
               h: this.keyH(),
-              // 字母排带横滑选字上下文：按住后气泡跟随手指，松手上屏手指下的字符
-              slideRow: row,
-              slideWidths: this.layout()[rowIndex],
-              slideIndex: keyIndex,
-              slideLeft: this.slideLeft(rowIndex, keyIndex),
-              slideGap: KEY_GAP,
               // 键左边缘在面板内的 x（长按气泡贴边夹紧用）
-              panelLeft: BOARD_PAD + this.slideLeft(rowIndex, keyIndex)
+              panelLeft: BOARD_PAD + this.keyLeft(rowIndex, keyIndex)
             })
           }, (k: KeyDef, keyIndex: number) => `${rowIndex}_${keyIndex}_${k.label}`)
         }

@@ -4,6 +4,7 @@
  * 都进面板内同一个设置页（原 tab 里的快捷开关并进了设置页根列表，见 SettingsNav）；
  * 齿轮只提示完整设置在青简应用里。
  */
+import { InputMethodListDialog } from '@kit.IMEKit';
 import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
 import { PanelHead } from './PanelHead';
@@ -27,6 +28,8 @@ const FN_ITEMS: FnItem[] = [
   new FnItem('emoji', '表情', '', $r('sys.symbol.face_smiling')),
   new FnItem('symbol', '符号', '', $r('sys.symbol.hash')),
   new FnItem('keyboard', '切换键盘', '', $r('sys.symbol.keyboard')),
+  // 手写（K23，第 4 格）：键盘区整块换书写区，与底栏右键同一入口
+  new FnItem('handwrite', '手写', '写', undefined),
   new FnItem('trad', '繁体', '繁', undefined),
   new FnItem('leftHand', '左手布局', '左', undefined),
   new FnItem('resize', '键盘高度', '', $r('sys.symbol.arrow_up_and_down_square_portrait')),
@@ -44,6 +47,13 @@ export struct FunctionsPanel {
   @StorageProp(ImeState.PAL_BRAND) palBrand: string = '#6E9237';
   @StorageProp(ImeState.PAL_TEXT) palText: string = '#272727';
   @StorageProp(ImeState.PAL_GLOSS) palGloss: string = '#595959';
+
+  /** 系统的输入法列表弹窗：宫格「切换输入法」用（底栏地球同款，参考 inputMethod-ohos） */
+  private listController: CustomDialogController = new CustomDialogController({
+    builder: InputMethodListDialog(),
+    customStyle: true,
+    maskColor: '#00000000'
+  });
 
   private toast(message: string): void {
     try {
@@ -70,6 +80,8 @@ export struct FunctionsPanel {
       ImeSession.openSymbol(0);
     } else if (id === 'keyboard') {
       ImeSession.openPicker();
+    } else if (id === 'handwrite') {
+      ImeSession.toggleHandwrite();
     } else if (id === 'trad') {
       ImeSession.toggleBool(ImeState.TRAD);
     } else if (id === 'leftHand') {
@@ -79,7 +91,8 @@ export struct FunctionsPanel {
     } else if (id === 'tune') {
       ImeSession.openToolbarTune();
     } else if (id === 'switchIme') {
-      ImeSession.openPicker();
+      // 切到设备上其他输入法：弹系统列表（「切换键盘」仍是输入方式面板）
+      this.listController.open();
     } else if (id === 'settings') {
       ImeSession.openSettings();
     }

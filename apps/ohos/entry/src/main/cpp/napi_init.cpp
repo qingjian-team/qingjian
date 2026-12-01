@@ -26,6 +26,7 @@ char *qj_reset(int64_t handle);
 char *qj_set_nine_key(int64_t handle, int on);
 char *qj_set_traditional(int64_t handle, int on);
 int qj_has_offer(int64_t handle);
+int qj_has_follow_ups(int64_t handle);
 void qj_set_appearance(int64_t handle, const char *theme, float text_scale);
 char *qj_render_strip(int64_t handle, int highlighted, float scale, int dark, int visible_width);
 int qj_copy_strip(int64_t handle, void *buf, int len);
@@ -92,6 +93,11 @@ void qj_voice_cancel(int64_t handle);
 char *qj_poll_voice(int64_t handle);
 void qj_set_voice(int64_t handle, const char *settings);
 char *qj_voice_test(const char *settings);
+// M7：手写识别
+int qj_handwrite_available(int64_t handle);
+int qj_handwrite_load(int64_t handle, const char *model_dir);
+char *qj_handwrite_recognize(int64_t handle, const char *strokes);
+char *qj_handwrite_clear(int64_t handle);
 }
 
 namespace {
@@ -362,6 +368,18 @@ napi_value HasOffer(napi_env env, napi_callback_info info) {
         return result;
     }
     napi_get_boolean(env, qj_has_offer(handle) != 0, &result);
+    return result;
+}
+
+napi_value HasFollowUps(napi_env env, napi_callback_info info) {
+    napi_value args[1] = {nullptr};
+    int64_t handle = 0;
+    napi_value result;
+    if (!GetArgs(env, info, 1, args) || !GetHandle(env, args[0], &handle)) {
+        napi_get_boolean(env, false, &result);
+        return result;
+    }
+    napi_get_boolean(env, qj_has_follow_ups(handle) != 0, &result);
     return result;
 }
 
@@ -939,6 +957,44 @@ napi_value VoiceTest(napi_env env, napi_callback_info info) {
     return StrJsonFn(env, info, qj_voice_test);
 }
 
+// ---------- M7：手写识别 ----------
+
+napi_value HandwriteAvailable(napi_env env, napi_callback_info info) {
+    napi_value args[1] = {nullptr};
+    int64_t handle = 0;
+    if (!GetArgs(env, info, 1, args) || !GetHandle(env, args[0], &handle)) {
+        napi_value result;
+        napi_get_boolean(env, false, &result);
+        return result;
+    }
+    napi_value result;
+    napi_get_boolean(env, qj_handwrite_available(handle) != 0, &result);
+    return result;
+}
+
+napi_value HandwriteLoad(napi_env env, napi_callback_info info) {
+    napi_value args[2] = {nullptr};
+    int64_t handle = 0;
+    std::string dir;
+    if (!GetArgs(env, info, 2, args) || !GetHandle(env, args[0], &handle) ||
+        !GetString(env, args[1], &dir)) {
+        napi_value result;
+        napi_get_boolean(env, false, &result);
+        return result;
+    }
+    napi_value result;
+    napi_get_boolean(env, qj_handwrite_load(handle, dir.c_str()) != 0, &result);
+    return result;
+}
+
+napi_value HandwriteRecognize(napi_env env, napi_callback_info info) {
+    return FrameStrOp(env, info, qj_handwrite_recognize);
+}
+
+napi_value HandwriteClear(napi_env env, napi_callback_info info) {
+    return SessionOp(env, info, qj_handwrite_clear);
+}
+
 EXTERN_C_START
 napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
@@ -960,6 +1016,7 @@ napi_value Init(napi_env env, napi_value exports) {
         {"setNineKey", nullptr, SetNineKey, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setTraditional", nullptr, SetTraditional, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"hasOffer", nullptr, HasOffer, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"hasFollowUps", nullptr, HasFollowUps, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setAppearance", nullptr, SetAppearance, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"renderStrip", nullptr, RenderStrip, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"copyStrip", nullptr, CopyStrip, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -1024,6 +1081,11 @@ napi_value Init(napi_env env, napi_value exports) {
         {"pollVoice", nullptr, PollVoice, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setVoice", nullptr, SetVoice, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"voiceTest", nullptr, VoiceTest, nullptr, nullptr, nullptr, napi_default, nullptr},
+        // M7：手写识别
+        {"handwriteAvailable", nullptr, HandwriteAvailable, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"handwriteLoad", nullptr, HandwriteLoad, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"handwriteRecognize", nullptr, HandwriteRecognize, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"handwriteClear", nullptr, HandwriteClear, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

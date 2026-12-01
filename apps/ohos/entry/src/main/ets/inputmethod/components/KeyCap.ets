@@ -4,6 +4,8 @@
  * 宽高由父组件算好传进来（不用 layoutWeight，避免整排被撑宽把删除键挤出去）。
  * 气泡：按下放大显示（同安卓 KeyPainter.drawBubble）；有候选的键长按 350ms 弹
  * 横排候选气泡（同安卓 ChoicePopup），左右滑选、抬手上屏那一项。
+ * 手势：按住后直接滑动是挪光标（横滑左右、竖滑上下，长按到点之前起判）；
+ * 长按到点弹气泡后再滑才是选气泡里的字符。
  */
 import { KeyAct, KeyDef, KeyStyle, fireKey } from '../data/KeyLayout';
 import { ImeState } from '../model/ImeState';
@@ -19,6 +21,11 @@ const LONG_PRESS_MS: number = 350;
 const CHOICE_SLOT_W: number = 40;
 /** 长按气泡浮在键上方的高度（vp） */
 const CHOICE_H: number = 52;
+/** 直接滑动挪光标的起判位移（vp） */
+const DRAG_SLOP: number = 12;
+/** 每挪一格光标要滑过的位移（vp）：横向、竖向分开 */
+const DRAG_STEP_H: number = 12;
+const DRAG_STEP_V: number = 18;
 
 @Component
 export struct KeyCap {
@@ -27,29 +34,25 @@ export struct KeyCap {
   w: number = 40;
   /** 键高（vp） */
   h: number = 50;
-  /** 横滑选字：所在排的全部键（字母排传入，其余排不传就没有滑选） */
-  slideRow: KeyDef[] | undefined = undefined;
-  /** 横滑选字：所在排各键的宽 */
-  slideWidths: number[] | undefined = undefined;
-  /** 横滑选字：自己是排里第几个 */
-  slideIndex: number = -1;
-  /** 横滑选字：自己左边缘在整排内容区里的 x（含行缩进与键距） */
-  slideLeft: number = 0;
-  /** 横滑选字：键距 */
-  slideGap: number = 5;
+  /** 直接滑动挪光标：左列这类要留给外层滚动的键传 false，把滑动让给滚动 */
+  cursorDrag: boolean = true;
   /** 本键左边缘在面板内的 x（长按气泡贴边夹紧用） */
   panelLeft: number = 0;
   @State press: boolean = false;
-  /** 按住后横滑到的目标键下标（-1 是没滑出自己） */
-  @State slideTarget: number = -1;
-  /** 气泡中心相对本键的 x（滑动时跟随手指） */
-  @State bubbleX: number = 0;
   /** 长按候选气泡是否弹出 */
   @State choiceShown: boolean = false;
   /** 长按候选气泡当前高亮（-1 无 / 取消） */
   @State choiceIndex: number = -1;
+  /** 光标移动：是否已从点按转成滑动、锁定的方向（0 未定 / 1 横 / 2 竖） */
+  private dragging: boolean = false;
+  private dragAxis: number = 0;
+  /** 光标移动：上一次的手指位置与各轴累计位移 */
+  private lastX: number = 0;
+  private lastY: number = 0;
+  private accX: number = 0;
+  private accY: number = 0;
   @StorageLink(ImeState.CHINESE) chinese: boolean = true;
-  @StorageLink(ImeState.SHIFT) shift: boolean = false;
+  @StorageLink(ImeState.SHIFT) shift: number = ImeState.SHIFT_OFF;
   @StorageLink(ImeState.KEY_POPUP) popup: boolean = true;
   @StorageProp(ImeState.SCHEME) scheme: string = 'pinyin26';
   /** 双拼键印 JSON（字母 → {initial, finals}），双拼方案下字母键印出声韵母 */
@@ -73,6 +76,8 @@ export struct KeyCap {
   private downX: number = 0;
   private downY: number = 0;
   private moved: boolean = false;
+  /** 长按气泡的槽宽：两字符的成对符（“” "" ''）按最长候选加宽 */
+  private choiceSlotW: number = CHOICE_SLOT_W;
 
   aboutToDisappear(): void {
     this.repeat.stop();
@@ -116,29 +121,9 @@ export struct KeyCap {
     return this.press && this.popup && !this.choiceShown && this.poppable();
   }
 
-  /** 单字气泡里显示的字符：滑动时是手指下的键，否则是自己 */
+  /** 单字气泡里显示的字符：就是本键（滑动是挪光标，不再换字符） */
   private bubbleText(): string {
-    if (this.slideTarget >= 0 && this.slideRow !== undefined
-      && this.slideTarget < this.slideRow.length) {
-      return this.slideRow[this.slideTarget].text();
-    }
-    return this.k.text();
-  }
-
-  /** 手指下的键（Move 时按整排内容区的 x 找）；没传排数据时返回自己 */
-  private slideKeyAt(contentX: number): number {
-    if (this.slideRow === undefined || this.slideWidths === undefined) {
-      return this.slideIndex;
-    }
-    let acc = 0;
-    for (let i = 0; i < this.slideWidths.length; i++) {
-      const width = this.slideWidths[i];
-      if (contentX >= acc - this.slideGap / 2 && contentX <= acc + width + this.slideGap / 2) {
-        return i;
-      }
-      acc += width + this.slideGap;
-    }
-    return -1;
+    return this.capText(this.k);
   }
 
   /** 双拼键印：中文态的双拼方案下，字母键才有 */
@@ -159,6 +144,17 @@ export struct KeyCap {
     return cap === undefined ? '' : cap.finals;
   }
 
+  /** 键面文字：字母键中文一律大写，英文跟着大写键（亮着大写、灭了小写）；其余键原样 */
+  private capText(k: KeyDef): string {
+    if (k.letter) {
+      if (this.chinese || this.shift > 0) {
+        return k.label.toUpperCase();
+      }
+      return k.label;
+    }
+    return k.text();
+  }
+
   /** 取消长按定时器 */
   private cancelHold(): void {
     if (this.holdTimer !== -1) {
@@ -172,9 +168,15 @@ export struct KeyCap {
     if (!this.press || this.moved || this.k.choices.length === 0) {
       return;
     }
+    // 两字符的成对符（“” "" ''）在 40vp 槽里放不下，按最长候选加宽
+    let slot = CHOICE_SLOT_W;
+    for (const ch of this.k.choices) {
+      slot = Math.max(slot, ch.length * 20);
+    }
+    this.choiceSlotW = slot;
     this.choice.anchor(this.downX);
     const panelW: number = AppStorage.get<number>(ImeState.PANEL_W) ?? 360;
-    this.choice.open(this.k.choices, this.k.initialChoice, this.w, CHOICE_SLOT_W,
+    this.choice.open(this.k.choices, this.k.initialChoice, this.w, slot,
       this.panelLeft, panelW);
     this.choiceShown = true;
     this.choiceIndex = this.choice.highlight;
@@ -195,10 +197,18 @@ export struct KeyCap {
         .alignItems(HorizontalAlign.Center)
         .justifyContent(FlexAlign.Center)
       } else if (this.k.icon !== undefined) {
-        if (this.k.act === KeyAct.SHIFT && this.shift && this.k.iconFill !== undefined) {
+        if (this.k.act === KeyAct.SHIFT && this.shift > 0 && this.k.iconFill !== undefined) {
           SymbolGlyph(this.k.iconFill)
             .fontSize(20)
             .fontColor([this.palBrand])
+          // 锁定大写：右上角补一个品牌色小点，与「只大写一次」分开（同安卓）
+          if (this.shift === ImeState.SHIFT_LOCKED) {
+            Circle()
+              .width(4)
+              .height(4)
+              .fill(this.palBrand)
+              .position({ x: this.w - 10, y: 6 })
+          }
         } else {
           SymbolGlyph(this.k.icon)
             .fontSize(20)
@@ -211,7 +221,7 @@ export struct KeyCap {
             .fontSize(9)
             .fontColor(this.palGloss)
             .height(this.spInitial().length > 0 ? 10 : 0)
-          Text(this.k.text())
+          Text(this.capText(this.k))
             .fontSize(15 * this.k.fontScale)
             .fontColor(this.inkColor())
             .maxLines(1)
@@ -224,7 +234,7 @@ export struct KeyCap {
         .alignItems(HorizontalAlign.Center)
         .justifyContent(FlexAlign.Center)
       } else {
-        Text(this.k.text())
+        Text(this.capText(this.k))
           .fontSize(18 * this.k.fontScale)
           .fontColor(this.inkColor())
           .maxLines(1)
@@ -257,7 +267,7 @@ export struct KeyCap {
           .backgroundColor(this.palKey)
           .shadow({ radius: 4, offsetX: 0, offsetY: 2, color: this.palShadow })
           .position({
-            x: this.slideTarget >= 0 ? this.bubbleX : this.w / 2,
+            x: this.w / 2,
             y: -this.h - 6
           })
           .markAnchor({ x: '50%', y: 0 })
@@ -271,7 +281,7 @@ export struct KeyCap {
               .fontSize(idx === this.choiceIndex ? 22 : 15)
               .fontColor(idx === this.choiceIndex ? this.palOnBrand : this.palText)
               .textAlign(TextAlign.Center)
-              .width(CHOICE_SLOT_W)
+              .width(this.choiceSlotW)
               .height(CHOICE_H)
               .backgroundColor(idx === this.choiceIndex ? this.palBrand : Color.Transparent)
               .borderRadius(idx === this.choiceIndex ? 8 : 0)
@@ -302,24 +312,26 @@ export struct KeyCap {
     })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
     .onTouch((event: TouchEvent): void => {
-      // 字母键支持按住横滑选字（气泡跟随手指，松手上屏手指下的字符）
-      const sliding = this.slideRow !== undefined && this.k.act === KeyAct.CHAR;
       const t = event.touches.length > 0 ? event.touches[0] : undefined;
       if (event.type === TouchType.Down) {
         // 按下即给声音 / 振动反馈，抬手才真正上屏；滑走取消也算按过
         KeyFeedback.tap(this.k.act === KeyAct.BACKSPACE);
         this.press = true;
         this.moved = false;
-        this.slideTarget = -1;
-        this.bubbleX = this.w / 2;
+        this.dragging = false;
+        this.dragAxis = 0;
+        this.accX = 0;
+        this.accY = 0;
         this.downX = t === undefined ? 0 : t.x;
         this.downY = t === undefined ? 0 : t.y;
+        this.lastX = this.downX;
+        this.lastY = this.downY;
         if (this.k.act === KeyAct.BACKSPACE) {
           this.repeat.start((): void => {
             fireKey(this.k);
           });
         }
-        // 有候选的键：长按 350ms 弹气泡（同安卓，移动超阈值会取消）
+        // 有候选的键：长按 350ms 弹气泡（同安卓，长按到点之前滑走就改去挪光标）
         if (this.popup && this.k.choices.length > 0) {
           this.holdTimer = setTimeout((): void => {
             this.openChoice();
@@ -329,34 +341,57 @@ export struct KeyCap {
         if (t === undefined) {
           return;
         }
-        const dx = Math.abs(t.x - this.downX);
-        const dy = Math.abs(t.y - this.downY);
         if (this.choiceShown) {
           // 候选气泡跟手：按手指 x 命中槽位；滑出取消
           this.choiceIndex = this.choice.track(t.x, t.y, this.h);
           return;
         }
-        // 没弹气泡、移动超阈值：取消长按（不让手指微动后突然弹气泡）
-        if (dx > 10 || dy > 10) {
-          this.cancelHold();
+        const dx = t.x - this.downX;
+        const dy = t.y - this.downY;
+        if (!this.dragging) {
+          if (this.cursorDrag && (Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP)) {
+            // 长按到点之前直接滑动：进光标移动状态，这次按键与长按气泡都作废
+            this.dragging = true;
+            this.moved = true;
+            this.press = false;
+            this.repeat.stop();
+            this.cancelHold();
+            this.dragAxis = Math.abs(dx) >= Math.abs(dy) ? 1 : 2;
+            this.lastX = t.x;
+            this.lastY = t.y;
+          } else if (!this.cursorDrag && (Math.abs(dx) > 20 || Math.abs(dy) > 20)) {
+            // 留给外层滚动的键（左列）：超阈值只作废这次按键，滑动交给滚动
+            this.moved = true;
+            this.press = false;
+            this.repeat.stop();
+            this.cancelHold();
+          }
+          return;
         }
-        if (sliding && (dx > 8 || dy > 8)) {
-          // 横滑：气泡跟随，目标字符跟着换；up 在哪个键上就上屏哪个
-          this.moved = true;
-          const contentX = this.slideLeft + t.x;
-          this.slideTarget = this.slideKeyAt(contentX);
-          // 气泡中心夹在整排范围内（contentX - slideLeft 就是本键内坐标 t.x）
-          const rowWidth = this.slideWidths === undefined ? this.w
-            : this.slideWidths.reduce((a: number, b: number): number => a + b, 0)
-              + this.slideGap * (this.slideWidths.length - 1);
-          this.bubbleX = Math.max(-this.slideLeft,
-            Math.min(t.x, rowWidth - this.slideLeft));
-        } else if (!sliding && !this.moved && (dx > 20 || dy > 20)) {
-          // 非滑选键：超 20vp 当作滑动手势（左侧符号列需要滑动），这次按键作废
-          this.moved = true;
-          this.press = false;
-          this.repeat.stop();
+        // 光标移动：横竖各锁一轴，每跨一格阈值挪一格（组字中由 ImeSession 挡掉）
+        if (this.dragAxis === 1) {
+          this.accX += t.x - this.lastX;
+          while (this.accX >= DRAG_STEP_H) {
+            ImeSession.moveCursor(ImeSession.CURSOR_RIGHT);
+            this.accX -= DRAG_STEP_H;
+          }
+          while (this.accX <= -DRAG_STEP_H) {
+            ImeSession.moveCursor(ImeSession.CURSOR_LEFT);
+            this.accX += DRAG_STEP_H;
+          }
+        } else {
+          this.accY += t.y - this.lastY;
+          while (this.accY >= DRAG_STEP_V) {
+            ImeSession.moveCursor(ImeSession.CURSOR_DOWN);
+            this.accY -= DRAG_STEP_V;
+          }
+          while (this.accY <= -DRAG_STEP_V) {
+            ImeSession.moveCursor(ImeSession.CURSOR_UP);
+            this.accY += DRAG_STEP_V;
+          }
         }
+        this.lastX = t.x;
+        this.lastY = t.y;
       } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
         this.cancelHold();
         this.press = false;
@@ -368,20 +403,16 @@ export struct KeyCap {
             if (idx >= 0 && idx < this.k.choices.length) {
               ImeSession.inputChoice(this.k.choices[idx]);
             }
-          } else {
-            // 滑选落在字符键上就上屏那个；滑到 Shift / 删除这类功能键上不算
-            const target = this.moved ? this.slideTarget : this.slideIndex;
-            const targetKey = target >= 0 && this.slideRow !== undefined
-              && target < this.slideRow.length ? this.slideRow[target] : undefined;
-            if (targetKey !== undefined && targetKey.act === KeyAct.CHAR) {
-              fireKey(targetKey);
-            } else if (!this.moved) {
-              fireKey(this.k);
-            }
+          } else if (!this.moved) {
+            // 点按上屏；滑动是去挪光标了，不再出字
+            fireKey(this.k);
           }
         }
         this.repeat.fired = false;
-        this.slideTarget = -1;
+        this.dragging = false;
+        this.dragAxis = 0;
+        this.accX = 0;
+        this.accY = 0;
         this.choiceShown = false;
         this.choiceIndex = -1;
       }

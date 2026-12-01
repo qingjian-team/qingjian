@@ -8,8 +8,10 @@ import { AppearanceSettingsPage } from './AppearanceSettings';
 import { AboutSettingsPage, DataSettingsPage, StatsSettingsPage } from './DataPages';
 import { DictSettingsPage } from './DictSettings';
 import { CloudPage, VoicePage } from './NetworkSettings';
+import { HandwritingSettingsPage } from './HandwritingSettings';
 import { InputSettingsPage } from './InputSettings';
 import { KeyboardSettingsPage } from './KeyboardSettings';
+import { LicensesPage } from './LicensesPage';
 import { SetGroupTitle, SetHeader } from './SettingsUI';
 import { ImeSession } from '../inputmethod/model/ImeSession';
 import { ImeState } from '../inputmethod/model/ImeState';
@@ -17,6 +19,7 @@ import { ImeState } from '../inputmethod/model/ImeState';
 /** 页 id → 标题 */
 const TITLES: string[][] = [
   ['input', '输入'],
+  ['handwrite', '手写'],
   ['keyboard', '键盘'],
   ['appearance', '外观'],
   ['dict', '词库'],
@@ -24,7 +27,8 @@ const TITLES: string[][] = [
   ['voice', '语音识别'],
   ['stats', '输入统计'],
   ['data', '数据'],
-  ['about', '关于']
+  ['about', '关于'],
+  ['licenses', '开源许可']
 ];
 
 /** 面板根列表顶部的快捷开关（原功能面板「键盘设置」tab 的内容） */
@@ -32,7 +36,7 @@ const QUICK_TOGGLES: string[][] = [
   [ImeState.KEY_SOUND, '按键震动', ''],
   [ImeState.KEY_CLICK_SOUND, '按键声音', ''],
   [ImeState.KEY_POPUP, '按键气泡', '按下字母时在上面放大显示'],
-  [ImeState.FULL_FIT, '全面屏适配', '手势条那一截不留白，两个角各放一个键'],
+  [ImeState.FULL_FIT, '开源鸿蒙适配', '开源鸿蒙没有系统底栏时自画一条：左切换输入法，右手写'],
   [ImeState.KEEP_CHINESE, '换语言时保留中文', '开着时总在中文和选的语言之间切']
 ];
 
@@ -62,7 +66,7 @@ export struct SettingsNav {
 
   /** 面板里的一级入口（扩展里不列词库页？词库页本身会隐藏导入，列表保留查看） */
   private rootPages(): string[] {
-    return ['input', 'keyboard', 'appearance', 'dict', 'stats', 'cloud', 'voice', 'data', 'about'];
+    return ['input', 'handwrite', 'keyboard', 'appearance', 'dict', 'stats', 'cloud', 'voice', 'data', 'about'];
   }
 
   /** 快捷开关的当前值 */
@@ -175,26 +179,37 @@ export struct SettingsNav {
     .align(Alignment.Top)
   }
 
+  /** 栈顶页 id。pageBody 必须在 builder 体内经它读 this.stack 才参与依赖追踪：@Builder 的参数按值传递，栈顶变了实参不会重求值（从 about 往 licenses 推第二层时 pageBody 会停在旧页） */
+  private topPage(): string {
+    return this.stack.length > 0 ? this.stack[this.stack.length - 1] : '';
+  }
+
   @Builder
-  pageBody(page: string) {
-    if (page === 'input') {
+  pageBody() {
+    if (this.topPage() === 'input') {
       InputSettingsPage()
-    } else if (page === 'keyboard') {
+    } else if (this.topPage() === 'handwrite') {
+      HandwritingSettingsPage()
+    } else if (this.topPage() === 'keyboard') {
       KeyboardSettingsPage()
-    } else if (page === 'appearance') {
+    } else if (this.topPage() === 'appearance') {
       AppearanceSettingsPage()
-    } else if (page === 'dict') {
+    } else if (this.topPage() === 'dict') {
       DictSettingsPage({ allowImport: this.allowImport })
-    } else if (page === 'cloud') {
+    } else if (this.topPage() === 'cloud') {
       CloudPage()
-    } else if (page === 'voice') {
+    } else if (this.topPage() === 'voice') {
       VoicePage()
-    } else if (page === 'stats') {
+    } else if (this.topPage() === 'stats') {
       StatsSettingsPage()
-    } else if (page === 'data') {
+    } else if (this.topPage() === 'data') {
       DataSettingsPage()
-    } else if (page === 'about') {
-      AboutSettingsPage()
+    } else if (this.topPage() === 'about') {
+      AboutSettingsPage({ onOpenLicenses: (): void => {
+        this.stack.push('licenses');
+      } })
+    } else if (this.topPage() === 'licenses') {
+      LicensesPage()
     }
   }
 
@@ -221,7 +236,7 @@ export struct SettingsNav {
         // 二级页的 Scroll 自己声明 height('100%')，直接跟在 48vp 顶栏后会多出 48vp 溢出容器底部；
         // 包一层 layoutWeight(1) 让它只占剩余高度，列表才能滚到末尾
         Column() {
-          this.pageBody(this.stack[this.stack.length - 1])
+          this.pageBody()
         }
         .width('100%')
         .layoutWeight(1)

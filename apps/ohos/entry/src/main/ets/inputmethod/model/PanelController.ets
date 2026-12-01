@@ -6,7 +6,7 @@
 import { display } from '@kit.ArkUI';
 import { InputMethodSubtype, inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { ImeState } from './ImeState';
+import { ImeState, OHOS_BAR_VP } from './ImeState';
 import { Palette } from './Palette';
 
 /** 软键盘面板基础总高（vp）：工具栏 + 四行键；切输入法与收起的底栏由系统绘制 */
@@ -44,10 +44,12 @@ export class PanelController {
     return AppStorage.get<string>(ImeState.MODE) === ImeState.MODE_RESIZE ? 56 : 0;
   }
 
-  /** 面板目标高度（px）：基础高度（含调节条）乘上键盘高度缩放 */
+  /** 面板目标高度（px）：基础高度（含调节条与开源鸿蒙底栏）乘上键盘高度缩放 */
   public static panelHeightPx(): number {
     const scale = AppStorage.get<number>(ImeState.KB_SCALE) ?? 1;
-    return PanelController.vp2px((PANEL_BASE_VP + PanelController.extraHeightVp()) * scale);
+    const fit = AppStorage.get<boolean>(ImeState.FULL_FIT) ?? false;
+    return PanelController.vp2px(
+      (PANEL_BASE_VP + (fit ? OHOS_BAR_VP : 0) + PanelController.extraHeightVp()) * scale);
   }
 
   /** 键盘高度/缩放变化后重设窗口高度；失败忽略（面板尚未创建时） */
@@ -79,6 +81,7 @@ export class PanelController {
     } catch (error) {
       // 读不到配置就用浅色兜底
     }
+    PanelController.fullMode = PanelController.queryFullAccess();
     PanelController.registerListeners();
     PanelController.syncPanelSize();
     PanelController.initWindow();
@@ -143,6 +146,7 @@ export class PanelController {
       textInputClient: inputMethodEngine.InputClient): void => {
       PanelController.textInputClient = textInputClient;
       PanelController.kbController = kbController;
+      PanelController.fullMode = PanelController.queryFullAccess();
       // 扩展的 onConfigurationUpdate 常收不到系统深浅色切换，弹键盘时按当前配置重刷一遍配色
       Palette.refresh();
       ImeState.init();
@@ -194,12 +198,20 @@ export class PanelController {
     ability.off('setSubtype');
   }
 
+  /** 完整体验模式的缓存：getSecurityMode 是跨进程调用，按键反馈每键都查（KeyFeedback.tap），
+   *  原样每次问一遍会拖慢打字。onCreate 与 inputStart 时刷新，运行中极少变。 */
+  private static fullMode: boolean = true;
+
   public static hasClient(): boolean {
     return PanelController.textInputClient !== undefined;
   }
 
   /** 完整体验模式才允许声音 / 振动 / 读剪贴板；读不到按可用处理，真调用处再兜底 */
   public static fullAccess(): boolean {
+    return PanelController.fullMode;
+  }
+
+  private static queryFullAccess(): boolean {
     try {
       return inputMethodEngine.getInputMethodAbility().getSecurityMode()
         === inputMethodEngine.SecurityMode.FULL;
@@ -214,10 +226,81 @@ export class PanelController {
     });
   }
 
-  /** 删除光标后 length 个字符 */
+  /** 退格删字：删光标前 length 个字符（OpenHarmony 的 Forward 指光标前，见 deleteForwardSync 说明） */
   public static deleteForward(length: number): void {
     PanelController.textInputClient?.deleteForward(length).catch((): void => {
     });
+  }
+
+  /** 删除光标后 length 个字符（Backward 指光标后） */
+  public static deleteBackward(length: number): void {
+    PanelController.textInputClient?.deleteBackward(length).catch((): void => {
+    });
+  }
+
+  /** 光标四向移动：direction 1 上 / 2 下 / 3 左 / 4 右（同 InputClient.moveCursor） */
+  public static moveCursor(direction: number): void {
+    PanelController.textInputClient?.moveCursor(direction).catch((): void => {
+    });
+  }
+
+  /** 光标左移一格（成对符号上屏后光标退回中间） */
+  public static moveCursorLeft(): void {
+    PanelController.moveCursor(3);
+  }
+
+  /**
+   * 成对符号的右半边：光标后正好是它就删掉重新上屏同一个字（光标落到它后面，
+   * 等于跳过补过的右半边）；不是（挪过光标）就照常上屏。对标安卓 Composer 的 skip。
+   * 读「光标后的文本」用 getBackward（OpenHarmony 的 Backward 指光标后，与 Forward 相对）。
+   */
+  public static skipCloser(closer: string): void {
+    const client = PanelController.textInputClient;
+    if (client === undefined) {
+      PanelController.insertText(closer);
+      return;
+    }
+    client.getBackward(closer.length).then((after: string): void => {
+      if (after === closer) {
+        client.deleteBackward(closer.length).then((): boolean => {
+          PanelController.insertText(closer);
+          return true;
+        }).catch((): void => {
+          PanelController.insertText(closer);
+        });
+      } else {
+        PanelController.insertText(closer);
+      }
+    }).catch((): void => {
+      PanelController.insertText(closer);
+    });
+  }
+
+  /** 光标前后正好是这一对就一起删（成对符号补对后的退格），否则只删光标前一个。
+   *  getForward 是光标前（开半边）、getBackward 是光标后（闭半边）；
+   *  先 deleteForward 删光标前的开半边，再 deleteBackward 删光标后的闭半边。 */
+  public static deletePairIfMatching(pair: string): void {
+    const client = PanelController.textInputClient;
+    if (client === undefined || pair.length !== 2) {
+      PanelController.deleteForward(1);
+      return;
+    }
+    const open = pair.substring(0, 1);
+    const close = pair.substring(1, 2);
+    Promise.all([client.getForward(1), client.getBackward(1)])
+      .then((texts: string[]): void => {
+        if (texts.length === 2 && texts[0] === open && texts[1] === close) {
+          client.deleteForward(1).then((): boolean => {
+            PanelController.deleteBackward(1);
+            return true;
+          }).catch((): void => {
+          });
+        } else {
+          PanelController.deleteForward(1);
+        }
+      }).catch((): void => {
+        PanelController.deleteForward(1);
+      });
   }
 
   /** 发送回车（按输入框声明的 enterKeyType） */

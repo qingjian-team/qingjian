@@ -86,14 +86,14 @@ export struct KeyboardSettingsPage {
           .padding({ left: 14, right: 14, top: 12, bottom: 12 })
 
           SetSwitchRow({
-            title: '全面屏适配',
-            desc: '底部地球与手势条同色，键盘整体上移',
+            title: '开源鸿蒙适配',
+            desc: '开源鸿蒙没有系统底栏时自画一条：左切换输入法，右手写',
             on: this.fullFit,
             index: 0,
             total: 2,
             onChange: (on: boolean): void => {
               this.fullFit = on;
-              ImePrefs.toggleFlagTo(ImeState.FULL_FIT, on);
+              ImeSession.setFullFit(on);
             }
           })
           SetSwitchRow({

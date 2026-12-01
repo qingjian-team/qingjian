@@ -14,7 +14,7 @@ import { ImeSession } from '../model/ImeSession';
 import { ImeState } from '../model/ImeState';
 import { NativeCandidate, NativeStripHit, NativeStripMeta } from '../model/Native';
 import { BubbleItem, CandidateBubble } from '../model/CandidateBubble';
-import { EXPAND_SLOT_VP, StripSnapshot } from '../model/StripRenderer';
+import { EXPAND_SLOT_VP, StripRenderer, StripSnapshot } from '../model/StripRenderer';
 import { PanelController } from '../model/PanelController';
 import { Glyph } from './Glyph';
 
@@ -36,9 +36,12 @@ export struct CandidateBar {
   @StorageProp(ImeState.PAL_SHADOW) palShadow: string = '#BDC1BA';
   @StorageProp(ImeState.PAL_FRESH) palFresh: string = '#C2410C';
   @StorageProp(ImeState.CANDIDATE_SCALE) candScale: number = 1;
-  @StorageLink(ImeState.CANDIDATE_FULL) fullCandidates: NativeCandidate[] = [];
-  /** 候选行横向滚过的 vp（点击坐标换算用；拼音行钉住不滚，不加这个偏移） */
-  private scrollVp: number = 0;
+  /** 候选条只在长按气泡里用到完整候选：不订阅（数组每键都换新实例，订阅了每键多一轮重建），
+   *  按需读 AppStorage */
+  /** 候选行横向滚动的控制器：点击换算时取真实偏移。
+   *  别用 onScroll 回调记偏移——它的第一个参数是本帧增量，当绝对偏移存的话，
+   *  滚过第一屏后再点候选，命中就落回第一屏同位置的词（显示与上屏不一致）。 */
+  private scroller: Scroller = new Scroller();
   /** 长按译词气泡：画在候选条下方（盖住键盘第一行），不溢出面板 */
   @State bubble: CandidateBubble | null = null;
   /** 长按中的候选下标与按下位置（vp） */
@@ -56,9 +59,21 @@ export struct CandidateBar {
     return this.strip === null ? null : this.strip.meta;
   }
 
+  /** 完整候选（含译文 / 可删标记）：长按气泡用时现读 */
+  private fullCandidates(): NativeCandidate[] {
+    return AppStorage.get<NativeCandidate[]>(ImeState.CANDIDATE_FULL) ?? [];
+  }
+
   /** 条内容高度（vp）：同安卓 62 × max(1, 字号档)，工具栏、候选条共用 */
   private contentH(): number {
-    return 53 * Math.max(1, this.candScale);
+    return 59 * Math.max(1, this.candScale);
+  }
+
+  /** 位图是不是「拼音行 + 候选行」两截：只有这时才钉拼音、滚候选。
+   *  切不出候选（位图只有拼音行）这类退化形状走整张贴，不做两份叠加。 */
+  private hasTwoRows(): boolean {
+    const h = this.pinyinH();
+    return h > 0 && h < this.bmpH();
   }
 
   /** 拼音行高（vp）：钉在视口顶端，位图里候选行以上那截 */
@@ -118,6 +133,15 @@ export struct CandidateBar {
     return best;
   }
 
+  /** 候选行当前滚过的 vp（Scroller 实时取，点击坐标换算用） */
+  private scrollVp(): number {
+    try {
+      return this.scroller.currentOffset().xOffset;
+    } catch (err) {
+      return 0;
+    }
+  }
+
   /** 点在钉住的拼音行上（视口坐标，拼音行不滚动）：只挪光标 */
   private onTapPinyin(vpX: number, vpY: number): void {
     const d = density();
@@ -134,7 +158,7 @@ export struct CandidateBar {
       return;
     }
     const d = density();
-    const xPx = (vpX + this.scrollVp) * d;
+    const xPx = (vpX + this.scrollVp()) * d;
     const hit = this.wordHitAt(xPx);
     if (hit === null) {
       return;
@@ -149,7 +173,7 @@ export struct CandidateBar {
       return -1;
     }
     const d = density();
-    const xPx = (vpX + this.scrollVp) * d;
+    const xPx = (vpX + this.scrollVp()) * d;
     const hit = this.wordHitAt(xPx);
     return hit === null ? -1 : hit.candidate;
   }
@@ -157,7 +181,7 @@ export struct CandidateBar {
   /** 气泡内容：候选的译词（大字 + 词性/读音小字）+ 末尾「删除」 */
   private bubbleItems(index: number): BubbleItem[] {
     const out: BubbleItem[] = [];
-    const cand = this.fullCandidates[index];
+    const cand = this.fullCandidates()[index];
     if (cand !== undefined) {
       for (const sense of cand.senses) {
         const note = [sense.pos ?? '', sense.reading ?? '']
@@ -180,6 +204,8 @@ export struct CandidateBar {
     if (items.length === 0) {
       return;
     }
+    // 位图重画：浅底落到按住的候选上（同安卓 popupIndex）
+    StripRenderer.setHighlight(index);
     this.pressedIndex = index;
     const panelW = AppStorage.get<number>(ImeState.PANEL_W) ?? 360;
     const bubble = new CandidateBubble();
@@ -200,6 +226,11 @@ export struct CandidateBar {
     if (this.bubble !== null) {
       this.bubble.close();
       this.bubble = null;
+    }
+    // 高亮回到首选（只在气泡期间挪过才重画位图）
+    if (StripRenderer.highlightIndex() !== 0) {
+      StripRenderer.resetHighlight();
+      StripRenderer.update();
     }
     this.pressedIndex = -1;
   }
@@ -233,16 +264,7 @@ export struct CandidateBar {
     } else if (event.type === TouchType.Move) {
       if (this.bubble !== null && this.bubble.showing) {
         this.cancelHold();
-        const bubble = new CandidateBubble();
-        bubble.items = this.bubble.items;
-        bubble.slotW = this.bubble.slotW;
-        bubble.totalW = this.bubble.totalW;
-        bubble.forgetAt = this.bubble.forgetAt;
-        bubble.left = this.bubble.left;
-        bubble.drawLeft = this.bubble.drawLeft;
-        bubble.showing = true;
-        bubble.track(x);
-        this.bubble = bubble;
+        this.bubble = this.bubble.withTrack(x);
       } else if (Math.abs(x - this.downX) > 10 || Math.abs(y - this.downY) > 10) {
         this.cancelHold();
       }
@@ -268,7 +290,7 @@ export struct CandidateBar {
   }
 
   private isForgettable(index: number): boolean {
-    const cand = this.fullCandidates[index];
+    const cand = this.fullCandidates()[index];
     return cand !== undefined && cand.forgettable;
   }
 
@@ -329,63 +351,75 @@ export struct CandidateBar {
           if (this.strip !== null && this.strip.pm !== null) {
             // 位图候选条：上截拼音钉住，下截候选 + 译文横滑（同安卓 CandidateStrip）
             Column() {
-              // 拼音行：整张位图裁出顶端那截，不进 Scroll，所以不随候选滚
-              Stack({ alignContent: Alignment.TopStart }) {
-                Image(this.strip.pm)
-                  .width(this.bmpW())
-                  .height(this.bmpH())
-                  .objectFit(ImageFit.None)
-                  .draggable(false)
-              }
-              .width('100%')
-              .height(this.pinyinH())
-              .clip(true)
-              .onClick((event: ClickEvent): void => {
-                this.onTapPinyin(event.x, event.y);
-              })
-
-              // 候选 + 译文：同一张位图往上挪拼音行的高度，只露出下面那截
-              Scroll() {
+              if (this.hasTwoRows()) {
+                // 拼音行：整张位图裁出顶端那截，不进 Scroll，所以不随候选滚
                 Stack({ alignContent: Alignment.TopStart }) {
                   Image(this.strip.pm)
                     .width(this.bmpW())
                     .height(this.bmpH())
                     .objectFit(ImageFit.None)
                     .draggable(false)
-                    .position({ x: 0, y: -this.pinyinH() })
-                  // 渲染器画不出彩色 emoji 的候选，壳在词的位置上自己画（同安卓 #902）
-                  ForEach(this.meta()?.emoji ?? [], (index: number) => {
-                    if (this.wordRect(index) !== null) {
-                      Text(this.strip !== null ? (this.strip.candidates[index] ?? '') : '')
-                        .fontSize(19 * this.candScale)
-                        .fontColor(this.palText)
-                        .textAlign(TextAlign.Center)
-                        .position(this.wordRect(index))
-                    }
-                  }, (index: number) => `${index}`)
                 }
-                .width(this.bmpW())
-                .height(this.bmpH() - this.pinyinH())
+                .width('100%')
+                .height(this.pinyinH())
+                .clip(true)
+                .onClick((event: ClickEvent): void => {
+                  this.onTapPinyin(event.x, event.y);
+                })
+
+                // 候选 + 译文：同一张位图往上挪拼音行的高度，只露出下面那截
+                // Scroller 从构造参数绑进 Scroll（这个 SDK 没有 .scroller() 属性）
+                Scroll(this.scroller) {
+                  Stack({ alignContent: Alignment.TopStart }) {
+                    Image(this.strip.pm)
+                      .width(this.bmpW())
+                      .height(this.bmpH())
+                      .objectFit(ImageFit.None)
+                      .draggable(false)
+                      .position({ x: 0, y: -this.pinyinH() })
+                    // 渲染器画不出彩色 emoji 的候选，壳在词的位置上自己画（同安卓 #902）
+                    ForEach(this.meta()?.emoji ?? [], (index: number) => {
+                      if (this.wordRect(index) !== null) {
+                        Text(this.strip !== null ? (this.strip.candidates[index] ?? '') : '')
+                          .fontSize(19 * this.candScale)
+                          .fontColor(this.palText)
+                          .textAlign(TextAlign.Center)
+                          .position(this.wordRect(index))
+                      }
+                    }, (index: number) => `${index}`)
+                  }
+                  .width(this.bmpW())
+                  .height(this.bmpH() - this.pinyinH())
+                }
+                // 气泡开着时交给气泡横滑，别让底下的候选一起滚
+                .scrollable(this.bubble === null ? ScrollDirection.Horizontal : ScrollDirection.None)
+                .scrollBar(BarState.Off)
+                .align(Alignment.Start)
+                .width('100%')
+                .layoutWeight(1)
+                .onTouch((event: TouchEvent): void => {
+                  this.onCandidatesTouch(event);
+                })
+                .onClick((event: ClickEvent): void => {
+                  if (this.bubbleConsumed) {
+                    this.bubbleConsumed = false;
+                    return;
+                  }
+                  this.onTapCandidates(event.x, event.y);
+                })
+              } else {
+                // 退化形状整张贴：位图只有拼音行（切不出候选）时不钉、不滚、不叠第二份，
+                // 那套「钉 + 滚」在这种位图上会把拼音行画两道、字底下多出一条位图边
+                Stack({ alignContent: Alignment.TopStart }) {
+                  Image(this.strip.pm)
+                    .width(this.bmpW())
+                    .height(this.bmpH())
+                    .objectFit(ImageFit.None)
+                    .draggable(false)
+                }
+                .width('100%')
+                .height('100%')
               }
-              // 气泡开着时交给气泡横滑，别让底下的候选一起滚
-              .scrollable(this.bubble === null ? ScrollDirection.Horizontal : ScrollDirection.None)
-              .scrollBar(BarState.Off)
-              .align(Alignment.Start)
-              .width('100%')
-              .layoutWeight(1)
-              .onScroll((xOffset: number, yOffset: number): void => {
-                this.scrollVp = xOffset;
-              })
-              .onTouch((event: TouchEvent): void => {
-                this.onCandidatesTouch(event);
-              })
-              .onClick((event: ClickEvent): void => {
-                if (this.bubbleConsumed) {
-                  this.bubbleConsumed = false;
-                  return;
-                }
-                this.onTapCandidates(event.x, event.y);
-              })
             }
             .layoutWeight(1)
             .height('100%')
