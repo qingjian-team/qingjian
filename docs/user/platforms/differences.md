@@ -4,7 +4,7 @@ order: 1
 description: 青简在 macOS、Windows、Linux 与 Android 上各有哪些功能：现状、按键习惯与尚未支持的部分。
 ---
 
-macOS 与 Windows 版是测试版，功能基本相同，按键按各自系统的习惯设计。Linux 版使用 Fcitx 的候选面板，需手动启动。Android 版是预览版，功能比桌面版少，下载 APK 安装。
+macOS 与 Windows 版是测试版，功能基本相同，按键按各自系统的习惯设计。Linux 版使用 Fcitx 的候选面板，需手动启动。Android 版是预览版，功能比桌面版少，下载 APK 安装。HarmonyOS 版正在开发中，尚未提供安装包，已有功能见 [HarmonyOS](harmony.md)。
 
 「✓」为支持，「—」为暂不支持或不适用。
 
@@ -35,6 +35,7 @@ macOS 与 Windows 版是测试版，功能基本相同，按键按各自系统�
 | 导入五笔词库 | ✓ | ✓ | ✓ | — |
 | 青简剪贴板（复制历史、局域网同步） | ✓ | ✓ | — | ✓ |
 | 语音输入、滑行输入、上屏后联想 | — | — | — | ✓ |
+| 手写输入 | — | — | — | —（[HarmonyOS 开发中版](harmony.md)支持） |
 
 ## 学语言
 
@@ -78,4 +79,4 @@ macOS 与 Windows 版是测试版，功能基本相同，按键按各自系统�
 | 符号面板里翻译 | ✓ | ✓ | — | — |
 | AI 用量统计 | ✓ | ✓ | ✓ | — |
 
-各平台的安装与独有功能：[安装](../getting-started/install.md)（macOS、Windows）、[Linux](linux.md)、[Android](android.md)。
+各平台的安装与独有功能：[安装](../getting-started/install.md)（macOS、Windows）、[Linux](linux.md)、[Android](android.md)、[HarmonyOS](harmony.md)。

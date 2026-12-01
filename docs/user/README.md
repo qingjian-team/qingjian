@@ -16,7 +16,7 @@ docs/user/
 ├── learning/             # 学语言：候选旁的译词、生词本、统计
 ├── personalize/          # 个性化：外观与主题、改按键、自定义短语、词库、输入习惯
 ├── cloud/                # AI 服务（可选）：概述与发送内容、云联想、问字与翻译、AI 补译
-├── platforms/            # 各平台：平台差异表、Linux、Android（三页）
+├── platforms/            # 各平台：平台差异表、Linux、Android（三页）、HarmonyOS
 ├── help/                 # 隐私与帮助：隐私、常见问题、反馈、卸载
 ├── advanced/             # 进阶：配置文件、数据文件与日志、自制主题、自制方案与码表
 └── i18n/                 # 各语言译本，目录结构与原文一一对应，约定见 i18n/README.md
