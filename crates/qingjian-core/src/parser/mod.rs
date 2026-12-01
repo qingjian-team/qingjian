@@ -133,6 +133,8 @@ pub fn segment(input: &str) -> Result<Vec<Segmentation>, ParseError> {
                 next.push(Segmentation { syllables });
             }
         }
+        // 双拼长串解码后按 `'` 能分成几十段：只在最后 prune 的话每段相乘是 8×2^k，几十段就上 GB
+        prune(&mut next);
         results = next;
     }
     prune(&mut results);
@@ -259,6 +261,8 @@ fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
                 })
                 .collect();
             best[start + len].extend(extended);
+            // `best[end]` 从多个 `start` 收切法，轮到它当 `start` 被 prune 之前可能已经很大
+            prune(&mut best[start + len]);
         }
     }
     let mut result = std::mem::take(&mut best[n]);
@@ -354,6 +358,16 @@ mod tests {
         let all = segment("womenjintianxiawuqukaihuiba").unwrap();
         assert!(all.len() <= MAX_SEGMENTATIONS);
         assert_eq!(all[0].to_string(), "wo men jin tian xia wu qu kai hui ba");
+    }
+
+    /// 双拼解码后按 `'` 分成几十段，每段本身又有几种切法（`xian` 可是 xi+an、xian、xi+a+n）：
+    /// 循环内不 prune 时笛卡尔积按 8×2^k 涨，40 段实测峰值 22.9 GB / 21 秒。这里只看箱子数与首选切分，
+    /// 内存真爆了测试会 OOM 而不是断言失败。
+    #[test]
+    fn many_ambiguous_chunks_stay_bounded() {
+        let all = segment(&vec!["xian"; 40].join("'")).unwrap();
+        assert!(all.len() <= MAX_SEGMENTATIONS);
+        assert_eq!(all[0].syllables.len(), 40, "{}", all[0]);
     }
 
     #[test]
