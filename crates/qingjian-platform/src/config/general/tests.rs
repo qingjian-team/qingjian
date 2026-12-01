@@ -51,6 +51,13 @@ fn page_size_and_keys_are_sanitized() {
     assert_eq!(general.page_keys(), ('[', ']'));
 }
 
+/// 角标与数字键一致：第 1–9 格写 1–9，第 10 格写 `0`。
+#[test]
+fn tenth_slot_is_labelled_zero() {
+    let labels: Vec<String> = (0..MAX_PAGE_SIZE).map(slot_label).collect();
+    assert_eq!(labels, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]);
+}
+
 /// 组句中标点先上屏候选缺省关（`[general] punct_commits`），保持标点进英文直输段的老行为。
 #[test]
 fn punct_commits_defaults_off() {

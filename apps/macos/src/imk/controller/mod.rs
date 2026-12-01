@@ -22,6 +22,7 @@ mod candidate_editor;
 mod click;
 mod command;
 mod commit;
+mod digits;
 mod display;
 mod enter_translation;
 mod navigation;
@@ -30,6 +31,8 @@ mod text;
 mod trace;
 mod translate;
 mod vietnamese;
+
+use digits::{digit_key, digit_offset};
 
 pub use click::{
     click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
@@ -224,22 +227,6 @@ const RESCORE_LOOKBACK: usize = 192;
 
 /// 登录 / 锁屏窗口的 bundle identifier。
 const LOGIN_WINDOW: &str = "com.apple.loginwindow";
-
-/// 数字行与小键盘的键码对应的数字 1–9（ANSI 布局的物理键）。
-fn digit_key(key_code: u16) -> Option<usize> {
-    Some(match key_code {
-        18 | 83 => 1,
-        19 | 84 => 2,
-        20 | 85 => 3,
-        21 | 86 => 4,
-        23 | 87 => 5,
-        22 | 88 => 6,
-        26 | 89 => 7,
-        28 | 91 => 8,
-        25 | 92 => 9,
-        _ => return None,
-    })
-}
 
 impl QingjianInputController {
     /// 登录 / 锁屏窗口：输入源菜单里没有青简，loginwindow 却照样激活它，按键一律交还系统。

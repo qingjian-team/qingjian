@@ -23,7 +23,7 @@ pub enum Setting {
     /// `[general] learning_language`，弹出菜单，选项是打进包里的释义表语言。
     LearningLanguage,
 
-    /// `[general] page_size`，弹出菜单 1–9。
+    /// `[general] page_size`，弹出菜单 1–10。
     PageSize,
 
     /// `[general] page_keys`，弹出菜单。

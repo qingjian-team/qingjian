@@ -35,7 +35,7 @@ pub use config::{
     Modifiers, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys, PreeditMode, Scheme, ShiftLetter,
     ShortcutConfig, SwitchKey, SwitchKeys, ThirdInputMethod, UI_LANGUAGE_DEFAULT,
     UI_LANGUAGE_SYSTEM, UpdateChannel, UpdateConfig, ZhiyiTier, export_phrases, export_settings,
-    import_phrases, import_settings, scheme_label, scheme_name,
+    import_phrases, import_settings, scheme_label, scheme_name, slot_label,
 };
 pub use error::ConfigError;
 pub use scheme::{PreparedScheme, SchemeMeta, SchemeSlot};

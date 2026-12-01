@@ -143,7 +143,7 @@ pub(crate) fn from_candidate(
         });
     }
     Row {
-        index: (position + 1).to_string(),
+        index: qingjian_platform::slot_label(position),
         text: candidate.text.clone(),
         code,
         annotation,

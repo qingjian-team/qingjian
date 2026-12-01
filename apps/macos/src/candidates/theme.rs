@@ -4,6 +4,7 @@
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFont};
+use qingjian_platform::MAX_PAGE_SIZE;
 
 pub struct Theme {
     /// 候选词字体。
@@ -51,7 +52,7 @@ pub struct Theme {
     /// 窗口与高亮条的圆角。
     pub corner_radius: f64,
 
-    /// 最多显示几行。
+    /// 最多显示几行（每页候选数取配置与它的较小者）。
     pub max_rows: usize,
 }
 
@@ -74,7 +75,7 @@ impl Theme {
             row_padding: 4.0,
             column_gap: 8.0,
             corner_radius: 8.0,
-            max_rows: 9,
+            max_rows: MAX_PAGE_SIZE,
         }
     }
 }

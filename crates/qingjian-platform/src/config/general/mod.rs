@@ -11,6 +11,15 @@ use crate::code_schemes::{self, WUBI86};
 /// 每页最多几个候选：数字键 1–9 之外，`0` 代表第 10 个。
 pub const MAX_PAGE_SIZE: usize = 10;
 
+/// 当前页第 `position` 格（从 0 数）的角标：与数字键一致，第 10 格写 `0`。
+pub fn slot_label(position: usize) -> String {
+    if position + 1 == MAX_PAGE_SIZE {
+        "0".to_owned()
+    } else {
+        (position + 1).to_string()
+    }
+}
+
 /// 全新安装的每页候选数。缺省仍是 9：要 10 个的自己去设置里调。
 pub const DEFAULT_PAGE_SIZE: usize = 9;
 

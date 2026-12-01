@@ -62,7 +62,7 @@ pub use font_size::FontSize;
 pub use general::{
     DEFAULT_KEY_HINT_OPACITY, DEFAULT_PAGE_KEYS, DEFAULT_PAGE_SIZE, DEFAULT_THEME, GeneralConfig,
     LEARNING_LANGUAGE_OFF, MAX_PAGE_SIZE, PAGE_KEY_OPTIONS, UI_LANGUAGE_DEFAULT,
-    UI_LANGUAGE_SYSTEM,
+    UI_LANGUAGE_SYSTEM, slot_label,
 };
 pub use highlight_keys::HighlightKeys;
 pub use key_combo::KeyCombo;

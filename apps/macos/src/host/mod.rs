@@ -155,7 +155,7 @@ pub struct Host {
     /// 见 [`BundleInfo::build`]。
     build: String,
 
-    /// 每页候选数（配置 `[general] page_size`，已夹到 1–9）。
+    /// 每页候选数（配置 `[general] page_size`，已夹到 1–10）。
     pub page_size: usize,
 
     /// 候选窗口第一页末尾留给云端词的格数（配置 `[predict] slots`）。

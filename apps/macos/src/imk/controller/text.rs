@@ -234,8 +234,7 @@ impl QingjianInputController {
         if composing {
             match c {
                 ' ' => return self.commit_highlighted(client),
-                '1'..='9' => {
-                    let offset = usize::from(*byte - b'1');
+                c if let Some(offset) = digit_offset(c) => {
                     if let Some(index) = host::with(|h| h.session.index_on_page(offset)).flatten() {
                         return self.commit_index(index, client);
                     }
