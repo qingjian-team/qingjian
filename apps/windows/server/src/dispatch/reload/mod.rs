@@ -281,6 +281,7 @@ impl Router {
         self.engine.set_show_tones(config.general.show_tones);
         self.engine
             .set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
+        self.engine
             .set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
         self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
