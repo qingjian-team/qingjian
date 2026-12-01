@@ -581,6 +581,10 @@ Windows Server 自绘候选窗（GDI）按 `Frame.columns` / `column_ems` 画矩
   并多打一行「辅码选词 N 条，其中同拼音纯输入首选命中 M 条」（学习闭环的尺子）。
 - `--aux-table <路径>`（可多次）装辅码码表（`.qj` 或 `词<Tab>码` TSV）；交互模式与查询模式都按壳的方式逐键喂入，
   配的触发键进辅码态、之后的字母进码段，候选行会带上命中的码。
+- `--png <目录> [--png-layout vertical|horizontal] [--png-dark] [--png-theme <id 或目录>] [--png-scale 2] [--png-no-translation] [--png-context <前文>]`
+  把每段输入的第一页候选用 `qingjian-render` 画成 PNG（官网演示图、主题截图用），按缺省配置开分次选词；输入写 `!N` 是把当前第 N 个候选上屏。
+  目录里另写 `frames.json`：每帧的输入、行内文字与候选窗内容，官网按主题参数自己画动画时当数据。
+  拼音行照 macOS 壳 `imk/controller/display.rs` 取，候选行照 Windows Server `ui/candidates/row.rs` 换算（`shot/row.rs`），壳里这两处改了要跟着改；`--zhiyi` 在这里与 macOS 壳一样接到选词重排上。
 - `--tune 名=值`（逗号分隔）覆盖个人 n-gram 插值与敲错代价的常数扫网格（名字见 `apps/cli/src/tuning.rs`，Core 侧是 `Engine::set_interpolation` / `set_typo_costs`，壳只用缺省值）；
   `decay-days=<天>` 调用户词频 / 英文词 / 敲错表时间衰减的半衰期，0 为不衰减。
 - `--mine-log <input-log.jsonl>` 从输入日志挖词库缺词：上屏文字按语言模型切词，连续单字段（切词失灵的地方）与「模型认识、词库没有」的

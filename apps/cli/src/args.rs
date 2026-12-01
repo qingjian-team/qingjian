@@ -167,7 +167,7 @@ pub struct Args {
     #[arg(long)]
     pub neural_context: Option<usize>,
 
-    /// 试验：回放时用知意的选词模型重排第一页候选（解压的 safetensors 模型目录）
+    /// 试验：回放时用知意的选词模型重排第一页候选（解压的 safetensors 模型目录）；`--png` 出图时与 macOS 壳一样接到引擎的选词重排上
     #[arg(long)]
     pub zhiyi: Option<PathBuf>,
 
@@ -213,9 +213,37 @@ pub struct Args {
     #[arg(long)]
     pub typing: bool,
 
-    /// 只显示前 N 个候选
+    /// 只显示前 N 个候选（`--png` 出图时是一页几个）
     #[arg(long, default_value_t = 9)]
     pub limit: usize,
+
+    /// 把每段输入的第一页候选用真实渲染器画成 PNG 存到这个目录，不打印候选
+    #[arg(long)]
+    pub png: Option<PathBuf>,
+
+    /// 出图排布：vertical / horizontal
+    #[arg(long, default_value = "vertical", value_parser = ["vertical", "horizontal"])]
+    pub png_layout: String,
+
+    /// 出图用深色
+    #[arg(long)]
+    pub png_dark: bool,
+
+    /// 出图用的主题：内置主题 id 或主题目录；不给用缺省主题
+    #[arg(long)]
+    pub png_theme: Option<String>,
+
+    /// 出图的点 → 像素倍数
+    #[arg(long, default_value_t = 2.0)]
+    pub png_scale: f32,
+
+    /// 出图不画译词（学习语言选「不显示」时的样子）
+    #[arg(long)]
+    pub png_no_translation: bool,
+
+    /// 出图时光标前的文字（应用里已有的前文），知意等看前文的模型按它挑词
+    #[arg(long)]
+    pub png_context: Option<String>,
 
     /// 回放评测：读输入日志（input-log.jsonl），把每次上屏时的键重新喂给引擎，算首选命中率等指标。只在内存里学习，不写任何文件
     #[arg(long)]

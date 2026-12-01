@@ -20,6 +20,7 @@ qingjian-dictionary.workspace = true
 qingjian-learning.workspace = true
 qingjian-platform.workspace = true
 qingjian-predict.workspace = true
+qingjian-render.workspace = true
 qingjian-lm.workspace = true
 qingjian-neural = { workspace = true, features = ["zhiyi", "zhiyi-onnx"] }
 qingjian-translate.workspace = true

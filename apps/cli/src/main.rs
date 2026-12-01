@@ -15,6 +15,7 @@ mod mine;
 mod repl;
 mod replay;
 mod rescoring;
+mod shot;
 mod tuning;
 mod userwords;
 mod wordlist;
@@ -165,6 +166,36 @@ fn run() -> Result<(), CliError> {
         if let Some(reranker) = &reranker {
             println!("{}", reranker.summary());
         }
+        return Ok(());
+    }
+    if let Some(out) = &args.png {
+        // 出图走输入法的查询路径：知意与 macOS 壳一样接在引擎的选词重排上（回放与评测另用 `zhiyi::Reranker`）
+        if let Some(dir) = &args.zhiyi {
+            let started = Instant::now();
+            let scorer = qingjian_neural::zhiyi::ChoiceScorer::load(dir)?;
+            engine.set_choice_model(Some(Arc::new(scorer)));
+            engine.set_choice_tier(args.zhiyi_tier.choice_tier());
+            tracing::info!(
+                load_ms = started.elapsed().as_millis(),
+                tier = args.zhiyi_tier.key(),
+                "zhiyi choice model attached"
+            );
+        }
+        let options = shot::Options {
+            out,
+            layout: if args.png_layout == "horizontal" {
+                qingjian_render::Layout::Horizontal
+            } else {
+                qingjian_render::Layout::Vertical
+            },
+            dark: args.png_dark,
+            theme: args.png_theme.as_deref(),
+            scale: args.png_scale,
+            page_size: args.limit,
+            no_translation: args.png_no_translation,
+            context: args.png_context.as_deref(),
+        };
+        shot::run(&mut engine, &args.inputs, &options)?;
         return Ok(());
     }
     if args.inputs.is_empty() {

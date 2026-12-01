@@ -54,6 +54,14 @@ pub enum CliError {
     #[error(transparent)]
     Io(#[from] std::io::Error),
 
+    /// `--png` 出图失败：哪个文件或目录、原因。
+    #[error("png output {0}: {1}")]
+    Png(std::path::PathBuf, String),
+
+    /// `--png-theme` 既不是内置主题的 id，也不是主题目录。
+    #[error("{0:?} is neither a built-in theme id nor a theme directory")]
+    Theme(String),
+
     #[error(transparent)]
     Replay(#[from] crate::replay::ReplayError),
 
