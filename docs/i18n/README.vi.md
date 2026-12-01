@@ -6,7 +6,7 @@
 
 <h1 align="center">青简 Qingjian</h1>
 
-<p align="center"><strong>Gõ như mọi khi, tiện thể học thêm một từ.</strong></p>
+<p align="center"><strong>Trí tuệ tại chỗ. Câu chữ chính xác.</strong></p>
 
 <p align="center">
   <a href="https://qingjian.app/download"><img src="https://img.shields.io/github/v/release/qingjian-team/qingjian?label=stable" alt="stable release"></a>
@@ -16,7 +16,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx4%20%2F%205%20manual-lightgrey?logo=linux&amp;logoColor=white" alt="Linux: Fcitx4 / 5, khởi động thủ công"></a>
+  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux: Fcitx5, IBus, Fcitx4"></a>
   <a href="https://qingjian.app/docs/platforms/android"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+: bản xem trước"></a>
 </p>
 
@@ -25,51 +25,53 @@
   <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="qingjian-team/qingjian | Trendshift" width="250" height="55"></a>
 </p>
 
-Qingjian (Thanh Giản) là một bộ gõ. Bạn gõ như bình thường: nhập pinyin, chọn từ gợi ý, viết cả câu. Một bản dịch nằm bên cạnh mỗi từ gợi ý giúp việc học ngoại ngữ diễn ra tự nhiên trong lúc gõ hằng ngày. Bản dịch luôn chỉ là thông tin phụ, không bao giờ lấn át văn bản bạn đang nhập.
+Qingjian là bộ gõ pinyin thông minh, mã nguồn mở và đa nền tảng. Ghép câu, sửa lỗi và học thói quen đều diễn ra trên thiết bị của bạn: không cần tài khoản, không tải lên nội dung bạn gõ.
 
 https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-Video minh họa trên macOS cách nhập cả câu, sắp xếp lại từ gợi ý và bản dịch của từ gợi ý.
+Video minh họa Qingjian gõ câu dài bằng mô hình ghép câu cục bộ trên macOS.
+
+## Điểm nổi bật
+
+- **Mô hình ghép câu trên thiết bị**: hai mô hình chạy hoàn toàn ngoại tuyến, tải về trong mục «Thử nghiệm» của phần cài đặt. Zhiyi do tác giả của [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) huấn luyện và cấp phép, đọc phần chữ trước con trỏ để chọn từ gợi ý đầu tiên; Hanzhang Tongbian do Qingjian tự huấn luyện, tạo cả câu trực tiếp từ pinyin. Xem [Ghép câu, viết tắt và sửa lỗi](https://qingjian.app/docs/input/sentence).
+- **Ghép câu và sửa lỗi**: gõ cả câu, pinyin viết tắt, sửa lỗi chính tả và pinyin gần đúng.
+- **Nhiều kiểu gõ**: pinyin đầy đủ, chín kiểu song bính, chú âm Đại Thiên, Ngũ Bút và mã phụ. Xem [Kiểu pinyin và pinyin gần đúng](https://qingjian.app/docs/input/fuzzy-and-shuangpin), [Ngũ Bút và gõ kết hợp](https://qingjian.app/docs/input/wubi).
+- **Nhớ thói quen của bạn**: những từ bạn đã chọn, từ bạn tự tạo và các cụm hay dùng sẽ được xếp lên trước. Xem [Thói quen gõ](https://qingjian.app/docs/personalize/habits).
+- **Máy tính và điện thoại**: chữ và hình ảnh đã sao chép được đồng bộ giữa các thiết bị trong cùng mạng, không qua máy chủ. Xem [Đồng bộ bộ nhớ tạm qua mạng cục bộ](https://qingjian.app/docs/personalize/clipboard-sync).
+- **Bản dịch cạnh từ gợi ý**: bên phải mỗi từ gợi ý có thể kèm một bản dịch tiếng Anh, Nhật, Tây Ban Nha, Việt hoặc Đức, hoặc không hiển thị. Xem [Bản dịch cạnh từ gợi ý](https://qingjian.app/docs/learning/translation).
 
 ## Tải về và bắt đầu sử dụng
 
-- **macOS, Windows**: [tải Qingjian](https://qingjian.app/download); các bước cài đặt xem trong [tài liệu người dùng](https://qingjian.app/docs/getting-started/install).
-- **Linux**: Fcitx5 và Fcitx4 được cài từ mã nguồn và dùng bảng gợi ý mặc định của hệ thống; hiện tại cần khởi động dịch vụ nền thủ công, xem [Cài đặt trên Linux](https://qingjian.app/docs/platforms/linux).
-- **Android**: bản xem trước, ít tính năng hơn bản máy tính; tải APK arm64 tại [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest), cách bật xem [Android](https://qingjian.app/docs/platforms/android), tự biên dịch từ mã nguồn xem [apps/android](../../apps/android/README.md).
+| Nền tảng | Cài đặt |
+|---|---|
+| macOS 13+, Windows 10 / 11 | [Tải bộ cài](https://qingjian.app/download); các bước xem [Cài đặt](https://qingjian.app/docs/getting-started/install) |
+| Linux | Gói deb / rpm, AppImage hoặc cài từ mã nguồn; từ gợi ý dùng bảng gợi ý của Fcitx5, IBus hoặc Fcitx4. Xem [Linux](https://qingjian.app/docs/platforms/linux) |
+| Android 8.0+ | Bản xem trước. Tải APK arm64 tại [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest); cách bật xem [Android](https://qingjian.app/docs/platforms/android), build từ mã nguồn xem [apps/android](../../apps/android/README.md) |
 
-**Kênh phát hành chính thức**: hiện chỉ có những kênh dưới đây; «Qingjian» ở nơi khác đều không phải bản phát hành chính thức.
+Mỗi nền tảng hỗ trợ những gì, xem [Khác biệt giữa các nền tảng](https://qingjian.app/docs/platforms/differences). Cài xong, chọn Qingjian trong danh sách bộ gõ của hệ thống là có thể gõ; lần đầu sử dụng, bạn có thể đọc [Lần nhập đầu tiên](https://qingjian.app/docs/getting-started/first-input).
+
+**Kênh phát hành chính thức**: hiện chỉ có các kênh dưới đây; «Qingjian» ở bất kỳ nơi nào khác đều không phải bản phát hành chính thức.
 
 - [Trang tải về trên website](https://qingjian.app/download)
 - [GitHub Releases](https://github.com/qingjian-team/qingjian/releases)
 - Liên kết Quark Drive ghi trong nhật ký thay đổi của từng phiên bản
 
-Qingjian hiện chưa được đưa lên trình quản lý gói nào.
-
-Bản macOS và Windows vẫn đang ở giai đoạn thử nghiệm (beta). Sau khi cài, hãy chọn Qingjian, vào «Tùy chọn / Cài đặt → Chung» để chọn ngôn ngữ muốn học, rồi bắt đầu gõ. Lần đầu sử dụng, bạn có thể đọc [Lần nhập đầu tiên](https://qingjian.app/docs/getting-started/first-input).
-
-## Những gì bạn thấy khi gõ
-
-```text
-1  开发        phát triển
-2  编程        lập trình
-3  架构        kiến trúc
-```
-
-Bên cạnh từ gợi ý mỗi lần chỉ hiển thị bản dịch của một ngôn ngữ học. Hiện có thể chọn tiếng Anh, tiếng Nhật, tiếng Tây Ban Nha, tiếng Việt hoặc tiếng Đức, hoặc tắt bản dịch. Qingjian còn hỗ trợ nhập cả câu, pinyin viết tắt, sửa lỗi chính tả, song bính (shuangpin), Ngũ Bút (Wubi) và nhiều cách nhập khác; mô hình câu cục bộ sẽ điều chỉnh gợi ý câu khi bạn dừng gõ.
-
-Trang «Thống kê» còn hiển thị lượng chữ đã gõ hôm nay, trong 7 ngày gần nhất và tổng cộng, cùng với nhật ký từ vựng của ngôn ngữ đang học. Cách dùng chi tiết xem [Tính năng nhập](https://qingjian.app/docs/input), [Bản dịch và từ mới](https://qingjian.app/docs/learning/translation), [Thống kê cục bộ](https://qingjian.app/docs/learning/statistics) và [Phím và phím tắt](https://qingjian.app/docs/getting-started/keys).
+Qingjian hiện chưa có trên bất kỳ trình quản lý gói nào.
 
 ## Dữ liệu và quyền riêng tư
 
-Chuyển đổi pinyin, tra từ điển, mô hình cục bộ và việc học thói quen gõ đều diễn ra trên thiết bị của bạn. Lượng chữ đã gõ và thống kê từ vựng cũng chỉ lưu trên máy này, không bao giờ được tải lên; Qingjian không cần tài khoản. Nhật ký nhập và thống kê được lưu riêng: có thể tắt hoặc xóa nhật ký trong Cài đặt mà không ảnh hưởng đến thống kê. Tính năng kiểm tra cập nhật sẽ lấy danh sách phiên bản từ trang web chính thức và có thể tắt trong Cài đặt.
+- **Không cần tài khoản, không gửi số liệu thống kê, không có máy chủ riêng.**
+- Chuyển đổi pinyin, từ điển, mô hình cục bộ và việc học thói quen gõ đều chạy trên thiết bị của bạn; lượng chữ đã gõ và nhật ký từ vựng cũng chỉ lưu trên máy này. Nhật ký nhập có thể tắt hoặc xóa trong phần cài đặt.
+- Kiểm tra cập nhật sẽ hỏi website danh sách phiên bản, có thể tắt trong phần cài đặt.
+- **Dịch vụ AI mặc định tắt.** Khi bật, Qingjian gửi nội dung đang nhập và văn bản xung quanh trực tiếp đến nhà cung cấp do chính bạn cấu hình, không đi qua Qingjian; không bao giờ gửi gì từ ô mật khẩu.
 
-Tính năng tùy chọn **gợi ý qua đám mây mặc định tắt**. Khi bật, Qingjian sẽ gửi nội dung đang nhập và văn bản xung quanh trực tiếp đến nhà cung cấp AI do chính bạn cấu hình để lấy từ gợi ý hoặc hoàn thành câu; yêu cầu không đi qua máy chủ của Qingjian. Phạm vi dữ liệu được gửi và dữ liệu lưu trên máy xem tại [Quyền riêng tư](https://qingjian.app/docs/help/privacy).
+Qingjian kết nối mạng để làm gì và lưu gì trên máy, xem [Quyền riêng tư](https://qingjian.app/docs/help/privacy).
 
 ## Tài liệu, góp ý và tham gia phát triển
 
 - [Tài liệu người dùng](https://qingjian.app/docs): cài đặt, thiết lập, nhập liệu, gỡ cài đặt và câu hỏi thường gặp.
-- [Báo lỗi hoặc gửi góp ý](https://github.com/qingjian-team/qingjian/issues/new/choose); bạn cũng có thể tham gia [nhóm thử nghiệm trên QQ](https://qm.qq.com/q/jBvn2gGTxm).
-- Muốn tham gia phát triển? Hãy bắt đầu từ [tài liệu phát triển](../) và [quy ước phát triển](../contributing.md).
+- [Báo lỗi hoặc góp ý](https://github.com/qingjian-team/qingjian/issues/new/choose); bạn cũng có thể tham gia [nhóm thử nghiệm trên QQ](https://qm.qq.com/q/jBvn2gGTxm).
+- Muốn tham gia phát triển? Hãy bắt đầu từ [tài liệu dành cho nhà phát triển](../) và [quy ước phát triển](../contributing.md).
 
 Qingjian được cung cấp miễn phí qua [kênh chính thức](https://qingjian.app/download). Mã nguồn được cấp phép theo [GPL-3.0-or-later](../../LICENSE); tên dự án và logo không nằm trong giấy phép mã nguồn. Dữ liệu đi kèm có nguồn gốc và giấy phép riêng, xem [danh sách nguồn dữ liệu](../design/landscape.md).
 

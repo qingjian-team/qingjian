@@ -6,7 +6,7 @@
 
 <h1 align="center">青簡 Qingjian</h1>
 
-<p align="center"><strong>好好打字，順便多認識一個詞。</strong></p>
+<p align="center"><strong>本地智慧，精準成句。</strong></p>
 
 <p align="center">
   <a href="https://qingjian.app/download"><img src="https://img.shields.io/github/v/release/qingjian-team/qingjian?label=stable" alt="stable release"></a>
@@ -16,7 +16,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx4%20%2F%205%20manual-lightgrey?logo=linux&amp;logoColor=white" alt="Linux Fcitx4 與 Fcitx5，手動啟動"></a>
+  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux：Fcitx5、IBus、Fcitx4"></a>
   <a href="https://qingjian.app/docs/platforms/android"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+，預覽版"></a>
 </p>
 
@@ -25,50 +25,52 @@
   <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="qingjian-team/qingjian | Trendshift" width="250" height="55"></a>
 </p>
 
-青簡是一款輸入法。你可以像平常一樣打字：輸入拼音或注音、選擇候選字詞、寫完整句；候選字旁的一條譯詞，讓語言學習自然發生在日常打字之中。譯詞始終只是輔助資訊，不會蓋過你要輸入的文字。
+青簡是一款開源、跨平台的智慧輸入法，支援拼音與注音。整句、糾錯與學習都在你的裝置上完成，沒有帳號，不上傳你的輸入。
 
 https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-影片示範了青簡在 macOS 上的整句輸入、候選重新排序與候選譯詞。
+影片示範了青簡在 macOS 上用本機整句模型輸入長句。
+
+## 特色
+
+- **端側整句模型**：兩款模型全程離線執行，可在設定的「實驗功能」裡下載。知意由[知意輸入法](https://github.com/dd1000001000/zhiyi_ime)的作者訓練並授權，結合游標前的文字挑選首選；含章·通變由青簡自己訓練，依拼音直接生成整句。見[整句、簡拼與糾錯](https://qingjian.app/docs/input/sentence)。
+- **整句與糾錯**：整句輸入、簡拼、拼字糾錯與模糊音。
+- **多種打法**：全拼、九套雙拼、大千注音、五筆與輔碼，也可以[輸出繁體字](https://qingjian.app/docs/input/traditional)（台灣、香港或通用字形），見[拼音方案與模糊音](https://qingjian.app/docs/input/fuzzy-and-shuangpin)、[五筆與混輸](https://qingjian.app/docs/input/wubi)。
+- **記住你的習慣**：選過的詞、自己造的詞與常用的搭配會排到前面，見[輸入習慣](https://qingjian.app/docs/personalize/habits)。
+- **電腦與手機互傳**：同一網路的裝置之間同步複製的文字和圖片，不經過伺服器，見[區域網路同步剪貼簿](https://qingjian.app/docs/personalize/clipboard-sync)。
+- **候選旁的譯詞**：候選字右側附一條英語、日語、西班牙語、越南語或德語的譯詞，也可以選擇不顯示，見[候選旁的譯詞](https://qingjian.app/docs/learning/translation)。
 
 ## 下載與開始使用
 
-- **macOS、Windows**：[下載青簡](https://qingjian.app/download)；安裝步驟請見[使用說明](https://qingjian.app/docs/getting-started/install)。
-- **Linux**：提供 Fcitx5 與 Fcitx4 原始碼安裝，使用系統預設的候選面板；目前需要手動啟動背景服務，詳見 [Linux 安裝說明](https://qingjian.app/docs/platforms/linux)。
-- **Android**：預覽版，功能比桌面版少；arm64 的 APK 在 [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) 下載，啟用步驟見 [Android 說明](https://qingjian.app/docs/platforms/android)，從原始碼建置見 [apps/android](../../apps/android/README.md)。
+| 平台 | 安裝 |
+|---|---|
+| macOS 13+、Windows 10 / 11 | [下載安裝檔](https://qingjian.app/download)，安裝步驟見[安裝](https://qingjian.app/docs/getting-started/install) |
+| Linux | deb / rpm 套件、AppImage 或原始碼安裝，候選使用 Fcitx5、IBus 或 Fcitx4 的候選面板，見 [Linux](https://qingjian.app/docs/platforms/linux) |
+| Android 8.0+ | 預覽版，arm64 的 APK 在 [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) 下載，啟用步驟見 [Android](https://qingjian.app/docs/platforms/android)，從原始碼建置見 [apps/android](../../apps/android/README.md) |
+
+各平台有哪些功能見[平台差異](https://qingjian.app/docs/platforms/differences)。裝好後在系統的輸入法裡選取青簡就能打字，第一次使用可以從[第一次輸入](https://qingjian.app/docs/getting-started/first-input)讀起。
 
 **官方發布管道**：目前只有以下幾個，其他地方的「青簡」都不是官方發布的。
 
 - [官網下載頁](https://qingjian.app/download)
 - [GitHub Releases](https://github.com/qingjian-team/qingjian/releases)
-- 每版更新日誌裡給出的夸克網盤連結
+- 每版更新日誌裡提供的夸克網盤連結
 
 青簡目前沒有上架任何套件管理器。
 
-macOS 與 Windows 版本仍在測試階段。安裝後先選取青簡，在「偏好設置 / 設置 → 通用」選擇想學習的語言，就可以開始打字。第一次使用可以從[第一次輸入](https://qingjian.app/docs/getting-started/first-input)讀起。
-
-## 打字時，你會看到什麼
-
-```text
-1  開發        development
-2  編程        programming
-3  架構        architecture
-```
-
-候選字旁一次只顯示一種學習語言的譯詞。目前可以選擇英語、日語、西班牙語、越南語或德語，也可以關閉譯詞顯示。青簡也支援整句輸入、簡拼、拼字糾錯、雙拼、大千注音、五筆等輸入方式，並可[輸出繁體字](https://qingjian.app/docs/input/traditional)（台灣、香港或通用字形）；本機的整句模型會在你停頓後調整句子候選。
-
-「統計」頁還會顯示今天、最近 7 天與累計的輸入量，以及學習語言的詞彙紀錄。詳細用法請見[輸入功能](https://qingjian.app/docs/input)、[譯詞與生詞](https://qingjian.app/docs/learning/translation)、[本機統計](https://qingjian.app/docs/learning/statistics)與[按鍵與快速鍵](https://qingjian.app/docs/getting-started/keys)。
-
 ## 資料與隱私
 
-拼音轉換、詞庫查詢、本機模型與輸入習慣學習都在你的裝置上完成。輸入量與詞彙統計也只儲存在本機，不會上傳；青簡不需要帳號。輸入紀錄與統計分開儲存，紀錄可以在設定中關閉或清除，不影響統計。檢查更新時會向官網取得版本清單，可在設定中關閉。
+- **無需帳號，無統計回報，沒有自有伺服器。**
+- 拼音轉換、詞庫、本機模型與輸入習慣的學習都在本機完成，輸入量與詞彙紀錄也只存在本機。輸入日誌可以在設定中關閉或清除。
+- 檢查更新會向官網請求版本清單，可以在設定中關閉。
+- **AI 服務預設關閉**。開啟後，青簡把目前的輸入與附近的文字直接傳給你自行設定的服務供應商，不經過青簡；密碼欄中從不傳送。
 
-選用的**雲端聯想預設為關閉**。開啟後，青簡會把目前的輸入與附近的文字直接傳送給你自行設定的 AI 服務供應商，以取得候選字詞或整句補全；請求不經過青簡的伺服器。傳送範圍與本機儲存的資料，請見[隱私](https://qingjian.app/docs/help/privacy)。
+連網做什麼、在本機記了什麼，見[隱私](https://qingjian.app/docs/help/privacy)。
 
 ## 文件、回饋與參與開發
 
 - [使用說明](https://qingjian.app/docs)：安裝、設定、輸入、解除安裝與常見問題。
-- [回報問題或提出建議](https://github.com/qingjian-team/qingjian/issues/new/choose)；也可以加入 [QQ 內測交流群](https://qm.qq.com/q/jBvn2gGTxm)。
+- [回報問題或建議](https://github.com/qingjian-team/qingjian/issues/new/choose)；也可以加入 [QQ 內測交流群](https://qm.qq.com/q/jBvn2gGTxm)。
 - 想參與開發？從[開發文件](../)與[開發約定](../contributing.md)開始。
 
 青簡透過[官方管道](https://qingjian.app/download)免費提供。程式碼採用 [GPL-3.0-or-later](../../LICENSE) 授權；專案名稱與標誌不在程式碼授權範圍內。隨附資料各有其來源與授權，請見[資料來源清單](../design/landscape.md)。

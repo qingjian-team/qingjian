@@ -6,7 +6,7 @@
 
 <h1 align="center">青簡 Qingjian</h1>
 
-<p align="center"><strong>いつも通りに入力して、ついでに単語をひとつ覚える。</strong></p>
+<p align="center"><strong>ローカルの知能で、正確な一文を。</strong></p>
 
 <p align="center">
   <a href="https://qingjian.app/download"><img src="https://img.shields.io/github/v/release/qingjian-team/qingjian?label=stable" alt="stable release"></a>
@@ -16,7 +16,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx4%20%2F%205%20manual-lightgrey?logo=linux&amp;logoColor=white" alt="Linux：Fcitx4 / 5、手動起動"></a>
+  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux：Fcitx5、IBus、Fcitx4"></a>
   <a href="https://qingjian.app/docs/platforms/android"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+：プレビュー版"></a>
 </p>
 
@@ -25,51 +25,53 @@
   <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="qingjian-team/qingjian | Trendshift" width="250" height="55"></a>
 </p>
 
-青簡（Qingjian）は中国語の入力メソッドです。ピンインを入力し、候補を選び、文をまるごと書く――いつも通りに入力するだけです。候補の横に表示される訳語によって、日々の入力の中で自然に語学学習ができます。訳語はあくまで補助情報で、入力したい文字を邪魔することはありません。
+青簡はオープンソースでクロスプラットフォームの、スマートなピンイン入力システムです。文の変換、修正、学習はすべてお使いのデバイス上で行われます。アカウントは不要で、入力内容がアップロードされることはありません。
 
 https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-動画では、macOS での文単位の入力、候補の並べ替え、候補の訳語を紹介しています。
+動画では、macOS でローカルの文変換モデルを使って長い文を入力する様子を紹介しています。
+
+## 特長
+
+- **端末上で動く文変換モデル**：完全にオフラインで動く 2 つのモデルを、設定の「実験的機能」からダウンロードできます。知意は[知意输入法](https://github.com/dd1000001000/zhiyi_ime)の作者が学習させ、提供を許諾したモデルで、カーソル前の文字を読んで第一候補を選びます。含章·通変は青簡が独自に学習させたモデルで、ピンインから直接文を組み立てます。詳しくは[文の入力・略拼・修正](https://qingjian.app/docs/input/sentence)を参照してください。
+- **文の入力と修正**：文単位の入力、略拼、スペル修正、あいまいピンイン。
+- **多彩な入力方式**：全拼、9 種類の双拼、大千式注音、五筆、補助コード。[ピンイン方式とあいまい入力](https://qingjian.app/docs/input/fuzzy-and-shuangpin)、[五筆と混在入力](https://qingjian.app/docs/input/wubi)を参照してください。
+- **使うほど手になじむ**：選んだ語、自分で作った語、よく使う組み合わせが上位に来ます。[入力の癖](https://qingjian.app/docs/personalize/habits)を参照してください。
+- **パソコンとスマホでやり取り**：同じネットワーク上のデバイス間で、コピーした文字や画像を同期します。サーバーは経由しません。[LAN でのクリップボード同期](https://qingjian.app/docs/personalize/clipboard-sync)を参照してください。
+- **候補の横の訳語**：候補の右側に英語・日本語・スペイン語・ベトナム語・ドイツ語のいずれかの訳語を 1 つ添えます。表示しないこともできます。[候補の横の訳語](https://qingjian.app/docs/learning/translation)を参照してください。
 
 ## ダウンロードと使い始め
 
-- **macOS、Windows**：[青簡をダウンロード](https://qingjian.app/download)。インストール手順は[ユーザードキュメント](https://qingjian.app/docs/getting-started/install)を参照してください。
-- **Linux**：Fcitx5 と Fcitx4 はソースからインストールし、システム標準の候補パネルを使います。現時点ではバックグラウンドサービスを手動で起動する必要があります。詳しくは [Linux のインストール](https://qingjian.app/docs/platforms/linux)を参照してください。
-- **Android**：プレビュー版で、デスクトップ版より機能が少なめです。arm64 の APK は [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) からダウンロードできます。有効にする手順は [Android](https://qingjian.app/docs/platforms/android)、ソースからのビルドは [apps/android](../../apps/android/README.md) を参照してください。
+| プラットフォーム | インストール |
+|---|---|
+| macOS 13+、Windows 10 / 11 | [インストーラーをダウンロード](https://qingjian.app/download)。手順は[インストール](https://qingjian.app/docs/getting-started/install)を参照 |
+| Linux | deb / rpm パッケージ、AppImage、またはソースからインストール。候補は Fcitx5、IBus、Fcitx4 の候補パネルを使います。[Linux](https://qingjian.app/docs/platforms/linux)を参照 |
+| Android 8.0+ | プレビュー版。arm64 の APK は [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) からダウンロード。有効にする手順は [Android](https://qingjian.app/docs/platforms/android)、ソースからのビルドは [apps/android](../../apps/android/README.md) を参照 |
 
-**公式の配布先**：現時点では次のものだけです。ほかの場所にある「青簡」は公式の配布ではありません。
+各プラットフォームの対応機能は[プラットフォームごとの違い](https://qingjian.app/docs/platforms/differences)を参照してください。インストール後、システムの入力ソースで青簡を選べばすぐに入力できます。初めての方は[はじめての入力](https://qingjian.app/docs/getting-started/first-input)からどうぞ。
+
+**公式の配布元**：現時点では次のものだけです。それ以外の場所で配布されている「青簡」は公式のものではありません。
 
 - [公式サイトのダウンロードページ](https://qingjian.app/download)
 - [GitHub Releases](https://github.com/qingjian-team/qingjian/releases)
-- 各バージョンの更新履歴に載せている Quark ドライブのリンク
+- 各バージョンの更新履歴に記載された Quark ドライブのリンク
 
-青簡はまだどのパッケージマネージャーにも公開していません。
-
-macOS 版と Windows 版はまだベータ版です。インストール後に青簡を選択し、「環境設定 / 設定 → 一般」で学びたい言語を選べば、すぐに入力を始められます。初めての方は[はじめての入力](https://qingjian.app/docs/getting-started/first-input)からどうぞ。
-
-## 入力中に表示されるもの
-
-```text
-1  开发        開発する
-2  编程        プログラミングする
-3  架构        アーキテクチャ
-```
-
-候補の横に表示されるのは、一度にひとつの学習言語の訳語だけです。現在は英語、日本語、スペイン語、ベトナム語、ドイツ語から選べ、訳語を非表示にすることもできます。ほかにも文単位の入力、簡略ピンイン、スペル補正、双拼、五筆などの入力方式に対応しています。ローカルの文モデルが、入力の区切りで文の候補を調整します。
-
-「統計」ページでは、今日・直近 7 日間・累計の入力量と、学習言語の語彙記録も確認できます。詳しい使い方は[入力機能](https://qingjian.app/docs/input)、[訳語と新出語](https://qingjian.app/docs/learning/translation)、[ローカル統計](https://qingjian.app/docs/learning/statistics)、[キーとショートカット](https://qingjian.app/docs/getting-started/keys)を参照してください。
+青簡は現在、どのパッケージマネージャーでも公開していません。
 
 ## データとプライバシー
 
-ピンイン変換、辞書検索、ローカルモデル、入力習慣の学習はすべてお使いの端末上で行われます。入力量と語彙の統計もこの端末にのみ保存され、アップロードされることはありません。アカウントも不要です。入力ログと統計は別々に保存され、ログは設定でオフにしたり消去したりしても統計には影響しません。アップデートの確認では公式サイトにバージョン一覧を問い合わせます。これも設定でオフにできます。
+- **アカウント不要、利用統計の送信なし、自社サーバーなし。**
+- ピンイン変換、辞書、ローカルモデル、入力の癖の学習はすべて端末上で行われ、入力量と語彙の記録も端末にだけ保存されます。入力ログは設定でオフにしたり消去したりできます。
+- 更新の確認では公式サイトにバージョン一覧を問い合わせます。設定でオフにできます。
+- **AI サービスは既定でオフ**です。オンにすると、青簡は現在の入力と周辺の文字を、ご自身で設定したサービス事業者に直接送信します。青簡を経由することはなく、パスワード欄からは決して送信しません。
 
-オプションの**クラウド予測は既定でオフ**です。オンにすると、青簡は現在の入力と周辺の文字を、ご自身で設定した AI サービス事業者に直接送信し、候補や文の補完を取得します。リクエストは青簡のサーバーを経由しません。送信される範囲と端末に保存されるデータについては、[プライバシー](https://qingjian.app/docs/help/privacy)を参照してください。
+ネットワークで何をしているか、端末に何を記録しているかは[プライバシー](https://qingjian.app/docs/help/privacy)を参照してください。
 
 ## ドキュメント、フィードバック、開発への参加
 
 - [ユーザードキュメント](https://qingjian.app/docs)：インストール、設定、入力、アンインストール、よくある質問。
-- [問題の報告や提案](https://github.com/qingjian-team/qingjian/issues/new/choose)。[QQ ベータテストグループ](https://qm.qq.com/q/jBvn2gGTxm)にも参加できます。
-- 開発に参加したい方は、[開発ドキュメント](../)と[開発ルール](../contributing.md)から始めてください。
+- [不具合の報告や提案](https://github.com/qingjian-team/qingjian/issues/new/choose)。[QQ のベータ交流グループ](https://qm.qq.com/q/jBvn2gGTxm)にも参加できます。
+- 開発に参加したい方は、[開発ドキュメント](../)と[開発の約束事](../contributing.md)から始めてください。
 
 青簡は[公式チャネル](https://qingjian.app/download)で無料で提供しています。コードは [GPL-3.0-or-later](../../LICENSE) ライセンスです。プロジェクト名とロゴはコードのライセンスに含まれません。同梱データにはそれぞれの出典とライセンスがあります。[データ出典一覧](../design/landscape.md)を参照してください。
 

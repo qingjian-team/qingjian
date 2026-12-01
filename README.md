@@ -6,7 +6,7 @@
 
 <h1 align="center">青简 Qingjian</h1>
 
-<p align="center"><strong>好好输入，顺便多认识一个词。</strong></p>
+<p align="center"><strong>本地智能，精准成句。</strong></p>
 
 <p align="center">
   <a href="https://qingjian.app/download"><img src="https://img.shields.io/github/v/release/qingjian-team/qingjian?label=stable" alt="stable release"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
   <a href="https://qingjian.app/docs/getting-started/install"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx4%20%2F%205%20manual-lightgrey?logo=linux&amp;logoColor=white" alt="Linux Fcitx4 和 Fcitx5，手动启动"></a>
+  <a href="https://qingjian.app/docs/platforms/linux"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux：Fcitx5、IBus、Fcitx4"></a>
   <a href="https://qingjian.app/docs/platforms/android"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+，预览版"></a>
 </p>
 
@@ -25,17 +25,30 @@
   <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="qingjian-team/qingjian | Trendshift" width="250" height="55"></a>
 </p>
 
-青简是一款输入法。你可以像平常一样打字：输入拼音、选择候选、写完整句；候选旁的一条译词，让语言学习自然发生在日常输入里。译词始终只是辅助信息，不会盖过你要输入的文字。
+青简是一款开源、跨平台的智能拼音输入法。整句、纠错与学习都在你的设备上完成，没有账号，不上传你的输入。
 
 https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-视频演示了青简在 macOS 上的整句输入、候选重排和候选译词。
+视频演示了青简在 macOS 上用本地整句模型输入长句。
+
+## 特色
+
+- **端侧整句模型**：两款模型全程离线运行，可在设置的「实验功能」里下载。知意由[知意输入法](https://github.com/dd1000001000/zhiyi_ime)的作者训练并授权，结合光标前的文字挑选首选；含章·通变由青简自己训练，按拼音直接生成整句。见[本地整句模型](https://qingjian.app/docs/input/sentence#本地整句模型)。
+- **整句与纠错**：整句输入、简拼、拼写纠错与模糊音，见[整句、简拼与纠错](https://qingjian.app/docs/input/sentence)。
+- **多种打法**：全拼、九套双拼、大千注音、五笔与辅码，见[拼音方案与模糊音](https://qingjian.app/docs/input/fuzzy-and-shuangpin)、[五笔与混输](https://qingjian.app/docs/input/wubi)。
+- **记住你的习惯**：选过的词、自己造的词与常用的搭配会排到前面，见[输入习惯](https://qingjian.app/docs/personalize/habits)。
+- **电脑与手机互传**：同一网络的设备之间同步复制的文字和图片，不经过服务器，见[局域网同步剪贴板](https://qingjian.app/docs/personalize/clipboard-sync)。
+- **候选旁的译词**：候选右侧附一条英语、日语、西班牙语、越南语或德语的译词，也可以选不显示，见[候选旁的译词](https://qingjian.app/docs/learning/translation)。
 
 ## 下载与开始使用
 
-- **macOS、Windows**：[下载青简](https://qingjian.app/download)；安装步骤见[使用文档](https://qingjian.app/docs/getting-started/install)。
-- **Linux**：提供 Fcitx5 和 Fcitx4 源码安装，使用系统默认候选面板；目前需要手动启动后台服务，详见 [Linux 安装说明](https://qingjian.app/docs/platforms/linux)。
-- **Android**：预览版，功能比桌面版少；arm64 的 APK 在 [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) 下载，启用步骤见 [Android 说明](https://qingjian.app/docs/platforms/android)，从源码构建见 [apps/android](apps/android/README.md)。
+| 平台 | 安装 |
+|---|---|
+| macOS 13+、Windows 10 / 11 | [下载安装包](https://qingjian.app/download)，安装步骤见[安装](https://qingjian.app/docs/getting-started/install) |
+| Linux | deb / rpm 包、AppImage 或源码安装，候选使用 Fcitx5、IBus 或 Fcitx4 的候选面板，见 [Linux](https://qingjian.app/docs/platforms/linux) |
+| Android 8.0+ | 预览版，arm64 的 APK 在 [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) 下载，启用步骤见 [Android](https://qingjian.app/docs/platforms/android)，从源码构建见 [apps/android](apps/android/README.md) |
+
+各平台有哪些功能见[平台差异](https://qingjian.app/docs/platforms/differences)。装好后在系统的输入法里选中青简就能打字，第一次使用可从[第一次输入](https://qingjian.app/docs/getting-started/first-input)读起。
 
 **官方发布渠道**：目前只有以下几个，其他地方的「青简」都不是官方发布的。
 
@@ -45,25 +58,14 @@ https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
 青简目前没有上架任何包管理器。
 
-macOS 与 Windows 版本仍处于测试阶段。安装后先选中青简，在「偏好设置 / 设置 → 通用」选择想学习的语言，就可以开始输入。第一次使用可从[第一次输入](https://qingjian.app/docs/getting-started/first-input)读起。
-
-## 输入时，你会看到什么
-
-```text
-1  开发        development
-2  编程        programming
-3  架构        architecture
-```
-
-候选旁一次只显示一种学习语言的译词。目前可以选择英语、日语、西班牙语、越南语或德语，也可以关闭译词显示。青简还支持整句输入、简拼、拼写纠错、双拼、五笔等输入方式；本地整句模型会在停顿后调整句子候选。
-
-「统计」页还会显示今天、最近 7 天和累计的输入量，以及学习语言的词汇记录。详细用法见[输入功能](https://qingjian.app/docs/input)、[译词与生词](https://qingjian.app/docs/learning/translation)、[本地统计](https://qingjian.app/docs/learning/statistics)和[按键与快捷键](https://qingjian.app/docs/getting-started/keys)。
-
 ## 数据与隐私
 
-拼音转换、词库查询、本地模型和输入习惯学习在你的设备上完成。输入量与词汇统计也只保存在本机，不会上传；青简不需要账号。输入日志与统计分开保存，日志可在设置中关闭或清空，不影响统计。检查更新会向官网请求版本列表，可在设置中关闭。
+- **无需账号，无统计上报，没有自己的服务器。**
+- 拼音转换、词库、本地模型与输入习惯的学习都在本机完成，输入量与词汇记录也只存在本机。输入日志可以在设置中关闭或清空。
+- 检查更新会向官网请求版本列表，可以在设置中关闭。
+- **AI 服务缺省关闭**。开启后，青简把当前输入和附近的文字直接发给你自行填写的服务商，不经过青简；密码框中从不发送。
 
-可选的**云联想默认关闭**。开启后，青简会把当前输入和附近的文字直接发送给你自行填写的 AI 服务商，以获取候选或整句补全；请求不经过青简的服务器。发送范围与本机保存的数据，见[数据与日志](https://qingjian.app/docs/help/privacy)。
+联网做什么、在本机记了什么，见[隐私](https://qingjian.app/docs/help/privacy)。
 
 ## 文档、反馈与参与开发
 
