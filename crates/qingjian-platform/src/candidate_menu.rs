@@ -45,7 +45,7 @@ pub enum CandidateAction {
     LastChar,
     /// 屏蔽这个词：写进 `[dictionaries] blocked`，之后候选里含它的整条都不出。
     ///
-    /// 用在导入的词库带进来一堆用不上的品牌词时（`搜狗` 也挡掉 `搜狗拼音`）。
+    /// 用在导入的词库带进来一堆用不上的词时（`优惠券` 也挡掉 `优惠券领取`）。
     /// 自定义短语不受影响 —— 那是用户自己写下的原文。
     Block,
 }
@@ -349,7 +349,8 @@ pub fn perform(
             }
         }
         CandidateAction::Block => {
-            if !engine.add_blocked_word(text) {
+            let word = text.trim();
+            if engine.blocked_words().iter().any(|w| w == word) {
                 return notice(tr_args(
                     "candidate_menu.block_unchanged",
                     &[("text", &text)],
@@ -358,11 +359,14 @@ pub fn perform(
             let Some(path) = config_path else {
                 return notice(tr("candidate_menu.no_config").to_owned());
             };
-            let words = engine.blocked_words().to_vec();
+            // 先落盘再改引擎：写失败时这次会话也不挡，用户能看出没屏蔽成、再点一次
+            let mut words = engine.blocked_words().to_vec();
+            words.push(word.to_owned());
             if let Err(error) = Config::set_array(path, "dictionaries", "blocked", &words) {
-                tracing::warn!(%error, "屏蔽词写配置失败");
+                tracing::warn!(%error, "failed to save blocked words");
                 return notice(tr_args("candidate_menu.not_saved", &[("error", &error)]));
             }
+            engine.add_blocked_word(word);
             notice(tr_args("candidate_menu.blocked", &[("text", &text)]))
         }
     }

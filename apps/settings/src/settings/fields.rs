@@ -87,11 +87,13 @@ impl Settings {
     /// 加一条或删一条屏蔽词：`add` 为真加、为假删。列表变了才写配置。
     ///
     /// 输入框（回车）与列表上的「移除」都走这里，规则只写一份。
+    /// 改之前先重读配置：设置开着时候选右键也会往这张表里加词，拿打开时的旧列表整份写回会把它冲掉。
     pub(super) fn change_blocked_word(&mut self, word: &str, add: bool) {
         let word = word.trim();
         if word.is_empty() {
             return;
         }
+        self.reload();
         let mut words = self.config.dictionaries.blocked.clone();
         if add {
             if words.iter().any(|w| w == word) {
