@@ -23,6 +23,7 @@ pub mod history;
 mod i18n;
 pub mod japanese;
 pub mod nine_key;
+pub mod otp;
 pub mod panel;
 pub mod parser;
 pub mod punctuation;

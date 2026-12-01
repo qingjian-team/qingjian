@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verification_section">Verification codes</string>
+    <string name="verification_code_masked">Paste verification code</string>
+    <string name="verification_clipboard_title">Suggest copied codes</string>
+    <string name="verification_clipboard_note">Temporarily suggest copied codes. Text labeled as a verification code stays out of history; plain numbers follow your history setting. Sensitive digits stay hidden</string>
+    <string name="otp_suggestion">Insert verification code %1$s</string>
+</resources>
