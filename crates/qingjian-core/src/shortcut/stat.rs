@@ -288,11 +288,17 @@ mod tests {
         assert!(!huge.is_empty());
         assert!(
             huge.iter()
-                .all(|item| !item.contains("NaN") && !item.contains("inf")),
+                .all(|(value, _)| !value.contains("NaN") && !value.contains("inf")),
             "候选里不能出现 NaN / inf：{huge:?}"
         );
-        assert!(huge.iter().any(|item| item == "0"), "极差为 0：{huge:?}");
-        assert!(huge.iter().any(|item| item == "2"), "个数为 2：{huge:?}");
+        assert!(
+            huge.iter().any(|(value, _)| value == "0"),
+            "极差为 0：{huge:?}"
+        );
+        assert!(
+            huge.iter().any(|(value, _)| value == "2"),
+            "个数为 2：{huge:?}"
+        );
         assert!(forms("sum;1e308;1e308").is_empty(), "溢出的总和不出");
     }
 }
