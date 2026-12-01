@@ -159,7 +159,8 @@ fn expand<'ctx, 'g, 'b, W, C>(
             *ctx.any = true;
             for (_, hit) in kept_hits(&hits, limit, ctx.start, ctx.input.emission) {
                 let bonus = weight_bonus((ctx.input.weight)(&hit.text));
-                let fallback = fallback_log_prob(hit.frequency, hit.secondary, ctx.log_total);
+                let fallback =
+                    fallback_log_prob(&hit.text, hit.frequency, hit.secondary, ctx.log_total);
                 let emitted = (ctx.input.emission)(ctx.start, &hit.text, &hit.syllables);
                 let (score, back) = best_predecessor(
                     ctx.nodes,

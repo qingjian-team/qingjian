@@ -205,3 +205,57 @@ fn vocabulary_lists_every_word_with_its_unigram() {
     let (_, log10) = words.iter().find(|(text, _)| *text == "这次").unwrap();
     assert!((log10 + 3.5).abs() < 1e-3, "{log10}");
 }
+
+#[test]
+fn sentence_start_transitions_and_successors_work_when_bos_exists() {
+    use qingjian_core::sentence::LanguageModel;
+
+    let file = build(
+        &["<unk>", "<s>", "</s>", "我", "想", "去", "的"],
+        &[
+            (-6.0, 0.0),
+            (-16.0, -0.2),
+            (-1.0, 0.0),
+            (-2.0, -0.3),
+            (-2.5, -0.3),
+            (-3.0, -0.2),
+            (-1.2, -0.1),
+        ],
+        &[
+            ("<s>", "我", -0.6, -0.1),
+            ("<s>", "的", -3.5, 0.0),
+            ("我", "想", -0.9, -0.1),
+            ("我", "去", -1.4, 0.0),
+            ("我", "</s>", -0.2, 0.0),
+        ],
+        &[("<s>", "我", "想", -0.4)],
+        "bos",
+    );
+    let model = TrigramModel::open(file.path()).unwrap();
+    let ln = |log10: f64| log10 * std::f64::consts::LN_10;
+    let close = |a: Option<f64>, b: f64| (a.unwrap() - b).abs() < 1e-3;
+    let blend = |a: f64, b: f64| (0.5 * 10.0_f64.powf(a) + 0.5 * 10.0_f64.powf(b)).log10();
+
+    // 句首二元与句首三元按 0.5 与无 <s> 平滑概率线性插值，兼顾句首偏好与非句首词下界
+    let p_wo = blend(-0.6, -2.0);
+    let p_xiang = blend(-0.4, -0.9);
+    let p_de = blend(-3.5, -1.2);
+    assert!(close(model.log_prob(None, "我"), ln(p_wo)));
+    assert!(close(model.log_prob_trigram(None, None, "我"), ln(p_wo)));
+    assert!(close(
+        model.log_prob_trigram(None, Some("我"), "想"),
+        ln(p_xiang)
+    ));
+    // 非句首词「去」（无 <s> 二元）不会因 bow(<s>) 暴跌到一元概率远下方
+    assert!(model.log_prob(None, "去").unwrap() > ln(-3.4));
+    // 无上文整句打分也走同一句首插值
+    let scores = model.score_texts("", &["我想", "的"]);
+    assert!((scores[0] - ln(p_wo + p_xiang)).abs() < 1e-3, "{scores:?}");
+    assert!((scores[1] - ln(p_de)).abs() < 1e-3, "{scores:?}");
+
+    // 后继联想按二元概率降序并过滤 </s> / <unk> 等控制记号
+    assert_eq!(model.successors("我", 5), vec!["想", "去"]);
+    assert_eq!(model.successors("我", 1), vec!["想"]);
+    assert!(model.successors("我", 0).is_empty());
+    assert!(model.successors("不存在", 5).is_empty());
+}

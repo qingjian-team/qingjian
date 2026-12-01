@@ -181,7 +181,8 @@ where
             any = true;
             for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
                 let bonus = weight_bonus((input.weight)(&hit.text));
-                let fallback = fallback_log_prob(hit.frequency, hit.secondary, log_total);
+                let fallback =
+                    fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
                 let emitted = (input.emission)(start, &hit.text, &hit.syllables);
                 for (score, back) in predecessors(
                     &nodes,

@@ -11,7 +11,7 @@
 //! u32 tri_start[n2 + 1]; u32 tri_w[n3]; i16 tri_p[n3]                三元，按 (二元, 后词) 分段
 //! ```
 //!
-//! 没有句首标记：一段文字从「没有前文」开始。模型的许可与来源见 `docs/notes/crate-notes.md`。
+//! 词表含 `<s>` 时句首自动走句首二元 / 三元转移；不含 `<s>` 的模型（如知意 `zh.ngram`）从「没有前文」起算。模型的许可与来源见 `docs/notes/crate-notes.md`。
 
 mod language_model;
 mod model;

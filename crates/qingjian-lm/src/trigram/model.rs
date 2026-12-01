@@ -13,6 +13,11 @@ const MAGIC: &[u8; 8] = b"ZYNGRAM1";
 /// 量化值 × 这个数是 log10 P（或回退权重）。
 const SCALE: f64 = 1.0 / 2048.0;
 
+/// 句首转移里 `P(· | <s>)` 的线性插值权重，其余给无 `<s>` 时的平滑概率：
+/// 既修正 Kneser-Ney 一元续接概率偏向句尾虚词（如 `吧` 高于 `把`、`与` 高于 `有`），
+/// 又避免 `bow(<s>)` 把非句首常见词压到低于 OOV 兜底分（如 `傻逼` 被 `沙比` 反超）。
+const BOS_WEIGHT: f64 = 0.5;
+
 /// 映射着的三元模型。各数组只记在文件里的字节起点，按需读。
 pub struct TrigramModel {
     map: Mmap,
@@ -36,6 +41,9 @@ pub struct TrigramModel {
 
     /// 不在词表里的字按它算：`<unk>`，没有就是 0 号词。
     unknown: u32,
+
+    /// 句首标记 `<s>` 的编号；不含 `<s>` 的模型（如知意 `zh.ngram`）为 `None`。
+    start: Option<u32>,
 }
 
 impl TrigramModel {
@@ -90,9 +98,17 @@ impl TrigramModel {
             tri_w,
             tri_p,
             unknown: 0,
+            start: None,
         };
         model.unknown = model.word("<unk>").unwrap_or(0);
-        tracing::debug!(unigrams = n1, bigrams = n2, trigrams = n3, "三元模型已映射");
+        model.start = model.word(crate::SENTENCE_START);
+        tracing::debug!(
+            unigrams = n1,
+            bigrams = n2,
+            trigrams = n3,
+            has_bos = model.start.is_some(),
+            "trigram model mapped"
+        );
         Ok(model)
     }
 
@@ -124,6 +140,38 @@ impl TrigramModel {
         self.unknown
     }
 
+    /// 前词 `previous` 在二元表里概率最高的至多 `limit` 个后继词（过滤 `<s>`/`<unk>` 等控制记号）。
+    pub(super) fn successors_of(&self, previous: &str, limit: usize) -> Vec<String> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let Some(id) = self.word(previous) else {
+            return Vec::new();
+        };
+        let (start, end) = self.segment(self.bi_start, id as usize);
+        let mut next: Vec<(u32, i16)> = (start..end)
+            .filter_map(|k| {
+                let word = read_u32(&self.map, self.bi_w + 4 * k);
+                let bytes = self.word_bytes(word as usize);
+                if is_special_token(bytes) {
+                    return None;
+                }
+                let prob = read_i16(&self.map, self.bi_p + 2 * k);
+                Some((word, prob))
+            })
+            .collect();
+        let by_prob = |a: &(u32, i16), b: &(u32, i16)| b.1.cmp(&a.1).then(a.0.cmp(&b.0));
+        if next.len() > limit {
+            next.select_nth_unstable_by(limit - 1, by_prob);
+            next.truncate(limit);
+        }
+        next.sort_by(by_prob);
+        next.into_iter()
+            .filter_map(|(word, _)| std::str::from_utf8(self.word_bytes(word as usize)).ok())
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// 词的编号：词表按字节序排好，二分查。
     pub(super) fn word(&self, text: &str) -> Option<u32> {
         let target = text.as_bytes();
@@ -137,6 +185,24 @@ impl TrigramModel {
             }
         }
         None
+    }
+
+    /// 句首第 1 词的 log10 P：含 `<s>` 时把 `P(w | <s>)` 与一元 `p1(w)` 线性插值，不含则退回 `p1(w)`。
+    pub(super) fn bos_unigram_log10(&self, w: u32) -> f64 {
+        let uni = self.unigram(w);
+        match self.start {
+            Some(bos) => blend_log10(self.bigram_log10(bos, w), uni, BOS_WEIGHT),
+            None => uni,
+        }
+    }
+
+    /// 句首第 2 词的 log10 P：含 `<s>` 时把 `P(w | <s>, v)` 与 `P(w | v)` 线性插值，不含则退回 `P(w | v)`。
+    pub(super) fn bos_bigram_log10(&self, v: u32, w: u32) -> f64 {
+        let bi = self.bigram_log10(v, w);
+        match self.start {
+            Some(bos) => blend_log10(self.log10(Some(bos), Some(v), w), bi, BOS_WEIGHT),
+            None => bi,
+        }
     }
 
     /// log10 P(w | u v)，`u` / `v` 为 `None` 是没有那么长的前文。三元没有就退到二元加回退权重，二元没有再退到一元。
@@ -226,6 +292,16 @@ impl Cursor {
         self.pos = end;
         Ok(start)
     }
+}
+
+fn blend_log10(first: f64, second: f64, weight: f64) -> f64 {
+    let m = first.max(second);
+    let p = weight * 10.0_f64.powf(first - m) + (1.0 - weight) * 10.0_f64.powf(second - m);
+    m + p.max(f64::MIN_POSITIVE).log10()
+}
+
+fn is_special_token(bytes: &[u8]) -> bool {
+    bytes.len() >= 2 && bytes.first() == Some(&b'<') && bytes.last() == Some(&b'>')
 }
 
 fn read_u32(bytes: &[u8], at: usize) -> u32 {

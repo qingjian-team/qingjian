@@ -150,7 +150,8 @@ where
                     {
                         continue;
                     }
-                    let fallback = fallback_log_prob(hit.frequency, hit.secondary, log_total);
+                    let fallback =
+                        fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
                     let emitted = (input.emission)(start, &hit.text, &hit.syllables);
                     let step = weight_bonus((input.weight)(&hit.text))
                         - hit.penalty
