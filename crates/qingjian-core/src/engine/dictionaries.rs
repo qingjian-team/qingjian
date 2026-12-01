@@ -8,11 +8,36 @@ impl Engine {
         &self.dictionary
     }
 
-    /// 设置屏蔽词：候选文本里含有其中任何一个就整条丢掉（搜狗 也挡掉 搜狗拼音）。
+    /// 设置屏蔽词：候选文本里含有其中任何一个就整条丢掉（优惠券 也挡掉 优惠券领取）。
     ///
     /// 自定义短语不受影响——那是用户自己写下的原文，屏蔽词管的是词库带进来的东西。
     pub fn set_blocked_words(&mut self, words: Vec<String>) {
         self.blocked = words.into_iter().filter(|w| !w.is_empty()).collect();
+    }
+
+    /// 现在的屏蔽词。
+    pub fn blocked_words(&self) -> &[String] {
+        &self.blocked
+    }
+
+    /// 加一条屏蔽词（候选右键或长按「屏蔽这个词」）。已经有了返回 `false`。
+    ///
+    /// 只改引擎，落盘由壳负责 —— 各平台写配置的路径不同（Windows 走 Server、macOS 直接写、
+    /// Android 走 `Session`）。
+    pub fn add_blocked_word(&mut self, word: &str) -> bool {
+        let word = word.trim();
+        if word.is_empty() || self.blocked.iter().any(|w| w == word) {
+            return false;
+        }
+        self.blocked.push(word.to_owned());
+        true
+    }
+
+    /// 去掉一条屏蔽词（设置页里删）。没找到返回 `false`。
+    pub fn remove_blocked_word(&mut self, word: &str) -> bool {
+        let before = self.blocked.len();
+        self.blocked.retain(|w| w != word);
+        self.blocked.len() != before
     }
 
     /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。

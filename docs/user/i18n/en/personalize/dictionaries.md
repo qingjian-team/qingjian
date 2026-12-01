@@ -76,15 +76,25 @@ Each line of a Wubi dictionary is "word, code, frequency", separated by tabs; th
 
 ## Blocked words
 
-Imported dictionaries sometimes drag in words you never want to see — some third-party packs fill brand words like "搜狗" with a very high frequency, so even a typo like `sougo` puts them on the first page. One line in the config file drops them:
+Imported dictionaries sometimes drag in words you never want to see, often with frequencies so high that a typo or two still puts them on the first page. Add them to the blocked words and they stop showing up as candidates.
+
+The easiest way is in Settings:
+
+- Right-click a candidate and pick "Block this word" (both the Windows and the macOS candidate window)
+- In "Settings → Dictionaries → Blocked words", type into "New blocked word" at the top and press Return; the words already blocked are listed below it, newest first, each with "Remove"
+
+You can also edit the config file and add one line under `[dictionaries]`:
 
 ```toml
 [dictionaries]
-blocked = ["搜狗"]
+blocked = ["优惠券"]
 ```
 
-Matching is by **substring**: blocking "搜狗" also removes "搜狗拼音", "搜狗输入法" and the rest.
-Custom phrases are left alone — those are your own text.
+Matching is by **substring**: blocking "优惠券" also hides "优惠券领取", "优惠券代码" and so on.
+Custom phrases are left alone — those are your own text. Save the file and the input method reloads it within about a second; no restart needed.
 
-Save the file and the input method reloads it within about a second; no restart needed. There is no
-setting page for this yet, so edit the config file for now. Supported on macOS, Windows and Linux; not yet on Android.
+"Block this word" is offered only for words that come from a dictionary, and only for Chinese candidates of
+**three or more characters**: single characters and two-character words are far too common to lose to a
+mis-click; add those in Settings by hand. User words and custom phrases are your own text and blocked words don't touch them.
+
+Settings and the config file work on Windows, macOS and Linux; "Block this word" is only in the Windows and macOS candidate windows. Android doesn't support blocked words yet.
