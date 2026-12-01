@@ -15,7 +15,7 @@
 pub const KEYWORD: &str = "cb";
 
 /// 剪贴板内容的取值口径。壳各自实现一份（Windows / macOS / Linux），Core 不碰系统接口。
-pub trait Source {
+pub trait Source: Send + Sync {
     /// 当前剪贴板里的文本；不是文本、读不到、或已经很大时返回 `None`。
     fn text(&self) -> Option<String>;
 }
