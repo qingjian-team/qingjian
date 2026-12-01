@@ -25,6 +25,9 @@ pub enum Kind {
 
     /// 形码方案的码表（`qingjian-dictionary::CodeTable`）：编码 → 字词，随包方案（五笔）用它分发。
     CodeTable = 8,
+
+    /// 词级三元语言模型（`qingjian-lm::TrigramModel`，扩展名 `.qjm`）。
+    TrigramModel = 9,
 }
 
 impl Kind {
@@ -38,6 +41,7 @@ impl Kind {
             6 => Self::Model,
             7 => Self::AuxCodeTable,
             8 => Self::CodeTable,
+            9 => Self::TrigramModel,
             _ => return None,
         })
     }

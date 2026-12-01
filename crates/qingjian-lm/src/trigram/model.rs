@@ -1,14 +1,19 @@
-//! 打开 `.ngram` 文件、校验各数组的边界，并按 ARPA 的回退规则查 log10 P。
+//! 打开 `.qjm`（`Kind::TrigramModel` 容器）或原始 `.ngram`（`ZYNGRAM1`）文件、校验各数组的边界，
+//! 并按 ARPA 的回退规则查 log10 P。
 
 use std::fs::File;
 use std::path::Path;
 
 use memmap2::Mmap;
+use qingjian_format::{Container, Kind, Metadata, Table, Writer};
 
 use crate::error::LmError;
 
-/// 文件头的魔数。
+/// 原始三元载荷的魔数。
 const MAGIC: &[u8; 8] = b"ZYNGRAM1";
+
+/// `.qjm` 容器里存放 `ZYNGRAM1` 载荷的分节标签。
+const NGRAM_TAG: [u8; 4] = *b"NGRM";
 
 /// 量化值 × 这个数是 log10 P（或回退权重）。
 const SCALE: f64 = 1.0 / 2048.0;
@@ -18,9 +23,27 @@ const SCALE: f64 = 1.0 / 2048.0;
 /// 又避免 `bow(<s>)` 把非句首常见词压到低于 OOV 兜底分（如 `傻逼` 被 `沙比` 反超）。
 const BOS_WEIGHT: f64 = 0.5;
 
-/// 映射着的三元模型。各数组只记在文件里的字节起点，按需读。
+/// 三元载荷的底层映射：裸 `.ngram` 直接 mmap，`.qjm` 共享容器的零拷贝分节。
+enum Backing {
+    Raw(Mmap),
+    Packed(Table<u8>),
+}
+
+impl Backing {
+    fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Raw(map) => map,
+            Self::Packed(table) => table,
+        }
+    }
+}
+
+/// 映射着的三元模型。各数组只记在载荷里的字节起点，按需读。
 pub struct TrigramModel {
-    map: Mmap,
+    data: Backing,
+
+    /// `.qjm` 容器里的元数据；裸 `.ngram` 为 `None`。
+    metadata: Option<Metadata>,
 
     /// 一元、二元、三元的条数。
     n1: usize,
@@ -47,25 +70,37 @@ pub struct TrigramModel {
 }
 
 impl TrigramModel {
-    /// 映射并校验：魔数不对、数组越界或分段对不上都报 [`LmError::Corrupt`]。
+    /// 打开 `.qjm`（`Kind::TrigramModel`）或原始 `.ngram`（`ZYNGRAM1`）文件并校验。
     pub fn open(path: &Path) -> Result<Self, LmError> {
-        let file = File::open(path)?;
-        // SAFETY: 只读映射，文件在使用期间不被本进程改写；外部改写同 `.qj` 一样不在防范范围内。
-        let map = unsafe { Mmap::map(&file)? };
-        if map.len() < 24 || &map[..8] != MAGIC {
+        if Container::is_qj(path) {
+            let container = Container::open(path, Kind::TrigramModel)?;
+            let metadata = container.metadata().clone();
+            let table = container.table::<u8>(NGRAM_TAG)?;
+            Self::from_backing(Backing::Packed(table), Some(metadata))
+        } else {
+            let file = File::open(path)?;
+            // SAFETY: 只读映射，文件在使用期间不被本进程改写；外部改写同 `.qj` 一样不在防范范围内。
+            let map = unsafe { Mmap::map(&file)? };
+            Self::from_backing(Backing::Raw(map), None)
+        }
+    }
+
+    fn from_backing(data: Backing, metadata: Option<Metadata>) -> Result<Self, LmError> {
+        let raw = data.as_bytes();
+        if raw.len() < 24 || &raw[..8] != MAGIC {
             return Err(LmError::Corrupt("not a .ngram file"));
         }
-        let header = |i: usize| read_u32(&map, 8 + 4 * i) as usize;
+        let header = |i: usize| read_u32(raw, 8 + 4 * i) as usize;
         let (n1, n2, n3) = (header(0), header(1), header(2));
         if n1 == 0 {
             return Err(LmError::Corrupt("empty n-gram vocabulary"));
         }
         let mut cursor = Cursor {
             pos: 24,
-            len: map.len(),
+            len: raw.len(),
         };
         let word_off = cursor.take((n1 + 1) * 4)?;
-        let words_len = read_u32(&map, word_off + 4 * n1) as usize;
+        let words_len = read_u32(raw, word_off + 4 * n1) as usize;
         let words = cursor.take(words_len)?;
         let p1 = cursor.take(n1 * 2)?;
         let b1 = cursor.take(n1 * 2)?;
@@ -76,13 +111,14 @@ impl TrigramModel {
         let tri_start = cursor.take((n2 + 1) * 4)?;
         let tri_w = cursor.take(n3 * 4)?;
         let tri_p = cursor.take(n3 * 2)?;
-        if read_u32(&map, bi_start + 4 * n1) as usize != n2
-            || read_u32(&map, tri_start + 4 * n2) as usize != n3
+        if read_u32(raw, bi_start + 4 * n1) as usize != n2
+            || read_u32(raw, tri_start + 4 * n2) as usize != n3
         {
             return Err(LmError::Corrupt("n-gram sections are inconsistent"));
         }
         let mut model = Self {
-            map,
+            data,
+            metadata,
             n1,
             n2,
             n3,
@@ -107,9 +143,32 @@ impl TrigramModel {
             bigrams = n2,
             trigrams = n3,
             has_bos = model.start.is_some(),
+            packed = model.metadata.is_some(),
             "trigram model mapped"
         );
         Ok(model)
+    }
+
+    /// 封装成 `.qjm`（`Kind::TrigramModel`）容器。`metadata.entries` 为 0 时填成 n-gram 总条数。
+    pub fn write_qjm(&self, path: &Path, metadata: &Metadata) -> Result<(), LmError> {
+        let total = (self.n1 + self.n2 + self.n3) as u64;
+        let metadata = Metadata {
+            entries: if metadata.entries == 0 {
+                total
+            } else {
+                metadata.entries
+            },
+            ..metadata.clone()
+        };
+        Writer::new(Kind::TrigramModel, &metadata)?
+            .section(NGRAM_TAG, self.data.as_bytes())
+            .write_to(path)?;
+        Ok(())
+    }
+
+    /// `.qjm` 容器里的元数据；原始 `.ngram` 返回 `None`。
+    pub fn metadata(&self) -> Option<&Metadata> {
+        self.metadata.as_ref()
     }
 
     pub fn unigram_count(&self) -> usize {
@@ -125,7 +184,7 @@ impl TrigramModel {
     }
 
     pub fn bytes(&self) -> usize {
-        self.map.len()
+        self.data.as_bytes().len()
     }
 
     /// 词表里的每个词与它的一元 log10 P，按字节序。`<unk>`、`<s>` 这类记号也在里面，调用方自己滤。
@@ -148,15 +207,16 @@ impl TrigramModel {
         let Some(id) = self.word(previous) else {
             return Vec::new();
         };
+        let raw = self.data.as_bytes();
         let (start, end) = self.segment(self.bi_start, id as usize);
         let mut next: Vec<(u32, i16)> = (start..end)
             .filter_map(|k| {
-                let word = read_u32(&self.map, self.bi_w + 4 * k);
+                let word = read_u32(raw, self.bi_w + 4 * k);
                 let bytes = self.word_bytes(word as usize);
                 if is_special_token(bytes) {
                     return None;
                 }
-                let prob = read_i16(&self.map, self.bi_p + 2 * k);
+                let prob = read_i16(raw, self.bi_p + 2 * k);
                 Some((word, prob))
             })
             .collect();
@@ -243,18 +303,20 @@ impl TrigramModel {
 
     /// 分段表 `starts` 里第 `i` 段的 [起, 止)。
     fn segment(&self, starts: usize, i: usize) -> (usize, usize) {
+        let raw = self.data.as_bytes();
         (
-            read_u32(&self.map, starts + 4 * i) as usize,
-            read_u32(&self.map, starts + 4 * (i + 1)) as usize,
+            read_u32(raw, starts + 4 * i) as usize,
+            read_u32(raw, starts + 4 * (i + 1)) as usize,
         )
     }
 
     /// 在按编号升序的 `ids[start..end]` 里找 `w`，返回它的下标。
     fn find(&self, ids: usize, start: usize, end: usize, w: u32) -> Option<usize> {
+        let raw = self.data.as_bytes();
         let (mut lo, mut hi) = (start, end);
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            match read_u32(&self.map, ids + 4 * mid).cmp(&w) {
+            match read_u32(raw, ids + 4 * mid).cmp(&w) {
                 std::cmp::Ordering::Equal => return Some(mid),
                 std::cmp::Ordering::Less => lo = mid + 1,
                 std::cmp::Ordering::Greater => hi = mid,
@@ -264,14 +326,14 @@ impl TrigramModel {
     }
 
     fn value(&self, array: usize, i: usize) -> f64 {
-        f64::from(read_i16(&self.map, array + 2 * i)) * SCALE
+        f64::from(read_i16(self.data.as_bytes(), array + 2 * i)) * SCALE
     }
 
     fn word_bytes(&self, i: usize) -> &[u8] {
-        let start = read_u32(&self.map, self.word_off + 4 * i) as usize;
-        let end = read_u32(&self.map, self.word_off + 4 * (i + 1)) as usize;
-        self.map
-            .get(self.words + start..self.words + end)
+        let raw = self.data.as_bytes();
+        let start = read_u32(raw, self.word_off + 4 * i) as usize;
+        let end = read_u32(raw, self.word_off + 4 * (i + 1)) as usize;
+        raw.get(self.words + start..self.words + end)
             .unwrap_or_default()
     }
 }

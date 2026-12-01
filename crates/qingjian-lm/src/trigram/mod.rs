@@ -1,7 +1,8 @@
-//! 词级三元模型（知意输入法的 `zh.ngram`，ARPA 回退，量化后整文件映射）：给「接在上文后面的一段文字」打 ln P，
-//! 实现 Core 的 [`PhraseModel`](qingjian_core::sentence::PhraseModel)（选词重排里比整段候选）与 `LanguageModel`（整句词图，配二元模型插值）。
+//! 词级三元模型（青简 `.qjm` 容器的 `Kind::TrigramModel`，亦兼容裸 `ZYNGRAM1` `.ngram` 文件，ARPA 回退，量化后整文件映射）：
+//! 给「接在上文后面的一段文字」打 ln P，实现 Core 的 [`PhraseModel`](qingjian_core::sentence::PhraseModel)（选词重排里比整段候选）
+//! 与 `LanguageModel`（整句词图与上屏后继联想）。
 //!
-//! 文件格式（小端，每个数组按 8 字节对齐）：
+//! 载荷格式（`.qjm` 里存在 `NGRM` 分节，小端，每个数组按 8 字节对齐）：
 //!
 //! ```text
 //! char[8] "ZYNGRAM1"; u32 n1, n2, n3, 0

@@ -259,3 +259,59 @@ fn sentence_start_transitions_and_successors_work_when_bos_exists() {
     assert!(model.successors("我", 0).is_empty());
     assert!(model.successors("不存在", 5).is_empty());
 }
+
+#[test]
+fn qjm_round_trip_preserves_metadata_and_scores() {
+    use qingjian_core::sentence::LanguageModel;
+    use qingjian_format::Metadata;
+
+    let raw = build(
+        &["<unk>", "<s>", "我", "想", "去"],
+        &[
+            (-6.0, 0.0),
+            (-16.0, -0.2),
+            (-2.0, -0.3),
+            (-2.5, -0.3),
+            (-3.0, -0.2),
+        ],
+        &[("<s>", "我", -0.6, -0.1), ("我", "想", -0.9, -0.1)],
+        &[("<s>", "我", "想", -0.4)],
+        "qjm-src",
+    );
+    let source = TrigramModel::open(raw.path()).unwrap();
+    assert!(source.metadata().is_none());
+
+    let packed_path = std::env::temp_dir().join(format!(
+        "qingjian-trigram-{}-roundtrip.qjm",
+        std::process::id()
+    ));
+    let metadata = Metadata {
+        name: "青简·章句".to_owned(),
+        license: "Apache-2.0".to_owned(),
+        version: "2026-12-01".to_owned(),
+        ..Metadata::default()
+    };
+    source.write_qjm(&packed_path, &metadata).unwrap();
+    let packed = TrigramModel::open(&packed_path).unwrap();
+    let _ = std::fs::remove_file(&packed_path);
+
+    let got_meta = packed.metadata().expect("qjm should carry metadata");
+    assert_eq!(got_meta.name, "青简·章句");
+    assert_eq!(got_meta.license, "Apache-2.0");
+    assert_eq!(got_meta.version, "2026-12-01");
+    assert_eq!(
+        got_meta.entries,
+        (source.unigram_count() + source.bigram_count() + source.trigram_count()) as u64
+    );
+    assert_eq!(packed.bytes(), source.bytes());
+    assert_eq!(packed.log_prob(None, "我"), source.log_prob(None, "我"));
+    assert_eq!(
+        packed.log_prob_trigram(None, Some("我"), "想"),
+        source.log_prob_trigram(None, Some("我"), "想")
+    );
+    assert_eq!(packed.successors("我", 5), source.successors("我", 5));
+    assert_eq!(
+        packed.score_texts("", &["我想", "我去"]),
+        source.score_texts("", &["我想", "我去"])
+    );
+}

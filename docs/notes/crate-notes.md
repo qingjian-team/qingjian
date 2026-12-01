@@ -432,7 +432,7 @@ P2C 自由生成实验：`--eval-text <集> --eval-generate data/models/hanzhang
 `TrigramModel` 从前词的二元 CSR 段里过滤 `<...>` 控制记号后按概率取前 N 个，`MixedModel` 先列第一个模型的再补第二个的。Engine 先列个人 n-gram 里用户接过的，再补模型的，只给全汉字、1–4 字的词（`MAX_FOLLOW_UP_CHARS`）；
 联想词上屏走 `commit_follow_up`：记词频与转移（按自选记双份）、推进上文，输入日志与统计的来源是 `follow_up`，不算选词、不计键数。现在只有 Android 候选条用。
 
-`TrigramModel`（`trigram/`）：读 `ZYNGRAM1` 格式的词级三元模型（如自研章句模型或知意 `zh.ngram`，ARPA 回退、log10 量化成 i16，整文件 mmap），
+`TrigramModel`（`trigram/`）：读青简 `.qjm` 容器（`Kind::TrigramModel`，`NGRM` 分节存 `ZYNGRAM1` 载荷，带 `META` 元数据，`TrigramModel::write_qjm` 封装，`dict-convert pack trigram` 生成），同时向下兼容裸 `ZYNGRAM1`（`.ngram`，如知意 `zh.ngram`），ARPA 回退、log10 量化成 i16，整文件零拷贝 mmap；
 实现 Core 的 `sentence::PhraseModel`，选词重排里给整段候选打 ln P(候选 | 上文)（上文取最后一行末 12 字，按字束搜索切词，束宽 8、词最长 8 字），
 代替二元模型逐词累加的那一项（`engine/choice` 的 `PHRASE_WEIGHT`）；
 也实现 `LanguageModel`（`log_prob_trigram` 带前前词），既可独立作为整句语言模型，也可由 `MixedModel` 与二元模型插值（三元权重 `TRIGRAM_WEIGHT`，
@@ -792,7 +792,7 @@ Windows 可选的 `[shortcut] toggle_punctuation` 经 `InputSettings` 下发，�
 - `mine`：从语料挖词库没收的高频词并过滤（`oov_filter.rs`：虚词规则 + 相邻字对 PMI≥3，`--candidates` 只重过滤）。
 - `phrases`：挖短语层（两遍扫语料：相邻两词、两段二元都够频的相邻三词，总次数与对话语料次数都 ≥ 2000 + 边界规则，读音由成分词拼出；我的 / 不知道 / 有没有 这类常用词表不收的组合，
   `../qingjian-dicts/official/lexicon/zh/base/inputs/phrases.tsv`；词库已并入过短语时重跑加 `--refresh`）。
-- `pack dict|lm|glossary|codes`：打 `.qj`（释义表也进容器；`codes` 是唯一带计算的一种，见下）。
+- `pack dict|lm|glossary|codes|model|trigram`：打 `.qj` / `.qjm`（释义表也进 `.qj`；`model` 把神经模型三件套打成 `.qjm`；`trigram` 把三元语言模型 `.ngram` 封装成带元数据的 `.qjm`；`codes` 是唯一带计算的一种，见下）。
 - `stroke`：CNS11643 全字庫筆順（`data/cns/`，官方 Properties.zip / MapingTables.zip 解出，gitignore）+ 大陆序覆盖表
   `../qingjian-dicts/official/upstream/stroke/prc-rules.tsv` → `data/generated/codes/stroke.tsv`（随包笔画表的源数据：7,991 字、127 KB，
   1 横 2 竖 3 撇 5 折 n 点捺；首笔按《通用规范汉字笔顺规范》GF 0023—2020 全对：门字头 / 戶→户 两条前缀规则 + 66 行整字覆盖，阝第二笔随规范改竖）；`--verify` 双对照——笔画数按一级字每 12 字取 1（291 字）、首笔按一级字 3,500 全量，白名单
