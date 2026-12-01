@@ -143,6 +143,9 @@ pub fn candidates_with_clipboard_rules(
             .map_or_else(Vec::new, |body| {
                 expression_forms(body, now, true, Some((clipboard, rules)))
             })
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect()
     });
     as_candidates(texts)
 }
@@ -174,6 +177,9 @@ pub fn candidates_with_modes_and_clipboard(
             .map_or_else(Vec::new, |body| {
                 expression_forms(body, now, sub_modes, clipboard)
             })
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect()
     });
     as_candidates(texts)
 }
