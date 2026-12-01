@@ -656,9 +656,9 @@ impl Engine {
     }
 
     /// 有中文候选时英文最高排到第几位（配置 `[general] english_min_position`，缺省 1 即不限制）。
-    /// 没有中文候选时英文照旧排第一；范围 1–9，越界收拢。
+    /// 没有中文候选时英文照旧排第一；范围 1–10（每页最多 10 个），越界收拢。
     pub fn set_english_min_position(&mut self, position: usize) {
-        self.english_min_position = position.clamp(1, 9);
+        self.english_min_position = position.clamp(1, 10);
     }
 
     /// 中英混输里中文候选是否总排在英文词前面（配置 `[general] chinese_first`，缺省关）。

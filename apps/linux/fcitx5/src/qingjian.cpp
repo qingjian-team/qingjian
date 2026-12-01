@@ -434,7 +434,7 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     while (bytes < raw.size() && (static_cast<unsigned char>(raw[bytes]) & 0xc0) == 0x80) ++bytes;
     preedit.setCursor(static_cast<int>(bytes));
     const auto &items = frame.at("candidates").at("items");
-    if (!items.is_array() || items.size() > 9) throw std::runtime_error("candidate count");
+    if (!items.is_array() || items.size() > 10) throw std::runtime_error("candidate count");
     auto watched = context->watch();
     const auto lifecycle = session->lifecycle;
     auto current = [&] {
@@ -446,8 +446,9 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
         if (*alive && ic && ic->hasFocus() && ic->propertyFor(&sessions_)->revision == revision)
             exchange(ic, {{"Page", {{"identity", identity}, {"next", next}}}});
     });
-    list->setPageSize(9);
-    list->setLabels({"1", "2", "3", "4", "5", "6", "7", "8", "9"});
+    // Server 每页最多 10 个（[general] page_size），第 10 个由数字键 0 选，角标写 0
+    list->setPageSize(10);
+    list->setLabels({"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"});
     list->setLayoutHint(frame.value("layout", "horizontal") == "vertical" ? CandidateLayoutHint::Vertical : CandidateLayoutHint::Horizontal);
     nlohmann::json senses = nlohmann::json::array();
     size_t index = 0;

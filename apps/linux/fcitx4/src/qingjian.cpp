@@ -265,9 +265,9 @@ void Engine::render(Session *session, const nlohmann::json &frame) {
     FcitxInputStateSetCursorPos(input, static_cast<int>(byteCursor));
     FcitxInputStateSetClientCursorPos(input, static_cast<int>(byteCursor));
     const auto &items = frame.at("candidates").at("items");
-    if (!items.is_array() || items.size() > 9) throw std::runtime_error("candidate count");
-    FcitxCandidateWordSetPageSize(list, 9);
-    FcitxCandidateWordSetChoose(list, "123456789");
+    if (!items.is_array() || items.size() > 10) throw std::runtime_error("candidate count");
+    FcitxCandidateWordSetPageSize(list, 10);
+    FcitxCandidateWordSetChoose(list, "1234567890");
     FcitxCandidateWordSetLayoutHint(list, frame.value("layout", "horizontal") == "vertical" ? CLH_Vertical : CLH_Horizontal);
     FcitxCandidateWordSetOverridePaging(list, frame.at("page").get<int>() > 0,
         frame.at("page").get<int>() + 1 < frame.at("page_count").get<int>(), onPage, this, nullptr);
