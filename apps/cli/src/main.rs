@@ -30,7 +30,7 @@ use qingjian_dictionary::{
     AuxCodeLookup, AuxCodeTable, CodeTable, Dictionary, GENERAL_DICTIONARY, WordList,
 };
 use qingjian_learning::FrequencyLearner;
-use qingjian_lm::BigramModel;
+use qingjian_lm::{LanguageModelFiles, LoadedLanguageModel, TrigramModel};
 use qingjian_platform::pronunciations::{ENGLISH_PRONUNCIATIONS_FILE, load_english_pronunciations};
 use qingjian_platform::{Config, Scheme, code_schemes, shuangpin_schemes};
 use qingjian_predict::CloudPredictor;
@@ -322,26 +322,6 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
         );
         engine = engine.with_emoji(table);
     }
-    // 语言模型可选：没有就退化成一元词频整句；打包过的 lm.qj 优先
-    let packed = std::path::PathBuf::from("data/generated/lm.qj");
-    let unigram = std::path::PathBuf::from("data/generated/lm-unigram.tsv");
-    let bigram = std::path::PathBuf::from("data/generated/lm-bigram.tsv");
-    let mut bigram_model = None;
-    if packed.is_file() || (unigram.is_file() && bigram.is_file()) {
-        let started = Instant::now();
-        let model = if packed.is_file() {
-            BigramModel::from_path(&packed)?
-        } else {
-            BigramModel::from_paths(&unigram, &bigram)?
-        };
-        tracing::info!(
-            words = model.word_count(),
-            bigrams = model.bigram_count(),
-            load_ms = started.elapsed().as_millis(),
-            "language model loaded"
-        );
-        bigram_model = Some(model);
-    }
     if let Some(dir) = &args.neural {
         let started = Instant::now();
         let scorer = qingjian_neural::CharScorer::load(dir)?;
@@ -385,13 +365,14 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
             "zhiyi reranking enabled"
         );
     }
+    let generated = Path::new("data/generated");
     if let Some(path) = &args.ngram {
         let started = Instant::now();
-        let model = qingjian_lm::TrigramModel::open(path)?;
+        let model = Arc::new(TrigramModel::open(path)?);
+        let meta = model.metadata();
         tracing::info!(
-            unigrams = model.unigram_count(),
-            bigrams = model.bigram_count(),
-            trigrams = model.trigram_count(),
+            name = meta.map_or("raw", |m| m.name.as_str()),
+            version = meta.map_or("raw", |m| m.version.as_str()),
             mb = model.bytes() >> 20,
             load_ms = started.elapsed().as_millis(),
             "trigram model loaded"
@@ -409,20 +390,48 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
             words.set_secondary(true);
             engine.set_model_words(Some(words));
         }
-        engine.set_phrase_model(Some(Arc::new(model)));
-        // 整句词图另映射一份（同一文件，页面共用）：与二元模型插值
-        let trigram = Box::new(qingjian_lm::TrigramModel::open(path)?);
-        engine = engine.with_language_model(match bigram_model.take() {
+        engine.set_phrase_model(Some(Arc::clone(&model) as _));
+        // 目录下有旧版二元模型时保持插值；无二元模型时直接独立使用 --ngram
+        let bigram = match LanguageModelFiles::find_bigram(generated) {
+            Some(files) => match files.load()? {
+                LoadedLanguageModel::Bigram(bigram) => Some(bigram),
+                LoadedLanguageModel::Trigram(_) => None,
+            },
+            None => None,
+        };
+        engine = engine.with_language_model(match bigram {
             Some(bigram) => Box::new(qingjian_lm::MixedModel::new(
-                trigram,
-                Box::new(bigram),
+                Box::new(model),
+                bigram,
                 qingjian_lm::TRIGRAM_WEIGHT,
             )),
-            None => trigram,
+            None => Box::new(model),
         });
-    }
-    if let Some(model) = bigram_model {
-        engine = engine.with_language_model(Box::new(model));
+    } else if let Some(files) = LanguageModelFiles::find(generated) {
+        let started = Instant::now();
+        match files.load()? {
+            LoadedLanguageModel::Trigram(model) => {
+                let meta = model.metadata();
+                tracing::info!(
+                    name = meta.map_or("raw", |m| m.name.as_str()),
+                    version = meta.map_or("raw", |m| m.version.as_str()),
+                    mb = model.bytes() >> 20,
+                    load_ms = started.elapsed().as_millis(),
+                    "trigram language model loaded"
+                );
+                engine.set_phrase_model(Some(Arc::clone(&model) as _));
+                engine = engine.with_language_model(Box::new(model));
+            }
+            LoadedLanguageModel::Bigram(model) => {
+                tracing::info!(
+                    words = model.word_count(),
+                    bigrams = model.bigram_count(),
+                    load_ms = started.elapsed().as_millis(),
+                    "language model loaded"
+                );
+                engine = engine.with_language_model(model);
+            }
+        }
     }
     if let Some(path) = &args.eval_p2c {
         let scorer = qingjian_neural::CharScorer::load(path)?;

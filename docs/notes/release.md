@@ -94,10 +94,10 @@ cargo 命令全 `--locked`（含 `bundle.sh` 与 `build.ps1`）。普通 CI 只�
 语言模型、模型与词库都不在 git 里，发在两个数据仓库的 Release 上，主仓库用锁文件钉住标签与 SHA-256，
 跟用到新数据的代码同一个提交进去：checkout 哪个提交就拿到它对应的那版数据，离线自编译的人不会因为我们改了数据而编出坏包。
 
-- 随包模型（语言模型 `lm.qj`、Linux 版随包的含章·通变）在模型仓库 [qingjian-models](https://github.com/qingjian-team/qingjian-models) 发版（`lm-v1.0.0`、`hanzhang-tongbian-v1.0.0`，打包与标签约定见那边的 `docs/maintaining.md`），
-  `tools/release/models.lock` 钉住每个的标签与压缩包的 SHA-256。`tools/release/models-fetch.py` 按 `manifest.json` 逐块下载、拼回后按锁文件核对，
-  解出模型文件放到锁文件写的位置（`data/generated/lm.qj`、`data/models/hanzhang-tongbian/`；压缩包缓存在 `target/release-data/models/`）。
-  语言模型重生成（`dict-convert bigram` + `pack lm`）或模型重训（`tools/release/pack-model.sh` 打成 `.qjm`）之后，在模型仓库发新版本，再改 `models.lock` 提交。
+- 随包模型（桌面端「含章·章句」完整版 `zhangju-full.qjm`、安卓端轻量版 `zhangju-lite.qjm`、Linux 版随包的含章·通变）在模型仓库 [qingjian-models](https://github.com/qingjian-team/qingjian-models) 发版（`hanzhang-zhangju-full-v1.0.0`、`hanzhang-zhangju-lite-v1.0.0`、`hanzhang-tongbian-v1.0.0`，打包与标签约定见那边的 `docs/maintaining.md`），
+  `tools/release/models.lock` 钉住每个的标签、压缩包 SHA-256、安装路径与适用平台。`tools/release/models-fetch.py` 按 `manifest.json` 逐块下载、拼回后按锁文件核对，
+  解出模型文件放到锁文件写的位置（`data/generated/zhangju-full.qjm`、`data/generated/zhangju-lite.qjm`、`data/models/hanzhang-tongbian/`；压缩包缓存在 `target/release-data/models/`，支持 `--platform` 只拉取指定平台）。
+  语言模型重训打包（`dict-convert pack trigram` 打成 `.qjm`）或神经模型重训（`tools/release/pack-model.sh` 打成 `.qjm`）之后，在模型仓库发新版本，再改 `models.lock` 提交。
 - 随包词库（基础词库、成语词库、英文词表、英语与中文释义表、越南语词表与越南语→中文对照）与码表（五笔、笔画）在词库仓库 [qingjian-dicts](https://github.com/qingjian-team/qingjian-dicts) 发版，
   `tools/release/dicts.lock` 钉住每本的标签与 `.qjz` 的 SHA-256。`tools/release/dicts-fetch.py` 核对后解成 `.qj` 放进 `data/generated/`（`.qjz` 缓存在 `target/release-data/dicts/`）。
   词库仓库发了新版或改了随包哪几本，跑 `dicts-fetch.py --update` 按它的 `index.json` 重写锁文件，提交（`chore(data): 随包词库 …`）；

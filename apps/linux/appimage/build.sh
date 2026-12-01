@@ -55,7 +55,7 @@ if [[ "$version" == *-dev ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
 fi
-tools/release/data-fetch.sh --verify
+tools/release/data-fetch.sh --verify --platform linux
 mkdir -p "$out/cache" "$out/cargo-home"
 runtime="$out/cache/runtime-$runtime_tag"
 if [[ ! -f "$runtime" || "$(sha256 "$runtime")" != "$runtime_sha256" ]]; then

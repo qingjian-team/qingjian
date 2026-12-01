@@ -10,7 +10,7 @@ use std::time::Instant;
 use qingjian_core::{EmojiTable, Engine, Language};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, InputLog, PanelUsage, UsageStats, VocabularyBook};
-use qingjian_lm::{MixedModel, TRIGRAM_WEIGHT, TrigramModel};
+use qingjian_lm::{LoadedLanguageModel, MixedModel, TRIGRAM_WEIGHT, TrigramModel};
 use qingjian_platform::code_tables::AuxCodeSources;
 use qingjian_platform::pronunciations::load_english_pronunciations;
 use qingjian_platform::{Config, UserDirs, extra_dictionaries, model_words};
@@ -94,60 +94,75 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         tracing::info!(words = table.len(), "emoji table loaded");
         engine = engine.with_emoji(table);
     }
-    let mut bigram = None;
-    if let Some(files) = &spec.language_model {
-        let started = Instant::now();
-        let model = files.load()?;
-        tracing::info!(
-            words = model.word_count(),
-            bigrams = model.bigram_count(),
-            load_ms = started.elapsed().as_millis(),
-            "language model loaded"
-        );
-        bigram = Some(model);
-    }
     let models = spec.user.as_ref().map(UserDirs::models);
-    match (models.as_deref().and_then(load_trigram), bigram) {
-        (Some((phrase, lattice)), bigram) => {
-            if let Some(dir) = &models {
-                let words = load_model_words(&engine, &phrase, &dir.join(ZHIYI_NGRAM), &spec.dict);
-                engine.set_model_words(words);
-            }
-            engine.set_phrase_model(Some(Arc::new(phrase)));
-            engine = engine.with_language_model(match bigram {
-                Some(bigram) => Box::new(MixedModel::new(
-                    Box::new(lattice),
-                    Box::new(bigram),
-                    TRIGRAM_WEIGHT,
-                )),
-                None => Box::new(lattice),
-            });
+    if let Some(zhiyi) = models.as_deref().and_then(load_zhiyi_trigram) {
+        if let Some(dir) = &models {
+            let words = load_model_words(&engine, &zhiyi, &dir.join(ZHIYI_NGRAM), &spec.dict);
+            engine.set_model_words(words);
         }
-        (None, Some(bigram)) => engine = engine.with_language_model(Box::new(bigram)),
-        (None, None) => {}
+        engine.set_phrase_model(Some(Arc::clone(&zhiyi) as _));
+        // 目录下仍是旧版二元模型时保持插值；随包已是三元模型时直接改用用户放的 zh.ngram
+        let bigram = match &spec.language_model {
+            Some(
+                files @ (LanguageModelFiles::Bigram(_) | LanguageModelFiles::BigramTsv { .. }),
+            ) => match files.load()? {
+                LoadedLanguageModel::Bigram(model) => Some(model),
+                LoadedLanguageModel::Trigram(_) => None,
+            },
+            _ => None,
+        };
+        engine = engine.with_language_model(match bigram {
+            Some(bigram) => Box::new(MixedModel::new(Box::new(zhiyi), bigram, TRIGRAM_WEIGHT)),
+            None => Box::new(zhiyi),
+        });
+    } else if let Some(files) = &spec.language_model {
+        let started = Instant::now();
+        match files.load()? {
+            LoadedLanguageModel::Trigram(model) => {
+                let meta = model.metadata();
+                tracing::info!(
+                    name = meta.map_or("raw", |m| m.name.as_str()),
+                    version = meta.map_or("raw", |m| m.version.as_str()),
+                    load_ms = started.elapsed().as_millis(),
+                    "trigram language model loaded"
+                );
+                engine.set_phrase_model(Some(Arc::clone(&model) as _));
+                engine = engine.with_language_model(Box::new(model));
+            }
+            LoadedLanguageModel::Bigram(model) => {
+                tracing::info!(
+                    words = model.word_count(),
+                    bigrams = model.bigram_count(),
+                    load_ms = started.elapsed().as_millis(),
+                    "language model loaded"
+                );
+                engine = engine.with_language_model(model);
+            }
+        }
     }
     Ok(engine)
 }
 
-/// 用户放进 `downloads\models\zhiyi-ngram\` 的知意三元模型：映射两份，一份给选词重排、一份进整句词图（同一文件，页面共用）。
-fn load_trigram(models: &Path) -> Option<(TrigramModel, TrigramModel)> {
+/// 用户放进 `downloads\models\zhiyi-ngram\` 的知意三元模型：一份映射同时给选词重排和整句词图共用。
+fn load_zhiyi_trigram(models: &Path) -> Option<Arc<TrigramModel>> {
     let path = models.join(ZHIYI_NGRAM);
     if !path.is_file() {
         return None;
     }
     let started = Instant::now();
-    match TrigramModel::open(&path).and_then(|a| Ok((a, TrigramModel::open(&path)?))) {
-        Ok((phrase, lattice)) => {
+    match TrigramModel::open(&path) {
+        Ok(model) => {
+            let meta = model.metadata();
             tracing::info!(
-                unigrams = phrase.unigram_count(),
-                trigrams = phrase.trigram_count(),
+                name = meta.map_or("raw", |m| m.name.as_str()),
+                version = meta.map_or("raw", |m| m.version.as_str()),
                 load_ms = started.elapsed().as_millis(),
-                "三元模型已加载"
+                "user zhiyi trigram model loaded"
             );
-            Some((phrase, lattice))
+            Some(Arc::new(model))
         }
         Err(error) => {
-            tracing::warn!(path = %path.display(), %error, "三元模型加载失败，整句只用二元模型");
+            tracing::warn!(path = %path.display(), %error, "user zhiyi trigram model failed to load, falling back to bundled language model");
             None
         }
     }

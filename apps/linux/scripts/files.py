@@ -60,21 +60,37 @@ def bundled_dicts(root, resources, files):
         files[resources / source.relative_to(root)] = source
 
 
+def model_member(archive, name):
+    """取模型压缩包里的目标文件：优先精确同名，否则取唯一一个同扩展名文件。"""
+    entries = [m for m in archive.getmembers() if m.isfile()]
+    for m in entries:
+        if Path(m.name).name == name:
+            return m
+    suffix = Path(name).suffix
+    if suffix:
+        by_suffix = [m for m in entries if Path(m.name).suffix == suffix]
+        if len(by_suffix) == 1:
+            return by_suffix[0]
+    return None
+
+
 def bundled_models(root, resources, files):
-    """随包模型（语言模型、含章·通变）按 tools/release/models.lock 校验后加入清单：缓存的压缩包对上锁文件，解出的文件对上包里的同名文件。"""
+    """Linux 随包模型（含章·章句完整版、含章·通变）按 tools/release/models.lock 校验后加入清单：缓存的压缩包对上锁文件，解出的文件对上包里的对应文件。"""
     for line in (root / 'tools/release/models.lock').read_text().splitlines():
         if not line.strip() or line.startswith('#'):
             continue
         tag, rest = line.split(' = ', 1)
-        expected, installed = rest.split()
+        expected, installed, *platforms = rest.split()
+        if platforms and 'linux' not in platforms:
+            continue
         packed = root / 'target/release-data/models' / f'{tag}.tar.gz'
         source = root / installed
         if not packed.is_file() or not source.is_file():
-            raise SystemExit(f'缺少随包模型 {tag}，请先运行 tools/release/data-fetch.sh，或用 --sample 体验样例词库')
+            raise SystemExit(f'缺少随包模型 {tag}，请先运行 tools/release/data-fetch.sh --platform linux，或用 --sample 体验样例词库')
         if digest(packed) != expected:
             raise SystemExit(f'{packed.name} 与 tools/release/models.lock 校验值不符')
         with tarfile.open(packed) as archive:
-            member = next((m for m in archive.getmembers() if m.isfile() and Path(m.name).name == source.name), None)
+            member = model_member(archive, source.name)
             if member is None or digest_stream(archive.extractfile(member)) != digest(source):
                 raise SystemExit(f'随包模型校验失败：{installed}')
         files[resources / source.relative_to(root)] = source

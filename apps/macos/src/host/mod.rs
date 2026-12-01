@@ -31,7 +31,7 @@ use qingjian_core::{
 };
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, InputLog, PanelUsage, UsageStats, VocabularyBook};
-use qingjian_lm::BigramModel;
+use qingjian_lm::{LanguageModelFiles, LoadedLanguageModel};
 use qingjian_platform::extra_dictionaries;
 use qingjian_platform::logs::CompositionTrace;
 use qingjian_platform::{

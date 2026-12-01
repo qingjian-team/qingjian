@@ -9,8 +9,8 @@ if [[ "$version" == *-dev ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
 fi
-tools/release/data-fetch.sh --verify
-[[ -f data/models/hanzhang-tongbian/hanzhang-tongbian-small.qjm && -f data/generated/dict.qj ]] || { echo '缺少产品数据或含章模型，先运行 tools/release/data-fetch.sh' >&2; exit 1; }
+tools/release/data-fetch.sh --verify --platform linux
+[[ -f data/models/hanzhang-tongbian/hanzhang-tongbian-small.qjm && -f data/generated/zhangju-full.qjm && -f data/generated/dict.qj ]] || { echo '缺少产品数据或含章模型，先运行 tools/release/data-fetch.sh --platform linux' >&2; exit 1; }
 
 cargo_output=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${CARGO_TARGET_DIR:-$root/target}")
 cargo build --release --locked -p qingjian-linux-server -p qingjian-settings --target-dir "$cargo_output"
@@ -31,6 +31,13 @@ install -m 644 apps/linux/scripts/files.py "$stage/"
 # 产品数据只带下载缓存，install.sh 装前不联网解开（files.py 按 dicts.lock / models.lock 校验缓存与解出的文件）
 cp -r --parents LICENSE apps/settings/linux assets/icon/linux/hicolor assets/stroke/LICENSE-CNS11643.txt apps/linux/fcitx5/data assets/sample assets/levels assets/emoji \
   tools/release/mirror.py tools/release/dicts.lock tools/release/dicts-fetch.py target/release-data/dicts \
-  tools/release/models.lock tools/release/models-fetch.py target/release-data/models "$stage/"
+  tools/release/models.lock tools/release/models-fetch.py "$stage/"
+# 只带 Linux 随包的模型缓存，避免把其他平台（如安卓轻量版）的缓存打进包
+mkdir -p "$stage/target/release-data/models"
+while read -r tag _ _ _ platforms; do
+  if [[ -z "$platforms" || " $platforms " == *" linux "* ]]; then
+    cp "target/release-data/models/$tag.tar.gz" "$stage/target/release-data/models/"
+  fi
+done < <(grep -Ev '^[[:space:]]*(#|$)' tools/release/models.lock)
 tar -C "$out" -czf "$out/$name.tar.gz" "$name"
 echo "已打包：$out/$name.tar.gz"

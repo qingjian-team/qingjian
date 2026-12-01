@@ -38,3 +38,27 @@ impl LanguageModel for NoLanguageModel {
         true
     }
 }
+
+/// 同一份三元模型可同时交给整句词图（`LanguageModel`）和选词重排（`PhraseModel`），只映射一次文件。
+impl<T: LanguageModel + Sync + ?Sized> LanguageModel for std::sync::Arc<T> {
+    fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+        (**self).log_prob(previous, word)
+    }
+
+    fn log_prob_trigram(
+        &self,
+        earlier: Option<&str>,
+        previous: Option<&str>,
+        word: &str,
+    ) -> Option<f64> {
+        (**self).log_prob_trigram(earlier, previous, word)
+    }
+
+    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+        (**self).successors(previous, limit)
+    }
+
+    fn is_empty(&self) -> bool {
+        (**self).is_empty()
+    }
+}

@@ -9,7 +9,7 @@ use std::time::Instant;
 use qingjian_core::{EmojiTable, Engine, Language, Translator};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, PhraseBook, UsageStats, VocabularyBook};
-use qingjian_lm::BigramModel;
+use qingjian_lm::{LanguageModelFiles, LoadedLanguageModel};
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
 
 use crate::error::AndroidError;
@@ -23,7 +23,7 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
         entries = dictionary.len(),
         learned = learner.len(),
         dictionary_ms = started.elapsed().as_millis(),
-        "词库与学习数据已加载"
+        "dictionary and learning data loaded"
     );
     let mut engine = Engine::new(dictionary)
         .with_learner(Box::new(learner))
@@ -36,28 +36,44 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
     if english_glossary.is_file() {
         match Glossary::from_path(Language::Chinese, &english_glossary) {
             Ok(glossary) => engine = engine.with_english_translator(Box::new(glossary)),
-            Err(error) => tracing::warn!(%error, "英→中释义表加载失败"),
+            Err(error) => tracing::warn!(%error, "english-chinese glossary failed to load"),
         }
     }
     let english = packed_or_tsv(data_dir, "english");
     if english.is_file() {
         match WordList::from_path(&english) {
             Ok(words) => engine = engine.with_english(words),
-            Err(error) => tracing::warn!(%error, "英文词表加载失败"),
+            Err(error) => tracing::warn!(%error, "english word list failed to load"),
         }
     }
     if let Some(table) = load_emoji(data_dir) {
         engine = engine.with_emoji(table);
     }
-    let model = data_dir.join("lm.qj");
-    if model.is_file() {
+    if let Some(files) = LanguageModelFiles::find_lite(data_dir) {
         let started = Instant::now();
-        match BigramModel::from_path(&model) {
-            Ok(model) => {
-                tracing::info!(load_ms = started.elapsed().as_millis(), "语言模型已加载");
+        match files.load() {
+            Ok(LoadedLanguageModel::Trigram(model)) => {
+                let meta = model.metadata();
+                tracing::info!(
+                    name = meta.map_or("raw", |m| m.name.as_str()),
+                    version = meta.map_or("raw", |m| m.version.as_str()),
+                    load_ms = started.elapsed().as_millis(),
+                    "trigram language model loaded"
+                );
                 engine = engine.with_language_model(Box::new(model));
             }
-            Err(error) => tracing::warn!(%error, "语言模型加载失败，使用词频整句"),
+            Ok(LoadedLanguageModel::Bigram(model)) => {
+                tracing::info!(
+                    words = model.word_count(),
+                    bigrams = model.bigram_count(),
+                    load_ms = started.elapsed().as_millis(),
+                    "language model loaded"
+                );
+                engine = engine.with_language_model(model);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "language model failed to load, using word frequencies for sentences")
+            }
         }
     }
     load_phrases(&mut engine, user_dir);

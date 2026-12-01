@@ -358,7 +358,7 @@ mod tests {
         assert!(CharScorer::load(&out_dir).unwrap().metadata().is_some());
 
         // 别的 .qj 种类不认
-        let error = CharScorer::load(&dir.join("../generated/lm.qj"))
+        let error = CharScorer::load(&dir.join("../generated/dict.qj"))
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();

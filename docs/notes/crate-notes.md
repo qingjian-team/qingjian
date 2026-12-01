@@ -432,11 +432,11 @@ P2C 自由生成实验：`--eval-text <集> --eval-generate data/models/hanzhang
 `TrigramModel` 从前词的二元 CSR 段里过滤 `<...>` 控制记号后按概率取前 N 个，`MixedModel` 先列第一个模型的再补第二个的。Engine 先列个人 n-gram 里用户接过的，再补模型的，只给全汉字、1–4 字的词（`MAX_FOLLOW_UP_CHARS`）；
 联想词上屏走 `commit_follow_up`：记词频与转移（按自选记双份）、推进上文，输入日志与统计的来源是 `follow_up`，不算选词、不计键数。现在只有 Android 候选条用。
 
-`TrigramModel`（`trigram/`）：读青简 `.qjm` 容器（`Kind::TrigramModel`，`NGRM` 分节存 `ZYNGRAM1` 载荷，带 `META` 元数据，`TrigramModel::write_qjm` 封装，`dict-convert pack trigram` 生成），同时向下兼容裸 `ZYNGRAM1`（`.ngram`，如知意 `zh.ngram`），ARPA 回退、log10 量化成 i16，整文件零拷贝 mmap；
+`TrigramModel`（`trigram/`）：青简默认随包语言模型「含章·章句」的加载器（桌面端随包完整版 `zhangju-full.qjm`，移动端随包轻量版 `zhangju-lite.qjm`，由 `LanguageModelFiles` 统一查找定位；旧二元 `lm.qj` 不再随包，仅作向下兼容）。读青简 `.qjm` 容器（`Kind::TrigramModel`，`NGRM` 分节存 `ZYNGRAM1` 载荷，带 `META` 元数据，`TrigramModel::write_qjm` 封装，`dict-convert pack trigram` 生成），同时向下兼容裸 `ZYNGRAM1`（`.ngram`，如知意 `zh.ngram`），ARPA 回退、log10 量化成 i16，整文件零拷贝 mmap；通过 `Arc<TrigramModel>` 共用一次映射，同时挂到 `Engine` 的 `LanguageModel` 与 `PhraseModel`（随包含章·章句不启 `supplement` 补词）。
 实现 Core 的 `sentence::PhraseModel`，选词重排里给整段候选打 ln P(候选 | 上文)（上文取最后一行末 12 字，按字束搜索切词，束宽 8、词最长 8 字），
 代替二元模型逐词累加的那一项（`engine/choice` 的 `PHRASE_WEIGHT`）；
 也实现 `LanguageModel`（`log_prob_trigram` 带前前词），既可独立作为整句语言模型，也可由 `MixedModel` 与二元模型插值（三元权重 `TRIGRAM_WEIGHT`，
-一边不认识的词只用另一边）。词表含 `<s>` 时（如 KenLM 导出的自研模型），句首一元 / 二元查询将 `P(· | <s>)` 与无 `<s>` 时的平滑概率按 `BOS_WEIGHT = 0.5` 做线性概率插值，既修正 Kneser-Ney 一元续接概率偏向句尾虚词（如 `吧 > 把`、`与 > 有`），又避免 `bow(<s>)` 把非句首常见词压到低于 OOV 兜底分；不含 `<s>` 的模型（如知意 `zh.ngram`）行为不变。只用知意三元时无上文的新闻掉分（不认识的专名、技术词被拆错），插值后六个开发集都涨：devA 63.5→65.6、项目文档 40.8→46.2、新闻 74.1→76.6。`TRIGRAM_WEIGHT` = 0.5：0.3 时冻结回放整句略好（79.1%）但开发集合计略低，0.7 时新闻掉分。读取器按文件头注释的格式自己实现（知意的代码是 GPL-3.0-only，不搬）。
+一边不认识的词只用另一边）。词表含 `<s>` 时（如青简自训的含章·章句模型），句首一元 / 二元查询将 `P(· | <s>)` 与无 `<s>` 时的平滑概率按 `BOS_WEIGHT = 0.5` 做线性概率插值，既修正 Kneser-Ney 一元续接概率偏向句尾虚词（如 `吧 > 把`、`与 > 有`），又避免 `bow(<s>)` 把非句首常见词压到低于 OOV 兜底分；不含 `<s>` 的模型（如知意 `zh.ngram`）行为不变。只用知意三元时无上文的新闻掉分（不认识的专名、技术词被拆错），插值后六个开发集都涨：devA 63.5→65.6、项目文档 40.8→46.2、新闻 74.1→76.6。`TRIGRAM_WEIGHT` = 0.5：0.3 时冻结回放整句略好（79.1%）但开发集合计略低，0.7 时新闻掉分。读取器按文件头注释的格式自己实现（知意的代码是 GPL-3.0-only，不搬）。
 模型 79 MB，不进仓库也不随包，放 `data/models/zhiyi-ngram/zh.ngram`；许可 LGPL-2.1-or-later（底子是有墨输入法 / libime 的模型，混了 FineWeb-2、
 Common Crawl、CSL、SkyPile、C4 的统计），可按 GPL-3.0-or-later 使用；再分发前要按知意的 NOTICE 列全来源并跟作者确认。CLI 用 `--ngram`，Windows Server 读 `%LOCALAPPDATA%\Qingjian\downloads\models\zhiyi-ngram\zh.ngram`。
 `TrigramModel::vocabulary` 列词表与一元概率，`qingjian_dictionary::supplement` 拿它补出词库没收的词（摸鱼、老梗、七神）：已有的、能切成已有多字词的（进行分析）、非汉字的不补；读音按参照词库里每个字的读音统计猜（词里的读音权重 ×4），次要读音占比 ≥ 0.25 另收、组合至多 4 种；词频按与主词库重合的词拟 ln 词频 = a + b·log10 P（实测约 9.6 万条）。结果挂在 `Engine::set_model_words`（补充词库，单独一格，附加词库重载不动它）。只在本机生成，不分发派生数据：Windows Server 缓存到模型旁的 `zh.words.qj`（`qingjian_platform::model_words`，戳 = 规则版本 + 模型与主词库的大小 / 修改时间，第一次约 1.1 s），CLI 每次在内存里生成（`--no-ngram-words` 关掉）。社区开发集首选 74.7% → 75.0%、首页 +0.43，无上文首页 +0.43，冻结回放整句 +3；CLI 查询 95 分位 209 → 242 ms（中位 +3 ms）。B 站游戏黑话（蜂医、冥古龙）模型里也没有，补不到。
@@ -568,7 +568,7 @@ Windows Server 自绘候选窗（GDI）按 `Frame.columns` / `column_ems` 画矩
 - `--typing` 逐键计时（性能测试用 release 构建跑，目标每键 10 ms 以内）。
 - `--chinese-first` 打开中文优先（`[general] chinese_first = true` 的排法），配合 `--replay` 比两种英文词位置。
 - `--english-max-in-chinese <N>` / `--english-min-position <K>` 对应 `[general]` 同名配置：中文模式英文候选最多几条、有中文候选时最高排到第几位，验证 #768 用。
-- `--ngram <zh.ngram>` 接知意输入法的词级三元模型（`qingjian_lm::TrigramModel`，见 crates/qingjian-lm 一节），选词重排里整段候选的语言模型分改由它给，整句词图里按 `TRIGRAM_WEIGHT` 与二元模型插值。
+- `--ngram <模型文件>` 显式指定词级三元模型（`.qjm` 或裸 `.ngram`，覆盖默认随包的 `zhangju-full.qjm`），选词重排与整句词图改由它打分（目录里有旧 `lm.qj` 时按 `TRIGRAM_WEIGHT` 与其插值）。
 - `--zhiyi-onnx <模型目录> --onnx-runtime <onnxruntime.dll> [--zhiyi-tier saver|balanced|accurate]` 接知意 ONNX 版（与 Windows Server 同一条路：选词重排 + 整句字分布）；
   整句评测、回放与查询都会等后台的分回来再取结果（`rescoring::settled`，最多三轮：字分布回来后整句变了，选词还要再打一次）。
 - `--replay <input-log.jsonl>` 回放评测：把日志里每次上屏的键重新喂给引擎，按来源算首选 / 前五命中率、平均名次、不在候选的条数，打印没命中的例子（`--misses N`）；
