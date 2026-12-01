@@ -3,15 +3,14 @@
 use super::annotation::AnnotationReport;
 use super::input_log::{InputLogEntry, InputLogger, InputSource};
 use super::learning::Learner;
-use super::query::EnglishTail;
 use super::{
     ABBREVIATION_CHOICE_PREFIX, AUTO_WORD_MAX_CHARS, AUTO_WORD_THRESHOLD,
     AUTO_WORD_THRESHOLD_SAME_BUFFER, BUFFER_PHRASE_MAX_CHARS, EXPLICIT_TRANSITION_WEIGHT, Engine,
-    SENTENCE_WORD_MAX_CHARS, choice_key, reading_key, segment_longest_prefix,
+    SENTENCE_WORD_MAX_CHARS, choice_key, reading_key,
 };
 use crate::candidate::{Candidate, CandidateKind, CandidateList, Language, Translation};
 use crate::correction::edit_distance;
-use crate::{parser, sentence};
+use crate::sentence;
 use qingjian_dictionary::Dictionary;
 use std::time::Instant;
 
@@ -20,6 +19,7 @@ mod auto_phrase;
 mod buffer;
 mod chain;
 mod last;
+mod sentence_words;
 mod transition;
 
 pub(super) use chain::CommitChain;
@@ -167,10 +167,21 @@ impl Engine {
                 ..candidate.clone()
             });
         let candidate = restored.as_ref().unwrap_or(candidate);
-        // 整句不是一个词，不记词频；按路径上的词逐条记转移（喂个人 n-gram），路径要在拼音消耗前重算
-        let sentence_words = (candidate.kind == CandidateKind::Sentence)
-            .then(|| self.sentence_words(candidate))
-            .flatten();
+        // 整句与纯汉字生成整句不记词频；按路径或模型切词逐条记转移（喂个人 n-gram），路径要在拼音消耗前重算
+        let sentence_words = matches!(
+            candidate.kind,
+            CandidateKind::Sentence | CandidateKind::Generated
+        )
+        .then(|| self.sentence_words(candidate))
+        .flatten();
+        // 用户是否显式挑了非首选整句（对照最近一次查询的首候选）：用于按自选权重记转移
+        let picked_non_lead = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
+            snapshot.scope == self.composition.scope()
+                && snapshot
+                    .candidates
+                    .first()
+                    .is_some_and(|lead| lead != &candidate.text)
+        });
         // 下面每条路都可能改学习数据，格子候选的排序跟着变
         self.forget_span_cache();
         // 一段拼音里的第一个词：记下整段的学习键，整段分几次选完时合起来看（见 [`Self::finish_buffer`]）；
@@ -182,12 +193,21 @@ impl Engine {
         }
         let mut typos = Vec::new();
         // 候选的读音键：按输入串记选择时与字面键各记一份（[`Learner::record_choice`]）。
-        // 形码 / 英文 / emoji 候选没有音节，自然得到空串。
+        // 形码 / 英文 / emoji 候选没有音节，自然得到空串；纯汉字生成整句从切词结果取读音键。
         // 挑字挑出来的按**它自己的读音**记（取「交易中心」的「易」记成 `yi`），不吃整段前缀；
         // 吃掉多少拼音仍旧按 `syllables`（`pick_char` 里带的是前缀），两件事分开。
         let reading = match &picked_syllable {
             Some(syllable) => reading_key(std::iter::once(syllable.as_str())),
-            None => reading_key(candidate.syllables.iter().map(String::as_str)),
+            None if !candidate.syllables.is_empty() => {
+                reading_key(candidate.syllables.iter().map(String::as_str))
+            }
+            None => sentence_words.as_deref().map_or_else(String::new, |words| {
+                reading_key(
+                    words
+                        .iter()
+                        .flat_map(|w| w.syllables.iter().map(String::as_str)),
+                )
+            }),
         };
         let mut abbreviation = String::new();
         let (consumed, input) = match candidate.kind {
@@ -240,8 +260,8 @@ impl Engine {
                     .record_choice(&input, &reading, &candidate.text);
                 (consumed, input)
             }
-            // 模型直接生成的整句没有音节对齐（`yongdockerbushuhenfangbian` 的 `docker` 不是拼音），
-            // 按音节消耗拼音对不上，吃掉整段作用域；也因此没法拆成词记学习
+            // 模型直接生成的整句可能夹杂英文（`yongdockerbushuhenfangbian`），按整个作用域消耗；
+            // 纯汉字且音节对齐的切词与短句选择记忆在下方统一写入
             CandidateKind::Generated => self.whole_scope(),
             // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前
             CandidateKind::English | CandidateKind::Shortcut | CandidateKind::Custom(_) => {
@@ -349,19 +369,18 @@ impl Engine {
                     self.learner.record(candidate);
                 }
             }
-            CandidateKind::Sentence => match sentence_words {
+            CandidateKind::Sentence | CandidateKind::Generated => match sentence_words {
                 Some(words) => {
                     // 句末的英文词（我想学好rust 的 rust）记进个人英文词表，和英文候选上屏一样
                     if let Some(word) = words.last().filter(|w| is_english_word(w)) {
                         self.learner.learn_english(&word.text);
                     }
-                    // 紧接着同一段拼音里自选的词（`jidiaole` 选了 挤，剩下的 掉了 走整句）：接缝是用户自己定的，
-                    // 第一个词的转移按自选记双份。不参与两词造词：我 + 的… 这种接缝太常见、转移计数早就够了，
-                    // 会把 我的 一类造成用户词；整段合成词由 [`Self::finish_buffer`] 管
+                    // 紧接着同一段拼音里自选的词（`jidiaole` 选了 挤，剩下的 掉了 走整句）或用户显式挑出
+                    // 非首选的整句 / 生成整句：按自选权重记转移，让个人 n-gram 与显式选词同速学会
                     let junction = self.chain.same_buffer() && self.chain.previous().is_some();
                     let last = words.len() - 1;
                     for (index, word) in words.iter().enumerate() {
-                        let times = if index == 0 && junction {
+                        let times = if picked_non_lead || (index == 0 && junction) {
                             EXPLICIT_TRANSITION_WEIGHT
                         } else {
                             1
@@ -382,26 +401,49 @@ impl Engine {
             | CandidateKind::Custom(_)
             | CandidateKind::Emoji
             | CandidateKind::Kaomoji
-            | CandidateKind::Symbol
-            | CandidateKind::Generated => self.chain.reset(),
+            | CandidateKind::Symbol => self.chain.reset(),
         }
-        // 这段拼音上屏完了：分几次选完的合起来看；一次选中的整句只看由几个多字词拼成的短句（陌生词 交易中心 = 交易 + 中心），
-        // 带单字的（想开发、对每条）多半是句子不是词，每句都记的话用户词一周就涨上千条
+        // 这段拼音上屏完了：分几次选完的合起来看；一次选中的整句或生成整句只把由多个多字词拼成的短句
+        // （陌生词 交易中心 = 交易 + 中心）合成用户词，带单字的（想开发、未侵权）不进用户词表，避免词表膨胀
         let phrase = if buffer_left {
             None
         } else if split {
             self.finish_buffer(BUFFER_PHRASE_MAX_CHARS)
-        } else if candidate.kind == CandidateKind::Sentence
-            && self
-                .chain
-                .buffer_words()
-                .iter()
-                .all(|(text, _)| text.chars().count() > 1)
+        } else if matches!(
+            candidate.kind,
+            CandidateKind::Sentence | CandidateKind::Generated
+        ) && self
+            .chain
+            .buffer_words()
+            .iter()
+            .all(|(text, _)| text.chars().count() > 1)
         {
             self.finish_buffer(SENTENCE_WORD_MAX_CHARS)
         } else {
             None
         };
+        // 用户显式挑出非首选的短整句或生成整句（不超过 SENTENCE_WORD_MAX_CHARS 字）且未由 `finish_buffer` 记过选择时，
+        // 统一记入 `user-choices`（同键串下记住纠偏选择，退格撤销时一并撤回）；默认上屏的首选整句不写 `user-choices`，
+        // 避免误按空格发出的错整句（如 版本好 / 开发这）反过来挡住用户后续手选的正确整词或备选整句
+        let mut recorded_choice = matches!(
+            candidate.kind,
+            CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
+        );
+        if !recorded_choice
+            && picked_non_lead
+            && !buffer_left
+            && phrase.is_none()
+            && matches!(
+                candidate.kind,
+                CandidateKind::Sentence | CandidateKind::Generated
+            )
+            && !input.is_empty()
+            && candidate.text.chars().count() <= SENTENCE_WORD_MAX_CHARS
+        {
+            self.learner
+                .record_choice(&input, &reading, &candidate.text);
+            recorded_choice = true;
+        }
         self.punctuation.note_committed(&candidate.text);
         self.note_text(&candidate.text);
         let learned = matches!(
@@ -410,6 +452,7 @@ impl Engine {
                 | CandidateKind::Code
                 | CandidateKind::Cloud
                 | CandidateKind::Sentence
+                | CandidateKind::Generated
         );
         // 自动空格补在上屏文本里，退格撤销按补过空格的字数数；自定义短语与快捷候选是用户 / 规则给定的原文，不改
         let verbatim = matches!(
@@ -433,11 +476,7 @@ impl Engine {
                     CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
                 )
                 .then(|| candidate.text.clone()),
-                choice: matches!(
-                    candidate.kind,
-                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
-                )
-                .then(|| Choice {
+                choice: recorded_choice.then(|| Choice {
                     reading: reading.clone(),
                     text: candidate.text.clone(),
                     abbreviation,
@@ -544,68 +583,6 @@ impl Engine {
             }
             None => self.align(keys, &candidate.syllables).typos,
         }
-    }
-
-    /// 整句候选对应的词序列：重算一次整句转换，文本对得上才算（对不上说明候选来自别处，不记）。
-    /// 末尾是英文词的整句（我想学好rust）先按头段试，英文词作为最后一个词（音节就是敲的字母）。
-    pub(super) fn sentence_words(
-        &self,
-        candidate: &Candidate,
-    ) -> Option<Vec<sentence::SentenceWord>> {
-        let scope = self.composition.scope();
-        if self.nine_key {
-            return self.nine_key_sentence_words(candidate);
-        }
-        if self.decode(scope).is_none()
-            && let Some(tail) = self.split_english_tail(scope)
-            && let Some(words) = self.mixed_words(scope, &tail, &candidate.text)
-        {
-            return Some(words);
-        }
-        // 混输：候选的文本可能来自任意一条读法的整句转换，逐条对上就取那条的词序列
-        let readings = self.decode_readings(scope);
-        if !readings.is_empty() {
-            for decoded in &readings {
-                let Some(segmentation) = decoded.segmentation() else {
-                    continue;
-                };
-                if let Some(conversion) = self.convert_sentence(&segmentation.patterns(), true)
-                    && conversion.text == candidate.text
-                {
-                    return Some(conversion.words);
-                }
-            }
-            return None;
-        }
-        let conversion = match self.active_correction(scope) {
-            Some(c) => self.convert_sentence(&c.segmentation.patterns(), false)?,
-            None => {
-                let (segmentations, _) = segment_longest_prefix(scope).ok()?;
-                self.convert_sentence(&segmentations.first()?.patterns(), true)?
-            }
-        };
-        (conversion.text == candidate.text).then_some(conversion.words)
-    }
-
-    /// 头段拼音的转换加上英文尾段，与 `text` 对得上时的词序列。
-    fn mixed_words(
-        &self,
-        scope: &str,
-        tail: &EnglishTail,
-        text: &str,
-    ) -> Option<Vec<sentence::SentenceWord>> {
-        let segmentations = parser::segment(&scope[..tail.head_len]).ok()?;
-        let mut conversion = self.convert_sentence(&segmentations.first()?.patterns(), true)?;
-        conversion.text.push_str(&tail.word);
-        if conversion.text != text {
-            return None;
-        }
-        conversion.words.push(sentence::SentenceWord {
-            text: tail.word.clone(),
-            syllables: vec![scope[tail.head_len..].to_owned()],
-            placeholder: false,
-        });
-        Some(conversion.words)
     }
 
     /// 候选消耗多少作用域字节，以及按输入串记学习用的键（候选覆盖的那段全拼字母）。

@@ -489,3 +489,32 @@ fn demoted_candidate_is_not_repromoted_by_the_choice_model() {
     settle(&mut engine);
     assert_eq!(first_texts(&engine), ["开发", "开罚"]);
 }
+
+#[test]
+fn chosen_three_char_sentence_stays_ahead_of_choice_model() {
+    // 选过的 4 字备选整句（未侵权吗）应与 3+ 字词库词享受同等选择记忆保护，不被选词模型翻回 为侵权吗
+    let dictionary = "为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n吗\tma\t90000\n";
+    let mut engine =
+        Engine::new(Dictionary::parse(dictionary).unwrap()).with_learner(Box::<Choices>::default());
+    engine.set_choice_model(Some(Arc::new(Prefers("为侵权吗"))));
+
+    engine.set_input("weiqinquanma");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "为侵权吗");
+
+    let alt = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "未侵权吗" && c.kind == CandidateKind::Sentence)
+        .unwrap();
+    engine.commit(&alt);
+
+    engine.set_input("weiqinquanma");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "未侵权吗");
+}

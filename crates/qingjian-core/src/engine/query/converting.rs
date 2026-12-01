@@ -105,6 +105,20 @@ impl Engine {
                     }
                 }
                 ordered.extend(sentences);
+                // 整段候选共用同一套选择记忆（字面键与纠正后读音取大者）：
+                // 1. 整句与生成整句列表内部先把用户显式选得更多的候选提到首位（在截断 SENTENCE_CANDIDATES 之前）；
+                // 2. 再决定词级首选是否留在首条整句之前（见 `chosen_word_beats_sentence`）。
+                let letters = choice_key(keys, keys.len());
+                let best_letters = best.joined("");
+                let choice_of = |text: &str| {
+                    let literal = self.learner.choice_weight(&letters, text);
+                    if best_letters != letters {
+                        literal.max(self.learner.choice_weight(&best_letters, text))
+                    } else {
+                        literal
+                    }
+                };
+                self.promote_chosen_sentence(&mut ordered, &choice_of);
                 if mixed {
                     // 生成的加词图的整句一起最多 SENTENCE_CANDIDATES 条，不把第一页的词挤走（#769）
                     let mut kept = 0;
@@ -116,20 +130,6 @@ impl Engine {
                         kept <= SENTENCE_CANDIDATES
                     });
                 }
-                // 词级排第一、盖住整段的词在下面三种情况下排在整句与生成的整句前面（见 `chosen_word_beats_sentence`）：
-                // 1. 用户词（逐字选出的自造词、整句记忆），除非排第一的整句在这串键下选得更多；
-                // 2. 三字及以上的词库整词，用户在这串键下（或纠正后的读音下）显式选得比排第一的整句多；
-                // 3. 两字词库整词，用户至少显式选过两次且比排第一的整句多（有上下文时仍交给知意选词模型裁决）。
-                let letters = choice_key(keys, keys.len());
-                let best_letters = best.joined("");
-                let choice_of = |text: &str| {
-                    let literal = self.learner.choice_weight(&letters, text);
-                    if best_letters != letters {
-                        literal.max(self.learner.choice_weight(&best_letters, text))
-                    } else {
-                        literal
-                    }
-                };
                 let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
                 let word_first = items.get(position).is_some_and(|c| {
                     c.syllables.len() == best.syllables.len()
@@ -534,7 +534,7 @@ impl Engine {
 
     /// 含 `zh` / `ch` / `sh` 双字母声母歧义的长全拼纯简拼（≥ 4 键，如 `wxqsh`、`jtqsh`、`jtsmsh`）：
     /// 改走字节偏移音节 DAG，让双字母声母与拆成两个单字母声母的所有组合在一次 Viterbi 里竞争。
-    fn is_ambiguous_abbreviated(&self, best: &Segmentation) -> bool {
+    pub(in crate::engine) fn is_ambiguous_abbreviated(&self, best: &Segmentation) -> bool {
         self.shuangpin.is_none()
             && !self.zhuyin
             && best.letters() >= MIN_ABBR_LATTICE_LETTERS
@@ -548,7 +548,11 @@ impl Engine {
 
     /// 在字节偏移 DAG 上做含 `zh/ch/sh` 歧义的纯简拼整句转换：每个双字母声母位同时挂
     /// 「跨 2 顶点的双声母边（带 [`DIGRAPH_INITIAL_PENALTY`]）」与「两段跨 1 顶点的单声母边」。
-    fn abbreviated_lattice_paths(&self, best: &Segmentation, want: usize) -> Vec<Conversion> {
+    pub(in crate::engine) fn abbreviated_lattice_paths(
+        &self,
+        best: &Segmentation,
+        want: usize,
+    ) -> Vec<Conversion> {
         // 先算顶点总数：双字母声母占 2 格，其余音节占 1 格
         let total_vertices: usize = best
             .syllables
@@ -690,6 +694,46 @@ impl Engine {
                 + crate::ranking::path_weight_bonus(self.learner.weight(&c.text), count);
             word_score > sentence_score
         })
+    }
+
+    /// 整句与生成整句列表内部按选择记忆提拔：若靠后的整句或生成整句比首位选得更多
+    /// （三字及以上多 1 次即胜出，两字需选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次），
+    /// 取选择次数最高的一条挪到首位（平手保留原序）。
+    fn promote_chosen_sentence(
+        &self,
+        ordered: &mut Vec<Candidate>,
+        choice_of: &impl Fn(&str) -> u32,
+    ) {
+        let Some(lead) = ordered.first() else {
+            return;
+        };
+        let lead_choice = choice_of(&lead.text);
+        let lead_user_word = lead.kind == CandidateKind::Chinese && self.is_user_word(lead);
+        let mut best_index: Option<usize> = None;
+        let mut best_choice = lead_choice;
+        for (index, candidate) in ordered.iter().enumerate().skip(1) {
+            if !matches!(
+                candidate.kind,
+                CandidateKind::Sentence | CandidateKind::Generated
+            ) {
+                continue;
+            }
+            let chosen = choice_of(&candidate.text);
+            let chars = candidate.text.chars().count();
+            let eligible = if chars >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS {
+                chosen > lead_choice
+            } else {
+                chars == 2 && chosen >= CHOSEN_TWO_CHAR_WORD_MIN_CHOICES && chosen > lead_choice
+            };
+            if eligible && (!lead_user_word || chosen > lead_choice) && chosen > best_choice {
+                best_choice = chosen;
+                best_index = Some(index);
+            }
+        }
+        if let Some(index) = best_index {
+            let winner = ordered.remove(index);
+            ordered.insert(0, winner);
+        }
     }
 
     /// 词级首选（已确认覆盖整段输入）是否应留在本地整句前面：
