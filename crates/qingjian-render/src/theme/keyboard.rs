@@ -118,7 +118,11 @@ impl KeyboardColors {
             on_brand: white,
             // accent 底色亮就配近黑，暗就配白：浅色主题 accent 深，深色主题 accent 也深，
             // 但个别主题 accent 是浅色调，所以按亮度判而不是按 dark 判。
-            on_accent: if luminance(over(accent, key)) < 0.5 { white } else { Color::rgba(0, 0, 0, 0xd8) },
+            on_accent: if luminance(over(accent, key)) < 0.5 {
+                white
+            } else {
+                Color::rgba(0, 0, 0, 0xd8)
+            },
             shadow,
             text: get(
                 "text",

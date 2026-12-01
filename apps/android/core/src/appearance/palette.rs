@@ -106,7 +106,12 @@ mod tests {
             (hi + 0.05) / (lo + 0.05)
         }
 
-        for (id, dark) in [("slate", false), ("slate", true), ("qingjian", false), ("qingjian", true)] {
+        for (id, dark) in [
+            ("slate", false),
+            ("slate", true),
+            ("qingjian", false),
+            ("qingjian", true),
+        ] {
             let theme = Theme::builtin(id, dark).expect("内置主题");
             let palette = KeyboardPalette::new(&theme);
             let ratio = contrast(palette.on_accent, palette.pressed);
