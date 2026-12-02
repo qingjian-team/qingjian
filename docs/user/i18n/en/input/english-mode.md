@@ -54,6 +54,8 @@ For example, with both on, new apps start in English, and switching Notepad to C
 Remembered modes last for as long as Qingjian is running, so closing and reopening an app still restores them; after Qingjian restarts, the default mode applies again.
 Changing either option or toggling 英文模式 (English mode) clears the remembered modes. When English mode is off, it's always Chinese and "Start in English mode" has no effect.
 
+On macOS, both options need 单击 Shift (Tap Shift) ticked under 切换键 (Switch key) first; without it they're greyed out in Settings. Without Tap Shift, Chinese/English follows the system `Caps Lock`, and Qingjian can't toggle `Caps Lock` for the system, so it can neither start in English nor restore a mode per app.
+
 ## Typing in English mode
 
 In English mode, the candidate window offers English word completions and spelling corrections as you type: `recieve` → receive, `seperate` → separate.
