@@ -162,16 +162,16 @@ impl QingjianInputController {
         LAST_ACTIVE.with(|active| *active.borrow_mut() = Some(controller));
     }
 
-    pub(super) fn clear_active(&self) {
+    /// 判断本次 `deactivateServer:` 是否属于当前活跃会话：
+    /// 当前活跃控制器就是自己时清空并返回 `true`；
+    /// 尚无活跃控制器时无可清空项，同样返回 `true` 放行收尾；
+    /// 若已有新会话接管则保持新会话不动并返回 `false`，供 `deactivateServer:` 忽略旧应用迟到的停用通知。
+    pub(super) fn clear_active(&self) -> bool {
         ACTIVE.with(|active| {
-            let mut active = active.borrow_mut();
-            if active
-                .as_deref()
-                .is_some_and(|current| std::ptr::eq(current, self))
-            {
-                *active = None;
-            }
-        });
+            clear_active_slot(&mut active.borrow_mut(), |current| {
+                std::ptr::eq(&**current, self)
+            })
+        })
     }
 
     /// 做右键菜单里的一项：重新查一遍（排序会变），结果那句话显示在拼音行右侧，敲下一键就没了。
@@ -321,5 +321,44 @@ impl QingjianInputController {
             // 菜单项在菜单自己的窗口里点，面板的点击走面板自己的回调，都不会到这里
             HitTarget::MenuItem(_) | HitTarget::Panel(_) => {}
         }
+    }
+}
+
+/// 给定当前活跃会话槽位，判断是否属于本次停用的控制器：
+/// 命中自己时清空并返回 `true`，已有其他会话接管时保留新会话并返回 `false`，空槽位直接返回 `true`。
+fn clear_active_slot<T>(active: &mut Option<T>, is_self: impl FnOnce(&T) -> bool) -> bool {
+    match active.as_ref() {
+        Some(current) if is_self(current) => {
+            *active = None;
+            true
+        }
+        Some(_) => false,
+        None => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clear_active_slot;
+
+    #[test]
+    fn clear_active_slot_clears_matching_controller() {
+        let mut active = Some(1_u8);
+        assert!(clear_active_slot(&mut active, |current| *current == 1));
+        assert_eq!(active, None);
+    }
+
+    #[test]
+    fn clear_active_slot_keeps_newer_controller_on_stale_deactivate() {
+        let mut active = Some(2_u8);
+        assert!(!clear_active_slot(&mut active, |current| *current == 1));
+        assert_eq!(active, Some(2));
+    }
+
+    #[test]
+    fn clear_active_slot_allows_cleanup_when_no_controller_is_active() {
+        let mut active: Option<u8> = None;
+        assert!(clear_active_slot(&mut active, |current| *current == 1));
+        assert_eq!(active, None);
     }
 }

@@ -72,7 +72,12 @@ define_class!(
         fn handle_event(&self, event: Option<&NSEvent>, client: Option<&AnyObject>) -> bool {
             match (event, client) {
                 (Some(event), Some(client)) => {
-                    self.note_event_controller();
+                    // 只在真正按下键时更新活跃会话：跨应用 Cmd+Tab 切换时，旧应用常在新应用
+                    // `activateServer:` 之后才收到滞后的修饰键变化（FlagsChanged），
+                    // 若在这里覆写 ACTIVE，随后到达的旧应用 `deactivateServer:` 会误判为当前会话。
+                    if event.r#type() == NSEventType::KeyDown {
+                        self.note_event_controller();
+                    }
                     let client = TextClient::new(client);
                     // panic 拦下后把缓冲区原样上屏，这个按键交还给应用
                     catch_panic("handleEvent", || {
@@ -175,14 +180,23 @@ define_class!(
         #[unsafe(method(deactivateServer:))]
         fn deactivate_server(&self, sender: Option<&AnyObject>) {
             let client = sender.map(TextClient::new);
+            let is_current = self.clear_active();
             // 被莫名切回 ABC 时靠这一行查：切到了谁、在哪个应用里、是不是密码框
             tracing::info!(
                 app = client.and_then(|c| c.bundle_identifier()).as_deref().unwrap_or("-"),
                 next_source = crate::app::input_source::current_id().as_deref().unwrap_or("-"),
                 secure_input = crate::imk::secure_input::enabled(),
+                stale = !is_current,
                 "deactivateServer"
             );
-            self.clear_active();
+            // 跨应用切换时，旧会话的 deactivateServer 常比新会话的 activateServer 晚几百毫秒到达；
+            // Controller 本身不存组句缓冲，Host（engine / vietnamese / window / indicator / watch）是进程级单例，
+            // 此时已归新会话所有——不能再调 commit_* / end_trace（否则会把新会话的组句误提交给旧应用），
+            // 也不能收起菜单栏状态项或停定时器。旧会话若有未上屏内容已在失焦前由 IMK `commitComposition:` 提交，
+            // 学习数据落盘由活跃新会话的定时器和后续停用负责。
+            if !is_current {
+                return;
+            }
             let done = catch_panic("deactivateServer", || {
                 if let Some(client) = client {
                     self.commit_vietnamese(client);
