@@ -28,7 +28,7 @@ duplicate = "Unter dem Code {code} gibt es diese Phrase schon"
 [forget]
 user_word = "Benutzerwort „{text}“ gelöscht"
 learning = "Gelerntes zu „{text}“ vergessen"
-nothing = "„{text}“ ist ein Wörterbuchwort ohne Lerndaten; es gibt nichts zu löschen"
+nothing = "„{text}“ hat keine Lerndaten; es gibt nichts zu löschen"
 
 [panel]
 translate_to = "Ins {language}"

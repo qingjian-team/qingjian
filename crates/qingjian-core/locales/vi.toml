@@ -28,7 +28,7 @@ duplicate = "Mã {code} đã có cụm từ này"
 [forget]
 user_word = "Đã xóa từ của người dùng “{text}”"
 learning = "Đã quên những gì đã học về “{text}”"
-nothing = "“{text}” là từ trong từ điển và không có dữ liệu học, không có gì để xóa"
+nothing = "“{text}” không có dữ liệu học, không có gì để xóa"
 
 [panel]
 translate_to = "Dịch sang {language}"

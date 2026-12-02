@@ -174,12 +174,12 @@ impl Engine {
         )
         .then(|| self.sentence_words(candidate))
         .flatten();
-        // 用户是否显式挑了非首选整句（对照最近一次查询的首候选）：用于按自选权重记转移
+        // 用户是否显式挑了备选整句（对照最近一次查询里排在最前的整句，排在它前面的词不算）：用于按自选权重记转移
         let picked_non_lead = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
             snapshot.scope == self.composition.scope()
                 && snapshot
-                    .candidates
-                    .first()
+                    .lead_sentence
+                    .as_ref()
                     .is_some_and(|lead| lead != &candidate.text)
         });
         // 下面每条路都可能改学习数据，格子候选的排序跟着变

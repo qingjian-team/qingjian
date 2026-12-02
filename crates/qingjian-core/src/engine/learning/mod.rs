@@ -243,8 +243,8 @@ impl Engine {
         self.log_sequence
     }
 
-    /// 用户要求删掉一个候选（修饰键 + 数字）：中文词与云端词交给 Learner 删用户词、清学习；英文词删个人英文词；
-    /// 整句、快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
+    /// 用户要求删掉一个候选（修饰键 + 数字）：中文词、云端词与整句交给 Learner 删用户词、清学习（整句选过会记进
+    /// 选择记录、合成用户词）；英文词删个人英文词；快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
     pub fn forget(&mut self, candidate: &Candidate) -> Forgotten {
         // 繁体输出开着时删的是简体那条：用户词与学习记录里存的都是简体
         let restored = self
@@ -256,20 +256,20 @@ impl Engine {
             });
         let candidate = restored.as_ref().unwrap_or(candidate);
         let forgotten = match candidate.kind {
-            CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud => {
-                self.learner.forget(&candidate.text)
-            }
+            CandidateKind::Chinese
+            | CandidateKind::Code
+            | CandidateKind::Cloud
+            | CandidateKind::Sentence
+            | CandidateKind::Generated => self.learner.forget(&candidate.text),
             CandidateKind::English => Forgotten {
                 user_word: self.learner.forget_english(&candidate.text),
                 learning: false,
             },
-            CandidateKind::Sentence
-            | CandidateKind::Shortcut
+            CandidateKind::Shortcut
             | CandidateKind::Custom(_)
             | CandidateKind::Emoji
             | CandidateKind::Kaomoji
-            | CandidateKind::Symbol
-            | CandidateKind::Generated => Forgotten::default(),
+            | CandidateKind::Symbol => Forgotten::default(),
         };
         if !forgotten.is_nothing() {
             self.forget_span_cache();

@@ -4,6 +4,7 @@ use super::*;
 
 mod gloss;
 mod input_log;
+mod sentence_choice;
 
 #[test]
 fn erasing_the_last_commit_and_choosing_another_word_retracts_its_learning() {

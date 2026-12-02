@@ -28,7 +28,7 @@ duplicate = "輸入碼 {code} 下已經有這條短語"
 [forget]
 user_word = "已刪除使用者詞「{text}」"
 learning = "已忘掉對「{text}」的學習記錄"
-nothing = "「{text}」是詞庫裡的詞，也沒有學習記錄，沒什麼可刪"
+nothing = "「{text}」沒有學習記錄，沒什麼可刪"
 
 [panel]
 translate_to = "譯成{language}"
