@@ -112,9 +112,9 @@ impl Engine {
                 let letters = choice_key(keys, keys.len());
                 let best_letters = best.joined("");
                 let choice_of = |text: &str| {
-                    let literal = self.learner.choice_weight(&letters, text);
+                    let literal = self.choice_with_recent(&letters, text);
                     if best_letters != letters {
-                        literal.max(self.learner.choice_weight(&best_letters, text))
+                        literal.max(self.choice_with_recent(&best_letters, text))
                     } else {
                         literal
                     }

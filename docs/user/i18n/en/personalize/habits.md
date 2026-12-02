@@ -16,7 +16,7 @@ Qingjian remembers your typing habits so that words you use often rank higher. E
 - English words you've committed as typed.
 - Spelling corrections you've accepted; see [Sentences, abbreviations and correction](../input/sentence.md#Remembering-habitual-typos).
 
-If you pick the wrong word, delete it and retype, that pick isn't remembered; see [Picked the wrong word](../getting-started/first-input.md#Picked-the-wrong-word).
+If you pick the wrong word, delete it and retype, that pick isn't remembered; see [Picked the wrong word](../getting-started/first-input.md#Picked-the-wrong-word). For an abbreviated input (`kn`, `bwo`: keys that don't read as full pinyin), picking the same Chinese word twice in a row makes it come first next time; one pick isn't enough, and full pinyin and English candidates are unaffected.
 
 ## Slowly fading
 

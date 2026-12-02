@@ -82,6 +82,9 @@ const ALTERED_EMISSION: f64 = -4.0;
 /// 语言模型不认识的字（同文本切词）。
 const UNKNOWN_LOG_PROB: f64 = -18.5;
 
+/// 简拼下最近连选一次的加权：连选两次就要高过任何旧累计（简拼表每键最多 6 条）。
+pub(in crate::engine) const RECENT_ABBREV_BOOST: u32 = 8;
+
 impl Engine {
     /// 接上或卸掉选词模型（后台线程随之起停）。
     pub fn set_choice_model(&mut self, model: Option<Arc<dyn ChoiceModel>>) {
@@ -97,6 +100,19 @@ impl Engine {
     /// 换档，下一次查询就按新档比。
     pub fn set_choice_tier(&mut self, tier: ChoiceTier) {
         self.choice_tier = tier;
+    }
+
+    /// 这个输入串下这个词的选择强度：累计的选择次数，加上简拼最近连选的加权。
+    /// 简拼的累计次数会一直被旧习惯撑着（`kn` 选过 5 次「困难」），最近连选两次
+    /// 应该翻得过去，所以把最近连选按 [`RECENT_ABBREV_BOOST`] 计入同一档。
+    pub(in crate::engine) fn choice_with_recent(&self, input: &str, text: &str) -> u32 {
+        let base = self.learner.choice_weight(input, text);
+        let streak = self.recent_picks.abbrev_streak(input, text);
+        if streak >= 2 {
+            base.saturating_add(streak as u32 * RECENT_ABBREV_BOOST)
+        } else {
+            base
+        }
     }
 
     /// 最近一次查询里选词模型给这页各候选的分（没排过为空）：评测归因用。

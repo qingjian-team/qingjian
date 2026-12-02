@@ -44,6 +44,7 @@ impl Engine {
         }
         if let Some(choice) = &last.choice {
             self.recent_picks.unnote(&last.input, &choice.text);
+            self.recent_picks.unnote_abbrev(&last.input, &choice.text);
             self.learner
                 .unrecord_choice(&last.input, &choice.reading, &choice.text);
             if !choice.abbreviation.is_empty() {
