@@ -8,7 +8,7 @@ use qingjian_platform::{DEFAULT_ENGLISH_CANDIDATES_ON, ShiftLetter, SwitchKey, T
 
 use crate::i18n::tr;
 use crate::message::{FieldId, Message, Popup};
-use crate::support::Feature;
+use crate::support::{Feature, Platform};
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
@@ -201,19 +201,24 @@ fn english_mode_children(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     if Feature::SwitchKeys.here() {
         rows.push(switch_keys(ui, page)?);
     }
+    let requires_shift = Platform::CURRENT.mode_policy_requires_shift();
+    let mode_policy_disabled =
+        !general.english_mode || (requires_shift && !config.shortcut.switch_mode.shift);
     if Feature::DefaultEnglish.here() {
         rows.push(toggle_info(
             ui,
             page,
             tr("language.default_english"),
-            Some(if Feature::RememberModePerApp.here() {
+            Some(if requires_shift {
+                tr("language.default_english_info_shift")
+            } else if Feature::RememberModePerApp.here() {
                 tr("language.default_english_info")
             } else {
                 tr("language.default_english_info_new_window")
             }),
             ("general", "default_english"),
             general.default_english,
-            !general.english_mode,
+            mode_policy_disabled,
         )?);
     }
     if Feature::RememberModePerApp.here() {
@@ -221,10 +226,14 @@ fn english_mode_children(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
             ui,
             page,
             tr("language.remember_per_app"),
-            Some(tr("language.remember_per_app_info")),
+            Some(if requires_shift {
+                tr("language.remember_per_app_info_shift")
+            } else {
+                tr("language.remember_per_app_info")
+            }),
             ("general", "remember_mode_per_app"),
             general.remember_mode_per_app,
-            !general.english_mode,
+            mode_policy_disabled,
         )?);
     }
     let only_in_apps = !config.apps.english_candidates_everywhere();

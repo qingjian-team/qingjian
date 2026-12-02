@@ -92,7 +92,7 @@ define_class!(
         }
 
         /// 声明要收的事件种类。父类缺省只回 `NSKeyDownMask`（Apple 文档原文），所以修饰键事件一直收不到，
-        /// Shift 的按下 / 抬起只能靠轮询采样（见 `host/mode/switch.rs`）；补上 flagsChanged 才有精确边沿。
+        /// Shift 的按下 / 抬起只能靠轮询采样（见 `host/mode/switch`）；补上 flagsChanged 才有精确边沿。
         #[unsafe(method(recognizedEvents:))]
         fn recognized_events(&self, _sender: Option<&AnyObject>) -> NSUInteger {
             (NSEventMask::KeyDown.0 | NSEventMask::FlagsChanged.0) as NSUInteger
@@ -135,17 +135,19 @@ define_class!(
                 // 用户要往 [apps] 里加应用时，从这条日志抄 bundle identifier；排查应用兼容问题也靠它，所以缺省级别就记
                 let bundle = sender.and_then(|s| TextClient::new(s).bundle_identifier());
                 if let Some(bundle) = &bundle {
-                    tracing::info!(%bundle, "当前应用");
+                    tracing::info!(%bundle, "active application");
                 }
                 host::with(|h| {
-                    h.engine.set_application(bundle);
+                    h.engine.set_application(bundle.clone());
                     h.engine.enter_input_box();
                     h.refresh_text_replacements();
                     h.reload_config_if_changed();
                     h.mode_switch.reset();
+                    h.activate_app_mode(bundle.as_deref());
                     let english = h.english_mode();
                     let vietnamese = h.vietnamese_mode();
                     h.indicator.activate(english, vietnamese);
+                    h.sync_osd_mode_baseline();
                     h.watch.start();
                 });
             });
@@ -242,6 +244,13 @@ impl QingjianInputController {
     /// （要借文本客户端，所以放在 Host 借用之外，同定时器那条路）。
     fn handle_shift_event(&self, event: &NSEvent, client: TextClient<'_>) {
         let key = event.keyCode();
+        // 仅在冷启动尚未拿到宿主 bundle id 且当前确为 Shift 键时补查一次，避免每次修饰键
+        // 都做跨进程 IPC，也防止 Cmd+Tab 切应用时旧应用的滞后修饰键覆写新应用模式。
+        if host::Host::is_shift_key(key)
+            && host::with(|h| h.engine.application().is_none()).unwrap_or(false)
+        {
+            self.note_application(&client);
+        }
         let down = event.modifierFlags().contains(NSEventModifierFlags::Shift);
         if host::with(|h| h.shift_event(key, down)).unwrap_or(false) {
             click::commit_raw_after_switch();

@@ -80,11 +80,13 @@ impl Host {
         self.translation_keys = config.shortcut.translation_keys();
         self.translate_keys = config.shortcut.translate_selection;
         // 中英切换键：macOS 只认单击 Shift（勾上后 Caps Lock 退化成只管大小写），其余勾选项不用但要说一声。
-        // 关掉英文模式时 Shift 与 Caps Lock 两条路都不切
-        self.mode_switch
-            .set_enabled(config.general.english_mode && config.shortcut.switch_mode.shift);
-        self.mode_switch
-            .set_english_off(!config.general.english_mode);
+        // 关掉英文模式时 Shift 与 Caps Lock 两条路都不切；默认英文与按应用记忆只在勾了单击 Shift 时生效
+        self.mode_switch.apply_policy(
+            config.general.english_mode && config.shortcut.switch_mode.shift,
+            !config.general.english_mode,
+            config.general.default_english,
+            config.general.remember_mode_per_app,
+        );
         self.mode_switch.set_third_enabled(
             config.general.double_shift_input == qingjian_platform::ThirdInputMethod::Vietnamese,
         );

@@ -47,8 +47,8 @@ When you need English, switch to another input method with the system input sour
 
 The 英文 (English) group in 设置 → 输入法切换 (Settings → Input Method Switching) has two options:
 
-- **默认英文模式 (Start in English mode)** (Windows, Linux): on Windows, Qingjian starts in English; on Linux, newly opened apps and windows start in English. When off, they start in Chinese.
-- **按应用记住中英模式 (Remember mode per app)** (Windows): switching back to an app restores the mode it had last time. Apps with no record use the default mode above, and all windows of one app share a mode.
+- **默认英文模式 (Start in English mode)** (macOS with “Tap Shift”, Windows, Linux): on macOS and Windows, Qingjian starts in English; on Linux, newly opened apps and windows start in English. When off, they start in Chinese.
+- **按应用记住中英模式 (Remember mode per app)** (macOS with “Tap Shift”, Windows): switching back to an app restores the mode it had last time. Apps with no record use the default mode above, and all windows of one app share a mode.
 
 For example, with both on, new apps start in English, and switching Notepad to Chinese doesn't change the browser's English mode.
 Remembered modes last for as long as Qingjian is running, so closing and reopening an app still restores them; after Qingjian restarts, the default mode applies again.

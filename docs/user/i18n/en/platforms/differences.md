@@ -23,8 +23,8 @@ The macOS and Windows versions are in beta with nearly the same features; keys f
 | Local sentence model | ✓ | ✓ | ✓ | — |
 | English mode and English completion | ✓ | ✓ | ✓ | ✓ (English keyboard) |
 | Choice of Chinese/English switch key | — (`Caps Lock`) | ✓ | ✓ | — |
-| Start in English mode | — | ✓ | ✓ | — |
-| Remember mode per app | — | ✓ | — (each window keeps its own) | — |
+| Start in English mode | ✓ (with “Tap Shift”) | ✓ | ✓ | — |
+| Remember mode per app | ✓ (with “Tap Shift”) | ✓ | — (each window keeps its own) | — |
 | Automatic spacing between Chinese and Latin text | ✓ | ✓ | — | — |
 | Symbol panel | ✓ | ✓ | — | ✓ (symbol keyboard) |
 | Dates, calculations, characters by code point | ✓ | ✓ | ✓ | ✓ |
