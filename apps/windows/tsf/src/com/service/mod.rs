@@ -114,7 +114,7 @@ pub struct TextService {
     /// 右键菜单打勾用的开关状态，Server 随 `SyncMode` 每一拍带下来。
     indicator_state: Cell<IndicatorState>,
 
-    /// 激活后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
+    /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
     conversion_guard_until: Cell<Option<Instant>>,
 
     /// 自启拉起请求后继续吞拼音键的宽限截止时刻；到点还没连上就放行字母（见 [`super::key_sink`]）。

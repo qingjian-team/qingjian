@@ -1,7 +1,8 @@
 //! 中 / 英模式：全局一份，存在 Server 那边，所有应用共用。
 //! 用户在这里切了就报给 Server（[`TextService_Impl::set_english_mode`]）；激活、得到焦点和每隔几拍的轮询
 //! 向 Server 取当前模式跟上（[`TextService_Impl::sync_mode_from_server`]）。切模式先把组着的内容落定；
-//! 指示器走语言栏按钮 + 转换模式 compartment；用户点任务栏中 / 英由 compartment 回调反向同步。
+//! 指示器走语言栏按钮 + 转换模式 compartment；用户点任务栏中 / 英走按钮的点击，转换模式被别人改了由
+//! compartment 回调反向同步（只认前台线程）。
 //! 切换键与内置英文模式开关由 Server 经协议下发（[`TextService_Impl::apply_input_settings`]），DLL 不读配置文件。
 
 use std::time::Instant;
@@ -17,8 +18,8 @@ use crate::com::key::preserved;
 use crate::com::log::log;
 use crate::com::mode::{self, ModeButton, sink};
 
-/// 激活后多久内忽略系统写回的转换模式：msctf 在 TIP 激活后约 200–300 ms 会把 profile 存的
-/// 转换模式写回 compartment，不忽略的话它会被当成用户点了任务栏、改掉全局模式。
+/// 激活后、得到焦点后多久内忽略系统写回的转换模式：msctf 在 TIP 激活后约 200–300 ms 会把 profile 存的
+/// 转换模式写回 compartment，应用刚拿到焦点时也可能写回；不忽略的话它会被当成用户操作、改掉全局模式。
 pub(super) const CONVERSION_RESTORE_GUARD: std::time::Duration =
     std::time::Duration::from_millis(1200);
 
@@ -303,6 +304,10 @@ impl TextService_Impl {
             self.shared.clear_injected_shift();
             self.shared.set_private(false);
         }
+        if foreground {
+            self.conversion_guard_until
+                .set(Some(Instant::now() + CONVERSION_RESTORE_GUARD));
+        }
         // AdviseKeyEventSink 会在 Activate 尚未准备好 thread_mgr 时同步获焦；连接由 Activate 随后补上。
         if foreground && self.thread_mgr.borrow().is_some() {
             self.ensure_connected();
@@ -333,14 +338,17 @@ impl TextService_Impl {
         sink::unadvise(std::mem::take(&mut *self.mode_sinks.borrow_mut()));
     }
 
-    /// 用户在任务栏点了中 / 英：读回 `NATIVE` 位，与当前不同才跟着切（相同是自己那次写触发的，防回环）。
+    /// 转换模式 compartment 被系统或别的程序改了：读回 `NATIVE` 位，与当前不同才跟着切
+    /// （相同是自己那次写触发的，防回环）。
     ///
-    /// 激活后的最初一瞬不算：那时 msctf 在把 profile 存的转换模式写回来，不是用户操作。
+    /// 模式是全局的，只认前台线程的改动：后台进程（浏览器预启动的进程、刚起还没出窗口的应用）收到的写入
+    /// 不是用户操作，跟了就会把所有应用一起切成英文。激活后、得到焦点后的最初一瞬也不算，
+    /// 那是 msctf 在把 profile 存的转换模式写回来。
     pub(super) fn sync_from_conversion_mode(&self) {
         if let Some(until) = self.conversion_guard_until.get()
             && Instant::now() < until
         {
-            log("激活后忽略一次系统写回的转换模式（msctf 的 profile 恢复，不是用户操作）");
+            log("ignored conversion mode restored by msctf right after activation or focus");
             return;
         }
         let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
@@ -350,12 +358,19 @@ impl TextService_Impl {
             return;
         };
         let english = mode::is_english(&compartment);
-        if english != self.mode_state.english() {
-            log(&format!(
-                "转换模式变了（任务栏 / 系统快捷键），english={english}"
-            ));
-            self.follow_system_mode(english);
+        if english == self.mode_state.english() {
+            return;
         }
+        if !self.shared.foreground() {
+            log(&format!(
+                "ignored conversion mode change in a background thread, english={english}"
+            ));
+            return;
+        }
+        log(&format!(
+            "following conversion mode change in the foreground thread, english={english}"
+        ));
+        self.follow_system_mode(english);
     }
 
     /// 系统的「输入法/非输入法切换」（缺省 Ctrl + Space）翻了输入法开关：关 = 英文、开 = 中文，与微软拼音一致。
