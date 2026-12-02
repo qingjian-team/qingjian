@@ -11,7 +11,7 @@
 
 1. 改版本号，把 `-dev` 去掉：`apps/macos/Cargo.toml`（Info.plist 与 pkg 文件名从这里取）、`apps/windows/{server,tsf,settings}/Cargo.toml`（三个一起改，打包读 `server`）、
    `apps/linux/server/Cargo.toml`、`apps/android/core/Cargo.toml`（APK 的 versionName 与 versionCode 从这里算），
-   还有三平台共用的设置程序 `apps/settings/Cargo.toml`（关于页、手动检查更新、系统信息读它自己的版本，带 `-dev` 就当本地开发版不检查更新；门禁不查它），
+   还有三平台共用的设置程序 `apps/settings/Cargo.toml`（关于页、手动检查更新、系统信息读它自己的版本，带 `-dev` 就当本地开发版不检查更新；门禁会查它），
    然后 `cargo update --workspace --offline` 同步 `Cargo.lock`。改完 `git grep -n '^version = "' apps/*/Cargo.toml apps/*/*/Cargo.toml` 核一遍。
    **发版之间版本号一直带 `-dev`**（Rust nightly / Firefox Nightly 那套）：Cargo.toml 写 `0.1.5-dev`，打包脚本再接上 git 短哈希，
    本地装的、CI 中间构建的都显示 `0.1.5-dev-1a2b3c4`（工作区有改动加 `+`），测试时一眼知道装的是哪个提交；版本号干净的一定是线上包；带 `-dev` 的标签 CI 直接拒绝。
@@ -80,7 +80,7 @@ Rust 工具链由 `rust-toolchain.toml` 钉版本（现在 1.100.0），各 work
 供应链：workflow 里的 actions 一律钉到 commit（注释写对应标签），`.github/dependabot.yml` 每周一提 Cargo 与 actions 的更新 PR；`audit.yml` 每周与 Cargo.lock 变动时跑 `cargo audit`；
 cargo 命令全 `--locked`（含 `bundle.sh` 与 `build.ps1`）。普通 CI 只有 `contents: read`，checkout 不留凭据；release 的 secrets 不放顶层 env，只注入用它的那一步。
 
-发版门禁（`release.yml` 第一步）：版本号与标签一致且不带 `-dev`；标签指向的提交必须在 `main` 上（`git merge-base --is-ancestor`）；产品数据下载后按 `data` Release 的 `SHA256SUMS` 校验，摘要写进 `build-info.json` 的 `data_sha256`。
+发版门禁（`release.yml` 第一步）：要打的平台随包程序的版本号都与标签一致且不带 `-dev`（macOS 壳、Windows 的 Server / TSF / 设置、Linux 的 Server、Android 的 core，以及共用的 `apps/settings`）；标签指向的提交必须在 `main` 上（`git merge-base --is-ancestor`）；产品数据下载后按 `data` Release 的 `SHA256SUMS` 校验，摘要写进 `build-info.json` 的 `data_sha256`。
 **正式版前还欠**：产品数据改成不可变 tag 并在仓库里锁定版本（现在滚动覆盖，同一源码 tag 重跑可能拿到不同数据）、安装包内容验证（词库 / 模型 / 许可齐不齐、签名校验）。
 
 ## 几个 workflow

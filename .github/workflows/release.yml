@@ -65,13 +65,21 @@ jobs:
             v*) PLATFORMS="macos windows linux android"; VERSION="${GITHUB_REF_NAME#v}" ;;
             *-v*) PLATFORMS="${GITHUB_REF_NAME%%-v*}"; VERSION="${GITHUB_REF_NAME#*-v}" ;;
           esac
-          declare -A MANIFEST=([macos]=apps/macos/Cargo.toml [windows]=apps/windows/server/Cargo.toml [linux]=apps/linux/server/Cargo.toml [android]=apps/android/core/Cargo.toml)
+          # 每个平台随包、会读自己版本号的程序都要核：设置程序带 -dev 会自称本地开发版、拒绝检查更新（#1123）
+          declare -A MANIFESTS=(
+            [macos]="apps/macos/Cargo.toml apps/settings/Cargo.toml"
+            [windows]="apps/windows/server/Cargo.toml apps/windows/tsf/Cargo.toml apps/windows/settings/Cargo.toml apps/settings/Cargo.toml"
+            [linux]="apps/linux/server/Cargo.toml apps/settings/Cargo.toml"
+            [android]="apps/android/core/Cargo.toml"
+          )
           for platform in $PLATFORMS; do
-            found="$(sed -n 's/^version = "\(.*\)"/\1/p' "${MANIFEST[$platform]}" | head -1)"
-            if [[ "$found" != "$VERSION" ]]; then
-              echo "${MANIFEST[$platform]} 是 $found，标签是 $GITHUB_REF_NAME，先改版本号再打标签" >&2
-              exit 1
-            fi
+            for manifest in ${MANIFESTS[$platform]}; do
+              found="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)"
+              if [[ "$found" != "$VERSION" ]]; then
+                echo "$manifest 是 $found，标签是 $GITHUB_REF_NAME，先改版本号再打标签（docs/notes/release.md 第 1 步）" >&2
+                exit 1
+              fi
+            done
           done
           if [[ "$VERSION" == *-dev ]]; then
             echo "$VERSION 还是开发版号，发版提交要先去掉 -dev（docs/notes/release.md）" >&2
