@@ -15,7 +15,7 @@ default = []
 # Apple Accelerate 的 BLAS（CPU 矩阵乘走 AMX）；缺省是 candle 自带的 gemm
 accelerate = ["candle-core/accelerate", "candle-nn/accelerate"]
 # Apple GPU
-metal = ["candle-core/metal", "candle-nn/metal"]
+metal = ["candle-core/metal", "candle-nn/metal", "dep:objc2"]
 # 知意的选词模型
 zhiyi = []
 # 知意的 int8 ONNX 走 ONNX Runtime（Windows 用，CPU）；运行库在运行时按路径加载，编译时不用
@@ -39,4 +39,5 @@ rayon = "1.12"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2.workspace = true
+# 开 metal 时探测系统支不支持 Metal residency set（device.rs）
+objc2 = { workspace = true, optional = true }
