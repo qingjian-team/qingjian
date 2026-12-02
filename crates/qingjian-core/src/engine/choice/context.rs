@@ -3,7 +3,8 @@
 //! 接了选词模型（知意）时由它的重排负责（[`Engine::rerank_choices`]）。
 
 use super::{CHINESE_RANK_LOG_PROB, UNKNOWN_LOG_PROB, last_word};
-use crate::engine::{Engine, Learner, take_last_chars};
+use crate::engine::keys::take_last_chars;
+use crate::engine::{Engine, Learner};
 use crate::{Candidate, CandidateKind};
 
 /// 只看前这么多条候选里的单字（一页）。

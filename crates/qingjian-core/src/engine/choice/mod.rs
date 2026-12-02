@@ -20,10 +20,11 @@ mod worker;
 use std::sync::Arc;
 
 use super::input_log::ChoiceNote;
-use super::{Engine, Learner, take_last_chars};
+use super::{Engine, Learner};
 use crate::sentence::{LanguageModel, segment_text};
 use crate::{Candidate, CandidateKind};
 
+use crate::engine::keys::take_last_chars;
 pub use char_table::CharTable;
 pub(crate) use compose::ComposeRequest;
 use finished::Finished;

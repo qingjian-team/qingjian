@@ -1,24 +1,20 @@
-//! 上屏：译词标注、按候选消耗缓冲区、对齐音节、学习与撤销、自动造词。
+//! 上屏：按候选消耗缓冲区、对齐音节、学习与撤销、自动造词；各步拆在同目录的子模块里。
 
-use super::annotation::AnnotationReport;
-use super::input_log::{InputLogEntry, InputLogger, InputSource};
+use super::input_log::InputSource;
 use super::learning::Learner;
-use super::{
-    ABBREVIATION_CHOICE_PREFIX, AUTO_WORD_MAX_CHARS, AUTO_WORD_THRESHOLD,
-    AUTO_WORD_THRESHOLD_SAME_BUFFER, BUFFER_PHRASE_MAX_CHARS, EXPLICIT_TRANSITION_WEIGHT, Engine,
-    SENTENCE_WORD_MAX_CHARS, choice_key, reading_key,
-};
-use crate::candidate::{Candidate, CandidateKind, CandidateList, Language, Translation};
-use crate::correction::edit_distance;
+use super::{BUFFER_PHRASE_MAX_CHARS, EXPLICIT_TRANSITION_WEIGHT, Engine, SENTENCE_WORD_MAX_CHARS};
+use crate::candidate::{Candidate, CandidateKind, Language};
+use crate::engine::keys::reading_key;
 use crate::sentence;
-use qingjian_dictionary::Dictionary;
-use std::time::Instant;
 
 mod align;
 mod auto_phrase;
 mod buffer;
 mod chain;
+mod consumed;
 mod last;
+mod record;
+mod retraction;
 mod sentence_words;
 mod transition;
 
@@ -28,58 +24,6 @@ pub(super) use last::{BufferPhrase, Choice};
 pub use transition::Transition;
 
 impl Engine {
-    /// 给候选补上译文。与 [`Self::query`] 分开调用，平台层可以先画候选再补画译文。
-    pub fn annotate(&self, list: &mut CandidateList) -> AnnotationReport {
-        let start = Instant::now();
-        let mut hits = 0;
-        for candidate in &mut list.items {
-            // 繁体输出开着时按简体原文查：释义表的键是简体
-            let simplified = self.traditional.restore(&candidate.text);
-            candidate.translation = self.displayed_translation(
-                candidate.kind,
-                simplified.as_deref().unwrap_or(&candidate.text),
-            );
-            hits += usize::from(candidate.translation.is_some());
-        }
-        AnnotationReport {
-            total: list.items.len(),
-            hits,
-            elapsed: start.elapsed(),
-        }
-    }
-
-    /// 一条候选在候选窗里显示的那份译文。[`Self::annotate`] 逐条标注、[`Self::commit_recorded`]
-    /// 给壳没标过译文的候选补查都走这里，两边查法与后处理完全一样。
-    ///
-    /// `simplified` 是候选的简体原文：释义表的键是简体，繁体输出开着时调用方先用
-    /// `self.traditional.restore` 换回简体再传进来。查到的中文释义（英文候选的中文译词）
-    /// 再跟着转成繁体——候选文本已经是繁体了，释义不能还是简体——并补上音标。自定义短语不标译文。
-    fn displayed_translation(&self, kind: CandidateKind, simplified: &str) -> Option<Translation> {
-        // 学习语言关着（NoTranslator，language == Language::Chinese）时双向都不出译文，
-        // 避免把「译文」设为「不显示」后英文候选右侧仍显示中文释义。
-        if self.translator.language() == Language::Chinese {
-            return None;
-        }
-        let mut translation = match kind {
-            CandidateKind::Custom(_) => None,
-            // 英文候选按敲的大小写显示（Company / COMPANY），释义表键是小写
-            CandidateKind::English => self.english_translator.translate(simplified).or_else(|| {
-                self.english_translator
-                    .translate(&simplified.to_ascii_lowercase())
-            }),
-            _ => self
-                .translator
-                .translate(simplified)
-                .map(|mut translation| {
-                    self.mark_fresh(&mut translation);
-                    translation
-                }),
-        }?;
-        self.traditional.apply_translation(&mut translation);
-        self.annotate_pronunciation(&mut translation);
-        Some(translation)
-    }
-
     /// 上屏：记入学习，从缓冲区消耗掉该候选对应的拼音，返回要提交给应用的文本。
     ///
     /// 上屏候选的译文而不是候选本身（壳里修饰键 + 数字）：学习、拼音消耗都和选了这个候选一样，
@@ -511,278 +455,9 @@ impl Engine {
         self.remember_commit(commit);
         text
     }
-
-    /// 最近删掉的上屏里有一次是同一段拼音（或它的前缀，或纠错后的读音与删掉那次完全一致）、这次却选了别的词：把那次记的学习退回去。
-    /// 删掉几个词再从头重打是常事（「沃德 书」删掉重打成「我的 书」），所以往前找最近一次删干净的同段拼音；
-    /// 重打后选的还是同一个词就不算选错，只把那条记录丢掉。这次的拼音与删掉的哪次都对不上时，删掉的那些当作在改别处，全忘掉。
-    pub(super) fn apply_retraction(&mut self, input: &str, reading: &str, text: &str) {
-        let Some(index) = self.recent_commits.iter().rposition(|c| {
-            c.is_erased() && (c.same_input(input) || (!reading.is_empty() && c.input == reading))
-        }) else {
-            // 删掉的那次拼音与这次相近但不同（wode 删了重打 wodi）：重打了键，记进输入日志给敲错纠正当样本；学习不动
-            if let Some(erased) = self
-                .recent_commits
-                .iter()
-                .rev()
-                .find(|c| c.is_erased() && is_retyped(&c.input, input))
-            {
-                self.logger.record(InputLogEntry::Retype {
-                    before: erased.input.clone(),
-                    after: input.to_owned(),
-                    of: erased.log_id,
-                });
-            }
-            self.recent_commits.retain(|c| !c.is_erased());
-            return;
-        };
-        let last = self.recent_commits.remove(index);
-        if last.text == text {
-            return;
-        }
-        tracing::debug!(retracted = %last.text, chosen = %text, "retracting learning from previous commit");
-        self.logger.record(InputLogEntry::Retract {
-            of: last.log_id,
-            text: last.text.clone(),
-            chosen: text.to_owned(),
-        });
-        if let Some(chosen) = &last.chosen {
-            self.learner.unrecord(chosen);
-        }
-        if let Some(choice) = &last.choice {
-            self.recent_picks.unnote(&last.input, &choice.text);
-            self.learner
-                .unrecord_choice(&last.input, &choice.reading, &choice.text);
-            if !choice.abbreviation.is_empty() {
-                self.learner
-                    .unrecord_choice(&choice.abbreviation, "", &choice.text);
-            }
-        }
-        for transition in &last.transitions {
-            self.learner.unrecord_transition(
-                transition.context(),
-                &transition.word,
-                transition.times,
-            );
-        }
-        for (typed, intended) in &last.typos {
-            self.learner.unrecord_typo(typed, intended);
-        }
-        if let Some(phrase) = &last.phrase {
-            let choice = &phrase.choice;
-            if phrase.created {
-                self.learner.forget(&choice.text);
-                *self.correction_cache.borrow_mut() = None;
-            } else {
-                self.learner
-                    .unrecord_choice(&phrase.key, &choice.reading, &choice.text);
-                if !choice.abbreviation.is_empty() {
-                    self.learner
-                        .unrecord_choice(&choice.abbreviation, "", &choice.text);
-                }
-            }
-        }
-    }
-
-    /// 这个候选上屏算接受了哪些音节级敲错：词图里靠敲错变体对上的音节，加上整段纠错落在的那个音节（吃到了编辑处才算）。
-    /// 双拼不记（键与全拼对不上）。
-    pub(super) fn accepted_typos(&self, candidate: &Candidate) -> Vec<(String, String)> {
-        let keys = self.composition.scope();
-        if self.nine_key || self.decode(keys).is_some() {
-            return Vec::new();
-        }
-        match self.active_correction(keys) {
-            Some(c) => {
-                let alignment = self.align(&c.corrected, &candidate.syllables);
-                let mut typos = alignment.typos;
-                typos.extend(c.typo_pair(alignment.consumed));
-                typos
-            }
-            None => self.align(keys, &candidate.syllables).typos,
-        }
-    }
-
-    /// 候选消耗多少作用域字节，以及按输入串记学习用的键（候选覆盖的那段全拼字母）。
-    /// 纠错生效时按纠正后的拼音算，再按那处编辑换算回原串；双拼按解出的全拼算，再换算回键数。
-    pub(super) fn consumed_by(&self, candidate: &Candidate) -> (usize, String) {
-        let keys = self.composition.scope();
-        // 九宫格：按音节长度消耗，学习键用候选自己的拼音（与全拼共用）
-        if self.nine_key {
-            return (
-                self.nine_key_consumed(candidate),
-                candidate.syllables.concat(),
-            );
-        }
-        // 混输时候选可能来自全拼或交替读法：挑对得上最多音节的那条读法换算键数与学习键
-        let readings = self.decode_readings(keys);
-        if !readings.is_empty() {
-            let mut best: Option<(usize, String)> = None;
-            for decoded in &readings {
-                let pinyin_len = self.align(decoded.pinyin(), &candidate.syllables).consumed;
-                if pinyin_len == 0 {
-                    continue;
-                }
-                let consumed = decoded.keys_for(pinyin_len);
-                if best
-                    .as_ref()
-                    .is_none_or(|(keys_used, _)| consumed > *keys_used)
-                {
-                    best = Some((consumed, choice_key(decoded.pinyin(), pinyin_len)));
-                }
-            }
-            if let Some(best) = best {
-                return best;
-            }
-        }
-        let consumed = match self.active_correction(keys) {
-            Some(c) => c
-                .edit
-                .to_original(self.align(&c.corrected, &candidate.syllables).consumed)
-                .min(keys.len()),
-            None => self.align(keys, &candidate.syllables).consumed,
-        };
-        (consumed, choice_key(keys, consumed))
-    }
-
-    /// 整段作用域对应的候选（英文词、云端词、快捷候选）：吃掉全部键，学习键是整段全拼。
-    pub(super) fn whole_scope(&self) -> (usize, String) {
-        let keys = self.composition.scope();
-        let input = match self.decode(keys) {
-            Some(decoded) => choice_key(decoded.pinyin(), decoded.pinyin().len()),
-            None => choice_key(keys, keys.len()),
-        };
-        (keys.len(), input)
-    }
-
-    /// 一个中文词上屏了：记 `times` 份转移、推进链；`auto_word` 为真（用户自己选的词）时，
-    /// 紧接着上一个词、合起来词库里没有、且这条接续记够次数还自动造词。
-    pub(super) fn record_word(
-        &mut self,
-        text: &str,
-        syllables: &[String],
-        times: u32,
-        auto_word: bool,
-        buffer_left: bool,
-    ) {
-        self.learner
-            .record_transition(self.chain.context(), text, times);
-        self.recording
-            .push(Transition::new(self.chain.context(), text, times));
-        if auto_word {
-            let threshold = if self.chain.same_buffer() {
-                AUTO_WORD_THRESHOLD_SAME_BUFFER
-            } else {
-                AUTO_WORD_THRESHOLD
-            };
-            self.try_auto_word(text, syllables, threshold);
-        }
-        self.chain.advance(text, syllables, buffer_left);
-    }
-
-    /// 上一个词 + 这个词合成用户词的条件见 [`AUTO_WORD_THRESHOLD`]。
-    pub(super) fn try_auto_word(&mut self, text: &str, syllables: &[String], threshold: u32) {
-        let Some(previous) = self.chain.previous().map(str::to_owned) else {
-            return;
-        };
-        // 同一个词连打几遍（试输入、强调）不是在造新词：屎山 + 屎山 不合成 屎山屎山
-        if previous == text {
-            return;
-        }
-        let joined = format!("{previous}{text}");
-        let chars = joined.chars().count();
-        let mut joined_syllables = self.chain.previous_syllables().to_vec();
-        joined_syllables.extend(syllables.iter().cloned());
-        if chars > AUTO_WORD_MAX_CHARS || chars != joined_syllables.len() {
-            return;
-        }
-        // 这条转移刚记过，计数已含本次；阈值按「选了几次」算，计数是按份记的
-        let seen = self
-            .learner
-            .user_ngram()
-            .map_or(0, |b| b.pair(Some(&previous), text));
-        if seen < threshold * EXPLICIT_TRANSITION_WEIGHT {
-            return;
-        }
-        let candidate = Candidate {
-            text: joined,
-            kind: CandidateKind::Chinese,
-            syllables: joined_syllables,
-            reading: None,
-            translation: None,
-            aux_code: None,
-        };
-        if self.knows_word(&candidate) {
-            return;
-        }
-        tracing::debug!(text = %candidate.text, "自动造词");
-        self.learner
-            .learn_word(&candidate.text, &candidate.syllables);
-        self.learner.record(&candidate);
-    }
-
-    /// 选了一个多音节词时它的简拼记录键（[`ABBREVIATION_CHOICE_PREFIX`] + 各音节首字母）：用全拼选过的词，
-    /// 下次打简拼也排在前面（`shishan` 选过 屎山，`ss` 也排它在前）。和真在简拼下的选择分开记：
-    /// 在 `zj` 下选过 自己 的不被全拼选的 直接 盖过，`cd` 原样上屏的英文也不被全拼选的 才对 挤到后面。
-    /// 只有全拼这样记：双拼、注音、九宫格的同一串键是别的意思；不足两个音节或就是敲的那串键时为空串。
-    pub(super) fn abbreviation_key(&self, syllables: &[String], input: &str) -> String {
-        if syllables.len() < 2 || self.shuangpin.is_some() || self.zhuyin || self.nine_key {
-            return String::new();
-        }
-        let key: String = syllables.iter().filter_map(|s| s.chars().next()).collect();
-        if key == input {
-            String::new()
-        } else {
-            format!("{ABBREVIATION_CHOICE_PREFIX}{key}")
-        }
-    }
-
-    /// 用户词（自造词、接受过的云端词）里有这个词（同音节）。
-    pub(super) fn is_user_word(&self, candidate: &Candidate) -> bool {
-        let patterns: Vec<_> = candidate
-            .syllables
-            .iter()
-            .map(|s| qingjian_dictionary::SyllablePattern::complete(s))
-            .collect();
-        !patterns.is_empty()
-            && self.learner.user_words().is_some_and(|words| {
-                words
-                    .lookup_exact(&patterns)
-                    .iter()
-                    .any(|hit| hit.text == candidate.text)
-            })
-    }
-
-    /// 主词库或用户词里是否已有这个词（同音节）。
-    pub(super) fn knows_word(&self, candidate: &Candidate) -> bool {
-        let syllables: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
-        if syllables.is_empty() {
-            return true;
-        }
-        let known = |dictionary: &Dictionary| {
-            dictionary
-                .lookup(&syllables, false)
-                .iter()
-                .any(|hit| hit.exact && hit.text == candidate.text)
-        };
-        self.all_dictionaries().into_iter().any(known)
-    }
 }
 
 /// 整句路径上的词是英文词（`woxiangxuehaorust` 的 rust）：不是占位音节、全是字母。
 fn is_english_word(word: &sentence::SentenceWord) -> bool {
     !word.placeholder && !word.text.is_empty() && word.text.bytes().all(|b| b.is_ascii_alphabetic())
 }
-
-/// 删掉重打的键串算不算「同一段拼音打错了」：都够长、不相等、编辑距离不超过 [`RETYPE_MAX_EDITS`]。
-/// 差得更多的是在改别的内容，不算。
-fn is_retyped(before: &str, after: &str) -> bool {
-    before.len() >= RETYPE_MIN_LETTERS
-        && after.len() >= RETYPE_MIN_LETTERS
-        && before != after
-        && edit_distance(before, after) <= RETYPE_MAX_EDITS
-}
-
-/// 跨上屏重打的键串最少几个字母才算数。
-const RETYPE_MIN_LETTERS: usize = 3;
-
-/// 跨上屏重打最多差几处编辑。
-const RETYPE_MAX_EDITS: usize = 2;

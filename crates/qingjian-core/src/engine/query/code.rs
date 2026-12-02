@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use crate::engine::{Learner, MAX_CANDIDATES, choice_key};
+use crate::engine::keys::choice_key;
+use crate::engine::{Learner, MAX_CANDIDATES};
 use crate::ranking::Scored;
 use crate::{
     Candidate, CandidateKind, CandidateList, Engine, ParseError, Query, Timings, ranking, sentence,

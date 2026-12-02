@@ -8,11 +8,9 @@ use std::time::{Duration, Instant};
 use qingjian_dictionary::Match;
 
 use crate::correction::edit_distance;
+use crate::engine::keys::{abbreviated_count, choice_key, pattern_key, segment_longest_prefix};
 use crate::engine::query::chinese_candidate;
-use crate::engine::{
-    ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES, abbreviated_count, choice_key,
-    pattern_key, segment_longest_prefix,
-};
+use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES};
 use crate::ranking::{FUZZY_PENALTY, Scored};
 use crate::{
     Candidate, CandidateKind, CandidateList, Engine, ParseError, Query, Segmentation, Timings,

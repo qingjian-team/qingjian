@@ -1,6 +1,8 @@
+//! 一次标注的统计。
+
 use std::time::Duration;
 
-/// [`super::Engine::annotate`] 的统计。
+/// [`crate::Engine::annotate`] 的统计。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AnnotationReport {
     /// 尝试标注的候选数。

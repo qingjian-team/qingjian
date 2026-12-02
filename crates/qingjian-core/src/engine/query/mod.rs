@@ -4,7 +4,8 @@ use std::time::Instant;
 
 use converting::trim_sentence_alternates;
 
-use crate::engine::{Learner, is_raw};
+use crate::engine::Learner;
+use crate::engine::keys::is_raw;
 use crate::ranking::{self, Scored};
 use crate::{Candidate, CandidateKind, Engine, ParseError};
 

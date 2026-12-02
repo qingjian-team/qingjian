@@ -1,6 +1,7 @@
 //! 整段拼写纠错：找一处编辑的纠正并按个人敲错表打折。
 
-use crate::engine::{Learner, reads_as_typed, segment_longest_prefix};
+use crate::engine::Learner;
+use crate::engine::keys::{reads_as_typed, segment_longest_prefix};
 use crate::{Correction, Engine, correction, parser};
 
 impl Engine {

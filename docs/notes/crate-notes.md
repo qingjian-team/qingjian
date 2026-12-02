@@ -78,7 +78,7 @@ Windows 的三态模式经 `ModeChanged` / `ModeSync` 同步 `english` 与可选
 双拼解码由 `Engine::decode` 传入当前模糊音规则：先取普通合法音节，失败时才保留能由模糊音补成合法音节的声韵组合（如 `suang` → `shuang`）。查询沿用带代价的模糊音展开，上屏沿用原读音与按键的消耗换算；不修改无模糊音时的 `Scheme::decode` 行为。
 `Engine::decode_readings` 在开了 `[general] shuangpin_full_pinyin` 时给出一段键的多条读法（`shuangpin::Layout::decode_mixed`）：纯双拼、整段全拼、以及按音节边界交替的读法，
 每个位置最多留 `MAX_PATHS`（8）条部分读法；主读法管 preedit / 尾巴，候选覆盖长度换算成敲的键数再排序，整句候选取各读法路径分最高的一条。上屏与整句回灌按候选音节挑对得上的读法换算键数与学习键。
-`engine/commit/mod.rs` 只管上屏主流程；键串与候选音节的对齐（`align`、回溯与敲错变体）拆在 `engine/commit/align.rs`。
+`engine/commit/mod.rs` 只管上屏主流程；键串与候选音节的对齐（`align`、回溯与敲错变体）拆在 `engine/commit/align.rs`，消耗了哪段键在 `consumed.rs`，记词与自动造词在 `record.rs`，退格撤回在 `retraction.rs`。给候选配译文在 `engine/annotation/`，按键串与读音键的小工具（英文直输判断、最长前缀切分、选择键）在 `engine/keys.rs`。
 
 按词跳 `Engine::hold_next_word`（`engine/held/next_word.rs`）：首选整句的第一个词按普通选词上屏、留在组句里（学习、退格撤回、整段记忆都同手动分几次选），词序列先用 `sentence_words` 重算，对不上（知意重排、学过的整句）时按词库从句首切最长的词（最多 8 字、至少留一个字）；不是整句的不动。macOS 与 Windows 均支持 `[shortcut] next_word`（缺省 `Ctrl + V` / `⌃V`），组句中跳不动也吃掉。按音节首字母跳光标 `Engine::move_cursor_to_syllable`（`engine/composing.rs`）由 `[shortcut] syllable_jump` 控制（缺省开），排在显式快捷键之后，未命中音节时交还应用；Windows 同时接入 `Ctrl + ← / → / Backspace` 按音节移/删光标。
 次选里和首选不一样的字在 `candidate/diff.rs` 的 `differs_from_lead`：只比拼音打出的中文候选（中文词、云端词、整句、模型生成的整句），两条字数相同、首选至少 `MIN_CHARS`（4）字就逐字比（不看候选带的音节：学过的整句、云端候选与本地整句的音节记法不一定一样），返回字节范围；一个字都对不上时不标。首选是整份候选的第一格（不是当前页的第一个），受 `[general] candidate_diff_highlight`（缺省开）控制：Windows Server 组帧时算好放进 `Frame::differs`，mac 壳 `host/presenting` 与 Android `Session::frame` 各自调它；Linux 用框架面板，不画。

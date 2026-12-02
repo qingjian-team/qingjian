@@ -1,10 +1,11 @@
 //! 整句候选：把词图里重排过的前几条路径变成候选，以及整句转换本身。
 
 use crate::engine::choice::char_emission;
+use crate::engine::keys::{choice_key, reads_as_typed};
 use crate::engine::query::{EnglishTail, leading_english};
 use crate::engine::{
     ALTERNATE_MIN_SYLLABLES, CHOICE_SENTENCE_CANDIDATES, Learner, RESCORE_PATHS,
-    SENTENCE_CANDIDATES, TIED_SEGMENTATIONS, choice_key, reads_as_typed,
+    SENTENCE_CANDIDATES, TIED_SEGMENTATIONS,
 };
 use crate::sentence::Conversion;
 use crate::{Candidate, CandidateKind, Engine, Segmentation, parser, sentence};

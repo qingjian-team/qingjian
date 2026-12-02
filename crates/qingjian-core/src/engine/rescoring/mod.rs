@@ -7,7 +7,7 @@
 //! 按键回调永远不等模型：先按词级模型出候选，模型的意见晚几十毫秒到。
 
 use crate::Engine;
-use crate::engine::take_last_chars;
+use crate::engine::keys::take_last_chars;
 use crate::sentence::Conversion;
 
 mod cache;

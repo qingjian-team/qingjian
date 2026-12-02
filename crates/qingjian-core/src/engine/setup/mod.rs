@@ -7,7 +7,7 @@ use super::aux_code::is_valid_aux_code_key;
 use super::{
     DEFAULT_AUX_CODE_KEY, ENGLISH_CANDIDATES_MAX, Engine, GlossFiller, InputLogger, ModeKeys,
     NEURAL_MARGIN, NEURAL_WEIGHT, Predictor, RESCORE_CONTEXT_CHARS, Translator, UsageMeter,
-    UsageSummary, VocabularyTracker, marked_rest,
+    UsageSummary, VocabularyTracker,
 };
 use crate::candidate::Language;
 use crate::correction::TypoCosts;
@@ -24,6 +24,7 @@ use crate::traditional::{Traditional, TraditionalVariant};
 use qingjian_dictionary::{AuxCodeLookup, CodeTable, WordList};
 
 use crate::code_scheme::CodeScheme;
+use crate::engine::keys::marked_rest;
 use std::sync::Arc;
 
 impl Engine {

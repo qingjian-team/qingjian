@@ -1,10 +1,9 @@
 //! 整句与生成整句上屏时的词序列对齐：为个人 n-gram 转移学习提供词边界与音节。
 
 use super::super::query::EnglishTail;
-use super::super::{
-    CHOICE_SENTENCE_CANDIDATES, Engine, SENTENCE_CANDIDATES, segment_longest_prefix,
-};
+use super::super::{CHOICE_SENTENCE_CANDIDATES, Engine, SENTENCE_CANDIDATES};
 use crate::candidate::{Candidate, CandidateKind};
+use crate::engine::keys::segment_longest_prefix;
 use crate::{Segmentation, parser, sentence};
 
 impl Engine {
