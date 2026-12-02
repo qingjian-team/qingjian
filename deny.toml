@@ -103,3 +103,23 @@ multiple-versions = "allow"
 # 通配依赖（workspace 里的 path 依赖不带版本号），一开就把全部 20 个工作区成员全报一遍。
 # 那不是真的通配依赖——同版本路径依赖没有「被 update 换掉」的风险，锁文件里是锁着 rev 的。
 # 真要防外部通配依赖，用 `cargo deny check bans --hide-inclusion-graph` 自己看一眼更直接。
+
+# 依赖方向由 cargo-deny 的 wrappers 守：只有 allow 里点名的包可以直接依赖 crate，
+# 工作区外的包（bamboo-slip 之类）一旦依赖它也会被拦下。
+# 分层说明见 docs/design/architecture.md。
+
+[[bans.wrappers]]
+crate = "qingjian-core"
+allow = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+
+[[bans.wrappers]]
+crate = "qingjian-platform"
+allow = ["qingjian-cli", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-macos", "qingjian-settings", "qingjian-update", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+
+[[bans.wrappers]]
+crate = "qingjian-render"
+allow = ["qingjian-android", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+
+[[bans.wrappers]]
+crate = "qingjian-update"
+allow = ["qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
