@@ -104,22 +104,26 @@ multiple-versions = "allow"
 # 那不是真的通配依赖——同版本路径依赖没有「被 update 换掉」的风险，锁文件里是锁着 rev 的。
 # 真要防外部通配依赖，用 `cargo deny check bans --hide-inclusion-graph` 自己看一眼更直接。
 
-# 依赖方向由 cargo-deny 的 wrappers 守：只有 allow 里点名的包可以直接依赖 crate，
-# 工作区外的包（bamboo-slip 之类）一旦依赖它也会被拦下。
+# 依赖方向：cargo-deny 的 [[bans.deny]] + wrappers —— 只有 wrappers 里点名的包
+# 可以直接依赖该 crate，别的包（含工作区外的 bamboo-slip 之类）一依赖就红。
 # 分层说明见 docs/design/architecture.md。
 
-[[bans.wrappers]]
-crate = "qingjian-core"
-allow = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+[[bans.deny]]
+name = "qingjian-core"
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+reason = "Core 不碰渲染层与词库的实现细节；只有点名的那几个包能直接用 Core"
 
-[[bans.wrappers]]
-crate = "qingjian-platform"
-allow = ["qingjian-cli", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-macos", "qingjian-settings", "qingjian-update", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+[[bans.deny]]
+name = "qingjian-platform"
+wrappers = ["qingjian-cli", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-macos", "qingjian-settings", "qingjian-update", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+reason = "Core 不碰平台层：只有壳与上层程序能依赖 platform"
 
-[[bans.wrappers]]
-crate = "qingjian-render"
-allow = ["qingjian-android", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+[[bans.deny]]
+name = "qingjian-render"
+wrappers = ["qingjian-android", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+reason = "渲染层不拿引擎"
 
-[[bans.wrappers]]
-crate = "qingjian-update"
-allow = ["qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+[[bans.deny]]
+name = "qingjian-update"
+wrappers = ["qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+reason = "更新流程不碰引擎"
