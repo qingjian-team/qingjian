@@ -19,7 +19,7 @@ impl Engine {
         let mut items = match shortcut::generated_call(body) {
             Some((keyword, args)) => self.generated_candidates(keyword, args),
             None => {
-                let now = jiff::Zoned::now();
+                let now = jiff::ZonedDateTime::now();
                 // 参数位置上打了 `cb`：按剪贴板来源取一份，别的模式一行都不用改
                 if self.v_clipboard_cb {
                     shortcut::candidates_with_clipboard_rules(

@@ -122,7 +122,7 @@ pub fn candidates(input: &str, expression: char, now: &ZonedDateTime) -> Vec<Can
 pub fn candidates_with_clipboard(
     input: &str,
     expression: char,
-    now: &Zoned,
+    now: &ZonedDateTime,
     clipboard: &dyn clipboard::Source,
 ) -> Vec<Candidate> {
     let rules = clipboard::Rules::default();
@@ -133,7 +133,7 @@ pub fn candidates_with_clipboard(
 pub fn candidates_with_clipboard_rules(
     input: &str,
     expression: char,
-    now: &Zoned,
+    now: &ZonedDateTime,
     clipboard: &dyn clipboard::Source,
     rules: &clipboard::Rules,
 ) -> Vec<Candidate> {
@@ -167,7 +167,7 @@ pub fn candidates_with_modes(
 pub fn candidates_with_modes_and_clipboard(
     input: &str,
     expression: char,
-    now: &Zoned,
+    now: &ZonedDateTime,
     sub_modes: bool,
     clipboard: Option<(&dyn clipboard::Source, &clipboard::Rules)>,
 ) -> Vec<Candidate> {
@@ -417,7 +417,7 @@ mod tests {
             }
         }
 
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let source = Fixed("1\n2\n2\n4");
         let stat: Vec<String> = candidates_with_clipboard("vstat;cb", 'v', &now, &source)
             .into_iter()
