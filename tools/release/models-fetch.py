@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """随包模型从模型仓库（qingjian-team/qingjian-models）取：按 tools/release/models.lock 下载分块、拼回压缩包核对 SHA-256，解出模型文件放到锁文件写的位置。
 
-    tools/release/models-fetch.py            # 下载 + 核对 + 解开；缓存里已有且核对得上的不重下
-    tools/release/models-fetch.py --verify   # 不联网，只核对缓存的压缩包与解开的文件
+    tools/release/models-fetch.py                       # 下载 + 核对 + 解开全部平台模型；缓存里已有且核对得上的不重下
+    tools/release/models-fetch.py --verify              # 不联网，只核对缓存的压缩包与解开的文件
+    tools/release/models-fetch.py --platform linux      # 只处理该平台（macos / windows / linux / android）随包的模型
 
-锁文件一行一个：`<标签> = <压缩包的 SHA-256> <装成的文件>`，文件相对仓库根。压缩包里是 `<模型目录>/<文件>` 加 LICENSE，按文件名取那一个。
+锁文件一行一个：`<标签> = <压缩包的 SHA-256> <装成的文件> [平台...]`，文件相对仓库根。压缩包里是 `<模型目录>/<文件>` 加 LICENSE，优先按同名取，否则取包里唯一一个同扩展名文件。
 data-fetch.sh 会调它，CI 与各平台打包脚本都不用另外跑。
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import sys
@@ -27,21 +29,27 @@ RELEASE_HOSTS = (
 )
 
 
-def read_lock() -> list[tuple[str, str, str]]:
+def read_lock() -> list[tuple[str, str, str, tuple[str, ...]]]:
     entries = []
     for line in LOCK.read_text("utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         tag, _, rest = line.partition("=")
-        sha, installed = rest.split()
-        entries.append((tag.strip(), sha, installed))
+        sha, installed, *platforms = rest.split()
+        entries.append((tag.strip(), sha, installed, tuple(platforms)))
     return entries
 
 
 def member(archive: tarfile.TarFile, name: str) -> tarfile.TarInfo:
-    for info in archive.getmembers():
-        if info.isfile() and Path(info.name).name == name:
+    files = [info for info in archive.getmembers() if info.isfile()]
+    for info in files:
+        if Path(info.name).name == name:
             return info
+    suffix = Path(name).suffix
+    if suffix:
+        by_suffix = [info for info in files if Path(info.name).suffix == suffix]
+        if len(by_suffix) == 1:
+            return by_suffix[0]
     sys.exit(f"{archive.name} has no {name}")
 
 
@@ -77,9 +85,15 @@ def download_archive(tag: str, expected: str, target: Path) -> None:
     partial.replace(target)
 
 
-def fetch(verify_only: bool) -> None:
+def fetch(verify_only: bool, platform: str | None) -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
-    for tag, sha, installed in read_lock():
+    all_entries = read_lock()
+    entries = [
+        entry
+        for entry in all_entries
+        if platform is None or not entry[3] or platform in entry[3]
+    ]
+    for tag, sha, installed, _ in entries:
         packed = CACHE / f"{tag}.tar.gz"
         target = ROOT / installed
         if not (packed.is_file() and sha256(packed) == sha):
@@ -99,17 +113,18 @@ def fetch(verify_only: bool) -> None:
         partial.replace(target)
         print(f"{installed}  {tag} (unpacked)")
     if not verify_only:
-        locked = {f"{tag}.tar.gz" for tag, _, _ in read_lock()}
+        locked = {f"{tag}.tar.gz" for tag, _, _, _ in all_entries}
         for stale in CACHE.glob("*.tar.gz"):
             if stale.name not in locked:
                 stale.unlink()
 
 
 def main(args: list[str]) -> int:
-    if args in ([], ["--verify"]):
-        fetch(verify_only=bool(args))
-    else:
-        sys.exit(__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--verify", action="store_true", help="不联网，只核对缓存与解开的文件")
+    parser.add_argument("--platform", choices=("macos", "windows", "linux", "android"), help="只处理该平台随包的模型")
+    parsed = parser.parse_args(args)
+    fetch(verify_only=parsed.verify, platform=parsed.platform)
     return 0
 
 

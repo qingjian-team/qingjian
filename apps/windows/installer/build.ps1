@@ -37,13 +37,13 @@ if ($Sign) {
 
 # 0) 产品数据缺一样就停：与 .iss 的 [Files] 一致，免得编译几分钟后才在 iscc 那步报错，
 #    更免得少了码表的包照样能装（以前它标了 skipifsourcedoesntexist，缺了也悄悄打包）。本地整句模型不随包。
-python (Join-Path $Repo 'tools\release\models-fetch.py')
+python (Join-Path $Repo 'tools\release\models-fetch.py') --platform windows
 if ($LASTEXITCODE -ne 0) { throw "取随包模型失败（退出码 $LASTEXITCODE）" }
 python (Join-Path $Repo 'tools\release\dicts-fetch.py')
 if ($LASTEXITCODE -ne 0) { throw "取随包词库失败（退出码 $LASTEXITCODE）" }
 $data = @(
     'data\generated\dict.qj',
-    'data\generated\lm.qj',
+    'data\generated\zhangju-full.qjm',
     'data\generated\glossary-en.qj',
     'data\generated\glossary-zh.qj',
     'data\generated\english.qj',

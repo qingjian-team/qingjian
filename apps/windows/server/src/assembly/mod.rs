@@ -10,10 +10,9 @@ use std::time::Instant;
 use qingjian_core::{EmojiTable, Engine, Language};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, InputLog, PanelUsage, UsageStats, VocabularyBook};
-use qingjian_lm::{MixedModel, TRIGRAM_WEIGHT, TrigramModel};
 use qingjian_platform::code_tables::AuxCodeSources;
 use qingjian_platform::pronunciations::load_english_pronunciations;
-use qingjian_platform::{Config, UserDirs, extra_dictionaries, model_words};
+use qingjian_platform::{Config, UserDirs, extra_dictionaries};
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
 
 use crate::error::ServerError;
@@ -21,8 +20,8 @@ use crate::error::ServerError;
 pub use self::language_model::LanguageModelFiles;
 pub use self::spec::AssemblySpec;
 
-/// 知意三元模型在下载的模型目录里的位置（与各版知意的目录并列）。
-const ZHIYI_NGRAM: &str = "zhiyi-ngram/zh.ngram";
+/// 旧版随知意下载的外部三元模型目录名：随包已内置含章·章句三元模型，启动时清理残留。
+const LEGACY_ZHIYI_NGRAM_DIR: &str = "zhiyi-ngram";
 
 pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     let started = Instant::now();
@@ -94,81 +93,37 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         tracing::info!(words = table.len(), "emoji table loaded");
         engine = engine.with_emoji(table);
     }
-    let mut bigram = None;
     if let Some(files) = &spec.language_model {
         let started = Instant::now();
         let model = files.load()?;
+        let meta = model.metadata();
         tracing::info!(
-            words = model.word_count(),
-            bigrams = model.bigram_count(),
+            name = meta.map_or("raw", |m| m.name.as_str()),
+            version = meta.map_or("raw", |m| m.version.as_str()),
             load_ms = started.elapsed().as_millis(),
-            "language model loaded"
+            "trigram language model loaded"
         );
-        bigram = Some(model);
-    }
-    let models = spec.user.as_ref().map(UserDirs::models);
-    match (models.as_deref().and_then(load_trigram), bigram) {
-        (Some((phrase, lattice)), bigram) => {
-            if let Some(dir) = &models {
-                let words = load_model_words(&engine, &phrase, &dir.join(ZHIYI_NGRAM), &spec.dict);
-                engine.set_model_words(words);
-            }
-            engine.set_phrase_model(Some(Arc::new(phrase)));
-            engine = engine.with_language_model(match bigram {
-                Some(bigram) => Box::new(MixedModel::new(
-                    Box::new(lattice),
-                    Box::new(bigram),
-                    TRIGRAM_WEIGHT,
-                )),
-                None => Box::new(lattice),
-            });
+        engine.set_phrase_model(Some(Arc::clone(&model) as _));
+        engine = engine.with_language_model(Box::new(model));
+        if let Some(user) = &spec.user {
+            cleanup_legacy_zhiyi_ngram(&user.models());
         }
-        (None, Some(bigram)) => engine = engine.with_language_model(Box::new(bigram)),
-        (None, None) => {}
     }
     Ok(engine)
 }
 
-/// 用户放进 `downloads\models\zhiyi-ngram\` 的知意三元模型：映射两份，一份给选词重排、一份进整句词图（同一文件，页面共用）。
-fn load_trigram(models: &Path) -> Option<(TrigramModel, TrigramModel)> {
-    let path = models.join(ZHIYI_NGRAM);
-    if !path.is_file() {
-        return None;
+/// 随包已切换为含章·章句三元模型，清理旧版本遗留在 `downloads\models\zhiyi-ngram\` 下的外部 `zh.ngram` 及缓存。
+fn cleanup_legacy_zhiyi_ngram(models: &Path) {
+    let dir = models.join(LEGACY_ZHIYI_NGRAM_DIR);
+    if !dir.exists() {
+        return;
     }
-    let started = Instant::now();
-    match TrigramModel::open(&path).and_then(|a| Ok((a, TrigramModel::open(&path)?))) {
-        Ok((phrase, lattice)) => {
-            tracing::info!(
-                unigrams = phrase.unigram_count(),
-                trigrams = phrase.trigram_count(),
-                load_ms = started.elapsed().as_millis(),
-                "三元模型已加载"
-            );
-            Some((phrase, lattice))
-        }
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => tracing::info!(path = %dir.display(), "removed legacy zhiyi-ngram directory"),
         Err(error) => {
-            tracing::warn!(path = %path.display(), %error, "三元模型加载失败，整句只用二元模型");
-            None
+            tracing::warn!(path = %dir.display(), %error, "failed to remove legacy zhiyi-ngram directory");
         }
     }
-}
-
-/// 三元模型词表里词库没有的词（摸鱼、老梗），作补充词库：缓存在模型旁边，模型或主词库换了才重建（第一次约一秒）。
-/// 判断哪些词已有时参照主词库与已装的附加词库；戳只看模型与主词库：导入一本词库不该让缓存作废。
-fn load_model_words(
-    engine: &Engine,
-    model: &TrigramModel,
-    model_path: &Path,
-    dict: &Path,
-) -> Option<Dictionary> {
-    let stamp = model_words::stamp(&[model_path, dict]);
-    model_words::load(&model_words::cache_path(model_path), &stamp, || {
-        let mut references = vec![engine.dictionary()];
-        references.extend(engine.extra_dictionaries());
-        qingjian_dictionary::supplement(model.vocabulary(), &references)
-            .inspect_err(|error| tracing::warn!(%error, "三元模型词表补词失败"))
-            .ok()
-    })
 }
 
 /// 读不了就退回只在内存里学，不拿空表覆盖用户文件。
@@ -279,4 +234,28 @@ fn load_emoji(paths: &[std::path::PathBuf]) -> Option<EmojiTable> {
         }
     }
     merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_legacy_zhiyi_ngram_removes_stale_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "qingjian-legacy-zhiyi-ngram-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let legacy = root.join(LEGACY_ZHIYI_NGRAM_DIR);
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join("zh.ngram"), b"stale").unwrap();
+        std::fs::write(legacy.join("zh.words.qj"), b"cache").unwrap();
+
+        cleanup_legacy_zhiyi_ngram(&root);
+        assert!(!legacy.exists());
+        // 不存在时再次调用安全返回
+        cleanup_legacy_zhiyi_ngram(&root);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

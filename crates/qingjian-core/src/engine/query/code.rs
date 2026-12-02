@@ -93,7 +93,12 @@ impl Engine {
                 self.personal(),
                 self.chain.context(),
                 item.hit.text,
-                sentence::fallback_log_prob(item.hit.frequency, item.hit.secondary, log_total),
+                sentence::fallback_log_prob(
+                    item.hit.text,
+                    item.hit.frequency,
+                    item.hit.secondary,
+                    log_total,
+                ),
             );
             (choice, log_prob)
         });

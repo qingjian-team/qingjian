@@ -10,7 +10,7 @@ use super::super::{
     SearchInput, SearchLimits, SpanCache, SpanWord, fallback_log_prob, kept_hits, reading_cost,
 };
 use super::{NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor};
-use crate::ranking::weight_bonus;
+use crate::ranking::path_weight_bonus;
 
 /// 在音节 DAG 上做一次统一 bigram Viterbi，返回得分最高的整句路径。
 pub fn convert_lattice<W, C>(
@@ -158,8 +158,9 @@ fn expand<'ctx, 'g, 'b, W, C>(
         if !hits.is_empty() {
             *ctx.any = true;
             for (_, hit) in kept_hits(&hits, limit, ctx.start, ctx.input.emission) {
-                let bonus = weight_bonus((ctx.input.weight)(&hit.text));
-                let fallback = fallback_log_prob(hit.frequency, hit.secondary, ctx.log_total);
+                let bonus = path_weight_bonus((ctx.input.weight)(&hit.text), hit.syllables.len());
+                let fallback =
+                    fallback_log_prob(&hit.text, hit.frequency, hit.secondary, ctx.log_total);
                 let emitted = (ctx.input.emission)(ctx.start, &hit.text, &hit.syllables);
                 let (score, back) = best_predecessor(
                     ctx.nodes,

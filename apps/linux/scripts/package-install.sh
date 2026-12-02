@@ -22,7 +22,7 @@ if ((${#missing[@]})); then
 fi
 install_prefix=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$install_prefix")
 # 随包模型与词库带的是下载缓存，按 models.lock / dicts.lock 核对后解开，不联网
-python3 "$here/tools/release/models-fetch.py"
+python3 "$here/tools/release/models-fetch.py" --platform linux
 python3 "$here/tools/release/dicts-fetch.py"
 python3 "$here/files.py" install "$install_prefix" --root "$here" --server "$here/bin/qingjian-linux-server" --settings "$here/bin/qingjian-settings" --plugin "$here/lib/qingjian.so"
 printf '已安装。手动启动：%s/bin/qingjian-linux-server\n重启 Fcitx5，在配置工具取消“仅显示当前语言”后添加“青简”。\n设置：应用菜单里的“青简设置”，或 %s/bin/qingjian-settings\n' "$install_prefix" "$install_prefix"

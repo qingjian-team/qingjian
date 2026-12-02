@@ -1,4 +1,4 @@
-//! TSV → `.qj`：解析成内存结构后原样落盘，加上元数据；`model` 是三件套目录 → `.qjm`，
+//! TSV → `.qj`：解析成内存结构后原样落盘，加上元数据；`model` 是三件套目录 → `.qjm`，`trigram` 是 `.ngram` → `.qjm`，
 //! `codes` 是唯一带计算的一种（笔画表 + 词库 → 码表，见 `codes` 模块）。
 
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::time::Instant;
 use qingjian_core::Language;
 use qingjian_dictionary::{CodeTable, Dictionary, WordList};
 use qingjian_format::Metadata;
-use qingjian_lm::BigramModel;
+use qingjian_lm::TrigramModel;
 use qingjian_translate::Glossary;
 
 use crate::args::PackKind;
@@ -84,19 +84,6 @@ pub fn pack(
             dictionary.write_qj(&out, &metadata)?;
             report(&out, dictionary.len(), started);
         }
-        PackKind::Lm => {
-            let (unigram, bigram) = match inputs {
-                [unigram, bigram, ..] => (unigram.clone(), bigram.clone()),
-                _ => (
-                    out_dir.join("lm-unigram.tsv"),
-                    out_dir.join("lm-bigram.tsv"),
-                ),
-            };
-            let model = BigramModel::from_paths(&unigram, &bigram)?;
-            let out = out_dir.join("lm.qj");
-            model.write_qj(&out, &metadata)?;
-            report(&out, model.bigram_count(), started);
-        }
         PackKind::Glossary => {
             let language: Language = language.parse().map_err(|_| ConvertError::Format {
                 path: PathBuf::from(language),
@@ -158,6 +145,23 @@ pub fn pack(
                 usize::try_from(parameters).unwrap_or(usize::MAX),
                 started,
             );
+        }
+        PackKind::Trigram => {
+            let [input] = inputs else {
+                return Err(ConvertError::Format {
+                    path: PathBuf::from("--input"),
+                    line: 0,
+                    reason: "trigram takes exactly one input .ngram or .qjm file".to_owned(),
+                });
+            };
+            let out = paths.output.map(Path::to_path_buf).unwrap_or_else(|| {
+                let stem = input.file_stem().unwrap_or_default();
+                out_dir.join(stem).with_extension("qjm")
+            });
+            let model = TrigramModel::open(input)?;
+            model.write_qjm(&out, &metadata)?;
+            let total = model.unigram_count() + model.bigram_count() + model.trigram_count();
+            report(&out, total, started);
         }
         PackKind::Codes => {
             let stroke = paths

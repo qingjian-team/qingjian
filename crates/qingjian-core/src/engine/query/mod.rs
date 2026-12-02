@@ -122,6 +122,12 @@ impl Engine {
                 .take(QuerySnapshot::MAX_CANDIDATES)
                 .map(|c| c.text.clone())
                 .collect(),
+            lead_sentence: query
+                .candidates
+                .items
+                .iter()
+                .find(|c| matches!(c.kind, CandidateKind::Sentence | CandidateKind::Generated))
+                .map(|c| c.text.clone()),
             rescored: self.last_rescored.get(),
             choice: self.last_choice.get(),
         });

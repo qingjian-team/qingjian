@@ -35,8 +35,9 @@ pub use tier::ChoiceTier;
 /// 最多看前这么多条候选（知意 `laya` 的 2 × 每页 9 条），各档在这以内取。
 const WINDOW: usize = 18;
 
-/// 用户选过的词库词至少这么多字，选择次数才压过整句与选词模型（[`Engine::chosen_long_word`]、
-/// `insert_sentence` 与九宫格整句插入共用）。两字词库词仍交给上下文定（`shiyong` 选过 使用，这次要 是用）。
+/// 选词模型重排里，用户选过的词库词至少这么多字才无条件压过模型（[`Engine::chosen_long_word`]）；
+/// 两字词库词在有上下文时仍交给选词模型裁决（`shiyong` 选过 使用，这次要 是用）。
+/// 本地整句插入（`Engine::chosen_word_beats_sentence`）也以此为单次即可优先的长词门槛。
 pub(in crate::engine) const CHOSEN_WORD_MIN_CHARS: usize = 3;
 
 /// 至少这么多条可比的才重排。
@@ -232,9 +233,9 @@ impl Engine {
         }
     }
 
-    /// 用户在这串键下选得比模型挑的 `best` 多的三字及以上词库词或用户自造词（在 `whole` 里的序号）：模型看不到个人学习，
-    /// 语言模型又不认识 左上角、多孩家庭 或自造短词（清简、奶龙），按分数它们每次都输给模型偏爱的候选。
-    /// 普通两字词库词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
+    /// 用户在这串键下选得比模型挑的 `best` 多的三字及以上词或整句、或用户自造词（在 `whole` 里的序号）：
+    /// 模型看不到个人学习，语言模型又不认识 左上角、多孩家庭、未侵权 或自造短词（清简、奶龙），按分数它们每次都输给
+    /// 模型偏爱的候选。普通两字词库词不这样，同一串键这次要词还是要整句由上下文定（`shiyong` 选过 使用，这次要 是用）。
     fn chosen_long_word(
         &self,
         items: &[Candidate],
@@ -246,9 +247,16 @@ impl Engine {
         (0..whole.len())
             .filter(|&k| {
                 let candidate = &items[whole[k].0];
-                candidate.kind == CandidateKind::Chinese
-                    && (candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
-                        || self.is_user_word(candidate))
+                match candidate.kind {
+                    CandidateKind::Chinese => {
+                        candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                            || self.is_user_word(candidate)
+                    }
+                    CandidateKind::Sentence => {
+                        candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
+                    }
+                    _ => false,
+                }
             })
             .max_by_key(|&k| weight(k))
             .filter(|&k| weight(k) > weight(best))

@@ -3,17 +3,31 @@ use std::path::Path;
 
 use qingjian_android::{Frame, InputOptions, Session};
 use qingjian_core::Engine;
+use qingjian_core::sentence::LanguageModel;
 use qingjian_dictionary::Dictionary;
-use qingjian_lm::BigramModel;
 
-const UNIGRAM: &str = "<s>\t100\n我们\t50\n一起\t30\n去\t20\n吧\t10\n";
-const BIGRAM: &str = "我们\t一起\t25\n我们\t去\t5\n一起\t去\t9\n";
+/// 「我们」后面接「一起」「去」，「一起」后面接「去」。
+struct FollowModel;
+
+impl LanguageModel for FollowModel {
+    fn log_prob(&self, _previous: Option<&str>, _word: &str) -> Option<f64> {
+        None
+    }
+
+    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+        let words: &[&str] = match previous {
+            "我们" => &["一起", "去"],
+            "一起" => &["去"],
+            _ => &[],
+        };
+        words.iter().take(limit).map(|w| (*w).to_owned()).collect()
+    }
+}
 
 fn session() -> Session {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/sample");
-    let model = BigramModel::parse(UNIGRAM, BIGRAM).unwrap();
     let engine = Engine::new(Dictionary::from_path(sample.join("dict.tsv")).unwrap())
-        .with_language_model(Box::new(model));
+        .with_language_model(Box::new(FollowModel));
     let code_table =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/sample/wubi86.tsv");
     let user_dir = std::env::temp_dir().join(format!("qingjian-follow-{}", std::process::id()));

@@ -205,3 +205,139 @@ fn vocabulary_lists_every_word_with_its_unigram() {
     let (_, log10) = words.iter().find(|(text, _)| *text == "这次").unwrap();
     assert!((log10 + 3.5).abs() < 1e-3, "{log10}");
 }
+
+#[test]
+fn sentence_start_transitions_and_successors_work_when_bos_exists() {
+    use qingjian_core::sentence::LanguageModel;
+
+    let file = build(
+        &["<unk>", "<s>", "</s>", "我", "想", "去", "的"],
+        &[
+            (-6.0, 0.0),
+            (-16.0, -0.2),
+            (-1.0, 0.0),
+            (-2.0, -0.3),
+            (-2.5, -0.3),
+            (-3.0, -0.2),
+            (-1.2, -0.1),
+        ],
+        &[
+            ("<s>", "我", -0.6, -0.1),
+            ("<s>", "的", -3.5, 0.0),
+            ("我", "想", -0.9, -0.1),
+            ("我", "去", -1.4, 0.0),
+            ("我", "</s>", -0.2, 0.0),
+        ],
+        &[("<s>", "我", "想", -0.4)],
+        "bos",
+    );
+    let model = TrigramModel::open(file.path()).unwrap();
+    let ln = |log10: f64| log10 * std::f64::consts::LN_10;
+    let close = |a: Option<f64>, b: f64| (a.unwrap() - b).abs() < 1e-3;
+    let blend = |a: f64, b: f64| (0.5 * 10.0_f64.powf(a) + 0.5 * 10.0_f64.powf(b)).log10();
+
+    // 句首二元与句首三元按 0.5 与无 <s> 平滑概率线性插值，兼顾句首偏好与非句首词下界
+    let p_wo = blend(-0.6, -2.0);
+    let p_xiang = blend(-0.4, -0.9);
+    let p_de = blend(-3.5, -1.2);
+    assert!(close(model.log_prob(None, "我"), ln(p_wo)));
+    assert!(close(model.log_prob_trigram(None, None, "我"), ln(p_wo)));
+    assert!(close(
+        model.log_prob_trigram(None, Some("我"), "想"),
+        ln(p_xiang)
+    ));
+    // 非句首词「去」（无 <s> 二元）不会因 bow(<s>) 暴跌到一元概率远下方
+    assert!(model.log_prob(None, "去").unwrap() > ln(-3.4));
+    // 无上文整句打分也走同一句首插值
+    let scores = model.score_texts("", &["我想", "的"]);
+    assert!((scores[0] - ln(p_wo + p_xiang)).abs() < 1e-3, "{scores:?}");
+    assert!((scores[1] - ln(p_de)).abs() < 1e-3, "{scores:?}");
+
+    // 后继联想按二元概率降序并过滤 </s> / <unk> 等控制记号
+    assert_eq!(model.successors("我", 5), vec!["想", "去"]);
+    assert_eq!(model.successors("我", 1), vec!["想"]);
+    assert!(model.successors("我", 0).is_empty());
+    assert!(model.successors("不存在", 5).is_empty());
+}
+
+#[test]
+fn qjm_round_trip_preserves_metadata_and_scores() {
+    use qingjian_core::sentence::LanguageModel;
+    use qingjian_format::Metadata;
+
+    let raw = build(
+        &["<unk>", "<s>", "我", "想", "去"],
+        &[
+            (-6.0, 0.0),
+            (-16.0, -0.2),
+            (-2.0, -0.3),
+            (-2.5, -0.3),
+            (-3.0, -0.2),
+        ],
+        &[("<s>", "我", -0.6, -0.1), ("我", "想", -0.9, -0.1)],
+        &[("<s>", "我", "想", -0.4)],
+        "qjm-src",
+    );
+    let source = TrigramModel::open(raw.path()).unwrap();
+    assert!(source.metadata().is_none());
+
+    let packed_path = std::env::temp_dir().join(format!(
+        "qingjian-trigram-{}-roundtrip.qjm",
+        std::process::id()
+    ));
+    let metadata = Metadata {
+        name: "青简·章句".to_owned(),
+        license: "Apache-2.0".to_owned(),
+        version: "2026-12-01".to_owned(),
+        ..Metadata::default()
+    };
+    source.write_qjm(&packed_path, &metadata).unwrap();
+    let packed = TrigramModel::open(&packed_path).unwrap();
+    let _ = std::fs::remove_file(&packed_path);
+
+    let got_meta = packed.metadata().expect("qjm should carry metadata");
+    assert_eq!(got_meta.name, "青简·章句");
+    assert_eq!(got_meta.license, "Apache-2.0");
+    assert_eq!(got_meta.version, "2026-12-01");
+    assert_eq!(
+        got_meta.entries,
+        (source.unigram_count() + source.bigram_count() + source.trigram_count()) as u64
+    );
+    assert_eq!(packed.bytes(), source.bytes());
+    assert_eq!(packed.log_prob(None, "我"), source.log_prob(None, "我"));
+    assert_eq!(
+        packed.log_prob_trigram(None, Some("我"), "想"),
+        source.log_prob_trigram(None, Some("我"), "想")
+    );
+    assert_eq!(packed.successors("我", 5), source.successors("我", 5));
+    assert_eq!(
+        packed.score_texts("", &["我想", "我去"]),
+        source.score_texts("", &["我想", "我去"])
+    );
+}
+
+#[test]
+fn successors_merge_bigrams_and_compound_word_prefixes() {
+    use qingjian_core::sentence::LanguageModel;
+
+    // 词表含复合词「谢谢你」「谢谢您」，二元表含「谢谢 大家」：合并后高频复合词后缀「你」排最前，
+    // 二元「大家」校准后与「您」正确穿插排序，且不重复。
+    let file = build(
+        &["<unk>", "大家", "谢谢", "谢谢你", "谢谢大家", "谢谢您"],
+        &[
+            (-6.0, 0.0),
+            (-3.0, 0.0),
+            (-4.2, -0.3),
+            (-4.8, 0.0),
+            (-6.8, 0.0),
+            (-5.9, 0.0),
+        ],
+        &[("谢谢", "大家", -2.1, 0.0)],
+        &[],
+        "compound-successors",
+    );
+    let model = TrigramModel::open(file.path()).unwrap();
+    assert_eq!(model.successors("谢谢", 5), vec!["你", "大家", "您"]);
+    // 词表里不存在的前词也能凭前缀复合词补全
+    assert_eq!(model.successors("谢", 2), vec!["谢", "谢你"]);
+}

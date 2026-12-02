@@ -86,7 +86,7 @@ Source: "{#Repo}\apps\windows\tsf\resources\qingjian.ico"; DestDir: "{app}"; Fla
 ; —— 随包生成数据（只装运行时要的 .qj / .tsv，不装 dev 中间产物）——
 ; 随包词库从词库仓库取（tools\release\dicts.lock，data-fetch.sh 解到 data\generated），换随包词库要同步这几行与 build.ps1
 Source: "{#Repo}\data\generated\dict.qj";               DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\lm.qj";                 DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\zhangju-full.qjm";      DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\glossary-en.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\glossary-zh.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\english.qj";            DestDir: "{app}\data\generated"; Flags: ignoreversion
@@ -170,6 +170,8 @@ Type: filesandordirs; Name: "{app}\codes"
 Type: filesandordirs; Name: "{app}\assets\schemes"
 ; 随包音标表的旧位置，现在是 data\generated\english-ipa.qj
 Type: filesandordirs; Name: "{app}\assets\lexicon"
+; 旧版二元语言模型（已被含章·章句三元语言模型替代），升级时清掉
+Type: files; Name: "{app}\data\generated\lm.qj"
 ; 旧版本随包的领域词库、其他语种释义表与 TSV 词表：现在只随包 dicts.lock 里那几本，别的在设置里下载到用户目录。
 ; 先清掉再装，成语词库与通用扩展词库随后照样装回 dicts\
 Type: filesandordirs; Name: "{app}\data\generated\dicts"

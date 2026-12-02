@@ -627,3 +627,43 @@ fn convert_lattice_picks_best_boundary_across_dag_and_handles_placeholders() {
     assert!(fallback.has_placeholder());
     assert_eq!(fallback.text, "fo");
 }
+
+#[test]
+fn path_weight_bonus_prevents_single_char_stacking_over_chosen_word() {
+    struct WeixinModel;
+    impl LanguageModel for WeixinModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                // 冷启动时 微信（-6.0）优于 为 + 新（-3.5 + -3.5 = -7.0）
+                (None, "微信") => Some(-6.0),
+                (None, "为") => Some(-3.5),
+                (Some("为"), "新") => Some(-3.5),
+                _ => None,
+            }
+        }
+    }
+    let dictionary =
+        Dictionary::parse("微信\twei xin\t5000\n为\twei\t90000\n新\txin\t90000\n").unwrap();
+    let patterns = complete(&["wei", "xin"]);
+    let conversion = convert(
+        &SearchInput::new(
+            &[&dictionary],
+            &WeixinModel,
+            Personal::NONE,
+            // 三个词都打满用户词频上限：两单字不能再靠多吃一份 weight_bonus 反超两字整词
+            |text| {
+                if matches!(text, "微信" | "为" | "新") {
+                    20
+                } else {
+                    0
+                }
+            },
+            |_, _| 0.0,
+        ),
+        &patterns,
+        &mut SpanCache::default(),
+    )
+    .unwrap();
+    assert_eq!(conversion.text, "微信");
+    assert_eq!(conversion.word_count(), 1);
+}

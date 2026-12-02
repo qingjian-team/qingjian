@@ -5,6 +5,7 @@ mod language_model;
 mod spec;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use qingjian_core::{EmojiTable, Engine, Language};
@@ -92,10 +93,14 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         let started = Instant::now();
         match files.load() {
             Ok(model) => {
+                let meta = model.metadata();
                 tracing::info!(
+                    name = meta.map_or("raw", |m| m.name.as_str()),
+                    version = meta.map_or("raw", |m| m.version.as_str()),
                     load_ms = started.elapsed().as_millis(),
-                    "language model loaded"
+                    "trigram language model loaded"
                 );
+                engine.set_phrase_model(Some(Arc::clone(&model) as _));
                 engine = engine.with_language_model(Box::new(model));
             }
             Err(error) => {

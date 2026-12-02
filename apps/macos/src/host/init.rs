@@ -119,24 +119,19 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
         tracing::info!(words = table.len(), "emoji table loaded");
         engine = engine.with_emoji(table);
     }
-    // 语言模型可选：没有就退化成一元词频整句；打包过的 lm.qj 优先
-    let model = if let Ok(packed) = paths::resource("lm.qj") {
-        Some(BigramModel::from_path(&packed)?)
-    } else if let (Ok(unigram), Ok(bigram)) = (
-        paths::resource("lm-unigram.tsv"),
-        paths::resource("lm-bigram.tsv"),
-    ) {
-        Some(BigramModel::from_paths(&unigram, &bigram)?)
-    } else {
-        None
-    };
-    if let Some(model) = model {
+    // 语言模型可选：没有就退化成一元词频整句；随包「含章·章句」三元模型
+    if let Ok(dir) = paths::resources_dir()
+        && let Some(files) = LanguageModelFiles::find(&dir)
+    {
+        let model = files.load()?;
+        let meta = model.metadata();
         tracing::info!(
-            words = model.word_count(),
-            bigrams = model.bigram_count(),
+            name = meta.map_or("raw", |m| m.name.as_str()),
+            version = meta.map_or("raw", |m| m.version.as_str()),
             total_ms = started.elapsed().as_millis(),
-            "language model loaded"
+            "trigram language model loaded"
         );
+        engine.set_phrase_model(Some(std::sync::Arc::clone(&model) as _));
         engine = engine.with_language_model(Box::new(model));
     }
     let window = CandidateWindow::new(mtm);

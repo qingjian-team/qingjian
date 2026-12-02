@@ -28,7 +28,7 @@ duplicate = "The code {code} already has this phrase"
 [forget]
 user_word = "Deleted the user word “{text}”"
 learning = "Forgot what was learned about “{text}”"
-nothing = "“{text}” is a dictionary word with no learning records; there's nothing to delete"
+nothing = "“{text}” has no learning records; there's nothing to delete"
 
 [panel]
 translate_to = "To {language}"

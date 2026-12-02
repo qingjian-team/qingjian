@@ -19,7 +19,7 @@ use qingjian_core::sentence::{self, LanguageModel, NoLanguageModel};
 use qingjian_core::{InputLogEntry, InputSource, Learner};
 use qingjian_dictionary::Dictionary;
 use qingjian_learning::FrequencyLearner;
-use qingjian_lm::BigramModel;
+use qingjian_lm::LanguageModelFiles;
 
 use crate::args::Args;
 use crate::error::CliError;
@@ -193,23 +193,14 @@ fn default_dict() -> PathBuf {
     crate::args::default_data_file("dict.tsv")
 }
 
-/// 与 build_engine 同一套查找：lm.qj 优先，退回两张 TSV；都没有就退化为单字流（挖不出多字词）。
+/// 与 build_engine 同一套查找随包三元模型；没有就退化为单字流（挖不出多字词）。
 fn language_model() -> Box<dyn LanguageModel> {
-    let packed = PathBuf::from("data/generated/lm.qj");
-    if packed.is_file()
-        && let Ok(model) = BigramModel::from_path(&packed)
+    if let Some(files) = LanguageModelFiles::find(Path::new("data/generated"))
+        && let Ok(model) = files.load()
     {
         return Box::new(model);
     }
-    let unigram = PathBuf::from("data/generated/lm-unigram.tsv");
-    let bigram = PathBuf::from("data/generated/lm-bigram.tsv");
-    if unigram.is_file()
-        && bigram.is_file()
-        && let Ok(model) = BigramModel::from_paths(&unigram, &bigram)
-    {
-        return Box::new(model);
-    }
-    tracing::warn!("语言模型不可用，挖词退化为单字流，多字词挖不出来");
+    tracing::warn!("language model unavailable, mining degrades to single characters");
     Box::new(NoLanguageModel)
 }
 

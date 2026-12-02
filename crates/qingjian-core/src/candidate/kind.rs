@@ -44,18 +44,17 @@ impl CandidateKind {
         matches!(self, Self::Emoji | Self::Kaomoji | Self::Symbol)
     }
 
-    /// 删得掉的（[`crate::Engine::forget`]）：中文词、码表词、云端词删用户词与学习记录，英文词删个人英文词；
-    /// 整句、快捷候选、自定义短语、emoji 这些没什么可删，壳不必给删除入口。
+    /// 删得掉的（[`crate::Engine::forget`]）：中文词、码表词、云端词、整句删用户词与学习记录，英文词删个人英文词；
+    /// 快捷候选、自定义短语、emoji 这些没什么可删，壳不必给删除入口。
     pub fn forgettable(self) -> bool {
         match self {
-            Self::Chinese | Self::Code | Self::Cloud | Self::English => true,
-            Self::Shortcut
-            | Self::Custom(_)
-            | Self::Emoji
-            | Self::Kaomoji
-            | Self::Symbol
+            Self::Chinese
+            | Self::Code
+            | Self::Cloud
+            | Self::English
             | Self::Sentence
-            | Self::Generated => false,
+            | Self::Generated => true,
+            Self::Shortcut | Self::Custom(_) | Self::Emoji | Self::Kaomoji | Self::Symbol => false,
         }
     }
 }

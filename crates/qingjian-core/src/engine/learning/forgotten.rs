@@ -11,7 +11,7 @@ pub struct Forgotten {
 }
 
 impl Forgotten {
-    /// 什么都没清（词库里的词，也没学过）。
+    /// 什么都没清（词库里的词或整句，没学过）。
     pub fn is_nothing(&self) -> bool {
         !self.user_word && !self.learning
     }

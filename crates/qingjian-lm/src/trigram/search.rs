@@ -75,7 +75,12 @@ impl TrigramModel {
             }
             for state in &here {
                 for &(end, word) in &edges {
-                    let log10 = state.log10 + self.log10(state.previous, state.last, word);
+                    let step = match (state.previous, state.last) {
+                        (None, None) if start == 0 => self.bos_unigram_log10(word),
+                        (None, Some(last)) if start == 0 => self.bos_bigram_log10(last, word),
+                        (prev, last) => self.log10(prev, last, word),
+                    };
+                    let log10 = state.log10 + step;
                     let there = &mut at[end];
                     // 最近两个词相同的路径以后的走法一样，只留分高的
                     match there

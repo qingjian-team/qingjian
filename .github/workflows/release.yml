@@ -155,8 +155,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tools/release/data-fetch.sh
-          ls -la data/generated data/models/hanzhang-tongbian
+          tools/release/data-fetch.sh --platform macos
+          ls -la data/generated
 
       - name: Import signing certificates
         if: steps.secrets.outputs.sign == 'true'
@@ -238,8 +238,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tools/release/data-fetch.sh
-          ls -la data/generated data/models/hanzhang-tongbian
+          tools/release/data-fetch.sh --platform windows
+          ls -la data/generated
 
       # 与开发机同版本（7.1.0，自带简体中文翻译；Chocolatey 只有 6.x，6 的安装包不带简中）。钉死 GitHub Release 上的文件。
       - name: Install Inno Setup 7.1.0
@@ -293,7 +293,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tools/release/data-fetch.sh
+          tools/release/data-fetch.sh --platform linux
           ls -la data/generated data/models/hanzhang-tongbian
 
       - name: Build package
@@ -342,7 +342,7 @@ jobs:
       - name: Fetch product data
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tools/release/data-fetch.sh
+        run: tools/release/data-fetch.sh --platform linux
 
       - name: Build deb and rpm
         run: apps/linux/packaging/build.sh deb rpm
@@ -379,7 +379,7 @@ jobs:
       - name: Fetch product data
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tools/release/data-fetch.sh
+        run: tools/release/data-fetch.sh --platform linux
 
       - name: Build AppImage
         run: apps/linux/appimage/build.sh
@@ -436,7 +436,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tools/release/data-fetch.sh
+          tools/release/data-fetch.sh --platform android
           ls -la data/generated
 
       - name: Build signed APK

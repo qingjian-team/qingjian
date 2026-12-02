@@ -14,7 +14,7 @@ pub use parts::Parts;
 use super::kept_hits;
 use super::viterbi::{span_candidates, span_limit};
 use super::{Context, MAX_WORD_SYLLABLES, SearchInput, fallback_log_prob, transition_log_prob};
-use crate::ranking::weight_bonus;
+use crate::ranking::path_weight_bonus;
 
 /// 对齐到原句某处的一条部分路径。
 struct Partial {
@@ -150,9 +150,10 @@ where
                     {
                         continue;
                     }
-                    let fallback = fallback_log_prob(hit.frequency, hit.secondary, log_total);
+                    let fallback =
+                        fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
                     let emitted = (input.emission)(start, &hit.text, &hit.syllables);
-                    let step = weight_bonus((input.weight)(&hit.text))
+                    let step = path_weight_bonus((input.weight)(&hit.text), end - start)
                         - hit.penalty
                         - hit.tone
                         - hit.reading

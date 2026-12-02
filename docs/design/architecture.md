@@ -258,8 +258,8 @@ CSR 偏移与后继）原样落盘，打开时 mmap 整个文件、校验一遍�
   自己写风险最小。若以后碰撞或分布出问题，换成 xxh3 并把 `FORMAT_VERSION` 加一。
 - 写文件先写同目录 `.qj.tmp` 再改名；数据文件只整体替换，从不就地修改（mmap 的安全前提）。
 - 生成：`cargo run --release -p qingjian-dict-convert -- pack dict --name … --license … --source …` → `dict.qj`，
-  `pack lm --name … --license …` → `lm.qj`（发在模型仓库，打包时按 `tools/release/models.lock` 取）。`Dictionary::from_path` 按魔数自动选
-  `.qj` / TSV 路径，`BigramModel::from_path`（`.qj`）与 `from_paths`（TSV）分开；输入法与 CLI 有 `.qj` 就用它。
+  `pack trigram --name … --license …` → `.qjm`（含章·章句发在模型仓库，打包时按 `tools/release/models.lock` 取）。`Dictionary::from_path` 按魔数自动选
+  `.qj` / TSV 路径；输入法与 CLI 有 `.qj` 就用它。
   释义表、emoji 表、英文词表还是 TSV（加载各 20 ms 以内，等有需要再进容器）。
 - 格式版本不兼容时 `FORMAT_VERSION` 加一，读旧版的代码按需保留；`Kind` 编号只增不改。
 
@@ -302,10 +302,8 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   候选与词库、用户词、选择次数、个人出现次数有关，Engine 在 commit / `learner_mut` / 换 Learner 时整个清掉。
   拼写纠错的上千个变体先过无分配的 `parser::is_fully_segmentable`，剩下几个才做真正的切分。
 - 整句转换的语言模型通过 `LanguageModel` trait 注入（`sentence/language_model.rs`）：`log_prob(previous, word)`，
-  模型不认识的词返回 `None`，Core 用词库词频兜底并扣分。`qingjian-lm::BigramModel` 从 `lm.qj`（或 `lm-unigram.tsv` / `lm-bigram.tsv`）
-  加载：词表是 arena + 定长条目 + 文件里的开放寻址哈希索引；二元按前词分组成 CSR（`offsets[v]..offsets[v+1]` 是 v 的后继段，
-  段内按后词编号二分，一次查找落在一两个缓存行里），P(w|v) = 0.8·c(v,w)/c(v) + 0.2·c(w)/N。
-  数据由 `dict-convert bigram` 统计：用青简词库做一元最大概率分词（与词图同一套词表），连续汉字段为句，`<s>` 句首标记。
+  模型不认识的词返回 `None`，Core 用词库词频兜底并扣分。随包的是 `qingjian-lm::TrigramModel`（含章·章句三元模型，`.qjm` 零拷贝映射），
+  实现要点见 [notes/crate-notes.md](../notes/crate-notes.md) 的 qingjian-lm 一节。
   词图每格只留词频前 6 个词（有简拼位置的格子留 20 个：`h` 下几十个常用字，留少了句子里要的那个进不来），每个位置束宽 8。
   简拼位置就是前缀模式（`SyllablePattern.complete = false`），词库层不区分；每条路径覆盖的简拼位置相同，不需要额外罚分。
 - **个人 n-gram**（`sentence/user_ngram/` 的 `UserNgram`，由 Learner 持有、`Learner::user_ngram()` 暴露）：

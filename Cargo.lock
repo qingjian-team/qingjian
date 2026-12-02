@@ -4174,7 +4174,6 @@ dependencies = [
  "qingjian-format",
  "thiserror 2.0.21",
  "tracing",
- "zerocopy",
 ]
 
 [[package]]

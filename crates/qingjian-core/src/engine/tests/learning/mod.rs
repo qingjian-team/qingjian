@@ -4,6 +4,7 @@ use super::*;
 
 mod gloss;
 mod input_log;
+mod sentence_choice;
 
 #[test]
 fn erasing_the_last_commit_and_choosing_another_word_retracts_its_learning() {
@@ -470,4 +471,213 @@ fn erasing_wrong_sentence_and_retyping_with_corrected_typo_retracts_its_transiti
     engine.commit(&right);
     assert_eq!(shared.lock().unwrap().1.pair(Some("做"), "上"), 0);
     assert_eq!(shared.lock().unwrap().1.pair(Some("上"), "叫"), 0);
+}
+
+#[test]
+fn chosen_two_char_dictionary_word_beats_sentence_after_two_selections() {
+    struct SingleCharModel;
+    impl sentence::LanguageModel for SingleCharModel {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            matches!(word, "一" | "接").then_some(-0.5)
+        }
+    }
+    let dictionary = "已接\tyi jie\t10\n一\tyi\t90000\n接\tjie\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(SingleCharModel))
+        .with_learner(Box::new(WordLearner::default()));
+
+    // 未选过时：模型不认识 已接，单字整句 一接 排第一
+    engine.set_input("yijie");
+    let before = texts_of(&engine);
+    assert_eq!(before[0], "一接");
+    assert_eq!(before[1], "已接");
+
+    // 选第 1 次后：Viterbi 仍偏 一接，本地整句插入不因单次选择就锁死两字词库词
+    let pick_word = |engine: &mut Engine| {
+        engine.set_input("yijie");
+        let word = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "已接" && c.kind == CandidateKind::Chinese)
+            .unwrap();
+        engine.commit(&word);
+    };
+    pick_word(&mut engine);
+    engine.set_input("yijie");
+    assert_eq!(texts_of(&engine)[0], "一接");
+
+    // 选满 2 次后：已接 排在 一接 整句之前
+    pick_word(&mut engine);
+    engine.set_input("yijie");
+    let after = texts_of(&engine);
+    assert_eq!(after[0], "已接");
+    assert_eq!(after[1], "一接");
+}
+
+#[test]
+fn picking_generated_sentence_learns_ngram_and_promotes_it_next_time() {
+    struct MockModel;
+    impl sentence::LanguageModel for MockModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "为") => Some(-1.0),
+                (None, "未") => Some(-4.0),
+                (Some("为"), "侵权") => Some(-1.0),
+                (Some("未"), "侵权") => Some(-4.0),
+                (None, "侵权") => Some(-3.0),
+                _ => None,
+            }
+        }
+    }
+    struct MockGenerator;
+    impl sentence::SentenceScorer for MockGenerator {
+        fn score(&self, _context: &str, _keys: &str, texts: &[&str]) -> Vec<f64> {
+            vec![-1.0; texts.len()]
+        }
+        fn generate(&self, _keys: &str, _beam: usize, _max_chars: usize) -> Vec<String> {
+            vec!["未侵权".to_owned()]
+        }
+        fn generates(&self) -> bool {
+            true
+        }
+    }
+    let shared = Arc::new(Mutex::new((Vec::new(), sentence::UserNgram::default())));
+    let learner = WordLearner {
+        shared: Arc::clone(&shared),
+        ..WordLearner::default()
+    };
+    let dictionary = "为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(MockModel))
+        .with_sentence_scorer(Box::new(MockGenerator), None, None, None)
+        .with_learner(Box::new(learner));
+
+    // 未选过时：3 音节词图整句 为侵权 排第一，通变生成 未侵权 排第二
+    engine.set_input("weiqinquan");
+    let before = engine.query().unwrap().candidates.items;
+    assert_eq!(before[0].text, "为侵权");
+    assert_eq!(before[0].kind, CandidateKind::Sentence);
+    assert_eq!(before[1].text, "未侵权");
+    assert_eq!(before[1].kind, CandidateKind::Generated);
+
+    // 显式选第二条生成整句 未侵权：同时学会 未→侵权 转移（显式权重）与 weiqinquan→未侵权 选择记忆
+    engine.commit(&before[1]);
+    assert!(shared.lock().unwrap().1.pair(Some("未"), "侵权") >= 2);
+
+    // 下次输入 weiqinquan，未侵权 直接排第一
+    engine.set_input("weiqinquan");
+    let after = texts_of(&engine);
+    assert_eq!(after[0], "未侵权");
+}
+
+#[test]
+fn picking_alternate_sentence_learns_transitions_and_promotes_it() {
+    struct AltModel;
+    impl sentence::LanguageModel for AltModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "为") => Some(-1.0),
+                (Some("为"), "侵权") => Some(-1.0),
+                (Some("侵权"), "吗") => Some(-1.0),
+                (Some("侵权"), "嘛") => Some(-2.5),
+                _ => None,
+            }
+        }
+    }
+    let shared = Arc::new(Mutex::new((Vec::new(), sentence::UserNgram::default())));
+    let learner = WordLearner {
+        shared: Arc::clone(&shared),
+        ..WordLearner::default()
+    };
+    let dictionary = "为\twei\t90000\n侵权\tqin quan\t50000\n吗\tma\t90000\n嘛\tma\t20000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(AltModel))
+        .with_learner(Box::new(learner));
+
+    // 4 音节出备选整句：1. 为侵权吗  2. 为侵权嘛
+    engine.set_input("weiqinquanma");
+    let before = engine.query().unwrap().candidates.items;
+    assert_eq!(before[0].text, "为侵权吗");
+    assert_eq!(before[0].kind, CandidateKind::Sentence);
+    let alt = before
+        .iter()
+        .find(|c| c.text == "为侵权嘛" && c.kind == CandidateKind::Sentence)
+        .cloned()
+        .expect("应给出第 2 条备选整句 为侵权嘛");
+
+    // 选备选整句 为侵权嘛：词序列应成功对齐并记入个人 n-gram 与选择记忆
+    engine.commit(&alt);
+    assert!(shared.lock().unwrap().1.pair(Some("侵权"), "嘛") >= 2);
+
+    // 下次输入 weiqinquanma，为侵权嘛 直接排第一
+    engine.set_input("weiqinquanma");
+    assert_eq!(texts_of(&engine)[0], "为侵权嘛");
+}
+
+#[test]
+fn erasing_wrong_sentence_and_picking_generated_sentence_retracts_choice() {
+    struct MockModel;
+    impl sentence::LanguageModel for MockModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "为") => Some(-1.0),
+                (None, "未") => Some(-4.0),
+                (Some("为"), "侵权") => Some(-1.0),
+                (Some("未"), "侵权") => Some(-4.0),
+                (None, "侵权") => Some(-3.0),
+                _ => None,
+            }
+        }
+    }
+    struct MockGenerator;
+    impl sentence::SentenceScorer for MockGenerator {
+        fn score(&self, _context: &str, _keys: &str, texts: &[&str]) -> Vec<f64> {
+            vec![-1.0; texts.len()]
+        }
+        fn generate(&self, _keys: &str, _beam: usize, _max_chars: usize) -> Vec<String> {
+            vec!["未侵权".to_owned()]
+        }
+        fn generates(&self) -> bool {
+            true
+        }
+    }
+    let shared = Arc::new(Mutex::new((Vec::new(), sentence::UserNgram::default())));
+    let learner = WordLearner {
+        shared: Arc::clone(&shared),
+        ..WordLearner::default()
+    };
+    let dictionary = "为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(MockModel))
+        .with_sentence_scorer(Box::new(MockGenerator), None, None, None)
+        .with_learner(Box::new(learner));
+
+    // 先误按空格上屏第 1 条整句 为侵权
+    engine.set_input("weiqinquan");
+    let wrong = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(wrong.text, "为侵权");
+    engine.commit(&wrong);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("为"), "侵权"), 1);
+
+    // 退三格删光，重打并选第 2 条生成整句 未侵权：为侵权 的选择与转移应被撤回，未侵权 直接排第一
+    for _ in 0..3 {
+        engine.note_backspace();
+    }
+    engine.set_input("weiqinquan");
+    let right = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "未侵权")
+        .unwrap();
+    engine.commit(&right);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("为"), "侵权"), 0);
+
+    engine.set_input("weiqinquan");
+    assert_eq!(texts_of(&engine)[0], "未侵权");
 }

@@ -28,7 +28,7 @@ duplicate = "入力コード {code} にはこのフレーズがすでにあり�
 [forget]
 user_word = "ユーザー単語「{text}」を削除しました"
 learning = "「{text}」の学習記録を消去しました"
-nothing = "「{text}」は辞書の語で学習記録もないため、削除するものはありません"
+nothing = "「{text}」には学習記録がないため、削除するものはありません"
 
 [panel]
 translate_to = "{language}に翻訳"

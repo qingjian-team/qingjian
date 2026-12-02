@@ -15,6 +15,9 @@ pub struct QuerySnapshot {
     /// 候选文本按顺序（只留前面一段，够定位选了第几个）。
     pub candidates: Vec<String>,
 
+    /// 排在最前的整句（整句或纯汉字生成整句），用来判断上屏的是不是用户另挑的备选整句。
+    pub lead_sentence: Option<String>,
+
     /// 候选顺序经过了神经重排。
     pub rescored: bool,
 
