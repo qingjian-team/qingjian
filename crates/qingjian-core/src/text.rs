@@ -19,6 +19,17 @@
 /// assert_eq!(word_tail_length("abc   "), 3);
 /// assert_eq!(word_tail_length(""), 0);
 /// ```
+/// 是不是汉字（含扩展区与兼容区）。
+///
+/// 安卓壳里「中文逐字 / 英文逐字」两个开关按它分流：汉字的删法与英文词不同，
+/// 规则放在这里，各平台共用一份，别在壳里各写一遍。
+pub fn is_han(c: char) -> bool {
+    let code = c as u32;
+    (0x3400..=0x4DBF).contains(&code)
+        || (0x4E00..=0x9FFF).contains(&code)
+        || (0xF900..=0xFAFF).contains(&code)
+}
+
 pub fn word_tail_length(before: &str) -> usize {
     let Some(last) = before.chars().next_back() else {
         return 0;

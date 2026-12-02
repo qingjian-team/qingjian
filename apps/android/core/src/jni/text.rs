@@ -30,3 +30,14 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_isWordChar<'loc
     let c = char::from_u32(u32::from(c)).unwrap_or('?');
     u8::from(qingjian_core::text::is_word_char(c))
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_isHan(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    c: jchar,
+) -> jboolean {
+    u8::from(qingjian_core::text::is_han(
+        char::from_u32(c as u32).unwrap_or('\0'),
+    ))
+}

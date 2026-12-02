@@ -244,6 +244,9 @@ internal object Native {
     /** 这个字符算不算「一个词里的字符」，与 [wordTailLength] 同一套规则。 */
     external fun isWordChar(c: Char): Boolean
 
+    /** 是不是汉字（含扩展区、兼容区）。与 Rust 的 `text::is_han` 同一份规则。 */
+    external fun isHan(c: Char): Boolean
+
     /** 面板里点了一格，记一次使用（[userDir] 里的 panel-usage.tsv）。 */
     external fun recordPanelUse(userDir: String, item: String)
 

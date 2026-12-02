@@ -696,6 +696,7 @@ class KeyboardView(
             flickArmed = false
             timer.removeCallbacks(repeatBackspace)
             Haptics.hold(context)
+            android.util.Log.d("qj5", "enter drag dx=$dx step=$step")
             listener.onBeginDeleteDrag()
         }
         // 进模式之后每滑过一格做一件事：往左删一段、往右放回一段；锚点按做过的步数推进，
@@ -706,6 +707,7 @@ class KeyboardView(
         // 起点固定：目标步数直接由总位移算出，和已执行的差值才是这次要做的量
         val wanted = -steps
         val delta = wanted - deleteApplied
+        android.util.Log.d("qj5", "dx=$dx steps=$steps wanted=$wanted applied=$deleteApplied delta=$delta")
         if (delta == 0) return
         deleteApplied = wanted
         listener.onMoveDeletePointer(

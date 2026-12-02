@@ -28,13 +28,18 @@ import kotlin.math.abs
 internal const val SEPARATOR = '\''
 
 internal object DeleteStep {
-    fun isCjk(ch: Char): Boolean {
-        val code = ch.code
-        return code in 0x3400..0x4DBF || code in 0x4E00..0x9FFF || code in 0xF900..0xFAFF
-    }
-
-    fun byChar(target: Char, byCharChinese: Boolean, byCharEnglish: Boolean): Boolean =
-        if (isCjk(target)) byCharChinese else byCharEnglish
+    /**
+     * 逐字还是按段，只由「被删的那个字是不是汉字」决定。
+     *
+     * 汉字判定交给 [isHan]（Rust 的 `text::is_han`），壳里不再各写一份区间表 ——
+     * 两边规则一分叉，就会出现在一端删一个字、另一端删一个词的怪事。
+     */
+    fun byChar(
+        target: Char,
+        byCharChinese: Boolean,
+        byCharEnglish: Boolean,
+        isHan: (Char) -> Boolean,
+    ): Boolean = if (isHan(target)) byCharChinese else byCharEnglish
 }
 
 class Composer(private val engine: Engine, private val host: Host) {
@@ -644,6 +649,8 @@ class Composer(private val engine: Engine, private val host: Host) {
      * 光标前是空白时先吃掉这段空白（与 [deleteWord] 一致）。
      */
     fun deleteStep(byCharChinese: Boolean, byCharEnglish: Boolean): Boolean {
+        // 这一笔是从组句里起手的：预编辑删完就到此为止，不许接着删已上屏的字
+        if (dragFromPreedit && !composing) return false
         if (composing) {
             // 组句里本来就是一个字母一步；「中文逐字」关掉时退一个音节
             return if (byCharChinese) deleteChar() else deleteWord()
@@ -652,7 +659,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         val remaining = connection.getTextBeforeCursor(MAX_WORD, 0)?.toString().orEmpty()
         if (remaining.isEmpty()) return false
         val target = remaining.last()
-        return if (DeleteStep.byChar(target, byCharChinese, byCharEnglish)) deleteChar() else deleteWord()
+        return if (DeleteStep.byChar(target, byCharChinese, byCharEnglish, engine::isHan)) deleteChar() else deleteWord()
     }
 
     /**
@@ -686,6 +693,7 @@ class Composer(private val engine: Engine, private val host: Host) {
      * 用尽这一笔删掉的段数后返回 `false`，调用方就不再往回滑了。
      */
     fun restoreWord(): Boolean {
+        android.util.Log.d("qj5", "restore base=$dragBefore preedit=$preedit")
         // 组句里：基线是按下时的预编辑，缺的第几个字母就从基线里取回来再 push
         dragPreeditBase?.let { base ->
             // 组句里往回滑：直接把基线整段写回组合文字。
@@ -720,6 +728,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         // 基线要用「按下那一刻」的全文：按下那一下已经删掉一个字，进拖删模式时再取就漏了它
         dragPreeditBefore = preeditAtPress ?: if (composing) preedit else null
         dragPreeditBase = preeditAtPress ?: if (composing) preedit else null
+        dragFromPreedit = dragPreeditBase != null
         // 基线要取「按下那一刻」的全文：进拖删模式时前面已经删掉了几个字，那时再取就补不回来了
         dragBefore = beforeBackspace
             ?: if (composing) null else host.connection?.getTextBeforeCursor(MAX_CLEAR, 0)?.toString()
@@ -1000,6 +1009,9 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 组句拖删的基线（按下时的预编辑）：放回时按它取「下一个该回来的字母」，不靠栈。 */
     private var dragPreeditBase: String? = null
+
+    /** 这一笔拖删是从组句里起手的：预编辑删空之后不能再往下吃已上屏的文字。 */
+    private var dragFromPreedit = false
 
     /** 删除键按下那一刻的预编辑（组句里才有）：拖删的基线与放回都从它算，才不会被按下那一下吃掉一个字母。 */
     private var preeditAtPress: String? = null
