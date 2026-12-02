@@ -139,6 +139,9 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     /** 这个字符算不算「一个词里的字符」，与 [wordTailLength] 同一套规则。 */
     fun isWordChar(c: Char): Boolean = ready && Native.isWordChar(c)
 
+    /** 汉字判定走 Rust，壳里不再自己写一份区间表。 */
+    fun isHan(c: Char): Boolean = ready && Native.isHan(c)
+
     /** 没在组句时的退格：刚补完一对时回这一对，见 [Native.pairBackspace]。 */
     fun pairBackspace(): String? = if (ready) Native.pairBackspace(handle) else null
 
