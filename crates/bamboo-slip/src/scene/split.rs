@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use taffy::NodeId;
+use taffy::{NodeId, TraversePartialTree};
 
 use super::Scene;
 use crate::canvas::Canvas;
@@ -104,5 +104,26 @@ impl Scene {
         self.tree
             .get_node_context(node)
             .is_some_and(|context| context.transition.is_none())
+    }
+
+    /// 过渡节点能不能走脏矩形局部重画：本身是叶子节点（没有子节点会伸出盒子），
+    /// 且所有上级里没有动画节点、半透明容器或拿子节点当阴影形状的容器。
+    pub(crate) fn isolated_transition(&self, node: NodeId) -> bool {
+        if self.tree.child_count(node) > 0 {
+            return false;
+        }
+        let mut current = self.tree.parent(node);
+        while let Some(parent) = current {
+            let Some(context) = self.tree.get_node_context(parent) else {
+                return false;
+            };
+            let group_with_effects =
+                matches!(context.visual, super::Visual::Group) && !context.effects.is_empty();
+            if context.animation.is_some() || context.opacity < 1.0 || group_with_effects {
+                return false;
+            }
+            current = self.tree.parent(parent);
+        }
+        true
     }
 }

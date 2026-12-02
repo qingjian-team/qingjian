@@ -3,8 +3,6 @@
 
 use taffy::NodeId;
 
-use crate::canvas::Canvas;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct CacheKey {
     node: NodeId,
@@ -31,16 +29,7 @@ pub(super) enum Slot {
 }
 
 impl CacheKey {
-    pub(super) fn new(
-        node: NodeId,
-        slot: Slot,
-        rect: (f32, f32, f32, f32),
-        canvas: &Canvas,
-    ) -> Self {
-        Self::with_size(node, slot, rect, (canvas.width(), canvas.height()))
-    }
-
-    /// 画布大小直接给（往局部小图上画、但要与整张画布共用缓存时）。
+    /// 按整张画布的坐标与尺寸建键（局部重画往小图上画时也与整张画共用缓存）。
     pub(super) fn with_size(
         node: NodeId,
         slot: Slot,

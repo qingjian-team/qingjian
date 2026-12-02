@@ -6,6 +6,8 @@ pub(super) mod backdrop;
 mod canvas;
 mod round_rect;
 
+use std::cell::RefCell;
+
 use qingjian_render::Pixmap;
 use windows::Win32::Foundation::{COLORREF, E_INVALIDARG, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
@@ -16,6 +18,18 @@ use windows::core::{Error, Result};
 
 use self::canvas::Canvas;
 use self::round_rect::RoundRect;
+
+/// 青简渲染器贴图路径复用的 DIB 尺寸步长（像素）：长句逐字变宽时不必每个键都重建 DIB。
+const DIB_GROW_STEP: i32 = 64;
+
+/// 复用 DIB 的像素数上限（约 16 MB）：偶发超大窗口后回收，避免长期占用。
+const DIB_SHRINK_PIXELS: i64 = 2560 * 1600;
+
+thread_local! {
+    /// 青简渲染器专用的线程内复用 DIB：只做纯 CPU 写像素与 `UpdateLayeredWindow`，
+    /// 绝不选入任何 GDI 字体或画刷，避免 GDI 路径的句柄泄漏，同时免去每帧 `CreateDIBSection` 与缺页开销。
+    static PRESENT_CANVAS: RefCell<Option<Canvas>> = const { RefCell::new(None) };
+}
 
 /// 内容四周留给阴影的宽度（逻辑像素）。
 const SHADOW_MARGIN: i32 = 16;
@@ -108,21 +122,56 @@ pub(super) fn present_with_alpha(
     if w <= 0 || h <= 0 {
         return Err(Error::from(E_INVALIDARG));
     }
-    let mut canvas = Canvas::new(w, h)?;
-    // tiny-skia 是 RGBA，DIB 是 BGRA；都是预乘，只换通道顺序。
-    for (dst, src) in canvas
-        .pixels()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(pixmap.pixels())
-    {
-        dst[0] = src.blue();
-        dst[1] = src.green();
-        dst[2] = src.red();
-        dst[3] = src.alpha();
-    }
-    update(hwnd, canvas.dc(), win_pos, (w, h), alpha)
+    PRESENT_CANVAS.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let needs_alloc = match guard.as_ref() {
+            Some(canvas) => {
+                let (cw, ch) = canvas.size();
+                cw < w
+                    || ch < h
+                    || (i64::from(cw) * i64::from(ch) > DIB_SHRINK_PIXELS
+                        && i64::from(w) * i64::from(h) * 2 < DIB_SHRINK_PIXELS)
+            }
+            None => true,
+        };
+        if needs_alloc {
+            let prev = guard.as_ref().map(Canvas::size);
+            let shrink = prev.is_some_and(|(cw, ch)| {
+                i64::from(cw) * i64::from(ch) > DIB_SHRINK_PIXELS
+                    && i64::from(w) * i64::from(h) * 2 < DIB_SHRINK_PIXELS
+            });
+            // 先释放旧 DIB 再分配新 DIB，避免峰值翻倍
+            *guard = None;
+            let (mut alloc_w, mut alloc_h) =
+                (align_up(w, DIB_GROW_STEP), align_up(h, DIB_GROW_STEP));
+            if !shrink && let Some((cw, ch)) = prev {
+                let (gw, gh) = (alloc_w.max(cw), alloc_h.max(ch));
+                if i64::from(gw) * i64::from(gh) <= DIB_SHRINK_PIXELS {
+                    (alloc_w, alloc_h) = (gw, gh);
+                }
+            }
+            *guard = Some(Canvas::new(alloc_w, alloc_h)?);
+        }
+        let canvas = guard.as_mut().expect("canvas initialized above");
+        let (cap_w, _) = canvas.size();
+        let dst_stride = cap_w as usize * 4;
+        let src_width = w as usize;
+        let dst_bytes = canvas.pixels_direct();
+        let src_pixels = pixmap.pixels();
+        // tiny-skia 是预乘 RGBA，DIB 是预乘 BGRA；按行写入左上角 w×h，UpdateLayeredWindow 按 size=(w,h) 读取。
+        for row in 0..h as usize {
+            let src_row = &src_pixels[row * src_width..(row + 1) * src_width];
+            let dst_row = &mut dst_bytes[row * dst_stride..row * dst_stride + src_width * 4];
+            for (dst, src) in dst_row.as_chunks_mut::<4>().0.iter_mut().zip(src_row) {
+                *dst = [src.blue(), src.green(), src.red(), src.alpha()];
+            }
+        }
+        update(hwnd, canvas.dc(), win_pos, (w, h), alpha)
+    })
+}
+
+fn align_up(value: i32, step: i32) -> i32 {
+    ((value + step - 1) / step) * step
 }
 
 /// `UpdateLayeredWindow`：整张位图按预乘 alpha 贴上并挪到 `win_pos`，`alpha` 是整窗不透明度。

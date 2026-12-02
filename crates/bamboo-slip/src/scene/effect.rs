@@ -19,7 +19,7 @@ pub struct Effect {
     pub color: Color,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EffectKind {
     DropShadow,
     InnerShadow,

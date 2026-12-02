@@ -2,8 +2,10 @@
 
 mod effect;
 mod rect;
+mod shadow_cache;
 mod visual;
 
-pub(super) use effect::{EffectMask, effect_mask};
+pub(super) use effect::{EffectMask, effect_mask, opaque_interior};
 pub(super) use rect::draw_box;
+pub(crate) use shadow_cache::ShadowCache;
 pub(super) use visual::{draw_shape, draw_visual};

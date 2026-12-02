@@ -3,6 +3,7 @@
 mod decoration;
 pub mod font;
 mod measure_key;
+mod shaped;
 mod size;
 mod style;
 
@@ -15,7 +16,8 @@ use std::sync::Arc;
 use cosmic_text::fontdb::{Family, ID};
 use cosmic_text::{Attrs, Buffer, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent};
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, premultiply_table_gamma};
+use crate::color::Color;
 use crate::fonts::{FontLibrary, Trak, UI_FAMILY, WeightAliases, drawable};
 
 pub use decoration::Decoration;
@@ -24,8 +26,9 @@ pub use style::TextStyle;
 
 use font::{FamilyList, FamilyTable};
 use measure_key::MeasureKey;
+use shaped::{ShapedGlyph, ShapedRun, ShapedText};
 
-/// 量宽缓存的上限，满了整个清掉（设置页一屏的文字在几百条以内）。
+/// 整形缓存的上限，满了整个清掉（设置页一屏的文字在几百条以内）。
 const MEASURED_LIMIT: usize = 4096;
 
 /// 截短文字时补在末尾的省略号。
@@ -56,8 +59,11 @@ pub struct TextPainter {
     /// 要求加载过的字体文件（加载失败的也记，不反复试）。
     loaded: HashSet<PathBuf>,
 
-    /// 量过的文字：每帧重建整棵树时同样的文字不再整形。字体、字族、光学字号变了就清。
-    measured: HashMap<MeasureKey, TextSize>,
+    /// 整形缓存：外层按样式与折行宽、内层按文字，排版量宽与绘制共用同一遍整形。字体、字族、光学字号变了就清。
+    shaped: HashMap<MeasureKey, HashMap<String, Arc<ShapedText>>>,
+
+    /// [`Self::shaped`] 里的总条目数，满 [`MEASURED_LIMIT`] 时整表清掉。
+    shaped_count: usize,
 
     /// 给字族补的缺档字重，加载了新字体就重补。
     weight_aliases: WeightAliases,
@@ -78,9 +84,15 @@ impl TextPainter {
             families: None,
             resolved: Vec::new(),
             loaded: HashSet::new(),
-            measured: HashMap::new(),
+            shaped: HashMap::new(),
+            shaped_count: 0,
             weight_aliases,
         }
+    }
+
+    fn clear_shaped(&mut self) {
+        self.shaped.clear();
+        self.shaped_count = 0;
     }
 
     /// 字体库里有没有这个字族（不分大小写）。
@@ -110,7 +122,7 @@ impl TextPainter {
         if added {
             self.weight_aliases.refresh(self.font_system.db_mut());
             self.families = None;
-            self.measured.clear();
+            self.clear_shaped();
         }
     }
 
@@ -140,14 +152,14 @@ impl TextPainter {
             })
             .collect();
         self.families = Some(Arc::clone(families));
-        self.measured.clear();
+        self.clear_shaped();
     }
 
     /// 光学字号（点）：SF 这类带 `opsz` 轴的字体在小字号用文本视觉尺寸，CoreText 对系统字体自动做，这里要显式给。
     /// 现在是整个画笔一个值（cosmic-text 的字体实例缓存没按它分键），界面里的小字号都在 20 pt 以下，落到同一档。
     pub fn set_optical_size(&mut self, points: Option<f32>) {
         self.font_system.set_optical_size(points);
-        self.measured.clear();
+        self.clear_shaped();
     }
 
     /// 一段文字的宽高（像素），一行到底。高度就是行高。
@@ -162,41 +174,109 @@ impl TextPainter {
         style: &TextStyle,
         width: Option<f32>,
     ) -> TextSize {
-        let key = MeasureKey::new(text, style, width);
-        if let Some(size) = self.measured.get(&key) {
-            return *size;
-        }
-        let size = self.measure_uncached(text, style, width);
-        if self.measured.len() >= MEASURED_LIMIT {
-            self.measured.clear();
-        }
-        self.measured.insert(key, size);
-        size
+        self.shaped_text(text, style, width).size
     }
 
-    fn measure_uncached(&mut self, text: &str, style: &TextStyle, wrap: Option<f32>) -> TextSize {
+    /// 单行文字各字符边界离行首的 x（像素，长度为字符数 + 1，首项 0、末项总宽）：一遍整形算出，供点击定位光标用。
+    pub fn char_edges(&mut self, text: &str, style: &TextStyle) -> Vec<f32> {
+        let byte_offsets: Vec<usize> = text
+            .char_indices()
+            .map(|(byte, _)| byte)
+            .chain([text.len()])
+            .collect();
+        let count = byte_offsets.len() - 1;
+        if count == 0 {
+            return vec![0.0];
+        }
+        let shaped = self.shaped_text(text, style, None);
+        let mut edges = vec![f32::NAN; count + 1];
+        edges[0] = 0.0;
+        for run in &shaped.runs {
+            let mut tracked = 0.0_f32;
+            for item in &run.glyphs {
+                let glyph = &item.glyph;
+                let g_left = glyph.x + tracked;
+                let g_right = g_left + glyph.w + item.tracking;
+                let c_start = byte_offsets.partition_point(|&b| b < glyph.start);
+                let c_end = byte_offsets.partition_point(|&b| b < glyph.end);
+                if c_end > c_start && c_end <= count {
+                    let span = (c_end - c_start) as f32;
+                    for k in 1..=(c_end - c_start) {
+                        edges[c_start + k] = g_left + (g_right - g_left) * (k as f32 / span);
+                    }
+                }
+                tracked += item.tracking;
+            }
+        }
+        let mut prev = 0.0_f32;
+        for edge in &mut edges[1..count] {
+            if edge.is_nan() || *edge < prev {
+                *edge = prev;
+            } else {
+                prev = *edge;
+            }
+        }
+        edges[count] = shaped.size.width;
+        edges
+    }
+
+    /// 查或算一段纯文本的整形结果（含尺寸与全部字形）。
+    fn shaped_text(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        width: Option<f32>,
+    ) -> Arc<ShapedText> {
+        let key = MeasureKey::new(style, width);
+        if let Some(cached) = self.shaped.get(&key).and_then(|by_text| by_text.get(text)) {
+            return Arc::clone(cached);
+        }
+        let shaped = Arc::new(self.shape_uncached(text, style, width));
+        if self.shaped_count >= MEASURED_LIMIT {
+            self.clear_shaped();
+        }
+        self.shaped
+            .entry(key)
+            .or_default()
+            .insert(text.to_owned(), Arc::clone(&shaped));
+        self.shaped_count += 1;
+        shaped
+    }
+
+    fn shape_uncached(&mut self, text: &str, style: &TextStyle, wrap: Option<f32>) -> ShapedText {
         self.shape(text, style, wrap);
         let mut width = 0.0_f32;
         let mut baseline = None;
         let mut lines = 0_u16;
+        let mut runs = Vec::new();
         for run in self.buffer.layout_runs() {
             lines += 1;
             baseline.get_or_insert(run.line_y.round());
-            let tracked: f32 = run
-                .glyphs
-                .iter()
-                .map(|glyph| {
-                    tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style)
-                })
-                .sum();
+            let mut tracked = 0.0_f32;
+            let mut glyphs = Vec::with_capacity(run.glyphs.len());
+            for glyph in run.glyphs {
+                let tracking =
+                    tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style);
+                tracked += tracking;
+                glyphs.push(ShapedGlyph {
+                    glyph: glyph.clone(),
+                    tracking,
+                });
+            }
             width = width.max(run.line_w + tracked);
+            runs.push(ShapedRun {
+                line_y: run.line_y,
+                line_w: run.line_w,
+                glyphs,
+            });
         }
-        TextSize {
+        let size = TextSize {
             width,
             // 不折行的文字按一行算高（换行符也不撑高，与以前一致）
             height: style.line_height * f32::from(if style.wrap { lines.max(1) } else { 1 }),
             baseline: baseline.unwrap_or(0.0),
-        }
+        };
+        ShapedText { size, runs }
     }
 
     /// 一行放进 `width` 像素：放得下原样返回，放不下截到能放下的最长前缀再补「…」（一个字都放不下就只剩「…」）。
@@ -254,19 +334,25 @@ impl TextPainter {
         style: &TextStyle,
         (x, y): (f32, f32),
         width: Option<f32>,
-        spans: &[(Range<usize>, crate::color::Color)],
+        spans: &[(Range<usize>, Color)],
     ) -> f32 {
+        if spans.is_empty() {
+            return self.draw_plain(canvas, text, style, (x, y), width);
+        }
         self.shape_colored(text, style, width, spans);
         if let Some((stroke_width, stroke_color)) = style.stroke {
             self.draw_stroke(canvas, style, x, y, stroke_width, stroke_color);
         }
+        let gamma = *gamma_table(&mut self.gamma_tables, style.gamma);
+        let mut active_color = style.color;
+        let mut active_table = premultiply_table_gamma(active_color, &gamma);
         let mut width = 0.0_f32;
         let mut last_line: Option<(f32, f32)> = None;
         for run in self.buffer.layout_runs() {
             // 每个字形画完把它那份字距累加到后面所有字形的 x 上
             let mut tracked = 0.0_f32;
             for glyph in run.glyphs {
-                let physical = glyph.physical((x + tracked, y), 1.0);
+                let physical = physical_glyph(glyph, x + tracked, y);
                 tracked += tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style);
                 let Some(image) = self
                     .cache
@@ -279,15 +365,21 @@ impl TextPainter {
                 let (w, h) = (image.placement.width, image.placement.height);
                 match image.content {
                     SwashContent::Mask => {
-                        let table = gamma_table(&mut self.gamma_tables, style.gamma);
-                        let data: Vec<u8> = image.data.iter().map(|&c| table[c as usize]).collect();
                         let color = glyph
                             .color_opt
-                            .filter(|_| !spans.is_empty())
-                            .map_or(style.color, |c| {
-                                crate::color::Color::rgba(c.r(), c.g(), c.b(), c.a())
-                            });
-                        canvas.blend_mask(gx, gy, w, h, &data, color);
+                            .map_or(style.color, |c| Color::rgba(c.r(), c.g(), c.b(), c.a()));
+                        if color != active_color {
+                            active_color = color;
+                            active_table = premultiply_table_gamma(color, &gamma);
+                        }
+                        canvas.blend_mask_gamma(
+                            (gx, gy),
+                            (w, h),
+                            &image.data,
+                            &gamma,
+                            &active_table,
+                            active_color,
+                        );
                     }
                     SwashContent::Color => canvas.blend_rgba(gx, gy, w, h, &image.data),
                     // 没有申请亚像素格式，不会出现
@@ -297,16 +389,62 @@ impl TextPainter {
             width = width.max(run.line_w + tracked);
             last_line = Some((y + run.line_y, run.line_w + tracked));
         }
-        if let (Some(decoration), Some((baseline, line_width))) = (style.decoration, last_line) {
-            canvas.fill_rect(
-                x,
-                baseline + style.size * decoration.offset(),
-                line_width,
-                Decoration::thickness(style.size),
-                style.color,
-            );
-        }
+        draw_decoration(canvas, style, x, last_line);
         width
+    }
+
+    /// 纯色文字快路径：复用排版阶段已缓存的整形结果，且整段文字只建一次栈上查表。
+    fn draw_plain(
+        &mut self,
+        canvas: &mut Canvas,
+        text: &str,
+        style: &TextStyle,
+        (x, y): (f32, f32),
+        width: Option<f32>,
+    ) -> f32 {
+        let shaped = self.shaped_text(text, style, width);
+        if let Some((stroke_width, stroke_color)) = style.stroke {
+            self.draw_stroke_runs(canvas, &shaped.runs, x, y, stroke_width, stroke_color);
+        }
+        let gamma = *gamma_table(&mut self.gamma_tables, style.gamma);
+        let table = premultiply_table_gamma(style.color, &gamma);
+        let mut max_width = 0.0_f32;
+        let mut last_line: Option<(f32, f32)> = None;
+        for run in &shaped.runs {
+            let mut tracked = 0.0_f32;
+            let line_y_round = run.line_y.round() as i32;
+            for item in &run.glyphs {
+                let physical = physical_glyph(&item.glyph, x + tracked, y);
+                tracked += item.tracking;
+                let Some(image) = self
+                    .cache
+                    .get_image(&mut self.font_system, physical.cache_key)
+                else {
+                    continue;
+                };
+                let gx = physical.x + image.placement.left;
+                let gy = line_y_round + physical.y - image.placement.top;
+                let (w, h) = (image.placement.width, image.placement.height);
+                match image.content {
+                    SwashContent::Mask => {
+                        canvas.blend_mask_gamma(
+                            (gx, gy),
+                            (w, h),
+                            &image.data,
+                            &gamma,
+                            &table,
+                            style.color,
+                        );
+                    }
+                    SwashContent::Color => canvas.blend_rgba(gx, gy, w, h, &image.data),
+                    SwashContent::SubpixelMask => {}
+                }
+            }
+            max_width = max_width.max(run.line_w + tracked);
+            last_line = Some((y + run.line_y, run.line_w + tracked));
+        }
+        draw_decoration(canvas, style, x, last_line);
+        max_width
     }
 
     /// 描边：整段文字的字形轮廓拼成一条路径，按两倍宽描一次（字形随后压在上面，露出来的就是向外的宽度）。
@@ -318,45 +456,60 @@ impl TextPainter {
         x: f32,
         y: f32,
         width: f32,
-        color: crate::color::Color,
+        color: Color,
     ) {
         let mut path = tiny_skia::PathBuilder::new();
         for run in self.buffer.layout_runs() {
             let baseline = y + run.line_y.round();
             let mut tracked = 0.0_f32;
             for glyph in run.glyphs {
-                let physical = glyph.physical((x + tracked, y), 1.0);
+                let physical = physical_glyph(glyph, x + tracked, y);
                 let origin_x = x + tracked + glyph.x + glyph.font_size * glyph.x_offset;
                 let origin_y = baseline + glyph.y - glyph.font_size * glyph.y_offset;
                 tracked += tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style);
-                let Some(commands) = self
-                    .cache
-                    .get_outline_commands(&mut self.font_system, physical.cache_key)
-                else {
-                    continue;
-                };
-                for command in commands {
-                    let at = |p: zeno::Point| (origin_x + p.x, origin_y - p.y);
-                    match *command {
-                        zeno::Command::MoveTo(p) => {
-                            let (px, py) = at(p);
-                            path.move_to(px, py);
-                        }
-                        zeno::Command::LineTo(p) => {
-                            let (px, py) = at(p);
-                            path.line_to(px, py);
-                        }
-                        zeno::Command::QuadTo(c, p) => {
-                            let ((cx, cy), (px, py)) = (at(c), at(p));
-                            path.quad_to(cx, cy, px, py);
-                        }
-                        zeno::Command::CurveTo(c1, c2, p) => {
-                            let ((ax, ay), (bx, by), (px, py)) = (at(c1), at(c2), at(p));
-                            path.cubic_to(ax, ay, bx, by, px, py);
-                        }
-                        zeno::Command::Close => path.close(),
-                    }
-                }
+                append_outline(
+                    &mut self.cache,
+                    &mut self.font_system,
+                    physical.cache_key,
+                    origin_x,
+                    origin_y,
+                    &mut path,
+                );
+            }
+        }
+        if let Some(path) = path.finish() {
+            canvas.stroke_outline(&path, width * 2.0, color);
+        }
+    }
+
+    /// 按缓存的整形结果描边，同 [`Self::draw_stroke`]。
+    fn draw_stroke_runs(
+        &mut self,
+        canvas: &mut Canvas,
+        runs: &[ShapedRun],
+        x: f32,
+        y: f32,
+        width: f32,
+        color: Color,
+    ) {
+        let mut path = tiny_skia::PathBuilder::new();
+        for run in runs {
+            let baseline = y + run.line_y.round();
+            let mut tracked = 0.0_f32;
+            for item in &run.glyphs {
+                let glyph = &item.glyph;
+                let physical = physical_glyph(glyph, x + tracked, y);
+                let origin_x = x + tracked + glyph.x + glyph.font_size * glyph.x_offset;
+                let origin_y = baseline + glyph.y - glyph.font_size * glyph.y_offset;
+                tracked += item.tracking;
+                append_outline(
+                    &mut self.cache,
+                    &mut self.font_system,
+                    physical.cache_key,
+                    origin_x,
+                    origin_y,
+                    &mut path,
+                );
             }
         }
         if let Some(path) = path.finish() {
@@ -393,7 +546,7 @@ impl TextPainter {
         text: &str,
         style: &TextStyle,
         width: Option<f32>,
-        spans: &[(Range<usize>, crate::color::Color)],
+        spans: &[(Range<usize>, Color)],
     ) {
         let family = match self.resolved.get(usize::from(style.family.0)) {
             Some(Some(name)) => Family::Name(name),
@@ -424,6 +577,65 @@ impl TextPainter {
             );
         }
         self.buffer.shape_until_scroll(&mut self.font_system, false);
+    }
+}
+
+fn draw_decoration(canvas: &mut Canvas, style: &TextStyle, x: f32, last_line: Option<(f32, f32)>) {
+    if let (Some(decoration), Some((baseline, line_width))) = (style.decoration, last_line) {
+        canvas.fill_rect(
+            x,
+            baseline + style.size * decoration.offset(),
+            line_width,
+            Decoration::thickness(style.size),
+            style.color,
+        );
+    }
+}
+
+/// 算字形的物理整数位置与亚像素档位：把负坐标先平移整数像素到非负区再算，
+/// 避免 `cosmic-text` 内部按 `trunc / fract` 对负坐标产生 1 像素偏移（脏矩形局部重画与滚动裁剪时都需与整张画逐像素一致）。
+#[inline]
+fn physical_glyph(glyph: &cosmic_text::LayoutGlyph, x: f32, y: f32) -> cosmic_text::PhysicalGlyph {
+    let shift_x = if x < 0.0 { (-x).ceil() as i32 } else { 0 };
+    let shift_y = if y < 0.0 { (-y).ceil() as i32 } else { 0 };
+    let mut physical = glyph.physical((x + shift_x as f32, y + shift_y as f32), 1.0);
+    physical.x -= shift_x;
+    physical.y -= shift_y;
+    physical
+}
+
+fn append_outline(
+    cache: &mut SwashCache,
+    font_system: &mut FontSystem,
+    cache_key: cosmic_text::CacheKey,
+    origin_x: f32,
+    origin_y: f32,
+    path: &mut tiny_skia::PathBuilder,
+) {
+    let Some(commands) = cache.get_outline_commands(font_system, cache_key) else {
+        return;
+    };
+    for command in commands {
+        let at = |p: zeno::Point| (origin_x + p.x, origin_y - p.y);
+        match *command {
+            zeno::Command::MoveTo(p) => {
+                let (px, py) = at(p);
+                path.move_to(px, py);
+            }
+            zeno::Command::LineTo(p) => {
+                let (px, py) = at(p);
+                path.line_to(px, py);
+            }
+            zeno::Command::QuadTo(c, p) => {
+                let ((cx, cy), (px, py)) = (at(c), at(p));
+                path.quad_to(cx, cy, px, py);
+            }
+            zeno::Command::CurveTo(c1, c2, p) => {
+                let ((ax, ay), (bx, by), (px, py)) = (at(c1), at(c2), at(p));
+                path.cubic_to(ax, ay, bx, by, px, py);
+            }
+            zeno::Command::Close => path.close(),
+        }
     }
 }
 
@@ -475,4 +687,33 @@ fn gamma_table(cache: &mut HashMap<u32, Box<[u8; 256]>>, gamma: f32) -> &[u8; 25
         }
         Box::new(table)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fonts::FontLibrary;
+    use crate::text::font::FontSpec;
+
+    #[test]
+    fn char_edges_are_monotonic_and_match_total_width() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut painter = TextPainter::new(library);
+        let style = TextStyle::new(FontSpec::new(24.0, 30.0), 12.0, Color::rgb(0, 0, 0), 1.0);
+        assert_eq!(painter.char_edges("", &style), vec![0.0]);
+        for sample in ["ni'hao", "今天天气", "kai'fa;kf"] {
+            let edges = painter.char_edges(sample, &style);
+            let total = painter.measure(sample, &style).width;
+            assert_eq!(edges.len(), sample.chars().count() + 1);
+            assert_eq!(edges[0], 0.0);
+            assert_eq!(*edges.last().unwrap(), total);
+            assert!(
+                edges.windows(2).all(|pair| pair[0] <= pair[1]),
+                "non-monotonic edges for {sample}: {edges:?}"
+            );
+            assert!(total > 0.0);
+        }
+    }
 }

@@ -33,6 +33,7 @@ use crate::error::RenderError;
 use crate::text::{TextPainter, TextSize};
 use cache_key::CacheKey;
 use draw::EffectMask;
+pub(crate) use draw::ShadowCache;
 use tiny_skia::Pixmap;
 
 pub use box_paint::BoxPaint;

@@ -2,10 +2,12 @@
 //! 可以压一层层裁剪区（[`Canvas::push_clip`]），之后所有画的操作都只落在里面。
 
 mod clip;
+mod mask;
 
 use std::borrow::Cow;
 
 use clip::Clip;
+pub(crate) use mask::premultiply_table_gamma;
 use tiny_skia::{
     BlendMode, FillRule, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8,
     Rect, Shader, Stroke, Transform,
@@ -20,6 +22,9 @@ pub struct Canvas {
 
     /// 裁剪区栈，最后一个是当前的（已与外层取交集）。
     clips: Vec<Clip>,
+
+    /// 画布里是否还全是透明像素：新画布第一次铺阴影时可以直接写结果、免去逐像素读旧值做混合。
+    empty: bool,
 }
 
 impl Canvas {
@@ -28,6 +33,7 @@ impl Canvas {
             .map(|pixmap| Self {
                 pixmap,
                 clips: Vec::new(),
+                empty: true,
             })
             .ok_or(RenderError::InvalidSize { width, height })
     }
@@ -36,6 +42,7 @@ impl Canvas {
         Self {
             pixmap,
             clips: Vec::new(),
+            empty: false,
         }
     }
 
@@ -79,8 +86,18 @@ impl Canvas {
         self.clips.pop();
     }
 
-    /// `(x, y, width, height)` 这块有没有落进当前裁剪区（没有裁剪时总是有）：整个在外面的东西不用画。
+    /// `(x, y, width, height)` 这块有没有落进画布与当前裁剪区：整个在外面的东西不用画。
     pub fn visible(&self, x: f32, y: f32, width: f32, height: f32) -> bool {
+        // 给字形上下伸出或抗锯齿留一点余量，避免紧贴脏矩形边缘的字形被误裁
+        const MARGIN: f32 = 8.0;
+        let (w, h) = (self.pixmap.width() as f32, self.pixmap.height() as f32);
+        if x + width + MARGIN <= 0.0
+            || y + height + MARGIN <= 0.0
+            || x - MARGIN >= w
+            || y - MARGIN >= h
+        {
+            return false;
+        }
         self.clips
             .last()
             .is_none_or(|clip| clip.needs((x, y, x + width, y + height)).is_some())
@@ -136,6 +153,7 @@ impl Canvas {
         ) else {
             return;
         };
+        self.empty = false;
         self.pixmap.fill_rect(
             rect,
             &paint(color, BlendMode::SourceOver),
@@ -162,6 +180,7 @@ impl Canvas {
         let Some(mask) = clip_mask(&self.clips, None, Some(path_edges(path, 1.0))) else {
             return;
         };
+        self.empty = false;
         self.pixmap.fill_path(
             path,
             &paint(color, blend),
@@ -176,6 +195,7 @@ impl Canvas {
         let Some(mask) = clip_mask(&self.clips, mask, Some(path_edges(path, 1.0))) else {
             return;
         };
+        self.empty = false;
         self.pixmap.fill_path(
             path,
             paint,
@@ -195,6 +215,7 @@ impl Canvas {
         let Some(mask) = clip_mask(&self.clips, mask, Some(path_edges(path, 1.0))) else {
             return;
         };
+        self.empty = false;
         self.pixmap.fill_path(
             path,
             &paint,
@@ -214,6 +235,7 @@ impl Canvas {
         else {
             return;
         };
+        self.empty = false;
         self.pixmap.stroke_path(
             path,
             &paint(color, BlendMode::SourceOver),
@@ -235,6 +257,7 @@ impl Canvas {
         else {
             return;
         };
+        self.empty = false;
         self.pixmap.stroke_path(
             path,
             &paint(color, BlendMode::SourceOver),
@@ -271,6 +294,7 @@ impl Canvas {
         let Some(mask) = clip_mask(&self.clips, None, Some(edges)) else {
             return;
         };
+        self.empty = false;
         self.pixmap.draw_pixmap(
             x,
             y,
@@ -291,6 +315,7 @@ impl Canvas {
         if col_start >= col_end {
             return;
         }
+        self.empty = false;
         let source = other.pixels();
         let pixels = self.pixmap.pixels_mut();
         for row in 0..other.height() as i32 {
@@ -315,6 +340,7 @@ impl Canvas {
         let Some(mask) = clip_mask(&self.clips, None, None) else {
             return;
         };
+        self.empty = false;
         self.pixmap
             .draw_pixmap(0, 0, layer.as_ref(), &paint, transform, mask.as_deref());
     }
@@ -329,54 +355,6 @@ impl Canvas {
             let px = x + (i as u32 % width) as i32;
             let py = y + (i as u32 / width) as i32;
             self.blend_pixel(px, py, *pixel);
-        }
-    }
-
-    /// 8 位覆盖率遮罩（普通字形）按颜色叠上来。
-    pub fn blend_mask(
-        &mut self,
-        x: i32,
-        y: i32,
-        width: u32,
-        height: u32,
-        data: &[u8],
-        color: Color,
-    ) {
-        // 按行裁到画布（与裁剪区）内，逐像素的算法与 blend_pixel 相同（结果逐位一致），只是省掉每个像素的越界检查
-        let (left, top, right, bottom) = self.bounds();
-        let canvas_width = self.pixmap.width() as usize;
-        let col_start = (left - x).max(0);
-        let col_end = (width as i32).min(right - x);
-        if col_start >= col_end {
-            return;
-        }
-        // 覆盖率 → 预乘颜色查表（同 Skia 的 A8 遮罩），每像素只剩一次查表加一次混合
-        let table: Vec<PremultipliedColorU8> =
-            (0..=255u8).map(|c| color.premultiplied(c)).collect();
-        let shaped = self.clips.last().filter(|clip| clip.shaped);
-        let pixels = self.pixmap.pixels_mut();
-        for row in 0..height as i32 {
-            let py = y + row;
-            if py < top || py >= bottom {
-                continue;
-            }
-            let Some(line) =
-                data.get((row as usize * width as usize)..((row as usize + 1) * width as usize))
-            else {
-                return;
-            };
-            let base = py as usize * canvas_width;
-            for col in col_start..col_end {
-                let mut coverage = line[col as usize];
-                if let Some(clip) = shaped {
-                    coverage = mul_u8(coverage, clip.coverage(x + col, py));
-                }
-                if coverage == 0 {
-                    continue;
-                }
-                let dst = &mut pixels[base + (x + col) as usize];
-                *dst = source_over(table[coverage as usize], *dst);
-            }
         }
     }
 
@@ -401,6 +379,7 @@ impl Canvas {
         if x < left || y < top || x >= right || y >= bottom {
             return;
         }
+        self.empty = false;
         let src = scale(src, self.coverage(x, y));
         let index = y as usize * self.pixmap.width() as usize + x as usize;
         let dst = &mut self.pixmap.pixels_mut()[index];
@@ -418,9 +397,24 @@ impl Canvas {
         if col_start >= col_end {
             return;
         }
+        let was_empty = self.empty;
+        self.empty = false;
         let shaped = self.clips.last().filter(|clip| clip.shaped);
         let source = other.pixels();
         let pixels = self.pixmap.pixels_mut();
+        if was_empty && shaped.is_none() {
+            for row in 0..other.height() as i32 {
+                let py = y + row;
+                if py < top || py >= bottom {
+                    continue;
+                }
+                let from = row as usize * width as usize;
+                let to = py as usize * canvas_width;
+                pixels[to + (x + col_start) as usize..to + (x + col_end) as usize]
+                    .copy_from_slice(&source[from + col_start as usize..from + col_end as usize]);
+            }
+            return;
+        }
         for row in 0..other.height() as i32 {
             let py = y + row;
             if py < top || py >= bottom {
@@ -499,7 +493,11 @@ fn scale(color: PremultipliedColorU8, coverage: u8) -> PremultipliedColorU8 {
 }
 
 /// source-over：`dst = src + dst × (1 − src.a)`，各通道不超过 alpha（保持预乘合法）。
-fn source_over(src: PremultipliedColorU8, dst: PremultipliedColorU8) -> PremultipliedColorU8 {
+#[inline]
+pub(super) fn source_over(
+    src: PremultipliedColorU8,
+    dst: PremultipliedColorU8,
+) -> PremultipliedColorU8 {
     let inverse = 255 - src.alpha();
     let a = src.alpha().saturating_add(mul_u8(dst.alpha(), inverse));
     let channel = |s: u8, d: u8| s.saturating_add(mul_u8(d, inverse)).min(a);
@@ -595,5 +593,59 @@ mod tests {
             colors,
             vec![(0, 0, 0), (0, 255, 255), (255, 0, 255), (0, 0, 0)]
         );
+    }
+
+    #[test]
+    fn sliced_mask_matches_expanded_mask_on_empty_and_filled_canvas() {
+        // 3×3 紧凑遮罩，中间列重复 4 次、中间行重复 3 次，展开为 7×6
+        let compact: [u8; 9] = [10, 40, 20, 80, 200, 90, 30, 60, 15];
+        let mut expanded = Vec::with_capacity(7 * 6);
+        for dy in 0..6 {
+            let sy = if dy < 1 {
+                0
+            } else if dy <= 4 {
+                1
+            } else {
+                2
+            };
+            for dx in 0..7 {
+                let sx = if dx < 1 {
+                    0
+                } else if dx <= 5 {
+                    1
+                } else {
+                    2
+                };
+                expanded.push(compact[sy * 3 + sx]);
+            }
+        }
+        let color = Color::rgba(30, 80, 120, 180);
+
+        // 空画布快路径与普通路径逐位一致
+        let mut a = Canvas::new(9, 8).unwrap();
+        a.blend_mask_sliced(1, 1, (3, 3), (1, 4, 1, 3), &compact, color, None);
+        let mut b = Canvas::new(9, 8).unwrap();
+        b.blend_mask(1, 1, 7, 6, &expanded, color);
+        assert_eq!(a.into_pixmap(), b.into_pixmap());
+
+        // 非空画布（含 skip 矩形，随后被不透明矩形盖住）与普通路径逐位一致
+        let mut c = Canvas::new(9, 8).unwrap();
+        c.fill_rect(0.0, 0.0, 9.0, 8.0, Color::rgb(240, 240, 240));
+        c.blend_mask_sliced(
+            1,
+            1,
+            (3, 3),
+            (1, 4, 1, 3),
+            &compact,
+            color,
+            Some((2, 2, 7, 6)),
+        );
+        c.fill_rect(2.0, 2.0, 5.0, 4.0, Color::rgb(255, 255, 255));
+
+        let mut d = Canvas::new(9, 8).unwrap();
+        d.fill_rect(0.0, 0.0, 9.0, 8.0, Color::rgb(240, 240, 240));
+        d.blend_mask(1, 1, 7, 6, &expanded, color);
+        d.fill_rect(2.0, 2.0, 5.0, 4.0, Color::rgb(255, 255, 255));
+        assert_eq!(c.into_pixmap(), d.into_pixmap());
     }
 }

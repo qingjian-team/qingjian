@@ -4,12 +4,30 @@
 use taffy::NodeId;
 
 use super::cache_key::{CacheKey, Slot};
-use super::draw::{draw_shape, draw_visual, effect_mask};
+use super::draw::{ShadowCache, draw_shape, draw_visual, effect_mask, opaque_interior};
 use super::{CachedVisual, Fill, LayerPlace};
 use super::{EffectKind, Scene, SceneNode, Visual};
 use crate::canvas::Canvas;
 use crate::error::RenderError;
 use crate::text::TextPainter;
+
+/// 当前画布相对整张输出画布的整数偏移与整张画布的像素宽高。
+/// 脏矩形局部重画时往一块小画布上画，效果与图片缓存仍按整张画布的坐标与尺寸建键，100% 命中上一帧缓存。
+#[derive(Clone, Copy)]
+struct Viewport {
+    offset: (i32, i32),
+
+    full_size: (u32, u32),
+}
+
+impl Viewport {
+    fn full(canvas: &Canvas) -> Self {
+        Self {
+            offset: (0, 0),
+            full_size: (canvas.width(), canvas.height()),
+        }
+    }
+}
 
 impl Scene {
     /// 把 `root` 画到画布上，`(x, y)` 是 `root` 父节点左上角在画布里的像素坐标（根节点就是它自己的左上角）。
@@ -21,17 +39,71 @@ impl Scene {
         x: f32,
         y: f32,
     ) -> Result<(), RenderError> {
+        let viewport = Viewport::full(canvas);
+        self.paint_in(root, canvas, text, None, x, y, viewport)
+    }
+
+    /// 同 [`Self::paint`]，带上跨帧阴影缓存（`Stage` 内部用）。
+    pub(crate) fn paint_cached(
+        &self,
+        root: NodeId,
+        canvas: &mut Canvas,
+        text: &mut TextPainter,
+        shadows: &mut ShadowCache,
+        x: f32,
+        y: f32,
+    ) -> Result<(), RenderError> {
+        let viewport = Viewport::full(canvas);
+        self.paint_in(root, canvas, text, Some(shadows), x, y, viewport)
+    }
+
+    /// 把 `root` 画到一块偏移在整张画布 `offset` 处的局部小画布上，供过渡动画脏矩形局部重画。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_region(
+        &self,
+        root: NodeId,
+        canvas: &mut Canvas,
+        text: &mut TextPainter,
+        shadows: Option<&mut ShadowCache>,
+        origin: (f32, f32),
+        offset: (i32, i32),
+        full_size: (u32, u32),
+    ) -> Result<(), RenderError> {
+        let viewport = Viewport { offset, full_size };
+        self.paint_in(
+            root,
+            canvas,
+            text,
+            shadows,
+            origin.0 - offset.0 as f32,
+            origin.1 - offset.1 as f32,
+            viewport,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_in(
+        &self,
+        root: NodeId,
+        canvas: &mut Canvas,
+        text: &mut TextPainter,
+        shadows: Option<&mut ShadowCache>,
+        x: f32,
+        y: f32,
+        viewport: Viewport,
+    ) -> Result<(), RenderError> {
         if self.skip_animated(root, (x, y)) {
             return Ok(());
         }
         let pose = self.tree.get_node_context(root).and_then(|node| node.pose);
         match pose {
-            Some(pose) => self.paint_posed(root, canvas, text, x, y, pose),
-            None => self.paint_body(root, canvas, text, x, y),
+            Some(pose) => self.paint_posed(root, canvas, text, x, y, pose, viewport),
+            None => self.paint_body(root, canvas, text, shadows, x, y, viewport),
         }
     }
 
     /// 带姿态的节点：整棵子树（原样）画进一块离屏小图并缓存，按姿态绕节点中心变换后贴上。
+    #[allow(clippy::too_many_arguments)]
     fn paint_posed(
         &self,
         node: NodeId,
@@ -40,12 +112,20 @@ impl Scene {
         x: f32,
         y: f32,
         pose: crate::animation::Pose,
+        viewport: Viewport,
     ) -> Result<(), RenderError> {
         let place = LayerPlace {
-            parent: (x, y),
-            size: (canvas.width(), canvas.height()),
+            parent: (x + viewport.offset.0 as f32, y + viewport.offset.1 as f32),
+            size: viewport.full_size,
         };
-        self.draw_posed(node, canvas, text, place, pose, (0.0, 0.0))
+        self.draw_posed(
+            node,
+            canvas,
+            text,
+            place,
+            pose,
+            (viewport.offset.0 as f32, viewport.offset.1 as f32),
+        )
     }
 
     /// 带姿态的节点画到 `canvas` 上；`offset` 是 `canvas` 左上角在整张画布里的位置（局部重画时往一块小图上画）。
@@ -148,7 +228,18 @@ impl Scene {
             (extent.bottom.ceil() - top).max(1.0) as u32,
         );
         let mut layer = Canvas::new(layer_size.0, layer_size.1)?;
-        self.unsplit(|| self.paint_body(node, &mut layer, text, parent.0 - left, parent.1 - top))?;
+        let viewport = Viewport::full(&layer);
+        self.unsplit(|| {
+            self.paint_body(
+                node,
+                &mut layer,
+                text,
+                None,
+                parent.0 - left,
+                parent.1 - top,
+                viewport,
+            )
+        })?;
         self.visual_cache.borrow_mut().insert(
             key,
             CachedVisual {
@@ -161,19 +252,22 @@ impl Scene {
     }
 
     /// 原样画（不管姿态）：不透明度小于 1 时先画到离屏图层。
+    #[allow(clippy::too_many_arguments)]
     fn paint_body(
         &self,
         root: NodeId,
         canvas: &mut Canvas,
         text: &mut TextPainter,
+        mut shadows: Option<&mut ShadowCache>,
         x: f32,
         y: f32,
+        viewport: Viewport,
     ) -> Result<(), RenderError> {
         let opacity = self.tree.get_node_context(root).map_or(1.0, |node| {
             node.placed.map_or(node.opacity, |placed| placed.opacity)
         });
         if opacity >= 1.0 {
-            return self.paint_subtree(root, canvas, text, x, y);
+            return self.paint_subtree(root, canvas, text, shadows, x, y, viewport);
         }
         if opacity <= 0.0 {
             return Ok(());
@@ -189,17 +283,28 @@ impl Scene {
             if right <= left || bottom <= top {
                 // 分段模式下照样走一遍取号：探测用 1×1 画布，这里跳过会让后面的节点与分段时编号错开
                 if self.split.borrow().is_some() {
-                    self.paint_subtree(root, &mut Canvas::new(1, 1)?, text, x, y)?;
+                    let mut probe = Canvas::new(1, 1)?;
+                    let probe_view = Viewport::full(&probe);
+                    self.paint_subtree(root, &mut probe, text, None, x, y, probe_view)?;
                 }
                 return Ok(());
             }
             let mut layer = Canvas::new((right - left) as u32, (bottom - top) as u32)?;
-            self.paint_subtree(root, &mut layer, text, x - left, y - top)?;
+            let sub_viewport = Viewport::full(&layer);
+            self.paint_subtree(
+                root,
+                &mut layer,
+                text,
+                shadows.as_deref_mut(),
+                x - left,
+                y - top,
+                sub_viewport,
+            )?;
             canvas.draw_layer_at(left as i32, top as i32, &layer.into_pixmap(), opacity);
             return Ok(());
         }
         let mut layer = Canvas::new(canvas.width(), canvas.height())?;
-        self.paint_subtree(root, &mut layer, text, x, y)?;
+        self.paint_subtree(root, &mut layer, text, shadows, x, y, viewport)?;
         canvas.draw_layer(&layer.into_pixmap(), opacity);
         Ok(())
     }
@@ -216,13 +321,16 @@ impl Scene {
             .is_ok_and(|children| children.into_iter().any(|child| self.moving(child)))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint_subtree(
         &self,
         root: NodeId,
         canvas: &mut Canvas,
         text: &mut TextPainter,
+        mut shadows: Option<&mut ShadowCache>,
         x: f32,
         y: f32,
+        viewport: Viewport,
     ) -> Result<(), RenderError> {
         let layout = self.tree.layout(root)?;
         let placed = self
@@ -231,7 +339,12 @@ impl Scene {
             .and_then(|node| node.placed);
         // 动画中的节点按插值后的位置画，子树跟着走
         let rect = match placed {
-            Some(placed) => (placed.x, placed.y, placed.width, placed.height),
+            Some(placed) => (
+                placed.x - viewport.offset.0 as f32,
+                placed.y - viewport.offset.1 as f32,
+                placed.width,
+                placed.height,
+            ),
             None => (
                 x + layout.location.x,
                 y + layout.location.y,
@@ -239,6 +352,12 @@ impl Scene {
                 layout.size.height,
             ),
         };
+        let full_rect = (
+            rect.0 + viewport.offset.0 as f32,
+            rect.1 + viewport.offset.1 as f32,
+            rect.2,
+            rect.3,
+        );
         let (x, y) = (rect.0, rect.1);
         let own = self.take_order();
         if let Some(SceneNode {
@@ -250,7 +369,7 @@ impl Scene {
                 .map(|color| visual.recolored(color));
             let visual = recolored.as_ref().unwrap_or(visual);
             let children = self.tree.children(root)?;
-            // 滚出裁剪区的节点（长列表）连同投影整个不画：省下文字整形与栅格；子节点照样逐个判断
+            // 滚出裁剪区或脏矩形外的节点连同投影整个不画：省下文字整形与栅格；子节点照样逐个判断
             let reach = self.reach(root).unwrap_or(0.0);
             let shown = canvas.visible(
                 rect.0 - reach,
@@ -258,18 +377,27 @@ impl Scene {
                 rect.2 + reach * 2.0,
                 rect.3 + reach * 2.0,
             );
+            let drop_skip = opaque_interior(visual, rect);
             for kind in [EffectKind::DropShadow, EffectKind::InnerShadow]
                 .into_iter()
                 .filter(|_| shown)
             {
                 if kind == EffectKind::InnerShadow {
-                    self.draw_own(canvas, text, root, visual, rect)?;
+                    self.draw_own(canvas, text, root, visual, rect, full_rect, viewport)?;
                 }
+                let skip = (kind == EffectKind::DropShadow)
+                    .then_some(drop_skip)
+                    .flatten();
                 for (index, effect) in effects.iter().enumerate() {
                     if effect.kind != kind {
                         continue;
                     }
-                    let key = CacheKey::new(root, Slot::Effect(index), rect, canvas);
+                    let key = CacheKey::with_size(
+                        root,
+                        Slot::Effect(index),
+                        full_rect,
+                        viewport.full_size,
+                    );
                     let cached = self.effect_cache.borrow().get(&key).cloned();
                     let mask = match cached {
                         Some(mask) => mask,
@@ -293,20 +421,27 @@ impl Scene {
                                 }
                                 Ok(())
                             };
-                            let bounds = (canvas.width(), canvas.height());
-                            let mask = effect_mask(bounds, rect, effect, &mut shape)?;
+                            let mask = effect_mask(
+                                viewport.full_size,
+                                full_rect,
+                                effect,
+                                visual,
+                                &mut shape,
+                                shadows.as_deref_mut(),
+                            )?;
                             self.effect_cache.borrow_mut().insert(key, mask.clone());
                             mask
                         }
                     };
                     if let Some(mask) = mask {
-                        canvas.blend_mask(
-                            mask.left,
-                            mask.top,
-                            mask.width,
-                            mask.height,
+                        canvas.blend_mask_sliced(
+                            mask.left - viewport.offset.0,
+                            mask.top - viewport.offset.1,
+                            (mask.mask_width, mask.mask_height),
+                            (mask.split_x, mask.repeat_x, mask.split_y, mask.repeat_y),
                             &mask.alpha,
                             effect.color,
+                            skip,
                         );
                     }
                 }
@@ -317,7 +452,7 @@ impl Scene {
             canvas.push_clip(rect.0, rect.1, rect.2, rect.3, radius);
         }
         for child in self.tree.children(root)? {
-            self.paint(child, canvas, text, x, y)?;
+            self.paint_in(child, canvas, text, shadows.as_deref_mut(), x, y, viewport)?;
         }
         if clip.is_some() {
             canvas.pop_clip();
@@ -326,6 +461,7 @@ impl Scene {
     }
 
     /// 画节点自己的画面。图片填充的框先画进一块离屏图、按键缓存，动画帧里没动就直接贴回。
+    #[allow(clippy::too_many_arguments)]
     fn draw_own(
         &self,
         canvas: &mut Canvas,
@@ -333,6 +469,8 @@ impl Scene {
         node: NodeId,
         visual: &Visual,
         rect: (f32, f32, f32, f32),
+        full_rect: (f32, f32, f32, f32),
+        viewport: Viewport,
     ) -> Result<(), RenderError> {
         let is_image = matches!(visual, Visual::Box(paint)
             if matches!(paint.fill, Some(Fill::Image { .. } | Fill::Svg { .. })));
@@ -340,9 +478,9 @@ impl Scene {
             draw_visual(canvas, text, visual, rect);
             return Ok(());
         }
-        let key = CacheKey::new(node, Slot::Visual, rect, canvas);
+        let key = CacheKey::with_size(node, Slot::Visual, full_rect, viewport.full_size);
         if !self.visual_cache.borrow().contains_key(&key) {
-            let (x, y, width, height) = rect;
+            let (x, y, width, height) = full_rect;
             let (left, top) = (x.floor(), y.floor());
             let size = (
                 ((x + width).ceil() - left).max(1.0) as u32,
@@ -360,7 +498,11 @@ impl Scene {
             );
         }
         if let Some(cached) = self.visual_cache.borrow().get(&key) {
-            canvas.composite(cached.left, cached.top, &cached.pixmap);
+            canvas.composite(
+                cached.left - viewport.offset.0,
+                cached.top - viewport.offset.1,
+                &cached.pixmap,
+            );
         }
         Ok(())
     }

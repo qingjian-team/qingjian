@@ -15,7 +15,7 @@ use taffy::NodeId;
 use crate::canvas::Canvas;
 use crate::error::RenderError;
 use crate::fonts::FontLibrary;
-use crate::scene::Scene;
+use crate::scene::{Scene, ShadowCache};
 use crate::text::TextPainter;
 
 pub use painted::Painted;
@@ -24,6 +24,9 @@ use retained::Retained;
 pub struct Stage {
     /// 文字测绘。
     text: TextPainter,
+
+    /// 跨帧九宫格阴影遮罩缓存，避免连续改尺寸时反复模糊相同圆角框的阴影。
+    shadows: ShadowCache,
 
     /// 上一帧（过渡配对与动画帧重画用）；窗口隐藏后清掉。
     last: Option<Retained>,
@@ -42,6 +45,7 @@ impl Stage {
     pub fn new(library: FontLibrary) -> Self {
         Self {
             text: TextPainter::new(library),
+            shadows: ShadowCache::default(),
             last: None,
             reduce_motion: false,
             animations_off: false,
@@ -127,6 +131,8 @@ impl Stage {
             transitions,
             animated,
             partial: None,
+            transition_frame: None,
+            transition_bounds: Vec::new(),
         };
         if self.clock.is_none() {
             self.clock = Some(now);
@@ -149,7 +155,7 @@ impl Stage {
         let width = (extent.right + x).ceil();
         let height = (extent.bottom + y).ceil();
         let mut canvas = Canvas::new(width as u32, height as u32)?;
-        scene.paint(root, &mut canvas, &mut self.text, x, y)?;
+        scene.paint_cached(root, &mut canvas, &mut self.text, &mut self.shadows, x, y)?;
         Ok(Painted {
             pixmap: canvas.into_pixmap(),
             content_x: x as u32,

@@ -196,10 +196,16 @@ impl Builder<'_> {
             ..Style::default()
         };
         children.push(self.scene.node(spacer, Visual::Group, &[])?);
-        let caret_x = self
-            .text
-            .measure(&preedit.before_cursor(), &typed_style)
-            .width;
+        let text = preedit.text();
+        let caret_x = if preedit.cursor == 0 {
+            0.0
+        } else if preedit.cursor >= text.chars().count() {
+            self.text.measure(&text, &typed_style).width
+        } else {
+            self.text
+                .measure(&preedit.before_cursor(), &typed_style)
+                .width
+        };
         let caret_style = Style {
             position: bamboo_slip::taffy::Position::Absolute,
             inset: bamboo_slip::taffy::Rect {
@@ -216,14 +222,8 @@ impl Builder<'_> {
         };
         let visual = Visual::solid(self.color(&caret.color, ctx), 0.0);
         children.push(self.scene.node(caret_style, visual, &[])?);
-        // 各段字号相同，按敲的那段的样式量就够，与上面光标的量法一致
-        let text = preedit.text();
-        let edges = text
-            .char_indices()
-            .map(|(byte, _)| byte)
-            .chain([text.len()])
-            .map(|end| self.text.measure(&text[..end], &typed_style).width)
-            .collect();
+        // 各段字号相同，按敲的那段的样式一遍整形量出全部字符边界
+        let edges = self.text.char_edges(&text, &typed_style);
         let row = self.scene.node(
             layout_style::flex(style, Direction::Row),
             Visual::Group,

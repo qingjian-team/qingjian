@@ -241,3 +241,36 @@ cargo test --release -p qingjian-core --lib -- --ignored perf_u_mode --nocapture
 
 预算 25 ms（中位数，三倍余量）。它的作用是「别哪天又悄悄回去扫全表」，不是压毫秒；
 debug 下只打印不判断。
+
+## 渲染器与高倍屏长句（2026-12-02，issue #1203）
+
+**起因**：Windows 10、4K 350% 缩放（3.5×）实测中，开启青简渲染器比系统 GDI 绘制每键多吃 20–40 ms CPU，打 50+ 键长句时更明显。
+
+**定位**：按 issue #1203 构造 55 键长句（60 ms 键间隔，3.5× 下候选窗位图 `1604×1260` ≈ 200 万像素，横排 `3517×441`），在 Apple Silicon Mac 上用 `--release` 拆项实测：
+
+- 单帧 `render` **10.00 ms**，关掉窗口投影立刻降到 **0.59 ms**——**94%（9.17 ms）全耗在阴影**：每键重建 `Scene` 后对整张 200 万像素画布做 3 遍盒式模糊（每像素整数除法 + 纵向按列跨步导致缓存失效），再把 200 万像素逐像素 `source_over` 混合到空画布上（其中约 70% 马上被不透明窗口背景盖掉）。
+- 打长句时高亮条随窗宽每键拉宽，触发 100 ms / 60 fps 过渡动画，平均每键多跑 **2.4 次 `tick` 全图重画**，再加 **7.58 ms/键**（合计 **17.58 ms/键**，折算到 i5-1135G7 正好落在 20–40 ms/键区间）。
+- `qingjian-render` 算拼音行点击边界时对 `0..=N` 每个前缀各调一次 `measure`，长句拼音切分一变就退化成 O(N²) 次 HarfBuzz 整形；`TextPainter::draw_colored` 每字形还各做一次 `Vec<u8>` 和 `Vec<PremultipliedColorU8>` 堆分配。
+- Windows 壳 `ui/layered/mod.rs` 的 `present_with_alpha` 每帧 `CreateDIBSection` + `DeleteObject` 建删 8 MB DIB（PR #1128 提出了复用思路，但复用 GDI 路径的 `memdc` 未恢复 `HFONT` 会漏句柄）。
+
+**改法**（引擎侧细节与纯引擎基准见 [crates/bamboo-slip/docs/performance.md](../../crates/bamboo-slip/docs/performance.md)）：
+
+1. **`bamboo-slip`**：行主序定点倒数盒式模糊；纯色 / 不透明渐变圆角框的九宫格等价阴影缩减与跨帧 `ShadowCache`；空画布快路径、不透明内容区跳过投影混合、栈上合并 gamma 预乘查表；两层文字整形缓存与 `char_edges` 单遍算边界（顺带修负坐标亚像素偏移）；独立过渡节点的脏矩形局部重画；宿主 `blit` 去内层分支。
+2. **`qingjian-render`**：`renderer/build/leaf.rs` 拼音行改用 `TextPainter::char_edges`，光标在末尾时复用整串量宽缓存。
+3. **Windows 壳**：`apps/windows/server/src/ui/layered/` 为青简渲染器路径 `present_with_alpha` 单独加线程内复用 DIB（64 px 步长扩容、超大后收缩、跳过无意义的 `GdiFlush`、按行 RGBA→BGRA 写入），不动 GDI `composite` 路径，零字体句柄泄漏风险。
+
+**结果**（Mac release，55 键长句 / 60 ms 间隔；与 2026-09 2× 屏内置主题约 6.6 ms 基线对比亦大幅下降）：
+
+| 场景 | 改前 | 改后 | 提速 |
+|---|---:|---:|---:|
+| 3.5× 竖排 `render + ticks`（冷缓存） | 17.58 ms/键 | **1.56 ms/键** | **11.3×** |
+| 3.5× 竖排 `render`（热缓存、无 tick） | 9.74 ms/键 | **0.65 ms/键** | **15.0×** |
+| 3.5× 横排 `render + ticks`（冷缓存） | 11.72 ms/键 | **0.90 ms/键** | **13.0×** |
+| 2.0× 竖排 `render + ticks`（冷缓存） | 6.09 ms/键 | **0.71 ms/键** | **8.6×** |
+| 2.0× 横排 `render + ticks`（冷缓存） | 4.19 ms/键 | **0.41 ms/键** | **10.2×** |
+| `qingjian` 3.5× 长句单帧 | 12.70 ms | **0.70 ms** | **18.1×** |
+| `glass` 3.5× 长句单帧 | 16.83 ms | **2.75 ms** | **6.1×** |
+| `slate` 3.5× 长句单帧 | 10.37 ms | **0.60 ms** | **17.3×** |
+| `sakura` 3.5× 长句单帧 | 63.96 ms | **11.60 ms** | **5.5×** |
+
+**验证与待补**：与优化前逐帧对拍 14938 帧，点击区域与内容区全部一致，3145 帧有 1–12 个抗锯齿边缘像素差 1–16 / 255（肉眼不可见），其余逐位一致；设置程序 36 张截图完全一致；`bamboo-slip`、`qingjian-render`、`qingjian-settings` 全量测试与全 workspace `clippy -D warnings` 通过。Windows 测试机（Win11、2×、Mica 材质、缺省主题）连打 207 键长句：每键 Server CPU 关知意 20.1 → 20.0 ms、开知意 176 → 173 ms，GDI 对象两版都稳在 8–10、DIB 复用没有泄漏。Win11 上窗口阴影走系统材质，这次省下的阴影开销在那里基本不发生，所以量不出差别；#1203 的 Win10 4K 350%（渲染器自己画阴影）场景还没在 Windows 上实测，开知意时每键 150 ms 以上的大头是模型推理，不在这次范围内。
