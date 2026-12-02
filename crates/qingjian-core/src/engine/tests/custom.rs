@@ -264,7 +264,7 @@ fn time_variables_expand_in_candidates_but_pins_keep_the_template() {
     .unwrap();
     e.set_input("rqx");
     let items = e.query().unwrap().candidates.items;
-    let year = jiff::Zoned::now().year();
+    let year = jiff::ZonedDateTime::now().year();
     assert_eq!(items[0].text, format!("今天{year}年"));
     assert_eq!(items[1].text, "{year}");
     assert_eq!(

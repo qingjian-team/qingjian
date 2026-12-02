@@ -61,7 +61,7 @@ pub(super) fn path_beside(json: &Path) -> PathBuf {
 
 /// 记一个有结果的请求到现在这个小时；调用方持着用量文件锁。
 pub(super) fn append_now(path: &Path, usage: ApiUsageHour) -> io::Result<()> {
-    let now = jiff::Zoned::now().datetime();
+    let now = jiff::ZonedDateTime::now().datetime();
     append(path, &line(now.date(), now.hour() as u8, &usage))?;
     if fs::metadata(path)?.len() > COMPACT_BYTES {
         compact(path)?;

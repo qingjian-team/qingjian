@@ -96,7 +96,7 @@ impl Vocabulary {
     pub fn with_book(book: VocabularyBook, language: Language) -> Self {
         let mut languages = vec![language];
         languages.extend(book.languages().into_iter().filter(|l| *l != language));
-        let today = jiff::Zoned::now().date();
+        let today = jiff::ZonedDateTime::now().date();
         Self {
             book,
             view: View::default(),

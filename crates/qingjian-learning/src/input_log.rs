@@ -75,7 +75,7 @@ impl InputLogger for InputLog {
             return;
         };
         let line = Line {
-            t: jiff::Zoned::now()
+            t: jiff::ZonedDateTime::now()
                 .strftime("%Y-%m-%dT%H:%M:%S%:z")
                 .to_string(),
             entry: &entry,

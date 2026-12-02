@@ -46,7 +46,7 @@ pub(crate) fn stats_json(user_dir: &Path) -> String {
 
 /// 统计详情；`language` 是学习语言的代码（`off` 不出词汇一节），等级表在随包数据目录。
 pub fn stats_detail(data_dir: &Path, user_dir: &Path, language: &str) -> StatsDetail {
-    let now = jiff::Zoned::now().datetime();
+    let now = jiff::ZonedDateTime::now().datetime();
     let today = now.date();
     let hour = now.hour() as u8;
     let usage = UsageStats::open(user_dir);

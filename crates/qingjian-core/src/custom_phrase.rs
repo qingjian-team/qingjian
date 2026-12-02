@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::Weekday;
 
 use serde::{Deserialize, Serialize};
@@ -74,7 +74,7 @@ fn enabled() -> bool {
 /// `{year}` 四位年；`{month}` `{day}` `{hour}` 不补零；`{minute}` `{second}` 补到两位（读成「9 时 05 分」）；
 /// `{weekday}` 是「一」到「日」（写成「星期{weekday}」）。数字变量后面加 `:0` 和位数补零（`{month:02}` 出 03，#906），
 /// 写法同 Rust 的 `format!`。`{{` `}}` 输出花括号本身，认不出的 `{…}` 原样留着。
-pub fn expand_variables<'a>(text: &'a str, now: &Zoned) -> Cow<'a, str> {
+pub fn expand_variables<'a>(text: &'a str, now: &ZonedDateTime) -> Cow<'a, str> {
     if !text.contains(['{', '}']) {
         return Cow::Borrowed(text);
     }
@@ -112,7 +112,7 @@ pub fn expand_variables<'a>(text: &'a str, now: &Zoned) -> Cow<'a, str> {
     Cow::Owned(out)
 }
 
-fn variable(name: &str, now: &Zoned) -> Option<String> {
+fn variable(name: &str, now: &ZonedDateTime) -> Option<String> {
     if let Some((name, spec)) = name.split_once(':') {
         let width = spec.strip_prefix('0')?.parse::<usize>().ok()?;
         let value = variable(name, now)?;
@@ -312,7 +312,7 @@ mod tests {
         // 固定偏移不查时区库：CI 的 Linux 容器里没有 tzdata，按 `Asia/Shanghai` 解析会失败
         let now = jiff::civil::date(2026, 3, 8)
             .at(9, 5, 7, 0)
-            .to_zoned(jiff::tz::TimeZone::fixed(jiff::tz::offset(8)))
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(8)))
             .unwrap();
         assert_eq!(
             expand_variables(

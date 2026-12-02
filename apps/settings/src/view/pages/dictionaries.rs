@@ -268,7 +268,7 @@ fn fetched_time(at: SystemTime) -> String {
     jiff::Timestamp::try_from(at)
         .map(|stamp| {
             stamp
-                .to_zoned(jiff::tz::TimeZone::system())
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
                 .strftime("%Y-%m-%d %H:%M")
                 .to_string()
         })

@@ -1,6 +1,6 @@
 //! 「统计」页：累计 API 用量、输入量与词汇等级；从本机数据文件读取，支持手动刷新。
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use qingjian_core::{Language, Usage, UsageSummary, VocabularySummary, book_scale};
 use qingjian_learning::{UsageStats, VocabularyBook};
 use qingjian_predict::{API_USAGE_FILE, ApiUsageStats};
@@ -63,7 +63,7 @@ fn columns(usage: &Usage) -> [String; 4] {
 }
 
 pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> View {
-    let today = Zoned::now().date();
+    let today = ZonedDateTime::now().date();
     let general = &settings.config.general;
     // 学习语言关着就没有词汇可统计
     let language = (!general.learning_language_off()).then(|| {

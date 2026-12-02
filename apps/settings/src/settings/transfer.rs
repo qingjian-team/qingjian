@@ -34,7 +34,7 @@ impl Settings {
         };
         let name = tr_args(
             "transfer.file_name",
-            &[("date", &jiff::Zoned::now().date())],
+            &[("date", &jiff::ZonedDateTime::now().date())],
         );
         let Some(target) = self
             .file_dialog()

@@ -127,7 +127,10 @@ impl Settings {
             ));
             return;
         }
-        let name = tr_args("phrases.file_name", &[("date", &jiff::Zoned::now().date())]);
+        let name = tr_args(
+            "phrases.file_name",
+            &[("date", &jiff::ZonedDateTime::now().date())],
+        );
         let Some(target) = self
             .file_dialog()
             .set_title(tr("phrases.export_title"))

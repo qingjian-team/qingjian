@@ -25,7 +25,7 @@ fn write(level: &str, message: &str) {
     let Some(dir) = qingjian_platform::dirs::log_dir() else {
         return;
     };
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let (year, month, day) = (
         i64::from(now.year()),
         u32::from(now.month().unsigned_abs()),

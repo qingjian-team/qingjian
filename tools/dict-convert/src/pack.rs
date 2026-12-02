@@ -214,7 +214,7 @@ fn source_date(path: &Path) -> Option<jiff::civil::Date> {
         .ok()?
         .as_secs();
     let stamp = jiff::Timestamp::from_second(i64::try_from(seconds).ok()?).ok()?;
-    Some(stamp.to_zoned(jiff::tz::TimeZone::system()).date())
+    Some(stamp.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
 }
 
 fn report(out: &Path, entries: usize, started: Instant) {

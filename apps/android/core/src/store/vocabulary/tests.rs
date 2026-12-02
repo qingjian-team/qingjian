@@ -33,7 +33,7 @@ fn off_gives_an_empty_page() {
 #[test]
 fn marking_known_filters_and_persists() {
     let dir = temp_dir("known");
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let mut book = VocabularyBook::open(dir.join("user-vocab.tsv"));
     for word in ["develop", "apple"] {
         book.record_exposure_on(Language::English, word, today);
@@ -80,7 +80,7 @@ fn levels_come_from_the_level_table() {
         "# levels\tA1\tA2\napple\tA1\ndevelop\tA2\n",
     )
     .unwrap();
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let mut book = VocabularyBook::open(dir.join("user-vocab.tsv"));
     for word in ["develop", "apple"] {
         book.record_exposure_on(Language::English, word, today);
@@ -96,7 +96,7 @@ fn levels_come_from_the_level_table() {
 #[test]
 fn search_matches_word_source_and_example_ignoring_case() {
     let dir = temp_dir("search");
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let mut book = VocabularyBook::open(dir.join("user-vocab.tsv"));
     book.record_example_on(
         Language::English,

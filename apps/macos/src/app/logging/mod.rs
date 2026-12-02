@@ -34,7 +34,7 @@ static ENV_OVERRIDE: AtomicBool = AtomicBool::new(false);
 pub fn init() -> Option<WorkerGuard> {
     let dir = log_dir()?;
     std::fs::create_dir_all(&dir).ok()?;
-    prune(&dir, jiff::Zoned::now().date());
+    prune(&dir, jiff::ZonedDateTime::now().date());
     let (writer, guard) = tracing_appender::non_blocking(MaskingWriter::new(LogFile::new(dir)));
     let from_env = EnvFilter::try_from_default_env().ok();
     ENV_OVERRIDE.store(from_env.is_some(), Ordering::Relaxed);
@@ -95,7 +95,7 @@ pub fn export_logs() -> Result<PathBuf, String> {
     let desktop = PathBuf::from(std::env::var_os("HOME").ok_or("找不到主目录")?).join("Desktop");
     let zip = desktop.join(format!(
         "qingjian-logs-{}.zip",
-        jiff::Zoned::now().strftime("%Y-%m-%d")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d")
     ));
     let _ = std::fs::remove_file(&zip);
     let status = std::process::Command::new("/usr/bin/zip")

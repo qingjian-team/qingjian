@@ -5,7 +5,7 @@
 //! 各平台导数据（Excel 认 `2026/11/1`、数据库认 `2026-11-01`、文件名爱用 `20261101`）都能直接抄。
 //! 顺序按"最可能是想要的那个"排，第一条永远是当前最常用的那个写法。
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 
@@ -16,7 +16,7 @@ use super::numeral::chinese_lower;
 ///
 /// **年份必须四位**，`v1-2-3` 这种才仍按算式算、不被当成 1 年 2 月 3 日；月日超出该月天数
 /// （`1998-2-30`）也不认，同样回落到算式。多于三段（`1998-3-8-1`）不是日期。
-pub fn input_date_forms(body: &str, now: &Zoned) -> Option<Vec<String>> {
+pub fn input_date_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
     // 先试 `now` 及其偏移（`vnow`、`vnow+4`、`vnow;-4`），再试「日期 ± 天数」，最后普通日期
     now_forms(body, now)
         .or_else(|| shift_by_days(body))
@@ -26,7 +26,7 @@ pub fn input_date_forms(body: &str, now: &Zoned) -> Option<Vec<String>> {
 /// `vnow`：今天；`vnow+4` / `vnow-4` / `vnow;-4` 是相对今天加减天数。
 ///
 /// 候选格式与 `rq` 一致。
-fn now_forms(body: &str, now: &Zoned) -> Option<Vec<String>> {
+fn now_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
     let days = parse_now_offset(body.strip_prefix("now")?)?;
     let moved = now.date().checked_add(jiff::Span::new().days(days)).ok()?;
     Some(date_forms_for(moved))
@@ -323,7 +323,7 @@ fn chinese_year(year: i16) -> String {
 /// 点分、口语「号」、公文补零、欧式与美式、两位年、ISO 周、中文逐位。
 ///
 /// 打出「日期」时只有前三种跟在词后，独立输入 `rq` 时整组排在词库候选前面。
-pub fn date_forms(now: &Zoned) -> Vec<String> {
+pub fn date_forms(now: &ZonedDateTime) -> Vec<String> {
     date_forms_for(now.date())
 }
 
@@ -390,7 +390,7 @@ fn date_forms_for(date: Date) -> Vec<String> {
 ///
 /// 前三段内部也不再讲究对齐：`19时33分` 紧跟在 `19点33分` 后面，比把它挪到「中文区」
 /// 更省事 —— 看到中文的就在附近，不用翻。
-pub fn time_forms(now: &Zoned) -> Vec<String> {
+pub fn time_forms(now: &ZonedDateTime) -> Vec<String> {
     let (year, month, day) = (now.year(), now.month(), now.day());
     let (hour, minute, second) = (now.hour(), now.minute(), now.second());
     let millis = now.millisecond();
@@ -450,7 +450,7 @@ pub const TIMESTAMP_KEYWORD: &str = "ts";
 ///
 /// `at` 为空取此刻；给了日期（`2026-11-05` / `2026.11.5` / `2026/11/5`，三种分隔符都认）
 /// 就取那天本地零点 —— 换算同一套，只是时刻换成指定的那一天。
-pub fn timestamp_forms(now: &Zoned, at: &str) -> Vec<String> {
+pub fn timestamp_forms(now: &ZonedDateTime, at: &str) -> Vec<String> {
     let Some(moment) = moment_of(at, now) else {
         return Vec::new();
     };
@@ -485,7 +485,7 @@ pub fn timestamp_forms(now: &Zoned, at: &str) -> Vec<String> {
 /// | 5 | 年月日时分 |
 /// | 6 | 年月日时分秒 |
 /// | 7 | 年月日时分秒毫秒（`2024.3.4.12.9.59.383` 是 12:09:59.383） |
-fn moment_of(at: &str, now: &Zoned) -> Option<Zoned> {
+fn moment_of(at: &str, now: &ZonedDateTime) -> Option<ZonedDateTime> {
     let at = at.trim();
     if at.is_empty() {
         return Some(now.clone());
@@ -523,12 +523,12 @@ fn moment_of(at: &str, now: &Zoned) -> Option<Zoned> {
     }
     let date = jiff::civil::Date::new(year, month, day).ok()?;
     date.at(hour as i8, minute as i8, second as i8, millis * 1_000_000)
-        .to_zoned(now.time_zone().clone())
+        .to_zoned_datetime(now.time_zone().clone())
         .ok()
 }
 
 /// `xq`：`星期四`、`周四`、`礼拜四`。
-pub fn weekday_forms(now: &Zoned) -> Vec<String> {
+pub fn weekday_forms(now: &ZonedDateTime) -> Vec<String> {
     let name = weekday_name(now.weekday());
     vec![
         format!("星期{name}"),
@@ -571,10 +571,10 @@ mod tests {
     ///
     /// 用固定偏移而不是 `[Asia/Shanghai]`：CI 的 Linux 容器里没有 tzdata，
     /// 按名字解析时区会失败（`no time zone database configured`）。
-    fn fixed() -> Zoned {
+    fn fixed() -> ZonedDateTime {
         jiff::civil::date(2026, 11, 1)
             .at(17, 7, 25, 123_000_000)
-            .to_zoned(jiff::tz::TimeZone::fixed(jiff::tz::offset(8)))
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(8)))
             .expect("时刻常量合法")
     }
 

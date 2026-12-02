@@ -27,7 +27,7 @@ impl LogFile {
 
     /// 拿到今天的文件：日期变了、还没打开、或者文件已被删掉时重新打开（追加模式）。
     fn file(&mut self) -> io::Result<&mut File> {
-        let today = jiff::Zoned::now().date();
+        let today = jiff::ZonedDateTime::now().date();
         let stale = match &self.current {
             Some((date, file)) => *date != today || file.metadata().is_ok_and(|m| m.nlink() == 0),
             None => true,
@@ -67,7 +67,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut log = LogFile::new(dir.clone());
         log.write_all(b"one\n").unwrap();
-        let path = LogFile::path_for(&dir, jiff::Zoned::now().date());
+        let path = LogFile::path_for(&dir, jiff::ZonedDateTime::now().date());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\n");
         std::fs::remove_file(&path).unwrap();
         log.write_all(b"two\n").unwrap();

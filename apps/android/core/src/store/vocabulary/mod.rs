@@ -46,7 +46,7 @@ pub fn vocabulary(data_dir: &Path, user_dir: &Path, request: &VocabularyRequest)
     if let Some(table) = &levels {
         book = book.with_levels(language, table.clone());
     }
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let recent_from = recent_start(today);
     let summary = book.summary_on(language, today);
     let level_of = |word: &str| {

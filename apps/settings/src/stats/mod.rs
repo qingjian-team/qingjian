@@ -32,7 +32,7 @@ pub struct Stats {
 
 impl Stats {
     pub fn load(general: &GeneralConfig) -> Self {
-        let now = jiff::Zoned::now().datetime();
+        let now = jiff::ZonedDateTime::now().datetime();
         let today = now.date();
         let dir = paths::user_dirs()
             .map(|dirs| dirs.records())

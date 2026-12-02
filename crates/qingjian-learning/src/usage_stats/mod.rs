@@ -163,7 +163,7 @@ impl UsageStats {
 
 impl UsageMeter for UsageStats {
     fn record(&mut self, usage: Usage) {
-        self.record_at(jiff::Zoned::now().datetime(), usage);
+        self.record_at(jiff::ZonedDateTime::now().datetime(), usage);
     }
 
     fn flush(&mut self) {
@@ -173,6 +173,6 @@ impl UsageMeter for UsageStats {
     }
 
     fn summary(&self) -> UsageSummary {
-        self.summary_on(jiff::Zoned::now().date())
+        self.summary_on(jiff::ZonedDateTime::now().date())
     }
 }

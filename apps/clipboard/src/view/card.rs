@@ -63,7 +63,10 @@ fn age(updated_at: i64, now: i64, zone: &TimeZone) -> String {
     ) else {
         return String::new();
     };
-    let (at, today) = (at.to_zoned(zone.clone()), today.to_zoned(zone.clone()));
+    let (at, today) = (
+        at.to_zoned_datetime(zone.clone()),
+        today.to_zoned_datetime(zone.clone()),
+    );
     let days = (today.date() - at.date()).get_days();
     match days {
         ..=0 => tr_args("panel.hours_ago", &[("count", &(minutes / 60))]),

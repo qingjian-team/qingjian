@@ -176,7 +176,7 @@ fn stats(
     shot: &mut impl FnMut(&mut Runner<Settings>, &str) -> Result<(), Box<dyn std::error::Error>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     click(runner, Key::ROOT.child("nav").child(PageId::Stats))?;
-    let now = jiff::Zoned::now().datetime();
+    let now = jiff::ZonedDateTime::now().datetime();
     let (input, cloud) = super::sample::stats(now.date(), now.hour() as u8);
     if let Some(stats) = runner.app_mut().stats.as_mut() {
         stats.input = input;

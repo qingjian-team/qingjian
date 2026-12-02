@@ -59,7 +59,9 @@ pub fn timeline(
         ],
     );
     out.push(paragraph(ui, theme, &lines, Some(colors.text))?);
-    let now = book.is_today().then(|| jiff::Zoned::now().hour() as usize);
+    let now = book
+        .is_today()
+        .then(|| jiff::ZonedDateTime::now().hour() as usize);
     out.push(band(ui, page, &book.hours(), day, now)?);
 
     let title = if book.is_today() {

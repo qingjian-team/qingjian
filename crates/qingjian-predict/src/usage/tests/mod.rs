@@ -120,7 +120,7 @@ fn every_finished_request_lands_in_the_hourly_file() {
     ApiUsageStats::record_request(&path);
     ApiUsageStats::record_response(&path, None);
     let hours = ApiUsageHours::load(path.parent().unwrap()).unwrap();
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let day = hours.days()[&today];
     assert_eq!(day.requests, 2);
     assert_eq!(day.failures, 1);

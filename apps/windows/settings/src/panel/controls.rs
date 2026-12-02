@@ -73,7 +73,7 @@ pub(super) fn export_logs() {
     }
     let zip_name = format!(
         "qingjian-logs-{}.zip",
-        jiff::Zoned::now().strftime("%Y-%m-%d")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d")
     );
     let script = format!(
         "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) '{zip_name}'\n\

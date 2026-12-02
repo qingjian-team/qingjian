@@ -21,7 +21,7 @@ impl Engine {
             None => shortcut::candidates_with_modes(
                 scope,
                 self.modes().expression,
-                &jiff::Zoned::now(),
+                &jiff::ZonedDateTime::now(),
                 self.expression_sub_modes(),
             ),
         };
@@ -280,8 +280,8 @@ impl Engine {
         let key = format!("{keyword};{args}");
         let mut cache = self.generated_forms.borrow_mut();
         if cache.as_ref().is_none_or(|(cached, _)| cached != &key) {
-            let forms =
-                shortcut::generated_forms(keyword, args, &jiff::Zoned::now()).unwrap_or_default();
+            let forms = shortcut::generated_forms(keyword, args, &jiff::ZonedDateTime::now())
+                .unwrap_or_default();
             *cache = Some((key, forms));
         }
         let forms = cache

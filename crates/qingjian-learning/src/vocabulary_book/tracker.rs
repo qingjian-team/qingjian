@@ -6,7 +6,7 @@ use qingjian_core::{Encounter, Language, VocabularySummary, VocabularyTracker};
 use super::VocabularyBook;
 
 fn today() -> Date {
-    jiff::Zoned::now().date()
+    jiff::ZonedDateTime::now().date()
 }
 
 impl VocabularyTracker for VocabularyBook {
@@ -25,7 +25,7 @@ impl VocabularyTracker for VocabularyBook {
     }
 
     fn record_encounter(&mut self, encounter: &Encounter) {
-        let now = jiff::Zoned::now().datetime();
+        let now = jiff::ZonedDateTime::now().datetime();
         let now = now.with().subsec_nanosecond(0).build().unwrap_or(now);
         self.record_encounter_at(encounter, now);
         // 当场追加：设置程序开着时间线时不用等下一次落盘

@@ -58,7 +58,7 @@ impl Engine {
     /// 「置顶」按拼音加的那条，如 `he` → 和）在英文模式按空格上屏就是中文，与英文候选的语义冲突（#763）。
     /// 时间变量（`{year}` 这类）在这里按当时的时间换掉，候选窗显示与上屏的是同一串。
     pub(super) fn insert_custom_phrases(&self, items: &mut Vec<Candidate>) {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let texts: Vec<String> = self
             .scope_phrases()
             .into_iter()
@@ -98,7 +98,7 @@ impl Engine {
     /// 整组前置只管全拼：双拼、注音、形码里 `sj` 这类是两个键的编码（自然码的 `sj` 出「三」），
     /// 把日期时间整组压在前面会把这些词挤走，那几种方案仍旧只垫三条。
     pub(super) fn insert_shortcuts(&self, items: &mut Vec<Candidate>, scope: &str) {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let phonetic_only = self.shuangpin.is_none() && !self.zhuyin && self.code.is_none();
         if self.calendar_group_first
             && phonetic_only
@@ -133,7 +133,7 @@ impl Engine {
         if items.iter().any(|c| c.kind == CandidateKind::Shortcut) {
             return;
         }
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let found = items
             .iter()
             .enumerate()

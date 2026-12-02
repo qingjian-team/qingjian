@@ -63,7 +63,7 @@ fn anki(words: &[(&str, &VocabularyEntry)]) -> String {
 }
 
 fn html(language: &str, words: &[(&str, &VocabularyEntry)]) -> String {
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let mut rows = String::new();
     for (word, entry) in words {
         let known = if entry.known { " class=\"known\"" } else { "" };

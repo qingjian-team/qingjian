@@ -23,7 +23,7 @@ mod stat;
 mod transform;
 mod uuid_forms;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use crate::candidate::{Candidate, CandidateKind};
 
@@ -49,7 +49,7 @@ pub fn generated_call(body: &str) -> Option<(&'static str, &str)> {
 }
 
 /// 表达式键之后整段是 `uuid` / `ts` 时生成的写法；别的词为 `None`。
-pub fn generated_forms(keyword: &str, args: &str, now: &Zoned) -> Option<Vec<String>> {
+pub fn generated_forms(keyword: &str, args: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
     match keyword {
         UUID_KEYWORD => Some(uuid_forms()),
         TIMESTAMP_KEYWORD => Some(timestamp_forms(now, args)),
@@ -113,7 +113,7 @@ pub fn expression_char(c: char) -> Option<char> {
 }
 
 /// 按输入算快捷候选；不是快捷输入时为空。`expression` 是表达式键；`now` 由调用方给，测试可固定时间。
-pub fn candidates(input: &str, expression: char, now: &Zoned) -> Vec<Candidate> {
+pub fn candidates(input: &str, expression: char, now: &ZonedDateTime) -> Vec<Candidate> {
     candidates_with_modes(input, expression, now, true)
 }
 
@@ -124,7 +124,7 @@ pub fn candidates(input: &str, expression: char, now: &Zoned) -> Vec<Candidate> 
 pub fn candidates_with_modes(
     input: &str,
     expression: char,
-    now: &Zoned,
+    now: &ZonedDateTime,
     sub_modes: bool,
 ) -> Vec<Candidate> {
     let texts = calendar_forms(input, now)
@@ -143,7 +143,7 @@ pub fn candidates_with_modes(
 }
 
 /// 一条日历快捷：写的键（缩写在全拼下也当拼音用，所以靠 `calendar_forms` 先拦）与生成函数。
-type CalendarForm = (&'static str, fn(&Zoned) -> Vec<String>);
+type CalendarForm = (&'static str, fn(&ZonedDateTime) -> Vec<String>);
 
 /// 独立的日历缩写 → 各自的生成函数。加一条缩写只改这张表，不再往 `match` 里塞分支。
 const CALENDAR_FORMS: &[CalendarForm] = &[
@@ -155,17 +155,17 @@ const CALENDAR_FORMS: &[CalendarForm] = &[
 ];
 
 /// 节气：从今天起接下来 24 个，按距今天数排。
-fn solar_term_forms(now: &Zoned) -> Vec<String> {
+fn solar_term_forms(now: &ZonedDateTime) -> Vec<String> {
     occasions::solar_terms(now.date())
 }
 
 /// 节日：公历固定日、按第几个星期几算的、农历的（春节端午中秋这些）以及清明，按距今天数排。
-fn festival_forms(now: &Zoned) -> Vec<String> {
+fn festival_forms(now: &ZonedDateTime) -> Vec<String> {
     occasions::festivals(now.date())
 }
 
 /// 独立的日历缩写。末尾的分隔符不影响快捷候选，允许重查此刻时间。
-pub(crate) fn calendar_forms(input: &str, now: &Zoned) -> Option<Vec<String>> {
+pub(crate) fn calendar_forms(input: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
     let key = input.trim_end_matches('\'');
     CALENDAR_FORMS
         .iter()
@@ -202,7 +202,7 @@ const KEYWORD_FORMS: &[CalendarForm] = &[
 ];
 
 /// 打全拼出的词是「日期 / 时间 / 星期」时对应的快捷写法，同 `rq` / `sj` / `xq`；别的词为空。
-pub fn keyword_forms(word: &str, now: &Zoned) -> Vec<String> {
+pub fn keyword_forms(word: &str, now: &ZonedDateTime) -> Vec<String> {
     KEYWORD_FORMS
         .iter()
         .find(|(name, _)| *name == word)
@@ -215,7 +215,11 @@ const AMOUNT_FRACTION_DIGITS: usize = 2;
 
 /// 表达式键之后的部分：一个数出中文数字与金额，四位年份加月日的日期出日期写法，其余当四则运算出结果与「算式=结果」。
 /// 顺序是要紧的：`1998` 与 `1998.3` 是数字与小数，先于日期；四位年份的 `1998-3-8` 才当日期，落在算式之前。
-fn expression_forms(body: &str, now: &Zoned, sub_modes: bool) -> Vec<(String, Option<String>)> {
+fn expression_forms(
+    body: &str,
+    now: &ZonedDateTime,
+    sub_modes: bool,
+) -> Vec<(String, Option<String>)> {
     // 子模式优先：`bit:` 这些带冒号的，认出来就只走那一条，不再按四则去猜
     if sub_modes && let Some(mode) = modes::parse(body) {
         return mode_forms(mode);
@@ -340,10 +344,10 @@ mod tests {
         assert!(!could_be_unicode("sangemu"));
     }
 
-    fn now() -> Zoned {
+    fn now() -> ZonedDateTime {
         date(2026, 9, 3)
             .at(19, 6, 23, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
     }
 
