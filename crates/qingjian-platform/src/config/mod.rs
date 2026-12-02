@@ -331,9 +331,9 @@ numpad_digit = "select"
 english_mode = true
 # 连按两次 Shift 切换到的第三输入法：off 不启用 / vietnamese 越南语。当前版本先保存设置，输入法实现完成后生效
 double_shift_input = "off"
-# 初始英文：Windows 是青简启动时，按应用记忆时也用于没有记录的应用；Linux 是新打开的应用和窗口
+# 初始英文：macOS（需勾「单击 Shift」）与 Windows 是青简启动时，按应用记忆时也用于没有记录的应用；Linux 是新打开的应用和窗口
 default_english = false
-# Windows：按应用 exe 名记住中英状态，重启青简后重新使用初始模式
+# macOS（需勾「单击 Shift」）与 Windows：按应用记住中英状态，重启青简后重新使用初始模式
 remember_mode_per_app = false
 # 中文模式下（没在组句时）敲的标点转全角：, . ? ! : ; ( ) 等，数字后面的 . 保持半角。Windows 上悬浮状态条的「，。」格可以点着切；macOS 在偏好设置中选择默认中文标点模式
 full_width_punctuation = true

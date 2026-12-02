@@ -164,10 +164,10 @@ pub struct GeneralConfig {
     /// 关掉后青简保持中文模式，切换键与语言栏按钮都不再切过去；要打英文请用系统快捷键切到别的输入法。
     pub english_mode: bool,
 
-    /// 默认英文：Windows 是首次使用时，按应用记忆时用于没有记录的应用；Linux 是每个新输入上下文。
+    /// 默认英文：macOS（勾了「单击 Shift」时）与 Windows 是首次使用时，按应用记忆时用于没有记录的应用；Linux 是每个新输入上下文。
     pub default_english: bool,
 
-    /// Windows：按应用 exe 名记住中英状态，仅保存在本次 Server 运行期间。
+    /// macOS（勾了「单击 Shift」时按 bundle identifier）与 Windows（按 exe 名）：按应用记住中英状态，仅保存在本次运行期间。
     pub remember_mode_per_app: bool,
 
     /// 连按两次 Shift 时切换到的第三输入法；缺省关。当前先保存用户选择，运行时接入随第三输入法实现补上。

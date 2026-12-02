@@ -160,8 +160,8 @@ impl Feature {
             // macOS 只做了单击 Shift，Caps Lock 仍是系统那一套
             Self::SwitchKeyCombos => [No, Yes, Yes],
             Self::SystemCtrlSpace => [No, Yes, No],
-            Self::DefaultEnglish => [Todo, Yes, Yes],
-            Self::RememberModePerApp => [Todo, Yes, Todo],
+            Self::DefaultEnglish => [Yes, Yes, Yes],
+            Self::RememberModePerApp => [Yes, Yes, Todo],
             // macOS 英文模式一律半角
             Self::EnglishPunctuation => [No, Yes, Yes],
             // 要读应用里光标前的字
@@ -394,6 +394,13 @@ mod tests {
             listed, expected,
             "todo.md 的「设置项的平台缺口」要照 support 表的「待实现」逐条列"
         );
+    }
+
+    #[test]
+    fn mode_policy_requires_shift_only_on_macos() {
+        assert!(Platform::MacOs.mode_policy_requires_shift());
+        assert!(!Platform::Windows.mode_policy_requires_shift());
+        assert!(!Platform::Linux.mode_policy_requires_shift());
     }
 
     /// 每一项至少一个平台在用，不然该删掉。
