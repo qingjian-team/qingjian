@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- debug 包专用：多行输入框的手势探针，release 不带 -->
+    <application>
+        <activity
+            android:name=".debug.GestureProbeActivity"
+            android:exported="true"
+            android:label="Gesture probe" />
+    </application>
+
+</manifest>
