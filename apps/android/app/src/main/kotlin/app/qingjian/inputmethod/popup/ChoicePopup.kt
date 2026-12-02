@@ -185,11 +185,7 @@ class ChoicePopup(
             val centre = slot.start + slot.size / 2
             val item = slot.item
             titlePaint.textAlign = Paint.Align.CENTER
-            titlePaint.color = when {
-                index == highlighted -> palette.onAccent
-                item.fresh -> palette.fresh
-                else -> palette.text
-            }
+            titlePaint.color = if (item.fresh) palette.fresh else palette.text
             val titleBaseline = if (item.note.isEmpty()) height / 2 + titleSp * 0.35f * density else 29 * density
             canvas.drawText(item.title, centre, titleBaseline, titlePaint)
             if (item.note.isNotEmpty()) {
@@ -209,11 +205,7 @@ class ChoicePopup(
                 fill.color = palette.accent
                 canvas.drawRoundRect(rect, highlightRadius, highlightRadius, fill)
             }
-            titlePaint.color = when {
-                index == highlighted -> palette.onAccent
-                slot.item.fresh -> palette.fresh
-                else -> palette.text
-            }
+            titlePaint.color = if (slot.item.fresh) palette.fresh else palette.text
             val baseline = slot.start + slot.size / 2 + titleSp * 0.35f * density
             canvas.drawText(slot.item.title, width / 2, baseline, titlePaint)
         }

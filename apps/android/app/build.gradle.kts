@@ -29,9 +29,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
-        // 默认只打进 arm64-v8a；用 -Pabi=x86_64 编一份给 x86_64 模拟器 / 虚拟机验证
-        val abi = (project.findProperty("abi") as String?) ?: "arm64-v8a"
-        ndk { abiFilters += abi }
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     if (releaseKeystore != null) {
@@ -47,12 +45,6 @@ android {
 
     buildFeatures {
         buildConfig = true
-    }
-
-    testOptions {
-        // 方角那条用例只碰 Palette 与 Ink.corner()，不调 Android API；
-        // 打开 returnDefaultValues 让 android.jar 的桩返回默认值，省掉 Robolectric。
-        unitTests.isReturnDefaultValues = true
     }
 
     buildTypes {
@@ -90,14 +82,13 @@ kotlin {
 // Rust 侧：cargo ndk 编出 libqingjian_android.so，放进 jniLibs 源目录。要先 `cargo install cargo-ndk`。
 val cargoNdk by tasks.registering(Exec::class) {
     group = "qingjian"
-    description = "cargo ndk 编译 qingjian-android（-Pabi 指定 ABI，默认 arm64-v8a，release）"
+    description = "cargo ndk 编译 qingjian-android（arm64-v8a，release）"
     workingDir = repoRoot
     val ndkDir = android.sdkDirectory.resolve("ndk/${android.ndkVersion}")
     environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
-    val abi = (project.findProperty("abi") as String?) ?: "arm64-v8a"
     commandLine(
         "cargo", "ndk",
-        "-t", abi,
+        "-t", "arm64-v8a",
         "--platform", "26",
         "-o", nativeLibs.get().asFile.absolutePath,
         "build", "-p", "qingjian-android", "--release", "--locked",
@@ -129,8 +120,4 @@ val stageData by tasks.registering(Sync::class) {
 
 tasks.named("preBuild") {
     dependsOn(cargoNdk, stageData)
-}
-
-dependencies {
-    testImplementation("junit:junit:4.13.2")
 }

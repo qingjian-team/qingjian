@@ -61,15 +61,7 @@ class PiecesPanel(
             chip.set(lefts[i], top, lefts[i] + widths[i], top + rowHeight)
             ink.round(canvas, chip, 8f, if (selected[i]) palette.accent else palette.surface)
             val blank = pieces[i].isBlank()
-            ink.text(
-                canvas, chipLabels[i], if (blank) 14f else 16f,
-                when {
-                    selected[i] -> palette.onAccent
-                    blank -> palette.gloss
-                    else -> palette.text
-                },
-                chip.centerX(), chip.centerY(), bold = selected[i],
-            )
+            ink.text(canvas, chipLabels[i], if (blank) 14f else 16f, if (blank) palette.gloss else palette.text, chip.centerX(), chip.centerY(), bold = selected[i])
         }
         canvas.restore()
         val each = (width - ink.dp(20f)) / buttons.size

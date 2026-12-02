@@ -87,15 +87,9 @@ class Tabs(private val ink: Ink, private val scroll: ScrollState, private val st
                 pill.set(left + ink.dp(3f), cy - ink.dp(16f), left + sizes[i] - ink.dp(3f), cy + ink.dp(16f))
                 ink.round(canvas, pill, 9f, palette.accent)
             }
-            // 选中胶囊是 accent 底色：浅色主题 accent 很深，字必须用 onAccent
-            val label = when {
-                !chosen -> palette.gloss
-                style == Style.UNDERLINE -> palette.text
-                else -> palette.onAccent
-            }
             ink.text(
                 canvas, labels[i], textSize,
-                label, cx, cy, bold = chosen,
+                if (chosen) palette.text else palette.gloss, cx, cy, bold = chosen,
             )
             if (style == Style.UNDERLINE && chosen) {
                 pill.set(cx - ink.dp(13f), bounds.bottom - ink.dp(9f), cx + ink.dp(13f), bounds.bottom - ink.dp(6f))

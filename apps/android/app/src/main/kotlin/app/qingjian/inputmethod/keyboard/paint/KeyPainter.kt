@@ -56,15 +56,8 @@ class KeyPainter(
             canvas.drawCircle(bounds.right - LOCK_DOT_INSET_DP * density, bounds.top + LOCK_DOT_INSET_DP * density, LOCK_DOT_DP * density, fill)
         }
 
-        // 角标先画会把 ink 换成浅色，正文的颜色另存一份。
-        // 按下的键与 Shift 亮着的键用 accent 底色，浅色主题的 accent 很深，字得换成 onAccent，
-        // 否则就是深底深字（「默认」那类胶囊是同一个问题）。
-        val onAccentKey = down || ((key == Key.Shift || (key as? Key.Letter)?.flickShift == true) && shift.on)
-        val labelColor = when {
-            brand -> palette.onBrand
-            onAccentKey -> palette.onAccent
-            else -> palette.text
-        }
+        // 角标先画会把 ink 换成浅色，正文的颜色另存一份
+        val labelColor = if (brand) palette.onBrand else palette.text
         ink.color = labelColor
         val label = label(key)
         when {
