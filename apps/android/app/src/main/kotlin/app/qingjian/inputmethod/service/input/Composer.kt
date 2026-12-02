@@ -693,7 +693,6 @@ class Composer(private val engine: Engine, private val host: Host) {
      * 用尽这一笔删掉的段数后返回 `false`，调用方就不再往回滑了。
      */
     fun restoreWord(): Boolean {
-        android.util.Log.d("qj5", "restore base=$dragBefore preedit=$preedit")
         // 组句里：基线是按下时的预编辑，缺的第几个字母就从基线里取回来再 push
         dragPreeditBase?.let { base ->
             // 组句里往回滑：直接把基线整段写回组合文字。
