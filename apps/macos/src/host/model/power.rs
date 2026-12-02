@@ -4,11 +4,14 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject};
-use objc2::{MainThreadMarker, msg_send};
+use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2_core_foundation::{CFRetained, CFString, CFType};
-use objc2_foundation::{NSProcessInfo, NSString};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSOperationQueue, NSProcessInfo,
+    NSProcessInfoPowerStateDidChangeNotification,
+};
 
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
@@ -26,7 +29,6 @@ unsafe extern "C" {
     fn CFRunLoopAddSource(rl: *const c_void, source: *const CFType, mode: NonNull<CFString>);
     fn CFRunLoopSourceInvalidate(source: *const CFType);
     static kCFRunLoopCommonModes: NonNull<CFString>;
-    static NSProcessInfoPowerStateDidChangeNotification: &'static NSString;
 }
 
 /// 挂在主运行循环与通知中心上的电源监听句柄；随 `Host` 存活，析构时自动注销。
@@ -35,7 +37,7 @@ pub struct PowerObserver {
     power_source: Option<CFRetained<CFType>>,
 
     /// Foundation 低电量模式切换通知的观察者令牌。
-    low_power_token: Option<Retained<AnyObject>>,
+    low_power_token: Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
 }
 
 impl PowerObserver {
@@ -61,15 +63,12 @@ impl PowerObserver {
                 source
             })
         };
-        let main_queue = AnyClass::get(c"NSOperationQueue").map(|cls| {
-            // SAFETY: mainQueue 返回主线程关联的全局队列，保证通知回调落在主线程。
-            let queue: Retained<AnyObject> = unsafe { msg_send![cls, mainQueue] };
-            queue
-        });
-        let low_power_token = observe_low_power(None, main_queue.as_deref(), notify_host);
+        // 挂在主队列上，通知回调落在主线程
+        let low_power_token =
+            observe_low_power(None, Some(&NSOperationQueue::mainQueue()), notify_host);
         Self {
             power_source,
-            low_power_token,
+            low_power_token: Some(low_power_token),
         }
     }
 }
@@ -124,37 +123,24 @@ fn notify_host() {
 
 fn observe_low_power(
     object: Option<&AnyObject>,
-    queue: Option<&AnyObject>,
+    queue: Option<&NSOperationQueue>,
     on_change: impl Fn() + 'static,
-) -> Option<Retained<AnyObject>> {
-    let center_cls = AnyClass::get(c"NSNotificationCenter")?;
-    let block = RcBlock::new(move |_notification: NonNull<AnyObject>| {
-        on_change();
-    });
-    // SAFETY: defaultCenter 返回进程级单例；NSProcessInfoPowerStateDidChangeNotification 为系统导出常量；
-    // 返回的观察者令牌由调用方持有，Drop 时经 removeObserver: 注销。
+) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
+    let block = RcBlock::new(move |_notification: NonNull<NSNotification>| on_change());
+    // SAFETY: 通知名是系统导出的常量；返回的观察者令牌由调用方持有，Drop 时经 removeObserver 注销。
     unsafe {
-        let center: Retained<AnyObject> = msg_send![center_cls, defaultCenter];
-        let token: Retained<AnyObject> = msg_send![
-            &*center,
-            addObserverForName: NSProcessInfoPowerStateDidChangeNotification,
-            object: object,
-            queue: queue,
-            usingBlock: &*block,
-        ];
-        Some(token)
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSProcessInfoPowerStateDidChangeNotification),
+            object,
+            queue,
+            &block,
+        )
     }
 }
 
-fn remove_low_power_observer(token: &AnyObject) {
-    let Some(center_cls) = AnyClass::get(c"NSNotificationCenter") else {
-        return;
-    };
+fn remove_low_power_observer(token: &ProtocolObject<dyn NSObjectProtocol>) {
     // SAFETY: 成对注销 addObserverForName 返回的观察者令牌。
-    unsafe {
-        let center: Retained<AnyObject> = msg_send![center_cls, defaultCenter];
-        let _: () = msg_send![&*center, removeObserver: token];
-    }
+    unsafe { NSNotificationCenter::defaultCenter().removeObserver(token.as_ref()) };
 }
 
 #[cfg(test)]
@@ -164,18 +150,17 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use objc2::msg_send;
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::runtime::AnyObject;
     use objc2_core_foundation::{CFRetained, CFType};
-    use objc2_foundation::NSObject;
+    use objc2_foundation::{
+        NSNotificationCenter, NSObject, NSProcessInfoPowerStateDidChangeNotification,
+    };
     use qingjian_core::ChoiceTier;
     use qingjian_platform::ZhiyiTier;
 
     use super::{
-        CFRunLoopSourceInvalidate, IOPSNotificationCreateRunLoopSource,
-        NSProcessInfoPowerStateDidChangeNotification, low_power_mode, observe_low_power,
-        on_battery, remove_low_power_observer,
+        CFRunLoopSourceInvalidate, IOPSNotificationCreateRunLoopSource, low_power_mode,
+        observe_low_power, on_battery, remove_low_power_observer,
     };
 
     unsafe extern "C" fn noop_power_callback(_context: *mut c_void) {}
@@ -217,28 +202,20 @@ mod tests {
         let hits_clone = Arc::clone(&hits);
         let token = observe_low_power(Some(sender_obj), None, move || {
             hits_clone.fetch_add(1, Ordering::SeqCst);
-        })
-        .expect("NSNotificationCenter should register observer");
+        });
 
-        let center_cls = AnyClass::get(c"NSNotificationCenter").unwrap();
-        let center: Retained<AnyObject> = unsafe { msg_send![center_cls, defaultCenter] };
-        let _: () = unsafe {
-            msg_send![
-                &*center,
-                postNotificationName: NSProcessInfoPowerStateDidChangeNotification,
-                object: Some(sender_obj),
-            ]
+        let center = NSNotificationCenter::defaultCenter();
+        let post = || unsafe {
+            center.postNotificationName_object(
+                NSProcessInfoPowerStateDidChangeNotification,
+                Some(sender_obj),
+            )
         };
+        post();
         assert_eq!(hits.load(Ordering::SeqCst), 1);
 
         remove_low_power_observer(&token);
-        let _: () = unsafe {
-            msg_send![
-                &*center,
-                postNotificationName: NSProcessInfoPowerStateDidChangeNotification,
-                object: Some(sender_obj),
-            ]
-        };
+        post();
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }
