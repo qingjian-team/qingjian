@@ -11,7 +11,6 @@ use std::time::Instant;
 use qingjian_core::{EmojiTable, Engine, Language};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, InputLog, PanelUsage, UsageStats, VocabularyBook};
-use qingjian_lm::LoadedLanguageModel;
 use qingjian_platform::pronunciations::load_english_pronunciations;
 use qingjian_platform::{Config, UserDirs, extra_dictionaries};
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
@@ -92,7 +91,7 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     if let Some(files) = &spec.language_model {
         let started = Instant::now();
         match files.load() {
-            Ok(LoadedLanguageModel::Trigram(model)) => {
+            Ok(model) => {
                 let meta = model.metadata();
                 tracing::info!(
                     name = meta.map_or("raw", |m| m.name.as_str()),
@@ -102,15 +101,6 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
                 );
                 engine.set_phrase_model(Some(Arc::clone(&model) as _));
                 engine = engine.with_language_model(Box::new(model));
-            }
-            Ok(LoadedLanguageModel::Bigram(model)) => {
-                tracing::info!(
-                    words = model.word_count(),
-                    bigrams = model.bigram_count(),
-                    load_ms = started.elapsed().as_millis(),
-                    "language model loaded"
-                );
-                engine = engine.with_language_model(model);
             }
             Err(error) => {
                 tracing::warn!(%error, "language model failed to load, using word frequencies for sentences")

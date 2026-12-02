@@ -5,7 +5,7 @@ pub enum Kind {
     /// 拼音词库（`qingjian-dictionary::Dictionary`）。
     Dictionary = 1,
 
-    /// 词级 bigram 语言模型（`qingjian-lm::BigramModel`）。
+    /// 旧版词级二元语言模型 `lm.qj`，已停用；编号保留，不给别的种类复用。
     LanguageModel = 2,
 
     /// 释义表。

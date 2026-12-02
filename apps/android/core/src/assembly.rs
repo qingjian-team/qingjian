@@ -9,7 +9,7 @@ use std::time::Instant;
 use qingjian_core::{EmojiTable, Engine, Language, Translator};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_learning::{FrequencyLearner, PhraseBook, UsageStats, VocabularyBook};
-use qingjian_lm::{LanguageModelFiles, LoadedLanguageModel};
+use qingjian_lm::LanguageModelFiles;
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
 
 use crate::error::AndroidError;
@@ -52,7 +52,7 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
     if let Some(files) = LanguageModelFiles::find_lite(data_dir) {
         let started = Instant::now();
         match files.load() {
-            Ok(LoadedLanguageModel::Trigram(model)) => {
+            Ok(model) => {
                 let meta = model.metadata();
                 tracing::info!(
                     name = meta.map_or("raw", |m| m.name.as_str()),
@@ -61,15 +61,6 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
                     "trigram language model loaded"
                 );
                 engine = engine.with_language_model(Box::new(model));
-            }
-            Ok(LoadedLanguageModel::Bigram(model)) => {
-                tracing::info!(
-                    words = model.word_count(),
-                    bigrams = model.bigram_count(),
-                    load_ms = started.elapsed().as_millis(),
-                    "language model loaded"
-                );
-                engine = engine.with_language_model(model);
             }
             Err(error) => {
                 tracing::warn!(%error, "language model failed to load, using word frequencies for sentences")

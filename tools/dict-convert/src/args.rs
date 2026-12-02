@@ -283,7 +283,7 @@ pub enum Command {
         inputs: Vec<PathBuf>,
     },
 
-    /// 把 TSV 打包成 `.qj` 容器（mmap 直接用，启动近零耗时）：`dict` 读 dict.tsv 写 dict.qj，`lm` 读 lm-unigram/bigram.tsv 写 lm.qj，
+    /// 把 TSV 打包成 `.qj` 容器（mmap 直接用，启动近零耗时）：`dict` 读 dict.tsv 写 dict.qj，
     /// `glossary --language en` 读 glossary-en.tsv 写 glossary-en.qj，`wordlist --input english.tsv` 写 english.qj，`pronunciations --input english-ipa.tsv` 写 english-ipa.qj，`codetable --input table.tsv` 写 table.qj；`model` 把导出的三件套目录（缺省 data/models/hanzhang-zhiwei）
     /// 打成一个 .qjm（`--out-dir data/models/hanzhang-zhiwei` 就写回原目录，随包只带这一个文件）；`trigram` 把 `ZYNGRAM1`（`.ngram`）封装成带元数据的 `.qjm`；
     /// `codes` 是唯一不「原样落盘」的一种：读笔画表与词库，按取码规则算成本地码表 codes/stroke.qj（见 codes 模块）
@@ -291,7 +291,7 @@ pub enum Command {
         /// 打包哪种数据
         kind: PackKind,
 
-        /// 输入文件；`dict` 一个或几个 TSV（几个合成一本；缺省 dict.tsv，有 dict-cleaned.tsv 就一起），`lm` 两个（一元表、二元表），`wordlist` / `pronunciations` / `codetable` / `trigram` 一个（必给），`model` 一个目录。缺省从输出目录里找同名 TSV（`model` 缺省 data/models/hanzhang-zhiwei）
+        /// 输入文件；`dict` 一个或几个 TSV（几个合成一本；缺省 dict.tsv，有 dict-cleaned.tsv 就一起），`wordlist` / `pronunciations` / `codetable` / `trigram` 一个（必给），`model` 一个目录。缺省从输出目录里找同名 TSV（`model` 缺省 data/models/hanzhang-zhiwei）
         #[arg(long, num_args = 1..)]
         input: Vec<PathBuf>,
 
@@ -343,9 +343,6 @@ pub enum PackKind {
     /// 拼音词库
     Dict,
 
-    /// 词级 bigram 语言模型
-    Lm,
-
     /// 释义表（glossary-<语言>.tsv → glossary-<语言>.qj）
     Glossary,
 
@@ -373,7 +370,6 @@ impl PackKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Dict => "dict",
-            Self::Lm => "lm",
             Self::Glossary => "glossary",
             Self::Model => "model",
             Self::Trigram => "trigram",

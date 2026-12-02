@@ -192,14 +192,9 @@ pub struct Args {
     #[arg(long, requires = "zhiyi_onnx")]
     pub onnx_runtime: Option<PathBuf>,
 
-    /// 显式指定词级三元模型（`.qjm` 或裸 `.ngram`，覆盖默认的随包含章·章句）：选词重排与整句词图改由它打分（目录里有旧 `lm.qj` 时与其插值）
+    /// 显式指定词级三元模型（`.qjm` 或裸 `.ngram`，覆盖默认的随包含章·章句）：选词重排与整句词图改由它打分
     #[arg(long)]
     pub ngram: Option<PathBuf>,
-
-    /// 不从 `--ngram` 的词表补词（缺省补：词库没有的词按 `qingjian_dictionary::supplement` 在内存里生成，与 Windows Server 一样），
-    /// 前后对比用
-    #[arg(long, requires = "ngram")]
-    pub no_ngram_words: bool,
 
     /// 知意的档位：saver / balanced / accurate，与配置 `[model] zhiyi_tier` 同义
     #[arg(long, default_value = "balanced", value_parser = parse_zhiyi_tier)]

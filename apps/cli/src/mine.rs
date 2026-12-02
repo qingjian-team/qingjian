@@ -193,12 +193,12 @@ fn default_dict() -> PathBuf {
     crate::args::default_data_file("dict.tsv")
 }
 
-/// 与 build_engine 同一套查找：随包三元模型优先，兼容旧二元 `lm.qj` / TSV；都没有就退化为单字流（挖不出多字词）。
+/// 与 build_engine 同一套查找随包三元模型；没有就退化为单字流（挖不出多字词）。
 fn language_model() -> Box<dyn LanguageModel> {
     if let Some(files) = LanguageModelFiles::find(Path::new("data/generated"))
         && let Ok(model) = files.load()
     {
-        return model.into_language_model();
+        return Box::new(model);
     }
     tracing::warn!("language model unavailable, mining degrades to single characters");
     Box::new(NoLanguageModel)

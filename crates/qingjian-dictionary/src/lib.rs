@@ -27,7 +27,6 @@ mod error;
 pub mod import;
 mod matching;
 mod pattern;
-mod supplement;
 mod tones;
 mod word_list;
 
@@ -40,7 +39,6 @@ pub use dictionary::Dictionary;
 pub use error::DictionaryError;
 pub use matching::Match;
 pub use pattern::{SyllablePattern, canonical_syllable};
-pub use supplement::supplement;
 pub use tones::{Tones, marked, split_tone, strip_marks};
 pub use word_list::WordList;
 

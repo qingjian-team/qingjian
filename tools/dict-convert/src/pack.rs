@@ -7,7 +7,7 @@ use std::time::Instant;
 use qingjian_core::Language;
 use qingjian_dictionary::{CodeTable, Dictionary, WordList};
 use qingjian_format::Metadata;
-use qingjian_lm::{BigramModel, TrigramModel};
+use qingjian_lm::TrigramModel;
 use qingjian_translate::Glossary;
 
 use crate::args::PackKind;
@@ -83,19 +83,6 @@ pub fn pack(
             let out = out_dir.join("dict.qj");
             dictionary.write_qj(&out, &metadata)?;
             report(&out, dictionary.len(), started);
-        }
-        PackKind::Lm => {
-            let (unigram, bigram) = match inputs {
-                [unigram, bigram, ..] => (unigram.clone(), bigram.clone()),
-                _ => (
-                    out_dir.join("lm-unigram.tsv"),
-                    out_dir.join("lm-bigram.tsv"),
-                ),
-            };
-            let model = BigramModel::from_paths(&unigram, &bigram)?;
-            let out = out_dir.join("lm.qj");
-            model.write_qj(&out, &metadata)?;
-            report(&out, model.bigram_count(), started);
         }
         PackKind::Glossary => {
             let language: Language = language.parse().map_err(|_| ConvertError::Format {

@@ -143,7 +143,7 @@ impl TrigramModel {
             start: None,
         };
         model.unknown = model.word("<unk>").unwrap_or(0);
-        model.start = model.word(crate::SENTENCE_START);
+        model.start = model.word(qingjian_core::sentence::SENTENCE_START);
         tracing::debug!(
             unigrams = n1,
             bigrams = n2,
