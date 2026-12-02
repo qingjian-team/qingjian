@@ -59,7 +59,7 @@ use config::{ConfigWatch, TextReplacement};
 pub use dictionaries::DictionaryInfo;
 pub use init::init;
 use mode::{ModeOsd, ModeSwitch};
-use model::RescoreMonitor;
+use model::{PowerObserver, RescoreMonitor};
 pub use presenting::TranslationJob;
 use presenting::{CandidateTranslation, KeyHintState, Notice};
 pub use session::Session;
@@ -275,6 +275,12 @@ pub struct Host {
 
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: Option<LocalModelConfig>,
+
+    /// 上次按自动档解析并应用的知意实际档位：变化时才记日志，避免重复刷屏。
+    last_resolved_tier: Option<qingjian_core::ChoiceTier>,
+
+    /// 系统供电与低电量模式变化监听；随进程存活。
+    _power_observer: PowerObserver,
 
     /// 检查更新；拿不到数据目录时没有。
     updates: Option<qingjian_update::Checker>,

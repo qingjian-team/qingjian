@@ -109,4 +109,28 @@ mod tests {
             assert_eq!(dir(bad), models.join(DEFAULT_ZHIYI_MODEL), "{bad}");
         }
     }
+
+    #[test]
+    fn auto_tier_round_trips_and_resolves_by_power_state() {
+        use qingjian_core::ChoiceTier;
+
+        let parsed: LocalModelConfig = toml::from_str("zhiyi_tier = \"auto\"\n").unwrap();
+        assert_eq!(parsed.zhiyi_tier, ZhiyiTier::Auto);
+        assert_eq!(parsed.zhiyi_tier.key(), "auto");
+        assert!(
+            toml::to_string(&parsed)
+                .unwrap()
+                .contains("zhiyi_tier = \"auto\"")
+        );
+
+        assert_eq!(ZhiyiTier::Auto.resolve(false, false), ChoiceTier::Accurate);
+        assert_eq!(ZhiyiTier::Auto.resolve(true, false), ChoiceTier::Balanced);
+        assert_eq!(ZhiyiTier::Auto.resolve(false, true), ChoiceTier::Saver);
+        assert_eq!(ZhiyiTier::Auto.resolve(true, true), ChoiceTier::Saver);
+        assert_eq!(
+            ZhiyiTier::Accurate.resolve(true, true),
+            ChoiceTier::Accurate
+        );
+        assert_eq!(ZhiyiTier::Saver.resolve(false, false), ChoiceTier::Saver);
+    }
 }

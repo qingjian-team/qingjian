@@ -55,6 +55,7 @@ tongbian = "Hanzhang Tongbian"
 zhiyi = "Zhiyi"
 
 [zhiyi_tier]
+auto = "Automatisch"
 saver = "Energiesparend"
 balanced = "Ausgewogen"
 accurate = "Genau"

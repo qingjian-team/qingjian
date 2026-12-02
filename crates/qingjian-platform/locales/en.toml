@@ -55,6 +55,7 @@ tongbian = "Hanzhang Tongbian"
 zhiyi = "Zhiyi"
 
 [zhiyi_tier]
+auto = "Auto"
 saver = "Power saver"
 balanced = "Balanced"
 accurate = "Accurate"

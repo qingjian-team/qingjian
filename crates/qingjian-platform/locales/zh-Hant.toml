@@ -55,6 +55,7 @@ tongbian = "含章·通變"
 zhiyi = "知意"
 
 [zhiyi_tier]
+auto = "自動"
 saver = "省電"
 balanced = "均衡"
 accurate = "準確"

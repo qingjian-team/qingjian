@@ -9,12 +9,14 @@ use std::sync::mpsc::{TryRecvError, channel};
 use qingjian_core::sentence::SentenceScorer;
 use qingjian_neural::zhiyi::ChoiceScorer;
 use qingjian_neural::{CharScorer, NeuralError, P2cScorer};
-use qingjian_platform::{LocalModel, LocalModelConfig};
+use qingjian_platform::{LocalModel, LocalModelConfig, ZhiyiTier};
 
 mod loaded;
+mod power;
 mod rescore_monitor;
 
 pub use loaded::LoadedModel;
+pub(super) use power::PowerObserver;
 pub(super) use rescore_monitor::RescoreMonitor;
 
 use super::*;
@@ -171,6 +173,31 @@ impl Host {
     pub fn schedule_rescoring(&mut self) {
         if self.engine.rescoring_pending() {
             self.rescore.schedule();
+        }
+    }
+
+    /// 按当前配置与 macOS 电源 / 低电量状态刷新知意实际档位（启动、改配置或收到系统电源通知时调用，不重载模型）。
+    pub fn refresh_choice_tier(&mut self) {
+        let Some(model) = self.applied_model.as_ref() else {
+            return;
+        };
+        if model.zhiyi_tier != ZhiyiTier::Auto {
+            self.last_resolved_tier = None;
+            self.engine.set_choice_tier(model.zhiyi_tier.choice_tier());
+            return;
+        }
+        let on_battery = power::on_battery();
+        let low_power = power::low_power_mode();
+        let resolved = ZhiyiTier::Auto.resolve(on_battery, low_power);
+        self.engine.set_choice_tier(resolved);
+        if self.last_resolved_tier != Some(resolved) {
+            self.last_resolved_tier = Some(resolved);
+            tracing::info!(
+                ?resolved,
+                on_battery,
+                low_power,
+                "zhiyi auto tier updated from power state"
+            );
         }
     }
 
