@@ -22,9 +22,6 @@ class Palette(
     /** 回车键与品牌色。 */
     val brand: Int,
     val onBrand: Int,
-
-    /** 压在 [accent] 底色上的字；浅色主题的 accent 很深，深底上必须换成它。 */
-    val onAccent: Int,
     val keyShadow: Int,
     val text: Int,
     val gloss: Int,
@@ -65,7 +62,6 @@ class Palette(
                 accent = color("pressed"),
                 brand = color("brand"),
                 onBrand = color("on_brand"),
-                onAccent = color("on_accent"),
                 keyShadow = color("shadow"),
                 text = color("text"),
                 gloss = color("gloss"),
