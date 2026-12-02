@@ -2,10 +2,10 @@
 
 use std::time::Instant;
 
-use super::Engine;
 use super::input_log::{CommitEntry, InputLogEntry, InputLogger, InputSource, LOGGED_CANDIDATES};
 use super::statistics::Usage;
 use super::vocabulary::{Encounter, FRESH_UNTIL, VocabularySummary};
+use super::{Engine, SENTENCE_WORD_MAX_CHARS};
 use crate::candidate::{Candidate, CandidateKind, Language, Translation};
 use crate::sentence;
 
@@ -244,7 +244,8 @@ impl Engine {
     }
 
     /// 用户要求删掉一个候选（修饰键 + 数字）：中文词、云端词与整句交给 Learner 删用户词、清学习（整句选过会记进
-    /// 选择记录、合成用户词）；英文词删个人英文词；快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
+    /// 选择记录、合成用户词），不超过 6 字的短整句再清掉它内部相邻两词的转移；
+    /// 英文词删个人英文词；快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
     pub fn forget(&mut self, candidate: &Candidate) -> Forgotten {
         // 繁体输出开着时删的是简体那条：用户词与学习记录里存的都是简体
         let restored = self
@@ -255,7 +256,15 @@ impl Engine {
                 ..candidate.clone()
             });
         let candidate = restored.as_ref().unwrap_or(candidate);
-        let forgotten = match candidate.kind {
+        // 短整句跟词抢位置，删它等于说这几个词不该连着出：词序列要在删学习记录之前按当前拼音重算
+        let short_sentence = matches!(
+            candidate.kind,
+            CandidateKind::Sentence | CandidateKind::Generated
+        ) && candidate.text.chars().count() <= SENTENCE_WORD_MAX_CHARS;
+        let words = short_sentence
+            .then(|| self.sentence_words(candidate))
+            .flatten();
+        let mut forgotten = match candidate.kind {
             CandidateKind::Chinese
             | CandidateKind::Code
             | CandidateKind::Cloud
@@ -271,6 +280,9 @@ impl Engine {
             | CandidateKind::Kaomoji
             | CandidateKind::Symbol => Forgotten::default(),
         };
+        for pair in words.iter().flat_map(|words| words.windows(2)) {
+            forgotten.learning |= self.learner.forget_pair(&pair[0].text, &pair[1].text);
+        }
         if !forgotten.is_nothing() {
             self.forget_span_cache();
             *self.correction_cache.borrow_mut() = None;

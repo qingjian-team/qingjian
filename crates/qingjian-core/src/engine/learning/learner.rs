@@ -43,6 +43,11 @@ pub trait Learner: Send {
     /// 撤销 `times` 份 [`Self::record_transition`]。
     fn unrecord_transition(&mut self, _context: Context<'_>, _word: &str, _times: u32) {}
 
+    /// 忘掉 `previous` 后面接 `word` 这一对转移（[`UserNgram::forget_pair`]）。返回是否真删了东西。
+    fn forget_pair(&mut self, _previous: &str, _word: &str) -> bool {
+        false
+    }
+
     /// 记一个词库里没有的词（来自云联想或以后的自动造词），带全拼音节；下次直接从本地出。
     fn learn_word(&mut self, _text: &str, _syllables: &[String]) {}
 

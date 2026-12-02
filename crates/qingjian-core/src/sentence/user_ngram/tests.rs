@@ -199,3 +199,20 @@ fn unrecord_reverses_record_and_ignores_unknown_transitions() {
     assert!(model.is_empty());
     assert_eq!(model.transition_count(), 0);
 }
+
+#[test]
+fn forget_pair_removes_the_pair_and_every_triple_ending_in_it() {
+    let mut model = UserNgram::default();
+    model.record(Context::START, "同");
+    model.record(Context::after("同"), "以");
+    model.record(Context::after_two("不要", "同"), "以");
+    model.record(Context::after("同"), "意");
+    assert_eq!(model.forget_pair("同", "以"), 2);
+    assert_eq!(model.pair(Some("同"), "以"), 0);
+    assert_eq!(model.triple(None, "同", "以"), 0);
+    assert_eq!(model.triple(Some("不要"), "同", "以"), 0);
+    assert_eq!(model.count("以"), 0);
+    assert_eq!(model.pair(Some("同"), "意"), 1);
+    assert_eq!(model.triple(None, "同", "意"), 1);
+    assert_eq!(model.forget_pair("同", "以"), 0);
+}

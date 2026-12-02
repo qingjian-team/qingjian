@@ -114,6 +114,12 @@ impl Learner for FrequencyLearner {
         self.ngram_dirty = true;
     }
 
+    fn forget_pair(&mut self, previous: &str, word: &str) -> bool {
+        let removed = self.ngram.forget_pair(previous, word) > 0;
+        self.ngram_dirty |= removed;
+        removed
+    }
+
     fn raw_count(&self, input: &str) -> u32 {
         self.choice_weight(input, RAW_MARK)
     }

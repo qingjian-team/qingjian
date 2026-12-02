@@ -432,6 +432,11 @@ impl Learner for WordLearner {
         self.shared.lock().unwrap().1.unrecord(context, word, times);
     }
 
+    fn forget_pair(&mut self, previous: &str, word: &str) -> bool {
+        self.shared.lock().unwrap().1.forget_pair(previous, word);
+        self.ngram.forget_pair(previous, word) > 0
+    }
+
     fn user_ngram(&self) -> Option<&sentence::UserNgram> {
         Some(&self.ngram)
     }

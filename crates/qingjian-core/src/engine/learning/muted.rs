@@ -174,6 +174,10 @@ impl Learner for MutedLearner {
         self.inner.forget_english(word)
     }
 
+    fn forget_pair(&mut self, previous: &str, word: &str) -> bool {
+        self.inner.forget_pair(previous, word)
+    }
+
     // 降权与删词一样是用户明确要求的管理操作，私密中照做
     fn demote(&mut self, input: &str, text: &str) {
         self.inner.demote(input, text);

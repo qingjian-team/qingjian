@@ -138,6 +138,41 @@ impl UserNgram {
         removed
     }
 
+    /// 忘掉 `previous` 后面接 `word` 这一对：二元计数与任何前二词下的 (`previous`, `word`) 三元条目都删掉。返回删掉的二元计数。
+    pub fn forget_pair(&mut self, previous: &str, word: &str) -> u32 {
+        let removed = self
+            .pairs
+            .get_mut(previous)
+            .map_or(0, |next| remove_times(next, word, u32::MAX));
+        if self.pairs.get(previous).is_some_and(HashMap::is_empty) {
+            self.pairs.remove(previous);
+        }
+        decrement(&mut self.context_totals, previous, removed);
+        decrement(&mut self.word_counts, word, removed);
+        self.total = self.total.saturating_sub(u64::from(removed));
+        let mut emptied = Vec::new();
+        for (earlier, by_previous) in &mut self.triples {
+            let Some(next) = by_previous.get_mut(previous) else {
+                continue;
+            };
+            let count = remove_times(next, word, u32::MAX);
+            if next.is_empty() {
+                by_previous.remove(previous);
+            }
+            if let Some(totals) = self.triple_totals.get_mut(earlier) {
+                decrement(totals, previous, count);
+            }
+            if by_previous.is_empty() {
+                emptied.push(earlier.clone());
+            }
+        }
+        for earlier in emptied {
+            self.triples.remove(&earlier);
+            self.triple_totals.remove(&earlier);
+        }
+        removed
+    }
+
     /// 三元表里删掉 `word` 作为前二词、前词、后词的全部条目。
     fn forget_word_in_triples(&mut self, word: &str) {
         self.triples.remove(word);

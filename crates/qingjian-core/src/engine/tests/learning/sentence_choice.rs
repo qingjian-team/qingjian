@@ -84,3 +84,40 @@ fn picking_the_lead_sentence_below_a_chosen_word_is_not_an_explicit_pick() {
     engine.set_input("yijie");
     assert_eq!(texts_of(&engine)[0], "已接");
 }
+
+/// 删掉单字拼出来的短整句时，它内部学到的转移一起清掉，下次不再靠个人 n-gram 拼回来。
+#[test]
+fn forgetting_a_short_sentence_clears_its_internal_transitions() {
+    struct CharModel;
+    impl sentence::LanguageModel for CharModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "同") | (Some("同"), "以") => Some(-1.0),
+                _ => None,
+            }
+        }
+    }
+    let shared = Arc::new(Mutex::new((Vec::new(), sentence::UserNgram::default())));
+    let learner = WordLearner {
+        shared: Arc::clone(&shared),
+        ..WordLearner::default()
+    };
+    let dictionary = "同\ttong\t90000\n以\tyi\t90000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
+        .with_language_model(Box::new(CharModel))
+        .with_learner(Box::new(learner));
+    let sentence = |engine: &mut Engine| {
+        engine.set_input("tongyi");
+        let items = engine.query().unwrap().candidates.items;
+        assert_eq!(items[0].text, "同以");
+        assert_eq!(items[0].kind, CandidateKind::Sentence);
+        items[0].clone()
+    };
+    let first = sentence(&mut engine);
+    engine.commit(&first);
+    assert!(shared.lock().unwrap().1.pair(Some("同"), "以") > 0);
+
+    let again = sentence(&mut engine);
+    assert!(engine.forget(&again).learning);
+    assert_eq!(shared.lock().unwrap().1.pair(Some("同"), "以"), 0);
+}
