@@ -213,8 +213,19 @@ impl Engine {
 
     /// 当前输入串下这个候选降了几次。
     pub fn demotion(&self, candidate: &Candidate) -> u32 {
+        self.demotion_in_context(self.composition.scope(), &self.stored_text(candidate))
+    }
+
+    /// 某个输入串下某个词的降权次数：字面键与「前文@输入」（句首 `@输入`）取大的。
+    /// 「只删词尾后替换」记在上下文键下，只看字面键会永远读不到。
+    pub(in crate::engine) fn demotion_in_context(&self, input: &str, text: &str) -> u32 {
+        let context = match self.chain.context().previous {
+            Some(previous) => format!("{previous}@{input}"),
+            None => format!("@{input}"),
+        };
         self.learner
-            .demotion(self.composition.scope(), &self.stored_text(candidate))
+            .demotion(input, text)
+            .max(self.learner.demotion(&context, text))
     }
 
     /// 排好的候选里降过权的往后挪：降了 `n` 次就排到原来在它后面第 `n` 个候选之后。
@@ -224,7 +235,7 @@ impl Engine {
             .drain(..)
             .enumerate()
             .map(|(index, candidate)| {
-                let demotion = self.learner.demotion(input, &candidate.text) as usize;
+                let demotion = self.demotion_in_context(input, &candidate.text) as usize;
                 ((index + demotion, demotion > 0), candidate)
             })
             .collect();

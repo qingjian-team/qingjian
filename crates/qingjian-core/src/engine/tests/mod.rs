@@ -33,6 +33,7 @@ mod polyphone;
 mod privacy;
 mod raw;
 mod reading;
+mod retraction;
 mod shuangpin;
 mod single_chars;
 mod spacing;

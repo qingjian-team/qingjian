@@ -38,7 +38,7 @@ impl Engine {
                 c.kind == CandidateKind::Chinese
                     && c.syllables.len() == 1
                     && c.text.chars().count() == 1
-                    && self.learner.demotion(scope, &c.text) == 0
+                    && self.demotion_in_context(scope, &c.text) == 0
             })
             .map(|(index, _)| index)
             .collect();

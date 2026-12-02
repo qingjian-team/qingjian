@@ -129,7 +129,7 @@ impl Engine {
         let scope = self.composition.scope();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
             if corrected.contains(&candidate.text)
-                || self.learner.demotion(scope, &candidate.text) > 0
+                || self.demotion_in_context(scope, &candidate.text) > 0
             {
                 continue;
             }
