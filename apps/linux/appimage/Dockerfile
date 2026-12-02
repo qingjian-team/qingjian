@@ -7,5 +7,5 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # 工具链装在 /opt，容器以宿主用户身份跑时也能用；registry 缓存另由 build.sh 挂进来
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
-RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 --component rustfmt,clippy --no-modify-path \
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0 --component rustfmt,clippy --no-modify-path \
  && chmod -R a+rX /opt/rustup /opt/cargo
