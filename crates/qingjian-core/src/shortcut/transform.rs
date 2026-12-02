@@ -255,6 +255,25 @@ mod tests {
         forms(args).into_iter().next().map(|(_, label)| label)
     }
 
+    /// 用户文档 `vtrans` 那张表里 `3;1;2` 一列的结果。
+    #[test]
+    fn documented_examples() {
+        for (op, expected) in [
+            ("sort", "1 2 3"),
+            ("desc", "3 2 1"),
+            ("reverse", "2 1 3"),
+            ("minmax", "1 0 0.5"),
+            ("diff", "-2 1"),
+            ("smooth", "2 2 1.5"),
+        ] {
+            assert_eq!(
+                value(&format!("{op};3;1;2")).as_deref(),
+                Some(expected),
+                "{op}"
+            );
+        }
+    }
+
     #[test]
     fn min_max_and_z_score() {
         assert_eq!(value("minmax;1;2;3;5").as_deref(), Some("0 0.25 0.5 1"));

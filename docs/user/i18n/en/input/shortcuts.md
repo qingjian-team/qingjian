@@ -78,6 +78,7 @@ An unrecognized name (`vfoo:bar`) falls back to the ordinary calculation instead
 | `vbase;` | `vbase;128;16` | Reads 128 as decimal, gives hex: `80`, `128(10) = 80(16)`, `0x80` |
 | `vbase;` | `vbase;255;2` | Binary: `11111111`, `0b11111111` |
 | `vstat;` | `vstat;1;2;3;4` | Statistics over a list of numbers |
+| `vtrans;` | `vtrans;sort;3;1;2` | Transforms a list of numbers: `1 2 3` |
 
 `vbase` takes the number first and the target base second, bases 2–36. An argument it can't read produces no candidates.
 
@@ -92,6 +93,29 @@ The mode (absent when every value appears only once) and the sample variance (ab
 `1.666667`… where the third is the variance, not the mode.
 
 **One unreadable argument kills the whole set** (`vstat;1;2;x` won't quietly compute over 1 and 2).
+
+`vtrans` takes an operator first, then the numbers to work on. The result is again a list of numbers separated by plain spaces, with the operator's name shown next to the candidate.
+
+| Operator (aliases) | What it does | Result for `3;1;2` |
+|---|---|---|
+| `sort` (`asc`) | Ascending | `1 2 3` |
+| `desc` (`rsort`) | Descending | `3 2 1` |
+| `reverse` (`rev`) | Reverses the original order without comparing | `2 1 3` |
+| `minmax` (`norm` `mm`) | Min-max normalization to 0–1 | `1 0 0.5` |
+| `z` (`std` `zscore`) | Standardization (z-score, population standard deviation) | |
+| `log` (`ln`), `log10` (`lg`), `sqrt` | Natural log, base-10 log, square root | |
+| `diff` (`d`) | First difference; one number shorter than the input | `-2 1` |
+| `smooth` (`ma`) | Three-point moving average | `2 2 1.5` |
+| `median` (`med`) | Median filter, window 3 | |
+| `low` (`lowpass`) | Low-pass: exponential smoothing, α = 0.5 | |
+| `high` (`highpass`) | High-pass: the value minus the low-pass | |
+| `bin` (`bin5`) | Five equal-width bins; gives each number's bin, counting from 1 | |
+| `uniq` | Removes duplicates, keeping first-seen order | |
+
+- At both ends the moving average and the median filter have no room for three numbers, so they **use only the two that are in range**: the first value of `vtrans;smooth;3;1;2` is `2`, the mean of 3 and 1. The end values are therefore computed differently from the middle ones, and the median of two numbers is their mean.
+- Logs and square roots give **no candidate at all** when a number is out of range (zero or negative for a log, negative for a square root), never NaN. A difference over a single number gives none either.
+- Without an operator (`vtrans;2;3;4`) you get everything it can compute: ascending, normalization, z-score, difference, moving average, median filter and bins, plus whichever of the logs and square root apply.
+- One unreadable argument gives no candidates, as with `vstat`.
 
 Separate arguments with a semicolon (full-width works too). **Not a comma** — in Chinese mode a comma commits the candidate and never reaches the buffer.
 ## UUID

@@ -186,7 +186,7 @@ pub fn hint(body: &str) -> Option<&'static str> {
         "base" => Some("vbase：数;进制　十进制换成 2–36 进制"),
         "stat" => Some("vstat：数;数;…　给平均数、中位数、四分位数、方差、极差"),
         "trans" => Some(
-            "vtrans：算子;数;数;…　minmax z log log10 sqrt diff smooth median low high bin uniq shuffle",
+            "vtrans：算子;数;数;…　sort desc reverse minmax z log log10 sqrt diff smooth median low high bin uniq",
         ),
         _ => None,
     }
