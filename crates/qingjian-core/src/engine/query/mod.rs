@@ -73,6 +73,7 @@ impl Engine {
         if self.aux_filter().is_none() {
             self.insert_custom_phrases(&mut query.candidates.items);
         }
+        self.order_by_context(&mut query.candidates.items);
         self.rerank_choices(&mut query.candidates.items);
         self.lift_contact(&mut query.candidates.items);
         trim_sentence_alternates(&mut query.candidates.items);

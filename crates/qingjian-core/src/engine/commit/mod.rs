@@ -217,6 +217,21 @@ impl Engine {
                 let input = picked_syllable.unwrap_or(input);
                 self.learner
                     .record_choice(&input, &reading, &candidate.text);
+                // 收下首选也记的话，刚打过的同音字会挡住下一次要的字
+                let corrected_lead = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
+                    snapshot.scope == self.composition.scope()
+                        && snapshot
+                            .candidates
+                            .first()
+                            .is_some_and(|lead| lead != &candidate.text)
+                });
+                if corrected_lead
+                    && candidate.syllables.len() == 1
+                    && candidate.text.chars().count() == 1
+                    && !self.learner.muted()
+                {
+                    self.recent_picks.note(&input, &candidate.text);
+                }
                 abbreviation = self.abbreviation_key(&candidate.syllables, &input);
                 if !abbreviation.is_empty() {
                     self.learner
@@ -534,6 +549,7 @@ impl Engine {
             self.learner.unrecord(chosen);
         }
         if let Some(choice) = &last.choice {
+            self.recent_picks.unnote(&last.input, &choice.text);
             self.learner
                 .unrecord_choice(&last.input, &choice.reading, &choice.text);
             if !choice.abbreviation.is_empty() {

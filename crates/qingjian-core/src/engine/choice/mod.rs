@@ -6,10 +6,12 @@
 
 mod char_table;
 mod compose;
+mod context;
 mod finished;
 mod job;
 mod model;
 mod ranker;
+mod recent;
 mod request;
 mod score;
 mod tier;
@@ -28,6 +30,7 @@ use finished::Finished;
 use job::Job;
 pub use model::ChoiceModel;
 pub(crate) use ranker::ChoiceRanker;
+pub(in crate::engine) use recent::RecentPicks;
 pub(crate) use request::ChoiceRequest;
 pub use score::ChoiceScore;
 pub use tier::ChoiceTier;

@@ -241,6 +241,9 @@ pub struct Engine {
     /// 最新的在末尾，最多留 [`RECENT_COMMITS`] 条。
     recent_commits: Vec<LastCommit>,
 
+    /// 按输入串记的最近几次纠正选出的单字，给没接选词模型时的调序用（[`choice::RecentPicks`]）。
+    recent_picks: choice::RecentPicks,
+
     /// 本次 commit 里记下的词转移，commit 结束时搬进 `last_commit`。
     recording: Vec<Transition>,
 
@@ -642,6 +645,7 @@ impl Engine {
             span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
             phrase_model: None,
             recent_commits: Vec::new(),
+            recent_picks: choice::RecentPicks::default(),
             logger: input_log::MutedLogger::new(Box::new(NoInputLogger)),
             private: false,
             log_sequence: 0,
