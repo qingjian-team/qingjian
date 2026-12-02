@@ -368,7 +368,8 @@ jobs:
   # 进 releases.json，官网 Linux 的主按钮给它，tar.gz 作小字链接。
   linux-appimage:
     needs: prepare
-    if: needs.prepare.outputs.linux == 'true'
+    # 暂停发布：Debian 13 冒烟里组句按回车不上屏拼音字母，修好后去掉 false
+    if: false && needs.prepare.outputs.linux == 'true'
     runs-on: ubuntu-26.04
     permissions:
       contents: write
