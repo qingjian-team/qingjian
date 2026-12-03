@@ -18,7 +18,8 @@ impl Engine {
         syllables: &[String],
     ) {
         // 上屏的词只删了尾部，接着补上另一个同首字母的词（你比我 → 帮我）：按「替换词」纠正。
-        // 错选那次的学习先退回，再把被删的后缀只在「前文 + 这段拼音」下降权，并记「前文 → 新词」的转移。
+        // 只退回错选那次的学习、记「前文 → 新词」的转移；不做降权——用户多数时候只是改了主意，
+        // 全局压低被删的词会误伤别的句子。
         let partial = self
             .recent_commits
             .last()
@@ -53,15 +54,6 @@ impl Engine {
                     chosen: text.to_owned(),
                 });
                 self.unrecord_commit(&last);
-                // 降权记在字面输入键上：删掉的是应用里的字，引擎拿不到「你」这个前文，
-                // 记「你@bangwo」排序永远读不到。
-                self.learner.demote(input, &suffix);
-                if !last.input.is_empty() && last.input != input {
-                    self.learner.demote(&last.input, &suffix);
-                }
-                if !new_initials.is_empty() && new_initials != input {
-                    self.learner.demote(&new_initials, &suffix);
-                }
                 let previous = sentence::segment_text(&prefix, &*self.language_model)
                     .and_then(|clauses| clauses.last().and_then(|words| words.last()).cloned())
                     .or_else(|| prefix.chars().last().map(|c| c.to_string()));

@@ -1,14 +1,64 @@
 //! 误选撤销：只删掉上屏词的尾部、接着补选同首字母的词（你比我 → 帮我）。
 
+use std::sync::{Arc, Mutex};
+
 use super::*;
+use crate::sentence::Context;
+
+/// 记下学习调用顺序的假学习器，用来确认「退掉错选那次」而不是「压低被删的词」。
+struct TrackingLearner {
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Learner for TrackingLearner {
+    fn record(&mut self, _candidate: &Candidate) {}
+
+    fn weight(&self, _text: &str) -> u32 {
+        0
+    }
+
+    fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("choice {input} {text}"));
+    }
+
+    fn choice_weight(&self, _input: &str, _text: &str) -> u32 {
+        0
+    }
+
+    fn unrecord_choice(&mut self, input: &str, _reading: &str, text: &str) {
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("unchoice {input} {text}"));
+    }
+
+    fn record_transition(&mut self, context: Context<'_>, word: &str, times: u32) {
+        self.log.lock().unwrap().push(format!(
+            "transition {} -> {word} x{times}",
+            context.previous.unwrap_or("^")
+        ));
+    }
+
+    fn demote(&mut self, input: &str, text: &str) {
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("demote {input} {text}"));
+    }
+}
 
 #[test]
-fn deleting_the_tail_of_a_phrase_and_replacing_it_demotes_the_wrong_word() {
+fn deleting_the_tail_of_a_phrase_and_replacing_it_retracts_the_wrong_pick() {
     let dict = Dictionary::parse(
         "你\tni\t1000\n比\tbi\t800\n我\two\t900\n你比我\tni bi wo\t9000\n帮我\tbang wo\t5000\n比我\tbi wo\t10000\n",
     )
     .unwrap();
-    let mut engine = Engine::new(dict).with_learner(Box::new(CountingLearner(HashMap::new())));
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let learner = TrackingLearner { log: log.clone() };
+    let mut engine = Engine::new(dict).with_learner(Box::new(learner));
     engine.set_input("nibiwo");
     let items = engine.query().unwrap().candidates.items;
     let texts: Vec<String> = items.iter().map(|c| c.text.clone()).collect();
@@ -20,20 +70,6 @@ fn deleting_the_tail_of_a_phrase_and_replacing_it_demotes_the_wrong_word() {
     // 只删掉尾部「比我」，保留「你」
     engine.note_backspace();
     engine.note_backspace();
-    engine.set_input("bw");
-    let before: Vec<String> = engine
-        .query()
-        .unwrap()
-        .candidates
-        .items
-        .iter()
-        .map(|c| c.text.clone())
-        .collect();
-    assert_eq!(
-        before.first().map(String::as_str),
-        Some("比我"),
-        "{before:?}"
-    );
     engine.set_input("bangwo");
     let replacement = engine
         .query()
@@ -44,25 +80,19 @@ fn deleting_the_tail_of_a_phrase_and_replacing_it_demotes_the_wrong_word() {
         .find(|c| c.text == "帮我")
         .expect("帮我 should be a candidate for bangwo");
     engine.commit(&replacement);
-    // 记在字面输入键上（引擎拿不到应用里剩下的「你」），排序真的读得到
+
+    let log = log.lock().unwrap();
     assert!(
-        engine.learner().demotion("bangwo", "比我") >= 1,
-        "the deleted suffix should be demoted for the same input"
+        log.iter().any(|entry| entry == "unchoice nibiwo 你比我"),
+        "错选那次的选择记录要退掉: {log:?}"
     );
     assert!(
-        engine.learner().demotion("bw", "比我") >= 1,
-        "the abbreviated input should be demoted too"
+        log.iter()
+            .any(|entry| entry.starts_with("transition 你 -> 帮我")),
+        "要记下「你 → 帮我」: {log:?}"
     );
-    engine.set_input("bw");
-    let after: Vec<String> = engine
-        .query()
-        .unwrap()
-        .candidates
-        .items
-        .iter()
-        .map(|c| c.text.clone())
-        .collect();
-    let chosen = after.iter().position(|text| text == "帮我").unwrap();
-    let wrong = after.iter().position(|text| text == "比我").unwrap();
-    assert!(chosen < wrong, "帮我 should now rank above 比我: {after:?}");
+    assert!(
+        !log.iter().any(|entry| entry.starts_with("demote")),
+        "被删的词不做全局降权: {log:?}"
+    );
 }
