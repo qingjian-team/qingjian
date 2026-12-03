@@ -5,6 +5,7 @@ use super::learning::Learner;
 use super::{BUFFER_PHRASE_MAX_CHARS, EXPLICIT_TRANSITION_WEIGHT, Engine, SENTENCE_WORD_MAX_CHARS};
 use crate::candidate::{Candidate, CandidateKind, Language};
 use crate::engine::keys::reading_key;
+use crate::parser;
 use crate::sentence;
 
 mod align;
@@ -180,6 +181,14 @@ impl Engine {
                 if !abbreviation.is_empty() {
                     self.learner
                         .record_choice(&abbreviation, "", &candidate.text);
+                }
+                eprintln!(
+                    "DBG-NOTE input={input:?} text={:?} abbrev={}",
+                    candidate.text,
+                    is_abbreviation_input(&input)
+                );
+                if is_abbreviation_input(&input) {
+                    self.recent_picks.note_abbrev(&input, &candidate.text);
                 }
                 typos = self.accepted_typos(candidate);
                 (consumed, input)
@@ -460,4 +469,15 @@ impl Engine {
 /// 整句路径上的词是英文词（`woxiangxuehaorust` 的 rust）：不是占位音节、全是字母。
 fn is_english_word(word: &sentence::SentenceWord) -> bool {
     !word.placeholder && !word.text.is_empty() && word.text.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// 这段输入是不是简拼：切不出「全是完整音节」的读法（`kn`、`bwo`）。
+fn is_abbreviation_input(input: &str) -> bool {
+    let letters: String = input.chars().filter(|c| *c != '\'').collect();
+    letters.len() >= 2
+        && parser::segment(&letters).map_or(true, |segments| {
+            segments
+                .iter()
+                .all(|segment| segment.incomplete_count() > 0)
+        })
 }

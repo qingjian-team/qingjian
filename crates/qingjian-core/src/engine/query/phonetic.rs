@@ -368,6 +368,7 @@ impl Engine {
         let abbreviation_keys: Vec<String> = (0..=letters.len())
             .map(|end| format!("{ABBREVIATION_CHOICE_PREFIX}{}", &letters[..end]))
             .collect();
+        // 完整全拼只按全拼排序；简拼输入才把「最近连选过的中文词」并进选择权重。
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
         let choice = |item: &Scored<'_>| {
             let covered = correction
@@ -385,12 +386,13 @@ impl Engine {
                 item.hit.exact && !item.split && lifted.contains(&(item.hit.text, item.hit.pinyin));
             let chosen = letters
                 .get(..covered)
-                .map_or(0, |input| self.learner.choice_weight(input, item.hit.text));
+                .map_or(0, |input| self.choice_with_recent(input, item.hit.text));
             let by_full_pinyin = abbreviation_keys
                 .get(covered)
                 .map_or(0, |key| self.learner.choice_weight(key, item.hit.text))
                 .max(u32::from(user_word));
-            chosen.saturating_mul(CHOICE_TIERS) + by_full_pinyin.min(CHOICE_TIERS - 1)
+            let extra = by_full_pinyin.min(CHOICE_TIERS - 1);
+            chosen.saturating_mul(CHOICE_TIERS) + extra
         };
         // 覆盖量的单位与 coverage 一致：混输按键算，非混输按字母算
         let whole = (0..segmentations.len())
