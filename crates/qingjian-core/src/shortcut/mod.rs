@@ -9,7 +9,7 @@
 //!   表达式模式下缓冲区允许数字与运算符，候选不走拼音解析。
 //! - 问字键（缺省 `u`）后跟十六进制码点出那个字符：`u4e00` → 一，`u+1f600` → 😀。模式键本身在 `engine::ModeKeys`。
 //! - `vuuid`（全拼下问字键是 `u` 时直接 `uuid`）出 UUID，`vts` 出时间戳（[`generated_forms`]）；值随机或随时间变，
-//!   由 Engine 按组句缓存，不走 [`candidates`]。
+//!   由 Engine 按组句缓存，不走 [`candidates_with_modes_and_clipboard`]。
 
 mod base;
 mod bitwise;
