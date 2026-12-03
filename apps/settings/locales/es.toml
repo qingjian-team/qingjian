@@ -38,6 +38,8 @@ vocabulary = "Vocabulario"
 advanced = "Avanzado"
 experimental = "Experimental"
 about = "Acerca de"
+v_clipboard_cb = "Usar el portapapeles del sistema cuando un argumento de modo v dice `cb`"
+v_clipboard_cb_info = "En `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` el `cb` pasa a ser el texto actual del portapapeles del sistema; los saltos de línea, espacios, puntos y coma, comas y tabuladores que contenga separan los argumentos. Desactivado por defecto: así `cb` es un argumento normal"
 
 [sidebar]
 search = "Buscar"
@@ -754,6 +756,3 @@ import_title = "Importar ajustes"
 cant_read = "No se puede leer este archivo: {error}"
 backup_failed = "No se pudo hacer antes una copia de la configuración actual, así que no se importó nada: {error}"
 imported = "Importado; la configuración anterior se guardó como {file} en la misma carpeta"
-
-v_clipboard_cb = "Usar el portapapeles del sistema cuando un argumento de modo v dice `cb`"
-v_clipboard_cb_info = "En `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` el `cb` pasa a ser el texto actual del portapapeles del sistema; los saltos de línea, espacios, puntos y coma, comas y tabuladores que contenga separan los argumentos. Desactivado por defecto: así `cb` es un argumento normal"

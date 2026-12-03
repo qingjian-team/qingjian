@@ -38,6 +38,8 @@ vocabulary = "単語帳"
 advanced = "詳細"
 experimental = "実験的機能"
 about = "情報"
+v_clipboard_cb = "v モードの引数が `cb` のときシステムのクリップボードを使う"
+v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` の `cb` を、システムのクリップボードにある現在のテキストに置き換えます。改行・空白・セミコロン・カンマ・タブは引数の区切りとして扱います。既定はオフで、オフのとき `cb` は普通の引数です"
 
 [sidebar]
 search = "検索"
@@ -754,6 +756,3 @@ import_title = "設定を読み込む"
 cant_read = "このファイルを読み込めません：{error}"
 backup_failed = "現在の設定を先にバックアップできなかったため、読み込みませんでした：{error}"
 imported = "読み込みました。元の設定は同じフォルダの {file} に保存しました"
-
-v_clipboard_cb = "v モードの引数が `cb` のときシステムのクリップボードを使う"
-v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` の `cb` を、システムのクリップボードにある現在のテキストに置き換えます。改行・空白・セミコロン・カンマ・タブは引数の区切りとして扱います。既定はオフで、オフのとき `cb` は普通の引数です"
