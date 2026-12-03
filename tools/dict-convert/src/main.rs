@@ -35,6 +35,7 @@ mod mmh;
 mod oov_filter;
 mod pack;
 mod phrases;
+mod pinyin;
 mod stroke;
 mod wubi;
 mod wubi_roots;
@@ -228,6 +229,7 @@ fn run() -> Result<(), ConvertError> {
             &args.out_dir,
         ),
         Command::Stroke(options) => stroke::convert(&options, &args.out_dir),
+        Command::Pinyin(options) => pinyin::convert(&options, &args.out_dir),
         Command::MmhReference(options) => mmh::generate(&options),
         Command::Qjz { inputs } => pack::qjz(&inputs, &args.out_dir),
         Command::Pack {
