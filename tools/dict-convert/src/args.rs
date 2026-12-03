@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use crate::chaizi::ChaiziOptions;
 use crate::mmh::MmhReferenceOptions;
 use crate::pinyin::PinyinOptions;
+use crate::radical::RadicalOptions;
 use crate::stroke::StrokeOptions;
 
 #[derive(Debug, Parser)]
@@ -268,6 +269,10 @@ pub enum Command {
         #[arg(long, default_value_t = 4)]
         max_chars: usize,
     },
+
+    /// 部首码表：拆字表（u 模式那份）第一块部件的读音首字母 → `codes/radical.tsv`。
+    /// 参数的 clap 定义在 `radical::RadicalOptions`
+    Radical(RadicalOptions),
 
     /// 拼音码表：mozillazg/pinyin-data → `codes/pinyin.tsv`（随包拼音辅码表的源数据，见模块文档）。
     /// 参数的 clap 定义在 `pinyin::PinyinOptions`
