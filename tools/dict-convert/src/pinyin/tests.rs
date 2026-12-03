@@ -1,7 +1,5 @@
 //! `pinyin` 子命令的解析测试：只测纯函数，不碰文件系统。
 
-use super::PinyinTable;
-
 /// `U+XXXX: pīn,yīn  # 字` 一行一条；注释与空行跳过。
 #[test]
 fn parses_the_pinyin_data_lines() {
@@ -12,7 +10,7 @@ U+4E00: yī  # 一
 U+5341: shí  # 十
 U+884C: xíng,háng,hàng,héng  # 行
 ";
-    let table = PinyinTable::parse(text);
+    let table = super::PinyinTable::parse(text);
     assert_eq!(table.initial('一'), Some('y'));
     assert_eq!(table.initial('十'), Some('s'));
     // 多音字取第一个读音
@@ -30,7 +28,7 @@ not a line
 U+ZZZZ: qiū
 U+4E8C:
 ";
-    let table = PinyinTable::parse(text);
+    let table = super::PinyinTable::parse(text);
     assert_eq!(table.initial('A'), Some('a'));
     assert_eq!(table.initial('二'), None);
     assert_eq!(table.parsed(), 1);
@@ -39,6 +37,6 @@ U+4E8C:
 /// 不在数据里的字就是没有辅码，不猜。
 #[test]
 fn unknown_characters_have_no_code() {
-    let table = PinyinTable::parse("U+4E00: yī  # 一\n");
+    let table = super::PinyinTable::parse("U+4E00: yī  # 一\n");
     assert_eq!(table.initial('龍'), None);
 }
