@@ -58,11 +58,12 @@ impl StrokeTable {
             let Some(ch) = single_char(ch) else {
                 return Err(malformed(path, number, "expected one character"));
             };
-            let Some(sequence) = key_sequence(sequence) else {
+            // 笔画表是 1-5/n 的序列，拼音 / 部首表是单个字母：两种都认
+            let Some(sequence) = key_sequence(sequence).or_else(|| letter_code(sequence)) else {
                 return Err(malformed(
                     path,
                     number,
-                    "expected a stroke sequence of 1 2 3 4 5 n",
+                    "expected a code of 1 2 3 4 5 n (笔画) or a-z (拼音 / 部首)",
                 ));
             };
             if sequences.insert(ch, sequence).is_some() {
@@ -117,7 +118,7 @@ pub fn build(
 ) -> Result<CodeStats, ConvertError> {
     let started = Instant::now();
     let strokes = StrokeTable::from_path(stroke)?;
-    tracing::info!(path = %stroke.display(), chars = strokes.len(), "已读笔画表");
+    tracing::info!(path = %stroke.display(), chars = strokes.len(), "已读码表来源");
     if strokes.is_empty() {
         tracing::warn!(path = %stroke.display(), "笔画表是空的：不会有任何词有码");
     }
@@ -144,7 +145,7 @@ pub fn build(
         table_words = table.word_count(),
         size_kb = size / 1_000,
         elapsed_ms = started.elapsed().as_millis(),
-        "已生成笔画码表"
+        "已生成码表"
     );
     Ok(stats)
 }
@@ -217,6 +218,15 @@ fn key_sequence(sequence: &str) -> Option<String> {
         return None;
     }
     sequence.chars().map(key).collect()
+}
+
+/// 拼音 / 部首表的码本身就是一个字母（`字\ty`）：原样过，交给 `AuxCodeTable` 校验键位。
+fn letter_code(code: &str) -> Option<String> {
+    if code.chars().count() == 1 && code.chars().all(|c| c.is_ascii_lowercase()) {
+        Some(code.to_owned())
+    } else {
+        None
+    }
 }
 
 /// 单个笔画码的键位（`stroke` 的产物已经把点捺写成 `n`，`4` 是 CNS 的原始写法）。

@@ -309,6 +309,10 @@ pub enum Command {
         #[arg(long)]
         stroke: Option<PathBuf>,
 
+        /// 码表方案：`stroke`（缺省）/ `pinyin` / `radical`，决定缺省文件名与元数据
+        #[arg(long)]
+        scheme: Option<String>,
+
         /// `codes` 用：取码用的词库（`.qj` 或 TSV）；缺省 <输出目录>/dict.qj
         #[arg(long)]
         dict: Option<PathBuf>,
