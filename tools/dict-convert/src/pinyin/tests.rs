@@ -1,6 +1,6 @@
 //! `pinyin` 子命令的解析测试：只测纯函数，不碰文件系统。
 
-use crate::pinyin::PinyinTable;
+use super::PinyinTable;
 
 /// `U+XXXX: pīn,yīn  # 字` 一行一条；注释与空行跳过。
 #[test]
