@@ -754,3 +754,6 @@ import_title = "Nhập cài đặt"
 cant_read = "Không đọc được tệp này: {error}"
 backup_failed = "Không sao lưu trước được cấu hình hiện tại nên chưa nhập: {error}"
 imported = "Đã nhập; cấu hình cũ được lưu thành {file} trong cùng thư mục"
+
+v_clipboard_cb = "Dùng clipboard hệ thống khi tham số chế độ v là `cb`"
+v_clipboard_cb_info = "Trong `vstat;cb`, `vcol;cb`, `vtrans;sort;cb`, `cb` được thay bằng văn bản hiện tại của clipboard hệ thống; xuống dòng, dấu cách, dấu chấm phẩy, dấu phẩy và tab trong đó đều tách tham số. Mặc định tắt: khi tắt, `cb` chỉ là tham số bình thường"

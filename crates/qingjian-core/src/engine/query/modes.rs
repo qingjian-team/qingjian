@@ -20,23 +20,20 @@ impl Engine {
             Some((keyword, args)) => self.generated_candidates(keyword, args),
             None => {
                 let now = jiff::ZonedDateTime::now();
-                // 参数位置上打了 `cb`：按剪贴板来源取一份，别的模式一行都不用改
-                if self.v_clipboard_cb {
-                    shortcut::candidates_with_clipboard_rules(
-                        scope,
-                        self.modes().expression,
-                        &now,
-                        self.clipboard.as_ref(),
-                        &self.clipboard_rules,
-                    )
-                } else {
-                    shortcut::candidates_with_modes(
-                        scope,
-                        self.modes().expression,
-                        &now,
-                        self.expression_sub_modes(),
-                    )
-                }
+                let rules = shortcut::clipboard::Rules::default();
+                // 参数位置上打了 `cb`：按剪贴板来源取一份；子模式仍然只看输入法状态，
+                // 不因为开关打开就多认 `vbit:` 这类东西
+                shortcut::candidates_with_modes_and_clipboard(
+                    scope,
+                    self.modes().expression,
+                    &now,
+                    self.expression_sub_modes(),
+                    if self.v_clipboard_cb {
+                        Some((self.clipboard.as_ref(), &rules))
+                    } else {
+                        None
+                    },
+                )
             }
         };
         // 子模式候选右边那行说明也是中文（「平均数」「降序」）：输出繁体时一起转，

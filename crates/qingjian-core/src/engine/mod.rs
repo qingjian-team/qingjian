@@ -116,7 +116,6 @@ pub struct Engine {
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
     /// `cb` 怎么认、剪贴板文本按哪些字符拆（配置 `[general] v_mode_clipboard_*`）。
-    clipboard_rules: crate::shortcut::clipboard::Rules,
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
@@ -614,7 +613,6 @@ impl Engine {
             aux_weighting: false,
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
-            clipboard_rules: crate::shortcut::clipboard::Rules::default(),
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),

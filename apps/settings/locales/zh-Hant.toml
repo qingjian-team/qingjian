@@ -765,3 +765,6 @@ import_title = "匯入設定"
 cant_read = "讀不了這個檔案：{error}"
 backup_failed = "沒能先備份現在的設定，沒有匯入：{error}"
 imported = "已匯入；原來的設定存成了同目錄的 {file}"
+
+v_clipboard_cb = "v 模式參數打 `cb` 時用系統剪貼簿"
+v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 裡的 `cb` 換成系統剪貼簿目前的文字；剪貼簿裡的換行、空格、分號、逗號、製表符都當參數分隔。預設關閉，關閉時 `cb` 只是普通參數"

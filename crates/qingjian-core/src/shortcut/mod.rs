@@ -113,57 +113,9 @@ pub fn expression_char(c: char) -> Option<char> {
     is_expression_char(c).then_some(c)
 }
 
-/// 按输入算快捷候选；不是快捷输入时为空。`expression` 是表达式键；`now` 由调用方给，测试可固定时间。
-pub fn candidates(input: &str, expression: char, now: &ZonedDateTime) -> Vec<Candidate> {
-    candidates_with_modes(input, expression, now, true)
-}
-
-/// 同 [`candidates`]，另外带一个剪贴板来源：参数位置上打 `cb` 时用它顶上去。
-pub fn candidates_with_clipboard(
-    input: &str,
-    expression: char,
-    now: &ZonedDateTime,
-    clipboard: &dyn clipboard::Source,
-) -> Vec<Candidate> {
-    let rules = clipboard::Rules::default();
-    candidates_with_modes_and_clipboard(input, expression, now, true, Some((clipboard, &rules)))
-}
-
-/// 同 [`candidates_with_clipboard`]，另外给一份 [`clipboard::Rules`]：大小写与分隔符都按它来。
-pub fn candidates_with_clipboard_rules(
-    input: &str,
-    expression: char,
-    now: &ZonedDateTime,
-    clipboard: &dyn clipboard::Source,
-    rules: &clipboard::Rules,
-) -> Vec<Candidate> {
-    let texts = calendar_forms(input, now).unwrap_or_else(|| {
-        input
-            .strip_prefix(expression)
-            .map_or_else(Vec::new, |body| {
-                expression_forms(body, now, true, Some((clipboard, rules)))
-            })
-            .into_iter()
-            .map(|(text, _)| text)
-            .collect()
-    });
-    as_candidates(texts)
-}
-
-/// 同 [`candidates`]，`sub_modes` 决定认不认 `vbit:` 这类子模式。
-///
-/// 子模式只在全拼下开着：双拼、注音、形码里缓冲区里的字母另有含义（`;` 是双拼的 ing 键、
-/// 是辅码触发键），把带冒号的串当子模式解析会把正常输入吃掉。
-pub fn candidates_with_modes(
-    input: &str,
-    expression: char,
-    now: &ZonedDateTime,
-    sub_modes: bool,
-) -> Vec<Candidate> {
-    candidates_with_modes_and_clipboard(input, expression, now, sub_modes, None)
-}
-
-/// 三个入口的公共实现：`clipboard` 是 `Some` 时，参数里的 `cb` 才会换成剪贴板内容。
+/// 快捷候选：`sub_modes` 决定认不认 `vbit:` 这类子模式（只在全拼下开着——双拼、注音、
+/// 形码里 `;` 另有含义，把带冒号的串当子模式会吃掉正常输入）；`clipboard` 是 `Some` 时，
+/// 参数位置上的 `cb` 才会换成剪贴板内容。
 pub fn candidates_with_modes_and_clipboard(
     input: &str,
     expression: char,
@@ -171,17 +123,16 @@ pub fn candidates_with_modes_and_clipboard(
     sub_modes: bool,
     clipboard: Option<(&dyn clipboard::Source, &clipboard::Rules)>,
 ) -> Vec<Candidate> {
-    let texts = calendar_forms(input, now).unwrap_or_else(|| {
-        input
-            .strip_prefix(expression)
-            .map_or_else(Vec::new, |body| {
-                expression_forms(body, now, sub_modes, clipboard)
-            })
-            .into_iter()
-            .map(|(text, _)| text)
-            .collect()
-    });
-    as_candidates(texts)
+    let texts = calendar_forms(input, now)
+        .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
+        .unwrap_or_else(|| {
+            input
+                .strip_prefix(expression)
+                .map_or_else(Vec::new, |body| {
+                    expression_forms(body, now, sub_modes, clipboard)
+                })
+        });
+    as_candidates_with(texts)
 }
 
 /// 一条日历快捷：写的键（缩写在全拼下也当拼音用，所以靠 `calendar_forms` 先拦）与生成函数。
@@ -400,7 +351,7 @@ mod tests {
     }
 
     fn texts(input: &str) -> Vec<String> {
-        candidates(input, EXPRESSION_PREFIX, &now())
+        candidates_with_modes_and_clipboard(input, EXPRESSION_PREFIX, &now(), true, None)
             .into_iter()
             .map(|c| c.text)
             .collect()
@@ -419,30 +370,55 @@ mod tests {
 
         let now = jiff::ZonedDateTime::now();
         let source = Fixed("1\n2\n2\n4");
-        let stat: Vec<String> = candidates_with_clipboard("vstat;cb", 'v', &now, &source)
-            .into_iter()
-            .map(|candidate| candidate.text)
-            .collect();
+        let stat: Vec<String> = candidates_with_modes_and_clipboard(
+            "vstat;cb",
+            'v',
+            &now,
+            true,
+            Some((&source, &clipboard::Rules::default())),
+        )
+        .into_iter()
+        .map(|candidate| candidate.text)
+        .collect();
         assert!(
             stat.iter().any(|text| text == "2.25"),
             "四个数的平均数：{stat:?}"
         );
 
         // 与手打的参数混用：`vstat;1;cb` = `1;1;2;2;4`
-        let mixed: Vec<String> = candidates_with_clipboard("vstat;1;cb", 'v', &now, &source)
-            .into_iter()
-            .map(|candidate| candidate.text)
-            .collect();
+        let mixed: Vec<String> = candidates_with_modes_and_clipboard(
+            "vstat;1;cb",
+            'v',
+            &now,
+            true,
+            Some((&source, &clipboard::Rules::default())),
+        )
+        .into_iter()
+        .map(|candidate| candidate.text)
+        .collect();
         assert!(mixed.iter().any(|text| text == "2"), "{mixed:?}");
 
         // 没有剪贴板 / 没有 `cb`：都不出候选
         assert!(
-            candidates_with_clipboard("vstat;cb", 'v', &now, &clipboard::NoClipboard).is_empty()
+            candidates_with_modes_and_clipboard(
+                "vstat;cb",
+                'v',
+                &now,
+                true,
+                Some((&clipboard::NoClipboard, &clipboard::Rules::default()))
+            )
+            .is_empty()
         );
         assert!(
-            candidates_with_clipboard("vstat;1;2", 'v', &now, &source)
-                .iter()
-                .any(|c| c.text == "1.5")
+            candidates_with_modes_and_clipboard(
+                "vstat;1;2",
+                'v',
+                &now,
+                true,
+                Some((&source, &clipboard::Rules::default()))
+            )
+            .iter()
+            .any(|c| c.text == "1.5")
         );
     }
 
