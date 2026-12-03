@@ -134,5 +134,9 @@
     "hover": "@dim",
     "radius": 0,
     "border_width": 1
+  },
+  "panel": {
+    "radius": 0,
+    "cell_radius": 0
   }
 }
