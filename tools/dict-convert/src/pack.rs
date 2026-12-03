@@ -168,7 +168,7 @@ pub fn pack(
         }
         PackKind::Codes => {
             // 三套原生码表：笔画 / 拼音 / 部首，统一 `字\t码` 表 → `.qj`
-            let scheme = paths.scheme.as_deref().unwrap_or("stroke");
+            let scheme = paths.scheme.unwrap_or("stroke");
             let table = paths
                 .stroke
                 .map(Path::to_path_buf)
