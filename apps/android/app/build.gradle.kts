@@ -94,8 +94,6 @@ val cargoNdk by tasks.registering(Exec::class) {
     group = "qingjian"
     description = "cargo ndk 编译 qingjian-android（${androidAbis.joinToString()}，release）"
     workingDir = repoRoot
-    // 与 android.defaultConfig.ndk.abiFilters 用同一个开关，-Pabi 决定编哪个 ABI
-    val abi = (project.findProperty("abi") as String?) ?: "arm64-v8a"
     val ndkDir = android.sdkDirectory.resolve("ndk/${android.ndkVersion}")
     environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
     commandLine(
@@ -135,9 +133,6 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-<<<<<<< HEAD
     implementation("androidx.autofill:autofill:1.3.0")
-=======
->>>>>>> 49b8117a (feat(android): 删除键划键统一成一套（按位移删词、右滑放回、上划清空、下滑删整行）)
     testImplementation("junit:junit:4.13.2")
 }
