@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::chaizi::ChaiziOptions;
 use crate::mmh::MmhReferenceOptions;
+use crate::pinyin::PinyinOptions;
 use crate::stroke::StrokeOptions;
 
 #[derive(Debug, Parser)]
@@ -267,6 +268,10 @@ pub enum Command {
         #[arg(long, default_value_t = 4)]
         max_chars: usize,
     },
+
+    /// 拼音码表：mozillazg/pinyin-data → `codes/pinyin.tsv`（随包拼音辅码表的源数据，见模块文档）。
+    /// 参数的 clap 定义在 `pinyin::PinyinOptions`
+    Pinyin(PinyinOptions),
 
     /// 笔画表：CNS11643 全字庫「筆順資料」+ 大陆序覆盖表 → `codes/stroke.tsv`（随包笔画码表的源数据，见模块文档）。
     /// 参数的 clap 定义在 `stroke::StrokeOptions`，加参数只动那一处
