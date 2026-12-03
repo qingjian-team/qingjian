@@ -187,6 +187,7 @@ pub fn pack(
                 &out,
                 &codes_metadata_for(metadata, &table, scheme),
             )?;
+            write_aux_scheme_dir(&out, scheme)?;
         }
     }
     Ok(())
@@ -194,6 +195,57 @@ pub fn pack(
 
 /// `pack codes` 的元数据缺省值：名称、许可、署名、来源都是这份产品数据的决定
 /// （许可依据见 `docs/design/aux-code.md` 的「许可」一节），调用方不用重复给，给了的以给的为准。
+/// 三套辅码方案的 `scheme.toml` 内容：名字、码表文件名、词码公式。
+///
+/// 词码规则三套一样——**每字取首码**：二字 2 码、三字 3 码、四字及以上取前三字与末字。
+fn aux_scheme_toml(scheme: &str) -> Option<String> {
+    let (name, license, description) = match scheme {
+        "stroke" => (
+            "笔画",
+            "OFL-1.1",
+            "单字前 4 笔 + 末笔；词组每字首笔。数据来自 CNS11643 筆順資料与大陆序覆盖表。",
+        ),
+        "pinyin" => (
+            "拼音",
+            "MIT",
+            "单字取拼音首字母（多音字取常用读音）；词组每字首字母。数据来自 mozillazg/pinyin-data。",
+        ),
+        "radical" => (
+            "部首",
+            "CC BY 3.0",
+            "单字取拆字表第一块部件（即部首）的读音首字母；词组每字部首首字母。数据来自開放詞典網拆字字典。",
+        ),
+        _ => return None,
+    };
+    let mut out = String::new();
+    out.push_str("type = \"aux\"\n");
+    out.push_str(&format!("name = \"{name}\"\n"));
+    out.push_str(&format!("license = \"{license}\"\n"));
+    out.push_str(&format!("description = \"{description}\"\n"));
+    out.push_str("table = \"table.qj\"\n");
+    // 二字各取首码、三字各取首码、四字及以上取前三字与末字（与笔画码表的取法一致）
+    out.push_str("\n[words]\n2 = \"AaBa\"\n3 = \"AaBaCa\"\n4 = \"AaBaCaZa\"\n");
+    Some(out)
+}
+
+/// 在 `.qj` 旁边写 `schemes/aux-<scheme>/`（`scheme.toml` + `table.qj`），打包时直接可用。
+fn write_aux_scheme_dir(table_qj: &Path, scheme: &str) -> Result<(), ConvertError> {
+    let Some(toml) = aux_scheme_toml(scheme) else {
+        // 非内置方案（用户自己导的表）不生成方案目录
+        return Ok(());
+    };
+    let root = table_qj
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("schemes")
+        .join(format!("aux-{scheme}"));
+    std::fs::create_dir_all(&root)?;
+    std::fs::write(root.join("scheme.toml"), toml)?;
+    std::fs::copy(table_qj, root.join("table.qj"))?;
+    tracing::info!(dir = %root.display(), "已写方案目录");
+    Ok(())
+}
+
 /// 按方案取元数据的缺省值：名称 / 许可 / 署名 / 来源都是随包数据的决定。
 fn codes_metadata_for(mut metadata: Metadata, table: &Path, scheme: &str) -> Metadata {
     let (name, license, attribution, source) = match scheme {
