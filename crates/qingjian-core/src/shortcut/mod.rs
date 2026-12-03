@@ -588,6 +588,50 @@ mod tests {
         assert_eq!(texts("vstat；1；2；3；4")[0], "2.5");
     }
 
+    /// 子模式候选右边那行说明（「平均值」「升序」）必须跟着候选一起出来：
+    /// 少了它，`vstat;1;2;3` 只剩一串数字，用户看不出哪个是哪个。
+    #[test]
+    fn sub_mode_candidates_keep_their_labels() {
+        let now = now();
+        let stat = candidates_with_modes_and_clipboard("vstat;1;2;3", 'v', &now, true, None);
+        let labels: Vec<&str> = stat.iter().filter_map(|c| c.reading.as_deref()).collect();
+        assert!(!labels.is_empty(), "{stat:#?}");
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("平均") || l.contains('均')),
+            "{labels:?}"
+        );
+
+        // 开了剪贴板也一样带着说明（这条是回归：构造候选时把 (文字, 说明) 的第二项丢了）
+        let source = StubSource("1;2;3");
+        let stat = candidates_with_modes_and_clipboard(
+            "vstat;cb",
+            'v',
+            &now,
+            true,
+            Some((&source, &clipboard::Rules::default())),
+        );
+        assert!(stat.iter().any(|c| c.reading.is_some()), "{stat:#?}");
+    }
+
+    /// 子模式只看 `sub_modes`：双拼 / 注音 / 形码里（`false`）不该把 `vbit:` 这类当子模式。
+    #[test]
+    fn sub_modes_follow_the_flag_not_the_clipboard_switch() {
+        let now = now();
+        let on = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, None);
+        let off = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, None);
+        assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
+    }
+
+    struct StubSource(&'static str);
+
+    impl clipboard::Source for StubSource {
+        fn text(&self) -> Option<String> {
+            Some(self.0.to_owned())
+        }
+    }
+
     #[test]
     fn date_inputs_in_expression_mode() {
         let date = texts("v1998.3.8");
