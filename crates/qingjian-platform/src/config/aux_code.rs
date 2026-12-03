@@ -26,13 +26,56 @@ impl AuxCodeConfig {
         !self.disabled.iter().any(|d| d == stem)
     }
 
-    /// 从可用的几套（按列出的先后）里挑当前用的：选了且在就是它，否则第一套没被关掉的。
+    /// 没选方案时先试哪一套：随包三套里笔画排第一（与历史行为一致，也是取码最不需要学的一套）。
+    pub const DEFAULT_SCHEME: &str = "aux-stroke";
+
+    /// 从可用的几套里挑当前用的。
+    ///
+    /// 顺序：配置里选了且在 → 它；否则随包的笔画（[`Self::DEFAULT_SCHEME`]，没被关掉时）；
+    /// 否则第一套没被关掉的。选了但**已经不在**（码表被删了）时同样落到后面两条，
+    /// 这样删掉码表不会让辅码整个不可用。
     pub fn pick<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
-        let ids: Vec<&str> = ids.into_iter().collect();
+        let ids: Vec<&'a str> = ids.into_iter().collect();
         let chosen = self.scheme.trim();
         ids.iter()
             .find(|id| !chosen.is_empty() && **id == chosen)
+            .or_else(|| {
+                ids.iter()
+                    .find(|id| **id == Self::DEFAULT_SCHEME && self.is_enabled(id))
+            })
             .or_else(|| ids.iter().find(|id| self.is_enabled(id)))
             .copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AuxCodeConfig;
+
+    fn cfg(scheme: &str, disabled: &[&str]) -> AuxCodeConfig {
+        AuxCodeConfig {
+            enabled: true,
+            scheme: scheme.to_owned(),
+            disabled: disabled.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// 选了的优先，其次随包笔画，最后第一套没被关掉的。
+    #[test]
+    fn picks_the_chosen_then_stroke_then_any() {
+        let ids = ["aux-radical", "aux-pinyin", "aux-stroke"];
+        assert_eq!(cfg("aux-pinyin", &[]).pick(ids), Some("aux-pinyin"));
+        assert_eq!(cfg("", &[]).pick(ids), Some("aux-stroke"));
+        assert_eq!(cfg("", &["aux-stroke"]).pick(ids), Some("aux-radical"));
+        assert_eq!(cfg("gone", &[]).pick(ids), Some("aux-stroke"));
+        assert_eq!(
+            cfg("", &["aux-stroke", "aux-radical", "aux-pinyin"]).pick(ids),
+            None
+        );
+        // 用户自己导的码表（不带 aux- 前缀）也一样按「选了就用」走
+        assert_eq!(
+            cfg("my-table", &[]).pick(["my-table", "aux-stroke"]),
+            Some("my-table")
+        );
     }
 }
