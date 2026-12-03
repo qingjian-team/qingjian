@@ -42,6 +42,21 @@ internal object DeleteStep {
     ): Boolean = if (isHan(target)) byCharChinese else byCharEnglish
 }
 
+/**
+ * 「删整行」要从光标前往回删掉多少字符 —— 只算边界，不碰 InputConnection，方便单测。
+ *
+ * 「整行」指光标前那一段连续文字里的最后一行（`\n` 是边界）；光标恰好在行首（也就是
+ * 光标前紧挨着换行）时，删掉上一行连同那个换行，不留空行。
+ */
+internal object LineTail {
+    fun lengthOf(before: String): Int {
+        if (before.isEmpty()) return 0
+        val trimmed = before.trimEnd('\n')
+        val start = trimmed.lastIndexOf('\n') + 1
+        return before.length - start
+    }
+}
+
 class Composer(private val engine: Engine, private val host: Host) {
     private val handler = Handler(Looper.getMainLooper())
 
@@ -530,13 +545,9 @@ class Composer(private val engine: Engine, private val host: Host) {
         val connection = host.connection ?: return
         // 光标前整段（最多 MAX_LINE 个），从末尾往回找换行
         val before = connection.getTextBeforeCursor(MAX_LINE, 0)?.toString().orEmpty()
-        if (before.isEmpty()) return
-        // 结尾是换行时，删的是上一整行连同这个换行
-        val trimmed = before.trimEnd('\n')
-        val start = trimmed.lastIndexOf('\n') + 1
-        val length = before.length - start
+        val length = LineTail.lengthOf(before)
         if (length <= 0) return
-        val removed = before.substring(start)
+        val removed = before.substring(before.length - length)
         connection.deleteSurroundingText(length, 0)
         if (removed.isNotEmpty()) apply(engine.cleared(removed))
     }
