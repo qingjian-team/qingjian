@@ -8,6 +8,16 @@
 长版与理由见 [design/architecture.md](design/architecture.md)。
 
 - **依赖方向由 CI 断言，不靠人记。** `deny.toml` 的 `[[bans.deny]] + wrappers` 点名了「哪些包可以直接依赖某个 crate」，`cargo deny check bans` 会发现越界的依赖（UI 引擎不认识青简概念、渲染层不拿引擎、Core 不碰平台层与更新层）。要新增一条边，先改 `deny.toml` 与 [design/architecture.md](design/architecture.md) 那一节。
+  本地确认这条门禁真的会红（改完 `deny.toml` 时做一次就够）：
+
+  ```bash
+  cargo install cargo-deny --version 0.20.2 --locked   # 与 CI 同一版本
+  cargo deny check bans                               # 应 ok，且没有 unused-wrapper 噪音
+  # 故意加一条不该有的依赖，例如给 crates/bamboo-slip/Cargo.toml 加 qingjian-core，再跑一次：
+  #   error[banned]: crate 'qingjian-core = 0.1.1' is explicitly banned
+  # 验完删掉那条依赖，再跑一次确认回到 ok。
+  ```
+
 - **Core 与平台层严格解耦。** `qingjian-core` 及其兄弟 crate 必须平台无关：词库、拼音解析、候选生成、排序、学习、翻译、文本变换全部属于 Core。
   平台层（IMK / TSF / IBus-Fcitx）只做两件事：把系统输入事件翻译成 Core 的输入，把 Core 返回的帧画到候选窗口。
   **平台层里不允许出现排序逻辑、词库访问、翻译调用或文本变换。** 判断标准：把 IMK 换成 TSF，不应该需要改 Core 的任何一行。
