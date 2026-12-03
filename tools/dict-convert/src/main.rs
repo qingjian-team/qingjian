@@ -238,6 +238,7 @@ fn run() -> Result<(), ConvertError> {
             kind,
             input,
             stroke,
+            scheme,
             dict,
             output,
             name,
@@ -254,6 +255,7 @@ fn run() -> Result<(), ConvertError> {
                 stroke: stroke.as_deref(),
                 dict: dict.as_deref(),
                 output: output.as_deref(),
+                scheme: scheme.as_deref(),
             },
             &language,
             qingjian_format::Metadata {

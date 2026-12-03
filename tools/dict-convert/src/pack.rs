@@ -29,8 +29,11 @@ const CODES_SOURCE: &str = "https://data.gov.tw/dataset/5961";
 /// `pack codes` 的三个路径（`model`、`wordlist`、`pronunciations`、`codetable` 只用 `output`）。都不给时都从 `out_dir` 里找。
 #[derive(Debug, Default)]
 pub struct CodePaths<'a> {
-    /// 笔画表（`stroke` 子命令的产物）。
+    /// 码表来源表（笔画 / 拼音 / 部首三套之一，`字\t码` 格式）。
     pub stroke: Option<&'a Path>,
+
+    /// 码表方案：`stroke`（缺省）/ `pinyin` / `radical`，决定缺省文件名与元数据。
+    pub scheme: Option<&'a str>,
 
     /// 取码用的词库。
     pub dict: Option<&'a Path>,
@@ -164,10 +167,12 @@ pub fn pack(
             report(&out, total, started);
         }
         PackKind::Codes => {
-            let stroke = paths
+            // 三套原生码表：笔画 / 拼音 / 部首，统一 `字\t码` 表 → `.qj`
+            let scheme = paths.scheme.as_deref().unwrap_or("stroke");
+            let table = paths
                 .stroke
                 .map(Path::to_path_buf)
-                .unwrap_or_else(|| out_dir.join("codes").join("stroke.tsv"));
+                .unwrap_or_else(|| out_dir.join("codes").join(format!("{scheme}.tsv")));
             let dict = paths
                 .dict
                 .map(Path::to_path_buf)
@@ -175,8 +180,13 @@ pub fn pack(
             let out = paths
                 .output
                 .map(Path::to_path_buf)
-                .unwrap_or_else(|| out_dir.join("codes").join("stroke.qj"));
-            crate::codes::build(&stroke, &dict, &out, &codes_metadata(metadata, &stroke))?;
+                .unwrap_or_else(|| out_dir.join("codes").join(format!("{scheme}.qj")));
+            crate::codes::build(
+                &table,
+                &dict,
+                &out,
+                &codes_metadata_for(metadata, &table, scheme),
+            )?;
         }
     }
     Ok(())
@@ -184,6 +194,38 @@ pub fn pack(
 
 /// `pack codes` 的元数据缺省值：名称、许可、署名、来源都是这份产品数据的决定
 /// （许可依据见 `docs/design/aux-code.md` 的「许可」一节），调用方不用重复给，给了的以给的为准。
+/// 按方案取元数据的缺省值：名称 / 许可 / 署名 / 来源都是随包数据的决定。
+fn codes_metadata_for(mut metadata: Metadata, table: &Path, scheme: &str) -> Metadata {
+    let (name, license, attribution, source) = match scheme {
+        "pinyin" => (
+            "拼音",
+            "MIT",
+            "mozillazg/pinyin-data",
+            "https://github.com/mozillazg/pinyin-data",
+        ),
+        "radical" => (
+            "部首",
+            "CC BY 3.0",
+            "開放詞典網拆字字典",
+            "https://github.com/rime/rime-essay",
+        ),
+        _ => (CODES_NAME, CODES_LICENSE, CODES_ATTRIBUTION, CODES_SOURCE),
+    };
+    if metadata.name.is_empty() {
+        metadata.name = name.to_owned();
+    }
+    if metadata.license.is_empty() {
+        metadata.license = license.to_owned();
+    }
+    if metadata.attribution.is_empty() {
+        metadata.attribution = attribution.to_owned();
+    }
+    if metadata.source.is_empty() {
+        metadata.source = source.to_owned();
+    }
+    codes_metadata(metadata, table)
+}
+
 fn codes_metadata(mut metadata: Metadata, stroke: &Path) -> Metadata {
     if metadata.name.is_empty() {
         metadata.name = CODES_NAME.to_owned();

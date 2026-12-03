@@ -70,7 +70,7 @@ fn rejects_bad_stroke_table_lines() {
     for source in [
         "开\t1\nx\n",     // 缺第二个字段
         "开 1\n",         // 没有分隔符
-        "开\tx\n",        // 认不出的笔画码（产物只有 1 2 3 5 与 n）
+        "开\tx9\n",       // 认不出的码（笔画只有 1 2 3 5 与 n，字母码只允许单个 a-z）
         "开\t\n",         // 空序列
         "开\t1\n开\t2\n", // 一个字两条序列
     ] {
@@ -79,6 +79,15 @@ fn rejects_bad_stroke_table_lines() {
             "应当报错：{source}"
         );
     }
+}
+
+/// 拼音 / 部首表是单个字母的码，同一套表结构也要认。
+#[test]
+fn accepts_letter_codes() {
+    let table = StrokeTable::parse(Path::new("test"), Cursor::new("你\tr\n的\tb\n"))
+        .expect("字母码应当被接受");
+    assert_eq!(table.get('你'), Some("r"));
+    assert_eq!(table.get('的'), Some("b"));
 }
 
 /// 单字：前 4 笔 + 末笔；不足 5 笔按实际取。
