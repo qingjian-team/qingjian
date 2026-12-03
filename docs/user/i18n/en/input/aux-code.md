@@ -8,7 +8,7 @@ Paging through candidates to find a word is tedious. Auxiliary code lets you add
 
 ## Turning it on
 
-Turn on 启用 (Enable) under 设置 → 输入 → 辅码 (Settings → Input → Auxiliary code), and choose a code table under 辅码方案 (Auxiliary code scheme). If you've never chosen one, the bundled stroke code is used. Only one table is used at a time: mixing several would give the same letter different meanings and the filtering would be less clean.
+Turn on 启用 (Enable) under 设置 → 输入 → 辅码 (Settings → Input → Auxiliary code), and choose a code table under 辅码方案 (Auxiliary code scheme). Three tables are bundled (stroke, pinyin, radical), so you don't need to find one yourself; if you've never chosen, stroke is used. Only one table is used at a time: mixing several would give the same letter different meanings and the filtering would be less clean.
 If it's on but no code table is available, the trigger key does nothing and `;` keeps its usual behaviour.
 
 ## How to use it
@@ -42,7 +42,15 @@ Switch 设置 → 输入 → 辅码 → 辅码模式 (Settings → Input → Aux
 
 ## Code tables
 
-The bundled stroke code: horizontal `h`, vertical `s`, left-falling `p`, dot and right-falling `n`, turning `z`. A single character uses its first four strokes plus its last stroke; a word uses the first stroke of each character, and words of four or more characters use the first three characters and the last one. Words you've created and words in imported dictionaries get codes by the same rule.
+Three tables are bundled and picked under 辅码方案 (Auxiliary code scheme):
+
+| Scheme | Single character | Word |
+|---|---|---|
+| **Stroke** | first four strokes plus the last: horizontal `h`, vertical `s`, left-falling `p`, dot and right-falling `n`, turning `z` | the first stroke of each character; words of four or more use the first three characters and the last one |
+| **Pinyin** | the first letter of the reading (the common reading for polyphonic characters) | the first letter of each character |
+| **Radical** | the first letter of the radical's reading, the radical being the first piece in the decomposition (你 → 人 → `r`) | the first letter of each character's radical |
+
+Words you've created and words in imported dictionaries get codes by the same rule as the chosen scheme.
 
 Other code tables have to be obtained yourself and imported: 设置 → 输入 → 码表 → 导入码表 (Settings → Input → Code tables → Import code table) accepts Rime code table files (`.dict.yaml`) and Qingjian `.qj` files.
 When the import finishes, it shows how many entries were read, had codes, had no codes and were skipped, and switches to the table you just imported; to switch back, choose it under 辅码方案 (Auxiliary code scheme). Imported tables are listed in the 码表 (Code tables) group and can be removed.
