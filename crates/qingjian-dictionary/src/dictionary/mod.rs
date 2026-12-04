@@ -522,24 +522,37 @@ fn validate_tables(
         validate_index(keys, index, slots_len)?;
         return Ok(total);
     }
+    let (slots_head, slots_tail) = slots.split_at(slots_len / 2);
+    let (index_head, index_tail) = index.split_at(index.len() / 2);
     std::thread::scope(|scope| {
-        let index_check = scope.spawn(|| validate_index(keys, index, slots_len));
-        let total = validate_slots(texts, slots, sum_frequency)?;
-        match index_check.join() {
-            Ok(result) => result.map(|()| total),
-            Err(panic) => std::panic::resume_unwind(panic),
-        }
+        let tail_slots = scope.spawn(|| validate_slots(texts, slots_tail, sum_frequency));
+        let head_index = scope.spawn(|| validate_index(keys, index_head, slots_len));
+        let tail_index = scope.spawn(|| validate_index(keys, index_tail, slots_len));
+        // 报错优先级与串行一致：先 slot（且靠前的分片先报），再 index。
+        let head_total = validate_slots(texts, slots_head, sum_frequency)?;
+        let tail_total = joined(tail_slots)?;
+        joined(head_index)?;
+        joined(tail_index)?;
+        Ok(head_total + tail_total)
     })
+}
+
+/// 等一个 scoped 线程；它 panic 就把原样的栈抛回调用方，不吞。
+fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    match handle.join() {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
 }
 
 /// 每个词目的文本区间必须落在 `TEXT` 里。`sum_frequency` 只有老词库（没有 `STAT`）才需要。
 fn validate_slots(
     texts: &Text,
-    slots: &Table<Slot>,
+    slots: &[Slot],
     sum_frequency: bool,
 ) -> Result<u64, DictionaryError> {
     let mut total = 0;
-    for slot in slots.iter() {
+    for slot in slots {
         let start = slot.text_start as usize;
         if texts
             .get(start..start + usize::from(slot.text_len))
@@ -559,10 +572,10 @@ fn validate_slots(
 /// 每个键的文本区间落在 `KEYS` 里、词目范围落在 `SLOT` 里。
 fn validate_index(
     keys: &Text,
-    index: &Table<KeyIndex>,
+    index: &[KeyIndex],
     slots_len: usize,
 ) -> Result<(), DictionaryError> {
-    for entry in index.iter() {
+    for entry in index {
         let start = entry.key_start as usize;
         if keys
             .get(start..start + usize::from(entry.key_len))
