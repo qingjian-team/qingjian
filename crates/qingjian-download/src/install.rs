@@ -59,6 +59,51 @@ impl Install {
     }
 }
 
+/// 解压出来的 tar 最多这么大，口径与 `.qjz` 那边一致（见 `qingjian_format::qjz`）：
+/// 按压缩后的体积算，夹在 64 MiB 与 1 GiB 之间。线上的模型包压缩后 40 MB 上下，
+/// 正常包离上限很远；几 MB 的包则怎么也撑不出几十 GB 把盘写满。
+const MIN_UNPACKED: u64 = 64 << 20;
+
+const MAX_UNPACKED: u64 = 1 << 30;
+
+const MAX_RATIO: u64 = 64;
+
+fn unpack_limit(compressed: u64) -> u64 {
+    compressed
+        .saturating_mul(MAX_RATIO)
+        .clamp(MIN_UNPACKED, MAX_UNPACKED)
+}
+
+/// 解压出来的字节数到上限就报错：`tar` 会把这个错误原样传出来，整个安装按失败处理。
+struct Capped<R> {
+    inner: R,
+
+    /// 还能解出多少字节。
+    left: u64,
+}
+
+impl<R: std::io::Read> std::io::Read for Capped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self.left == 0 {
+            // 正好用完不算超：探一个字节看还有没有内容
+            let mut probe = [0u8; 1];
+            return match self.inner.read(&mut probe)? {
+                0 => Ok(0),
+                _ => Err(std::io::Error::other(
+                    "model archive unpacks to more than the limit",
+                )),
+            };
+        }
+        let want = buf.len().min(self.left as usize);
+        let read = self.inner.read(&mut buf[..want])?;
+        self.left -= read as u64;
+        Ok(read)
+    }
+}
+
 /// 解到临时目录，再把旧的模型目录换掉。
 fn unpack_archive(
     archive: &Path,
@@ -68,7 +113,15 @@ fn unpack_archive(
 ) -> Result<(), DownloadError> {
     let extracted = work.join("extracted");
     let file = File::open(archive).map_err(|error| DownloadError::CantOpen(error.to_string()))?;
-    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(BufReader::new(file)));
+    let compressed = file
+        .metadata()
+        .map_err(|error| DownloadError::CantOpen(error.to_string()))?
+        .len();
+    let decoder = flate2::read::GzDecoder::new(BufReader::new(file));
+    let mut tar = tar::Archive::new(Capped {
+        inner: decoder,
+        left: unpack_limit(compressed),
+    });
     // unpack 不放行绝对路径与 `..`，解不出包外
     tar.unpack(&extracted)
         .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
@@ -86,4 +139,71 @@ fn unpack_archive(
         return Err(DownloadError::CantInstall(error.to_string()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    /// 造一个 `.tar.gz`：里面只有 `archive_dir/zeros.bin`，内容是 `zeros` 个零字节。
+    fn gzip_of_zeros(dir: &Path, archive_dir: &str, zeros: u64) -> PathBuf {
+        let path = dir.join("model.tar.gz");
+        let encoder = flate2::write::GzEncoder::new(
+            File::create(&path).unwrap(),
+            flate2::Compression::fast(),
+        );
+        let mut builder = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(zeros);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(
+                &mut header,
+                format!("{archive_dir}/zeros.bin"),
+                std::io::repeat(0).take(zeros),
+            )
+            .unwrap();
+        let encoder = builder.into_inner().unwrap();
+        encoder.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_model_archive_that_unpacks_too_much_is_refused() {
+        let dir = std::env::temp_dir().join(format!("qingjian-install-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let archive = gzip_of_zeros(&dir, "hanzhang/tongbian", 65 << 20);
+        assert!(std::fs::metadata(&archive).unwrap().len() < MIN_UNPACKED / 2);
+
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let install = Install::Archive {
+            archive_dir: "hanzhang/tongbian".to_owned(),
+            install_dir: "models/hanzhang-tongbian".to_owned(),
+        };
+        let error = install.run(&archive, &work, &dir).unwrap_err();
+        assert!(matches!(error, DownloadError::UnpackFailed(_)), "{error:?}");
+        assert!(!dir.join("models/hanzhang-tongbian").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_normal_model_archive_is_installed() {
+        let dir = std::env::temp_dir().join(format!("qingjian-install-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let archive = gzip_of_zeros(&dir, "hanzhang/tongbian", 4096);
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let install = Install::Archive {
+            archive_dir: "hanzhang/tongbian".to_owned(),
+            install_dir: "models/hanzhang-tongbian".to_owned(),
+        };
+        install.run(&archive, &work, &dir).unwrap();
+        assert!(dir.join("models/hanzhang-tongbian/zeros.bin").is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
