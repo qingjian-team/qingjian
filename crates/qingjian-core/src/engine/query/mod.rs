@@ -132,6 +132,8 @@ impl Engine {
                 .map(|c| c.text.clone()),
             rescored: self.last_rescored.get(),
             choice: self.last_choice.get(),
+            // 剪贴板不会进日志：判定只看键串里有没有 cb，不读剪贴板
+            clipboard: crate::shortcut::clipboard::requested(self.composition.scope()),
         });
         // 繁体输出：出 Core 的最后一步才换，并记下「繁体 → 简体」给上屏还原用。
         // 放在输入日志摘要之后，日志与学习数据一律记简体

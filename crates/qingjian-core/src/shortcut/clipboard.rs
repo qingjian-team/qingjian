@@ -35,12 +35,20 @@ fn is_keyword(part: &str) -> bool {
     part.eq_ignore_ascii_case(KEYWORD)
 }
 
+/// 这一段参数里有没有要求用剪贴板（只看用户打的字，不读剪贴板）。
+///
+/// 输入日志要靠它判断「这次上屏的内容是剪贴板带来的，不是用户打的」，所以单独拆出来：
+/// 判定口径必须和 [`substitute`] 一致，改一处就够。
+pub fn requested(args: &str) -> bool {
+    args.split([';', '；']).any(|part| is_keyword(part.trim()))
+}
+
 /// 参数里出现 `cb` 时，把整串参数改写成「剪贴板内容铺开」的样子；没有 `cb` 就返回 `None`。
 ///
 /// `args` 是子模式名之后的那一段（`cb`、`cb;16`、`sort;cb`）。判定按参数逐个来，只有整段
 /// 等于 [`KEYWORD`] 才算，`cba`、`cb1` 这类普通参数不受影响。
 pub fn substitute(args: &str, source: &dyn Source) -> Option<String> {
-    if !args.split([';', '；']).any(|part| is_keyword(part.trim())) {
+    if !requested(args) {
         return None;
     }
     let text = source.text()?;
@@ -90,6 +98,9 @@ mod tests {
         assert_eq!(substitute("cb1;2", &source), None);
         // 没有 cb 时不碰剪贴板
         assert_eq!(substitute("1;2;3", &source), None);
+        // 判定与 substitute 同一口径
+        assert!(requested("cb") && requested("sort; cb") && requested("sort;CB"));
+        assert!(!requested("cba") && !requested("cb1;2") && !requested("1;2"));
     }
 
     #[test]
