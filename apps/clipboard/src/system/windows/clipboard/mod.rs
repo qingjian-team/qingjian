@@ -41,6 +41,19 @@ const SENSITIVE_FORMATS: [PCWSTR; 2] = [
     w!("Clipboard Viewer Ignore"),
 ];
 
+/// Windows 10 起另有一套标记，值是 DWORD，0 表示「别收」：`CanIncludeInClipboardHistory`
+/// （系统自己的剪贴板历史收不收）、`CanUploadToCloudClipboard`（能不能上云）。
+/// 有些密码管理器只给这两个，不给上面那两个老格式，所以两套都要看。
+const DWORD_FORMATS: [PCWSTR; 2] = [
+    w!("CanIncludeInClipboardHistory"),
+    w!("CanUploadToCloudClipboard"),
+];
+
+/// 「别收」标记的 DWORD；不足 4 字节就当没有这个标记。
+fn flag(bytes: &[u8]) -> Option<u32> {
+    bytes.get(..4)?.try_into().ok().map(u32::from_le_bytes)
+}
+
 /// 别的程序可能正占着剪贴板，打不开时重试这么多次。
 const OPEN_ATTEMPTS: u32 = 10;
 
@@ -105,6 +118,19 @@ impl Opened {
         }
     }
 
+    /// 复制方用 Windows 10 的新标记说了「别收」（值为 0）：系统自己的剪贴板历史都不收，我们也不记。
+    fn excluded(&self) -> bool {
+        DWORD_FORMATS.iter().any(|&name| {
+            let format = unsafe { RegisterClipboardFormatW(name) };
+            format != 0
+                && self
+                    .read(format, 8)
+                    .as_deref()
+                    .and_then(flag)
+                    .is_some_and(|value| value == 0)
+        })
+    }
+
     fn write(&self, format: u32, bytes: &[u8]) {
         unsafe {
             let Ok(global) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) else {
@@ -159,6 +185,11 @@ pub fn read_capture(records: impl Fn(&str) -> bool) -> Option<Capture> {
     let image_with_files;
     let (files, text, html, rtf) = {
         let opened = Opened::new()?;
+        // 老的两个格式在打开之前就查过（`sensitive`）；这两个要读值，得开着剪贴板看
+        if opened.excluded() {
+            tracing::debug!("clipboard is marked as excluded from history");
+            return None;
+        }
         // 文件列表、文字超限时整条不记，不能往下落到别的格式上，记成另一样东西
         let has_files = opened.size(CF_HDROP) > 0;
         let image_size = opened.size(CF_DIB);
@@ -310,7 +341,7 @@ fn parse_file_list(raw: &[u8]) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_text, encode_text, parse_file_list};
+    use super::{decode_text, encode_text, flag, parse_file_list};
 
     fn drop_files(paths: &[&str], wide: u32) -> Vec<u8> {
         let mut raw = vec![0u8; 20];
@@ -344,5 +375,13 @@ mod tests {
         let mut bytes = encode_text("中文\r\n  code");
         bytes.extend([65, 0]);
         assert_eq!(decode_text(&bytes), "中文\r\n  code");
+    }
+
+    #[test]
+    fn exclusion_flags_are_a_dword_and_zero_means_no() {
+        assert_eq!(flag(&[0, 0, 0, 0]), Some(0));
+        assert_eq!(flag(&[1, 0, 0, 0, 9, 9]), Some(1));
+        // 不到 4 字节：当作没有这个标记，照旧记
+        assert_eq!(flag(&[0, 0, 0]), None);
     }
 }
