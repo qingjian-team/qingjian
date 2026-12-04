@@ -103,3 +103,27 @@ multiple-versions = "allow"
 # 通配依赖（workspace 里的 path 依赖不带版本号），一开就把全部 20 个工作区成员全报一遍。
 # 那不是真的通配依赖——同版本路径依赖没有「被 update 换掉」的风险，锁文件里是锁着 rev 的。
 # 真要防外部通配依赖，用 `cargo deny check bans --hide-inclusion-graph` 自己看一眼更直接。
+# 依赖方向：cargo-deny 的 [[bans.deny]] + wrappers 字段。
+# wrappers 列的是「允许直接依赖该 crate」的包，名单按 cargo metadata 的实际直接父级生成；
+# 点错方向的包进不了名单（`bamboo-slip` 这类工作区外的消费者也不在里面），一依赖就红。
+# 分层说明见 docs/design/architecture.md。
+
+[[bans.deny]]
+name = "qingjian-core"
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+reason = "渲染层与词库不依赖 Core；只有下面这些包可以直接用 Core"
+
+[[bans.deny]]
+name = "qingjian-platform"
+wrappers = ["qingjian-cli", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-macos", "qingjian-settings", "qingjian-update", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+reason = "Core 不依赖平台层；只有下面这些包可以直接用 platform"
+
+[[bans.deny]]
+name = "qingjian-render"
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+reason = "Core 不依赖渲染层；只有下面这些包可以直接用 render"
+
+[[bans.deny]]
+name = "qingjian-update"
+wrappers = ["qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+reason = "Core 不依赖更新层；只有下面这些包可以直接用 update"
