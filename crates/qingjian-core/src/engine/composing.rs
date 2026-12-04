@@ -628,7 +628,7 @@ impl Engine {
         let lead = self.auto_space_before(&raw);
         self.composition.clear();
         self.traditional.forget();
-        self.remember_commit(LastCommit::plain(&raw));
+        self.remember_commit(LastCommit::raw(&raw));
         self.punctuation.note_committed(&raw);
         self.note_text(&raw);
         self.chain.reset();

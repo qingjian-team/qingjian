@@ -575,6 +575,7 @@ impl Engine {
             typos: Vec::new(),
             erased: 0,
             log_id,
+            raw: false,
             phrase,
         };
         self.remember_commit(commit);

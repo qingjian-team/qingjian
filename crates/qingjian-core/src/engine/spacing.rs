@@ -22,6 +22,22 @@ impl Engine {
         true
     }
 
+    /// 中英混输里第二个英文词上屏前调：上一次是「选了词」（消耗过拼音）且两边都是西文词时补一个词间空格。
+    /// 原样上屏之后不补：那串字母可能是用户自己拼的 token（`hao6`、代码片段），不该被塞空格。
+    pub(super) fn english_word_space_before(&mut self, next: &str) -> bool {
+        let Some(first) = next.chars().next() else {
+            return false;
+        };
+        if !self
+            .previous_word_char()
+            .is_some_and(|prev| needs_word_space(prev, first))
+        {
+            return false;
+        }
+        self.note_passthrough(' ');
+        true
+    }
+
     /// 上屏译词前调：译词与上文都是西文这类用空格分词的文字时（见 [`needs_word_space`]）补一个空格，
     /// 不看自动空格开没开（`hola` 接着上屏 `mundo` 得 `hola mundo`）。补了就记成一次直通并返回 true。
     pub(super) fn word_space_before(&mut self, next: &str) -> bool {
@@ -36,6 +52,19 @@ impl Engine {
         }
         self.note_passthrough(' ');
         true
+    }
+
+    /// 最近一条没被退格删掉、且是「选了词」的上屏的末字；原样上屏、直通字符之后返回 `None`。
+    fn previous_word_char(&self) -> Option<char> {
+        for commit in self.recent_commits.iter().rev() {
+            match commit.erased {
+                0 if !commit.raw => return commit.tail,
+                0 => return None,
+                erased if erased >= commit.chars => continue,
+                _ => return None,
+            }
+        }
+        None
     }
 
     /// 最近一条没被退格删掉的上屏的末字；还没上屏过时用组句开始时壳读到的应用前文。
