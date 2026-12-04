@@ -140,7 +140,15 @@ impl Engine {
         }
         // 按整句同一个规则挑切分：切分器打平时贪心取的那种（`zhengcenanti` 的 zheng cen an ti）会让拼音读法白白输掉
         let convert_from = |segmentations: &[Segmentation], whole: bool| {
-            let best = self.sentence_segmentation(segmentations, true)?;
+            let (best, precomputed) = self.sentence_segmentation_with_best(segmentations, true)?;
+            let same_as_default = !whole
+                || best
+                    .syllables
+                    .last()
+                    .is_none_or(|syllable| syllable.complete);
+            if same_as_default && let Some(conversion) = precomputed {
+                return conversion;
+            }
             self.convert_sentence_with(&best.patterns(), true, whole)
         };
         let Ok(head_segmentations) = self.segment(&scope[..tail.head_len]) else {

@@ -47,7 +47,9 @@ impl Engine {
         {
             return;
         }
-        let Some(best) = self.sentence_segmentation(segmentations, typos) else {
+        let Some((best, best_conversion)) =
+            self.sentence_segmentation_with_best(segmentations, typos)
+        else {
             return;
         };
         let keys = self.composition.scope();
@@ -61,11 +63,11 @@ impl Engine {
                 // `plain_sentence` 会误以为词级已出而返回空，这里补回（或从头段长补全里提上来）放到第二位，避免候选沉底或蒸发。
                 let segmentations = self.segment(keys).ok();
                 if tail.competes
-                    && let Some(full) = segmentations
+                    && let Some((full, full_conversion)) = segmentations
                         .as_deref()
-                        .and_then(|s| self.sentence_segmentation(s, typos))
+                        .and_then(|s| self.sentence_segmentation_with_best(s, typos))
                     && let Some(plain) = self
-                        .plain_sentence(items, full, typos, false)
+                        .plain_sentence(items, full, typos, false, full_conversion)
                         .into_iter()
                         .next()
                         .or_else(|| self.plain_word_fallback(items, full))
@@ -77,7 +79,8 @@ impl Engine {
             _ => {
                 // 整段本身就是英文词（`database`）：备选整句会把那条英文候选再往后挤，只给一条
                 let alternates = !self.scope_is_english_word();
-                let sentences = self.plain_sentence(items, best, typos, alternates);
+                let sentences =
+                    self.plain_sentence(items, best, typos, alternates, best_conversion);
                 let position = leading_english(items);
                 // 词图读不通整段时模型直接生成的整句排在词图那几条前面：这时词图给的是把英文段
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
@@ -325,19 +328,40 @@ impl Engine {
         segmentations: &'s [Segmentation],
         typos: bool,
     ) -> Option<&'s Segmentation> {
+        self.sentence_segmentation_with_best(segmentations, typos)
+            .map(|(best, _)| best)
+    }
+
+    /// 同 [`Self::sentence_segmentation`]，并带回选切分时顺手算出的 `convert_sentence(best, typos)` 结果：
+    /// 只有一种打平切分、且首选没用模糊音补充音节时直接跳过转换（返回 `None`），否则把胜出那条的转换结果留给下游复用。
+    pub(in crate::engine) fn sentence_segmentation_with_best<'s>(
+        &self,
+        segmentations: &'s [Segmentation],
+        typos: bool,
+    ) -> Option<(&'s Segmentation, Option<Option<Conversion>>)> {
         let first = segmentations.first()?;
         let tied = |s: &&Segmentation| {
             s.syllables.len() == first.syllables.len()
                 && s.incomplete_count() == first.incomplete_count()
         };
-        let mut best = (f64::NEG_INFINITY, first);
+        // 首选切分用了模糊音补充音节时，模糊补充更少、完整度相同的切分也要比分，不能只看打平的那几种
+        let first_fuzzy = first.fuzzy_count();
+        if first_fuzzy == 0 && segmentations.iter().take_while(tied).take(2).count() == 1 {
+            return Some((first, None));
+        }
+        let mut best_score = f64::NEG_INFINITY;
+        let mut best_seg = first;
+        let mut best_conversion: Option<Conversion> = None;
         let mut consider = |segmentation: &'s Segmentation| {
-            let score = self
-                .convert_sentence(&segmentation.patterns(), typos)
+            let conversion = self.convert_sentence(&segmentation.patterns(), typos);
+            let score = conversion
+                .as_ref()
                 .filter(|conversion| !conversion.has_placeholder())
                 .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
-            if score > best.0 {
-                best = (score, segmentation);
+            if score > best_score {
+                best_score = score;
+                best_seg = segmentation;
+                best_conversion = conversion;
             }
         };
         for segmentation in segmentations
@@ -347,8 +371,6 @@ impl Engine {
         {
             consider(segmentation);
         }
-        // 首选切分用了模糊音补充音节时，把模糊补充更少、完整度相同的切分一并按分数比
-        let first_fuzzy = first.fuzzy_count();
         if first_fuzzy > 0 {
             for segmentation in segmentations
                 .iter()
@@ -362,7 +384,7 @@ impl Engine {
                 consider(segmentation);
             }
         }
-        Some(best.1)
+        Some((best_seg, Some(best_conversion)))
     }
 
     /// 整段拼音的整句候选：最优切分至少两个音节、且最优路径不止一个词时才有（空格上屏的就是它）。
@@ -382,27 +404,28 @@ impl Engine {
         best: &Segmentation,
         typos: bool,
         alternates: bool,
+        precomputed_typos: Option<Option<Conversion>>,
     ) -> Vec<Candidate> {
         if best.syllables.len() < 2 {
             return Vec::new();
         }
+        let patterns = best.patterns();
         // 末尾只敲了一个声母（viterbi 放行的落单声母，见 #619）时，词级已有一个整词逐音节对上
         // 全部输入（`houxuank` → 候选框、`zaiw` → 在外），整句把同一个声母猜成另一句话
         // （后悬空、在我）就不该插到那个词前面：与「整段本就是词库词时不出整句」同一道理。
         let trailing_single_initial =
             best.last_is_partial() && best.syllables.last().is_some_and(|s| s.text.len() == 1);
-        if trailing_single_initial {
-            let patterns = best.patterns();
-            if items.iter().any(|c| {
+        if trailing_single_initial
+            && items.iter().any(|c| {
                 c.kind == CandidateKind::Chinese
                     && c.syllables.len() == patterns.len()
                     && c.syllables
                         .iter()
                         .zip(&patterns)
                         .all(|(syllable, pattern)| pattern.accepts(syllable))
-            }) {
-                return Vec::new();
-            }
+            })
+        {
+            return Vec::new();
         }
         let wanted = if alternates && best.syllables.len() >= ALTERNATE_MIN_SYLLABLES {
             if self.has_choice_model() {
@@ -413,21 +436,66 @@ impl Engine {
         } else {
             1
         };
+        let abbr_lattice = self.is_ambiguous_abbreviated(best);
+        let mut precomputed_as_typed: Option<Vec<Conversion>> = None;
+        let mut precomputed_typo_paths: Option<Vec<Conversion>> = None;
         let (as_typed, corrected) = if typos && reads_as_typed(best) {
-            let corrected = self
-                .sentence_paths(&best.patterns(), true, false, 1)
-                .into_iter()
-                .next()
-                .filter(|path| path.altered() && !path.has_placeholder());
-            let as_typed = self
-                .sentence_paths(&best.patterns(), false, false, 1)
-                .first()
-                .is_some_and(|path| self.credible(path, corrected.as_ref()));
-            (as_typed, corrected.filter(|_| as_typed))
+            let raw_corrected = match precomputed_typos {
+                Some(conversion) => conversion,
+                None => self
+                    .sentence_paths(&patterns, true, false, 1)
+                    .into_iter()
+                    .next(),
+            };
+            let altered = raw_corrected
+                .as_ref()
+                .is_some_and(|path| path.altered() && !path.has_placeholder());
+            let as_typed_paths = if !abbr_lattice {
+                let paths = self.sentence_paths(&patterns, false, false, wanted);
+                let ok = paths.first().is_some_and(|path| {
+                    self.credible(path, altered.then_some(raw_corrected.as_ref()).flatten())
+                });
+                precomputed_as_typed = Some(paths);
+                ok
+            } else {
+                self.sentence_paths(&patterns, false, false, 1)
+                    .first()
+                    .is_some_and(|path| {
+                        self.credible(path, altered.then_some(raw_corrected.as_ref()).flatten())
+                    })
+            };
+            let corrected = if as_typed_paths && altered {
+                raw_corrected
+            } else {
+                if !as_typed_paths && wanted == 1 && !abbr_lattice && !self.reranks_paths() {
+                    precomputed_typo_paths = Some(raw_corrected.into_iter().collect());
+                }
+                None
+            };
+            (as_typed_paths, corrected)
         } else {
+            if !abbr_lattice
+                && wanted == 1
+                && !self.reranks_paths()
+                && let Some(conversion) = precomputed_typos
+            {
+                if typos {
+                    precomputed_typo_paths = Some(conversion.into_iter().collect());
+                } else {
+                    precomputed_as_typed = Some(conversion.into_iter().collect());
+                }
+            }
             (false, None)
         };
-        let mut out = self.sentence_candidates(items, best, typos && !as_typed, wanted);
+        let mut out = self.sentence_candidates_with(
+            items,
+            best,
+            &patterns,
+            typos && !as_typed,
+            wanted,
+            precomputed_as_typed,
+            precomputed_typo_paths,
+        );
         let Some(corrected) = corrected else {
             return out;
         };
@@ -524,11 +592,30 @@ impl Engine {
         typos: bool,
         wanted: usize,
     ) -> Vec<Candidate> {
+        let patterns = best.patterns();
+        self.sentence_candidates_with(items, best, &patterns, typos, wanted, None, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sentence_candidates_with(
+        &self,
+        items: &mut Vec<Candidate>,
+        best: &Segmentation,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+        typos: bool,
+        wanted: usize,
+        mut precomputed_as_typed: Option<Vec<Conversion>>,
+        precomputed_typos: Option<Vec<Conversion>>,
+    ) -> Vec<Candidate> {
         let abbr_lattice = self.is_ambiguous_abbreviated(best);
         let mut paths = if abbr_lattice {
             self.abbreviated_lattice_paths(best, wanted)
+        } else if !typos {
+            precomputed_as_typed
+                .take()
+                .unwrap_or_else(|| self.sentence_paths(patterns, false, false, wanted))
         } else {
-            self.sentence_paths(&best.patterns(), typos, false, wanted)
+            precomputed_typos.unwrap_or_else(|| self.sentence_paths(patterns, true, false, wanted))
         };
         if paths.is_empty() {
             return Vec::new();
@@ -550,7 +637,9 @@ impl Engine {
                                 || self.language_model.log_prob(None, &c.text).is_some())))
             });
             if spelled_exactly {
-                paths = self.sentence_paths(&best.patterns(), false, false, wanted);
+                paths = precomputed_as_typed
+                    .take()
+                    .unwrap_or_else(|| self.sentence_paths(patterns, false, false, wanted));
             }
         }
         let mut out: Vec<Candidate> = Vec::new();

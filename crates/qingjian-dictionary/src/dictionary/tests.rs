@@ -259,6 +259,7 @@ fn legacy_qj_umlaut_keys_remain_queryable() {
         secondary: false,
         chars_only: false,
         readings: Default::default(),
+        prefix_buckets: Default::default(),
     };
     let dir = std::env::temp_dir().join("qingjian-dictionary-tests");
     std::fs::create_dir_all(&dir).unwrap();

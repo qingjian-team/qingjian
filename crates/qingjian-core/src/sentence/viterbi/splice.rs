@@ -3,7 +3,10 @@
 //! 末尾那批节点回溯出的 n-best 多半只差最后一两个词（长句尾巴上的 啊 / 阿 / 吖），句子中间拿不准的地方没有备选，
 //! 选词模型重排时也就无从改起。这里沿最优路径的每个词界，把落在那里的其他节点接上最优路径的后半段。
 
-use super::{Context, Conversion, LanguageModel, Node, Personal, backtrack, predecessor_context};
+use super::{
+    Context, Conversion, LanguageModel, Node, Personal, SentenceWord, path_static_score,
+    predecessor_context,
+};
 use crate::sentence::transition_log_prob;
 
 /// 每个词界最多接几个节点（按接上之后的得分取最好的）。
@@ -35,38 +38,33 @@ pub(super) fn spliced(
         };
         transition_log_prob(model, personal, context, &node.text, node.fallback)
     };
-    let mut picks: Vec<(f64, f64, f64, usize, usize)> = Vec::new();
+    let mut picks: Vec<(f64, f64, usize, usize, usize)> = Vec::new();
     for (j, pair) in chain.windows(2).enumerate() {
         let [(end, next_index), (boundary, base_index)] = [pair[0], pair[1]];
         let next = &nodes[end][next_index];
         // 再后一个词（有的话），它的三元上下文里有接口前那个词
         let after = j.checked_sub(1).map(|i| &nodes[chain[i].0][chain[i].1]);
         let base = &nodes[boundary][base_index];
-        // 换掉接口前的词之后，接口后两个词的转移（动态与静态）
-        let steps = |index: usize| {
+        // 换掉接口前的词之后，接口后两个词的动态转移
+        let dynamic_steps = |index: usize| {
             let alt = &nodes[boundary][index];
             let earlier = predecessor_context(nodes, boundary, index).earlier;
             let mut dynamic = transition(&alt.text, earlier, next);
             if let Some(after) = after {
                 dynamic += transition(&next.text, Some(&alt.text), after);
             }
-            let fixed = model
-                .log_prob(Some(&alt.text), &next.text)
-                .unwrap_or(next.fallback);
-            (dynamic, fixed)
+            dynamic
         };
-        let (old, old_static) = steps(base_index);
+        let old = dynamic_steps(base_index);
         let mut here: Vec<_> = nodes[boundary]
             .iter()
             .enumerate()
             .filter(|(index, _)| *index != base_index)
             .map(|(index, alt)| {
-                let (dynamic, fixed) = steps(index);
+                let dynamic = dynamic_steps(index);
                 let score = best.score + alt.score - base.score + dynamic - old;
-                let static_score =
-                    best.static_score + alt.static_score - base.static_score + fixed - old_static;
                 let penalty = best.penalty + alt.penalty - base.penalty;
-                (score, static_score, penalty, boundary, index)
+                (score, penalty, boundary, index, j)
             })
             .collect();
         here.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -75,28 +73,33 @@ pub(super) fn spliced(
     }
     picks.sort_by(|a, b| b.0.total_cmp(&a.0));
     picks.truncate(k);
-    let whole = backtrack(nodes, n, 0);
     picks
         .into_iter()
-        .map(|(score, static_score, penalty, boundary, index)| {
-            let mut words = backtrack(nodes, boundary, index).words;
-            let mut covered = 0;
-            words.extend(
-                whole
-                    .words
-                    .iter()
-                    .filter(|word| {
-                        let keep = covered >= boundary;
-                        covered += word.syllables.len();
-                        keep
-                    })
-                    .cloned(),
-            );
-            let text = words.iter().map(|w| w.text.as_str()).collect();
-            let syllables = words
-                .iter()
-                .flat_map(|w| w.syllables.iter().cloned())
-                .collect();
+        .map(|(score, penalty, mut pos, mut idx, suffix_end)| {
+            // 前半段沿 (pos, idx) 回溯，后半段取 chain[0..=suffix_end]（逆序回正）
+            let mut combined: Vec<&Node> = Vec::new();
+            while pos > 0 {
+                let node = &nodes[pos][idx];
+                combined.push(node);
+                (pos, idx) = (node.start, node.back);
+            }
+            combined.reverse();
+            for &(p, i) in chain[..=suffix_end].iter().rev() {
+                combined.push(&nodes[p][i]);
+            }
+            let static_score = path_static_score(combined.iter().copied(), model);
+            let mut words = Vec::with_capacity(combined.len());
+            let mut text = String::new();
+            let mut syllables = Vec::new();
+            for node in combined {
+                text.push_str(&node.text);
+                syllables.extend(node.syllables.iter().cloned());
+                words.push(SentenceWord {
+                    text: node.text.clone(),
+                    syllables: node.syllables.clone(),
+                    placeholder: node.placeholder,
+                });
+            }
             Conversion {
                 text,
                 syllables,

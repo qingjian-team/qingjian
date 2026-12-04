@@ -66,6 +66,10 @@ impl Learner for MutedLearner {
         self.inner.weight(text)
     }
 
+    fn has_weights(&self) -> bool {
+        self.inner.has_weights()
+    }
+
     fn record_choice(&mut self, input: &str, reading: &str, text: &str) {
         if !self.muted() {
             self.inner.record_choice(input, reading, text);
@@ -74,6 +78,10 @@ impl Learner for MutedLearner {
 
     fn choice_weight(&self, input: &str, text: &str) -> u32 {
         self.inner.choice_weight(input, text)
+    }
+
+    fn has_choices_for(&self, input: &str) -> bool {
+        self.inner.has_choices_for(input)
     }
 
     fn record_raw(&mut self, input: &str) {

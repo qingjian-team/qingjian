@@ -305,6 +305,66 @@ impl TrigramModel {
         }
     }
 
+    /// 预解析前驱 `(earlier, previous)` 的二元表下标（句首第 2 词时用 `<s>` 作为前前词）。
+    pub(super) fn trigram_history(
+        &self,
+        earlier: Option<u32>,
+        previous: u32,
+        at_sentence_second: bool,
+    ) -> Option<u32> {
+        let u = if at_sentence_second {
+            self.start?
+        } else {
+            earlier?
+        };
+        self.bigram(u, previous).map(|index| index as u32)
+    }
+
+    /// 使用预解析词编号与二元历史编号查三元 log10 P：与 `log_prob_trigram` 严格同值，
+    /// 省去每个后继词上的词表二分与重复 `(u, v)` 二元查找。
+    pub(super) fn log10_with_history(
+        &self,
+        has_previous: bool,
+        at_sentence_second: bool,
+        previous: Option<u32>,
+        history: Option<u32>,
+        word: u32,
+    ) -> f64 {
+        if !has_previous {
+            return self.bos_unigram_log10(word);
+        }
+        let Some(prev_id) = previous else {
+            return self.unigram(word);
+        };
+        if !at_sentence_second {
+            if let Some(h) = history {
+                let h = h as usize;
+                let (start, end) = self.segment(self.tri_start, h);
+                if let Some(k) = self.find(self.tri_w, start, end, word) {
+                    return self.value(self.tri_p, k);
+                }
+                return self.value(self.bi_b, h) + self.bigram_log10(prev_id, word);
+            }
+            return self.bigram_log10(prev_id, word);
+        }
+        let bi = self.bigram_log10(prev_id, word);
+        if self.start.is_none() {
+            return bi;
+        }
+        let tri = match history {
+            Some(h) => {
+                let h = h as usize;
+                let (start, end) = self.segment(self.tri_start, h);
+                match self.find(self.tri_w, start, end, word) {
+                    Some(k) => self.value(self.tri_p, k),
+                    None => self.value(self.bi_b, h) + bi,
+                }
+            }
+            None => bi,
+        };
+        blend_log10(tri, bi, BOS_WEIGHT)
+    }
+
     /// log10 P(w | u v)，`u` / `v` 为 `None` 是没有那么长的前文。三元没有就退到二元加回退权重，二元没有再退到一元。
     pub(super) fn log10(&self, u: Option<u32>, v: Option<u32>, w: u32) -> f64 {
         let Some(v) = v else {

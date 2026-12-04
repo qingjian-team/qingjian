@@ -43,9 +43,6 @@ struct Node {
     /// 到此为止的累计得分。
     score: f64,
 
-    /// 累计得分里静态模型的部分（见 `Conversion::static_score`）。
-    static_score: f64,
-
     /// 前驱在 `nodes[start]` 里的下标；`start == 0` 时无意义。
     back: usize,
 
@@ -57,6 +54,12 @@ struct Node {
 
     /// 这个词不在语言模型里时的兜底 log 概率：拼接备选时给它换个前词重算转移（见 [`splice`]）。
     fallback: f64,
+
+    /// 静态语言模型里的词编号缓存（支持按编号查询的模型用）。
+    word_id: Option<u32>,
+
+    /// 静态语言模型里 `(earlier, self)` 的预解析二元历史编号（剪枝后只对存活前驱填一次）。
+    history: Option<u32>,
 }
 
 /// 把音节序列转成最可能的词序列。`positions` 每个位置是若干写法（第一种是敲的，其余是模糊音 / 敲错变体），
@@ -151,6 +154,8 @@ where
         .max(1.0);
     let log_total = total.ln();
 
+    let supports_ids = input.model.lookup_word_id("").is_some();
+
     // nodes[i]：覆盖前 i 个音节、以某个词结尾的部分路径；nodes[0] 是虚拟起点
     let mut nodes: Vec<Vec<Node>> = (0..=n).map(|_| Vec::new()).collect();
     nodes[0].push(Node {
@@ -158,62 +163,97 @@ where
         text: String::new(),
         syllables: Vec::new(),
         score: 0.0,
-        static_score: 0.0,
         back: 0,
         placeholder: false,
         penalty: 0.0,
         fallback: 0.0,
+        word_id: None,
+        history: None,
     });
     for start in 0..n {
         prune(&mut nodes[start], limits.beam_width, histories);
         if nodes[start].is_empty() {
             continue;
         }
+        if supports_ids && start > 0 {
+            populate_histories(&mut nodes, start, input.model);
+        }
         let mut any = false;
         for end in start + 1..=n.min(start + MAX_WORD_SYLLABLES) {
             let span = &positions[start..end];
             let span_tones = input.tones.get(start..end).unwrap_or(&[]);
             let limit = span_limit(span, &limits);
-            let hits = cache.get_or_insert_with(SpanCache::toned_key(span, span_tones), || {
-                span_candidates(input, span, start, span_tones, limit + EMITTED_SPAN_POOL)
+            let (hits, has_longer) = cache.get_or_insert_step_toned(span, span_tones, || {
+                span_candidates_with_step(input, span, start, span_tones, limit + EMITTED_SPAN_POOL)
             });
-            if hits.is_empty() {
-                continue;
-            }
-            any = true;
-            for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
-                let bonus = path_weight_bonus((input.weight)(&hit.text), end - start);
-                let fallback =
-                    fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
-                let emitted = (input.emission)(start, &hit.text, &hit.syllables);
-                for (score, back) in predecessors(
-                    &nodes,
-                    start,
-                    &hit.text,
-                    input.model,
-                    input.personal,
-                    fallback,
-                    histories,
-                ) {
-                    let previous = &nodes[start][back];
-                    let penalty = previous.penalty + hit.penalty;
-                    let static_step = input
-                        .model
-                        .log_prob((start > 0).then_some(previous.text.as_str()), &hit.text)
-                        .unwrap_or(fallback);
-                    let static_score = previous.static_score + static_step;
-                    nodes[end].push(Node {
-                        start,
-                        text: hit.text.clone(),
-                        syllables: hit.syllables.clone(),
-                        score: score + bonus - hit.penalty - hit.tone - hit.reading + emitted,
-                        static_score,
-                        back,
-                        placeholder: false,
-                        penalty,
-                        fallback,
-                    });
+            if !hits.is_empty() {
+                any = true;
+                for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
+                    let bonus = path_weight_bonus((input.weight)(&hit.text), end - start);
+                    let fallback =
+                        fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
+                    let emitted = (input.emission)(start, &hit.text, &hit.syllables);
+                    let delta = bonus - hit.penalty - hit.tone - hit.reading + emitted;
+                    let word_id = if supports_ids {
+                        input.model.lookup_word_id(&hit.text).flatten()
+                    } else {
+                        None
+                    };
+                    if histories == 1 {
+                        let (score, back) = best_predecessor(
+                            &nodes,
+                            start,
+                            &hit.text,
+                            word_id,
+                            supports_ids,
+                            input.model,
+                            input.personal,
+                            fallback,
+                        );
+                        let penalty = nodes[start][back].penalty + hit.penalty;
+                        nodes[end].push(Node {
+                            start,
+                            text: hit.text.clone(),
+                            syllables: hit.syllables.clone(),
+                            score: score + delta,
+                            back,
+                            placeholder: false,
+                            penalty,
+                            fallback,
+                            word_id,
+                            history: None,
+                        });
+                    } else {
+                        for (score, back) in predecessors(
+                            &nodes,
+                            start,
+                            &hit.text,
+                            word_id,
+                            supports_ids,
+                            input.model,
+                            input.personal,
+                            fallback,
+                            histories,
+                        ) {
+                            let penalty = nodes[start][back].penalty + hit.penalty;
+                            nodes[end].push(Node {
+                                start,
+                                text: hit.text.clone(),
+                                syllables: hit.syllables.clone(),
+                                score: score + delta,
+                                back,
+                                placeholder: false,
+                                penalty,
+                                fallback,
+                                word_id,
+                                history: None,
+                            });
+                        }
+                    }
                 }
+            }
+            if !has_longer {
+                break;
             }
         }
         // 这个音节连单字都查不到：用音节本身占位，别让整句断掉
@@ -223,22 +263,29 @@ where
                 &nodes,
                 start,
                 text,
+                None,
+                false,
                 &NoModel,
                 Personal::NONE,
                 UNKNOWN_LOG_PROB,
             );
             let penalty = nodes[start][back].penalty;
-            let static_score = nodes[start][back].static_score + UNKNOWN_LOG_PROB;
+            let word_id = if supports_ids {
+                input.model.lookup_word_id(text).flatten()
+            } else {
+                None
+            };
             nodes[start + 1].push(Node {
                 start,
                 text: text.to_owned(),
                 syllables: vec![text.to_owned()],
                 score,
-                static_score,
                 back,
                 placeholder: true,
                 penalty,
                 fallback: UNKNOWN_LOG_PROB,
+                word_id,
+                history: None,
             });
         }
     }
@@ -251,7 +298,7 @@ where
         if paths.len() >= k {
             break;
         }
-        let conversion = backtrack(&nodes, n, index);
+        let conversion = backtrack(&nodes, n, index, input.model);
         if !paths.iter().any(|p| p.text == conversion.text) {
             paths.push(conversion);
         }
@@ -267,28 +314,57 @@ where
     paths
 }
 
+/// 沿一条最终路径的词序与兜底 log 概率从左到右算静态语言模型得分。
+/// 放到回溯 / 拼接出口只对最终留下的路径算一次，省去词图里大量被剪掉的节点上的重复模型查询。
+fn path_static_score<'a>(
+    nodes: impl IntoIterator<Item = &'a Node>,
+    model: &dyn LanguageModel,
+) -> f64 {
+    let mut static_score = 0.0;
+    let mut previous: Option<&str> = None;
+    for node in nodes {
+        let step = if node.placeholder {
+            UNKNOWN_LOG_PROB
+        } else {
+            model
+                .log_prob(previous, &node.text)
+                .unwrap_or(node.fallback)
+        };
+        static_score += step;
+        previous = Some(node.text.as_str());
+    }
+    static_score
+}
+
 /// 从 `nodes[position][index]` 回溯出整条路径。
-fn backtrack(nodes: &[Vec<Node>], mut position: usize, mut index: usize) -> Conversion {
+fn backtrack(
+    nodes: &[Vec<Node>],
+    mut position: usize,
+    mut index: usize,
+    model: &dyn LanguageModel,
+) -> Conversion {
     let score = nodes[position][index].score;
-    let static_score = nodes[position][index].static_score;
     let penalty = nodes[position][index].penalty;
-    let mut words: Vec<SentenceWord> = Vec::new();
+    let mut chain: Vec<&Node> = Vec::new();
     while position > 0 {
         let node = &nodes[position][index];
+        chain.push(node);
+        position = node.start;
+        index = node.back;
+    }
+    chain.reverse();
+    let static_score = path_static_score(chain.iter().copied(), model);
+    let mut words: Vec<SentenceWord> = Vec::with_capacity(chain.len());
+    let mut text = String::new();
+    let mut syllables = Vec::new();
+    for node in chain {
+        text.push_str(&node.text);
+        syllables.extend(node.syllables.iter().cloned());
         words.push(SentenceWord {
             text: node.text.clone(),
             syllables: node.syllables.clone(),
             placeholder: node.placeholder,
         });
-        position = node.start;
-        index = node.back;
-    }
-    words.reverse();
-    let mut text = String::new();
-    let mut syllables = Vec::new();
-    for word in &words {
-        text.push_str(&word.text);
-        syllables.extend(word.syllables.iter().cloned());
     }
     Conversion {
         text,
@@ -324,41 +400,72 @@ where
     W: Fn(&str) -> u32,
     C: Fn(usize, &str) -> f64,
 {
+    span_candidates_with_step(input, span, start, tones, limit).0
+}
+
+/// 同 [`span_candidates`]，同时合并全部词库的 `has_longer`，供词图扩展在无更长词时提前剪枝。
+fn span_candidates_with_step<W, C>(
+    input: &SearchInput<'_, W, C>,
+    span: &[Vec<SyllablePattern<'_>>],
+    start: usize,
+    tones: &[Option<u8>],
+    limit: usize,
+) -> (Vec<SpanWord>, bool)
+where
+    W: Fn(&str) -> u32,
+    C: Fn(usize, &str) -> f64,
+{
     let alternatives = span.iter().any(|p| p.len() > 1);
-    let penalty_of = |m: &Match<'_>| {
-        if !alternatives {
-            return 0.0;
-        }
-        m.syllables()
-            .enumerate()
-            .map(|(index, syllable)| (input.cost)(start + index, syllable))
-            .sum::<f64>()
-    };
+    let has_tones = tones.iter().any(Option::is_some);
     // 得分先算好再排：单字母简拼的格子能命中几千条，比较器里每次查两张表会让排序占掉十几毫秒
     // 词频 0 的生僻字不进词图，用户自己选过的除外：`keneng` 按 `ken eng` 切时有了 鞥 就会读出 肯鞥，压过敲错边读出的 可能
-    let mut scored: Vec<(f64, f64, f64, Match<'_>)> = input
-        .dictionaries
-        .iter()
-        .flat_map(|d| d.lookup_exact_alt(span))
-        .filter_map(|m| {
+    let mut has_longer = false;
+    let mut scored: Vec<(f64, f64, f64, Match<'_>)> = Vec::new();
+    for dictionary in input.dictionaries {
+        let (matches, longer) = dictionary.lookup_exact_alt_step(span);
+        has_longer |= longer;
+        // 同一键下的全部同音词共用 `m.pinyin`，缓存上一次的拼写代价避免重复按空格切分
+        let mut cached_pinyin: &str = "";
+        let mut cached_penalty: f64 = 0.0;
+        for m in matches {
             let seen = (input.weight)(m.text) + input.personal.count(m.text);
             if m.frequency == 0 && seen == 0 {
-                return None;
+                continue;
             }
-            let penalty = penalty_of(&m);
-            let tone = f64::from(tone::cost(m.text, m.syllables(), tones)) * TONE_PENALTY;
+            let penalty = if !alternatives {
+                0.0
+            } else if m.pinyin == cached_pinyin {
+                cached_penalty
+            } else {
+                let p = m
+                    .syllables()
+                    .enumerate()
+                    .map(|(index, syllable)| (input.cost)(start + index, syllable))
+                    .sum::<f64>();
+                cached_pinyin = m.pinyin;
+                cached_penalty = p;
+                p
+            };
+            let tone = if has_tones {
+                f64::from(tone::cost(m.text, m.syllables(), tones)) * TONE_PENALTY
+            } else {
+                0.0
+            };
             // 补充词库的片段多，不打折会把敲错边上的常用词（`zanen` 的 咱们）挤出格子
-            let secondary = if m.secondary { -SECONDARY_PENALTY } else { 0.0 };
-            let score = f64::from(m.frequency.max(1))
-                * (1.0 + f64::from(seen))
-                * (-(penalty + tone + secondary)).exp();
-            Some((score, penalty, tone, m))
-        })
-        .collect();
+            let discount = if penalty == 0.0 && tone == 0.0 && !m.secondary {
+                1.0
+            } else {
+                let secondary = if m.secondary { -SECONDARY_PENALTY } else { 0.0 };
+                (-(penalty + tone + secondary)).exp()
+            };
+            let score = f64::from(m.frequency.max(1)) * (1.0 + f64::from(seen)) * discount;
+            scored.push((score, penalty, tone, m));
+        }
+    }
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     scored.dedup_by(|a, b| a.3.text == b.3.text);
     scored.truncate(limit);
-    scored
+    let words = scored
         .into_iter()
         .map(|(_, penalty, tone, hit)| SpanWord {
             text: hit.text.to_owned(),
@@ -369,7 +476,8 @@ where
             tone,
             reading: reading_cost(&hit),
         })
-        .collect()
+        .collect();
+    (words, has_longer)
 }
 
 /// 一个格子最多留几个词：有简拼位置的多留（`h` 下有 和 / 好 / 会 / 还 / 很 …… 几十个常用字）。
@@ -381,12 +489,64 @@ pub(super) fn span_limit(span: &[Vec<SyllablePattern<'_>>], limits: &SearchLimit
     }
 }
 
+/// 剪枝后为 `nodes[start]` 的存活节点预解析三元模型二元历史编号。
+fn populate_histories(nodes: &mut [Vec<Node>], start: usize, model: &dyn LanguageModel) {
+    let count = nodes[start].len();
+    for i in 0..count {
+        let prev_start = nodes[start][i].start;
+        let prev_back = nodes[start][i].back;
+        let word_id = nodes[start][i].word_id;
+        let history = word_id.and_then(|prev_id| {
+            let at_sentence_second = prev_start == 0;
+            let earlier = (!at_sentence_second)
+                .then(|| nodes[prev_start][prev_back].word_id)
+                .flatten();
+            model.trigram_history(earlier, prev_id, at_sentence_second)
+        });
+        nodes[start][i].history = history;
+    }
+}
+
+/// 节点上的转移得分：支持词编号的模型直接走缓存 ID + 二元历史快路径，免去每个前驱上的重复词表二分。
+#[allow(clippy::too_many_arguments)]
+fn node_transition(
+    nodes: &[Vec<Node>],
+    start: usize,
+    index: usize,
+    word: &str,
+    word_id: Option<u32>,
+    supports_ids: bool,
+    model: &dyn LanguageModel,
+    personal: Personal<'_>,
+    fallback: f64,
+) -> f64 {
+    let context = predecessor_context(nodes, start, index);
+    if supports_ids {
+        let previous = &nodes[start][index];
+        let base = model
+            .log_prob_trigram_by_id(
+                start > 0,
+                previous.start == 0,
+                previous.word_id,
+                previous.history,
+                word_id,
+            )
+            .unwrap_or(fallback);
+        personal.blend(context, word, base)
+    } else {
+        transition_log_prob(model, personal, context, word, fallback)
+    }
+}
+
 /// 在 `nodes[start]` 的前驱里挑让 `word` 得分最高的前 `histories` 条，按得分降序返回 (累计得分, 前驱下标)。
 /// 转移概率先问静态模型（不认识就用词库兜底值），再与个人 n-gram 插值；前二词是前驱自己的前驱（回指）。
+#[allow(clippy::too_many_arguments)]
 fn predecessors(
     nodes: &[Vec<Node>],
     start: usize,
     word: &str,
+    word_id: Option<u32>,
+    supports_ids: bool,
     model: &dyn LanguageModel,
     personal: Personal<'_>,
     fallback: f64,
@@ -394,17 +554,28 @@ fn predecessors(
 ) -> Vec<(f64, usize)> {
     if histories == 1 {
         return vec![best_predecessor(
-            nodes, start, word, model, personal, fallback,
+            nodes,
+            start,
+            word,
+            word_id,
+            supports_ids,
+            model,
+            personal,
+            fallback,
         )];
     }
     let mut all: Vec<(f64, usize)> = (0..nodes[start].len())
         .map(|index| {
             let score = nodes[start][index].score
-                + transition_log_prob(
+                + node_transition(
+                    nodes,
+                    start,
+                    index,
+                    word,
+                    word_id,
+                    supports_ids,
                     model,
                     personal,
-                    predecessor_context(nodes, start, index),
-                    word,
                     fallback,
                 );
             (score, index)
@@ -428,26 +599,31 @@ fn predecessor_context(nodes: &[Vec<Node>], start: usize, index: usize) -> Conte
 }
 
 /// 让 `word` 得分最高的那条前驱，返回 (累计得分, 前驱下标)。
+#[allow(clippy::too_many_arguments)]
 fn best_predecessor(
     nodes: &[Vec<Node>],
     start: usize,
     word: &str,
+    word_id: Option<u32>,
+    supports_ids: bool,
     model: &dyn LanguageModel,
     personal: Personal<'_>,
     fallback: f64,
 ) -> (f64, usize) {
     let mut best = (f64::NEG_INFINITY, 0);
     for (index, previous) in nodes[start].iter().enumerate() {
-        let context = if start == 0 {
-            Context::START
-        } else {
-            Context {
-                previous: Some(previous.text.as_str()),
-                earlier: (previous.start > 0)
-                    .then(|| nodes[previous.start][previous.back].text.as_str()),
-            }
-        };
-        let score = previous.score + transition_log_prob(model, personal, context, word, fallback);
+        let score = previous.score
+            + node_transition(
+                nodes,
+                start,
+                index,
+                word,
+                word_id,
+                supports_ids,
+                model,
+                personal,
+                fallback,
+            );
         if score > best.0 {
             best = (score, index);
         }
@@ -463,16 +639,27 @@ fn prune(nodes: &mut Vec<Node>, beam_width: usize, histories: usize) {
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+    let limit = beam_width * histories;
     if histories > 1 {
         let mut seen: std::collections::HashMap<(usize, String), usize> =
-            std::collections::HashMap::new();
+            std::collections::HashMap::with_capacity(limit.min(nodes.len()));
+        let mut kept = 0usize;
         nodes.retain(|node| {
+            if kept >= limit {
+                return false;
+            }
             let count = seen.entry((node.start, node.text.clone())).or_default();
             *count += 1;
-            *count <= histories
+            if *count <= histories {
+                kept += 1;
+                true
+            } else {
+                false
+            }
         });
+    } else {
+        nodes.truncate(limit);
     }
-    nodes.truncate(beam_width * histories);
 }
 
 #[cfg(test)]

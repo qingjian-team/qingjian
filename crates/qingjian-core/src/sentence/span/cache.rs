@@ -18,12 +18,13 @@ pub const MAX_SPAN_CACHE_ENTRIES: usize = 8192;
 pub struct SpanCache {
     /// 格子模式 → (候选, 是否存在以该串为前缀的更长词)。
     entries: HashMap<String, (Arc<[SpanWord]>, Option<bool>)>,
+    /// 复用查询键缓冲：缓存命中时零堆分配。
+    key_buf: String,
 }
 
 impl SpanCache {
-    /// 格子的缓存键：每个位置的各种写法用 `|` 连、前缀写法带 `…`，位置之间空格。
-    pub fn key(span: &[Vec<SyllablePattern<'_>>]) -> String {
-        let mut key = String::with_capacity(span.len() * 8);
+    /// 把格子模式写入复用缓冲（不清空，由调用方负责清空）。
+    fn write_key(key: &mut String, span: &[Vec<SyllablePattern<'_>>]) {
         for (index, position) in span.iter().enumerate() {
             if index > 0 {
                 key.push(' ');
@@ -38,13 +39,11 @@ impl SpanCache {
                 }
             }
         }
-        key
     }
 
-    /// 同 [`Self::key`]，注音敲了声调时把各位置的声调接在后面（`ma ma#1 5`，没敲的记 0）：
-    /// 格子候选按声调打折，同一串音节换了声调要另算。
-    pub fn toned_key(span: &[Vec<SyllablePattern<'_>>], tones: &[Option<u8>]) -> String {
-        let mut key = Self::key(span);
+    /// 把带声调的格子模式写入复用缓冲。
+    fn write_toned_key(key: &mut String, span: &[Vec<SyllablePattern<'_>>], tones: &[Option<u8>]) {
+        Self::write_key(key, span);
         if tones.iter().any(Option::is_some) {
             key.push('#');
             for (index, tone) in tones.iter().enumerate() {
@@ -54,6 +53,20 @@ impl SpanCache {
                 key.push(char::from(b'0' + tone.unwrap_or(0)));
             }
         }
+    }
+
+    /// 格子的缓存键：每个位置的各种写法用 `|` 连、前缀写法带 `…`，位置之间空格。
+    pub fn key(span: &[Vec<SyllablePattern<'_>>]) -> String {
+        let mut key = String::with_capacity(span.len() * 8);
+        Self::write_key(&mut key, span);
+        key
+    }
+
+    /// 同 [`Self::key`]，注音敲了声调时把各位置的声调接在后面（`ma ma#1 5`，没敲的记 0）：
+    /// 格子候选按声调打折，同一串音节换了声调要另算。
+    pub fn toned_key(span: &[Vec<SyllablePattern<'_>>], tones: &[Option<u8>]) -> String {
+        let mut key = String::with_capacity(span.len() * 8 + tones.len() * 2 + 1);
+        Self::write_toned_key(&mut key, span, tones);
         key
     }
 
@@ -90,7 +103,7 @@ impl SpanCache {
         words
     }
 
-    /// 同 [`Self::get_or_insert_with`]，同时缓存「词库里是否还有以这串位置为前缀的更长词」给 DAG 词图剪枝。
+    /// 同 [`Self::get_or_insert_with`]，同时缓存「词库里是否还有以这串位置为前缀的更长词」给词图剪枝。
     pub fn get_or_insert_step(
         &mut self,
         key: String,
@@ -106,6 +119,28 @@ impl SpanCache {
         let words: Arc<[SpanWord]> = words.into();
         self.entries
             .insert(key, (Arc::clone(&words), Some(has_longer)));
+        (words, has_longer)
+    }
+
+    /// 同 [`Self::get_or_insert_step`]，直接按格子模式与声调查缓存：命中时复用内部缓冲、零堆分配。
+    pub fn get_or_insert_step_toned(
+        &mut self,
+        span: &[Vec<SyllablePattern<'_>>],
+        tones: &[Option<u8>],
+        compute: impl FnOnce() -> (Vec<SpanWord>, bool),
+    ) -> (Arc<[SpanWord]>, bool) {
+        self.key_buf.clear();
+        Self::write_toned_key(&mut self.key_buf, span, tones);
+        if let Some((found, Some(has_longer))) = self.entries.get(self.key_buf.as_str()) {
+            return (Arc::clone(found), *has_longer);
+        }
+        if self.entries.len() >= MAX_SPAN_CACHE_ENTRIES {
+            self.entries.clear();
+        }
+        let (words, has_longer) = compute();
+        let words: Arc<[SpanWord]> = words.into();
+        self.entries
+            .insert(self.key_buf.clone(), (Arc::clone(&words), Some(has_longer)));
         (words, has_longer)
     }
 

@@ -10,7 +10,7 @@ use super::super::{
     Conversion, EMITTED_SPAN_POOL, LatticeEdge, MAX_WORD_SYLLABLES, Personal, SECONDARY_PENALTY,
     SearchInput, SearchLimits, SpanCache, SpanWord, fallback_log_prob, kept_hits, reading_cost,
 };
-use super::{NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor};
+use super::{NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor, populate_histories};
 use crate::ranking::path_weight_bonus;
 
 /// DAG 词图搜索返回的一条路径：除了整句结果外，附带沿路走过的音节边与覆盖到的最远顶点。
@@ -90,6 +90,8 @@ where
         .max(1.0);
     let log_total = total.ln();
 
+    let supports_ids = input.model.lookup_word_id("").is_some();
+
     let mut nodes: Vec<Vec<Node>> = (0..=end).map(|_| Vec::new()).collect();
     let mut steps: Vec<Vec<Vec<(usize, usize)>>> = (0..=end).map(|_| Vec::new()).collect();
     nodes[0].push(Node {
@@ -97,11 +99,12 @@ where
         text: String::new(),
         syllables: Vec::new(),
         score: 0.0,
-        static_score: 0.0,
         back: 0,
         placeholder: false,
         penalty: 0.0,
         fallback: 0.0,
+        word_id: None,
+        history: None,
     });
     steps[0].push(Vec::new());
 
@@ -113,6 +116,9 @@ where
         if nodes[start].is_empty() || graph[start].is_empty() {
             continue;
         }
+        if supports_ids && start > 0 {
+            populate_histories(&mut nodes, start, input.model);
+        }
         let mut any = false;
         let mut ctx = ExpandContext {
             input,
@@ -120,6 +126,7 @@ where
             end,
             start,
             log_total,
+            supports_ids,
             cache,
             nodes: &mut nodes,
             steps: &mut steps,
@@ -143,22 +150,29 @@ where
                 &nodes,
                 start,
                 text,
+                None,
+                false,
                 &NoModel,
                 Personal::NONE,
                 UNKNOWN_LOG_PROB,
             );
             let penalty = nodes[start][back].penalty + edge.penalty;
-            let static_score = nodes[start][back].static_score + UNKNOWN_LOG_PROB;
+            let word_id = if supports_ids {
+                input.model.lookup_word_id(text).flatten()
+            } else {
+                None
+            };
             nodes[edge.to].push(Node {
                 start,
                 text: text.to_owned(),
                 syllables: vec![text.to_owned()],
                 score: score - edge.penalty,
-                static_score,
                 back,
                 placeholder: true,
                 penalty,
                 fallback: UNKNOWN_LOG_PROB,
+                word_id,
+                history: None,
             });
             steps[edge.to].push(vec![(start, 0)]);
         }
@@ -180,7 +194,7 @@ where
         if paths.len() >= k {
             break;
         }
-        let conversion = backtrack(&nodes, target, index);
+        let conversion = backtrack(&nodes, target, index, input.model);
         if !paths.iter().any(|p| p.conversion.text == conversion.text) {
             let edges = backtrack_edges(&nodes, &steps, target, index);
             paths.push(LatticePath {
@@ -199,6 +213,7 @@ struct ExpandContext<'ctx, 'g, 'b, W, C> {
     end: usize,
     start: usize,
     log_total: f64,
+    supports_ids: bool,
     cache: &'ctx mut SpanCache,
     nodes: &'ctx mut [Vec<Node>],
     steps: &'ctx mut [Vec<Vec<(usize, usize)>>],
@@ -224,10 +239,14 @@ fn expand<'ctx, 'g, 'b, W, C>(
         edge_path.push((vertex, edge_index));
         let penalty_sum = edge_penalty + edge.penalty;
         let limit = lattice_span_limit(span, &limits);
-        let cache_key = SpanCache::aux_key(span, aux_span);
-        let (hits, has_longer) = ctx.cache.get_or_insert_step(cache_key, || {
-            span_candidates_step(ctx.input, span, aux_span, limit + EMITTED_SPAN_POOL)
-        });
+        let compute = || span_candidates_step(ctx.input, span, aux_span, limit + EMITTED_SPAN_POOL);
+        // 没有辅码约束时按格子模式查缓存（复用键缓冲，命中零分配）；带辅码的格子另起一串键
+        let (hits, has_longer) = if aux_span.iter().all(Option::is_none) {
+            ctx.cache.get_or_insert_step_toned(span, &[], compute)
+        } else {
+            ctx.cache
+                .get_or_insert_step(SpanCache::aux_key(span, aux_span), compute)
+        };
         if !hits.is_empty() {
             *ctx.any = true;
             for (_, hit) in kept_hits(&hits, limit, ctx.start, ctx.input.emission) {
@@ -235,33 +254,34 @@ fn expand<'ctx, 'g, 'b, W, C>(
                 let fallback =
                     fallback_log_prob(&hit.text, hit.frequency, hit.secondary, ctx.log_total);
                 let emitted = (ctx.input.emission)(ctx.start, &hit.text, &hit.syllables);
+                let word_id = if ctx.supports_ids {
+                    ctx.input.model.lookup_word_id(&hit.text).flatten()
+                } else {
+                    None
+                };
                 let (score, back) = best_predecessor(
                     ctx.nodes,
                     ctx.start,
                     &hit.text,
+                    word_id,
+                    ctx.supports_ids,
                     ctx.input.model,
                     ctx.input.personal,
                     fallback,
                 );
-                let previous = &ctx.nodes[ctx.start][back];
-                let penalty = previous.penalty + hit.penalty + penalty_sum;
-                let static_step = ctx
-                    .input
-                    .model
-                    .log_prob((ctx.start > 0).then_some(previous.text.as_str()), &hit.text)
-                    .unwrap_or(fallback);
-                let static_score = previous.static_score + static_step;
+                let penalty = ctx.nodes[ctx.start][back].penalty + hit.penalty + penalty_sum;
                 ctx.nodes[edge.to].push(Node {
                     start: ctx.start,
                     text: hit.text.clone(),
                     syllables: hit.syllables.clone(),
                     score: score + bonus - hit.penalty - hit.tone - hit.reading - penalty_sum
                         + emitted,
-                    static_score,
                     back,
                     placeholder: false,
                     penalty,
                     fallback,
+                    word_id,
+                    history: None,
                 });
                 ctx.steps[edge.to].push(edge_path.clone());
             }

@@ -45,6 +45,7 @@ impl Engine {
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;
         self.custom_phrases = phrases;
+        self.invalidate_choice_snapshot();
         Ok(())
     }
 
@@ -57,6 +58,7 @@ impl Engine {
     pub fn set_shuangpin_layout(&mut self, layout: Option<Arc<Layout>>) {
         if self.shuangpin != layout {
             self.chain.clear_code_words();
+            self.invalidate_choice_snapshot();
         }
         self.shuangpin = layout;
         *self.correction_cache.borrow_mut() = None;

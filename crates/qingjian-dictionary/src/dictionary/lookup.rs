@@ -116,7 +116,88 @@ impl Dictionary {
         for current in positions[depth].as_ref() {
             prefix.truncate(base_len);
             prefix.push_str(canonical_syllable(current.text));
-            let sub = self.prefix_range(prefix, range.clone());
+            let search_range = if depth == 0 {
+                self.prefix_buckets.range_for(prefix, range.end)
+            } else {
+                range.clone()
+            };
+            if search_range.is_empty() {
+                continue;
+            }
+            // 只要精确词且完整末音节：单次 lower_bound 定位精确键和紧随其后的更长键，省去上界二分与线性扫描
+            if exact_only && current.complete && last {
+                let start = search_range.start
+                    + self.index[search_range.clone()]
+                        .partition_point(|entry| self.key(entry) < prefix.as_str());
+                let exact_hit =
+                    start < search_range.end && self.key(&self.index[start]) == prefix.as_str();
+                if exact_hit {
+                    self.push_matches(&self.index[start], true, out);
+                }
+                if !self.chars_only
+                    && let Some(longer) = has_longer.as_deref_mut()
+                    && !*longer
+                {
+                    let next = start + usize::from(exact_hit);
+                    if next < search_range.end {
+                        let next_key = self.key(&self.index[next]);
+                        if next_key.starts_with(prefix.as_str())
+                            && next_key.as_bytes().get(prefix.len()) == Some(&b' ')
+                        {
+                            *longer = true;
+                        }
+                    }
+                }
+                continue;
+            }
+            // 完整音节且后面还有位置：直接以 `音节 + 空格` 一次定位子区间（省掉先搜 `音节` 再搜 `音节 ` 的双倍二分）
+            if current.complete && !last {
+                prefix.push(' ');
+                let deeper_range = if depth == 0 {
+                    self.prefix_buckets.range_for(prefix, range.end)
+                } else {
+                    search_range
+                };
+                let deeper = self.prefix_range(prefix, deeper_range);
+                if deeper.is_empty() {
+                    continue;
+                }
+                if deeper.len() <= LINEAR_SCAN_LIMIT {
+                    let next_offset = prefix.len();
+                    for entry in &self.index[deeper] {
+                        let mut syllables = self.key(entry)[next_offset..].split(' ');
+                        let accepted = positions[depth + 1..].iter().all(|position| {
+                            syllables
+                                .next()
+                                .is_some_and(|s| position.as_ref().iter().any(|p| p.accepts(s)))
+                        });
+                        if accepted {
+                            let exact = syllables.next().is_none();
+                            if exact || !exact_only {
+                                self.push_matches(entry, exact, out);
+                            }
+                            if !exact
+                                && !self.chars_only
+                                && let Some(longer) = has_longer.as_deref_mut()
+                            {
+                                *longer = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                self.narrow(
+                    positions,
+                    depth + 1,
+                    prefix,
+                    deeper,
+                    exact_only,
+                    has_longer.as_deref_mut(),
+                    out,
+                );
+                continue;
+            }
+            let sub = self.prefix_range(prefix, search_range);
             if sub.is_empty() {
                 continue;
             }
@@ -135,7 +216,7 @@ impl Dictionary {
                 continue;
             }
             match (current.complete, last) {
-                // 完整且是最后一个：正好这个键的词精确命中，`键 + 空格` 开头的更长词也收
+                // 完整且是最后一个（仅 `!exact_only` 走到这里）：精确命中 + `键 + 空格` 开头的更长词
                 (true, true) => {
                     let exact_entry = self.index[sub.clone()]
                         .first()
@@ -143,40 +224,15 @@ impl Dictionary {
                     if let Some(entry) = exact_entry {
                         self.push_matches(entry, true, out);
                     }
-                    if !exact_only {
-                        prefix.push(' ');
-                        for entry in &self.index[self.prefix_range(prefix, sub)] {
-                            self.push_matches(entry, false, out);
-                        }
-                    } else if !self.chars_only
-                        && let Some(longer) = has_longer.as_deref_mut()
-                        && !*longer
-                    {
-                        // 键按字节序升序且 `' '` < `'a'`：紧跟精确键（或区间首位）的第一条更长键若不是以空格接续，后面也不可能有
-                        let next = sub.start + usize::from(exact_entry.is_some());
-                        if next < sub.end
-                            && self.key(&self.index[next]).as_bytes().get(prefix.len())
-                                == Some(&b' ')
-                        {
-                            *longer = true;
-                        }
+                    prefix.push(' ');
+                    for entry in &self.index[self.prefix_range(prefix, sub)] {
+                        self.push_matches(entry, false, out);
                     }
                 }
-                (true, false) => {
-                    prefix.push(' ');
-                    let deeper = self.prefix_range(prefix, sub);
-                    self.narrow(
-                        positions,
-                        depth + 1,
-                        prefix,
-                        deeper,
-                        exact_only,
-                        has_longer.as_deref_mut(),
-                        out,
-                    );
-                }
+                (true, false) => unreachable!("handled above"),
                 // 前缀且是最后一个、全都要：区间里全是命中，音节数正好等于位置数的才精确
                 (false, true) if !exact_only => {
+                    out.reserve(sub.len());
                     for entry in &self.index[sub] {
                         let exact = !self.key(entry)[base_len..].contains(' ');
                         self.push_matches(entry, exact, out);
@@ -262,7 +318,7 @@ impl Dictionary {
     }
 
     /// `range` 里以 `prefix` 开头的键所在的子区间（可能为空）。
-    fn prefix_range(&self, prefix: &str, range: Range<usize>) -> Range<usize> {
+    pub(super) fn prefix_range(&self, prefix: &str, range: Range<usize>) -> Range<usize> {
         let entries = &self.index[range.clone()];
         let start = range.start + entries.partition_point(|entry| self.key(entry) < prefix);
         let end = start
@@ -274,18 +330,25 @@ impl Dictionary {
     /// 把一个键下的全部词目追加为命中。
     fn push_matches<'a>(&'a self, entry: &KeyIndex, exact: bool, out: &mut Vec<Match<'a>>) {
         let key = self.key(entry);
-        if self.chars_only && key.contains(' ') {
+        let has_space = key.contains(' ');
+        if self.chars_only && has_space {
             return;
         }
         let range =
             entry.first_slot as usize..entry.first_slot as usize + entry.slot_count as usize;
         for position in range {
             let slot = &self.slots[position];
+            let text = self.text(slot);
+            let reading_total = if has_space {
+                0
+            } else {
+                self.readings.total(text)
+            };
             out.push(Match {
-                text: self.text(slot),
+                text,
                 pinyin: key,
                 frequency: slot.frequency,
-                reading_total: self.reading_total(key, self.text(slot)),
+                reading_total,
                 tones: self.tones(position, slot),
                 secondary: self.secondary,
                 exact,

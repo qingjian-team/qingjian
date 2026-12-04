@@ -533,3 +533,56 @@ fn chosen_three_char_sentence_stays_ahead_of_choice_model() {
     settle(&mut engine);
     assert_eq!(first_texts(&engine)[0], "未侵权吗");
 }
+
+#[test]
+fn round2_snapshot_matches_fresh_query_and_invalidates_on_mutations() {
+    let dictionary = "开发\tkai fa\t9000\n开罚\tkai fa\t10\n开法\tkai fa\t5\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+    engine.set_choice_model(Some(Arc::new(Prefers("开罚"))));
+    engine.set_input("kaifa");
+
+    // Round 0: compose pending (returns None)
+    let _ = engine.query().unwrap();
+    assert!(engine.request_rescoring());
+    while !engine.poll_rescoring() {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Round 1: compose done, score queued, pre-rerank snapshot saved
+    let _ = engine.query().unwrap();
+    assert!(engine.request_rescoring());
+    while !engine.poll_rescoring() {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Round 2: hits snapshot fast path and produces exact same result as a fresh query
+    let fast = engine.query().unwrap();
+    let fast_scores = engine.last_choice_scores();
+    let fast_texts: Vec<String> = fast
+        .candidates
+        .items
+        .iter()
+        .map(|c| c.text.clone())
+        .collect();
+    // Snapshot was consumed once; next query runs full path with cached scores
+    let fresh = engine.query().unwrap();
+    let fresh_scores = engine.last_choice_scores();
+    let fresh_texts: Vec<String> = fresh
+        .candidates
+        .items
+        .iter()
+        .map(|c| c.text.clone())
+        .collect();
+    assert_eq!(fast_texts, fresh_texts);
+    assert_eq!(fast_scores, fresh_scores);
+    assert_eq!(fast_texts[0], "开罚");
+
+    // Verify blocking a word invalidates any saved snapshot cleanly
+    engine.set_blocked_words(vec!["开罚".to_owned()]);
+    let after_block = engine.query().unwrap();
+    assert!(
+        after_block
+            .candidates
+            .items
+            .iter()
+            .all(|c| c.text != "开罚")
+    );
+}

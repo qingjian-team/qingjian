@@ -277,19 +277,31 @@ impl Engine {
             } else {
                 Vec::new()
             };
+            let has_tones = !tones.is_empty();
+            let has_weights = self.learner.has_weights();
+            let has_user_words = !user_words.is_empty();
+            let has_alternatives = positions.iter().any(|p| p.len() > 1);
             scored.reserve(hits.len());
             for hit in hits {
-                let last_syllable = hit.syllables().nth(count - 1);
-                let typed_last = last.complete && last_syllable == Some(patterns[count - 1].text);
-                let fuzzy_last = last.complete
-                    && !typed_last
-                    && last_syllable.is_some_and(|syllable| {
-                        let target = canonical_syllable(syllable);
-                        last_readings
-                            .iter()
-                            .any(|r| canonical_syllable(r) == target)
-                    });
-                let mut penalty = expanded.penalty(hit.syllables());
+                let (typed_last, fuzzy_last, last_syllable) = if last.complete {
+                    let last_syllable = hit.syllables().nth(count - 1);
+                    let typed_last = last_syllable == Some(patterns[count - 1].text);
+                    let fuzzy_last = !typed_last
+                        && last_syllable.is_some_and(|syllable| {
+                            let target = canonical_syllable(syllable);
+                            last_readings
+                                .iter()
+                                .any(|r| canonical_syllable(r) == target)
+                        });
+                    (typed_last, fuzzy_last, last_syllable)
+                } else {
+                    (false, false, None)
+                };
+                let mut penalty = if has_alternatives {
+                    expanded.penalty(hit.syllables())
+                } else {
+                    0.0
+                };
                 // `fan` 是 `fang` 的前缀，按前缀查到的 放 不带模糊音的扣分；当作 an-ang 的读法就该扣
                 if fuzzy_last
                     && let Some(syllable) = last_syllable
@@ -298,16 +310,28 @@ impl Engine {
                     penalty += FUZZY_PENALTY;
                 }
                 // 用户词至少算选过一次：简拼命中几万条时预选按词频会把它砍掉
-                let user_word =
-                    hit.exact && !whole_split && user_words.contains(&(hit.text, hit.pinyin));
+                let user_word = has_user_words
+                    && hit.exact
+                    && !whole_split
+                    && user_words.contains(&(hit.text, hit.pinyin));
+                let learned_weight = if has_weights {
+                    self.learner.weight(hit.text)
+                } else {
+                    0
+                };
+                let tone_cost = if has_tones {
+                    crate::zhuyin::tone::cost(hit.text, hit.syllables(), &tones)
+                } else {
+                    0
+                };
                 scored.push(Scored {
                     hit,
                     full_last: typed_last || fuzzy_last,
                     coverage: covered_keys(count, segmentation.letters()),
                     abbreviated,
-                    weight: self.learner.weight(hit.text).max(u32::from(user_word)),
+                    weight: learned_weight.max(u32::from(user_word)),
                     penalty,
-                    tone_cost: crate::zhuyin::tone::cost(hit.text, hit.syllables(), &tones),
+                    tone_cost,
                     split: whole_split,
                 });
             }
@@ -386,8 +410,21 @@ impl Engine {
         let abbreviation_keys: Vec<String> = (0..=letters.len())
             .map(|end| format!("{ABBREVIATION_CHOICE_PREFIX}{}", &letters[..end]))
             .collect();
+        let literal_has_choice: Vec<bool> = (0..=letters.len())
+            .map(|end| self.learner.has_choices_for(&letters[..end]))
+            .collect();
+        let abbr_has_choice: Vec<bool> = abbreviation_keys
+            .iter()
+            .map(|key| self.learner.has_choices_for(key))
+            .collect();
+        let any_choice_possible = !lifted.is_empty()
+            || literal_has_choice.iter().any(|&b| b)
+            || abbr_has_choice.iter().any(|&b| b);
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
         let choice = |item: &Scored<'_>| {
+            if !any_choice_possible {
+                return 0;
+            }
             let covered = correction
                 .as_ref()
                 .map_or(item.coverage, |c| c.edit.to_original(item.coverage));
@@ -399,15 +436,25 @@ impl Engine {
             } else {
                 covered
             };
-            let user_word =
-                item.hit.exact && !item.split && lifted.contains(&(item.hit.text, item.hit.pinyin));
-            let chosen = letters
-                .get(..covered)
-                .map_or(0, |input| self.learner.choice_weight(input, item.hit.text));
-            let by_full_pinyin = abbreviation_keys
-                .get(covered)
-                .map_or(0, |key| self.learner.choice_weight(key, item.hit.text))
-                .max(u32::from(user_word));
+            let user_word = !lifted.is_empty()
+                && item.hit.exact
+                && !item.split
+                && lifted.contains(&(item.hit.text, item.hit.pinyin));
+            let chosen = if literal_has_choice.get(covered).copied().unwrap_or(false) {
+                letters
+                    .get(..covered)
+                    .map_or(0, |input| self.learner.choice_weight(input, item.hit.text))
+            } else {
+                0
+            };
+            let by_full_pinyin = if abbr_has_choice.get(covered).copied().unwrap_or(false) {
+                abbreviation_keys
+                    .get(covered)
+                    .map_or(0, |key| self.learner.choice_weight(key, item.hit.text))
+            } else {
+                0
+            }
+            .max(u32::from(user_word));
             chosen.saturating_mul(CHOICE_TIERS) + by_full_pinyin.min(CHOICE_TIERS - 1)
         };
         // 覆盖量的单位与 coverage 一致：混输按键算，非混输按字母算
@@ -438,6 +485,10 @@ impl Engine {
         // 这串键下选过的词不进预选，并按主词库的词排：预选只看结构与词频，排序先比是不是主词库，
         // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排
         let rank_keeping_chosen = |items: &mut Vec<Scored<'_>>, limit: usize| {
+            if !any_choice_possible {
+                ranking::rank(items, limit, context);
+                return;
+            }
             let (mut chosen, rest): (Vec<_>, Vec<_>) = std::mem::take(items)
                 .into_iter()
                 .partition(|item| choice(item) > 0);

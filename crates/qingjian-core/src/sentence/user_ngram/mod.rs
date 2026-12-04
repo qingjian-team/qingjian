@@ -279,11 +279,14 @@ impl UserNgram {
         base_log_prob: f64,
         interpolation: &Interpolation,
     ) -> f64 {
+        if self.total == 0 {
+            return base_log_prob;
+        }
         let previous = context.previous.unwrap_or(SENTENCE_START);
         let Some(&context_total) = self.context_totals.get(previous) else {
             return base_log_prob;
         };
-        if context_total == 0 || self.total == 0 {
+        if context_total == 0 {
             return base_log_prob;
         }
         let pair = f64::from(self.pair(context.previous, word));

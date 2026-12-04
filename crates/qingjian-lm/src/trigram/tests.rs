@@ -341,3 +341,75 @@ fn successors_merge_bigrams_and_compound_word_prefixes() {
     // 词表里不存在的前词也能凭前缀复合词补全
     assert_eq!(model.successors("谢", 2), vec!["谢", "谢你"]);
 }
+
+#[test]
+fn cached_word_id_and_history_matches_log_prob_trigram_for_all_contexts() {
+    use qingjian_core::sentence::LanguageModel;
+
+    let file = build(
+        &["<unk>", "<s>", "今天", "天气", "真好", "下雨"],
+        &[
+            (-6.0, 0.0),
+            (-1.0, -0.2),
+            (-2.5, -0.3),
+            (-3.0, -0.4),
+            (-3.5, 0.0),
+            (-4.0, 0.0),
+        ],
+        &[
+            ("<s>", "今天", -1.2, -0.25),
+            ("今天", "天气", -1.5, -0.35),
+            ("天气", "真好", -1.1, 0.0),
+        ],
+        &[
+            ("<s>", "今天", "天气", -0.9),
+            ("今天", "天气", "真好", -0.7),
+        ],
+        "id-cache-parity",
+    );
+    let model = TrigramModel::open(file.path()).unwrap();
+
+    let vocab = [
+        None,
+        Some("今天"),
+        Some("天气"),
+        Some("真好"),
+        Some("下雨"),
+        Some("未知词"),
+    ];
+    let words = ["今天", "天气", "真好", "下雨", "未知词"];
+
+    for earlier in vocab {
+        for previous in vocab {
+            if previous.is_none() && earlier.is_some() {
+                continue;
+            }
+            let prev_id = previous.and_then(|p| model.lookup_word_id(p).unwrap());
+            let earlier_id = earlier.and_then(|e| model.lookup_word_id(e).unwrap());
+            let at_sentence_second = previous.is_some() && earlier.is_none();
+            let history =
+                prev_id.and_then(|pid| model.trigram_history(earlier_id, pid, at_sentence_second));
+            for word in words {
+                let expected = model.log_prob_trigram(earlier, previous, word);
+                let wid = model.lookup_word_id(word).unwrap();
+                let actual = model.log_prob_trigram_by_id(
+                    previous.is_some(),
+                    at_sentence_second,
+                    prev_id,
+                    history,
+                    wid,
+                );
+                match (expected, actual) {
+                    (Some(a), Some(b)) => assert!(
+                        (a - b).abs() < 1e-12,
+                        "mismatch for ({earlier:?}, {previous:?}, {word}): {a} vs {b}"
+                    ),
+                    (None, None) => {}
+                    _ => panic!(
+                        "presence mismatch for ({earlier:?}, {previous:?}, {word}): {expected:?} vs {actual:?}"
+                    ),
+                }
+            }
+        }
+    }
+}

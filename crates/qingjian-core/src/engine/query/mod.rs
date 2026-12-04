@@ -46,44 +46,52 @@ impl Engine {
             .consumptions
             .clear();
         self.forget_stale_compose();
-        let mut query = match self.query_inner() {
-            Ok(query) => query,
-            Err(error) => {
-                if !self
-                    .custom_phrases
-                    .iter()
-                    .any(|p| p.enabled && p.code == self.composition.scope())
-                {
-                    return Err(error);
+        let mut query = if let Some((cached, corrected)) = self.take_choice_snapshot() {
+            *self.corrected_alternates.borrow_mut() = corrected;
+            cached
+        } else {
+            let mut query = match self.query_inner() {
+                Ok(query) => query,
+                Err(error) => {
+                    if !self
+                        .custom_phrases
+                        .iter()
+                        .any(|p| p.enabled && p.code == self.composition.scope())
+                    {
+                        return Err(error);
+                    }
+                    Query::custom_only(
+                        &self.composition.typed_text(),
+                        self.composition.cursor(),
+                        self.shuangpin.is_some() || self.zhuyin,
+                        self.shuangpin.is_some() && self.shuangpin_raw_preedit,
+                        self.shuangpin.is_some() && self.shuangpin_raw_window,
+                        self.composition.scope(),
+                        self.marked_rest(self.composition.rest()),
+                    )
                 }
-                Query::custom_only(
-                    &self.composition.typed_text(),
-                    self.composition.cursor(),
-                    self.shuangpin.is_some() || self.zhuyin,
-                    self.shuangpin.is_some() && self.shuangpin_raw_preedit,
-                    self.shuangpin.is_some() && self.shuangpin_raw_window,
-                    self.composition.scope(),
-                    self.marked_rest(self.composition.rest()),
-                )
+            };
+            query.aux = self.aux_segment();
+            query.held = self.held_text();
+            // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
+            if !self.blocked.is_empty() {
+                query.candidates.items.retain(|item| {
+                    !self
+                        .blocked
+                        .iter()
+                        .any(|word| item.text.contains(word.as_str()))
+                });
             }
+            // 辅码态只出命中码的词：自定义短语没有码，不出
+            if self.aux_filter().is_none() {
+                self.insert_custom_phrases(&mut query.candidates.items);
+            }
+            self.order_by_context(&mut query.candidates.items);
+            query
         };
-        query.aux = self.aux_segment();
-        query.held = self.held_text();
-        // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
-        if !self.blocked.is_empty() {
-            query.candidates.items.retain(|item| {
-                !self
-                    .blocked
-                    .iter()
-                    .any(|word| item.text.contains(word.as_str()))
-            });
+        if let Some(pending_request) = self.rerank_choices(&mut query.candidates.items) {
+            self.save_choice_snapshot(pending_request, &query);
         }
-        // 辅码态只出命中码的词：自定义短语没有码，不出
-        if self.aux_filter().is_none() {
-            self.insert_custom_phrases(&mut query.candidates.items);
-        }
-        self.order_by_context(&mut query.candidates.items);
-        self.rerank_choices(&mut query.candidates.items);
         self.lift_contact(&mut query.candidates.items);
         trim_sentence_alternates(&mut query.candidates.items);
         // 降权放在重排、提联系人与整句截断之后：挪动格数与用户看到的候选顺序一致，不会被知意拉回首位

@@ -32,7 +32,7 @@ use finished::Finished;
 use job::Job;
 pub use model::ChoiceModel;
 pub use profile::ChoiceProfile;
-pub(crate) use ranker::ChoiceRanker;
+pub(crate) use ranker::{ChoiceRanker, PreRerankSnapshot, SnapshotGuard};
 pub(in crate::engine) use recent::RecentPicks;
 pub(crate) use request::ChoiceRequest;
 pub use score::ChoiceScore;
@@ -72,11 +72,69 @@ impl Engine {
     /// 接上或卸掉短语级语言模型：选词重排里整段候选的语言模型分改由它给（按 `PHRASE_WEIGHT` 加权）。
     pub fn set_phrase_model(&mut self, model: Option<Arc<dyn crate::sentence::PhraseModel>>) {
         self.phrase_model = model;
+        self.invalidate_choice_snapshot();
     }
 
     /// 换档，下一次查询就按新档比。
     pub fn set_choice_tier(&mut self, tier: ChoiceTier) {
         self.choice_tier = tier;
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 清除 Round-2 重排前 `Query` 快照（任何可能改变词图或候选列表的写操作调用）。
+    pub(in crate::engine) fn invalidate_choice_snapshot(&self) {
+        if let Some(choice) = &self.choice {
+            choice.clear_snapshot();
+        }
+    }
+
+    fn choice_snapshot_guard(&self) -> Option<SnapshotGuard> {
+        let choice = self.choice.as_ref()?;
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(self.english_mode, profile.max_context_chars);
+        let context = match &self.rescoring_before {
+            Some(before) => take_last_chars(before, limit),
+            None => self.history.recent(limit).to_owned(),
+        };
+        Some(SnapshotGuard {
+            typed: self.composition.typed_text(),
+            cursor: self.composition.cursor(),
+            single_chars: self.composition.single_chars(),
+            english_mode: self.english_mode,
+            held: self.held_text(),
+            aux_active: self.aux_segment().is_some(),
+            choice_tier: self.choice_tier,
+            context,
+            blocked_len: self.blocked.len(),
+            custom_phrases_len: self.custom_phrases.len(),
+        })
+    }
+
+    /// Round 2 命中：如果后台选词打分已到且期间状态未变，直接取回 Round 1 重排前快照，跳过整套词图重算。
+    pub(super) fn take_choice_snapshot(&self) -> Option<(crate::Query, Vec<String>)> {
+        let guard = self.choice_snapshot_guard()?;
+        self.choice.as_ref()?.take_ready_snapshot(&guard)
+    }
+
+    /// Round 1 未命中打分缓存且无待出字请求时，留存一份重排前 `Query` 供 Round 2 复用。
+    pub(super) fn save_choice_snapshot(&self, request: ChoiceRequest, query: &crate::Query) {
+        let Some(choice) = &self.choice else {
+            return;
+        };
+        if !choice.compose_wanted.borrow().is_empty() {
+            return;
+        }
+        let Some(guard) = self.choice_snapshot_guard() else {
+            return;
+        };
+        choice.save_snapshot(PreRerankSnapshot {
+            guard,
+            request,
+            query: query.clone(),
+            corrected_alternates: self.corrected_alternates.borrow().clone(),
+        });
     }
 
     /// 最近一次查询里选词模型给这页各候选的分（没排过为空）：评测归因用。
@@ -88,11 +146,9 @@ impl Engine {
         self.choice.is_some()
     }
 
-    /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取。
-    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) {
-        let Some(choice) = &self.choice else {
-            return;
-        };
+    /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
+    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) -> Option<ChoiceRequest> {
+        let choice = self.choice.as_ref()?;
         let keys: String = self
             .composition
             .scope()
@@ -129,7 +185,7 @@ impl Engine {
             }
         }
         if whole.len() < MIN_CANDIDATES {
-            return;
+            return None;
         }
         let profile = choice.model.profile();
         let limit = self
@@ -146,11 +202,11 @@ impl Engine {
             texts: whole.iter().map(|(i, _)| items[*i].text.clone()).collect(),
         };
         let Some((logits, ms)) = choice.cached(&request) else {
-            *choice.wanted.borrow_mut() = Some(request);
-            return;
+            *choice.wanted.borrow_mut() = Some(request.clone());
+            return Some(request);
         };
         if logits.len() != whole.len() {
-            return;
+            return None;
         }
         let log_probs = log_softmax(&logits);
         let model = self.language_model();
@@ -219,6 +275,7 @@ impl Engine {
             let candidate = items.remove(whole[best].0);
             items.insert(whole[0].0, candidate);
         }
+        None
     }
 
     /// 用户在这串键下选得比模型挑的 `best` 多的三字及以上词或整句、或用户自造词（在 `whole` 里的序号）：
@@ -337,6 +394,7 @@ impl Engine {
                     *choice.scored.borrow_mut() = Some((request, logits, ms));
                 }
                 Finished::Composed(tables) => {
+                    choice.clear_snapshot();
                     for (key, table) in tables {
                         choice.insert_table(key, table);
                     }

@@ -39,4 +39,31 @@ impl LanguageModel for TrigramModel {
         };
         Some(log10 * std::f64::consts::LN_10)
     }
+
+    fn lookup_word_id(&self, word: &str) -> Option<Option<u32>> {
+        Some(self.word(word))
+    }
+
+    fn trigram_history(
+        &self,
+        earlier: Option<u32>,
+        previous: u32,
+        at_sentence_second: bool,
+    ) -> Option<u32> {
+        self.trigram_history(earlier, previous, at_sentence_second)
+    }
+
+    fn log_prob_trigram_by_id(
+        &self,
+        has_previous: bool,
+        at_sentence_second: bool,
+        previous: Option<u32>,
+        history: Option<u32>,
+        word: Option<u32>,
+    ) -> Option<f64> {
+        let word = word?;
+        let log10 =
+            self.log10_with_history(has_previous, at_sentence_second, previous, history, word);
+        Some(log10 * std::f64::consts::LN_10)
+    }
 }
