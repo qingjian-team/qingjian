@@ -234,7 +234,7 @@ impl Engine {
         self.apply_retraction(&input, &reading, &candidate.text);
         self.recording.clear();
         for (typed, intended) in &typos {
-            tracing::debug!(typed, intended, "记录敲错");
+            tracing::debug!(typed, intended, "Recorded accepted typo");
             self.learner.record_typo(typed, intended);
         }
         let mut keys =
@@ -312,6 +312,16 @@ impl Engine {
                 } else {
                     self.learn_code_phrase(&candidate.text);
                 }
+            }
+            // 混合云端词仍记选择和上下文，但不能把英文读音带进当前或下一次拼音造词。
+            CandidateKind::Cloud if candidate.text.bytes().any(|b| b.is_ascii_alphanumeric()) => {
+                self.record_word(
+                    &candidate.text,
+                    &[],
+                    EXPLICIT_TRANSITION_WEIGHT,
+                    false,
+                    buffer_left,
+                );
             }
             CandidateKind::Chinese | CandidateKind::Cloud => {
                 let explicit = self.learner.weight(&candidate.text) > 0;

@@ -1,5 +1,6 @@
 //! 云联想 / 问字 / 翻译请求。
 
+mod mixed;
 mod trigger;
 
 use super::*;
