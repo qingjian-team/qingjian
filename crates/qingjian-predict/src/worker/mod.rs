@@ -1,10 +1,11 @@
 //! 后台线程：合并请求、防抖、限频、查缓存、发网络请求、回结果。
 
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use qingjian_core::{Prediction, PredictionKind, PredictionRequest};
-use tokio::task::JoinSet;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::task::{AbortHandle, JoinSet};
 
 use crate::prompt::Reply;
 
@@ -21,7 +22,7 @@ const CACHE_CAPACITY: usize = 64;
 
 pub struct Worker {
     /// 请求入口。主线程 drop 掉发送端后线程自然退出。
-    requests: Receiver<Option<PredictionRequest>>,
+    requests: UnboundedReceiver<Option<PredictionRequest>>,
 
     /// 结果出口。
     responses: Sender<Prediction>,
@@ -45,9 +46,17 @@ pub struct Worker {
 /// 缓存里存的是解析后的回复。
 type Cached = Reply;
 
+fn request_slot(kind: PredictionKind) -> usize {
+    match kind {
+        PredictionKind::CandidateTranslation => 0,
+        PredictionKind::Translate => 1,
+        PredictionKind::Compose | PredictionKind::Question => 2,
+    }
+}
+
 impl Worker {
     pub fn new(
-        requests: Receiver<Option<PredictionRequest>>,
+        requests: UnboundedReceiver<Option<PredictionRequest>>,
         responses: Sender<Prediction>,
         client: ChatClient,
         debounce: Duration,
@@ -69,113 +78,108 @@ impl Worker {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        let mut last_sent = None;
-        while let Ok(first) = self.requests.recv() {
-            let Some(requests) = self.wait_for_requests(first, last_sent) else {
-                continue;
-            };
-            let mut pending = Vec::new();
-            for request in requests {
-                let key = PredictionCache::key(&request);
-                if let Some(reply) = self.cache.get(&key) {
-                    tracing::debug!(sequence = request.sequence, kind = ?request.kind, "联想命中缓存");
-                    self.reply(request.sequence, reply.clone());
-                } else {
-                    pending.push(request);
-                }
-            }
-            let start = Instant::now();
-            if !pending.is_empty() && self.suspension.active(start) {
-                pending.iter().for_each(|request| self.give_up(request));
-                continue;
-            }
-            last_sent = Some(start);
-            match pending.as_slice() {
-                [] => {}
-                [request] => {
-                    let reply = runtime.block_on(self.client.complete(request));
-                    self.finish(request, reply, start);
-                }
-                requests => {
-                    let mut jobs = runtime.block_on(async {
-                        let mut jobs = JoinSet::new();
-                        for request in requests.iter().cloned() {
-                            let client = self.client.clone();
-                            jobs.spawn(async move {
-                                let result = client.complete(&request).await;
-                                (request, result)
-                            });
-                        }
-                        jobs
-                    });
-                    while let Some(result) = runtime.block_on(jobs.join_next()) {
-                        let (request, reply) = result.expect("预测任务不应 panic");
-                        self.finish(&request, reply, start);
-                    }
-                }
-            }
-        }
+        runtime.block_on(self.run_async());
         Ok(())
     }
 
-    /// 等到停键和间隔都满足。组句、普通翻译与用户触发的候选译文各保留最新一条，随后同时发出。
-    fn wait_for_requests(
-        &self,
-        first: Option<PredictionRequest>,
-        last_sent: Option<Instant>,
-    ) -> Option<Vec<PredictionRequest>> {
-        let first = first?;
-        let mut composition = None;
-        let mut translation = None;
-        let mut candidate_translation = None;
-        match first.kind {
-            PredictionKind::Translate => translation = Some(first),
-            PredictionKind::CandidateTranslation => candidate_translation = Some(first),
-            PredictionKind::Compose | PredictionKind::Question => composition = Some(first),
-        }
+    async fn run_async(&mut self) {
+        // 每类最多一条在途、一条待发；组句与问字共享槽位，独立翻译不因继续输入而取消。
+        let mut pending: [Option<PredictionRequest>; 3] = [None, None, None];
+        let mut active: [Option<(AbortHandle, bool)>; 3] = [None, None, None];
+        let mut jobs: JoinSet<(PredictionRequest, Result<Cached, PredictError>, Instant)> =
+            JoinSet::new();
+        let mut last_sent: Option<Instant> = None;
         let mut changed = Instant::now();
         loop {
-            let requests = [&composition, &translation, &candidate_translation]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>();
-            let debounce = if requests.iter().any(|request| !request.manual) {
-                self.debounce.saturating_sub(changed.elapsed())
-            } else {
-                Duration::ZERO
-            };
-            let interval = if requests
+            let mut ready = pending
                 .iter()
-                .all(|request| self.cache.get(&PredictionCache::key(request)).is_some())
-            {
-                Duration::ZERO
-            } else {
-                last_sent.map_or(Duration::ZERO, |sent| {
-                    self.min_interval.saturating_sub(sent.elapsed())
-                })
-            };
-            match self.requests.recv_timeout(debounce.max(interval)) {
-                Ok(Some(newer)) => {
-                    match newer.kind {
-                        PredictionKind::Translate => translation = Some(newer),
-                        PredictionKind::CandidateTranslation => candidate_translation = Some(newer),
-                        PredictionKind::Compose | PredictionKind::Question => {
-                            composition = Some(newer)
+                .zip(&active)
+                .filter_map(|(request, task)| request.as_ref().filter(|_| task.is_none()))
+                .peekable();
+            let has_ready = ready.peek().is_some();
+            let mut delay = Duration::ZERO;
+            for request in ready {
+                if !request.manual {
+                    delay = delay.max(self.debounce.saturating_sub(changed.elapsed()));
+                }
+                if let Some(sent) = last_sent
+                    && self.cache.get(&PredictionCache::key(request)).is_none()
+                {
+                    delay = delay.max(self.min_interval.saturating_sub(sent.elapsed()));
+                }
+            }
+            tokio::select! {
+            biased;
+            message = self.requests.recv() => {
+                let Some(message) = message else { return };
+                let cancel_composition = match message {
+                    Some(request) => {
+                        let slot = request_slot(request.kind);
+                        pending[slot] = Some(request);
+                        changed = Instant::now();
+                        slot == 2
+                    }
+                    None => {
+                        // None 沿用清空全部待发请求的语义，但不撤销已发出的独立翻译。
+                        pending = [None, None, None];
+                        true
+                    }
+                };
+                if cancel_composition && let Some((handle, obsolete)) = &mut active[2] {
+                    *obsolete = true;
+                    handle.abort();
+                }
+            }
+            result = jobs.join_next(), if !jobs.is_empty() => {
+                match result.expect("nonempty prediction tasks") {
+                    Ok((request, reply, start)) => {
+                        let slot = request_slot(request.kind);
+                        let (_, obsolete) = active[slot].take().expect("active prediction task");
+                        if !obsolete {
+                            self.finish(&request, reply, start);
                         }
                     }
-                    changed = Instant::now();
+                    Err(error) => {
+                        assert!(error.is_cancelled(), "prediction task panicked: {error}");
+                        for entry in &mut active {
+                            if entry
+                                .as_ref()
+                                .is_some_and(|(handle, _)| handle.id() == error.id())
+                            {
+                                *entry = None;
+                            }
+                        }
+                    }
                 }
-                Ok(None) => return None,
-                Err(RecvTimeoutError::Timeout) => {
-                    return Some(
-                        candidate_translation
-                            .into_iter()
-                            .chain(translation)
-                            .chain(composition)
-                            .collect(),
-                    );
+            }
+
+            _ = tokio::time::sleep(delay), if has_ready => {
+                let start = Instant::now();
+                for slot in 0..pending.len() {
+                    // abort 之后仍等 JoinSet 确认旧 future 已丢弃，不叠发同类付费调用。
+                    if active[slot].is_some() {
+                        continue;
+                    }
+                    let Some(request) = pending[slot].take() else {
+                        continue;
+                    };
+                    if let Some(reply) = self.cache.get(&PredictionCache::key(&request)) {
+                        tracing::debug!(sequence = request.sequence, kind = ?request.kind, "Prediction cache hit");
+                        self.reply(request.sequence, reply.clone());
+                    } else if self.suspension.active(start) {
+                        self.give_up(&request);
+                    } else {
+                        let client = self.client.clone();
+                        let handle = jobs.spawn(async move {
+                            let reply = client.complete(&request).await;
+                            (request, reply, start)
+                        });
+                        active[slot] = Some((handle, false));
+                        // 取消与失败也消耗间隔；缓存命中不推迟下次网络请求。
+                        last_sent = Some(start);
+                    }
                 }
-                Err(RecvTimeoutError::Disconnected) => return None,
+            }
             }
         }
     }

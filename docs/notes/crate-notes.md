@@ -264,7 +264,7 @@ TLS 由 feature 选：缺省 `native-tls`（系统 TLS，桌面各壳与 cli 都
 API 用量由 ChatClient 的单次发送入口计入：每次 HTTP 尝试分别累计，关思考参数与回复格式的兼容重试都按实际次数计；SDK 隐式重试关闭。CloudPredictor、CloudGlossFiller、ConnectionTest 的 `*_with_usage` 接口可指定共享统计文件，旧构造入口保持无统计行为。`api-usage.json` 只保存计数，文件锁合并跨线程／进程更新，原子写入；损坏文件保留并报告错误。缺失 usage 记未知，不估算 Token。
 每个有结果的请求还在同一把锁里往旁边的 `api-usage-hourly.tsv` 追加一行（日期、时、请求、失败、输入、输出、合计），超过 256 KB 整理成一个时段一行，统计页画按天、按小时的图用（`ApiUsageHours`）。
 
-请求控制：默认防抖 300 ms、最短起始间隔 3000 ms。Engine 的自动入口尊重 `automatic`，显式入口 `request_manual_prediction` 跳过防抖但遵守间隔；取消通道消息清除待发输入，已发结果由序号过滤。缓存命中不受网络间隔限制。SDK 隐式重试关闭，保留模型拒绝关思考参数时的一次显式兼容重试，以及 401/402/403 暂停 10 分钟。回复格式（`reply/`）按 `json_object` → `json_schema` → 不约束逐级降：报错提到 `response_format` 就降一级重发，客户端记住这一级；`json_schema` 用各调用方给的 `ReplySchema`（联想 / 问字 / 翻译在 `prompt.rs`，释义与整段翻译在 `gloss/`，测试连接在 `connection/test.rs`），改了提示词里的输出格式要同步改它；正文统一剥掉 Markdown 代码块围栏。
+请求控制：默认防抖 300 ms、最短起始间隔 3000 ms。Engine 的自动入口尊重 `automatic`，显式入口 `request_manual_prediction` 跳过防抖但遵守间隔。worker 同时等待请求、网络任务与发送时刻；清空或新的组句 / 问字会撤销在途组句 / 问字，过期结果不投递、不缓存，已发出的两类翻译可独立完成。缓存命中不受网络间隔限制。SDK 隐式重试关闭，保留模型拒绝关思考参数时的一次显式兼容重试，以及 401/402/403 暂停 10 分钟。回复格式（`reply/`）按 `json_object` → `json_schema` → 不约束逐级降：报错提到 `response_format` 就降一级重发，客户端记住这一级；`json_schema` 用各调用方给的 `ReplySchema`（联想 / 问字 / 翻译在 `prompt.rs`，释义与整段翻译在 `gloss/`，测试连接在 `connection/test.rs`），改了提示词里的输出格式要同步改它；正文统一剥掉 Markdown 代码块围栏。
 候选菜单的模型译文重生成是显式翻译请求（`CandidateTranslation`）：目标语言为当前学习语言，总走模型联想的提供方（不走选区翻译的独立提供方）；worker 给它单独留一条「最新一条」槽位，和组句联想、整句翻译一起发出，互不覆盖。
 翻译请求（`PredictionKind::Translate`）出错或撞上暂停时 worker 回一条空 `Prediction`，壳当场结束「翻译中」、报失败，不干等超时；联想照旧不回。回包解析前去掉 `service_tier`：async-openai 那边是封闭枚举，OpenRouter 回 `"asap"` 会让整条解析失败。
 
