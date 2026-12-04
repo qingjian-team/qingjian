@@ -193,7 +193,6 @@ To let the window show what's behind it like the system's popovers, add `materia
 ```
 
 - `kind`: `glass` is the glass effect of macOS 26 and later, replaced by frosted glass on earlier versions; `blur` is frosted glass.
-- Set `native_border` to `true` to use the system outline on adaptive native glass. Other materials keep the theme’s border. The built-in Glass theme enables this option. Themes that extend Glass can set it to `false` to keep their own border.
 - `appearance`: for `glass` the default is `auto`: the glass turns darker or lighter with what's behind it and the text switches to the theme's light or dark colors to match, so write both `light` and `dark` in `variables`;
   with `system`, the text follows the system's light or dark mode and the glass becomes frosted glass, since the new glass changes color on its own. For `blur` the default is `system`. A theme that locks its appearance in `meta` always uses that appearance.
 - With it, the system draws the window's `fill` and shadow. To lay a color over the material, write a translucent color such as `"tint": "#ffffff33"`.

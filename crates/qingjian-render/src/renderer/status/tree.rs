@@ -35,7 +35,6 @@ impl Renderer {
             action_nodes: Vec::new(),
             preedit_node: None,
             material_root: None,
-            omit_root_border: false,
             material_corner: None,
             root_radius: 0.0,
         };

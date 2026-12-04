@@ -39,7 +39,6 @@ impl Builder<'_> {
         };
         // 第一个实例化的框就是窗口根节点
         let material = self.material_root.take();
-        let omit_border = std::mem::take(&mut self.omit_root_border);
         let radius = match (&material, self.material_corner) {
             (Some(_), Some(corner)) => corner,
             _ => *radius,
@@ -51,11 +50,11 @@ impl Builder<'_> {
             Some(tint) => tint.as_ref().map(|tint| FillSpec::Color(tint.clone())),
             None => fill.clone(),
         };
-        let border = if omit_border { None } else { border.as_ref() };
         let visual = if fill.is_some() || border.is_some() {
             Visual::Box(BoxPaint {
                 fill: fill.as_ref().and_then(|fill| self.fill(fill, ctx)),
                 border: border
+                    .as_ref()
                     .map(|border| (border.width * self.scale, self.color(&border.color, ctx))),
                 radius: radius * self.scale,
             })

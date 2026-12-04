@@ -243,10 +243,6 @@ fn display_preferences() -> (bool, bool) {
     )
 }
 
-pub(super) fn native_glass_available() -> bool {
-    !display_preferences().0 && AnyClass::get(c"NSGlassEffectView").is_some()
-}
-
 fn build(mtm: MainThreadMarker, material: Material, solid: bool) -> MaterialView {
     let frame = NSRect::ZERO;
     if solid {
