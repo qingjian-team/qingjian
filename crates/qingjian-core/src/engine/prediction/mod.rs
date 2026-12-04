@@ -13,13 +13,14 @@ mod pending;
 mod policy;
 mod predictor;
 mod question;
+mod reading;
 mod request;
 mod response;
 mod script;
 mod surrounding_text;
 
 pub use cloud_word::CloudWord;
-pub use fuzzy::{mismatch_count, tolerance};
+use fuzzy::{mismatch_count, tolerance};
 pub use kind::PredictionKind;
 pub use policy::PredictionPolicy;
 pub use predictor::{NoPredictor, Predictor};
@@ -474,7 +475,7 @@ impl Engine {
         None
     }
 
-    /// 只留下拼音对得上的云端词：字数等于音节数、每个音节合法、全拼与用户敲的字母的编辑距离在容许范围内
+    /// 只留下拼音对得上的云端词：汉字逐字配拼音，英文逐词配原文，拼音与输入的编辑距离在容许范围内
     /// （简拼不算错，允许少量错字 / 漏字 / 多字，纠错就靠这个）。模型偶尔会给出根本不是这个拼音的词，这些不进候选。
     pub(super) fn validate_cloud_words(&self, words: &mut Vec<CloudWord>) {
         let decoded = self.decode(self.composition.scope());
@@ -482,14 +483,18 @@ impl Engine {
             .as_ref()
             .map_or(self.composition.scope(), |d| d.pinyin());
         let letters = typed.chars().filter(|c| *c != '\'').count();
-        let allowed = tolerance(letters);
         words.retain(|word| {
-            let fits = !word.syllables.is_empty()
-                && word.text.chars().count() == word.syllables.len()
-                && word.syllables.iter().all(|s| parser::is_syllable(s))
-                && mismatch_count(typed, &word.syllables) <= allowed;
+            let fits = reading::align(&word.text, &word.syllables).is_some_and(|readings| {
+                let literal_len = readings.iter().map(|reading| match reading {
+                    reading::Reading::Literal(text) => text.len(),
+                    reading::Reading::Pinyin(_) => 0,
+                }).sum();
+                letters.checked_sub(literal_len).is_some_and(|pinyin_letters| {
+                    mismatch_count(typed, readings) <= tolerance(pinyin_letters)
+                })
+            });
             if !fits {
-                tracing::debug!(text = %word.text, syllables = ?word.syllables, "云端词与拼音不符，丢弃");
+                tracing::debug!(text = %word.text, syllables = ?word.syllables, "Dropped cloud word with mismatched reading");
             }
             fits
         });
@@ -655,6 +660,9 @@ impl Engine {
     /// 还会把整句候选里正确的同文本词顶掉；用户敲的拼音能切成与字数相同的完整音节、每个又是对应字的读音时以敲的为准，
     /// 否则仍用模型的，但模型的读音里有词库不认「这个字读这个音」的就不学。
     pub(super) fn learned_syllables(&self, candidate: &Candidate) -> Option<Vec<String>> {
+        if !candidate.text.chars().all(script::is_han) {
+            return None;
+        }
         let chars: Vec<String> = candidate.text.chars().map(String::from).collect();
         let decoded = self.decode(self.composition.scope());
         let typed = decoded
