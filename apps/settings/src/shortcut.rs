@@ -64,7 +64,7 @@ impl Shortcut {
             Self::CommitRaw => tr("shortcut.commit_raw"),
             Self::SingleChars => tr("shortcut.single_chars"),
             Self::NextWord => tr("shortcut.next_word"),
-            Self::PickChar => tr("shortcut.pick_char"),
+            Self::PickChar => tr("shortcuts.pick_char"),
         }
     }
 
@@ -131,7 +131,7 @@ impl Shortcut {
             Self::PickChar => shortcut
                 .pick_char
                 .map(combo_label)
-                .unwrap_or_else(|| tr("shortcut.unset").to_owned()),
+                .unwrap_or_else(|| tr("shortcuts.unset").to_owned()),
         }
     }
 
