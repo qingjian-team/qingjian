@@ -520,6 +520,8 @@ no_input_yet = "Todavía no has escrito nada; vuelve cuando hayas escrito un poc
 scale = "{total} en total, unas {ratio} veces 《{book}》 (unos {book_size})"
 
 [lists]
+bundled = "Incluido"
+imported = "Importado"
 export = "Exportar…"
 entries = "{n} entradas"
 entries_large = "{n} {unit} entradas"

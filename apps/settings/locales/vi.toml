@@ -520,6 +520,8 @@ no_input_yet = "Chưa có dữ liệu gõ, hãy gõ một ít rồi quay lại x
 scale = "Tổng cộng {total}, bằng khoảng {ratio} cuốn 《{book}》 (khoảng {book_size})"
 
 [lists]
+bundled = "Đi kèm"
+imported = "Đã nhập"
 export = "Xuất…"
 entries = "{n} mục"
 entries_large = "{n} {unit} mục"

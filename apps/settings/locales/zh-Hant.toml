@@ -540,6 +540,8 @@ no_input_yet = "還沒有輸入記錄，打幾個字再來看"
 scale = "累計 {total}，約等於 {ratio} 本《{book}》（約 {book_size}）"
 
 [lists]
+bundled = "隨包"
+imported = "匯入"
 export = "匯出…"
 entries = "{n} 條"
 entries_large = "{n} {unit}條"

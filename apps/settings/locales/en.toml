@@ -542,6 +542,8 @@ no_input_yet = "Nothing typed yet; come back after typing a little"
 scale = "{total} in total, about {ratio} copies of 《{book}》 (about {book_size})"
 
 [lists]
+bundled = "Bundled"
+imported = "Imported"
 export = "Export…"
 entries = "{n} entries"
 entries_large = "{n}{unit} entries"
