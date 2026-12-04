@@ -42,7 +42,7 @@ fn topping_needs_a_full_code_with_a_match_and_a_letter() {
     for character in ['1', ',', 'G'] {
         assert!(!engine.code_tops(character));
     }
-    assert!(!engine.composing_code());
+    assert!(engine.composing_code());
 }
 
 #[test]

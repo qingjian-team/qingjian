@@ -65,6 +65,8 @@ Mixed input has two separate switches under Settings → Input → Shape-based s
 - **Auto-commit a unique full code in mixed input**: Wubi commits only at exactly **4 keys** with one Wubi candidate. Unique 1–3-key codes never commit automatically; ambiguous 4-key codes wait for selection.
 - **Prefer shape codes and continue in mixed input**: shape-code candidates, including prefix matches, come before pinyin. After a matched 4-key code, the fifth letter commits the highlighted candidate and starts the next code instead of extending the input to 5 letters. Unmatched codes do not trigger this.
 
+With either switch enabled, punctuation such as a comma, full stop or question mark after a matched 4-key Wubi code commits the highlighted candidate first, even for ambiguous codes, then outputs the punctuation using the current half-width / full-width setting. Punctuation assigned to paging still changes pages, and the apostrophe remains a pinyin syllable separator. This rule does not apply to short or unmatched codes.
+
 These switches do not change pure-Wubi switches or pinyin learning rules. They can, however, commit or split pinyin that happens to match a Wubi code. Leave them off when typing continuous long pinyin.
 
 It also works the other way round, using mostly pinyin and Wubi only occasionally, except that level 1 / 2 short codes (`wo` is 伙 in Wubi) are ranked above the first pinyin candidate; if you don't want that, turn the shape-based scheme off.
