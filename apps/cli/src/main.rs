@@ -385,6 +385,17 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
             )
         };
     }
+    if let Some(dir) = &args.zhiyi_model {
+        let started = Instant::now();
+        let scorer = qingjian_neural::zhiyi::ChoiceScorer::load(dir)?;
+        engine.set_choice_model(Some(Arc::new(scorer)));
+        engine.set_choice_tier(args.zhiyi_tier.choice_tier());
+        tracing::info!(
+            load_ms = started.elapsed().as_millis(),
+            tier = args.zhiyi_tier.key(),
+            "zhiyi model enabled"
+        );
+    }
     if let (Some(dir), Some(runtime)) = (&args.zhiyi_onnx, &args.onnx_runtime) {
         let started = Instant::now();
         let scorer = qingjian_neural::zhiyi::ChoiceScorer::load_onnx(dir, runtime, ZHIYI_THREADS)?;

@@ -54,7 +54,7 @@ pub use alignment::Alignment;
 pub use annotation::AnnotationReport;
 pub use aux_code::{AuxCodeMode, is_valid_aux_code_key};
 pub use backspace::Backspace;
-pub use choice::{CharTable, ChoiceModel, ChoiceScore, ChoiceTier};
+pub use choice::{CharTable, ChoiceModel, ChoiceProfile, ChoiceScore, ChoiceTier};
 pub use commit::{LastCommit, Transition};
 pub use gloss::{FilledGloss, GlossFiller, NoGlossFiller};
 pub use input_log::{

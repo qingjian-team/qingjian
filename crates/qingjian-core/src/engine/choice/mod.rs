@@ -10,6 +10,7 @@ mod context;
 mod finished;
 mod job;
 mod model;
+mod profile;
 mod ranker;
 mod recent;
 mod request;
@@ -30,6 +31,7 @@ pub(crate) use compose::ComposeRequest;
 use finished::Finished;
 use job::Job;
 pub use model::ChoiceModel;
+pub use profile::ChoiceProfile;
 pub(crate) use ranker::ChoiceRanker;
 pub(in crate::engine) use recent::RecentPicks;
 pub(crate) use request::ChoiceRequest;
@@ -47,22 +49,6 @@ pub(in crate::engine) const CHOSEN_WORD_MIN_CHARS: usize = 3;
 /// 至少这么多条可比的才重排。
 const MIN_CANDIDATES: usize = 2;
 
-/// 二元 LM 分的权重（知意 `laya.ngram_weight`，它配的是自己的三元模型）。
-const LM_WEIGHT: f64 = 1.0;
-
-/// 短语级语言模型分的权重（知意 `laya.ngram_weight`，配的就是这个三元模型）。
-const PHRASE_WEIGHT: f64 = 1.0;
-
-/// 中文位置先验的权重：新日志三档里 1.0 最好（词 89.6% → 89.9%）。
-const RANK_WEIGHT: f64 = 1.0;
-
-/// 整句候选的语言模型分与位置先验再乘这个数：整句的先后本来就是词图按语言模型排的，两项照算等于把同一个判断数了三遍，
-/// 知意对、语言模型错的那些句子（维基 / 危机）被压回去。取值见 `docs/notes/crate-notes.md`。
-const SENTENCE_TERMS_SCALE: f64 = 0.5;
-
-/// 英文位置先验的权重（`laya.english_rank_prior_weight`）。
-const ENGLISH_RANK_WEIGHT: f64 = 0.2;
-
 /// 中文候选里要的词在第几位的 ln P：冻结日志（2026-09-12）1.26 万次词与整句上屏选中位置的分布，加一平滑。
 /// 我们的顺序里带着个人学习，模型看不到，靠它把原来的名次带进来。
 const CHINESE_RANK_LOG_PROB: [f64; WINDOW] = [
@@ -72,12 +58,6 @@ const CHINESE_RANK_LOG_PROB: [f64; WINDOW] = [
 
 /// 英文候选同上：冻结日志 269 次英文上屏。
 const ENGLISH_RANK_LOG_PROB: [f64; 5] = [-0.171, -3.02, -3.02, -4.561, -5.659];
-
-/// 字分布里一个字的最低分：字表外的字、概率极小的字都按它算，免得一个字把整条路径拖死。
-const EMISSION_FLOOR: f64 = -12.0;
-
-/// 读音被敲错边、模糊音改过的字固定扣的分（乘权重前）。
-const ALTERED_EMISSION: f64 = -4.0;
 
 /// 语言模型不认识的字（同文本切词）。
 const UNKNOWN_LOG_PROB: f64 = -18.5;
@@ -151,7 +131,10 @@ impl Engine {
         if whole.len() < MIN_CANDIDATES {
             return;
         }
-        let limit = self.choice_tier.context_chars(english);
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(english, profile.max_context_chars);
         let context = match &self.rescoring_before {
             Some(before) => take_last_chars(before, limit),
             None => self.history.recent(limit).to_owned(),
@@ -188,29 +171,30 @@ impl Engine {
                 let (language_model, prior) = if english {
                     (
                         0.0,
-                        ENGLISH_RANK_WEIGHT * ENGLISH_RANK_LOG_PROB[rank.min(4)],
+                        profile.english_rank_weight * ENGLISH_RANK_LOG_PROB[rank.min(4)],
                     )
                 } else {
                     let lm = match &phrase {
-                        Some(scores) => PHRASE_WEIGHT * scores[k],
+                        Some(scores) => profile.phrase_weight * scores[k],
                         None => {
-                            LM_WEIGHT * text_log_prob(previous.as_deref(), &request.texts[k], model)
+                            profile.lm_weight
+                                * text_log_prob(previous.as_deref(), &request.texts[k], model)
                         }
                     };
                     let scale = if items[rank].kind == CandidateKind::Sentence {
-                        SENTENCE_TERMS_SCALE
+                        profile.sentence_terms_scale
                     } else {
                         1.0
                     };
                     (
                         scale * lm,
-                        scale * RANK_WEIGHT * CHINESE_RANK_LOG_PROB[rank.min(WINDOW - 1)],
+                        scale * profile.rank_weight * CHINESE_RANK_LOG_PROB[rank.min(WINDOW - 1)],
                     )
                 };
                 ChoiceScore {
                     text: request.texts[k].clone(),
                     rank,
-                    model: log_probs[k],
+                    model: profile.model_scale * log_probs[k],
                     language_model,
                     prior,
                 }
@@ -273,7 +257,10 @@ impl Engine {
         patterns: &[qingjian_dictionary::SyllablePattern<'_>],
     ) -> Option<Arc<CharTable>> {
         let choice = self.choice.as_ref()?;
-        let limit = self.choice_tier.context_chars(false);
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(false, profile.max_context_chars);
         let context = match &self.rescoring_before {
             Some(before) => take_last_chars(before, limit),
             None => self.history.recent(limit).to_owned(),
@@ -371,6 +358,8 @@ pub(in crate::engine) fn char_emission(
     text: &str,
     syllables: &[String],
 ) -> f64 {
+    let floor = table.floor();
+    let altered = table.altered();
     text.chars()
         .enumerate()
         .map(|(offset, ch)| {
@@ -386,12 +375,9 @@ pub(in crate::engine) fn char_emission(
                 _ => false,
             };
             if !as_typed {
-                return ALTERED_EMISSION;
+                return altered;
             }
-            table
-                .relative(slot, ch)
-                .map_or(EMISSION_FLOOR, f64::from)
-                .max(EMISSION_FLOOR)
+            table.relative(slot, ch).map_or(floor, f64::from).max(floor)
         })
         .sum::<f64>()
         * table.weight()

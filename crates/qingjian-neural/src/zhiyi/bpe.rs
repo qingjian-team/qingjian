@@ -72,12 +72,17 @@ struct FileModel<'a> {
 struct Piece<'a>(#[serde(borrow)] Cow<'a, str>);
 
 impl Bpe {
+    #[allow(dead_code)]
     pub fn load(path: &Path) -> Result<Self, NeuralError> {
         let text = std::fs::read_to_string(path).map_err(|source| NeuralError::Io {
             path: path.to_owned(),
             source,
         })?;
-        let file: File = serde_json::from_str(&text).map_err(|source| NeuralError::Json {
+        Self::from_json(&text, path)
+    }
+
+    pub fn from_json(text: &str, path: &Path) -> Result<Self, NeuralError> {
+        let file: File = serde_json::from_str(text).map_err(|source| NeuralError::Json {
             path: path.to_owned(),
             source,
         })?;

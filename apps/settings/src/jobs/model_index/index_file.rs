@@ -85,4 +85,20 @@ mod tests {
     fn refuses_a_newer_index_format() {
         assert!(IndexFile::parse(br#"{"format": 2, "models": []}"#).is_err());
     }
+
+    #[test]
+    fn lists_safetensors_only_v3_zhiyi_models_on_every_platform() {
+        let json = r#"{
+  "format": 1,
+  "models": [
+    {"id": "zhiyi-flash", "name": "知意 ml-flash", "engine": "zhiyi", "engine_format": 3, "version": "1.0.0",
+     "license": "Apache-2.0",
+     "variants": [{"runtime": "candle", "tag": "zhiyi-flash-v1.0.0", "archive_dir": "zhiyi-flash", "bytes": 42}]}
+  ]
+}"#;
+        let models = IndexFile::parse(json.as_bytes()).unwrap();
+        assert_eq!(models.len(), 1);
+        assert!(!models[0].needs_newer_app());
+        assert_eq!(models[0].bytes(), 42);
+    }
 }

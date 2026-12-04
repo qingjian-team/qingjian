@@ -1,6 +1,6 @@
 //! 选词模型的接口。
 
-use super::CharTable;
+use super::{CharTable, ChoiceProfile};
 
 /// 选词模型：给盖住整段输入的几条候选各打一个分，壳在停顿后经后台线程调用（见 `engine::choice` 的模块说明）。
 ///
@@ -19,5 +19,10 @@ pub trait ChoiceModel: Send + Sync {
     /// 模型没有这个头、或有音节对不上模型的输入单元时返回 `None`。
     fn compose(&self, _context: &str, _syllables: &[(&str, bool)]) -> Option<CharTable> {
         None
+    }
+
+    /// 该模型的打分融合与上下文参数档案；未覆盖时用缺省值。
+    fn profile(&self) -> ChoiceProfile {
+        ChoiceProfile::default()
     }
 }

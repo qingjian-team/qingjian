@@ -17,10 +17,18 @@ pub struct CharTable {
 
     /// 字分布得分在整句词图里的权重，模型不给就是 [`DEFAULT_EMISSION_WEIGHT`]。
     weight: f64,
+
+    /// 字分布里一个字的最低分（字表外、概率极小的字按它算）。
+    floor: f64,
+
+    /// 读音被敲错边、模糊音改过的字固定扣的分（乘权重前）。
+    altered: f64,
 }
 
-/// 字分布得分的缺省权重：知意 1.4V2-Long-L12 上定的。
+/// 字分布得分的缺省权重。
 pub(super) const DEFAULT_EMISSION_WEIGHT: f64 = 0.5;
+const DEFAULT_EMISSION_FLOOR: f64 = -12.0;
+const DEFAULT_ALTERED_EMISSION: f64 = -4.0;
 
 impl CharTable {
     pub fn new(index: Arc<HashMap<char, u32>>, rows: Vec<Vec<f32>>) -> Self {
@@ -33,6 +41,8 @@ impl CharTable {
             rows,
             best,
             weight: DEFAULT_EMISSION_WEIGHT,
+            floor: DEFAULT_EMISSION_FLOOR,
+            altered: DEFAULT_ALTERED_EMISSION,
         }
     }
 
@@ -41,8 +51,26 @@ impl CharTable {
         Self { weight, ..self }
     }
 
+    /// 一次性按 [`super::ChoiceProfile`] 套用字分布的权重、下限与改读扣分。
+    pub fn with_profile(self, profile: super::ChoiceProfile) -> Self {
+        Self {
+            weight: profile.emission_weight,
+            floor: profile.emission_floor,
+            altered: profile.altered_emission,
+            ..self
+        }
+    }
+
     pub fn weight(&self) -> f64 {
         self.weight
+    }
+
+    pub fn floor(&self) -> f64 {
+        self.floor
+    }
+
+    pub fn altered(&self) -> f64 {
+        self.altered
     }
 
     /// 第 `slot` 个音节读成 `ch` 比这个位置最好的字差多少（≤ 0）。

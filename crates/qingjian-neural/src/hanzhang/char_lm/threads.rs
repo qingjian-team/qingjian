@@ -31,7 +31,7 @@ fn target_threads(available: usize) -> usize {
 }
 
 /// 在推理线程池里跑 `work`；池建不起来（不该发生）就在当前线程跑。
-pub(super) fn install<R: Send>(work: impl FnOnce() -> R + Send) -> R {
+pub(crate) fn install<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     static POOL: OnceLock<Option<ThreadPool>> = OnceLock::new();
     let pool = POOL.get_or_init(|| {
         let available = std::thread::available_parallelism().map_or(1, usize::from);

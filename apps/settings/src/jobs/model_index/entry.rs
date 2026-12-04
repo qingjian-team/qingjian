@@ -24,8 +24,9 @@ impl Engine {
     /// 这一版输入法认得的最新模型格式；清单里写得更大的列出来但不给下，提示先更新输入法。
     fn supported_format(self) -> u16 {
         match self {
-            // 1 是 1.4V2-Long-L12，2 是 zhen-feather（候选紧凑排、前缀掩码、选词整句共用一个头）
-            Self::Zhiyi => 2,
+            // 1 是 1.4V2-Long-L12，2 是 zhen-feather（候选紧凑排、前缀掩码、选词整句共用一个头），
+            // 3 是带 Unigram 分词 / Q4_0 嵌入 / PQ16 n-gram 表 / 256 上文的统一模型
+            Self::Zhiyi => 3,
             Self::Hanzhang => 1,
             Self::Unknown => 0,
         }
@@ -125,9 +126,16 @@ impl ModelEntry {
     }
 
     fn variant(&self) -> Option<&Variant> {
+        let preferred = self.engine.runtime();
         self.variants
             .iter()
-            .find(|variant| variant.runtime == self.engine.runtime())
+            .find(|variant| variant.runtime == preferred)
+            .or_else(|| {
+                // Windows 也支持直接跑纯 Rust safetensors 包；仅有 candle 变体的新代知意模型同样可供下载
+                (cfg!(windows) && self.engine == Engine::Zhiyi)
+                    .then(|| self.variants.iter().find(|v| v.runtime == Runtime::Candle))
+                    .flatten()
+            })
     }
 
     /// 这台机器要下的包有多大。

@@ -1287,17 +1287,109 @@ fn gelu_erf_chunk(values: &mut [f32]) {
         unsafe { gelu_erf_chunk_avx2(values) };
         return;
     }
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: aarch64 必带 NEON
+        unsafe { gelu_erf_chunk_neon(values) };
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        const INV_SQRT_2: f32 = std::f32::consts::FRAC_1_SQRT_2;
+        for v in values.iter_mut() {
+            let x = *v;
+            let z = (x * INV_SQRT_2).abs();
+            let t = 1.0 / (1.0 + 0.3275911 * z);
+            let poly = t
+                * (0.254_829_6
+                    + t * (-0.284_496_72
+                        + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
+            let erf_abs = 1.0 - poly * (-z * z).exp();
+            let erf = if x < 0.0 { -erf_abs } else { erf_abs };
+            *v = 0.5 * x * (1.0 + erf);
+        }
+    }
+}
+
+/// ARM64 NEON 4 路向量化 `gelu_erf`（同 AVX2 的 5 阶极小极大展开，精度 `< 1e-6`）。
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn gelu_erf_chunk_neon(values: &mut [f32]) {
+    use std::arch::aarch64::{
+        vabsq_f32, vaddq_f32, vaddq_s32, vandq_u32, vcvtnq_s32_f32, vcvtq_f32_s32, vdivq_f32,
+        vdupq_n_f32, vdupq_n_s32, vdupq_n_u32, vfmaq_f32, vfmsq_f32, vld1q_f32, vminq_f32,
+        vmulq_f32, vnegq_f32, vorrq_u32, vreinterpretq_f32_s32, vreinterpretq_f32_u32,
+        vreinterpretq_u32_f32, vshlq_n_s32, vst1q_f32,
+    };
     const INV_SQRT_2: f32 = std::f32::consts::FRAC_1_SQRT_2;
-    for v in values.iter_mut() {
-        let x = *v;
-        let z = (x * INV_SQRT_2).abs();
-        let t = 1.0 / (1.0 + 0.3275911 * z);
-        let poly = t
-            * (0.254_829_6
-                + t * (-0.284_496_72 + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
-        let erf_abs = 1.0 - poly * (-z * z).exp();
-        let erf = if x < 0.0 { -erf_abs } else { erf_abs };
-        *v = 0.5 * x * (1.0 + erf);
+    let sign_mask = vdupq_n_u32(0x8000_0000);
+    let inv_sqrt2 = vdupq_n_f32(INV_SQRT_2);
+    let one = vdupq_n_f32(1.0);
+    let half = vdupq_n_f32(0.5);
+    let p_k = vdupq_n_f32(0.327_591_1);
+    let a1 = vdupq_n_f32(0.254_829_6);
+    let a2 = vdupq_n_f32(-0.284_496_72);
+    let a3 = vdupq_n_f32(1.421_413_8);
+    let a4 = vdupq_n_f32(-1.453_152_1);
+    let a5 = vdupq_n_f32(1.061_405_4);
+    let clamp_y = vdupq_n_f32(18.0);
+    let neg_inv_ln2 = vdupq_n_f32(-std::f32::consts::LOG2_E);
+    let ln2_hi = vdupq_n_f32(0.693_145_75);
+    let ln2_lo = vdupq_n_f32(1.428_606_8e-6);
+    let c2 = vdupq_n_f32(0.5);
+    let c3 = vdupq_n_f32(0.166_666_67);
+    let c4 = vdupq_n_f32(0.041_666_668);
+    let c5 = vdupq_n_f32(0.008_333_334);
+    let c6 = vdupq_n_f32(0.001_388_888_9);
+    let bias127 = vdupq_n_s32(127);
+
+    let n = values.len();
+    let mut i = 0;
+    while i + 4 <= n {
+        unsafe {
+            let x = vld1q_f32(values.as_ptr().add(i));
+            let sign_x = vandq_u32(vreinterpretq_u32_f32(x), sign_mask);
+            let z = vmulq_f32(vabsq_f32(x), inv_sqrt2);
+            let t = vdivq_f32(one, vfmaq_f32(one, p_k, z));
+            let mut poly = vfmaq_f32(a4, a5, t);
+            poly = vfmaq_f32(a3, poly, t);
+            poly = vfmaq_f32(a2, poly, t);
+            poly = vfmaq_f32(a1, poly, t);
+            poly = vmulq_f32(poly, t);
+
+            let y = vminq_f32(vmulq_f32(z, z), clamp_y);
+            let ki = vcvtnq_s32_f32(vmulq_f32(y, neg_inv_ln2));
+            let kf = vcvtq_f32_s32(ki);
+            let r = vfmsq_f32(vfmsq_f32(vnegq_f32(y), kf, ln2_hi), kf, ln2_lo);
+            let mut ep = vfmaq_f32(c5, c6, r);
+            ep = vfmaq_f32(c4, ep, r);
+            ep = vfmaq_f32(c3, ep, r);
+            ep = vfmaq_f32(c2, ep, r);
+            ep = vfmaq_f32(one, ep, r);
+            ep = vfmaq_f32(one, ep, r);
+            let pow2k = vreinterpretq_f32_s32(vshlq_n_s32::<23>(vaddq_s32(ki, bias127)));
+            let exp_neg_zz = vmulq_f32(ep, pow2k);
+
+            let erf_abs = vfmsq_f32(one, poly, exp_neg_zz);
+            let erf = vreinterpretq_f32_u32(vorrq_u32(vreinterpretq_u32_f32(erf_abs), sign_x));
+            let res = vmulq_f32(vmulq_f32(half, x), vaddq_f32(one, erf));
+            vst1q_f32(values.as_mut_ptr().add(i), res);
+        }
+        i += 4;
+    }
+    while i < n {
+        unsafe {
+            let x = *values.get_unchecked(i);
+            let z = (x * INV_SQRT_2).abs();
+            let t = 1.0 / (1.0 + 0.327_591_1 * z);
+            let poly = t
+                * (0.254_829_6
+                    + t * (-0.284_496_72
+                        + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
+            let erf_abs = 1.0 - poly * (-z * z).exp();
+            let erf = if x < 0.0 { -erf_abs } else { erf_abs };
+            *values.get_unchecked_mut(i) = 0.5 * x * (1.0 + erf);
+        }
+        i += 1;
     }
 }
 
@@ -1397,7 +1489,7 @@ unsafe fn gelu_erf_chunk_avx2(values: &mut [f32]) {
 }
 
 /// 精确 `gelu_erf(x) = 0.5 * x * (1 + erf(x / sqrt(2)))`，大数据量（prefill）时自动并行。
-fn gelu_erf_inplace(values: &mut [f32]) {
+pub(crate) fn gelu_erf_inplace(values: &mut [f32]) {
     if values.len() >= 16384 {
         values.par_chunks_mut(4096).for_each(gelu_erf_chunk);
     } else {
@@ -1406,7 +1498,7 @@ fn gelu_erf_inplace(values: &mut [f32]) {
 }
 
 #[inline]
-fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
     #[cfg(target_arch = "aarch64")]
     {
         // SAFETY: aarch64 标配 NEON，a 与 b 等长
@@ -1532,7 +1624,7 @@ unsafe fn dot_f32_neon(a: &[f32], b: &[f32]) -> f32 {
 }
 
 #[inline]
-fn axpy_f32(dst: &mut [f32], src: &[f32], weight: f32) {
+pub(crate) fn axpy_f32(dst: &mut [f32], src: &[f32], weight: f32) {
     #[cfg(target_arch = "aarch64")]
     {
         // SAFETY: aarch64 标配 NEON，dst 与 src 等长

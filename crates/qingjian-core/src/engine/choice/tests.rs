@@ -157,11 +157,11 @@ fn altered_readings_get_a_fixed_cost_not_the_table() {
     // 敲错边读成 cai 的字：字分布是按 zai 出的，说明不了它
     assert_eq!(
         char_emission(&table, &typed, 0, "才", &reading("cai")),
-        ALTERED_EMISSION * table.weight()
+        table.altered() * table.weight()
     );
 }
 
-/// 模型给了自己的权重，字分布得分就按它乘，不按缺省的。
+/// 模型给了自己的档案，字分布得分与上文上限都按各自档案算，互不干扰。
 #[test]
 fn a_model_can_weigh_its_own_char_table() {
     let index: HashMap<char, u32> = [('再', 0), ('在', 1)].into_iter().collect();
@@ -171,6 +171,21 @@ fn a_model_can_weigh_its_own_char_table() {
         char_emission(&table, &typed, 0, "在", &["zai".to_owned()]),
         -1.5
     );
+    let custom = ChoiceProfile {
+        emission_weight: 0.4,
+        emission_floor: -8.0,
+        altered_emission: -2.0,
+        max_context_chars: 256,
+        ..ChoiceProfile::default()
+    };
+    let table = table.with_profile(custom);
+    assert_eq!(
+        char_emission(&table, &typed, 0, "才", &["cai".to_owned()]),
+        -0.8
+    );
+    assert_eq!(ChoiceTier::Accurate.context_chars_capped(false, 256), 256);
+    assert_eq!(ChoiceTier::Balanced.context_chars_capped(false, 256), 64);
+    assert_eq!(ChoiceTier::Balanced.context_chars_capped(false, 32), 32);
 }
 
 #[test]

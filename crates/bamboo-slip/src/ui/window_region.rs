@@ -20,7 +20,7 @@ impl WindowRegion {
 }
 
 /// 单个可交互元素在客户区里的矩形与标题栏区域标记，按画序收给 Windows `WM_NCHITTEST` 查。
-#[cfg(any(target_os = "windows", test))]
+#[cfg(all(feature = "host", any(target_os = "windows", test)))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WindowHit {
     pub(crate) rect: (f32, f32, f32, f32),

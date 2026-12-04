@@ -246,6 +246,8 @@ fn description(entry: &ModelEntry) -> &str {
     match entry.id.as_str() {
         "zhiyi" => tr("experimental.zhiyi_description"),
         "zhiyi-feather" => tr("experimental.feather_description"),
+        "zhiyi-flash" => tr("experimental.flash_description"),
+        "zhiyi-pumpkin" => tr("experimental.pumpkin_description"),
         "hanzhang-tongbian" => tr("experimental.tongbian_description"),
         _ => entry.description.trim_end_matches(['。', '.']),
     }

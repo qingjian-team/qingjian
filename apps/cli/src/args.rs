@@ -191,6 +191,10 @@ pub struct Args {
     #[arg(long, default_value_t = 0.0)]
     pub zhiyi_rank_weight: f64,
 
+    /// 知意选词模型（safetensors 目录，与 macOS 壳同一条路）：接到引擎的选词重排与整句字分布上
+    #[arg(long, conflicts_with_all = ["zhiyi", "zhiyi_onnx"])]
+    pub zhiyi_model: Option<PathBuf>,
+
     /// 知意的 ONNX 版（与 Windows Server 同一条路）：模型目录（含 `laya.int8g.onnx`），接到引擎的选词重排上，
     /// 查询后等分数回来再取结果；要配 `--onnx-runtime`
     #[arg(long, requires = "onnx_runtime", conflicts_with = "zhiyi")]

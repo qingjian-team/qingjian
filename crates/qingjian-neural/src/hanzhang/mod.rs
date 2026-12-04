@@ -13,6 +13,8 @@ mod scorer;
 mod vocab;
 
 pub use char_lm::{CharLm, PrefixCache};
+#[cfg(feature = "zhiyi")]
+pub(crate) use char_lm::{axpy_f32, dot_f32, gelu_erf_inplace, run_in_pool};
 pub use config::ModelConfig;
 pub use core_scorer::P2cScorer;
 pub use p2c::{Candidate, P2c};
