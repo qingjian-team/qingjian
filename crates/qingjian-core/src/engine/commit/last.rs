@@ -48,6 +48,9 @@ pub struct LastCommit {
     /// 输入日志里这次上屏的序号，撤销时指回去。
     pub log_id: u64,
 
+    /// 原样上屏（`take_raw`：回车 / Esc 把输入串直接交出去）：之后不按「两个英文词」补词间空格。
+    pub raw: bool,
+
     /// 整段拼音上屏完时记的「整段 → 合成词」选择，撤销时一并退回。
     pub phrase: Option<BufferPhrase>,
 }
@@ -79,7 +82,16 @@ impl LastCommit {
             typos: Vec::new(),
             erased: 0,
             log_id: 0,
+            raw: false,
             phrase: None,
+        }
+    }
+
+    /// 原样上屏的一次（`take_raw`）：只记文本，另标一声 `raw`，词间空格按上文判断时跳过它。
+    pub fn raw(text: &str) -> Self {
+        Self {
+            raw: true,
+            ..Self::plain(text)
         }
     }
 

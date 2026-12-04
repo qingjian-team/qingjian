@@ -6,6 +6,50 @@ mod pronunciation;
 mod tail;
 
 #[test]
+fn two_english_words_get_a_space_between_them() {
+    // issue #1253：中英混输里连着上屏两个英文词，第二个前面要补空格
+    let words = WordList::parse("very\tvery\t5000\nbusy\tbusy\t4000\n").unwrap();
+    let mut engine = engine().with_english(words);
+
+    engine.set_input("very");
+    let very = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(very.kind, CandidateKind::English);
+    assert_eq!(engine.commit(&very), "very");
+
+    engine.set_input("busy");
+    let busy = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(busy.kind, CandidateKind::English);
+    assert_eq!(engine.commit(&busy), " busy");
+}
+
+#[test]
+fn english_word_after_a_typed_space_does_not_get_a_second_one() {
+    let words = WordList::parse("very\tvery\t5000\nbusy\tbusy\t4000\n").unwrap();
+    let mut engine = engine().with_english(words);
+
+    engine.set_input("very");
+    let very = engine.query().unwrap().candidates.items[0].clone();
+    engine.commit(&very);
+    // 用户自己敲了空格（英文模式 / 直通）：上文已经是空白，不再补
+    engine.note_passthrough(' ');
+    engine.set_input("busy");
+    let busy = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(engine.commit(&busy), "busy");
+}
+
+#[test]
+fn english_word_after_a_raw_commit_gets_no_leading_space() {
+    // 原样上屏的字母串可能是用户自己拼的 token（`hao6`、代码片段），后面不塞空格
+    let words = WordList::parse("busy\tbusy\t4000\n").unwrap();
+    let mut engine = engine().with_english(words);
+    engine.set_input("hao6");
+    assert_eq!(engine.take_raw(), "hao6");
+    engine.set_input("busy");
+    let busy = engine.query().unwrap().candidates.items[0].clone();
+    assert_eq!(engine.commit(&busy), "busy");
+}
+
+#[test]
 fn english_word_ranks_first_when_input_is_unlikely_pinyin() {
     // 词频是 Zipf×1000，与产品 english.tsv 同一尺度
     let words = WordList::parse(

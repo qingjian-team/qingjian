@@ -49,13 +49,22 @@ impl Engine {
     /// 候选比输入短时（`kaifazhe` 选了 开发），剩余拼音留在缓冲区，壳应接着 [`Self::query`]；
     /// 这时选的词先留在组句里、返回空串，整段选完时连同前面留着的一起返回（见 [`Self::take_held`]）。
     /// 候选的最后一个音节比输入长时（`kaif` 选了 开发），把输入吃完。
-    /// 开了自动空格（[`Self::set_auto_space`]）时与上文、候选内部的中西文交界都补好空格。
+    /// 开了自动空格（[`Self::set_auto_space`]）时与上文、候选内部的中西文交界都补好空格；
+    /// 中文模式里中英混输连着上屏的英文词（`very` 接 `busy`）之间按西文词间空格补，不看这个开关。
     /// 面板开着时上屏的是面板里的条目：记一次使用（私密输入不记），下次打开排进「常用」。
     pub fn commit(&mut self, candidate: &Candidate) -> String {
         if self.take_panel().is_some() && !self.private && !self.is_contact(&candidate.text) {
             self.panel_history.record(&candidate.text);
         }
-        let lead = self.auto_space_before(&candidate.text);
+        // 中英混输（中文模式里直接上屏英文词）连着两个英文词：词间空格是西文的语法，不看自动空格开没开。
+        // 英文模式下空格键自己带尾随空格，这里不再补前导空格；原样上屏的 token 后面也不补。
+        let word_space = !self.english_mode
+            && matches!(
+                candidate.kind,
+                CandidateKind::English | CandidateKind::Sentence
+            )
+            && self.english_word_space_before(&candidate.text);
+        let lead = word_space || self.auto_space_before(&candidate.text);
         let before = self.hold_selections.then(|| self.composition.clone());
         let previous_log_id = self.recent_commits.last().map(|commit| commit.log_id);
         let text = self.commit_with(candidate, InputSource::from(candidate.kind), None);
@@ -444,6 +453,7 @@ impl Engine {
                 typos,
                 erased: 0,
                 log_id,
+                raw: false,
                 phrase,
             }
         } else {
