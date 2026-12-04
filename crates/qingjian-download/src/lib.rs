@@ -20,6 +20,7 @@ mod manifest;
 mod remote_index;
 mod repo;
 mod shared;
+mod signature;
 mod stage;
 mod target;
 

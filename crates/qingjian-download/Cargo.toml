@@ -11,6 +11,8 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
 flate2 = "1.1.10"
 qingjian-core.workspace = true
 qingjian-format.workspace = true

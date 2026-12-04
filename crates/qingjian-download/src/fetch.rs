@@ -19,6 +19,12 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
+/// 清单的签名文件放在清单旁边（`manifest.json.sig`），由发版侧的 `qingjian-release-sign sign manifest.json` 生成。
+const SIGNATURE_SUFFIX: &str = ".sig";
+
+/// 设成 `1` 就只认签过名的清单：两个仓库的清单都补上签名之后可以打开，过渡期缺省不要求。
+const REQUIRE_SIGNATURE_ENV: &str = "QINGJIAN_DOWNLOAD_REQUIRE_SIGNATURE";
+
 pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
     let runtime = runtime()?;
     let work = target.work_dir(downloads);
@@ -56,12 +62,8 @@ fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
 async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathBuf, DownloadError> {
     let client = client()?;
     let hosts = target.repo.release_hosts();
-    let urls = hosts
-        .iter()
-        .map(|host| format!("{host}/{}/manifest.json", target.tag))
-        .collect();
     let (manifest, first) =
-        first_ok(&client, urls, |bytes| check_manifest(bytes, &target.tag)).await?;
+        fetch_manifest(&client, &hosts, &target.tag, require_signature()).await?;
     // 先回来的那边在前，分块也先从它下
     let mut order = hosts.clone();
     order.rotate_left(first);
@@ -109,6 +111,78 @@ async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathB
         return Err(DownloadError::BadArchive);
     }
     Ok(archive_path)
+}
+
+/// 几个源同时取清单：先取到且签名验过、内容也自洽的那个先用；验签不过的源当这次失败，换下一个。
+async fn fetch_manifest(
+    client: &reqwest::Client,
+    hosts: &[String],
+    tag: &str,
+    required: bool,
+) -> Result<(Manifest, usize), DownloadError> {
+    let mut pending = tokio::task::JoinSet::new();
+    for (index, host) in hosts.iter().cloned().enumerate() {
+        let client = client.clone();
+        let tag = tag.to_owned();
+        pending.spawn(async move { (index, manifest_from(&client, &host, &tag, required).await) });
+    }
+    let mut last_error = DownloadError::Unreachable;
+    while let Some(joined) = pending.join_next().await {
+        let Ok((index, result)) = joined else {
+            continue;
+        };
+        match result {
+            Ok(manifest) => return Ok((manifest, index)),
+            Err(error) => {
+                tracing::warn!(%error, "manifest not usable");
+                last_error = error;
+            }
+        }
+    }
+    Err(last_error)
+}
+
+/// 一个源上的清单：取回来、验签（如果旁边有 `.sig`）、再核标签与大小。
+async fn manifest_from(
+    client: &reqwest::Client,
+    host: &str,
+    tag: &str,
+    required: bool,
+) -> Result<Manifest, DownloadError> {
+    let url = format!("{host}/{tag}/manifest.json");
+    let bytes = get_small(client, &url).await?;
+    // 签名必须来自取清单的同一个 host：别处的 `.sig` 说明不了这份清单是谁签的
+    let signature = match get_small(client, &format!("{url}{SIGNATURE_SUFFIX}")).await {
+        Ok(signature) => Some(String::from_utf8_lossy(&signature).into_owned()),
+        // 还没签：过渡期照装，只在日志里说一声
+        Err(DownloadError::Status(404)) => None,
+        Err(error) => {
+            tracing::warn!(%error, url, "manifest signature not fetched, treating it as unsigned");
+            None
+        }
+    };
+    verify_manifest(&bytes, signature.as_deref(), required)?;
+    check_manifest(&bytes, tag)
+}
+
+/// 有签名就一定要验过；没签名只在 [`REQUIRE_SIGNATURE_ENV`] 打开时才算失败。
+fn verify_manifest(
+    bytes: &[u8],
+    signature: Option<&str>,
+    required: bool,
+) -> Result<(), DownloadError> {
+    match signature {
+        Some(signature) => crate::signature::verify(bytes, signature),
+        None if required => Err(DownloadError::UnsignedManifest),
+        None => {
+            tracing::debug!("manifest is unsigned, accepting it for now");
+            Ok(())
+        }
+    }
+}
+
+fn require_signature() -> bool {
+    std::env::var(REQUIRE_SIGNATURE_ENV).is_ok_and(|value| value.trim() == "1")
 }
 
 /// 清单的标签与大小要对得上。
@@ -256,6 +330,87 @@ mod tests {
                 .exists()
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 一份自洽的清单：一个 3 字节的分块，`abc` 的 SHA-256。
+    const MANIFEST: &str = r#"{
+  "model": "t",
+  "version": "1.0.0",
+  "tag": "t-v1.0.0",
+  "archive": {"bytes": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+  "parts": [
+    {"name": "p1", "bytes": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+  ]
+}"#;
+
+    /// 起一个只会回清单、对 `.sig` 回 404 的本机服务，服务 `count` 个请求。
+    fn serve(count: usize) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            for _ in 0..count {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buffer = [0u8; 2048];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]);
+                let (status, body) = if request.contains(".sig") {
+                    ("404 Not Found", String::new())
+                } else {
+                    ("200 OK", MANIFEST.to_owned())
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        (format!("http://{address}"), handle)
+    }
+
+    #[test]
+    fn an_unsigned_manifest_is_accepted_by_default_and_refused_when_required() {
+        let client = client().unwrap();
+        let runtime = runtime().unwrap();
+
+        let (host, server) = serve(2);
+        let manifest = runtime
+            .block_on(fetch_manifest(&client, &[host], "t-v1.0.0", false))
+            .unwrap()
+            .0;
+        assert_eq!(manifest.tag, "t-v1.0.0");
+        server.join().unwrap();
+
+        let (host, server) = serve(2);
+        let error = runtime
+            .block_on(fetch_manifest(&client, &[host], "t-v1.0.0", true))
+            .unwrap_err();
+        assert!(
+            matches!(error, DownloadError::UnsignedManifest),
+            "{error:?}"
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn unsigned_manifest_is_only_refused_when_signatures_are_required() {
+        assert!(verify_manifest(b"{}", None, false).is_ok());
+        assert!(matches!(
+            verify_manifest(b"{}", None, true),
+            Err(DownloadError::UnsignedManifest)
+        ));
+    }
+
+    #[test]
+    fn an_empty_signature_file_is_not_a_signature() {
+        assert!(matches!(
+            verify_manifest(b"{}", Some("\n"), false),
+            Err(DownloadError::MalformedSignature)
+        ));
     }
 
     #[test]

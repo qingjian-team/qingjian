@@ -33,6 +33,15 @@ pub enum DownloadError {
     #[error("manifest unreadable: {0}")]
     BadManifest(String),
 
+    #[error("manifest is unsigned")]
+    UnsignedManifest,
+
+    #[error("manifest signature does not match its content")]
+    UntrustedSignature,
+
+    #[error("manifest signature is not a base64 64-byte ed25519 signature")]
+    MalformedSignature,
+
     #[error("server unreachable")]
     Unreachable,
 
