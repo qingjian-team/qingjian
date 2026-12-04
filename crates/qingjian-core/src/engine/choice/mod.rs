@@ -144,7 +144,9 @@ impl Engine {
                 }
                 _ => None,
             };
-            if let Some(units) = units {
+            if let Some(units) = units
+                && whole.first().is_none_or(|(_, typed)| *typed == units)
+            {
                 whole.push((index, units));
             }
         }
