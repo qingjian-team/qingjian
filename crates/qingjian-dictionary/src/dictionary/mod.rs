@@ -300,35 +300,7 @@ impl Dictionary {
             previous = Some(spill.slot);
         }
         let mut total_frequency = stats.as_ref().map_or(0, |stats| stats.total_frequency);
-        for slot in slots.iter() {
-            let start = slot.text_start as usize;
-            if texts
-                .get(start..start + usize::from(slot.text_len))
-                .is_none()
-            {
-                return Err(DictionaryError::Corrupt(
-                    "slot points outside the text arena",
-                ));
-            }
-            if stats.is_none() {
-                total_frequency += u64::from(slot.frequency);
-            }
-        }
-        for entry in index.iter() {
-            let start = entry.key_start as usize;
-            if keys
-                .get(start..start + usize::from(entry.key_len))
-                .is_none()
-            {
-                return Err(DictionaryError::Corrupt("key points outside the key arena"));
-            }
-            let first = entry.first_slot as usize;
-            if first + entry.slot_count as usize > slots.len() {
-                return Err(DictionaryError::Corrupt(
-                    "key points outside the slot table",
-                ));
-            }
-        }
+        total_frequency += validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
         let has_legacy_keys = !canonical_keys
             && index.iter().any(|entry| {
                 let start = entry.key_start as usize;
@@ -528,6 +500,84 @@ impl Dictionary {
     fn tones(&self, position: usize, slot: &Slot) -> Tones<'_> {
         slot_tones(&self.spills, &self.spilled, position, slot)
     }
+}
+
+/// 两张表条目数之和超过这个值才并行校验：小词库开线程比省下的还贵。
+const PARALLEL_VALIDATE_MIN_ENTRIES: usize = 200_000;
+
+/// 校验词目与键索引的偏移都落在各自的 arena / 表内，返回需要累加的总词频。
+///
+/// 两件事互不依赖，而冷启动的瓶颈是缺页不是比较：两个线程同时触碰两段映射，
+/// 能把磁盘等待叠起来。条目少时仍走串行，开线程不值这个钱。
+fn validate_tables(
+    texts: &Text,
+    slots: &Table<Slot>,
+    keys: &Text,
+    index: &Table<KeyIndex>,
+    sum_frequency: bool,
+) -> Result<u64, DictionaryError> {
+    let slots_len = slots.len();
+    if slots_len + index.len() < PARALLEL_VALIDATE_MIN_ENTRIES {
+        let total = validate_slots(texts, slots, sum_frequency)?;
+        validate_index(keys, index, slots_len)?;
+        return Ok(total);
+    }
+    std::thread::scope(|scope| {
+        let index_check = scope.spawn(|| validate_index(keys, index, slots_len));
+        let total = validate_slots(texts, slots, sum_frequency)?;
+        match index_check.join() {
+            Ok(result) => result.map(|()| total),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
+/// 每个词目的文本区间必须落在 `TEXT` 里。`sum_frequency` 只有老词库（没有 `STAT`）才需要。
+fn validate_slots(
+    texts: &Text,
+    slots: &Table<Slot>,
+    sum_frequency: bool,
+) -> Result<u64, DictionaryError> {
+    let mut total = 0;
+    for slot in slots.iter() {
+        let start = slot.text_start as usize;
+        if texts
+            .get(start..start + usize::from(slot.text_len))
+            .is_none()
+        {
+            return Err(DictionaryError::Corrupt(
+                "slot points outside the text arena",
+            ));
+        }
+        if sum_frequency {
+            total += u64::from(slot.frequency);
+        }
+    }
+    Ok(total)
+}
+
+/// 每个键的文本区间落在 `KEYS` 里、词目范围落在 `SLOT` 里。
+fn validate_index(
+    keys: &Text,
+    index: &Table<KeyIndex>,
+    slots_len: usize,
+) -> Result<(), DictionaryError> {
+    for entry in index.iter() {
+        let start = entry.key_start as usize;
+        if keys
+            .get(start..start + usize::from(entry.key_len))
+            .is_none()
+        {
+            return Err(DictionaryError::Corrupt("key points outside the key arena"));
+        }
+        let first = entry.first_slot as usize;
+        if first + entry.slot_count as usize > slots_len {
+            return Err(DictionaryError::Corrupt(
+                "key points outside the slot table",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// 第 `position` 条词目的声调：压在词目里的直接解开，溢出的到溢出表里二分找。
