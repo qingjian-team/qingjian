@@ -115,3 +115,111 @@ fn a_fixed_material_corner_replaces_the_theme_radius() {
         .unwrap();
     assert_eq!(backed.material.map(|backing| backing.radius), Some(16.0));
 }
+
+fn count_red_pixels(rendered: &qingjian_render::Rendered) -> usize {
+    rendered
+        .pixmap
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| px[0] > 200 && px[1] < 50 && px[2] < 50 && px[3] > 200)
+        .count()
+}
+
+/// 只有在支持系统材质且开启 native_glass_border 的自动外观玻璃主题下才隐藏根节点软件描边；
+/// Windows 11（亚克力）、Blur 回退以及锁定外观的主题都继续画主题描边。
+#[test]
+fn native_glass_border_hides_root_border_only_for_auto_glass() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("no system font available, skipping");
+        return;
+    };
+    let make_theme = |extra_meta: &str, kind: &str, native_border: bool| {
+        let json = format!(
+            r##"{{
+                "extends": "qingjian",
+                "schema": 1,
+                "meta": {{ "id": "border-test", "name": "测试", "author": "测试", "license": "MIT"{extra_meta} }},
+                "variables": {{ "surface": "#0000ffff", "edge": "#ff0000ff" }},
+                "material": {{ "kind": "{kind}", "native_border": {native_border} }},
+                "windows": {{
+                    "horizontal": {{
+                        "fill": "@surface",
+                        "border": {{ "width": 2, "color": "@edge" }},
+                        "radius": 12
+                    }}
+                }}
+            }}"##
+        );
+        Theme::from_json(&json, false).unwrap()
+    };
+    let auto_glass = make_theme("", "glass", true);
+    let locked_glass = make_theme(r#", "appearance": "light""#, "glass", true);
+    let blur = make_theme("", "blur", true);
+    let painted = make_theme("", "glass", false);
+    let frame = scenes::nihao();
+
+    let mut plain = Renderer::new(library);
+    assert!(
+        count_red_pixels(
+            &plain
+                .render(&frame, Layout::Horizontal, &auto_glass, 1.0)
+                .unwrap()
+        ) > 0,
+        "未开材质支持时应画出红色描边"
+    );
+
+    let mut windows_like = Renderer::new(FontLibrary::system("zh-CN").unwrap());
+    windows_like.set_material_support(true);
+    assert!(
+        count_red_pixels(
+            &windows_like
+                .render(&frame, Layout::Horizontal, &auto_glass, 1.0)
+                .unwrap()
+        ) > 0,
+        "Windows 11 等未声明原生玻璃轮廓的壳应保留红色描边"
+    );
+
+    let mut native_glass = Renderer::new(FontLibrary::system("zh-CN").unwrap());
+    native_glass.set_material_support(true);
+    native_glass.set_native_glass_border(true);
+    assert!(
+        count_red_pixels(
+            &native_glass
+                .render(&frame, Layout::Horizontal, &painted, 1.0)
+                .unwrap()
+        ) > 0
+    );
+
+    let glass_rendered = native_glass
+        .render(&frame, Layout::Horizontal, &auto_glass, 1.0)
+        .unwrap();
+    assert_eq!(
+        count_red_pixels(&glass_rendered),
+        0,
+        "自动外观原生玻璃下不画软件描边"
+    );
+    assert_eq!(
+        pixel(&glass_rendered, glass_rendered.pixmap.width() / 2, 0)[3],
+        0,
+        "自动外观原生玻璃下根节点顶边透明"
+    );
+
+    assert!(
+        count_red_pixels(
+            &native_glass
+                .render(&frame, Layout::Horizontal, &blur, 1.0)
+                .unwrap()
+        ) > 0,
+        "Blur 回退材质仍保留红色描边"
+    );
+    assert!(
+        count_red_pixels(
+            &native_glass
+                .render(&frame, Layout::Horizontal, &locked_glass, 1.0)
+                .unwrap()
+        ) > 0,
+        "锁定外观的玻璃在 macOS 上退回 Blur，应保留红色描边"
+    );
+}

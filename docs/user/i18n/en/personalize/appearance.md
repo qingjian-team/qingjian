@@ -23,6 +23,8 @@ Linux uses Fcitx's own candidate panel, whose look is set in Fcitx; for Android 
 Click a theme card to switch. 青简绿, 系统蓝, 微信绿 and 玻璃 each have a light and a dark version; choose follow system, light or dark under 外观 (Appearance) on the same page. 樱花, 大肥鱼, 初音未来 and 波奇酱 are light only.
 Themes only apply when 渲染引擎 (Rendering engine) is set to 青简渲染器 (Qingjian renderer, the default).
 
+On macOS, turn on Reduce transparency under System Settings → Accessibility → Display to give glass candidate windows an opaque background. Increase contrast adds a high-contrast outline around the opaque window.
+
 To make a theme of your own, see [Custom themes](../advanced/custom-themes.md); once you've added a finished theme, reopen Settings and it appears among the theme cards.
 
 ## Layout

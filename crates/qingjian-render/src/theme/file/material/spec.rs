@@ -10,6 +10,9 @@ use crate::theme::file::ColorSpec;
 pub(crate) struct MaterialSpec {
     pub(crate) kind: Material,
 
+    #[serde(default)]
+    pub(crate) native_border: bool,
+
     /// 盖在材质上的着色，代替窗口根节点的 `fill`；不写就不着色。壳垫不了材质时照旧用 `fill`。
     pub(crate) tint: Option<ColorSpec>,
 

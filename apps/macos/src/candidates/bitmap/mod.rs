@@ -201,6 +201,8 @@ impl BitmapPainter {
 
     fn repaint(&mut self) {
         let theme = self.theme.with_dark(self.dark);
+        self.renderer
+            .set_native_glass_border(super::backdrop::native_glass_available());
         let started = std::time::Instant::now();
         let rendered = match self
             .renderer

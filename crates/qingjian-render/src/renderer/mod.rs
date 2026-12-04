@@ -51,6 +51,9 @@ pub struct Renderer {
     /// 壳能在窗口底下垫系统材质（见 [`Self::set_material_support`]）。
     material_support: bool,
 
+    /// 壳能在自动随背景变色的原生玻璃材质下提供外缘高光轮廓（见 [`Self::set_native_glass_border`]）。
+    native_glass_border: bool,
+
     /// 壳的材质圆角是系统定死的（像 Windows 11 的窗口圆角）：点，见 [`Self::set_material_corner_radius`]。
     material_corner: Option<f32>,
 
@@ -67,6 +70,7 @@ impl Renderer {
             hits: Vec::new(),
             preedit: None,
             material_support: false,
+            native_glass_border: false,
             material_corner: None,
             material: None,
         }
@@ -76,6 +80,13 @@ impl Renderer {
     /// 由 [`Rendered::material`] 告诉壳垫哪种、圆角多大、文字深浅跟谁；不能的话照旧画主题的 `fill`。
     pub fn set_material_support(&mut self, supported: bool) {
         self.material_support = supported;
+    }
+
+    /// 壳是否在自动随背景反色的系统玻璃（例如 macOS 26+ `NSGlassEffectView`）下自带玻璃轮廓高光：
+    /// 启用后，仅当当前材质为 `Glass` 且跟随背景外观时省略窗口根节点的软件 `border`；
+    /// Windows 11 亚克力或回退毛玻璃时仍保留主题描边。
+    pub fn set_native_glass_border(&mut self, native: bool) {
+        self.native_glass_border = native;
     }
 
     /// 壳垫的材质圆角由系统定死、不能按主题裁时（Windows 11 的 DWM 窗口圆角），告诉渲染器这个圆角（点）：
@@ -131,6 +142,15 @@ impl Renderer {
             .material
             .as_ref()
             .filter(|_| self.material_support);
+        let locked_dark = theme.locked_dark();
+        // 锁定了外观的主题只有一套颜色，跟不了；mac 侧还会把这种玻璃降回毛玻璃，因此仍画主题描边
+        let follows_backdrop = material.is_some_and(|spec| {
+            spec.appearance() == MaterialAppearance::Auto && locked_dark.is_none()
+        });
+        let omit_root_border = self.native_glass_border
+            && material
+                .is_some_and(|spec| spec.native_border && spec.kind == crate::Material::Glass)
+            && follows_backdrop;
         let mut scene = Scene::new();
         let mut builder = Builder {
             scene: &mut scene,
@@ -143,17 +163,15 @@ impl Renderer {
             action_nodes: Vec::new(),
             preedit_node: None,
             material_root: material.map(|spec| spec.tint.clone()),
+            omit_root_border,
             material_corner: self.material_corner,
             root_radius: 0.0,
         };
         let root = builder.window(frame, layout)?;
-        let locked_dark = theme.locked_dark();
         self.material = material.map(|spec| MaterialBacking {
             kind: spec.kind,
             radius: builder.root_radius,
-            // 锁定了外观的主题只有一套颜色，跟不了
-            follows_backdrop: spec.appearance() == MaterialAppearance::Auto
-                && locked_dark.is_none(),
+            follows_backdrop,
             locked_dark,
         });
         let nodes = HitNodes {
