@@ -606,6 +606,11 @@ Windows Server 自绘候选窗（GDI）按 `Frame.columns` / `column_ems` 画矩
 
 IMK 输入法，源码按 `app / host / imk / candidates / menubar / preferences` 分目录。
 
+候选窗每帧读取系统的「减少透明度」与「增强对比度」。启用任一项时，`candidates/backdrop.rs` 用系统背景色的 `NSBox` 替换材质视图并移除玻璃外观探针，增强对比度时使用系统文字色描边。
+下图为 macOS 27 实机候选窗，左列为原有显示，右列为调整后。从上至下依次为常规、减少透明度、增强对比度。
+
+![同一蓝色背景上的候选窗轮廓与底色对比](macos-glass-comparison.png)
+
 `[shortcut] enter_translation`（缺省关）只在无修饰键的回车且中文组句有高亮非中文译词时，路由到既有 `commit_translation_at`；译词缺失、为中文或首条空白时继续原来的命令路径。入口读取 `Host.settings` 当前配置，沿用文件监视器热加载；共享设置的快捷键页按平台支持表显示并支持恢复默认，空格与其他键不变。
 
 **在 Linux 上也能对它做类型检查**（不链接、不产出可执行文件，但编译错误与 clippy 都查得到）。
