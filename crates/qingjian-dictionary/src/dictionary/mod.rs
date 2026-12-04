@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use qingjian_format::{Container, FormatError, Kind, Metadata, Table, Text, Writer};
+use qingjian_format::{
+    Container, FLAG_KEYS_CANONICAL, FormatError, Kind, Metadata, Table, Text, Writer,
+};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use crate::error::DictionaryError;
@@ -9,10 +11,12 @@ use crate::pattern::canonical_syllable;
 use crate::tones::{self, SPILLED, Spill, Tones, split_tone};
 
 use self::readings::Readings;
+use self::stats::{STAT_TAG, Stats};
 
 mod export;
 mod lookup;
 mod readings;
+mod stats;
 
 /// 收窄到多小的区间就改成逐键比对。
 const LINEAR_SCAN_LIMIT: usize = 48;
@@ -106,7 +110,8 @@ pub struct Dictionary {
     /// 只出单字：多音节的键查词时跳过。用户在设置里关掉基础词库时由装配方标，单字仍要靠它出。不落盘。
     chars_only: bool,
 
-    /// 多音字全部读音的词频之和，加载时从单音节的键算出来，不落盘。
+    /// 多音字全部读音的词频之和。`.qj` 里有 `STAT` 分节时直接从里面读，没有（0.4.0 及更早的文件）
+    /// 就从单音节的键算一遍。
     readings: Readings,
 }
 
@@ -263,6 +268,9 @@ impl Dictionary {
     }
 
     /// 打开 `.qj` 词库：映射四个分节，逐条校验偏移落在 arena 内且在字符边界上（坏文件报错而不是查询时 panic）。
+    ///
+    /// 派生统计（总词频、多音字读音和）与"键是否旧格式"都优先看文件里的记号；老文件没有记号时
+    /// 才按原样扫全库，行为和以前一致。
     pub fn open_qj(path: &Path) -> Result<Self, DictionaryError> {
         let container = Container::open(path, Kind::Dictionary)?;
         let texts = container.text(TEXT_TAG)?;
@@ -274,6 +282,12 @@ impl Dictionary {
             Err(FormatError::MissingSection(_)) => (Table::default(), Text::default()),
             Err(error) => return Err(error.into()),
         };
+        let stats = match container.bytes(STAT_TAG) {
+            Ok(bytes) => Some(Stats::decode(bytes)?),
+            Err(FormatError::MissingSection(_)) => None,
+            Err(error) => return Err(error.into()),
+        };
+        let canonical_keys = container.flags() & FLAG_KEYS_CANONICAL != 0;
         let mut previous = None;
         for spill in spills.iter() {
             let start = spill.start as usize;
@@ -285,7 +299,7 @@ impl Dictionary {
             }
             previous = Some(spill.slot);
         }
-        let mut total_frequency = 0u64;
+        let mut total_frequency = stats.as_ref().map_or(0, |stats| stats.total_frequency);
         for slot in slots.iter() {
             let start = slot.text_start as usize;
             if texts
@@ -296,7 +310,9 @@ impl Dictionary {
                     "slot points outside the text arena",
                 ));
             }
-            total_frequency += u64::from(slot.frequency);
+            if stats.is_none() {
+                total_frequency += u64::from(slot.frequency);
+            }
         }
         for entry in index.iter() {
             let start = entry.key_start as usize;
@@ -313,12 +329,13 @@ impl Dictionary {
                 ));
             }
         }
-        let has_legacy_keys = index.iter().any(|entry| {
-            let start = entry.key_start as usize;
-            keys[start..start + usize::from(entry.key_len)]
-                .split(' ')
-                .any(|syllable| canonical_syllable(syllable) != syllable)
-        });
+        let has_legacy_keys = !canonical_keys
+            && index.iter().any(|entry| {
+                let start = entry.key_start as usize;
+                keys[start..start + usize::from(entry.key_len)]
+                    .split(' ')
+                    .any(|syllable| canonical_syllable(syllable) != syllable)
+            });
         if has_legacy_keys {
             let metadata = container.metadata().clone();
             let mut owned_keys = String::with_capacity(keys.len());
@@ -367,7 +384,7 @@ impl Dictionary {
             name = %container.metadata().name,
             "词库已映射"
         );
-        Ok(Self {
+        let mut dictionary = Self {
             texts,
             keys,
             index,
@@ -379,13 +396,27 @@ impl Dictionary {
             secondary: false,
             chars_only: false,
             readings: Readings::default(),
-        }
-        .with_readings())
+        };
+        dictionary.readings = match stats {
+            Some(stats) => stats.readings,
+            None => Readings::build(&dictionary),
+        };
+        Ok(dictionary)
     }
 
     fn with_readings(mut self) -> Self {
         self.readings = Readings::build(&self);
         self
+    }
+
+    /// 键里有没有旧式写法（`lue`/`nue` 这类没归一到 `lve`/`nve` 的拼音）。写库时据此决定要不要打「键已规范化」标志。
+    fn has_legacy_keys(&self) -> bool {
+        self.index.iter().any(|entry| {
+            let start = entry.key_start as usize;
+            self.keys[start..start + usize::from(entry.key_len)]
+                .split(' ')
+                .any(|syllable| canonical_syllable(syllable) != syllable)
+        })
     }
 
     /// 写成 `.qj`：内存里的四段原样落盘。`metadata.entries` 会填成词条数。
@@ -394,11 +425,23 @@ impl Dictionary {
             entries: self.slots.len() as u64,
             ..metadata.clone()
         };
+        // 手工拼出来的词库可能还没算过读音和；落盘的值必须和"打开时自己算"的结果一致。
+        let computed;
+        let readings = if self.readings.is_empty() && !self.index.is_empty() {
+            computed = Readings::build(self);
+            &computed
+        } else {
+            &self.readings
+        };
         let mut writer = Writer::new(Kind::Dictionary, &metadata)?
             .section(TEXT_TAG, self.texts.as_bytes())
             .section(KEYS_TAG, self.keys.as_bytes())
             .section(INDEX_TAG, self.index.as_bytes())
-            .section(SLOTS_TAG, self.slots.as_bytes());
+            .section(SLOTS_TAG, self.slots.as_bytes())
+            .section(STAT_TAG, &Stats::encode(self.total_frequency, readings));
+        if !self.has_legacy_keys() {
+            writer = writer.flag(FLAG_KEYS_CANONICAL);
+        }
         if !self.spills.is_empty() {
             writer = writer
                 .section(SPILL_TAG, self.spills.as_bytes())

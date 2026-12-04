@@ -341,6 +341,55 @@ fn reading_share_splits_a_polyphone_by_reading_frequency() {
     assert_eq!(bie[0].reading_share(), 1.0);
 }
 
+/// 写库时把总词频与多音字读音和放进 `STAT`、给头打「键已规范化」标志；读回来不用再扫全库，值仍一致。
+#[test]
+fn stats_and_flag_are_written_and_read_back() {
+    let source = "区\tqu\t90\n区\tou\t9\n偶\tou\t5\n区别\tqu bie\t50\n";
+    let dictionary = Dictionary::parse(source).unwrap();
+    let dir = std::env::temp_dir().join("qingjian-dictionary-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("stats-{}.qj", std::process::id()));
+    dictionary.write_qj(&path, &Metadata::default()).unwrap();
+
+    let container = Container::open(&path, Kind::Dictionary).unwrap();
+    assert_eq!(container.flags() & FLAG_KEYS_CANONICAL, FLAG_KEYS_CANONICAL);
+    assert!(container.bytes(STAT_TAG).is_ok());
+
+    let mapped = Dictionary::open_qj(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(mapped.total_frequency(), 90 + 9 + 5 + 50);
+    assert_eq!(mapped.readings.total("区"), 99);
+    assert_eq!(mapped.readings.total("偶"), 0);
+}
+
+/// 0.4.0 及更早写出的文件没有 `STAT`、头里也没有标志：仍按老办法扫全库，结果一样。
+#[test]
+fn file_without_stats_or_flag_still_loads() {
+    let dictionary =
+        Dictionary::parse("区\tqu\t90\n区\tou\t9\n偶\tou\t5\n区别\tqu bie\t50\n").unwrap();
+    let dir = std::env::temp_dir().join("qingjian-dictionary-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("old-{}.qj", std::process::id()));
+    Writer::new(Kind::Dictionary, &Metadata::default())
+        .unwrap()
+        .section(TEXT_TAG, dictionary.texts.as_bytes())
+        .section(KEYS_TAG, dictionary.keys.as_bytes())
+        .section(INDEX_TAG, dictionary.index.as_bytes())
+        .section(SLOTS_TAG, dictionary.slots.as_bytes())
+        .write_to(&path)
+        .unwrap();
+
+    let container = Container::open(&path, Kind::Dictionary).unwrap();
+    assert_eq!(container.flags(), 0);
+    assert!(container.bytes(STAT_TAG).is_err());
+
+    let mapped = Dictionary::open_qj(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(mapped.total_frequency(), 90 + 9 + 5 + 50);
+    assert_eq!(mapped.readings.total("区"), 99);
+    assert_eq!(texts(&mapped.lookup(&["ou"], false)), ["区", "偶"]);
+}
+
 /// 导出的 TSV 再读回来是同一本：词、拼音、词频与已知的声调都在，元数据写成开头的注释。
 #[test]
 fn exported_tsv_reads_back_as_the_same_dictionary() {

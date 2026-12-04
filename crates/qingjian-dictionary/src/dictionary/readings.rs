@@ -12,6 +12,21 @@ pub(super) struct Readings {
 }
 
 impl Readings {
+    /// 从落盘的 `字 → 全读音词频和` 直接建（`.qj` 的 `STAT` 分节）。
+    pub(super) fn from_totals(totals: HashMap<Box<str>, u32>) -> Self {
+        Self { totals }
+    }
+
+    /// 逐条遍历，写库时落盘用。
+    pub(super) fn entries(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.totals.iter().map(|(text, total)| (&**text, *total))
+    }
+
+    /// 一条都没算过（空词库，或还没走过 [`Self::build`]）。
+    pub(super) fn is_empty(&self) -> bool {
+        self.totals.is_empty()
+    }
+
     /// 只走单音节的键（键里没有空格），多字的（儿化的 `哪儿 nar`）跳过。
     pub(super) fn build(dictionary: &Dictionary) -> Self {
         let mut seen: HashMap<&str, (u32, u32)> = HashMap::new();
