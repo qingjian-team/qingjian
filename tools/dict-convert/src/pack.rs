@@ -341,3 +341,43 @@ pub fn qjz(inputs: &[PathBuf], out_dir: &Path) -> Result<(), ConvertError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::aux_scheme_toml;
+
+    /// 生成的 `scheme.toml` 必须能被 TOML 解析，且四样东西齐全：
+    /// `type`、`name`、`table`、`[words]` 的三条公式。
+    #[test]
+    fn generated_scheme_toml_is_well_formed() {
+        for scheme in ["stroke", "pinyin", "radical"] {
+            let text = aux_scheme_toml(scheme).expect("内置方案应当有模板");
+            let value: toml::Value = toml::from_str(&text).expect("生成的 scheme.toml 应当能解析");
+            assert_eq!(value.get("type").and_then(|v| v.as_str()), Some("aux"));
+            assert!(
+                value
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|s| !s.is_empty()),
+                "{scheme}: 名字不能空"
+            );
+            assert_eq!(
+                value.get("table").and_then(|v| v.as_str()),
+                Some("table.qj")
+            );
+            let words = value
+                .get("words")
+                .and_then(|v| v.as_table())
+                .expect("应当有 [words]");
+            assert_eq!(words.get("2").and_then(|v| v.as_str()), Some("AaBa"));
+            assert_eq!(words.get("3").and_then(|v| v.as_str()), Some("AaBaCa"));
+            assert_eq!(words.get("4").and_then(|v| v.as_str()), Some("AaBaCaZa"));
+        }
+    }
+
+    /// 不是内置方案（用户自己导的）不生成方案目录。
+    #[test]
+    fn no_template_for_unknown_schemes() {
+        assert!(aux_scheme_toml("my-own").is_none());
+    }
+}
