@@ -142,6 +142,7 @@ mod tests {
             entries: 1,
             license: String::new(),
             version: String::new(),
+            bundled: false,
             broken: false,
         }
     }

@@ -67,13 +67,18 @@ pub fn entry_row(
         }
         None => checkbox,
     };
+    let source = if entry.bundled {
+        tr("lists.bundled")
+    } else {
+        tr("lists.imported")
+    };
     let detail = if entry.broken {
         tr("lists.broken").to_owned()
     } else if entry.license.is_empty() {
-        count(entry.entries)
+        format!("{} · {source}", count(entry.entries))
     } else {
         format!(
-            "{} · {}",
+            "{} · {} · {source}",
             count(entry.entries),
             license_label(&entry.license)
         )
