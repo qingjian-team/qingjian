@@ -91,6 +91,7 @@ impl<'a> Context<'a> {
                     );
                 }
                 "gear" => return *cell == StatusCell::Gear,
+                "panel" => return matches!(cell, StatusCell::Panel { .. }),
                 "first" => return index == 0,
                 "last" => return index + 1 == count,
                 _ => {}
@@ -134,13 +135,13 @@ impl<'a> Context<'a> {
 
     /// 文字绑定。
     pub(super) fn text(&self, name: &str) -> Option<&'a str> {
-        if let Some(CellContext {
-            cell: StatusCell::Text { text, .. },
-            ..
-        }) = self.cell
-            && name == "text"
+        if name == "text"
+            && let Some(CellContext { cell, .. }) = self.cell
         {
-            return Some(text);
+            return match cell {
+                StatusCell::Text { text, .. } | StatusCell::Panel { text } => Some(text),
+                StatusCell::Gear => None,
+            };
         }
         if let Some(RowContext { row, .. }) = self.row {
             match name {

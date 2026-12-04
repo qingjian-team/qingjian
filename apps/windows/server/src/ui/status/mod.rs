@@ -190,7 +190,7 @@ impl StatusBar {
         vec![
             StatusCell::text(Self::mode_text(view), true),
             StatusCell::text(if view.full_width { "，。" } else { ",." }, view.full_width),
-            StatusCell::text(PANEL_TEXT, false),
+            StatusCell::panel(PANEL_TEXT),
             StatusCell::Gear,
         ]
     }

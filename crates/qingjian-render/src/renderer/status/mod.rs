@@ -144,6 +144,9 @@ impl Renderer {
                     .measure(text, &m.text_style(*emphasized))
                     .width
             }
+            StatusCell::Panel { text } => {
+                self.stage.text().measure(text, &m.text_style(false)).width
+            }
             StatusCell::Gear => m.px(m.theme.file().status.gear_size),
         }
     }
@@ -184,6 +187,13 @@ fn status_cell(
             Visual::Text {
                 text: text.clone(),
                 style: m.text_style(*emphasized),
+            },
+        ),
+        StatusCell::Panel { text } => (
+            Style::default(),
+            Visual::Text {
+                text: text.clone(),
+                style: m.text_style(false),
             },
         ),
         StatusCell::Gear => {

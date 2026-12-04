@@ -151,7 +151,7 @@
               { "type": "text", "bind": "text", "font": "status",
                 "color": { "if": "emphasized", "then": "@ink", "else": "#a8919b" } }
             ] },
-            { "type": "frame", "height": 30, "padding": [5, 8, 5, 8], "margin": [0, 4, 0, 4], "children": [
+            { "type": "frame", "when": "panel", "height": 30, "padding": [5, 8, 5, 8], "margin": [0, 4, 0, 4], "children": [
               { "type": "frame", "width": 20, "height": 20, "fill": { "image": "images/keyboard.svg" } }
             ] }
           ] }
