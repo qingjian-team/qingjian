@@ -45,6 +45,19 @@ impl Session {
         frame
     }
 
+    /// 用一段完整拼音替换缓冲区：拖删右拖放回时用它把输入法与候选整段恢复到拖之前。
+    pub fn set_input(&mut self, input: &str) -> Frame {
+        if let Some(kana) = &mut self.kana {
+            kana.clear();
+            for c in input.chars() {
+                kana.push(c);
+            }
+            return self.refresh(String::new());
+        }
+        self.engine.set_input(input);
+        self.refresh(String::new())
+    }
+
     pub fn push(&mut self, c: char) -> Frame {
         if let Some(kana) = &mut self.kana {
             kana.push(c);
