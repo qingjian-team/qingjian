@@ -137,6 +137,18 @@ internal fun Composer.onBackspaceUp() {
  * 仿 HeliBoard 的 `onMoveDeletePointer(steps)`：键盘只报「滑了几格」，删/放回的循环留在这里，
  * 这样步进、记账、撤销只有一处，键盘不必知道「词还是字」。
  */
+/**
+ * 组句放回时该补回哪几个字母：基线里比当前预编辑多出来的那一段。
+ *
+ * 纯字符串处理，单测直接验（不用 InputConnection）：当前已回到基线或超过基线时返回空串。
+ */
+internal fun restoreSuffix(base: String, current: String): String = when {
+    current == base -> ""
+    base.startsWith(current) -> base.substring(current.length)
+    // 当前已不是基线的前缀（拖删期间被别的东西动过）：整段补回，不瞎猜
+    else -> base
+}
+
 internal fun Composer.moveDeletePointer(steps: Int, byCharChinese: Boolean, byCharEnglish: Boolean): Boolean {
     var done = 0
     while (done < kotlin.math.abs(steps)) {
