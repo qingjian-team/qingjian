@@ -520,6 +520,8 @@ no_input_yet = "まだ入力の記録がありません。少し入力してか�
 scale = "累計 {total}、約 {ratio} 冊分の『{book}』（約 {book_size}）"
 
 [lists]
+bundled = "同梱"
+imported = "読み込み済み"
 export = "書き出す…"
 entries = "{n} 件"
 entries_large = "{n}{unit}件"

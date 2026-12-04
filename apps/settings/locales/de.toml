@@ -520,6 +520,8 @@ no_input_yet = "Noch nichts getippt; schau wieder vorbei, wenn du etwas getippt 
 scale = "Insgesamt {total}, etwa {ratio}-mal 《{book}》 (etwa {book_size})"
 
 [lists]
+bundled = "Mitgeliefert"
+imported = "Importiert"
 export = "Exportieren…"
 entries = "{n} Einträge"
 entries_large = "{n} {unit} Einträge"

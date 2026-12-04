@@ -542,6 +542,8 @@ no_input_yet = "还没有输入记录，打几个字再来看"
 scale = "累计 {total}，约等于 {ratio} 本《{book}》（约 {book_size}）"
 
 [lists]
+bundled = "随包"
+imported = "导入"
 export = "导出…"
 entries = "{n} 条"
 entries_large = "{n} {unit}条"
