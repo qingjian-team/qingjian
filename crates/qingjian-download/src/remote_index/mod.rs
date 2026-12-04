@@ -31,4 +31,10 @@ pub trait Listing: Clone + Send + 'static {
     fn fallback() -> Vec<Self> {
         Vec::new()
     }
+
+    /// 磁盘缓存里的清单是不是比随包兜底清单至少一样新；返回 `false` 时先用随包兜底，避免升级后离线仍看到旧缓存。
+    fn prefer_cache(cached: &[Self], fallback: &[Self]) -> bool {
+        let _ = (cached, fallback);
+        true
+    }
 }

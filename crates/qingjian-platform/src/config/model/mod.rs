@@ -5,8 +5,35 @@ pub use local_model::LocalModel;
 pub use zhiyi_tier::ZhiyiTier;
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
+
+/// 模型目录内文件的轻量快照（路径、修改时间、字节数），用于识别原地更新并触发热重载。
+pub type ModelFilesStamp = Vec<(PathBuf, Option<SystemTime>, u64)>;
+
+/// 读取模型目录（或单文件模型所在目录）的一级文件快照；目录不存在或不可读返回空。
+pub fn model_dir_stamp(path: &Path) -> ModelFilesStamp {
+    let dir = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let entry_path = entry.path();
+        if let Ok(meta) = entry.metadata()
+            && meta.is_file()
+        {
+            out.push((entry_path, meta.modified().ok(), meta.len()));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
 
 /// 知意缺省用的那一版：模型仓库清单里的 id，也是下载目录 `models/` 下的子目录名。
 const DEFAULT_ZHIYI_MODEL: &str = "zhiyi";
@@ -132,5 +159,30 @@ mod tests {
             ChoiceTier::Accurate
         );
         assert_eq!(ZhiyiTier::Saver.resolve(false, false), ChoiceTier::Saver);
+    }
+
+    #[test]
+    fn model_dir_stamp_changes_on_in_place_update() {
+        let root = std::env::temp_dir().join(format!(
+            "qingjian-platform-model-stamp-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(model_dir_stamp(&root).is_empty());
+
+        std::fs::create_dir_all(&root).unwrap();
+        let weights = root.join("hanzhang-tongbian-small.qjm");
+        std::fs::write(&weights, b"v1").unwrap();
+        let before = model_dir_stamp(&weights);
+        assert_eq!(before.len(), 1);
+        assert_eq!(before, model_dir_stamp(&root));
+
+        std::fs::write(root.join(".release-tag"), "hanzhang-tongbian-2026-11-20").unwrap();
+        std::fs::write(&weights, b"v2-longer").unwrap();
+        let after = model_dir_stamp(&root);
+        assert_ne!(before, after);
+        assert_eq!(after.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

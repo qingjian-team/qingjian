@@ -29,8 +29,8 @@ impl Router {
         if let Some(translator) = prepared.translator {
             self.engine.set_translator(translator);
         }
-        if let Some(model) = prepared.model {
-            self.apply_model_config(&model);
+        if let Some((model, model_path)) = prepared.model {
+            self.apply_model_config(&model, model_path);
         }
         if let Some(cloud) = prepared.cloud {
             self.reload_cloud(cloud);

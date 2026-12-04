@@ -84,6 +84,8 @@ pub enum Message {
     CheckUpdate,
     /// 实验功能里下载这个模型（模型清单里的 id；失败后的「重试」也是它）。
     DownloadModel(String),
+    /// 「实验功能」页手动刷新模型清单。
+    FetchModelIndex,
     /// 「词库」页从词库仓库取可下载的词库清单（失败后的「重试」也是它）。
     FetchDictIndex,
     /// 「词库」页下载清单里的这一本（id；更新与重试也是它）。

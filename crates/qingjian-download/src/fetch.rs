@@ -37,7 +37,7 @@ pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<
     let result = runtime.block_on(download(target, &work, shared));
     let result = result.and_then(|archive| {
         shared.set(Stage::Installing);
-        Install::run(&target.install, &archive, &work, downloads)
+        Install::run(&target.install, &archive, &work, downloads, &target.tag)
     });
     let _ = std::fs::remove_dir_all(&work);
     result

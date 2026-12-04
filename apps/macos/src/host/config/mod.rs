@@ -195,11 +195,13 @@ impl Host {
         if force || config.dictionaries != self.applied_dictionaries {
             self.reload_dictionaries();
         }
-        // 只有开关、选的模型或知意的版本变了才换；档位、前文记多久当场改
+        // 开关、选的模型、知意版本或模型目录文件快照变了就重载；档位、前文记多久当场改
+        let model_stamp = active_model_stamp(&config.model);
         let same = self
             .applied_model
             .as_ref()
-            .is_some_and(|model| model.loads_same_model(&config.model));
+            .is_some_and(|model| model.loads_same_model(&config.model))
+            && model_stamp == self.applied_model_stamp;
         if !same {
             self.unload_local_model();
             if config.model.enabled {
@@ -207,6 +209,7 @@ impl Host {
             }
         }
         self.applied_model = Some(config.model.clone());
+        self.applied_model_stamp = model_stamp;
         self.refresh_choice_tier();
         let cloud_active = self.engine.prediction_enabled();
         self.indicator.set_enabled(config.general.menubar_indicator);
@@ -310,6 +313,15 @@ impl Host {
         if glossaries != self.glossary_files {
             self.glossary_files = glossaries;
             self.reload_glossaries();
+        }
+        let model_config = self.settings.config().model.clone();
+        let model_stamp = active_model_stamp(&model_config);
+        if model_stamp != self.applied_model_stamp {
+            self.unload_local_model();
+            self.applied_model_stamp = model_stamp;
+            if model_config.enabled {
+                self.load_local_model(&model_config);
+            }
         }
     }
 
@@ -423,6 +435,23 @@ fn code_word_files() -> Vec<(std::path::PathBuf, Option<std::time::SystemTime>, 
             qingjian_platform::code_schemes::words_snapshot(&dir)
         })
         .unwrap_or_default()
+}
+
+/// 当前启用模型目录的一级文件快照，用于识别原地更新或补齐模型文件。
+fn active_model_stamp(
+    model: &qingjian_platform::LocalModelConfig,
+) -> qingjian_platform::ModelFilesStamp {
+    if !model.enabled {
+        return Vec::new();
+    }
+    match model.name {
+        qingjian_platform::LocalModel::Zhiyi => paths::zhiyi_model_dir(model)
+            .map(|dir| qingjian_platform::model_dir_stamp(&dir))
+            .unwrap_or_default(),
+        qingjian_platform::LocalModel::Tongbian => paths::p2c_model_path()
+            .map(|path| qingjian_platform::model_dir_stamp(&path))
+            .unwrap_or_default(),
+    }
 }
 
 #[cfg(test)]

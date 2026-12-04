@@ -223,6 +223,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             rescore: RescoreMonitor::new(mtm),
             model_loader: None,
             applied_model: None,
+            applied_model_stamp: Vec::new(),
             last_resolved_tier: None,
             _power_observer: PowerObserver::new(mtm),
             updates: paths::user_dirs().map(|dirs| {

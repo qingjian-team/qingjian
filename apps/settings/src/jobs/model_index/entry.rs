@@ -27,7 +27,8 @@ impl Engine {
             // 1 是 1.4V2-Long-L12，2 是 zhen-feather（候选紧凑排、前缀掩码、选词整句共用一个头），
             // 3 是带 Unigram 分词 / Q4_0 嵌入 / PQ16 n-gram 表 / 256 上文的统一模型
             Self::Zhiyi => 3,
-            Self::Hanzhang => 1,
+            // 1 是旧版通变（无前文），2 是带 p2c-context-v1 左文与四模式条件 token 的新版通变
+            Self::Hanzhang => 2,
             Self::Unknown => 0,
         }
     }
@@ -115,14 +116,20 @@ pub struct ModelEntry {
 }
 
 impl ModelEntry {
-    /// 这一版输入法能不能列出它：引擎认得、有这台机器能跑的包、id 能当目录名。
+    /// 这一版输入法能不能列出它：引擎认得、id 能当目录名，且有本机可跑的包（或格式更新需要提示升级输入法）。
     pub(super) fn listed(&self) -> bool {
-        self.engine.local_model().is_some() && self.variant().is_some() && plain_id(&self.id)
+        self.engine.local_model().is_some()
+            && plain_id(&self.id)
+            && (self.variant().is_some() || (self.needs_newer_app() && !self.variants.is_empty()))
     }
 
     /// 格式比这一版输入法新：列出来但不能下，提示先更新输入法。
     pub fn needs_newer_app(&self) -> bool {
         self.engine_format > self.engine.supported_format()
+    }
+
+    pub(super) fn engine_format(&self) -> u16 {
+        self.engine_format
     }
 
     fn variant(&self) -> Option<&Variant> {
@@ -138,9 +145,15 @@ impl ModelEntry {
             })
     }
 
-    /// 这台机器要下的包有多大。
+    /// 这台机器要下的包有多大；需要更新输入法且暂无本机变体时回退首个变体的体积供展示。
     pub fn bytes(&self) -> u64 {
-        self.variant().map_or(0, |variant| variant.bytes)
+        self.variant()
+            .or_else(|| {
+                self.needs_newer_app()
+                    .then(|| self.variants.first())
+                    .flatten()
+            })
+            .map_or(0, |variant| variant.bytes)
     }
 
     pub fn target(&self) -> Option<Target> {
@@ -166,11 +179,61 @@ impl ModelEntry {
         downloads_dir().is_some_and(|dir| self.install_path(&dir).is_dir())
     }
 
+    /// 已装到本地的模型是不是比清单里的旧（或缺少 Release 标签标记的老版本安装）。
+    /// 弃用模型不再提示更新。
+    pub fn outdated(&self) -> bool {
+        downloads_dir().is_some_and(|dir| self.outdated_in(&dir))
+    }
+
+    pub(super) fn outdated_in(&self, downloads: &Path) -> bool {
+        if self.deprecated {
+            return false;
+        }
+        let dir = self.install_path(downloads);
+        if !dir.is_dir() {
+            return false;
+        }
+        if self.needs_newer_app() {
+            return true;
+        }
+        let Some(variant) = self.variant() else {
+            return false;
+        };
+        let tag_path = dir.join(qingjian_download::RELEASE_TAG_FILE);
+        std::fs::read_to_string(tag_path)
+            .map(|saved| saved.trim() != variant.tag)
+            .unwrap_or(true)
+    }
+
     /// 删掉装好的整个模型目录。
     pub fn remove(&self) -> Result<(), String> {
         let dir = downloads_dir().ok_or(tr("common.no_data_dir"))?;
-        std::fs::remove_dir_all(self.install_path(&dir))
+        let target = self.install_path(&dir);
+        remove_dir_all_retrying(&target)
             .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))
+    }
+}
+
+/// Windows 下刚把模型关掉时，输入法后台最多需要 ~1 秒释放 mmap 权重句柄，短暂重试后再删除目录。
+fn remove_dir_all_retrying(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        for attempt in 0..16 {
+            match std::fs::remove_dir_all(path) {
+                Ok(()) => return Ok(()),
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::PermissionDenied && attempt < 15 =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        std::fs::remove_dir_all(path)
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::remove_dir_all(path)
     }
 }
 

@@ -176,6 +176,9 @@ pub struct Router {
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: LocalModelConfig,
 
+    /// 当前启用模型的目录文件快照：原地更新或补齐模型文件时自动热重载。
+    applied_model_stamp: qingjian_platform::ModelFilesStamp,
+
     /// DLL 报来的聚焦会话光标前文：云联想按它带 `before` 上下文。TSF 只读光标前文，
     /// `after` 恒为空；组句结束 / 焦点切换即作废（新的组句 DLL 会再送）。
     surrounding_before: String,
@@ -237,6 +240,7 @@ impl Router {
             scheme_slot: SchemeSlot::default(),
             model_loader: None,
             applied_model: LocalModelConfig::default(),
+            applied_model_stamp: Vec::new(),
             surrounding_before: String::new(),
             rescore: RescoreState::default(),
             key_hint: KeyHintState::default(),

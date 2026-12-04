@@ -59,4 +59,9 @@ impl DownloadStatus {
             Some(Stage::Done) | None => DownloadState::Available,
         }
     }
+
+    /// 已安装项点击更新失败时，`state()` 会保留已安装控件；用这里把失败原因补显在卡片下方。
+    pub fn failed_reason(&self) -> Option<&str> {
+        matches!(self.stage, Some(Stage::Failed(_))).then_some(self.text.as_str())
+    }
 }

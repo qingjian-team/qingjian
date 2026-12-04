@@ -27,7 +27,7 @@ mod target;
 pub use downloads::Downloads;
 pub use error::DownloadError;
 pub use fetch::fetch_small;
-pub use install::Install;
+pub use install::{Install, RELEASE_TAG_FILE};
 pub use item::Item;
 pub use path::{is_safe_name, is_safe_rel_path};
 pub use remote_index::{IndexState, Listing, RemoteIndex, Status};

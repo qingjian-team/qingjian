@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use qingjian_platform::{LocalModel, LocalModelConfig};
+use qingjian_platform::{LocalModel, LocalModelConfig, ModelFilesStamp, model_dir_stamp};
 
 /// 下载的模型目录与随包根。
 #[derive(Debug, Clone, Default)]
@@ -63,6 +63,23 @@ impl ModelDirs {
         }
         tracing::warn!("zhiyi selected but not downloaded; running without the model");
         None
+    }
+
+    /// 当前启用模型目录的一级文件快照（静默检查，不打日志），用于检测原地更新。
+    pub(super) fn stamp(&self, wanted: &LocalModelConfig) -> ModelFilesStamp {
+        if !wanted.enabled {
+            return Vec::new();
+        }
+        match wanted.name {
+            LocalModel::Zhiyi => self
+                .downloaded
+                .as_deref()
+                .map(|downloaded| model_dir_stamp(&wanted.zhiyi_dir(downloaded)))
+                .unwrap_or_default(),
+            LocalModel::Tongbian => find_model(self.downloaded.as_deref(), &self.bundled_root)
+                .map(|path| model_dir_stamp(&path))
+                .unwrap_or_default(),
+        }
     }
 
     /// 装机时与 exe 同级，开发时是 `build.ps1` 取下来的那份。

@@ -55,12 +55,14 @@ impl Router {
             glossary_files: Vec::new(),
             applied_dictionaries: config.dictionaries.clone(),
             applied_model: config.model.clone(),
+            model_files: Vec::new(),
             applied_predict: config.predict.clone(),
             applied_language: assembly::learning_language(config),
         };
         reload.dictionary_files = reload.dict_snapshot();
         reload.glossary_files = reload.glossary_snapshot();
         reload.scheme_files = reload.scheme_snapshot();
+        reload.model_files = reload.model_snapshot().1;
         self.reload = Some(reload);
     }
 

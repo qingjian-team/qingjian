@@ -3,15 +3,18 @@
 //! 没下载给「下载」，下着给进度条与「取消」，下好了才有开关与「删除」；同一时间只开一个，开了这个就关掉别的，都关着就是不用模型（只按词库）。
 //! 开着的是知意（哪一版都一样）时下面出三档。
 
+use std::time::SystemTime;
+
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
     Button, DownloadRow, DownloadState, FieldValue, Look, RenderError, SettingRow, Ui, fields,
     group, paragraph, section_title, toolbar,
 };
-use qingjian_download::Item;
+use qingjian_download::{IndexState, Item, Status};
 use qingjian_platform::{CLIPBOARD_HISTORY_LIMITS, ClipboardEdge, ZhiyiTier};
 
 use crate::i18n::{tr, tr_args};
+use crate::jobs::download::describe;
 use crate::jobs::model_index::{Engine, ModelEntry};
 use crate::message::Message;
 use crate::shortcut::Shortcut;
@@ -36,8 +39,15 @@ pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         if native {
             out.push(section_title(ui, theme, tr("experimental.section_models"))?);
         }
-        let models = page.settings.model_index.state().items;
-        for entry in models
+        let index = page.settings.model_index.state();
+        let text = model_index_status(&index);
+        let note = paragraph(ui, theme, &text, None)?;
+        let refresh = Button::new(tr("dictionaries.refresh"))
+            .disabled(index.status == Status::Loading)
+            .build(ui, theme, "model-index", Message::FetchModelIndex)?;
+        out.push(toolbar(ui, theme, &[note, refresh])?);
+        for entry in index
+            .items
             .iter()
             .filter(|entry| !entry.deprecated || entry.installed())
         {
@@ -53,6 +63,35 @@ pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         out.extend(clipboard(ui, page)?);
     }
     Ok(out)
+}
+
+fn model_index_status(index: &IndexState<ModelEntry>) -> String {
+    let time = index.fetched_at.map(fetched_time);
+    match (&index.status, &time) {
+        (Status::Loading, _) => tr("dictionaries.list_refreshing").to_owned(),
+        (Status::Failed(error), Some(time)) => tr_args(
+            "dictionaries.list_stale",
+            &[("error", &describe(error)), ("time", time)],
+        ),
+        (Status::Failed(error), None) => {
+            tr_args("dictionaries.index_failed", &[("error", &describe(error))])
+        }
+        (Status::Fetched | Status::Idle, Some(time)) => {
+            tr_args("dictionaries.list_source", &[("time", time)])
+        }
+        (Status::Fetched | Status::Idle, None) => String::new(),
+    }
+}
+
+fn fetched_time(at: SystemTime) -> String {
+    jiff::Timestamp::try_from(at)
+        .map(|stamp| {
+            stamp
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
 }
 
 fn edge_label(edge: ClipboardEdge) -> &'static str {
@@ -272,7 +311,7 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     } else {
         None
     };
-    let state = status.state(installed.then_some(false));
+    let state = status.state(installed.then(|| entry.outdated()));
     let native = theme.look != Look::Plain;
     let size = megabytes(entry.bytes());
     let row = DownloadRow::new(&entry.name, state, labels())
@@ -300,6 +339,9 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
             ),
         )?;
     let mut rows = vec![row];
+    if installed && let Some(reason) = status.failed_reason() {
+        rows.push(paragraph(ui, theme, reason, None)?);
+    }
     if matches!(state, DownloadState::Installed { .. }) && on && entry.engine == Engine::Zhiyi {
         let model = &settings.config.model;
         let tier_options: &[ZhiyiTier] =

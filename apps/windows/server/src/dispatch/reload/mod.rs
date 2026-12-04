@@ -214,6 +214,7 @@ impl Router {
         if codes_changed {
             self.reload_aux_codes();
         }
+        self.reload_model_if_files_changed();
         if !config_changed {
             if words_changed && let Ok(config) = Config::load(&path) {
                 self.reload_schemes(&config);

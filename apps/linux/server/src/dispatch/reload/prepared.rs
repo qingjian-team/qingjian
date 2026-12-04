@@ -1,5 +1,7 @@
 //! 文件扫描、配置解析、词库和方案读取都在后台完成。
 
+use std::path::PathBuf;
+
 use qingjian_core::{Language, NoTranslator, Translator};
 use qingjian_dictionary::Dictionary;
 use qingjian_platform::{Config, LocalModelConfig, PreparedScheme, SchemeSlot};
@@ -21,8 +23,8 @@ pub(super) struct PreparedReload {
     pub(super) english: Option<Box<dyn Translator>>,
     /// 学习语言或释义表变化后的替换器。
     pub(super) translator: Option<Box<dyn Translator>>,
-    /// 需要启动或卸载的本地模型配置。
-    pub(super) model: Option<LocalModelConfig>,
+    /// 需要启动、重载或卸载的本地模型配置及当前解析到的模型路径。
+    pub(super) model: Option<(LocalModelConfig, Option<PathBuf>)>,
     /// 已初始化的云服务，包括从磁盘读取的用量记录。
     pub(super) cloud: Option<CloudServices>,
 }
@@ -91,9 +93,12 @@ impl PreparedReload {
         } else {
             None
         };
-        let model = (state.applied_config.model != state.applied_model)
-            .then(|| state.applied_config.model.clone());
-        if let Some(model) = &model {
+        let (model_path, model_files) = state.model_snapshot();
+        let model_changed = state.applied_config.model != state.applied_model
+            || (state.applied_config.model.enabled && model_files != state.model_files);
+        state.model_files = model_files;
+        let model = model_changed.then(|| (state.applied_config.model.clone(), model_path));
+        if let Some((model, _)) = &model {
             state.applied_model = model.clone();
         }
         let cloud = if state.applied_config.predict != state.applied_predict {

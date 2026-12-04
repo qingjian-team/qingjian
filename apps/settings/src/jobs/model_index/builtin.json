@@ -97,8 +97,8 @@
       "id": "hanzhang-tongbian",
       "name": "含章 通变",
       "engine": "hanzhang",
-      "engine_format": 1,
-      "version": "1.0.0",
+      "engine_format": 2,
+      "version": "2026-11-20",
       "description": "按拼音造句",
       "license": "GPL-3.0-or-later",
       "author": {
@@ -108,9 +108,9 @@
       "variants": [
         {
           "runtime": "candle",
-          "tag": "hanzhang-tongbian-v1.0.0",
+          "tag": "hanzhang-tongbian-2026-11-20",
           "archive_dir": "hanzhang/tongbian",
-          "bytes": 42502760
+          "bytes": 42440808
         }
       ]
     }

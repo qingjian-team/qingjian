@@ -130,6 +130,9 @@ pub struct Settings {
     /// 点过一次「删除」、等再点一次确认的模型（id）；点了别的就作废。
     pub remove_armed: Option<String>,
 
+    /// Windows 原地更新正开着的模型时先临时关掉让后台释放 mmap 句柄，更新取消或失败时再恢复。
+    pub(super) paused_for_update: Option<String>,
+
     /// 开着的短语编辑卡片。
     pub phrase: Option<PhraseEditor>,
 
@@ -236,6 +239,7 @@ impl Settings {
             dict_shelf: Shelf::default(),
             dict_remove_armed: None,
             remove_armed: None,
+            paused_for_update: None,
             phrase: None,
             stats: None,
             stats_cloud: false,

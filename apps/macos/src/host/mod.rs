@@ -282,6 +282,9 @@ pub struct Host {
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: Option<LocalModelConfig>,
 
+    /// 当前启用模型的目录文件快照：原地更新或补齐模型文件时自动热重载。
+    applied_model_stamp: qingjian_platform::ModelFilesStamp,
+
     /// 上次按自动档解析并应用的知意实际档位：变化时才记日志，避免重复刷屏。
     last_resolved_tier: Option<qingjian_core::ChoiceTier>,
 
