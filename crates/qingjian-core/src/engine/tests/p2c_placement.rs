@@ -121,3 +121,83 @@ fn a_reranker_does_not_generate_on_clean_pinyin() {
             .all(|c| c.kind != CandidateKind::Generated)
     );
 }
+
+/// 带分的生成器：联合排序只在生成结果都有分时才走。
+struct ScoredGenerator(&'static [(&'static str, f64)]);
+
+impl SentenceScorer for ScoredGenerator {
+    fn score(&self, _context: &str, _keys: &str, texts: &[&str]) -> Vec<f64> {
+        vec![-1.0; texts.len()]
+    }
+
+    fn generate_scored(
+        &self,
+        _context: &str,
+        _keys: &str,
+        _mode: crate::sentence::GenerationMode,
+        _beam: usize,
+        _max_chars: usize,
+    ) -> Vec<(String, f64)> {
+        self.0.iter().map(|(t, s)| ((*t).to_owned(), *s)).collect()
+    }
+
+    fn generates(&self) -> bool {
+        true
+    }
+}
+
+/// 什么词都不认识的语言模型：联合排序里各候选的三元分一样，名次只看生成分。
+struct Blank;
+
+impl crate::sentence::LanguageModel for Blank {
+    fn log_prob(&self, _previous: Option<&str>, _word: &str) -> Option<f64> {
+        None
+    }
+}
+
+/// 短输入接了联合排序也照旧词库首选排第一：生成分再高，也不压过还没学过的词库词（#807 `youpan` → U盘）。
+#[test]
+fn the_lexicon_top_word_leads_short_input_when_fusing() {
+    let dictionary = Dictionary::parse("优盘\tyou pan\t900000\n有盼\tyou pan\t1000\n").unwrap();
+    let mut engine = Engine::new(dictionary)
+        .with_language_model(Box::new(Blank))
+        .with_sentence_scorer(
+            Box::new(ScoredGenerator(&[("有判", -0.1)])),
+            None,
+            None,
+            None,
+        );
+    assert_eq!(
+        top(&mut engine, "youpan"),
+        [
+            ("优盘".to_owned(), CandidateKind::Chinese),
+            ("有判".to_owned(), CandidateKind::Generated),
+        ]
+    );
+}
+
+/// 短输入的首位跟着个人学习走：选过的词库词下次就排第一，联合排序不把它压回去。
+#[test]
+fn a_chosen_word_leads_short_input_when_fusing() {
+    let dictionary = Dictionary::parse("优盘\tyou pan\t900000\n有盼\tyou pan\t1000\n").unwrap();
+    let mut engine = Engine::new(dictionary)
+        .with_language_model(Box::new(Blank))
+        .with_learner(Box::new(CountingLearner(HashMap::new())))
+        .with_sentence_scorer(
+            Box::new(ScoredGenerator(&[("有判", -0.1)])),
+            None,
+            None,
+            None,
+        );
+    engine.set_input("youpan");
+    let chosen = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "有盼")
+        .expect("有盼 在候选里");
+    engine.commit(&chosen);
+    assert_eq!(top(&mut engine, "youpan")[0].0, "有盼");
+}

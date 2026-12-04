@@ -107,6 +107,11 @@ impl Vocab {
         self.index.get(&ch).copied().unwrap_or(UNK)
     }
 
+    /// 枚举字表里所有单字符 token 的 `(token_id, char)`（供构建端侧字音倒排表）。
+    pub(super) fn single_chars(&self) -> impl Iterator<Item = (u32, char)> + '_ {
+        self.index.iter().map(|(&ch, &id)| (id, ch))
+    }
+
     /// 逐字符编码，不认识的记 `UNK`。
     pub fn encode(&self, text: &str) -> Vec<u32> {
         text.chars().map(|ch| self.encode_char(ch)).collect()

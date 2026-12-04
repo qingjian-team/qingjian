@@ -1,12 +1,13 @@
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
 use qingjian_format::{Container, Kind, Metadata};
 
 use super::char_lm::{PrefixCache, Q8Matrix};
-use super::vocab::EOS;
+use super::phonetics::{BeamConstraintState, InputConstraint, PhoneticIndex};
+use super::vocab::{EOS, UNK};
 use super::{CharLm, ModelConfig, Vocab, find_model, qjm};
 use crate::NeuralError;
 use crate::device::default_device;
@@ -21,6 +22,9 @@ pub struct CharScorer {
 
     /// 最近一段前文的 K / V 缓存（前文 token 与缓存）：一次组句里前文不变，候选换了只算候选。
     cache: Mutex<Option<(Vec<u32>, PrefixCache)>>,
+
+    /// 由引擎词库注入的单字读音倒排索引（用于端侧字音约束与 `head` 行剪枝）。
+    phonetics: OnceLock<PhoneticIndex>,
 }
 
 impl CharScorer {
@@ -95,7 +99,22 @@ impl CharScorer {
             vocab,
             metadata,
             cache: Mutex::new(None),
+            phonetics: OnceLock::new(),
         })
+    }
+
+    /// 注入词库单字读音表以启用端侧轻量字音约束与 `head` 行剪枝（仅首次有效）。
+    pub(super) fn set_phonetics(&self, readings: &[(char, Vec<String>)]) {
+        if readings.is_empty() {
+            return;
+        }
+        let _ = self
+            .phonetics
+            .set(PhoneticIndex::build(&self.vocab, readings));
+    }
+
+    pub(super) fn phonetics(&self) -> Option<&PhoneticIndex> {
+        self.phonetics.get()
     }
 
     /// 加载好的模型本体：逐字生成一类的实验直接用它。
@@ -116,6 +135,137 @@ impl CharScorer {
     /// 与字级重排使用相同的求和口径；超长输入报错，不截断用户拼音。
     pub fn score_p2c(&self, keys: &str, texts: &[&str]) -> Result<Vec<f64>, NeuralError> {
         self.score_p2c_with_context(keys, "", texts)
+    }
+
+    /// 用新版通变的前文条件与输入任务模式给给定候选打分；`include_eos` 为真时与束搜索分数同口径，
+    /// 优先走 CPU Q8 前缀复用快路径（紧跟束搜索时零前缀开销）。
+    pub fn score_p2c_with_mode(
+        &self,
+        keys: &str,
+        context: &str,
+        mode: qingjian_core::sentence::GenerationMode,
+        texts: &[&str],
+        include_eos: bool,
+    ) -> Result<Vec<f64>, NeuralError> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tails: Vec<Vec<u32>> = texts.iter().map(|text| self.vocab.encode(text)).collect();
+        let max_tail = tails.iter().map(Vec::len).max().unwrap_or(0);
+        let cfg = self.model.config();
+        let strict = cfg.input_spec.uses_context() || cfg.input_spec.input_modes;
+        // 与 P2c::convert_with_mode 保持一致的 output_budget，最大化 LCP 前缀缓存命中
+        let output_budget = if strict {
+            32usize
+                .min(keys.len().saturating_add(2))
+                .max(max_tail + usize::from(include_eos))
+                .max(1)
+        } else {
+            max_tail + usize::from(include_eos)
+        };
+        let prefix =
+            super::p2c::p2c_prefix_with_mode(&self.vocab, cfg, keys, context, mode, output_budget)?;
+        let tail_slices: Vec<&[u32]> = tails.iter().map(Vec::as_slice).collect();
+        let per_tail_allowed = if include_eos
+            && let Some(idx) = self.phonetics()
+            && let Some(c) = InputConstraint::new(idx, keys, mode)
+        {
+            let mut forbidden = vec![0, UNK];
+            if let Some(sep) = self.vocab.sep() {
+                forbidden.push(sep);
+            }
+            for name in [
+                "<ctx>",
+                "<right>",
+                "<input:full>",
+                "<input:partial>",
+                "<input:abbreviated>",
+                "<input:typo>",
+            ] {
+                if let Some(id) = self.vocab.special(name) {
+                    forbidden.push(id);
+                }
+            }
+            let f_slice: &[u32] = if strict { &forbidden } else { &[] };
+            let lists: Vec<_> = tails
+                .iter()
+                .map(|tail| {
+                    let mut state = BeamConstraintState::initial();
+                    let mut pos_lists = Vec::with_capacity(tail.len() + 1);
+                    for (pos, &tok) in tail.iter().enumerate() {
+                        let allowed = c.allowed_tokens(&state, f_slice, strict && pos == 0);
+                        if !allowed.contains(&tok) {
+                            return None;
+                        }
+                        pos_lists.push(allowed);
+                        state = c.advance(&state, tok)?;
+                    }
+                    let eos_allowed = c.allowed_tokens(&state, f_slice, false);
+                    if !eos_allowed.contains(&EOS) {
+                        return None;
+                    }
+                    pos_lists.push(eos_allowed);
+                    Some(pos_lists)
+                })
+                .collect();
+            Some(lists)
+        } else {
+            None
+        };
+        if let Some(scores) = self.model.score_fast_p2c(
+            &prefix,
+            &tail_slices,
+            include_eos,
+            per_tail_allowed.as_deref(),
+        ) {
+            return Ok(scores);
+        }
+        // 非 CPU Q8 后端（如 Metal）回退到 Candle 前缀缓存路径
+        let mut head = prefix;
+        let sep = head.pop().expect("P2C prefix ends in separator");
+        let width = (max_tail + usize::from(include_eos)).max(1);
+        let batch = tails.len();
+        let mut flat = vec![0u32; batch * width];
+        let mut targets = vec![0u32; batch * width];
+        for (row, tail) in tails.iter().enumerate() {
+            flat[row * width] = sep;
+            let feed = if include_eos {
+                tail.len()
+            } else {
+                tail.len().saturating_sub(1)
+            };
+            if feed > 0 {
+                flat[row * width + 1..row * width + 1 + feed].copy_from_slice(&tail[..feed]);
+            }
+            if !tail.is_empty() {
+                targets[row * width..row * width + tail.len()].copy_from_slice(tail);
+            }
+            if include_eos {
+                targets[row * width + tail.len()] = EOS;
+            }
+        }
+        let idx = Tensor::from_vec(flat, (batch, width), self.model.device())?;
+        let targets = Tensor::from_vec(targets, (batch, width, 1), self.model.device())?;
+        let mut guard = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.as_ref().is_none_or(|(ids, _)| ids != &head) {
+            let cache = self.model.prefix_cache(&head)?;
+            *guard = Some((head, cache));
+        }
+        let (_, cache) = guard.as_ref().expect("filled above");
+        let lp = self.model.log_probs_after(cache, &idx)?;
+        drop(guard);
+        let picked = lp.gather(&targets, 2)?.squeeze(2)?.to_vec2::<f32>()?;
+        Ok(tails
+            .iter()
+            .zip(picked)
+            .map(|(tail, row)| {
+                let take = tail.len() + usize::from(include_eos);
+                row[..take].iter().map(|&v| f64::from(v)).sum()
+            })
+            .collect())
     }
 
     /// 用新版通变的前文条件给给定候选打分。

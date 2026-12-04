@@ -400,7 +400,8 @@ P2C 自由生成实验：`--eval-text <集> --eval-generate data/models/hanzhang
 「读不通」三条：最优切分里有不完整音节、切分没覆盖到末尾（`woyongvscodexiedaima` 的 `v` 起不了音节）、拼写纠错生效
 （`womaileyigeiphone` 的 `phone` 被当成敲错的 `paone`）。拼音干净的输入一条都不触发，常态零成本；
 异步打分器下走同一次 `request_rescoring`（`Job.generate`），按键回调不等它。
-`GENERATE_BEAM` = 5、`GENERATE_MAX_CHARS` = 32、`GENERATED_CANDIDATES` = 2、`MIN_GENERATED_LETTERS` = 6；双拼 / 注音不走（按键不是模型见过的字母）。
+`GENERATE_BEAM` = 4（对齐 Q8 `4×4` 微内核）、`GENERATE_MAX_CHARS` = 32、`MIN_GENERATED_LETTERS` = 6；双拼 / 注音不走（按键不是模型见过的字母）。
+拼音干净、接了三元语言模型且生成结果都带分时，生成整句与词图整句合进一个池子按 `P2C 分 + 0.6 × 三元分 + 个人学习增量` 联合排序（`FUSION_LM_ALPHA`，`fuse_generated_and_lattice`）；没进束的前 2 条词图整句补算同口径 P2C 分（`FUSION_RESCORED`，带输入模式与 `<eos>`，存在 `ModeScores`，不混进重打分那张表）：同步打分器当场补，异步的在等生成时就把词图整句一并送去后台，生成结果回来那次查询就有分可比。短输入（不到 `GENERATED_LEAD_MIN_SYLLABLES`）词图首条整句、没有就词级首选照旧排第一，词级候选也不拉进池子：放开时冷启动开发集短句首选 +4.3 个点，但冻结回放里首位夹英文字母的错首选从 58 条涨到 114 条（`haidei` → 还得I），`youpan` 的 U盘 掉到第 5。不融合时只取前 2 条生成整句。
 生成的候选没有音节对齐，上屏吃掉整段作用域、不记学习。漏的是「英文词本身就是合法拼音」那种（`zhegeapihenhaoyong` 的 `api` 读成 `a pi`），
 光看切分分不出来。
 

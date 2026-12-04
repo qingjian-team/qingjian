@@ -11,6 +11,7 @@ use crate::engine::keys::take_last_chars;
 use crate::sentence::{Conversion, GenerationMode};
 
 mod cache;
+mod mode_scores;
 mod wake;
 mod worker;
 
@@ -22,14 +23,21 @@ pub use wake::Wake;
 pub(crate) use wake::WakeSlot;
 pub(crate) use worker::RescoreWorker;
 
-/// 直接生成整句时的 beam 宽度。5 是 2026-09-24 在冻结集上量的：beam 5 首选 51.9%、前五 73.5%，
-/// 再宽只换来零点几个点，延迟却线性涨。
-const GENERATE_BEAM: usize = 5;
+/// 缓存与后台线程共享的单次生成结果：`(前文, 按键, 输入模式, 带分候选列表)`。
+pub(super) type GeneratedEntry = (String, String, GenerationMode, Vec<(String, f64)>);
+
+/// 直接生成整句时的 beam 宽度：4 刚好对齐 Q8 `4×4` SIMD 微内核宽度（零第 5 束 `4×1` 尾巴），
+/// 配合端侧字音约束与章句三元融合后，跨场景整句首选与 beam 5 持平或更高，p95 降 3.6–4.9 ms。
+const GENERATE_BEAM: usize = 4;
+
+/// 联合排序时给几条没进束的词图整句补算同口径 P2C 分；再往后的按束里最低分兜底。
+pub(super) const FUSION_RESCORED: usize = 2;
 
 /// 生成长度上限（字）。超过这个长度的输入用户早就分段上屏了，放开只会让最坏情况的延迟没有上界。
 const GENERATE_MAX_CHARS: usize = 32;
 
-/// 生成出来的整句最多取几条当候选。
+/// 生成出来的整句最多取几条当候选（非融合单测入口用）。
+#[cfg(test)]
 const GENERATED_CANDIDATES: usize = 2;
 
 impl Engine {
@@ -127,31 +135,87 @@ impl Engine {
     /// 同步打分器当场生成，异步的先记下、等壳在用户停顿后取（与重打分同一次请求）。
     #[cfg(test)]
     pub(super) fn generated_sentences(&self, keys: &str) -> Vec<String> {
-        self.generated_sentences_with_mode(keys, GenerationMode::Full)
+        self.generated_sentences_scored_with_mode(keys, GenerationMode::Full)
+            .into_iter()
+            .take(GENERATED_CANDIDATES)
+            .map(|(text, _)| text)
+            .collect()
     }
 
-    pub(super) fn generated_sentences_with_mode(
+    /// 返回最多 `GENERATE_BEAM` 条带 P2C log 概率分的生成整句（供联合重排使用）。
+    pub(super) fn generated_sentences_scored_with_mode(
         &self,
         keys: &str,
         mode: GenerationMode,
-    ) -> Vec<String> {
+    ) -> Vec<(String, f64)> {
         if keys.is_empty() || !self.has_sentence_scorer() {
             return Vec::new();
         }
         let mut cache = self.neural_cache.borrow_mut();
         let context = self.rescoring_context();
-        if let Some(texts) = cache.generated(&context, keys, mode) {
-            return texts.iter().take(GENERATED_CANDIDATES).cloned().collect();
+        if let Some(items) = cache.generated(&context, keys, mode) {
+            return items.to_vec();
         }
         let Some(scorer) = &self.sentence_scorer else {
             cache.want_generation(&context, keys, mode);
             return Vec::new();
         };
-        let texts =
-            scorer.generate_with_mode(&context, keys, mode, GENERATE_BEAM, GENERATE_MAX_CHARS);
-        let out = texts.iter().take(GENERATED_CANDIDATES).cloned().collect();
-        cache.insert_generated(&context, keys, mode, texts);
-        out
+        let items = scorer.generate_scored(&context, keys, mode, GENERATE_BEAM, GENERATE_MAX_CHARS);
+        cache.insert_generated(&context, keys, mode, items.clone());
+        items
+    }
+
+    /// 按与生成完全一致的 `(context, keys, mode)` 口径补算若干候选的 P2C log 概率。
+    /// 同步打分器当场补；异步的先记下，随下一次 [`Self::request_rescoring`] 送去后台，这一轮缺分的返回 `None`。
+    pub(super) fn score_p2c_candidates(
+        &self,
+        keys: &str,
+        mode: GenerationMode,
+        texts: &[&str],
+    ) -> Vec<Option<f64>> {
+        if texts.is_empty() || !self.has_sentence_scorer() {
+            return vec![None; texts.len()];
+        }
+        let context = self.rescoring_context();
+        let mut cache = self.neural_cache.borrow_mut();
+        let scores = cache.mode_scores_mut();
+        scores.ensure_condition(&context, keys, mode);
+        let mut missing: Vec<&str> = Vec::new();
+        for &text in texts {
+            if scores.get(text).is_none() && !missing.contains(&text) {
+                missing.push(text);
+            }
+        }
+        if !missing.is_empty() {
+            match &self.sentence_scorer {
+                Some(scorer) => {
+                    let computed = scorer.score_with_mode(&context, keys, mode, &missing);
+                    if computed.len() == missing.len() {
+                        for (&text, score) in missing.iter().zip(computed) {
+                            scores.insert(text, score);
+                        }
+                    }
+                }
+                None => missing.iter().for_each(|text| scores.want(text)),
+            }
+        }
+        texts.iter().map(|t| scores.get(t)).collect()
+    }
+
+    /// 异步打分器还在等这段按键的生成结果时，把可能进联合排序的词图整句一并记下补分，
+    /// 生成结果回来的那次查询就有同口径的分可比，不必再等一轮。
+    pub(super) fn prefetch_p2c_scores(&self, keys: &str, mode: GenerationMode, texts: &[&str]) {
+        if self.sentence_scorer.is_some() || texts.is_empty() {
+            return;
+        }
+        let context = self.rescoring_context();
+        let mut cache = self.neural_cache.borrow_mut();
+        let scores = cache.mode_scores_mut();
+        scores.ensure_condition(&context, keys, mode);
+        // 束里最多 `GENERATE_BEAM` 条与词图重合，再往后 `FUSION_RESCORED` 条就盖住联合排序要补分的那几条
+        for text in texts.iter().take(GENERATE_BEAM + FUSION_RESCORED) {
+            scores.want(text);
+        }
     }
 
     /// 最近一次查询里有整句路径还没拿到神经分、或有整段还没生成：壳该在用户停顿后调 [`Self::request_rescoring`]。
@@ -159,7 +223,9 @@ impl Engine {
         self.choice_pending()
             || self.rescorer.is_some() && {
                 let cache = self.neural_cache.borrow();
-                cache.has_wanted() || cache.wanted_generation().is_some()
+                cache.has_wanted()
+                    || cache.wanted_generation().is_some()
+                    || cache.mode_scores().has_wanted()
             }
     }
 
@@ -172,19 +238,24 @@ impl Engine {
         let mut cache = self.neural_cache.borrow_mut();
         let wanted = cache.take_wanted();
         let generate = cache.take_wanted_generation();
-        if wanted.is_empty() && generate.is_none() {
+        let mode_texts = cache.mode_scores_mut().take_wanted();
+        if wanted.is_empty() && generate.is_none() && mode_texts.is_none() {
             return chose;
         }
         tracing::debug!(
             texts = wanted.len(),
             generate = generate.is_some(),
-            "神经请求"
+            mode_texts = mode_texts
+                .as_ref()
+                .map_or(0, |(_, _, _, texts)| texts.len()),
+            "neural request"
         );
         worker.submit(
             cache.context().to_owned(),
             cache.keys().to_owned(),
             wanted,
             generate,
+            mode_texts,
         );
         true
     }
@@ -206,6 +277,9 @@ impl Engine {
                 && context == self.rescoring_context()
             {
                 cache.insert_generated(&context, &keys, mode, texts);
+            }
+            if let Some((request, scores)) = &scored.mode_scored {
+                cache.mode_scores_mut().insert_scored(request, scores);
             }
             if scored.context != cache.context()
                 || scored.keys != cache.keys()

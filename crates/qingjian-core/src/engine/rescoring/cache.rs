@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::GeneratedEntry;
+use super::mode_scores::ModeScores;
 use crate::sentence::GenerationMode;
 
 /// 神经分缓存：一组条件（前文 + 用户按键）下各整句文本的神经分。
@@ -21,15 +23,18 @@ pub(crate) struct NeuralCache {
     /// 还没有分、等着送去后台的文本（不重复）。
     wanted: Vec<String>,
 
-    /// 模型不经词图、直接按按键生成的整句，连同生成时用的那段按键。
+    /// 模型不经词图、直接按按键生成的整句（附 P2C log 概率分），连同生成时用的那段按键。
     ///
     /// 这段按键与打分用的 `keys` 不是一回事：打分的条件是某一批路径覆盖的那段（英文尾巴那条只覆盖头段），
     /// 生成的条件永远是整段作用域。所以自带一份键，不跟着 [`Self::ensure_condition`] 作废。
     /// 新版通变还用光标前文与输入模式，所以缓存同时匹配三者。
-    generated: Option<(String, String, GenerationMode, Vec<String>)>,
+    generated: Option<GeneratedEntry>,
 
     /// 还没生成、等着送去后台的那段按键与模式。
     generation_wanted: Option<(String, String, GenerationMode)>,
+
+    /// 联合排序给词图整句补的同口径 P2C 分，条件跟着生成走，不跟着 [`Self::ensure_condition`] 作废。
+    mode_scores: ModeScores,
 }
 
 /// 缓存最多留多少条文本：前文不变时一次组句里的候选也就几十条，超过说明有别的东西在刷。
@@ -83,8 +88,13 @@ impl NeuralCache {
         std::mem::take(&mut self.wanted)
     }
 
-    /// 这段按键上生成好的整句；还没生成过返回 `None`。
-    pub fn generated(&self, context: &str, keys: &str, mode: GenerationMode) -> Option<&[String]> {
+    /// 这段按键上生成好的带分整句；还没生成过返回 `None`。
+    pub fn generated(
+        &self,
+        context: &str,
+        keys: &str,
+        mode: GenerationMode,
+    ) -> Option<&[(String, f64)]> {
         self.generated
             .as_ref()
             .filter(|(before, cached, m, _)| before == context && cached == keys && *m == mode)
@@ -96,7 +106,7 @@ impl NeuralCache {
         context: &str,
         keys: &str,
         mode: GenerationMode,
-        texts: Vec<String>,
+        texts: Vec<(String, f64)>,
     ) {
         if self
             .generation_wanted
@@ -123,6 +133,14 @@ impl NeuralCache {
     pub fn take_wanted_generation(&mut self) -> Option<(String, String, GenerationMode)> {
         self.generation_wanted.take()
     }
+
+    pub fn mode_scores(&self) -> &ModeScores {
+        &self.mode_scores
+    }
+
+    pub fn mode_scores_mut(&mut self) -> &mut ModeScores {
+        &mut self.mode_scores
+    }
 }
 
 #[cfg(test)]
@@ -134,7 +152,12 @@ mod tests {
     fn late_generation_does_not_clear_request_for_new_context() {
         let mut cache = NeuralCache::default();
         cache.want_generation("新", "ni", GenerationMode::Full);
-        cache.insert_generated("旧", "ni", GenerationMode::Full, vec!["你".to_owned()]);
+        cache.insert_generated(
+            "旧",
+            "ni",
+            GenerationMode::Full,
+            vec![("你".to_owned(), -1.0)],
+        );
         assert!(cache.generated("新", "ni", GenerationMode::Full).is_none());
         assert_eq!(
             cache.take_wanted_generation(),

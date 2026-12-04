@@ -7,6 +7,7 @@ mod char_lm;
 mod config;
 mod core_scorer;
 mod p2c;
+mod phonetics;
 pub mod qjm;
 mod scorer;
 mod vocab;

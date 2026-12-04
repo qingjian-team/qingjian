@@ -443,17 +443,44 @@ impl Engine {
         self.predictor = predictor;
     }
 
+    /// 收集主词库与附加词库中的单字读音表（供 P2C 生成器构建端侧字音约束与 `head` 行剪枝索引）；
+    /// 跳过百万级通用词库以避免冷启动扫描开销（主词库已完整覆盖单字读音）。
+    fn extract_single_char_readings(&self) -> Vec<(char, Vec<String>)> {
+        let mut map: std::collections::HashMap<char, Vec<String>> =
+            std::collections::HashMap::with_capacity(8192);
+        for dict in std::iter::once(&self.dictionary).chain(&self.extra_dictionaries) {
+            for hit in dict.entries() {
+                let mut chars = hit.text.chars();
+                if let (Some(ch), None) = (chars.next(), chars.next())
+                    && !ch.is_ascii()
+                    && hit.syllable_count() == 1
+                    && let Some(syl) = hit.syllables().next()
+                {
+                    let entry = map.entry(ch).or_default();
+                    if !entry.iter().any(|s| s == syl) {
+                        entry.push(syl.to_owned());
+                    }
+                }
+            }
+        }
+        map.into_iter().collect()
+    }
+
     /// 挂上同步的整句重打分器（字级 Transformer，查询里当场打分，评测用）。`weight` 是神经分的权重 λ，
     /// `margin` 是参与重排的路径分门槛（nat），`context` 是给模型看的前文字符数；
     /// `None` 用缺省 [`NEURAL_WEIGHT`] / [`NEURAL_MARGIN`] / [`RESCORE_CONTEXT_CHARS`]。
     pub fn with_sentence_scorer(
         mut self,
-        scorer: Box<dyn SentenceScorer>,
+        mut scorer: Box<dyn SentenceScorer>,
         weight: Option<f64>,
         margin: Option<f64>,
         context: Option<usize>,
     ) -> Self {
         self.generative = scorer.generates();
+        if self.generative {
+            let readings = self.extract_single_char_readings();
+            scorer.attach_readings(&readings);
+        }
         self.sentence_scorer = Some(scorer);
         self.rescorer = None;
         self.set_neural_parameters(weight, margin, context);
@@ -481,9 +508,15 @@ impl Engine {
     }
 
     /// 运行时换 / 卸异步重打分器（壳里模型在后台加载完才接上，配置关掉就卸）。
-    pub fn set_async_sentence_scorer(&mut self, scorer: Option<Box<dyn SentenceScorer>>) {
+    pub fn set_async_sentence_scorer(&mut self, mut scorer: Option<Box<dyn SentenceScorer>>) {
         self.sentence_scorer = None;
         self.generative = scorer.as_ref().is_some_and(|s| s.generates());
+        if self.generative
+            && let Some(ref mut s) = scorer
+        {
+            let readings = self.extract_single_char_readings();
+            s.attach_readings(&readings);
+        }
         let wake = self.wake.clone();
         self.rescorer = scorer.map(|scorer| super::rescoring::RescoreWorker::spawn(scorer, wake));
         *self.neural_cache.borrow_mut() = super::rescoring::NeuralCache::default();

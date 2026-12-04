@@ -62,14 +62,14 @@ impl Engine {
         keys: &str,
         corrected: bool,
         sentences: &[Candidate],
-    ) -> (Vec<Candidate>, bool) {
+    ) -> (Vec<(Candidate, f64)>, bool, GenerationMode, bool) {
         if keys.len() < MIN_GENERATED_LETTERS
             || self.shuangpin.is_some()
             || self.zhuyin
             || !keys.bytes().all(is_p2c_key_byte)
             || !keys.bytes().any(|b| b.is_ascii_alphabetic())
         {
-            return (Vec::new(), false);
+            return (Vec::new(), false, GenerationMode::Full, false);
         }
         // `best.letters()` 只计入切出来的字母（不含 `'`、数字或符号），全字母且切满才算完整覆盖
         let pure_lowercase = keys.bytes().all(|b| b.is_ascii_lowercase());
@@ -78,11 +78,13 @@ impl Engine {
         let clean = incomplete == 0 && covers_all && !corrected;
         let generator = self.generates_sentences();
         if clean && !generator {
-            return (Vec::new(), false);
+            return (Vec::new(), false, GenerationMode::Full, false);
         }
         let unfinished = incomplete == 1 && best.last_is_partial() && covers_all;
         let has_implied = best.syllables.iter().any(|s| s.implied.is_some());
-        let abbreviated = covers_all && !corrected && (incomplete >= 2 || has_implied);
+        let abbreviated = covers_all
+            && !corrected
+            && (incomplete >= 2 || (incomplete == 1 && !best.last_is_partial()) || has_implied);
         let mode = if corrected {
             GenerationMode::Typo
         } else if unfinished {
@@ -97,21 +99,29 @@ impl Engine {
         } else {
             !generator || !(unfinished || corrected || abbreviated)
         };
-        let mut out: Vec<Candidate> = Vec::new();
-        for text in self.generated_sentences_with_mode(keys, mode) {
+        let mut out: Vec<(Candidate, f64)> = Vec::new();
+        for (text, score) in self.generated_sentences_scored_with_mode(keys, mode) {
             // 一个汉字都没有的（整段被当成英文原样抄回来）不算候选：那条路英文词表那边本来就有
-            if !text.chars().any(sentence::is_han) || out.iter().any(|c| c.text == text) {
+            if !text.chars().any(sentence::is_han) || out.iter().any(|(c, _)| c.text == text) {
                 continue;
             }
-            out.push(Candidate {
-                text,
-                kind: CandidateKind::Generated,
-                syllables: Vec::new(),
-                reading: None,
-                translation: None,
-                aux_code: None,
-            });
+            out.push((
+                Candidate {
+                    text,
+                    kind: CandidateKind::Generated,
+                    syllables: Vec::new(),
+                    reading: None,
+                    translation: None,
+                    aux_code: None,
+                },
+                score,
+            ));
         }
-        (out, lead)
+        // 异步打分器还没生成出来：把词图整句一并记下补分，生成结果回来那次查询就能直接联合排序
+        if out.is_empty() && clean && generator && !self.language_model.is_empty() {
+            let texts: Vec<&str> = sentences.iter().map(|c| c.text.as_str()).collect();
+            self.prefetch_p2c_scores(keys, mode, &texts);
+        }
+        (out, lead, mode, clean)
     }
 }

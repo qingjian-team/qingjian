@@ -180,6 +180,7 @@ impl CharLm {
         prefix: &[u32],
         max_beam: usize,
         max_steps: usize,
+        first_allowed: Option<&[u32]>,
         forbidden: &[u32],
         block_eos_step0: bool,
         f: impl FnOnce(&mut FastBeamSession<'_>, BeamTopK) -> R + Send,
@@ -192,10 +193,31 @@ impl CharLm {
                 max_beam,
                 max_steps,
                 max_beam,
+                first_allowed,
                 forbidden,
                 block_eos_step0,
             );
             f(&mut session, first_top)
+        }))
+    }
+
+    /// 在推理线程池内复用快路径前缀缓存，计算每条候选序列的精确 P2C log 概率（与束搜索同口径）。
+    pub(crate) fn score_fast_p2c(
+        &self,
+        prefix: &[u32],
+        tails: &[&[u32]],
+        include_eos: bool,
+        per_tail_allowed: Option<&[cpu_fast::TailAllowed]>,
+    ) -> Option<Vec<f64>> {
+        let weights = self.fast.as_ref()?;
+        Some(threads::install(|| {
+            FastBeamSession::score_after_prefix(
+                weights,
+                prefix,
+                tails,
+                include_eos,
+                per_tail_allowed,
+            )
         }))
     }
 

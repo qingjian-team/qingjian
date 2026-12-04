@@ -64,8 +64,39 @@ pub trait SentenceScorer: Send {
         self.generate_with_context(context, keys, beam, max_chars)
     }
 
+    /// 生成带 P2C log 概率分数的整句候选（按分数降序）；未实现者退回 [`Self::generate_with_mode`] 并附 `f64::NAN`。
+    fn generate_scored(
+        &self,
+        context: &str,
+        keys: &str,
+        mode: GenerationMode,
+        beam: usize,
+        max_chars: usize,
+    ) -> Vec<(String, f64)> {
+        self.generate_with_mode(context, keys, mode, beam, max_chars)
+            .into_iter()
+            .map(|text| (text, f64::NAN))
+            .collect()
+    }
+
+    /// 按与 [`Self::generate_scored`] 完全一致的条件（含输入模式与 `<eos>` 终止概率）给给定候选打分，
+    /// 供联合排序校准词图候选与生成候选；未实现者退回 [`Self::score`]。
+    fn score_with_mode(
+        &self,
+        context: &str,
+        keys: &str,
+        _mode: GenerationMode,
+        texts: &[&str],
+    ) -> Vec<f64> {
+        self.score(context, keys, texts)
+    }
+
     /// 是生成器（P2C）：整句以它生成的为主，不再拿它重排词图的路径；词图只在拼音没打完、敲错纠正过时兜底。
     fn generates(&self) -> bool {
         false
     }
+
+    /// 注入词库单字读音表（`字 -> 全拼音节列表`），供端侧轻量字音约束与输出层 `head` 行剪枝；
+    /// 不需要约束的打分器忽略即可。
+    fn attach_readings(&mut self, _readings: &[(char, Vec<String>)]) {}
 }

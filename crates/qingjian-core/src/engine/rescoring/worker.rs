@@ -4,8 +4,8 @@ use std::thread::JoinHandle;
 
 use crate::sentence::{GenerationMode, SentenceScorer};
 
-use super::WakeSlot;
-use super::{GENERATE_BEAM, GENERATE_MAX_CHARS};
+use super::mode_scores::ModeRequest;
+use super::{GENERATE_BEAM, GENERATE_MAX_CHARS, GeneratedEntry, WakeSlot};
 
 /// 一次后台任务：两个条件与一批要打分的文本，外加可选的「直接按这段按键生成整句」。
 /// 两件事合成一条任务是因为它们都在用户停顿后一起发出，而排队的任务只算最新一条。
@@ -19,6 +19,9 @@ struct Job {
 
     /// 要生成整句的那段按键与模式（整段作用域）；`None` 就只打分。
     generate: Option<(String, String, GenerationMode)>,
+
+    /// 联合排序要补同口径 P2C 分的词图整句；与 `generate` 同条件时，进了束的不再补。
+    mode_texts: Option<ModeRequest>,
 }
 
 /// 后台算好的结果，与任务一一对应。
@@ -31,8 +34,11 @@ pub(crate) struct Scored {
     pub texts: Vec<String>,
     pub scores: Vec<f64>,
 
-    /// 生成用的按键、模式与生成出来的整句，对应任务里的 `generate`。
-    pub generated: Option<(String, String, GenerationMode, Vec<String>)>,
+    /// 生成用的按键、模式与生成出来的带分整句，对应任务里的 `generate`。
+    pub generated: Option<GeneratedEntry>,
+
+    /// 实际补了分的那批文本与各自的分，对应任务里的 `mode_texts`。
+    pub mode_scored: Option<(ModeRequest, Vec<f64>)>,
 }
 
 /// 后台打分线程：模型前向要几十毫秒，不能放在按键回调里。
@@ -70,7 +76,7 @@ impl RescoreWorker {
                     );
                     let generated = job.generate.map(|(context, keys, mode)| {
                         let started = std::time::Instant::now();
-                        let texts = scorer.generate_with_mode(
+                        let texts = scorer.generate_scored(
                             &context,
                             &keys,
                             mode,
@@ -86,6 +92,25 @@ impl RescoreWorker {
                         );
                         (context, keys, mode, texts)
                     });
+                    let mode_scored = job.mode_texts.map(|(context, keys, mode, texts)| {
+                        let in_beam = |text: &String| {
+                            generated.as_ref().is_some_and(|(c, k, m, items)| {
+                                *c == context
+                                    && *k == keys
+                                    && *m == mode
+                                    && items.iter().any(|(t, _)| t == text)
+                            })
+                        };
+                        let texts: Vec<String> =
+                            texts.into_iter().filter(|t| !in_beam(t)).collect();
+                        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+                        let scores = if refs.is_empty() {
+                            Vec::new()
+                        } else {
+                            scorer.score_with_mode(&context, &keys, mode, &refs)
+                        };
+                        ((context, keys, mode, texts), scores)
+                    });
                     let done = Scored {
                         serial: job.serial,
                         context: job.context,
@@ -93,6 +118,7 @@ impl RescoreWorker {
                         texts: job.texts,
                         scores,
                         generated,
+                        mode_scored,
                     };
                     if result_tx.send(done).is_err() {
                         break;
@@ -102,7 +128,9 @@ impl RescoreWorker {
             })
             .ok();
         if handle.is_none() {
-            tracing::warn!("起不了神经重打分线程，本次不用模型");
+            tracing::warn!(
+                "failed to start the neural rescoring thread; running without the model"
+            );
         }
         Self {
             jobs,
@@ -127,6 +155,7 @@ impl RescoreWorker {
         keys: String,
         texts: Vec<String>,
         generate: Option<(String, String, GenerationMode)>,
+        mode_texts: Option<ModeRequest>,
     ) {
         let serial = self.latest.get() + 1;
         self.latest.set(serial);
@@ -138,10 +167,11 @@ impl RescoreWorker {
                 keys,
                 texts,
                 generate,
+                mode_texts,
             })
             .is_err()
         {
-            tracing::warn!("神经重打分线程已退出");
+            tracing::warn!("neural rescoring thread has exited");
         }
     }
 

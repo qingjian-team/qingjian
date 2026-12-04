@@ -5,6 +5,7 @@ use qingjian_core::sentence::GenerationMode;
 
 use super::CharLm;
 use super::config::ModelConfig;
+use super::phonetics::{BeamConstraintState, InputConstraint, PhoneticIndex};
 use super::vocab::{EOS, UNK, Vocab};
 use crate::NeuralError;
 
@@ -78,6 +79,19 @@ impl<'a> P2c<'a> {
         beam: usize,
         max_chars: usize,
     ) -> Result<Vec<Candidate>, NeuralError> {
+        self.convert_with_mode_constrained(keys, context, mode, beam, max_chars, None)
+    }
+
+    /// 带可选端侧字音约束与 `head` 行剪枝的束搜索；若约束下无合法终结候选则自动回退到无约束解码。
+    pub(super) fn convert_with_mode_constrained(
+        &self,
+        keys: &str,
+        context: &str,
+        mode: GenerationMode,
+        beam: usize,
+        max_chars: usize,
+        phonetics: Option<&PhoneticIndex>,
+    ) -> Result<Vec<Candidate>, NeuralError> {
         let beam = beam.max(1).min(self.vocab.len());
         let config = self.model.config();
         let strict = config.input_spec.uses_context() || config.input_spec.input_modes;
@@ -88,26 +102,42 @@ impl<'a> P2c<'a> {
             max_chars
         };
         let prefix = p2c_prefix_with_mode(self.vocab, config, keys, context, mode, max_chars)?;
+        let forbidden: &[u32] = if strict { &self.forbidden } else { &[] };
+
+        let constraint = phonetics.and_then(|idx| InputConstraint::new(idx, keys, mode));
+        let first_allowed_vec: Option<Vec<u32>> = constraint
+            .as_ref()
+            .map(|c| c.allowed_tokens(&BeamConstraintState::initial(), forbidden, strict));
+        let active_constraint = if first_allowed_vec.as_ref().is_some_and(|v| !v.is_empty()) {
+            constraint
+        } else {
+            None
+        };
+        let first_allowed_slice = active_constraint.as_ref().and(first_allowed_vec.as_deref());
 
         let mut done: Vec<(f64, Vec<u32>)> = Vec::new();
         let mut beams: Vec<(f64, Vec<u32>)> = vec![(0.0, Vec::new())];
 
-        let forbidden: &[u32] = if strict { &self.forbidden } else { &[] };
         if let Some((fast_done, fast_beams)) = self.model.run_fast_beam(
             &prefix,
             beam,
             max_chars + usize::from(strict),
+            first_allowed_slice,
             forbidden,
             strict,
             |session, first_top| {
                 let mut done: Vec<(f64, Vec<u32>)> = Vec::new();
                 let mut beams: Vec<(f64, Vec<u32>)> = vec![(0.0, Vec::new())];
+                let mut states: Vec<BeamConstraintState> = vec![BeamConstraintState::initial()];
                 let mut step_tops = vec![first_top];
 
                 for step in 0..(max_chars + usize::from(strict)) {
                     if strict && step == max_chars {
-                        for (item, (score, text)) in step_tops.iter().zip(&beams) {
-                            if item.eos_lp.is_finite() {
+                        for (i, (item, (score, text))) in step_tops.iter().zip(&beams).enumerate() {
+                            let can_end = active_constraint
+                                .as_ref()
+                                .is_none_or(|c| states[i].can_finish(c.keys_len()));
+                            if can_end && item.eos_lp.is_finite() {
                                 done.push((score + f64::from(item.eos_lp), text.clone()));
                             }
                         }
@@ -122,15 +152,33 @@ impl<'a> P2c<'a> {
                     pool.sort_by(|a, b| b.0.total_cmp(&a.0));
 
                     let mut next: Vec<(f64, Vec<u32>)> = Vec::new();
+                    let mut next_states: Vec<BeamConstraintState> = Vec::new();
+                    let mut next_allowed: Vec<Vec<u32>> = Vec::new();
                     let mut order: Vec<u32> = Vec::new();
                     let mut tokens: Vec<u32> = Vec::new();
                     for (score, index, token) in pool {
                         if token == EOS {
-                            done.push((score, beams[index].1.clone()));
+                            let can_end = active_constraint
+                                .as_ref()
+                                .is_none_or(|c| states[index].can_finish(c.keys_len()));
+                            if can_end {
+                                done.push((score, beams[index].1.clone()));
+                            }
                             continue;
                         }
                         if next.len() >= beam {
                             continue;
+                        }
+                        if let Some(c) = active_constraint.as_ref() {
+                            let Some(ns) = c.advance(&states[index], token) else {
+                                continue;
+                            };
+                            let allowed = c.allowed_tokens(&ns, forbidden, false);
+                            if allowed.is_empty() {
+                                continue;
+                            }
+                            next_states.push(ns);
+                            next_allowed.push(allowed);
                         }
                         let mut text = beams[index].1.clone();
                         text.push(token);
@@ -151,8 +199,13 @@ impl<'a> P2c<'a> {
                         break;
                     }
 
-                    step_tops = session.step_top_k(&order, &tokens, beam, forbidden, false);
+                    let allowed_opt = active_constraint.as_ref().map(|_| next_allowed.as_slice());
+                    step_tops =
+                        session.step_top_k(&order, &tokens, beam, allowed_opt, forbidden, false);
                     beams = next;
+                    if active_constraint.is_some() {
+                        states = next_states;
+                    }
                 }
                 (done, beams)
             },
@@ -237,6 +290,10 @@ impl<'a> P2c<'a> {
         // 没走到 <eos> 的也收进来，短拼音常常 beam 还没耗完就够了
         if !strict {
             done.extend(beams);
+        }
+        if done.is_empty() && active_constraint.is_some() {
+            // 极端生僻读音在严格约束下无解时，回退无约束束搜索避免候选为空
+            return self.convert_with_mode_constrained(keys, context, mode, beam, max_chars, None);
         }
         done.sort_by(|a, b| b.0.total_cmp(&a.0));
 

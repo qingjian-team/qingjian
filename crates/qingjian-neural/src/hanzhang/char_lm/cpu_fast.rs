@@ -253,6 +253,9 @@ impl Workspace {
     }
 }
 
+/// 单条候选逐位置的合法 token ID 集合（用于教师强制打分时的受约束 `head` 行剪枝）。
+pub(crate) type TailAllowed = Option<Vec<Vec<u32>>>;
+
 /// 单条束的一步候选摘要：前 `k` 个 `(token, log_prob)` 与 `<eos>` 的 `log_prob`。
 pub(crate) struct BeamTopK {
     pub top: Vec<(u32, f32)>,
@@ -279,13 +282,16 @@ impl Drop for FastBeamSession<'_> {
 
 impl<'a> FastBeamSession<'a> {
     /// 增量跑完整段前缀 `prefix`（复用与上次前缀的最长公共前缀 LCP），
-    /// 并直接返回最后一位（`<sep>`）的 Top-K 与 EOS log-prob。
+    /// 并直接返回最后一位（`<sep>`）的 Top-K 与 EOS log-prob；
+    /// 当 `allowed_rows` 非空时仅对合法 token 子集做 `head` 行剪枝投影。
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn prefill(
         weights: &'a CpuFastWeights,
         prefix: &[u32],
         max_beam: usize,
         max_steps: usize,
         k: usize,
+        allowed_rows: Option<&[u32]>,
         forbidden: &[u32],
         block_eos: bool,
     ) -> (Self, BeamTopK) {
@@ -425,14 +431,26 @@ impl<'a> FastBeamSession<'a> {
             &weights.ln_f.beta,
             &mut ws.norm[..c],
         );
-        if ws.logits.len() < vocab {
-            ws.logits.resize(vocab, 0.0);
-        }
-        let first_logits = &mut ws.logits[..vocab];
-        weights
-            .head
-            .matmul_into(&ws.norm[..c], 1, None, &mut ws.xq, &mut ws.xs, first_logits);
-        let first_top = extract_top_k_from_logits(first_logits, k, forbidden, block_eos);
+        let first_top = if let Some(rows) = allowed_rows.filter(|r| !r.is_empty()) {
+            let u_len = rows.len();
+            if ws.logits.len() < u_len {
+                ws.logits.resize(u_len, 0.0);
+            }
+            let sub = &mut ws.logits[..u_len];
+            weights
+                .head
+                .matmul_rows_into(&ws.norm[..c], 1, rows, &mut ws.xq, &mut ws.xs, sub);
+            extract_top_k_from_subset(sub, rows, rows, k)
+        } else {
+            if ws.logits.len() < vocab {
+                ws.logits.resize(vocab, 0.0);
+            }
+            let first_logits = &mut ws.logits[..vocab];
+            weights
+                .head
+                .matmul_into(&ws.norm[..c], 1, None, &mut ws.xq, &mut ws.xs, first_logits);
+            extract_top_k_from_logits(first_logits, k, forbidden, block_eos)
+        };
 
         let session = Self {
             weights,
@@ -443,12 +461,15 @@ impl<'a> FastBeamSession<'a> {
     }
 
     /// 按 `order` 重排解码段 KV，向前推进一步 `tokens`（长度 = `width <= max_beam`），
-    /// 直接在原始 logits 上并行提取每束的 Top-K 与 `<eos>` log-prob（零整行写回/拷贝）。
+    /// 直接在原始 logits 上提取每束的 Top-K 与 `<eos>` log-prob；
+    /// 提供 `per_beam_allowed` 时仅对所有束允许 token 的并集计算 `head` 投影（输出层行剪枝）。
+    #[allow(clippy::too_many_arguments)]
     pub fn step_top_k(
         &mut self,
         order: &[u32],
         tokens: &[u32],
         k: usize,
+        per_beam_allowed: Option<&[Vec<u32>]>,
         forbidden: &[u32],
         block_eos: bool,
     ) -> Vec<BeamTopK> {
@@ -570,6 +591,37 @@ impl<'a> FastBeamSession<'a> {
             &self.weights.ln_f.beta,
             &mut ws.norm[..width * c],
         );
+        if let Some(allowed_lists) = per_beam_allowed
+            && allowed_lists.len() == width
+            && allowed_lists.iter().all(|a| !a.is_empty())
+        {
+            let mut union_rows: Vec<u32> =
+                Vec::with_capacity(allowed_lists.iter().map(Vec::len).sum::<usize>().min(vocab));
+            for list in allowed_lists {
+                union_rows.extend_from_slice(list);
+            }
+            union_rows.sort_unstable();
+            union_rows.dedup();
+            let u_len = union_rows.len();
+            if ws.logits.len() < width * u_len {
+                ws.logits.resize(width * u_len, 0.0);
+            }
+            let logits = &mut ws.logits[..width * u_len];
+            self.weights.head.matmul_rows_into(
+                &ws.norm[..width * c],
+                width,
+                &union_rows,
+                &mut ws.xq,
+                &mut ws.xs,
+                logits,
+            );
+            return (0..width)
+                .map(|bi| {
+                    let row = &logits[bi * u_len..(bi + 1) * u_len];
+                    extract_top_k_from_subset(row, &union_rows, &allowed_lists[bi], k)
+                })
+                .collect();
+        }
         if ws.logits.len() < width * vocab {
             ws.logits.resize(width * vocab, 0.0);
         }
@@ -587,6 +639,434 @@ impl<'a> FastBeamSession<'a> {
             .map(|row| extract_top_k_from_logits(row, k, forbidden, block_eos))
             .collect()
     }
+
+    /// 复用已缓存前缀 KV（100% LCP 命中时零前缀开销），教师强制计算每条 `tail` 的准确 log 概率：
+    /// 输入为 `[prefix[last], tail[0], ...]`，目标为 `[tail[0], ..., tail[L-1]]`（`include_eos` 为真时再加 `<eos>`）。
+    /// 与束搜索共用同一份 Q8 权重和数值口径，分值可直接对比融合。
+    pub(super) fn score_after_prefix(
+        weights: &'a CpuFastWeights,
+        prefix: &[u32],
+        tails: &[&[u32]],
+        include_eos: bool,
+        per_tail_allowed: Option<&[TailAllowed]>,
+    ) -> Vec<f64> {
+        if tails.is_empty() || prefix.is_empty() {
+            return Vec::new();
+        }
+        let cfg = &weights.cfg;
+        let c = cfg.n_embd;
+        let h = cfg.n_head;
+        let d = c / h;
+        let vocab = cfg.vocab_size;
+        let stem_len = prefix.len() - 1;
+        let sep_tok = prefix[stem_len];
+        let max_tail = tails.iter().map(|t| t.len()).max().unwrap_or(0);
+        let max_seq = max_tail + usize::from(include_eos);
+        let max_prefix = cfg.context.max(stem_len + max_seq.max(1));
+
+        let mut buf = weights
+            .buffers
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take())
+            .unwrap_or_else(|| FastBuffers {
+                kv: SplitKvCache::new(cfg.n_layer, h, d, max_prefix, stem_len, 1, 1),
+                ws: Workspace::new(stem_len.max(max_seq).max(1), c, vocab),
+                cached_prefix: Vec::new(),
+            });
+        let layout_changed = buf
+            .kv
+            .ensure_capacity(cfg.n_layer, h, d, max_prefix, stem_len, 1, 1);
+        if layout_changed {
+            buf.cached_prefix.clear();
+        }
+
+        // 1. 先确保 prefix[..stem_len] 已在 prefix_k/v 中（紧跟束搜索调用时 lcp == stem_len，零计算）
+        let stem = &prefix[..stem_len];
+        let lcp = buf
+            .cached_prefix
+            .iter()
+            .zip(stem.iter())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let scale = 1.0 / (d as f32).sqrt();
+        if lcp < stem_len {
+            let new_t = stem_len - lcp;
+            buf.ws.ensure_capacity(new_t, c, vocab);
+            Self::run_incremental_blocks(
+                weights,
+                &mut buf.kv,
+                &mut buf.ws,
+                &stem[lcp..stem_len],
+                lcp,
+                max_prefix,
+                scale,
+            );
+            buf.cached_prefix.clear();
+            buf.cached_prefix.extend_from_slice(stem);
+        } else {
+            // 保留 stem_len 以内的缓存，后面 [stem_len..] 将被逐条 tail 覆写
+            buf.cached_prefix.truncate(stem_len);
+        }
+
+        // 2. 逐条 tail 在只读 stem KV 后跑一次因果前向（m = tail.len() + include_eos）
+        let mut results = Vec::with_capacity(tails.len());
+        let mut seq_tokens: Vec<u32> = Vec::with_capacity(max_seq);
+        for (tail_idx, tail) in tails.iter().enumerate() {
+            if tail.is_empty() && !include_eos {
+                results.push(0.0);
+                continue;
+            }
+            seq_tokens.clear();
+            seq_tokens.push(sep_tok);
+            let feed_len = if include_eos {
+                tail.len()
+            } else {
+                tail.len().saturating_sub(1)
+            };
+            seq_tokens.extend_from_slice(&tail[..feed_len]);
+            let seq_len = seq_tokens.len();
+            if stem_len + seq_len > cfg.context {
+                results.push(f64::NEG_INFINITY);
+                continue;
+            }
+            buf.ws.ensure_capacity(seq_len, c, vocab);
+            Self::run_incremental_blocks(
+                weights,
+                &mut buf.kv,
+                &mut buf.ws,
+                &seq_tokens,
+                stem_len,
+                max_prefix,
+                scale,
+            );
+
+            let ws = &mut buf.ws;
+            layer_norm_rows(
+                &ws.x[..seq_len * c],
+                seq_len,
+                c,
+                &weights.ln_f.gamma,
+                &weights.ln_f.beta,
+                &mut ws.norm[..seq_len * c],
+            );
+
+            let allowed_pos = per_tail_allowed
+                .and_then(|all| all.get(tail_idx))
+                .and_then(|opt| opt.as_ref())
+                .filter(|pos_lists| {
+                    pos_lists.len() == seq_len && pos_lists.iter().all(|l| !l.is_empty())
+                });
+
+            if let Some(pos_lists) = allowed_pos {
+                let mut union_rows: Vec<u32> = Vec::new();
+                for list in pos_lists {
+                    union_rows.extend_from_slice(list);
+                }
+                union_rows.sort_unstable();
+                union_rows.dedup();
+                let u_len = union_rows.len();
+                if ws.logits.len() < seq_len * u_len {
+                    ws.logits.resize(seq_len * u_len, 0.0);
+                }
+                let logits = &mut ws.logits[..seq_len * u_len];
+                weights.head.matmul_rows_into(
+                    &ws.norm[..seq_len * c],
+                    seq_len,
+                    &union_rows,
+                    &mut ws.xq,
+                    &mut ws.xs,
+                    logits,
+                );
+                let mut total_lp = 0.0f64;
+                for (pos, &target) in tail.iter().enumerate() {
+                    let row = &logits[pos * u_len..(pos + 1) * u_len];
+                    total_lp += log_prob_of_token_subset(row, &union_rows, &pos_lists[pos], target);
+                }
+                if include_eos {
+                    let pos = tail.len();
+                    let row = &logits[pos * u_len..(pos + 1) * u_len];
+                    total_lp += log_prob_of_token_subset(row, &union_rows, &pos_lists[pos], EOS);
+                }
+                results.push(total_lp);
+            } else {
+                if ws.logits.len() < seq_len * vocab {
+                    ws.logits.resize(seq_len * vocab, 0.0);
+                }
+                let logits = &mut ws.logits[..seq_len * vocab];
+                weights.head.matmul_into(
+                    &ws.norm[..seq_len * c],
+                    seq_len,
+                    None,
+                    &mut ws.xq,
+                    &mut ws.xs,
+                    logits,
+                );
+
+                let mut total_lp = 0.0f64;
+                for (pos, &target) in tail.iter().enumerate() {
+                    let row = &logits[pos * vocab..(pos + 1) * vocab];
+                    total_lp += log_prob_of_token(row, target);
+                }
+                if include_eos {
+                    let row = &logits[tail.len() * vocab..(tail.len() + 1) * vocab];
+                    total_lp += log_prob_of_token(row, EOS);
+                }
+                results.push(total_lp);
+            }
+        }
+
+        if let Ok(mut guard) = weights.buffers.lock() {
+            *guard = Some(buf);
+        }
+        results
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_incremental_blocks(
+        weights: &CpuFastWeights,
+        kv: &mut SplitKvCache,
+        ws: &mut Workspace,
+        tokens: &[u32],
+        lcp: usize,
+        max_prefix: usize,
+        scale: f32,
+    ) {
+        let c = weights.cfg.n_embd;
+        let h = weights.cfg.n_head;
+        let d = c / h;
+        let new_t = tokens.len();
+        for (idx, &tok) in tokens.iter().enumerate() {
+            let pos_i = lcp + idx;
+            let dst = &mut ws.x[idx * c..(idx + 1) * c];
+            if (tok as usize) < weights.tok_emb.rows() {
+                weights.tok_emb.row_into(tok as usize, dst);
+            } else {
+                dst.fill(0.0);
+            }
+            let pos = &weights.pos_emb[pos_i * c..(pos_i + 1) * c];
+            for (v, &p) in dst.iter_mut().zip(pos) {
+                *v += p;
+            }
+        }
+        for (layer, block) in weights.blocks.iter().enumerate() {
+            layer_norm_rows(
+                &ws.x[..new_t * c],
+                new_t,
+                c,
+                &block.ln1.gamma,
+                &block.ln1.beta,
+                &mut ws.norm[..new_t * c],
+            );
+            block.qkv.forward_into(
+                &ws.norm[..new_t * c],
+                new_t,
+                &mut ws.xq,
+                &mut ws.xs,
+                &mut ws.qkv[..new_t * 3 * c],
+            );
+            prefill_attention_incremental(
+                &ws.qkv[..new_t * 3 * c],
+                lcp,
+                new_t,
+                max_prefix,
+                h,
+                d,
+                scale,
+                &mut kv.prefix_k[layer],
+                &mut kv.prefix_v[layer],
+                &mut ws.attn_out[..new_t * c],
+            );
+            block.attn_proj.forward_into(
+                &ws.attn_out[..new_t * c],
+                new_t,
+                &mut ws.xq,
+                &mut ws.xs,
+                &mut ws.proj[..new_t * c],
+            );
+            add_inplace(&mut ws.x[..new_t * c], &ws.proj[..new_t * c]);
+
+            layer_norm_rows(
+                &ws.x[..new_t * c],
+                new_t,
+                c,
+                &block.ln2.gamma,
+                &block.ln2.beta,
+                &mut ws.norm[..new_t * c],
+            );
+            block.fc.forward_into(
+                &ws.norm[..new_t * c],
+                new_t,
+                &mut ws.xq,
+                &mut ws.xs,
+                &mut ws.fc[..new_t * 4 * c],
+            );
+            gelu_erf_inplace(&mut ws.fc[..new_t * 4 * c]);
+            block.mlp_proj.forward_into(
+                &ws.fc[..new_t * 4 * c],
+                new_t,
+                &mut ws.xq,
+                &mut ws.xs,
+                &mut ws.proj[..new_t * c],
+            );
+            add_inplace(&mut ws.x[..new_t * c], &ws.proj[..new_t * c]);
+        }
+    }
+}
+
+/// 计算单行原始 logits 中目标 token 的 log_softmax（与 `extract_top_k_from_logits` 同阈值裁剪）。
+fn log_prob_of_token(row: &[f32], target: u32) -> f64 {
+    let mut max_v = f32::NEG_INFINITY;
+    for &v in row {
+        if v > max_v {
+            max_v = v;
+        }
+    }
+    let threshold = max_v - 18.0;
+    let mut sum = 0.0f32;
+    for &v in row {
+        if v > threshold {
+            sum += (v - max_v).exp();
+        }
+    }
+    let lse = max_v + sum.ln();
+    row.get(target as usize)
+        .map_or(f64::NEG_INFINITY, |&v| f64::from(v - lse))
+}
+
+/// 在行剪枝后的 logits 子集 `row`（与升序 `union_rows` 一一对应）上，仅对本束升序子集 `allowed`
+/// 计算精确受约束 `log_softmax` 并挑出 Top-K 与 `EOS` log-prob（双指针线性扫描，O(|union_rows|)）。
+fn extract_top_k_from_subset(
+    row: &[f32],
+    union_rows: &[u32],
+    allowed: &[u32],
+    k: usize,
+) -> BeamTopK {
+    let mut max_v = f32::NEG_INFINITY;
+    let mut ui = 0;
+    let mut ai = 0;
+    while ui < union_rows.len() && ai < allowed.len() {
+        let u = union_rows[ui];
+        let a = allowed[ai];
+        if u == a {
+            let v = row[ui];
+            if v > max_v {
+                max_v = v;
+            }
+            ui += 1;
+            ai += 1;
+        } else if u < a {
+            ui += 1;
+        } else {
+            ai += 1;
+        }
+    }
+    if !max_v.is_finite() {
+        return BeamTopK {
+            top: Vec::new(),
+            eos_lp: f32::NEG_INFINITY,
+        };
+    }
+
+    let threshold = max_v - 18.0;
+    let mut sum = 0.0f32;
+    let mut eos_logit = f32::NEG_INFINITY;
+    let mut best: Vec<(u32, f32)> = Vec::with_capacity(k + 1);
+    ui = 0;
+    ai = 0;
+    while ui < union_rows.len() && ai < allowed.len() {
+        let u = union_rows[ui];
+        let a = allowed[ai];
+        if u == a {
+            let v = row[ui];
+            if v > threshold {
+                sum += (v - max_v).exp();
+            }
+            if u == EOS {
+                eos_logit = v;
+            }
+            if best.len() < k {
+                best.push((u, v));
+                if best.len() == k {
+                    best.sort_by(|x, y| y.1.total_cmp(&x.1));
+                }
+            } else if v > best[k - 1].1 {
+                best[k - 1] = (u, v);
+                best.sort_by(|x, y| y.1.total_cmp(&x.1));
+            }
+            ui += 1;
+            ai += 1;
+        } else if u < a {
+            ui += 1;
+        } else {
+            ai += 1;
+        }
+    }
+    if best.len() < k {
+        best.sort_by(|x, y| y.1.total_cmp(&x.1));
+    }
+    let lse = max_v + sum.ln();
+    for (_, score) in &mut best {
+        *score -= lse;
+    }
+    let eos_lp = if eos_logit.is_finite() {
+        eos_logit - lse
+    } else {
+        f32::NEG_INFINITY
+    };
+    BeamTopK { top: best, eos_lp }
+}
+
+/// 在行剪枝后的子集 `row` 上，按本位置合法子集 `allowed` 计算 `target` 的受约束 log_softmax。
+fn log_prob_of_token_subset(row: &[f32], union_rows: &[u32], allowed: &[u32], target: u32) -> f64 {
+    let mut max_v = f32::NEG_INFINITY;
+    let mut target_v = f32::NEG_INFINITY;
+    let mut ui = 0;
+    let mut ai = 0;
+    while ui < union_rows.len() && ai < allowed.len() {
+        let u = union_rows[ui];
+        let a = allowed[ai];
+        if u == a {
+            let v = row[ui];
+            if v > max_v {
+                max_v = v;
+            }
+            if u == target {
+                target_v = v;
+            }
+            ui += 1;
+            ai += 1;
+        } else if u < a {
+            ui += 1;
+        } else {
+            ai += 1;
+        }
+    }
+    if !target_v.is_finite() || !max_v.is_finite() {
+        return f64::NEG_INFINITY;
+    }
+    let threshold = max_v - 18.0;
+    let mut sum = 0.0f32;
+    ui = 0;
+    ai = 0;
+    while ui < union_rows.len() && ai < allowed.len() {
+        let u = union_rows[ui];
+        let a = allowed[ai];
+        if u == a {
+            let v = row[ui];
+            if v > threshold {
+                sum += (v - max_v).exp();
+            }
+            ui += 1;
+            ai += 1;
+        } else if u < a {
+            ui += 1;
+        } else {
+            ai += 1;
+        }
+    }
+    let lse = max_v + sum.ln();
+    f64::from(target_v - lse)
 }
 
 /// 在单行原始 logits 上直接计算 `lse`（跳过 `< max - 18.0` 的极小项，`exp(-18) ≈ 1.5e-8`）

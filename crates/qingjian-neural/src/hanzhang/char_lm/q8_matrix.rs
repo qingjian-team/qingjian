@@ -131,6 +131,151 @@ impl Q8Matrix {
         self.matmul_quantized_into(xq, xs, m, bias, out);
     }
 
+    /// 仅对指定的 `row_indices` 行计算 `m × row_indices.len()` 的矩阵乘（行优先写入 `out`），
+    /// 复用 4×4 / 4×1 微内核；用于端侧字音约束下对输出层 `head` 做行剪枝（数百行替代全量词表）。
+    pub fn matmul_rows_into(
+        &self,
+        x: &[f32],
+        m: usize,
+        row_indices: &[u32],
+        xq: &mut Vec<i8>,
+        xs: &mut Vec<f32>,
+        out: &mut [f32],
+    ) {
+        let out_rows = row_indices.len();
+        debug_assert_eq!(x.len(), m * self.cols);
+        debug_assert!(out.len() >= m * out_rows);
+        if m == 0 || out_rows == 0 {
+            return;
+        }
+        quantize_rows_into(x, xq, xs);
+
+        let cols = self.cols;
+        let blocks = cols / BLOCK;
+        let dot1x1 = dot_q8_1x1_kernel();
+        let dot4x1 = dot_q8_4x1_kernel();
+        let dot1x4 = dot_q8_1x4_kernel();
+        let dot4x4 = dot_q8_4x4_kernel();
+
+        let n_threads = rayon::current_num_threads().max(1);
+        let serial = n_threads <= 1 || out_rows * cols * m < 1_048_576;
+        let rows_per_task = (out_rows.div_ceil(n_threads).clamp(32, 256) + 3) & !3;
+
+        let out_ptr = SendMutPtr(out.as_mut_ptr());
+        let run_range = |start: usize, end: usize| {
+            let mut idx = start;
+            while idx + 4 <= end {
+                let r0 = row_indices[idx] as usize;
+                let r1 = row_indices[idx + 1] as usize;
+                let r2 = row_indices[idx + 2] as usize;
+                let r3 = row_indices[idx + 3] as usize;
+                let ws = [
+                    &self.weights[r0 * cols..(r0 + 1) * cols],
+                    &self.weights[r1 * cols..(r1 + 1) * cols],
+                    &self.weights[r2 * cols..(r2 + 1) * cols],
+                    &self.weights[r3 * cols..(r3 + 1) * cols],
+                ];
+                let sc = [
+                    &self.scales[r0 * blocks..(r0 + 1) * blocks],
+                    &self.scales[r1 * blocks..(r1 + 1) * blocks],
+                    &self.scales[r2 * blocks..(r2 + 1) * blocks],
+                    &self.scales[r3 * blocks..(r3 + 1) * blocks],
+                ];
+                let mut i = 0;
+                while i + 4 <= m {
+                    let xs_q = [
+                        &xq[i * cols..(i + 1) * cols],
+                        &xq[(i + 1) * cols..(i + 2) * cols],
+                        &xq[(i + 2) * cols..(i + 3) * cols],
+                        &xq[(i + 3) * cols..(i + 4) * cols],
+                    ];
+                    let xs_s = [
+                        &xs[i * blocks..(i + 1) * blocks],
+                        &xs[(i + 1) * blocks..(i + 2) * blocks],
+                        &xs[(i + 2) * blocks..(i + 3) * blocks],
+                        &xs[(i + 3) * blocks..(i + 4) * blocks],
+                    ];
+                    let tile = dot4x4(ws, sc, xs_q, xs_s);
+                    // SAFETY: 每个 task 写入各自专属的 [start..end] 列区间
+                    unsafe {
+                        for (wi, vals) in tile.iter().enumerate() {
+                            for (xi, &val) in vals.iter().enumerate() {
+                                out_ptr.write((i + xi) * out_rows + idx + wi, val);
+                            }
+                        }
+                    }
+                    i += 4;
+                }
+                while i < m {
+                    let x_row = &xq[i * cols..(i + 1) * cols];
+                    let xs_row = &xs[i * blocks..(i + 1) * blocks];
+                    let vals = dot4x1(ws, sc, x_row, xs_row);
+                    let base = i * out_rows + idx;
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(base, vals[0]);
+                        out_ptr.write(base + 1, vals[1]);
+                        out_ptr.write(base + 2, vals[2]);
+                        out_ptr.write(base + 3, vals[3]);
+                    }
+                    i += 1;
+                }
+                idx += 4;
+            }
+            while idx < end {
+                let r = row_indices[idx] as usize;
+                let w_row = &self.weights[r * cols..(r + 1) * cols];
+                let ws_row = &self.scales[r * blocks..(r + 1) * blocks];
+                let mut i = 0;
+                while i + 4 <= m {
+                    let xs_q = [
+                        &xq[i * cols..(i + 1) * cols],
+                        &xq[(i + 1) * cols..(i + 2) * cols],
+                        &xq[(i + 2) * cols..(i + 3) * cols],
+                        &xq[(i + 3) * cols..(i + 4) * cols],
+                    ];
+                    let xs_s = [
+                        &xs[i * blocks..(i + 1) * blocks],
+                        &xs[(i + 1) * blocks..(i + 2) * blocks],
+                        &xs[(i + 2) * blocks..(i + 3) * blocks],
+                        &xs[(i + 3) * blocks..(i + 4) * blocks],
+                    ];
+                    let vals = dot1x4(w_row, ws_row, xs_q, xs_s);
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(i * out_rows + idx, vals[0]);
+                        out_ptr.write((i + 1) * out_rows + idx, vals[1]);
+                        out_ptr.write((i + 2) * out_rows + idx, vals[2]);
+                        out_ptr.write((i + 3) * out_rows + idx, vals[3]);
+                    }
+                    i += 4;
+                }
+                while i < m {
+                    let x_row = &xq[i * cols..(i + 1) * cols];
+                    let xs_row = &xs[i * blocks..(i + 1) * blocks];
+                    let v = dot1x1(w_row, ws_row, x_row, xs_row);
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(i * out_rows + idx, v);
+                    }
+                    i += 1;
+                }
+                idx += 1;
+            }
+        };
+
+        if serial {
+            run_range(0, out_rows);
+        } else {
+            let n_tasks = out_rows.div_ceil(rows_per_task);
+            (0..n_tasks).into_par_iter().for_each(|task| {
+                let start = task * rows_per_task;
+                let end = (start + rows_per_task).min(out_rows);
+                run_range(start, end);
+            });
+        }
+    }
+
     /// 输入激活已量化为 Q8_0 时的矩阵乘：4×4 / 4×1 微内核并行直接写回行优先 `out`，零转置拷贝。
     pub fn matmul_quantized_into(
         &self,
@@ -1618,6 +1763,21 @@ mod tests {
                 assert!(
                     (fast - scalar).abs() < 1e-3,
                     "even-block mismatch {i},{j}: {fast} vs {scalar}"
+                );
+            }
+        }
+
+        // 验证 matmul_rows_into 行剪枝路径与全量 matmul 严格一致
+        let subset: Vec<u32> = vec![0, 3, 7, 11, 15, 29, 44, 61, 67];
+        let mut sub_out = vec![0.0f32; m2 * subset.len()];
+        q2.matmul_rows_into(&x2, m2, &subset, &mut xq2, &mut xs2, &mut sub_out);
+        for i in 0..m2 {
+            for (k, &row) in subset.iter().enumerate() {
+                let got_sub = sub_out[i * subset.len() + k];
+                let got_full = got2[i * rows2 + row as usize];
+                assert!(
+                    (got_sub - got_full).abs() < 1e-4,
+                    "subset mismatch {i},{row}: {got_sub} vs {got_full}"
                 );
             }
         }

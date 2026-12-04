@@ -75,11 +75,35 @@ impl SentenceScorer for P2cScorer {
         beam: usize,
         max_chars: usize,
     ) -> Vec<String> {
+        self.generate_scored(context, keys, mode, beam, max_chars)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect()
+    }
+
+    fn generate_scored(
+        &self,
+        context: &str,
+        keys: &str,
+        mode: GenerationMode,
+        beam: usize,
+        max_chars: usize,
+    ) -> Vec<(String, f64)> {
         let Some(decoder) = P2c::new(self.0.model(), self.0.vocab()) else {
             return Vec::new();
         };
-        match decoder.convert_with_mode(keys, context, mode, beam, max_chars) {
-            Ok(items) => items.into_iter().map(|item| item.text).collect(),
+        match decoder.convert_with_mode_constrained(
+            keys,
+            context,
+            mode,
+            beam,
+            max_chars,
+            self.0.phonetics(),
+        ) {
+            Ok(items) => items
+                .into_iter()
+                .map(|item| (item.text, item.score))
+                .collect(),
             Err(error) => {
                 tracing::warn!(%error, "P2C generation failed");
                 Vec::new()
@@ -87,7 +111,30 @@ impl SentenceScorer for P2cScorer {
         }
     }
 
+    fn score_with_mode(
+        &self,
+        context: &str,
+        keys: &str,
+        mode: GenerationMode,
+        texts: &[&str],
+    ) -> Vec<f64> {
+        if !all_known(&self.0, texts) {
+            return Vec::new();
+        }
+        match self.0.score_p2c_with_mode(keys, context, mode, texts, true) {
+            Ok(scores) => scores,
+            Err(error) => {
+                tracing::warn!(%error, "P2C mode rescoring failed");
+                Vec::new()
+            }
+        }
+    }
+
     fn generates(&self) -> bool {
         true
+    }
+
+    fn attach_readings(&mut self, readings: &[(char, Vec<String>)]) {
+        self.0.set_phonetics(readings);
     }
 }

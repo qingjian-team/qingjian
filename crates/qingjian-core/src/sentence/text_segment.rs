@@ -4,7 +4,8 @@
 //! 模型认识的子串才算词，单字总可以切出来（模型不认识就扣分）。Viterbi 状态是「切到哪、上一个词是什么」，
 //! 打分只用静态模型（个人 bigram 还没记这句，用它反而会自我强化）。标点等非汉字处断句，各句独立。
 
-use super::LanguageModel;
+use super::{Context, LanguageModel, Personal};
+use crate::ranking::path_weight_bonus;
 
 /// 文本切词时一个词最多几个字。
 pub const MAX_TEXT_WORD_CHARS: usize = 6;
@@ -27,6 +28,139 @@ pub fn segment_text(text: &str, model: &dyn LanguageModel) -> Option<Vec<Vec<Str
         clauses.push(words);
     }
     (known && !clauses.is_empty()).then_some(clauses)
+}
+
+/// 按语言模型（优先三元 `log_prob_trigram`）给一段文本打联合切词 log 概率分；
+/// 没有模型或整段没有模型认识的词时返回 `None`。
+pub fn score_text_trigram(text: &str, model: &dyn LanguageModel) -> Option<f64> {
+    score_text_trigram_personal(text, model, None, |_| 0).map(|(static_lm, _)| static_lm)
+}
+
+/// 同 [`score_text_trigram`]，同时融入个人 n-gram（`personal`）与用户词频（`weight`），
+/// 返回 `(静态三元分, 个人学习正向增量)`；冷启动时个人增量为 `0.0`，与静态路径完全一致。
+pub fn score_text_trigram_personal<W>(
+    text: &str,
+    model: &dyn LanguageModel,
+    personal: Option<Personal<'_>>,
+    weight: W,
+) -> Option<(f64, f64)>
+where
+    W: Fn(&str) -> u32,
+{
+    if model.is_empty() {
+        return None;
+    }
+    let mut total_static = 0.0f64;
+    let mut total_personal_delta = 0.0f64;
+    let mut any_known = false;
+    for clause in text.split(|c: char| !is_han(c)) {
+        let chars: Vec<char> = clause.chars().collect();
+        if chars.is_empty() {
+            continue;
+        }
+        let (static_score, personal_delta, known) =
+            score_clause_trigram_personal(&chars, model, personal, &weight);
+        any_known |= known;
+        total_static += static_score;
+        total_personal_delta += personal_delta;
+    }
+    if !any_known {
+        return None;
+    }
+    Some((total_static, total_personal_delta))
+}
+
+/// 与 [`segment_clause`] 同结构的 Viterbi，调用三元 [`LanguageModel::log_prob_trigram`]
+/// 并叠加个人 n-gram 与个人词频加分（冷启动时退化为纯静态三元）。
+fn score_clause_trigram_personal<W>(
+    chars: &[char],
+    model: &dyn LanguageModel,
+    personal: Option<Personal<'_>>,
+    weight: &W,
+) -> (f64, f64, bool)
+where
+    W: Fn(&str) -> u32,
+{
+    struct Node {
+        word: String,
+        score: f64,
+        static_score: f64,
+        known: bool,
+        previous: Option<usize>,
+    }
+    let n = chars.len();
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut ending: Vec<Vec<usize>> = vec![Vec::new(); n + 1];
+    for start in 0..n {
+        let predecessors: Vec<Option<usize>> = if start == 0 {
+            vec![None]
+        } else {
+            ending[start].iter().map(|i| Some(*i)).collect()
+        };
+        if predecessors.is_empty() {
+            continue;
+        }
+        for len in 1..=MAX_TEXT_WORD_CHARS.min(n - start) {
+            let word: String = chars[start..start + len].iter().collect();
+            let word_bonus = path_weight_bonus(weight(&word), len);
+            let mut best: Option<Node> = None;
+            for &predecessor in &predecessors {
+                let (earlier, previous, base_score, base_static) = match predecessor {
+                    Some(i) => {
+                        let prev_node = &nodes[i];
+                        let earlier = prev_node.previous.map(|p| nodes[p].word.as_str());
+                        (
+                            earlier,
+                            Some(prev_node.word.as_str()),
+                            prev_node.score,
+                            prev_node.static_score,
+                        )
+                    }
+                    None => (None, None, 0.0, 0.0),
+                };
+                let (static_lp, known) = match model.log_prob_trigram(earlier, previous, &word) {
+                    Some(p) => (p, true),
+                    None if len == 1 => (UNKNOWN_CHAR_LOG_PROB, false),
+                    None => continue,
+                };
+                let step_lp = if let Some(p) = personal {
+                    let ctx = Context { earlier, previous };
+                    super::transition_log_prob(model, p, ctx, &word, static_lp)
+                } else {
+                    static_lp
+                };
+                let score = base_score + step_lp + word_bonus;
+                let static_score = base_static + static_lp;
+                if best.as_ref().is_none_or(|b| score > b.score) {
+                    best = Some(Node {
+                        word: word.clone(),
+                        score,
+                        static_score,
+                        known,
+                        previous: predecessor,
+                    });
+                }
+            }
+            if let Some(node) = best {
+                nodes.push(node);
+                ending[start + len].push(nodes.len() - 1);
+            }
+        }
+    }
+    let Some(&last) = ending[n]
+        .iter()
+        .max_by(|a, b| nodes[**a].score.total_cmp(&nodes[**b].score))
+    else {
+        return (UNKNOWN_CHAR_LOG_PROB * n as f64, 0.0, false);
+    };
+    let mut known = false;
+    let mut cursor = Some(last);
+    while let Some(i) = cursor {
+        known |= nodes[i].known;
+        cursor = nodes[i].previous;
+    }
+    let delta = (nodes[last].score - nodes[last].static_score).max(0.0);
+    (nodes[last].static_score, delta, known)
 }
 
 /// 一句里的 Viterbi：节点 = (起点, 词)，每个节点记最优前驱；同一起点、同一个词只留一个节点，
