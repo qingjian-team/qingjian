@@ -237,7 +237,7 @@ The floating status bar at the bottom right of the screen on Windows can also be
 }
 ```
 
-- Available in each cell: `text` (the cell's text), `emphasized` (the active mode, or full-width punctuation), `gear` (the settings gear cell), `first` / `last`.
+- Available in each cell: `text` (the cell's text), `emphasized` (the active mode, or full-width punctuation), `panel` (the symbol panel cell), `gear` (the settings gear cell), `first` / `last`.
 - The whole status bar can also use `mode.english` and the others from "Showing input status" to decide what to draw.
 - Decorations can sit between cells; clicking a decoration counts as the cell before it.
 - Without `root`, the status bar is drawn as usual, using only the colours and sizes in `status`. macOS has no floating status bar.

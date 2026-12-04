@@ -175,7 +175,7 @@
               { "type": "text", "bind": "text", "font": "status",
                 "color": { "if": "emphasized", "then": "@ink", "else": "#7d93b5" } }
             ] },
-            { "type": "frame", "height": 26, "padding": [4, 7, 4, 7], "margin": [0, 3, 0, 3], "radius": 9, "fill": "#ffffff", "border": { "width": 1, "color": "#d6eafc" }, "effects": [{ "type": "drop-shadow", "y": 1, "blur": 2, "color": "#3a98f428" }], "children": [
+            { "type": "frame", "when": "panel", "height": 26, "padding": [4, 7, 4, 7], "margin": [0, 3, 0, 3], "radius": 9, "fill": "#ffffff", "border": { "width": 1, "color": "#d6eafc" }, "effects": [{ "type": "drop-shadow", "y": 1, "blur": 2, "color": "#3a98f428" }], "children": [
               { "type": "frame", "width": 18, "height": 18, "fill": { "image": "images/keyboard.svg" } }
             ] }
           ] }

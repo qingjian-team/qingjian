@@ -110,3 +110,57 @@ fn status_ignores_candidate_font_size() {
     assert_eq!(a.cell_edges, b.cell_edges);
     assert_eq!(a.rendered.pixmap.data(), b.rendered.pixmap.data());
 }
+
+/// 符号面板格能单独认出来：`when: "panel"` 只在这一格成立，图标不会跟着跑到标点格上。
+#[test]
+fn panel_condition_only_holds_for_the_panel_cell() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("status-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("theme.json"),
+        r##"{
+            "extends": "qingjian", "schema": 1, "meta": { "id": "status-panel", "name": "status-panel" },
+            "components": {
+                "cell": { "type": "frame", "padding": 4, "children": [
+                    { "type": "text", "bind": "text", "font": "candidate", "color": "@text" },
+                    { "type": "frame", "when": "panel", "width": 8, "height": 8, "fill": "#ff0000" }
+                ] }
+            },
+            "status": { "root": { "type": "frame", "fill": "@surface", "children": [
+                { "type": "repeat", "bind": "cells", "component": "cell" }
+            ] } }
+        }"##,
+    )
+    .unwrap();
+    let theme = Theme::from_dir(&dir, false).unwrap();
+    let mut renderer = Renderer::new(library);
+
+    let with_panel = [
+        StatusCell::text("中", true),
+        StatusCell::text(",.", false),
+        StatusCell::panel("符"),
+        StatusCell::Gear,
+    ];
+    let without_panel = [
+        StatusCell::text("中", true),
+        StatusCell::text(",.", false),
+        StatusCell::text("符", false),
+        StatusCell::Gear,
+    ];
+    let a = renderer
+        .render_status(&with_panel, &Mode::default(), &theme, 1.0)
+        .unwrap();
+    let b = renderer
+        .render_status(&without_panel, &Mode::default(), &theme, 1.0)
+        .unwrap();
+    let (a, b) = (&a.cell_edges, &b.cell_edges);
+    assert_eq!(a.len(), 4);
+    // 标点格没有图标：两边的宽度一样
+    assert!((a[1] - a[0] - (b[1] - b[0])).abs() < 0.01);
+    // 面板格多画一个 8 点的图标：正好宽 8 点
+    assert!((a[2] - a[1] - (b[2] - b[1]) - 8.0).abs() < 0.01);
+}

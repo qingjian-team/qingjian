@@ -149,7 +149,7 @@
               { "type": "text", "bind": "text", "font": "status",
                 "color": { "if": "emphasized", "then": "@icon", "else": "#95a1af" } }
             ] },
-            { "type": "frame", "height": 26, "padding": [4, 6, 4, 6], "margin": [0, 2, 0, 2], "children": [
+            { "type": "frame", "when": "panel", "height": 26, "padding": [4, 6, 4, 6], "margin": [0, 2, 0, 2], "children": [
               { "type": "frame", "width": 18, "height": 18, "fill": { "image": "images/keyboard.svg" } }
             ] }
           ] }
