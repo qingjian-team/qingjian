@@ -86,6 +86,7 @@ fn entry(stem: String, path: &Path) -> Entry {
                 license: metadata.license.clone(),
                 version: metadata.version.clone(),
                 entries: usize::try_from(metadata.entries).unwrap_or(usize::MAX),
+                bundled: false,
                 broken: false,
                 stem,
             }
@@ -98,6 +99,7 @@ fn entry(stem: String, path: &Path) -> Entry {
                 entries: 0,
                 license: String::new(),
                 version: String::new(),
+                bundled: false,
                 broken: true,
             }
         }
