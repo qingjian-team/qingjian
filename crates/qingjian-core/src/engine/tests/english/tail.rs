@@ -1,6 +1,9 @@
 //! 句末英文词并入整句（`kaifarust` → 开发rust）：与拼音读法比分、个人数据不左右比分、原样上屏不学成英文词。
 
-use super::*;
+use crate::engine::tests::{SAMPLE, WordLearner, engine, texts_of};
+use crate::sentence::LanguageModel;
+use crate::{Candidate, CandidateKind, Engine, Learner};
+use qingjian_dictionary::{Dictionary, WordList};
 
 /// 句末的英文词：`kaifarust` → 开发rust 排第一，拼音行是 `kai'fa'rust`，上屏吃掉整段并把 rust 记进个人英文词表。
 #[test]
@@ -250,7 +253,7 @@ fn a_raw_committed_mixed_input_does_not_block_the_english_tail() {
 ///
 /// 上一个测试那条守卫靠 `split_english_tail`，只看得见句尾的英文；英文在中间时它返回 `None`，
 /// 于是整串照学不误——用户表里 `yongdockerbushuhenfangbian` 就是这么来的，学完还会顶到候选第一位。
-/// 这里靠的是长度上限（[`MAX_ENGLISH_WORD_LETTERS`]）。
+/// 这里靠的是英文词的长度上限。
 #[test]
 fn a_long_raw_commit_with_english_in_the_middle_is_not_learned() {
     struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
@@ -431,4 +434,44 @@ fn chosen_exact_word_is_not_overridden_by_a_typo_sentence() {
     // 选过 奶龙 后：精确读音词不再被敲错变体 海龙 压下去
     engine.set_input("nailong");
     assert_eq!(texts_of(&engine)[0], "奶龙");
+}
+
+#[test]
+fn exact_english_tail_and_spelling_correction_compete() {
+    let dictionary = Dictionary::parse(concat!(
+        "会消耗多少\thui xiao hao duo shao\t10000\n我\two\t10\n啃\tken\t1\n",
+        "我想学好\two xiang xue hao\t10000\n是的\tshi de\t10000\n应该\tying gai\t10000\n",
+    ))
+    .unwrap();
+    let english = WordList::parse(
+        "token\ttoken\t5500\nrust\trust\t4500\nID\tid\t5000\nde\tde\t4000\nAGI\tagi\t4000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    for (input, expected, corrected) in [
+        ("huixiaohaoduoshaotoken", "会消耗多少token", false),
+        ("woxiangxuehaorust", "我想学好rust", false),
+        ("shiide", "是的", true),
+        ("yingagi", "应该", true),
+    ] {
+        engine.set_input(input);
+        let query = engine.query().unwrap();
+        assert_eq!(query.correction.is_some(), corrected, "{input}");
+        let first = &query.candidates.items[0];
+        assert_eq!(first.text, expected);
+        assert_eq!(engine.commit(first), expected);
+        assert!(engine.composition().is_empty());
+    }
+}
+
+#[test]
+fn high_scoring_correction_can_beat_a_long_exact_tail() {
+    let dictionary =
+        Dictionary::parse("我的\two de\t10\n我的我肯\two de wo ken\t999000\n").unwrap();
+    let english = WordList::parse("token\ttoken\t3000\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    engine.set_input("wodetoken");
+    let query = engine.query().unwrap();
+    assert!(query.correction.is_some());
+    assert_eq!(query.candidates.items[0].text, "我的我肯");
 }

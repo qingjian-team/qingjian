@@ -136,6 +136,7 @@ mac 存在 `Session::spelling`（`Host::follow_highlight`）、Windows / Linux �
 - 中英混输的英文词位置：`Engine::set_chinese_first`（配置 `[general] chinese_first`，缺省关）关着时拼音不像话的输入英文排第一（`extras::insert_english`，
   用户老选中文词时仍让中文在前），开着时整句先插、英文词紧随其后排第二（`query_inner` 里两步的先后按开关掉转）；句末英文词并入整句（`EnglishTail`）不受它影响。
   关掉「打拼音时也给英文词」（`english_in_chinese = false`）时 `split_english_tail` 整条停：英文词既不进候选，也不作为句尾参与分词（#766）。
+  完整拼音后的英文词若至少四个字母、全大写或在个人词表里，会与整段纠错按静态分比较；纠错另扣一次编辑代价。
   句末英文词与整段拼音比分（`mixed_beats_plain`）时，若整段完整切分命中用户自造词或用户在该完整键下选过中文词（`has_chosen_plain_word`），直接让位给拼音读法；英文尾胜出且词级只查头段时，若整段最优路径是主词库单整词导致 `plain_sentence` 返回空，则由 `plain_word_fallback` 补回第二位兜底，避免词库整词被蒸发。整句 `spelled_exactly` 同样认「该键串下选过或用户自造的精确词」，避免语言模型不认识的已选精确词被敲错路径压过。
   缺省关是回放定的（9241 词 / 269 条英文上屏：缺省开英文首选 82.5% → 7.1%）。
   条数与最高位次两档：`english_max_in_chinese`（1–4，缺省 4 = 1 条精确词 + 最多 3 条补全；1 只留最靠前的一条）与
