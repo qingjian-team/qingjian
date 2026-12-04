@@ -114,9 +114,9 @@ mac 存在 `Session::spelling`（`Host::follow_highlight`）、Windows / Linux �
 形码的两条按键规则在 `engine/code_keys.rs`：`code_tops(c)` 判断满码再敲字母要不要先顶字，由壳上屏**高亮**候选再收这个字母；
 `commit_unique_code()` 在壳每收一个字母后调，全码满码且码表里只有一个词时 Core 自己按首选上屏（走完整 `query` 拿出 Core 的那份候选，繁体输出照样对）。
 纯形码沿用 `auto_commit` / `top`；混输单独用 `mixed_auto_commit` / `mixed_top`，缺省都关。五笔恰好 4 码才判唯一，短码不上屏，静态表与学习词共同判重。
-混输开启 `mixed_top` 时前缀形码也排到拼音前，满码后的下一字母顶出高亮候选并起新码；不开启时候选顺序与连续拼音保持原样。`composing_code()` 仍只认纯形码，不改变混输的标点和空码处理。
-`composing_code()` 告诉壳「单用形码、缓冲区是一段编码」：壳据此让会转全角的标点总是先上屏高亮候选（不看 `punct_commits`），
-编码查不到词（空码）时 `commit_highlighted` 清掉编码而不是原样上屏字母（回车仍原样上屏）。
+混输开启 `mixed_top` 时前缀形码也排到拼音前，满码后的下一字母顶出高亮候选并起新码；不开启时候选顺序与连续拼音保持原样。
+`composing_code()` 统一三端的形码标点上屏判断：纯形码沿用原规则；混输开启 `mixed_auto_commit` 或 `mixed_top`，且恰好满码并命中形码时，标点也先上屏高亮候选（包括重码）。短码、空码与默认混输仍按 `punct_commits`，翻页键与拼音隔音符保留原行为。
+纯形码查不到词（空码）时，壳据此在 `commit_highlighted` 清掉编码而不是原样上屏字母（回车仍原样上屏）；混输空码或候选被全部屏蔽时此判断为假，不改变混输原来的空码处理。无屏蔽词时只作形码命中检查；有屏蔽词且没有自定义短语时，通过 `query_inner()` 核对截断后的候选仍有可选项，避免调用 `query()` 重置查询日志与重排状态。
 码表里编码不全是字母的行在 `CodeTable::parse` 时跳过（形码查询只收小写字母）。
 拼音那套在纯形码下全部不适用，靠 `modes()` 返回 `ModeKeys::LETTERLESS` 与 `active_correction` 直接返回 `None` 关掉；
 译词标注、生词记录、输入日志、用户选择学习与个人 n-gram 仍照常工作。

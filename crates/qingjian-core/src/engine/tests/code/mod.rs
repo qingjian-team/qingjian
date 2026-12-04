@@ -3,6 +3,7 @@
 mod extras;
 mod keys;
 mod mixed_keys;
+mod punctuation;
 
 use qingjian_dictionary::CodeTable;
 

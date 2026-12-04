@@ -1,4 +1,4 @@
-//! 形码的按键规则：纯形码与混输分别启用自动上屏和顶字，标点与空码只用于纯形码。
+//! 形码的按键规则：纯形码与混输分别启用自动上屏和顶字，空码清除只用于纯形码。
 //!
 //! 判断在 Core，动作分两种：顶字上屏的是壳里的高亮候选（用户可能挪过高亮），所以只告诉壳该不该顶；
 //! 自动上屏发生在刚敲完一键、还没有可挪的高亮时，Core 直接按首选上屏。
@@ -57,11 +57,32 @@ impl Engine {
         Some(self.commit(&first))
     }
 
-    /// 只用形码、缓冲区里是一段编码。壳据此按五笔的习惯处理两件事：
-    /// 会转全角的标点总是先把高亮候选上屏再补标点（不看 `[general] punct_commits`），
-    /// 编码查不到词（空码）时空格与标点把编码清掉，不把字母原样打进正文。
+    /// 是否按形码规则处理当前编码：标点先上屏高亮候选，不看 `punct_commits`。
+    /// 纯形码还据此清除空码；混输须开启满码唯一上屏或形码优先续输，
+    /// 且恰好满码并命中形码候选，屏蔽词过滤后也有可选项，不清除混输空码或改变短码的标点行为。
     pub fn composing_code(&self) -> bool {
-        !self.phonetic && self.code_input().is_some()
+        let Some(scheme) = self.code_input() else {
+            return false;
+        };
+        if !self.phonetic {
+            return true;
+        }
+        if !(scheme.mixed_auto_commit || scheme.mixed_top)
+            || self.composition.scope().len() != scheme.code_length
+            || self.code_hits(self.composition.scope(), 1).is_empty()
+        {
+            return false;
+        }
+        self.blocked.is_empty()
+            || !self.scope_phrases().is_empty()
+            || self.query_inner().is_ok_and(|query| {
+                query.candidates.items.iter().any(|candidate| {
+                    !self
+                        .blocked
+                        .iter()
+                        .any(|word| candidate.text.contains(word.as_str()))
+                })
+            })
     }
 
     /// 这些规则生效的前提：不在英文 / 辅码态、
