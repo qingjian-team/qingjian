@@ -20,7 +20,6 @@ impl Engine {
             Some((keyword, args)) => self.generated_candidates(keyword, args),
             None => {
                 let now = jiff::ZonedDateTime::now();
-                let rules = shortcut::clipboard::Rules::default();
                 // 参数位置上打了 `cb`：按剪贴板来源取一份；子模式仍然只看输入法状态，
                 // 不因为开关打开就多认 `vbit:` 这类东西
                 shortcut::candidates_with_modes_and_clipboard(
@@ -29,7 +28,7 @@ impl Engine {
                     &now,
                     self.expression_sub_modes(),
                     if self.v_clipboard_cb {
-                        Some((self.clipboard.as_ref(), &rules))
+                        Some(self.clipboard.as_ref())
                     } else {
                         None
                     },

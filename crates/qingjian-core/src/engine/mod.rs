@@ -115,7 +115,6 @@ pub struct Engine {
     /// 剪贴板文本的来源；壳注入，Core 不碰系统接口。缺省什么也读不到。
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
-    /// `cb` 怎么认、剪贴板文本按哪些字符拆（配置 `[general] v_mode_clipboard_*`）。
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。

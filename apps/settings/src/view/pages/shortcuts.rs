@@ -73,6 +73,17 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?,
     ]);
+    if Feature::VClipboardArg.here() {
+        rows.push(toggle_info(
+            ui,
+            page,
+            tr("shortcuts.v_clipboard_cb"),
+            Some(tr("shortcuts.v_clipboard_cb_info")),
+            ("general", "v_mode_clipboard_cb"),
+            config.general.v_mode_clipboard_cb,
+            false,
+        )?);
+    }
     out.push(section_title(ui, theme, tr("shortcuts.section_paging"))?);
     out.push(group(ui, theme, &rows)?);
 

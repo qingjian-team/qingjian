@@ -115,14 +115,13 @@ impl Engine {
                 self.modes().expression
             };
         self.insert_interjection(items, scope);
-        let rules = crate::shortcut::clipboard::Rules::default();
         let shortcuts = shortcut::candidates_with_modes_and_clipboard(
             scope,
             expression_char,
             &now,
             true,
             if self.v_clipboard_cb {
-                Some((self.clipboard.as_ref(), &rules))
+                Some(self.clipboard.as_ref())
             } else {
                 None
             },

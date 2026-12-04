@@ -1,6 +1,6 @@
 //! 系统剪贴板 → v 模式的 `cb` 参数。
 //!
-//! 只在参数里真的打了 `cb` 时才读一次（判定在 `shortcut::clipboard::substitute_with`），
+//! 只在参数里真的打了 `cb` 时才读一次（判定在 `shortcut::clipboard::substitute`），
 //! 读不到文本或内容过长时当作没有，`cb` 退化成普通参数。
 
 use qingjian_core::shortcut::clipboard::Source;

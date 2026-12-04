@@ -121,7 +121,7 @@ pub fn candidates_with_modes_and_clipboard(
     expression: char,
     now: &ZonedDateTime,
     sub_modes: bool,
-    clipboard: Option<(&dyn clipboard::Source, &clipboard::Rules)>,
+    clipboard: Option<&dyn clipboard::Source>,
 ) -> Vec<Candidate> {
     let texts = calendar_forms(input, now)
         .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
@@ -212,12 +212,10 @@ fn expression_forms(
     body: &str,
     now: &ZonedDateTime,
     sub_modes: bool,
-    clipboard: Option<(&dyn clipboard::Source, &clipboard::Rules)>,
+    clipboard: Option<&dyn clipboard::Source>,
 ) -> Vec<(String, Option<String>)> {
-    // 参数位置上打了 `cb`：先换成剪贴板内容，再按原来的路子解析。
-    // 判定收在 `clipboard::substitute_with` 一处，各子模式的解析不用各改一遍。
-    let resolved =
-        clipboard.and_then(|(source, rules)| clipboard::substitute_with(body, source, rules));
+    // 参数位置上打了 `cb`：先换成剪贴板内容，再按原来的路子解析
+    let resolved = clipboard.and_then(|source| clipboard::substitute(body, source));
     let body = resolved.as_deref().unwrap_or(body);
     // 子模式优先：`bit:` 这些带冒号的，认出来就只走那一条，不再按四则去猜
     if sub_modes && let Some(mode) = modes::parse(body) {
@@ -370,32 +368,22 @@ mod tests {
 
         let now = jiff::ZonedDateTime::now();
         let source = Fixed("1\n2\n2\n4");
-        let stat: Vec<String> = candidates_with_modes_and_clipboard(
-            "vstat;cb",
-            'v',
-            &now,
-            true,
-            Some((&source, &clipboard::Rules::default())),
-        )
-        .into_iter()
-        .map(|candidate| candidate.text)
-        .collect();
+        let stat: Vec<String> =
+            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source))
+                .into_iter()
+                .map(|candidate| candidate.text)
+                .collect();
         assert!(
             stat.iter().any(|text| text == "2.25"),
             "四个数的平均数：{stat:?}"
         );
 
         // 与手打的参数混用：`vstat;1;cb` = `1;1;2;2;4`
-        let mixed: Vec<String> = candidates_with_modes_and_clipboard(
-            "vstat;1;cb",
-            'v',
-            &now,
-            true,
-            Some((&source, &clipboard::Rules::default())),
-        )
-        .into_iter()
-        .map(|candidate| candidate.text)
-        .collect();
+        let mixed: Vec<String> =
+            candidates_with_modes_and_clipboard("vstat;1;cb", 'v', &now, true, Some(&source))
+                .into_iter()
+                .map(|candidate| candidate.text)
+                .collect();
         assert!(mixed.iter().any(|text| text == "2"), "{mixed:?}");
 
         // 没有剪贴板 / 没有 `cb`：都不出候选
@@ -405,20 +393,14 @@ mod tests {
                 'v',
                 &now,
                 true,
-                Some((&clipboard::NoClipboard, &clipboard::Rules::default()))
+                Some(&clipboard::NoClipboard)
             )
             .is_empty()
         );
         assert!(
-            candidates_with_modes_and_clipboard(
-                "vstat;1;2",
-                'v',
-                &now,
-                true,
-                Some((&source, &clipboard::Rules::default()))
-            )
-            .iter()
-            .any(|c| c.text == "1.5")
+            candidates_with_modes_and_clipboard("vstat;1;2", 'v', &now, true, Some(&source))
+                .iter()
+                .any(|c| c.text == "1.5")
         );
     }
 
@@ -603,25 +585,28 @@ mod tests {
             "{labels:?}"
         );
 
-        // 开了剪贴板也一样带着说明（这条是回归：构造候选时把 (文字, 说明) 的第二项丢了）
+        // 参数从剪贴板来时也一样带着说明
         let source = StubSource("1;2;3");
-        let stat = candidates_with_modes_and_clipboard(
-            "vstat;cb",
-            'v',
-            &now,
-            true,
-            Some((&source, &clipboard::Rules::default())),
-        );
+        let stat = candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source));
         assert!(stat.iter().any(|c| c.reading.is_some()), "{stat:#?}");
     }
 
-    /// 子模式只看 `sub_modes`：双拼 / 注音 / 形码里（`false`）不该把 `vbit:` 这类当子模式。
+    /// 子模式只看 `sub_modes`：双拼 / 注音 / 形码里（`false`）不该把 `vbit:` 这类当子模式，
+    /// 剪贴板开着也一样。
     #[test]
     fn sub_modes_follow_the_flag_not_the_clipboard_switch() {
         let now = now();
-        let on = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, None);
-        let off = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, None);
-        assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
+        let source = StubSource("8");
+        for clipboard in [None, Some(&source as &dyn clipboard::Source)] {
+            let on = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, true, clipboard);
+            let off = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, false, clipboard);
+            if clipboard.is_some() {
+                assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
+            }
+            let on = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, clipboard);
+            let off = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, clipboard);
+            assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
+        }
     }
 
     struct StubSource(&'static str);
