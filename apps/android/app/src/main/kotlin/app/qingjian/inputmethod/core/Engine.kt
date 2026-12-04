@@ -103,6 +103,9 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun clear(): Frame = Frame.parse(Native.clear(handle))
 
+    /** 用一段完整拼音替换当前缓冲区：拖删放回时把输入法与候选整段恢复到拖之前。 */
+    fun setInput(text: String): Frame = Frame.parse(Native.setInput(handle, text))
+
     fun cleared(text: String): Frame = Frame.parse(Native.cleared(handle, text))
 
     fun hasOffer(): Boolean = ready && Native.hasOffer(handle)

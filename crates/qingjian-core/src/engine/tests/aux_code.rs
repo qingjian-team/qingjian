@@ -648,3 +648,24 @@ fn abbreviated_pinyin_aux_filter_keeps_matches_past_candidate_cap() {
     let weighted = candidates(&engine);
     assert_eq!(weighted.first().map(String::as_str), Some("目标"));
 }
+
+/// 组句被退格删空之后，能不能用「一口气打这串」把输入恢复回去（拖删右拖放回走的就是这条）。
+#[test]
+fn set_input_can_rebuild_an_emptied_composition() {
+    let mut engine = engine();
+    engine.set_input("nihao");
+    let before = engine.query().unwrap();
+    assert_eq!(before.marked_text(), "ni'hao");
+
+    // 模拟左拖把拼音删空：删空之后没有可查的东西，query 直接是 Empty
+    for _ in 0..8 {
+        engine.backspace(false);
+    }
+    assert!(engine.query().is_err(), "删空之后不该还有候选");
+
+    // 右拖放回：把基线整段塞回缓冲区，拼音与候选一起回来
+    engine.set_input("nihao");
+    let after = engine.query().unwrap();
+    assert_eq!(after.marked_text(), "ni'hao");
+    // 候选要有词库才算得出来；这条只验「拼音段恢复」本身
+}
