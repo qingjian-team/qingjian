@@ -97,3 +97,52 @@ mod tests {
         assert_eq!(word_tail_length("hello_world"), "hello_world".len());
     }
 }
+
+/// 「删整行」要从光标前往回删掉多少字符（按 UTF-16 计，与 Android 的 `deleteSurroundingText` 一致）。
+///
+/// 规则：删光标前那一段的最后一行；光标恰在行首（也就是紧挨着换行）时，连上一行的换行一起删，
+/// 不留空行。放在这里而不是壳里，理由与 [`word_tail_length`] 一样：整行边界只有一份。
+pub fn line_tail_length(before: &str) -> usize {
+    if before.is_empty() {
+        return 0;
+    }
+    let trimmed = before.trim_end_matches('\n');
+    let start = trimmed.rfind('\n').map_or(0, |i| i + 1);
+    before[start..].encode_utf16().count()
+}
+
+#[cfg(test)]
+mod line_tail_tests {
+    use super::line_tail_length;
+
+    /// 删最后一行。
+    #[test]
+    fn deletes_the_last_line_only() {
+        assert_eq!(line_tail_length("line1\nline2\nline3\nline4"), 5);
+        assert_eq!(line_tail_length("abc"), 3);
+    }
+
+    /// 光标在行首时连上一行的换行一起删。
+    #[test]
+    fn at_line_start_it_takes_the_previous_line_with_its_newline() {
+        assert_eq!(line_tail_length("line1\nline2\n"), 6);
+        assert_eq!(line_tail_length("abc\n"), 4);
+        assert_eq!(line_tail_length("\n"), 1);
+    }
+
+    /// 空输入不删；汉字按 UTF-16 计（BMP 内与字符数相同）。
+    #[test]
+    fn empty_and_wide_characters() {
+        assert_eq!(line_tail_length(""), 0);
+        assert_eq!(line_tail_length("第一行\n第二行"), 3);
+    }
+
+    /// 长度永远不超过输入。
+    #[test]
+    fn length_never_exceeds_the_input() {
+        for s in ["a", "a\n", "a\nb", "a\nb\n", "\nabc", "abc\n\n"] {
+            let n = line_tail_length(s);
+            assert!(n <= s.encode_utf16().count(), "{s:?} -> {n}");
+        }
+    }
+}

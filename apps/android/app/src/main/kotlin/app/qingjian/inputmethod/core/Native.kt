@@ -241,6 +241,9 @@ internal object Native {
      */
     external fun wordTailLength(text: String): Int
 
+    /** 「删整行」要从光标前往回删多少个字符（按 UTF-16 计）。 */
+    external fun lineTailLength(text: String): Int
+
     /** 这个字符算不算「一个词里的字符」，与 [wordTailLength] 同一套规则。 */
     external fun isWordChar(c: Char): Boolean
 

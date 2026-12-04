@@ -41,3 +41,16 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_isHan(
         char::from_u32(c as u32).unwrap_or('\0'),
     ))
 }
+
+/// 「删整行」要从光标前往回删多少个字符（按 UTF-16 计）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_lineTailLength<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    text: JString<'local>,
+) -> jint {
+    let Ok(text) = env.get_string(&text).map(String::from) else {
+        return 0;
+    };
+    qingjian_core::text::line_tail_length(&text) as jint
+}
