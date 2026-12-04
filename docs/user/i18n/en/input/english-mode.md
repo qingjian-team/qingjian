@@ -92,6 +92,7 @@ You don't need to switch in Chinese mode:
   这个 comes before the English word `veg`, so `Space` no longer commits the raw letters; when the pending key doesn't complete a word (`cat`), English still comes first.
 - When a sentence of pinyin ends with an English word, the sentence includes that word: `woxiangxuehaorust` → 我想学好rust, `wodeid` → 我的ID, `yongwindows` → 用Windows.
   The English word has to be in the word list (words you've typed in English mode count). Input like `database`, which can also be read as pinyin, is ranked by how natural each reading is; short words like `fan` and `to` are treated as pinyin.
+  A fully typed English word can also beat a spelling correction: `huixiaohaoduoshaotoken` can keep `token`, while `yingagi` can still be corrected to 应该.
   English words are only recognized at the end of a sentence; words in the middle, as in `wozaidebugzhege`, aren't supported yet (commit the Chinese before it first, then type the English word).
 - **Words made of a letter plus Chinese characters** are typed as "letter + pinyin": `cpan` → C盘, `bzhan` → B站, `txu` → T恤, `agu` → A股, `xguang` → X光.
   Since `u` is the prefix for asking about characters, type U盘 as `youpan` (same sound as 优盘; U盘 comes first). These words also work in sentences: `wozaibzhan` → 我在B站.

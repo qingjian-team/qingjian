@@ -19,6 +19,9 @@ pub(crate) struct EnglishTail {
     /// 见 [`Engine::mixed_beats_plain`]；整段根本切不成拼音的（`wodeid` 的 i、`woyongvim` 的 v）直接按英文读。
     pub competes: bool,
 
+    /// 足够长、全大写或已在个人词表里，可以与整段拼写纠正比分。
+    strong: bool,
+
     /// 这个英文词的 log 概率（按词表词频估），比分用。
     pub log_prob: f64,
 }
@@ -41,13 +44,18 @@ impl Engine {
     /// 尾段自己就是完整拼音的（`database`、`fan`）要至少 [`MIN_PINYIN_LIKE_TAIL_LETTERS`] 个字母；
     /// 两个字母的尾段只认缩写词（ID / TV / OK）和个人表里的词：`to` / `it` 这类太容易撞上简拼。
     /// 同时满足的取最长的尾段（`wodedatabase` 取 database 不取 base）。双拼、带 `'` 的输入不切；
-    /// 整段本身是英文词（`agent`）、拼音不像话时纠错能纠通（`shiide` → 是的）或有英文补全（`releas` → release）的也不切，
+    /// 整段本身是英文词（`agent`）、整段纠错得分更高（`shiide` → 是的）或有英文补全（`releas` → release）的也不切，
     /// 那几条路本来就排第一。
     /// 切出来只说明「可以这么读」，与拼音读法谁排前面看 `competes` 与比分。
     ///
     /// 关掉「打拼音时也给英文词」（`english_in_chinese = false`）时整条路都停：英文词不再作为句尾参与分词，
     /// `nanine` 回到 `na ni ne` 的拼音读法，`kaifarust` 不再出 开发rust（#766）。
     pub(crate) fn split_english_tail(&self, scope: &str) -> Option<EnglishTail> {
+        let tail = self.exact_english_tail(scope)?;
+        self.active_correction(scope).is_none().then_some(tail)
+    }
+
+    fn exact_english_tail(&self, scope: &str) -> Option<EnglishTail> {
         if !self.english_in_chinese
             || self.shuangpin.is_some()
             || scope.len() < MIN_ENGLISH_TAIL_HEAD_LETTERS + MIN_ENGLISH_TAIL_LETTERS
@@ -72,18 +80,13 @@ impl Engine {
         let full = parser::segment(scope).ok();
         let unlikely = correction::unlikely_pinyin(full.as_ref().and_then(|s| s.first()), "")
             || correction::trailing_single_letter(full.as_ref().and_then(|s| s.first()));
-        if full.is_none() || unlikely {
-            // 拼写纠错能把整段纠成通顺的拼音（`shiide` → 是的，`yingagi` → 应该）：那是敲错，不是英文
-            if self.active_correction(scope).is_some() {
-                return None;
-            }
-            if scope.len() >= MIN_COMPLETION_LETTERS
-                && lists
-                    .iter()
-                    .any(|words| !words.complete(scope, 1).is_empty())
-            {
-                return None;
-            }
+        if (full.is_none() || unlikely)
+            && scope.len() >= MIN_COMPLETION_LETTERS
+            && lists
+                .iter()
+                .any(|words| !words.complete(scope, 1).is_empty())
+        {
+            return None;
         }
         let personal = self.learner.user_english();
         let longest = scope.len() - MIN_ENGLISH_TAIL_HEAD_LETTERS;
@@ -107,6 +110,9 @@ impl Engine {
                 head_len,
                 word: word.to_owned(),
                 competes: full.is_some(),
+                strong: len >= MIN_PINYIN_LIKE_TAIL_LETTERS
+                    || known
+                    || word.bytes().all(|b| b.is_ascii_uppercase()),
                 // 词频只问随包表：个人表存的是使用次数，当 Zipf×1000 读会一律塌到兜底值
                 //（`English` 用过 2 次 → Zipf 0.002 → 兜底 3.0，真实 5.19，白丢 5 nat），
                 // 等于一个英文词用过一次就更难打出来。个人表里独有的词（`kubectl`）本来就走兜底
@@ -117,6 +123,22 @@ impl Engine {
                 ),
             })
         })
+    }
+
+    fn tail_conversion(&self, segmentations: &[Segmentation], whole: bool) -> Option<Conversion> {
+        let best = self.sentence_segmentation(segmentations, true)?;
+        self.convert_sentence_with(&best.patterns(), true, whole)
+    }
+
+    pub(in crate::engine) fn mixed_score_against_correction(&self, scope: &str) -> Option<f64> {
+        let tail = self.exact_english_tail(scope).filter(|t| t.strong)?;
+        self.mixed_score(scope, &tail)
+    }
+
+    fn mixed_score(&self, scope: &str, tail: &EnglishTail) -> Option<f64> {
+        let head = self.tail_conversion(&parser::segment(&scope[..tail.head_len]).ok()?, false)?;
+        (!head.has_placeholder())
+            .then_some(head.static_score - head.penalty + tail.log_prob - ENGLISH_SWITCH_PENALTY)
     }
 
     /// 整段也能读成拼音时两种读法比分：头段整句的得分加英文词的 log 概率、扣掉切到英文的代价，高过整段按拼音读的整句就按英文读。
@@ -139,28 +161,15 @@ impl Engine {
             return false;
         }
         // 按整句同一个规则挑切分：切分器打平时贪心取的那种（`zhengcenanti` 的 zheng cen an ti）会让拼音读法白白输掉
-        let convert_from = |segmentations: &[Segmentation], whole: bool| {
-            let best = self.sentence_segmentation(segmentations, true)?;
-            self.convert_sentence_with(&best.patterns(), true, whole)
-        };
-        let Ok(head_segmentations) = parser::segment(&scope[..tail.head_len]) else {
-            return false;
-        };
-        let (Some(head), Some(plain)) = (
-            convert_from(&head_segmentations, false),
-            convert_from(&plain_segmentations, true),
+        let (Some(mixed), Some(plain)) = (
+            self.mixed_score(scope, tail),
+            self.tail_conversion(&plain_segmentations, true),
         ) else {
             return false;
         };
-        if head.has_placeholder() {
-            return false;
-        }
-        let comparable = |c: &Conversion| c.static_score - c.penalty;
-        let mixed = comparable(&head) + tail.log_prob - ENGLISH_SWITCH_PENALTY;
-        let plain_score = comparable(&plain);
+        let plain_score = plain.static_score - plain.penalty;
         tracing::debug!(
             word = %tail.word,
-            head = %head.text, head = comparable(&head),
             plain = %plain.text, plain = plain_score,
             tail_log_prob = tail.log_prob, mixed,
             wins = mixed > plain_score,

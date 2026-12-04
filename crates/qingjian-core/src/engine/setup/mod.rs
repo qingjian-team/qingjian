@@ -603,6 +603,7 @@ impl Engine {
 
     pub fn with_english(mut self, words: WordList) -> Self {
         self.english = Some(words);
+        *self.correction_cache.borrow_mut() = None;
         self
     }
 
@@ -644,6 +645,7 @@ impl Engine {
     /// 中文模式下给不给英文词与补全（配置 `[general] english_in_chinese`，缺省开）；英文模式不受影响。
     pub fn set_english_in_chinese(&mut self, on: bool) {
         self.english_in_chinese = on;
+        *self.correction_cache.borrow_mut() = None;
     }
 
     pub fn english_in_chinese(&self) -> bool {

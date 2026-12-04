@@ -104,6 +104,7 @@ macOS 上这两项要先在「切换键」里勾上「单击 Shift」才能用�
   这个排在英文词 `veg` 前面，`Space` 不会再把整串当英文上屏；落单键拼不出整词（`cat`）时英文仍排第一。
 - 一句拼音末尾接一个英文词时，整句直接包含该词：`woxiangxuehaorust` → 我想学好rust，`wodeid` → 我的ID，`yongwindows` → 用Windows。
   该英文词需在词表中（自己在英文模式输入过的也算）。`database` 这类也可读作拼音的输入，按两种读法的通顺程度排序；`fan`、`to` 这类短词按拼音处理。
+  句末打全的英文词也会和拼写纠错比较：比如 `huixiaohaoduoshaotoken` 可以保留末尾的 `token`，而 `yingagi` 仍可纠成「应该」。
   英文词只认句末，`wozaidebugzhege` 这类位于句中的暂不支持（可先上屏前面的中文，再打英文词）。
 - **字母加汉字的词**直接按「字母 + 拼音」打：`cpan` → C盘，`bzhan` → B站，`txu` → T恤，`agu` → A股，`xguang` → X光。
   U盘 因 `u` 是问字的前缀，打 `youpan`（与 优盘 同音，U盘 排前）。它们也能进整句：`wozaibzhan` → 我在B站。

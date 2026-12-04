@@ -133,7 +133,7 @@ impl Engine {
         let inner_unlikely = correction::unlikely_pinyin(judged, tail);
         let trailing_single = correction::trailing_single_letter(judged);
         let unlikely = inner_unlikely || trailing_single;
-        let correction = if unlikely {
+        let correction = if unlikely && !head_wins {
             self.active_correction(scope)
         } else {
             None
