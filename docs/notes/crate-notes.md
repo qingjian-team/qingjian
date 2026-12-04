@@ -165,6 +165,7 @@ mac 存在 `Session::spelling`（`Host::follow_highlight`）、Windows / Linux �
   全靠单字或模型不认识的碎片拼出来的，如 `zanen` 的 赞 + 恩 / 咋嫩，不算）。读得通时敲错边（含个人敲错表的折扣）读出的最优路径只当第二条整句；
   这条读音对不上敲的字母，不进选词重排：试过按首条的单元放它进去，重排里的语言模型分与位置先验只看词常不常用，
   冻结回放里 上屏（shangping）被 商品、这俩（zhelia）被 这里、肃然 被 虽然 顶掉，词首选 −15、整句 −22。
+  知意的一次选词请求只有一组输入单元，只比较与首个可比候选对齐到相同单元的文本。`shengpi` 的完整 `pi` 和 `ping` 的前缀 `pi` 是不同单元；输入 `shengp` 时二者同为前缀 `p`，仍可结合前文选词。
   读不通时照旧噪声信道比。开关 `[general] spelling_correction`（`Engine::set_spelling_correction`，CLI `--no-spelling-correction`，缺省开）：
   关掉后 `find_correction` 直接返回、`expand_positions` 不加敲错边，个人敲错表留着不用。
 - 零声母简写（`parser`、`Syllable::implied`）：标准简拼「零声母音节用韵头的单韵母代表」——`a` 代表 a / ai / an / ang / ao，

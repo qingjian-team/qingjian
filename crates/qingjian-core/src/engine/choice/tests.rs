@@ -232,6 +232,7 @@ struct PrefixPrefers(&'static str);
 impl ChoiceModel for PrefixPrefers {
     fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
         let mut rest = keys;
+        let mut units = Vec::new();
         for syllable in syllables {
             let common = rest
                 .bytes()
@@ -241,9 +242,10 @@ impl ChoiceModel for PrefixPrefers {
             if common == 0 {
                 return None;
             }
+            units.push(u32::from(common == syllable.len()));
             rest = &rest[common..];
         }
-        rest.is_empty().then(|| vec![1; syllables.len()])
+        rest.is_empty().then_some(units)
     }
 
     fn letter_units(&self, _keys: &str) -> Vec<u32> {
@@ -255,6 +257,25 @@ impl ChoiceModel for PrefixPrefers {
             .iter()
             .map(|t| if *t == self.0 { 100.0 } else { 0.0 })
             .collect()
+    }
+}
+
+#[test]
+fn choice_compares_completions_only_under_the_same_typed_units() {
+    let dictionary = "生僻\tsheng pi\t9000\n生坯\tsheng pi\t100\n生平\tsheng ping\t500\n";
+    for (input, preferred, expected) in [
+        ("shengpi", "生平", "生僻"),
+        ("shengpi", "生坯", "生坯"),
+        ("shengp", "生平", "生平"),
+    ] {
+        let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+        engine.set_choice_model(Some(Arc::new(PrefixPrefers(preferred))));
+        engine.set_input(input);
+        let initial = engine.query().unwrap().candidates.items;
+        assert_eq!(initial[0].text, "生僻");
+        assert!(initial.iter().any(|candidate| candidate.text == preferred));
+        settle(&mut engine);
+        assert_eq!(first_texts(&engine)[0], expected, "{input} / {preferred}");
     }
 }
 
