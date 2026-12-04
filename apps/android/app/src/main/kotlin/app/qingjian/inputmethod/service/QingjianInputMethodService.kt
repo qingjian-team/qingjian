@@ -1,5 +1,12 @@
 package app.qingjian.inputmethod.service
 
+import app.qingjian.inputmethod.service.input.deleteLine
+import app.qingjian.inputmethod.service.input.deleteWord
+import app.qingjian.inputmethod.service.input.endDeleteDrag
+import app.qingjian.inputmethod.service.input.onBackspaceUp
+import app.qingjian.inputmethod.service.input.moveDeletePointer
+import app.qingjian.inputmethod.service.input.beginDeleteDrag
+import app.qingjian.inputmethod.service.input.restoreWord
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
