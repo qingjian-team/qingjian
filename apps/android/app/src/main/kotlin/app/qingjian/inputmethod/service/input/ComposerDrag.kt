@@ -217,10 +217,15 @@ internal fun Composer.restoreWord(): Boolean {
         // 与逐键 push 同一条路），候选跟着一起回到拖之前的样子。
         // 只写 setComposingText 的话输入框里拼音回来了、输入法里还是拖完的状态：
         // 候选栏上面那行停在 `n`，按空格上屏的是「你」而不是「你好」。
-        if (preedit.length >= base.length) return false
-        val missing = base.substring(preedit.length)
+        val missing = restoreSuffix(base, preedit)
         if (missing.isEmpty()) return false
         apply(engine.swipe(missing))
+        // 核心没接住（组句可能已被别的路径结束）：至少把输入框与预编辑对齐到基线，
+        // 免得出现「框里 ni'hao、输入法里 n」这种错位
+        if (preedit != base) {
+            host.connection?.setComposingText(base, 1)
+            preedit = base
+        }
         return true
     }
     // 上屏文字：不依赖删除栈，直接按「按下时的全文」补回缺的那段（栈会被各种刷新路径动到）
