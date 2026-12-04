@@ -247,6 +247,11 @@ fn main() -> ExitCode {
     engine.set_aux_weighting(config.general.aux_code_weighting);
     engine.set_show_tones(config.general.show_tones);
     engine.set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
+    // v 模式的 `cb` 读系统剪贴板；读不到文本时 `cb` 原样当普通参数
+    engine.set_clipboard_source(std::sync::Arc::new(
+        crate::dispatch::clipboard_source::SystemClipboard::system(),
+    ));
+    engine.set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
     engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);

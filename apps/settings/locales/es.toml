@@ -412,6 +412,8 @@ syllable_jump = "Saltar a sílaba por inicial"
 syllable_jump_info = "Mientras compones, pulsa {ctrl} más una letra para saltar delante de una sílaba que coincida; los atajos configurados tienen prioridad y las teclas sin coincidencia pasan a la app"
 ctrl_key = "Ctrl"
 enter_translation = "Intro prefiere la traducción"
+v_clipboard_cb = "Usar el portapapeles del sistema cuando un argumento de modo v dice `cb`"
+v_clipboard_cb_info = "En `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` el `cb` pasa a ser el texto actual del portapapeles del sistema; los saltos de línea, espacios, puntos y coma, comas y tabuladores que contenga separan los argumentos. Desactivado por defecto: así `cb` es un argumento normal"
 
 [shortcut]
 translation = "Confirmar la primera traducción"

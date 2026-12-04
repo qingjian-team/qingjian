@@ -40,7 +40,13 @@ impl Engine {
     pub(super) fn query_code(&self, keys: &str, rest: String, start: Instant) -> Query {
         let (mut query, exact) = self.query_code_counted(keys, rest, start);
         let items = &mut query.candidates.items;
-        let shortcuts = shortcut::candidates(keys, '\0', &jiff::ZonedDateTime::now());
+        let shortcuts = shortcut::candidates_with_modes_and_clipboard(
+            keys,
+            '\0',
+            &jiff::ZonedDateTime::now(),
+            true,
+            None,
+        );
         let position = exact.min(items.len());
         items.splice(position..position, shortcuts);
         self.insert_emoji(items);

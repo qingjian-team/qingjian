@@ -423,6 +423,8 @@ pick_char_info = "組句時按下方的鍵取高亮候選首字，加 Shift 取�
 pick_char_key_info = "打字時按它取高亮候選的第一個字（Shift 取最後一個）"
 unset = "未設定"
 next_word_key_info = "打字時按它定住一個詞、跳到下一個詞"
+v_clipboard_cb = "v 模式參數打 `cb` 時用系統剪貼簿"
+v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 裡的 `cb` 換成系統剪貼簿目前的文字；剪貼簿裡的換行、空格、分號、逗號、製表符都當參數分隔。預設關閉，關閉時 `cb` 只是普通參數"
 
 [shortcut]
 translation = "上屏第一個譯詞"

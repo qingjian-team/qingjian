@@ -425,6 +425,8 @@ pick_char_info = "组句时按下面的键取高亮候选首字，加 Shift 取�
 pick_char_key_info = "打字时按它取高亮候选的第一个字（Shift 取最后一个）"
 unset = "未设置"
 next_word_key_info = "打字时按它定住一个词、跳到下一个词"
+v_clipboard_cb = "v 模式的参数打 `cb` 时用系统剪贴板"
+v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成系统剪贴板里当前的文本；剪贴板里的换行、空格、分号、逗号、制表符都当参数分隔。缺省关着，关着时 `cb` 只是普通参数"
 
 [shortcut]
 clipboard = "呼出剪贴板"

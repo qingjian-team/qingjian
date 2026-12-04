@@ -425,6 +425,8 @@ pick_char_info = "While composing, press the key below for the first character o
 pick_char_key_info = "While composing, take the first character of the highlighted candidate (Shift for the last)"
 unset = "Not set"
 next_word_key_info = "Press while typing to keep a word and move to the next one"
+v_clipboard_cb = "Use the system clipboard when a v-mode argument says `cb`"
+v_clipboard_cb_info = "In `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` the `cb` becomes the current text of the system clipboard; newlines, spaces, semicolons, commas and tabs inside it split the arguments. Off by default: with it off `cb` is just an ordinary argument"
 
 [shortcut]
 clipboard = "Open clipboard"

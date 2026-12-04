@@ -4492,6 +4492,7 @@ dependencies = [
 name = "qingjian-windows-server"
 version = "0.4.1-dev"
 dependencies = [
+ "arboard",
  "bamboo-slip-i18n",
  "dotenvy",
  "embed-manifest",

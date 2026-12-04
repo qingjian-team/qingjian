@@ -412,6 +412,8 @@ syllable_jump = "Nhảy đến âm tiết theo chữ cái đầu"
 syllable_jump_info = "Khi soạn, nhấn {ctrl} cùng chữ cái để nhảy tới trước âm tiết khớp; phím tắt đã đặt được ưu tiên và phím không khớp sẽ trả về ứng dụng"
 ctrl_key = "Ctrl"
 enter_translation = "Enter ưu tiên bản dịch"
+v_clipboard_cb = "Dùng clipboard hệ thống khi tham số chế độ v là `cb`"
+v_clipboard_cb_info = "Trong `vstat;cb`, `vcol;cb`, `vtrans;sort;cb`, `cb` được thay bằng văn bản hiện tại của clipboard hệ thống; xuống dòng, dấu cách, dấu chấm phẩy, dấu phẩy và tab trong đó đều tách tham số. Mặc định tắt: khi tắt, `cb` chỉ là tham số bình thường"
 
 [shortcut]
 translation = "Đưa lên bản dịch thứ nhất"

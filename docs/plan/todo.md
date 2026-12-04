@@ -167,6 +167,7 @@
   - [ ] 实验功能（知意、含章·通变）：Linux
   - [ ] 知意按电源自动切档：Windows、Linux
   - [ ] 青简剪贴板：Linux
+  - [ ] v 模式参数 `cb` 读系统剪贴板：macOS、Linux
   - [ ] 小键盘数字：macOS、Linux
   - [ ] 双拼候选窗显示按键：Linux
   - [ ] 组句时切换单字模式：macOS、Linux

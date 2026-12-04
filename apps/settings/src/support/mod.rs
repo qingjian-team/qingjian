@@ -65,6 +65,8 @@ pub enum Feature {
     ZhiyiAutoTier,
     /// 「实验功能」页的青简剪贴板。
     Clipboard,
+    /// v 模式参数里的 `cb` 换成系统剪贴板内容（「快捷键」页）。
+    VClipboardArg,
     /// 中文组句中的小键盘数字：选候选还是进组句。
     NumpadDigit,
     /// 双拼候选窗口的拼音行显示敲的键。
@@ -93,7 +95,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -125,6 +127,7 @@ impl Feature {
         Self::ExperimentalModels,
         Self::ZhiyiAutoTier,
         Self::Clipboard,
+        Self::VClipboardArg,
         Self::NumpadDigit,
         Self::ShuangpinRawWindow,
         Self::TranslatePanel,
@@ -199,6 +202,8 @@ impl Feature {
             Self::ExperimentalModels => [Yes, Yes, Todo],
             Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
+            // 壳要注入读系统剪贴板的 `Source`，目前只有 Windows 接了
+            Self::VClipboardArg => [Todo, Yes, Todo],
             // 朗读接的是 Windows 的 SAPI
             Self::Pronounce => [Todo, Yes, Todo],
             Self::NumpadDigit => [Todo, Yes, Todo],
@@ -250,6 +255,7 @@ impl Feature {
             Self::ExperimentalModels => "实验功能（知意、含章·通变）",
             Self::ZhiyiAutoTier => "知意按电源自动切档",
             Self::Clipboard => "青简剪贴板",
+            Self::VClipboardArg => "v 模式参数 `cb` 读系统剪贴板",
             Self::NumpadDigit => "小键盘数字",
             Self::ShuangpinRawWindow => "双拼候选窗显示按键",
             Self::TranslatePanel => "打开符号面板的翻译组",
@@ -322,6 +328,7 @@ impl Feature {
             Self::SyllableJump => &[(PageId::Shortcuts, "shortcuts.syllable_jump")],
             Self::CandidateFontWeight => &[(PageId::Appearance, "appearance.candidate_weight")],
             Self::VerticalReverseAbove => &[(PageId::Appearance, "appearance.reverse_above")],
+            Self::VClipboardArg => &[(PageId::Shortcuts, "shortcuts.v_clipboard_cb")],
             Self::PairPunctuation => &[
                 (PageId::Language, "language.pair_punctuation"),
                 (PageId::Language, "language.english_pair_punctuation"),

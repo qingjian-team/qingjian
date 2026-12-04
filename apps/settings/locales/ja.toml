@@ -412,6 +412,8 @@ syllable_jump = "頭文字で音節にジャンプ"
 syllable_jump_info = "入力中に {ctrl} と文字キーで一致する音節の前に移動して連打で循環し、設定済みショートカット優先・未一致はアプリへ渡す"
 ctrl_key = "Ctrl"
 enter_translation = "Enter で訳語を優先して確定"
+v_clipboard_cb = "v モードの引数が `cb` のときシステムのクリップボードを使う"
+v_clipboard_cb_info = "`vstat;cb`、`vcol;cb`、`vtrans;sort;cb` の `cb` を、システムのクリップボードにある現在のテキストに置き換えます。改行・空白・セミコロン・カンマ・タブは引数の区切りとして扱います。既定はオフで、オフのとき `cb` は普通の引数です"
 
 [shortcut]
 translation = "1 つ目の訳語を確定"

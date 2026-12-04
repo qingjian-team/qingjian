@@ -412,6 +412,8 @@ syllable_jump = "Per Anfangsbuchstaben zur Silbe springen"
 syllable_jump_info = "Beim Eingeben mit {ctrl} plus Buchstabe vor eine passende Silbe springen; eingerichtete Kurzbefehle haben Vorrang, nicht passende Tasten gehen an die App"
 ctrl_key = "Strg"
 enter_translation = "Eingabetaste bevorzugt Übersetzung"
+v_clipboard_cb = "Systemzwischenablage nutzen, wenn ein v-Modus-Argument `cb` lautet"
+v_clipboard_cb_info = "In `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` wird `cb` durch den aktuellen Text der Systemzwischenablage ersetzt; Zeilenumbrüche, Leerzeichen, Semikolons, Kommas und Tabulatoren darin trennen die Argumente. Standardmäßig aus: dann ist `cb` ein gewöhnliches Argument"
 
 [shortcut]
 translation = "Erste Übersetzung übernehmen"
