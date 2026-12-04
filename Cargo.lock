@@ -4217,6 +4217,7 @@ dependencies = [
  "flate2",
  "memmap2",
  "serde",
+ "simdutf8",
  "thiserror 2.0.21",
  "toml",
  "zerocopy",
