@@ -22,7 +22,20 @@ const CHOICE_TIERS: u32 = 1024;
 
 impl Engine {
     /// 拼音侧（全拼 / 双拼 / 注音）的候选生成：整段作用域是一串读音。
+    /// 双拼直接辅码生效且按键数 ≥ 3 时先走字节偏移音节-辅码 DAG，最优路径未用到辅码边时回落到标准管线。
     pub(super) fn query_phonetic(
+        &self,
+        keys: &str,
+        rest: String,
+        start: Instant,
+    ) -> Result<Query, ParseError> {
+        if self.should_use_direct_aux(keys) {
+            return self.query_direct_aux(keys, rest, start);
+        }
+        self.query_phonetic_standard(keys, rest, start)
+    }
+
+    pub(super) fn query_phonetic_standard(
         &self,
         keys: &str,
         rest: String,
@@ -114,6 +127,7 @@ impl Engine {
                     pinyin_choices: Vec::new(),
                     correction: None,
                     aux: None,
+                    syllable_aux: Vec::new(),
                     held: String::new(),
                     timings: Timings {
                         parse: start.elapsed(),
@@ -624,6 +638,7 @@ impl Engine {
             pinyin_choices: Vec::new(),
             correction,
             aux: self.aux_segment(),
+            syllable_aux: Vec::new(),
             held: String::new(),
             timings: Timings {
                 parse,

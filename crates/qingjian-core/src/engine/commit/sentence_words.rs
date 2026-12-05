@@ -30,6 +30,11 @@ impl Engine {
         if self.nine_key {
             return self.nine_key_sentence_words(candidate);
         }
+        if self.direct_aux_active()
+            && let Some(words) = self.direct_aux_sentence_words(scope, &candidate.text)
+        {
+            return Some(words);
+        }
         if self.decode(scope).is_none()
             && let Some(tail) = self.split_english_tail(scope)
             && let Some(words) = self.mixed_words(scope, &tail, &candidate.text)

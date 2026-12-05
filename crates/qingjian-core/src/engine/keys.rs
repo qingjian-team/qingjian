@@ -2,19 +2,23 @@
 
 use qingjian_dictionary::SyllablePattern;
 
+use super::aux_code::can_lock_gather_prefix;
 use super::mode_keys::ModeKeys;
 use super::query::join_spelled;
 use super::{MAX_ENGLISH_WORD_LETTERS, MIN_ENGLISH_WORD_LETTERS};
+use crate::fuzzy::FuzzyRules;
 use crate::parser::{self, ParseError, Segmentation};
 use crate::shuangpin::Layout;
 
 /// 缓冲区是否是英文直输段：含拼音键与 `'` 以外的字符（`no-way`、`a.b`），且不是表达式 / 问字模式。
-/// 微软 / 搜狗双拼下 `;` 也是拼音键。
+/// 微软 / 搜狗双拼下 `;` 也是拼音键；双拼直接辅码开启时，合法 4 码后的聚拢键（如 `/`）也不算英文直输。
 pub(in crate::engine) fn is_raw(
     text: &str,
     modes: ModeKeys,
     shuangpin: Option<&Layout>,
     zhuyin: bool,
+    fuzzy: &FuzzyRules,
+    aux_gather_key: Option<char>,
 ) -> bool {
     let is_key = |c: char| {
         if zhuyin {
@@ -26,10 +30,22 @@ pub(in crate::engine) fn is_raw(
             }
         }
     };
-    !text.is_empty()
-        && !modes.is_expression(text, zhuyin)
-        && !modes.is_question(text, zhuyin)
-        && text.chars().any(|c| !(is_key(c) || c == '\''))
+    if text.is_empty() || modes.is_expression(text, zhuyin) || modes.is_question(text, zhuyin) {
+        return false;
+    }
+    for (idx, c) in text.char_indices() {
+        if is_key(c) || c == '\'' {
+            continue;
+        }
+        if let (Some(gather), Some(layout)) = (aux_gather_key, shuangpin)
+            && c == gather
+            && can_lock_gather_prefix(&text[..idx], layout, fuzzy, gather)
+        {
+            continue;
+        }
+        return true;
+    }
+    false
 }
 
 /// 原样上屏的字母串像不像一个英文词：纯 ASCII 字母、至少两个。中文模式下还要求它**不能**切成完整的拼音

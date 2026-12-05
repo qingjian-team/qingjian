@@ -57,6 +57,22 @@ impl SpanCache {
         key
     }
 
+    /// 同 [`Self::key`]，双拼直接辅码带逐字辅码约束时把各位置的辅码前缀接在后面（`ni hao@r -`）：
+    /// 全空时与 [`Self::key`] 相同，与普通词图共享缓存。
+    pub fn aux_key(span: &[Vec<SyllablePattern<'_>>], aux: &[Option<&str>]) -> String {
+        let mut key = Self::key(span);
+        if aux.iter().any(Option::is_some) {
+            key.push('@');
+            for (index, code) in aux.iter().enumerate() {
+                if index > 0 {
+                    key.push(' ');
+                }
+                key.push_str(code.unwrap_or("-"));
+            }
+        }
+        key
+    }
+
     /// 有就直接给，没有就算一次存起来。
     pub fn get_or_insert_with(
         &mut self,
@@ -126,6 +142,12 @@ mod tests {
         assert_eq!(SpanCache::toned_key(&full, &[]), "kai");
         assert_eq!(SpanCache::toned_key(&full, &[None]), "kai");
         assert_eq!(SpanCache::toned_key(&full, &[Some(3)]), "kai#3");
+        assert_eq!(SpanCache::aux_key(&full, &[None]), "kai");
+        assert_eq!(SpanCache::aux_key(&full, &[Some("r")]), "kai@r");
+        assert_ne!(
+            SpanCache::aux_key(&full, &[None]),
+            SpanCache::aux_key(&full, &[Some("r")])
+        );
     }
 
     #[test]

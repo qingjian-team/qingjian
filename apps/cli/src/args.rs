@@ -65,6 +65,14 @@ pub struct Args {
     #[arg(long)]
     pub aux_table: Vec<PathBuf>,
 
+    /// 辅码输入模式：trigger（引导键，缺省）或 direct（双拼万象式直接辅码）
+    #[arg(long)]
+    pub aux_mode: Option<String>,
+
+    /// 双拼直接辅码聚拢键（缺省 `/`）
+    #[arg(long)]
+    pub aux_gather_key: Option<char>,
+
     /// 查码：打印这些词在已装码表里的全部码（配 --aux-table 用），逗号分隔或多次给；查完即退出
     #[arg(long, value_delimiter = ',')]
     pub aux_query: Vec<String>,

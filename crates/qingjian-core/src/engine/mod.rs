@@ -52,7 +52,7 @@ use qingjian_dictionary::{AuxCodeLookup, Dictionary, WordList};
 
 pub use alignment::Alignment;
 pub use annotation::AnnotationReport;
-pub use aux_code::is_valid_aux_code_key;
+pub use aux_code::{AuxCodeMode, is_valid_aux_code_key};
 pub use backspace::Backspace;
 pub use choice::{CharTable, ChoiceModel, ChoiceScore, ChoiceTier};
 pub use commit::{LastCommit, Transition};
@@ -452,6 +452,16 @@ pub struct Engine {
     /// 进辅码态的触发键，配置项 `[general] aux_code_key`，缺省 [`DEFAULT_AUX_CODE_KEY`]。
     aux_code_key: char,
 
+    /// 辅码输入模式（配置项 `[general] aux_code_mode`，缺省 [`AuxCodeMode::Trigger`]）。
+    aux_mode: AuxCodeMode,
+
+    /// 双拼直接辅码下将前 4 码锁定为「2 码双拼 + 2 码辅码」单字的聚拢键
+    /// （配置项 `[general] aux_code_gather_key`，缺省 [`DEFAULT_AUX_GATHER_KEY`]）。
+    aux_gather_key: char,
+
+    /// 最近一次直接辅码查询里每个候选对应的作用域字节消费量，供上屏精确消耗缓冲区。
+    direct_aux_consumptions: std::cell::RefCell<query::DirectAuxSnapshot>,
+
     /// 码段删空后是否留在辅码态（配置项 `[general] aux_code_keep_empty`，缺省开）：开 = 删空停在
     /// 辅码态（`;` 仍在、候选全回），空码段再按一次退格才退出；关 = 删空即回拼音态。
     aux_keep_empty: bool,
@@ -552,6 +562,9 @@ const MIN_PREDICTION_LETTERS: usize = 2;
 
 /// 辅码触发键的缺省值（`[general] aux_code_key`）。
 pub const DEFAULT_AUX_CODE_KEY: char = ';';
+
+/// 双拼直接辅码聚拢键的缺省值（`[general] aux_code_gather_key`）。
+pub const DEFAULT_AUX_GATHER_KEY: char = '/';
 
 /// 随联想请求附带的本地候选条数。
 const PREDICTION_CANDIDATE_HINTS: usize = 5;
@@ -716,6 +729,9 @@ impl Engine {
             aux_show: false,
             show_tones: false,
             aux_code_key: DEFAULT_AUX_CODE_KEY,
+            aux_mode: AuxCodeMode::default(),
+            aux_gather_key: DEFAULT_AUX_GATHER_KEY,
+            direct_aux_consumptions: std::cell::RefCell::default(),
             aux_keep_empty: true,
             aux_codes: Vec::new(),
             traditional: Traditional::default(),

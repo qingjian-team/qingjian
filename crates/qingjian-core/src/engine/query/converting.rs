@@ -614,6 +614,7 @@ impl Engine {
                     to: *to,
                     patterns,
                     penalty: *penalty,
+                    aux: None,
                 });
             }
         }

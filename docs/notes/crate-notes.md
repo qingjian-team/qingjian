@@ -94,11 +94,11 @@ CandidateLayout 保持 `set_cloud` 的首页末尾布局与本地首项；`set_c
 `english`（英文模式候选）/ `traditional`（繁体输出：`[general] traditional_variant` 四选一，`off` / `taiwan` / `hongkong` / `standard` 对应 OpenCC 的 s2tw / s2hk / s2t，都只换字形；旧键 `traditional = true` 读成 taiwan，开发版在旧键里写过的字符串（`traditional = "off"`）按同一套写法读。新写法换键名是为了退回旧版本时旧版只认布尔、不会整个配置解析失败，字典由 `ferrous-opencc` 在编译期编进产物、运行时不读外部文件）/ `engine`（`query::EnglishTail`：句末英文词并入整句，`woxiangxuehaorust` → 我想学好rust，尾段也像拼音时按分数与拼音读法比；比分与第二条整句里的拼音读法都按整句的切分规则挑——`sentence_segmentation`，不是切分器打平时贪心的那种，否则 `zhengcenanti` 拿 zheng cen an ti 的 政策安提 去比，政策anti 赢、政策难题 连候选都没有）。
 v 模式的剪贴板参数：`shortcut/clipboard.rs` 是唯一入口——壳注入 `Source`（取值），`substitute` 在 `expression_forms` 里先把参数改写掉，所以 `vstat` / `vcol` / `vbit` / `vbase` / `vtrans` / 表达式一次覆盖，各子模式不用各改一遍；`cb` 不分大小写，单条 2048 字符、最多 256 条，剪贴板里的换行 / 分号 / 逗号 / 空格 / 制表符当参数分隔。Windows 壳用 `arboard` 读系统剪贴板（`dispatch/clipboard_source.rs`），不读青简剪贴板的历史库；macOS、Linux 还没接，是 `NoClipboard`。开关 `[general] v_mode_clipboard_cb` 缺省关。
 
-辅码（`engine/aux_code.rs`）：`Engine.aux_code: Option<String>` 是码段（`None` 拼音态，`Some("")` 刚触发或删空停在辅码态——`Engine.aux_keep_empty`，配置 `[general] aux_code_keep_empty` 缺省开），
+辅码（`engine/aux_code.rs`、`engine/query/direct_aux.rs`）：支持两种模式（`AuxCodeMode::Trigger` 引导键缺省 / `AuxCodeMode::Direct` 双拼直接辅码，配置 `[general] aux_code_mode`；直接辅码仅双拼生效，全拼自动回退引导键）。引导键模式下 `Engine.aux_code: Option<String>` 是码段（`None` 拼音态，`Some("")` 刚触发或删空停在辅码态——`Engine.aux_keep_empty`，配置 `[general] aux_code_keep_empty` 缺省开），
 不进 `Composition`；`aux_trigger`（配的触发键 + 光标在段尾 + 作用域能完整切分 + 双拼韵母键优先）、`enter_aux`、
 `push_aux_code`（只收 a-z）、`clear_aux`；退格在辅码态内部分派，而且只在光标停在拼音段末尾时删码段
 （光标挪到中间时删的是光标前那个字母，码段留着，删到行首就停住，回末尾再接着删码）；删空按 `aux_keep_empty` 停在辅码态或回拼音态，空码段再退格退出，`commit_with` / `take_raw` /
-`punctuate` / `clear` 都收尾清码。查询在 `rank` 之后按码段处理，两种模式看 `Engine.aux_weighting`（配置
+`punctuate` / `clear` 都收尾清码。双拼直接辅码模式下（`direct_aux_active()`），按键与聚拢键（`[general] aux_code_gather_key` 缺省 `/`，壳通过 `Engine::takes_aux_gather` 放进缓冲区，`is_raw` 仅放行 4 码后的合法聚拢锁，不误伤 `src/`、`a/b` 等短路径）留在 `Composition` 中，长度 ≥ 3 时在字节偏移音节-辅码 DAG（`LatticeEdge::aux`、`SpanCache::aux_key`、`convert_lattice_paths_detailed`）上联合求解常规 2 键、3 键直接辅码（带均衡代价防 `3+3` 抢普通 3 字双拼）、4 键+聚拢键锁定单字与句末残缺边；逐字辅码过滤在词图格子截断前执行；最优路径未用辅码边且无聚拢锁时回落 `query_phonetic_standard` 保普通双拼零回归；展开 preedit / 拼音行靠 `Query::syllable_aux` 在对应音节后画 `[aux]`（`MarkedKind::AuxCode`），上屏按 `DirectAuxSnapshot` 精确消费字节并记纯全拼学习键。查询在 `rank` 之后按码段处理，两种模式看 `Engine.aux_weighting`（配置
 `[general] aux_code_weighting`，缺省关）：关着是**过滤**，候选词逐个 `AuxCodeLookup::code_with_prefix`（码表在
 `Engine.aux_codes`，`set_aux_codes` 注入），对不上码的一条不出；开着是**加权**，命中的按「完全匹配码 > 码长降序 >
 原词频序」排到前面（stable sort 保住原序），不命中的一条不少地接在后面（码猜错时用户还能退回原来那批），一个都

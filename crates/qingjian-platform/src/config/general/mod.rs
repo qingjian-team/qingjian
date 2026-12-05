@@ -197,9 +197,17 @@ pub struct GeneralConfig {
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
     pub punct_commits: bool,
 
-    /// 辅码触发键：拼音打完之后敲它进辅码态，缺省 `;`。校验 = 单字符、ASCII 可打印、
+    /// 辅码输入模式：`trigger`（引导键，缺省）或 `direct`（双拼下免引导键直接辅码，全拼自动回退引导键）。
+    /// 用字符串不用枚举：退回旧版本或写错时仅该项回缺省，不让整份配置解析失败。
+    pub aux_code_mode: String,
+
+    /// 辅码触发键：引导键模式下拼音打完之后敲它进辅码态，缺省 `;`。校验 = 单字符、ASCII 可打印、
     /// 非字母数字、非翻页键（见 [`qingjian_core::is_valid_aux_code_key`]）。
     pub aux_code_key: String,
+
+    /// 双拼直接辅码聚拢键：4 码后敲它将前 4 码锁定为「2 码双拼 + 2 码辅码」单字，缺省 `/`。
+    /// 校验规则同 [`Self::aux_code_key`]。
+    pub aux_code_gather_key: String,
 
     /// 候选上是否显示码（与译文拼成一条注记）。缺省关：竖排会挤、横排更难放下。
     pub aux_code_show: bool,
@@ -345,7 +353,9 @@ impl Default for GeneralConfig {
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
             punct_commits: false,
+            aux_code_mode: "trigger".to_owned(),
             aux_code_key: qingjian_core::DEFAULT_AUX_CODE_KEY.to_string(),
+            aux_code_gather_key: qingjian_core::DEFAULT_AUX_GATHER_KEY.to_string(),
             aux_code_show: false,
             aux_code_weighting: false,
             aux_code_keep_empty: true,
@@ -520,12 +530,36 @@ impl GeneralConfig {
         self.scheme().is_on() && self.code().is_some()
     }
 
+    /// 辅码输入模式：`"direct"` 为双拼直接辅码，其余（含空串与 `"trigger"`）为引导键模式。
+    pub fn aux_code_mode(&self) -> qingjian_core::AuxCodeMode {
+        match self.aux_code_mode.trim() {
+            "direct" => qingjian_core::AuxCodeMode::Direct,
+            "" | "trigger" => qingjian_core::AuxCodeMode::Trigger,
+            other => {
+                tracing::warn!(
+                    mode = other,
+                    "unknown aux_code_mode, falling back to trigger"
+                );
+                qingjian_core::AuxCodeMode::Trigger
+            }
+        }
+    }
+
     /// 辅码触发键；写得不对（不是单个合法字符，或撞上当前翻页键 / 拼音隔音符 `'`）时退回缺省 `;`。
     pub fn aux_code_key(&self) -> char {
         let mut chars = self.aux_code_key.chars();
         match (chars.next(), chars.next()) {
             (Some(key), None) if qingjian_core::is_valid_aux_code_key(key, self.page_keys()) => key,
             _ => qingjian_core::DEFAULT_AUX_CODE_KEY,
+        }
+    }
+
+    /// 双拼直接辅码聚拢键；写得不对时退回缺省 `/`。
+    pub fn aux_code_gather_key(&self) -> char {
+        let mut chars = self.aux_code_gather_key.chars();
+        match (chars.next(), chars.next()) {
+            (Some(key), None) if qingjian_core::is_valid_aux_code_key(key, self.page_keys()) => key,
+            _ => qingjian_core::DEFAULT_AUX_GATHER_KEY,
         }
     }
 

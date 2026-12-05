@@ -1,7 +1,7 @@
 ---
 title: Auxiliary code
 order: 7
-description: "Adding a few letters after the pinyin to narrow the candidates to the word you want: turning it on, how to use it, the trigger key, importing code tables, and showing codes on candidates."
+description: "Adding a few letters after the pinyin to narrow the candidates to the word you want: turning it on, trigger mode, shuangpin direct auxiliary code, keys, importing code tables, and showing codes on candidates."
 ---
 
 Paging through candidates to find a word is tedious. Auxiliary code lets you add a few letters after the pinyin to narrow the candidates straight down to the word you want. Supported on macOS and Windows.
@@ -30,6 +30,15 @@ For example, if 开发's code in the table is `kf`, typing `kaifa`, then `;`, th
 `;` by default; change it under 设置 → 输入 → 辅码 (Settings → Input → Auxiliary code) to any single visible character such as `/` or a backtick.
 
 Microsoft, Sogou and Ziguang double pinyin use `;` for the final ing: when an initial is left on its own at the end of the pinyin, `;` acts as pinyin (`x;` gives xing); only otherwise is it the trigger key.
+
+## Direct auxiliary code
+
+Switch 设置 → 输入 → 辅码 → 辅码模式 (Settings → Input → Auxiliary code → Auxiliary code mode) to 直接辅码 (Direct) for Wanxiang-style direct auxiliary codes in shuangpin without a trigger key:
+
+- **3rd key as a 1-letter auxiliary code**: right after a 2-key shuangpin syllable, the 3rd letter can act directly as a 1-letter auxiliary code for both single characters (`nir` → `ni[r]`) and whole-sentence segmentation/ranking (`nirhc` → `ni[r]'hao`).
+- **4 keys + gather key locks a 2+2 character**: for a 2-letter auxiliary code, type 4 keys (2 shuangpin + 2 auxiliary) followed by the gather key (`/` by default, configurable in settings) to lock those 4 keys into a single character and keep typing the rest of the sentence (`nirf/hc` → `ni[rf]'hao`). Typing `/` after 1–3 letters does not trigger locking, so paths such as `src/main` or `a/b` stay untouched.
+- **Full pinyin fallback**: direct mode applies only to shuangpin layouts; switching to full pinyin automatically falls back to trigger-key mode.
+- **Preedit display**: with expanded pinyin display, direct auxiliary codes are shown in brackets after their syllable (`ni[r]'hao`, `ni[rf]'hao`, or `nǐ[r]'hǎo` with tones on); raw key display keeps the typed keys verbatim.
 
 ## Code tables
 

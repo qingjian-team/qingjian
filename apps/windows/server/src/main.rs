@@ -240,7 +240,12 @@ fn main() -> ExitCode {
     engine.set_learning(config.general.learning);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_mode_keys(config.shortcut.mode);
+    engine.set_aux_mode(config.general.aux_code_mode());
     engine.set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+    engine.set_aux_gather_key(
+        config.general.aux_code_gather_key(),
+        config.general.page_keys(),
+    );
     engine.set_aux_keep_empty(config.general.aux_code_keep_empty);
     engine.set_aux_enabled(config.aux_code.enabled);
     engine.set_aux_show(config.general.aux_code_show);

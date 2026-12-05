@@ -270,8 +270,13 @@ impl Router {
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_mode_keys(config.shortcut.mode);
+        self.engine.set_aux_mode(config.general.aux_code_mode());
         self.engine
             .set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+        self.engine.set_aux_gather_key(
+            config.general.aux_code_gather_key(),
+            config.general.page_keys(),
+        );
         self.engine
             .set_aux_keep_empty(config.general.aux_code_keep_empty);
         self.engine.set_aux_enabled(config.aux_code.enabled);

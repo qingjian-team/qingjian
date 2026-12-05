@@ -603,6 +603,8 @@ impl Engine {
             self.modes(),
             self.shuangpin.as_deref(),
             self.zhuyin,
+            &self.fuzzy,
+            self.direct_aux_active().then_some(self.aux_gather_key),
         )
     }
 

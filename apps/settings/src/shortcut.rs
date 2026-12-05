@@ -20,6 +20,8 @@ pub enum Shortcut {
     Clipboard,
     /// 辅码触发键（单个符号，不带修饰键）。
     AuxCodeKey,
+    /// 双拼直接辅码聚拢键（单个符号，不带修饰键）。
+    AuxCodeGatherKey,
     /// 组句时上屏高亮候选的键（空格、回车或一个符号键，可加 Shift）。
     CommitCandidate,
     /// 组句时原样上屏敲的字母的键。
@@ -34,7 +36,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     #[cfg(test)]
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Translation,
         Self::TranslationSecond,
         Self::TranslateSelection,
@@ -43,6 +45,7 @@ impl Shortcut {
         Self::TranslatePanel,
         Self::Clipboard,
         Self::AuxCodeKey,
+        Self::AuxCodeGatherKey,
         Self::CommitCandidate,
         Self::CommitRaw,
         Self::SingleChars,
@@ -60,6 +63,7 @@ impl Shortcut {
             Self::TranslatePanel => tr("shortcut.translate_panel"),
             Self::Clipboard => tr("shortcut.clipboard"),
             Self::AuxCodeKey => tr("shortcut.aux_code_key"),
+            Self::AuxCodeGatherKey => tr("shortcut.aux_code_gather_key"),
             Self::CommitCandidate => tr("shortcut.commit_candidate"),
             Self::CommitRaw => tr("shortcut.commit_raw"),
             Self::SingleChars => tr("shortcut.single_chars"),
@@ -79,6 +83,7 @@ impl Shortcut {
             Self::TranslatePanel => ("shortcut", "translate_panel"),
             Self::Clipboard => ("shortcut", "clipboard"),
             Self::AuxCodeKey => ("general", "aux_code_key"),
+            Self::AuxCodeGatherKey => ("general", "aux_code_gather_key"),
             Self::CommitCandidate => ("shortcut", "commit_candidate"),
             Self::CommitRaw => ("shortcut", "commit_raw"),
             Self::SingleChars => ("shortcut", "single_chars"),
@@ -99,7 +104,7 @@ impl Shortcut {
             | Self::SingleChars
             | Self::NextWord
             | Self::PickChar => tr("shortcut.prompt_combo"),
-            Self::AuxCodeKey => tr("shortcut.prompt_symbol"),
+            Self::AuxCodeKey | Self::AuxCodeGatherKey => tr("shortcut.prompt_symbol"),
             Self::CommitCandidate | Self::CommitRaw => tr("shortcut.prompt_commit"),
         }
     }
@@ -117,6 +122,7 @@ impl Shortcut {
             Self::TranslatePanel => combo_label(shortcut.translate_panel),
             Self::Clipboard => combo_label(shortcut.clipboard),
             Self::AuxCodeKey => config.general.aux_code_key().to_string(),
+            Self::AuxCodeGatherKey => config.general.aux_code_gather_key().to_string(),
             Self::CommitCandidate => shortcut.commit_candidate.label(),
             Self::CommitRaw => shortcut.commit_raw.label(),
             Self::SingleChars => combo_label(
@@ -187,7 +193,7 @@ impl Shortcut {
     pub fn accept(self, press: &KeyPress, config: &Config) -> Result<String, String> {
         let modifiers = modifiers(press);
         match self {
-            Self::AuxCodeKey => {
+            Self::AuxCodeKey | Self::AuxCodeGatherKey => {
                 let key = match &press.key {
                     KeyCode::Character(text) if modifiers.is_empty() => single(text),
                     _ => None,
@@ -228,7 +234,11 @@ impl Shortcut {
                     {
                         return Err(tr_args("shortcut.is_page_key", &[("key", &symbol)]));
                     }
-                    if symbol == config.general.aux_code_key() {
+                    let active_aux_key = match config.general.aux_code_mode() {
+                        qingjian_core::AuxCodeMode::Trigger => config.general.aux_code_key(),
+                        qingjian_core::AuxCodeMode::Direct => config.general.aux_code_gather_key(),
+                    };
+                    if symbol == active_aux_key {
                         return Err(tr_args("shortcut.is_aux_key", &[("key", &symbol)]));
                     }
                 }

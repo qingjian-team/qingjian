@@ -155,6 +155,7 @@ impl Engine {
             pinyin_choices: Vec::new(),
             correction: None,
             aux: None,
+            syllable_aux: Vec::new(),
             held: String::new(),
             timings: Timings {
                 parse,

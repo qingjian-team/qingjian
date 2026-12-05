@@ -276,6 +276,7 @@ impl Feature {
         match self {
             Self::AuxCode => &[
                 (PageId::Input, "input.aux_enabled"),
+                (PageId::Input, "input.aux_mode"),
                 (PageId::Input, "shortcut.aux_code_key"),
                 (PageId::Input, "input.import_code_table"),
             ],

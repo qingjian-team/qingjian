@@ -88,6 +88,7 @@ impl Engine {
                             to: edge.next,
                             patterns,
                             penalty: 0.0,
+                            aux: None,
                         }
                     })
                     .collect()

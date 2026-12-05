@@ -287,8 +287,10 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
         aux.enabled,
         false,
     )?;
+    let direct = general.aux_code_mode() == qingjian_core::AuxCodeMode::Direct;
     let rows = vec![branch(ui, page, "aux", enabled, |ui| {
-        Ok(vec![
+        let mut children = vec![
+            aux_mode(ui, page)?,
             toggle_with(
                 ui,
                 page,
@@ -306,23 +308,36 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
                 general.aux_code_weighting,
                 !aux.enabled,
             )?,
-            toggle_with(
+        ];
+        if !direct {
+            children.push(toggle_with(
                 ui,
                 page,
                 tr("input.aux_keep_empty"),
                 ("general", "aux_code_keep_empty"),
                 general.aux_code_keep_empty,
                 !aux.enabled,
-            )?,
-            aux_scheme(ui, page)?,
-            shortcuts::recorder(
+            )?);
+        }
+        children.push(aux_scheme(ui, page)?);
+        if direct {
+            children.push(shortcuts::recorder(
+                ui,
+                page,
+                Shortcut::AuxCodeGatherKey,
+                Some(tr("input.aux_gather_key_info")),
+                !aux.enabled,
+            )?);
+        } else {
+            children.push(shortcuts::recorder(
                 ui,
                 page,
                 Shortcut::AuxCodeKey,
                 Some(tr("input.aux_key_info")),
                 !aux.enabled,
-            )?,
-        ])
+            )?);
+        }
+        Ok(children)
     })?];
     out.push(section_title(ui, theme, tr("input.section_aux"))?);
     out.push(nested(ui, page, rows)?);
@@ -359,6 +374,28 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
     out.push(section_title(ui, theme, tr("input.section_code_tables"))?);
     out.push(group(ui, theme, &rows)?);
     Ok(out)
+}
+
+/// 辅码输入模式：引导键模式或双拼万象式直接辅码（全拼自动回退引导键）。
+fn aux_mode(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let aux = &page.settings.config.aux_code;
+    let current = match page.settings.config.general.aux_code_mode() {
+        qingjian_core::AuxCodeMode::Trigger => tr("input.aux_mode_trigger"),
+        qingjian_core::AuxCodeMode::Direct => tr("input.aux_mode_direct"),
+    };
+    let names = [tr("input.aux_mode_trigger"), tr("input.aux_mode_direct")];
+    let control = select(
+        ui,
+        page,
+        Popup::AuxMode,
+        (current, &names),
+        160.0,
+        !aux.enabled,
+    )?;
+    SettingRow::new(tr("input.aux_mode"))
+        .info(tr("input.aux_mode_info"))
+        .control(control)
+        .build(ui, &page.theme)
 }
 
 /// 同一时间只用一套辅码：下拉框里列随包的、导入的与方案，选的没了时显示输入法实际退回的那套。

@@ -54,6 +54,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     (PageId::Input, "input.aux_enabled", "input/aux-code", "开启"),
     (
         PageId::Input,
+        "input.aux_mode",
+        "input/aux-code",
+        "直接辅码",
+    ),
+    (
+        PageId::Input,
         "shortcut.aux_code_key",
         "input/aux-code",
         "触发键",

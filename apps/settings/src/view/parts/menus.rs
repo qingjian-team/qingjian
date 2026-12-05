@@ -38,6 +38,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
         Popup::Kaomoji => "kaomoji",
         Popup::Symbols => "symbols",
         Popup::KeyHint => "key-hint",
+        Popup::AuxMode => "aux-mode",
         Popup::AuxScheme => "aux-scheme",
         Popup::UiLanguage => "ui-language",
         Popup::ThirdInput => "third-input",
@@ -203,6 +204,21 @@ pub fn menu(
                     TraditionalVariant::ALL
                         .iter()
                         .position(|variant| *variant == current),
+                )
+            }
+            Popup::AuxMode => {
+                let selected = match general.aux_code_mode() {
+                    qingjian_core::AuxCodeMode::Trigger => 0,
+                    qingjian_core::AuxCodeMode::Direct => 1,
+                };
+                (
+                    "aux_code_mode",
+                    vec![
+                        tr("input.aux_mode_trigger").to_owned(),
+                        tr("input.aux_mode_direct").to_owned(),
+                    ],
+                    strings(vec!["trigger".to_owned(), "direct".to_owned()]),
+                    Some(selected),
                 )
             }
             Popup::AuxScheme => {

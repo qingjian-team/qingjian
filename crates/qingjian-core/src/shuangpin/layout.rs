@@ -344,7 +344,7 @@ impl Layout {
     /// 落单的一键代表的前缀：声母键是声母；`a` `e` `o` 是元音本身（`a` 后面可能是 ai / an / ang / ao）；
     /// 别的键看零声母写法拿它打头的音节，都是同一个元音开头就是那个元音（小浪、首道的 `e` 键是翘舌声母，
     /// 零声母 e 一族改用 `u` 引导，`u` 落单就是 `e`）。
-    pub(super) fn partial(&self, key: char) -> Option<String> {
+    pub(crate) fn partial(&self, key: char) -> Option<String> {
         if let Some(initial) = self.initial(key) {
             return Some(initial.to_owned());
         }

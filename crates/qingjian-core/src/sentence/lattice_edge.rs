@@ -13,4 +13,7 @@ pub struct LatticeEdge<'a> {
 
     /// 走这条边的额外代价（0 表示无扣分，从路径得分里扣掉）。
     pub penalty: f64,
+
+    /// 该音节位置上的单字辅码前缀约束（双拼直接辅码用；`None` 表示不约束）。
+    pub aux: Option<&'a str>,
 }

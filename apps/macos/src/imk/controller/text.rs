@@ -164,6 +164,8 @@ impl QingjianInputController {
         // 微软 / 搜狗双拼的 `;` 是 ing 键：末尾有落单声母时进缓冲区，其他时候还是标点
         let semicolon =
             composing && c == ';' && host::with(|h| h.engine.takes_semicolon()).unwrap_or(false);
+        // 双拼直接辅码的聚拢键（缺省 `/`）：4 码后进缓冲区锁定前 4 码为「2 码双拼 + 2 码辅码」单字
+        let aux_gather = composing && host::with(|h| h.engine.takes_aux_gather(c)).unwrap_or(false);
         // 组句中敲不会转全角的符号（`/` `@`，`-` 由上面的 hyphen 接）：进缓冲区，整段成为英文直输段（`a@b`），
         // 中文模式下也能打带符号的英文；翻页键除外。
         // 会转全角的标点（`,` `.` `?` `!` 引号、括号这些）不进缓冲区：落到下方先把高亮候选上屏再补全角标点
@@ -186,6 +188,7 @@ impl QingjianInputController {
         if c.is_ascii_lowercase()
             || (composing && c == '\'')
             || semicolon
+            || aux_gather
             || (expression && host::with(|h| h.engine.expression_input(c)).unwrap_or(false))
             || (raw && c.is_ascii_graphic())
             || (unicode && (c.is_ascii_digit() || c == '+'))

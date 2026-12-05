@@ -126,7 +126,14 @@ impl Engine {
         if self.english_mode
             || self.modes().is_expression(scope, self.zhuyin)
             || (nine_key_pinyin.is_none()
-                && is_raw(scope, self.modes(), self.shuangpin.as_deref(), self.zhuyin))
+                && is_raw(
+                    scope,
+                    self.modes(),
+                    self.shuangpin.as_deref(),
+                    self.zhuyin,
+                    &self.fuzzy,
+                    self.direct_aux_active().then_some(self.aux_gather_key),
+                ))
         {
             return None;
         }

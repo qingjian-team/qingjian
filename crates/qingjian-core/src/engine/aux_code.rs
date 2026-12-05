@@ -1,11 +1,28 @@
-//! 辅码态：触发键的判定、码段的增删、码表查询。码段独立于拼音缓冲区（见 [`Engine`] 的 `aux_code` 字段）。
+//! 辅码态与直接辅码：触发键与聚拢键的判定、码段的增删、码表查询。
+//! 引导键模式下码段独立于拼音缓冲区（见 [`Engine`] 的 `aux_code` 字段）；
+//! 直接辅码模式下辅码与聚拢键留在拼音缓冲区内，由词图统一切分。
 
 use std::borrow::Cow;
 
 use super::{AuxSegment, Engine};
+use crate::fuzzy::FuzzyRules;
 use crate::parser;
+use crate::shuangpin::Layout;
 
-/// 触发键校验：单字符、ASCII 可打印、不是字母数字、不是 `'`（拼音隔音符）、不是当前翻页键。
+/// 辅码输入模式（配置项 `[general] aux_code_mode`）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AuxCodeMode {
+    /// 引导键模式（缺省）：按触发键（如 `;`）进入辅码态后输入辅码。
+    #[default]
+    Trigger,
+
+    /// 万象式直接辅码：双拼下免引导键，第 3 码直接作 1 位辅码参与单字与整句切分，
+    /// 4 码后按聚拢键（如 `/`）将前 4 码锁定为「2 码双拼 + 2 码辅码」单字；
+    /// 切到全拼时自动回退为引导键模式。
+    Direct,
+}
+
+/// 触发键 / 聚拢键校验：单字符、ASCII 可打印、不是字母数字、不是 `'`（拼音隔音符）、不是当前翻页键。
 /// 翻页键按当前配置动态排除（`[ ]`、`,.` 只有真配成 `[general] page_keys` 才拒）。设置页与配置加载共用。
 pub fn is_valid_aux_code_key(key: char, page_keys: (char, char)) -> bool {
     key.is_ascii_graphic()
@@ -15,16 +32,74 @@ pub fn is_valid_aux_code_key(key: char, page_keys: (char, char)) -> bool {
         && key != page_keys.1
 }
 
+/// 判定在 `prefix`（聚拢键之前的全部字符）末尾紧跟聚拢键时，前 4 个键是否构成合法的
+/// 「2 码双拼 + 2 码辅码」锁字单元（且前面不会留下落单的 1 个孤立键，避免误伤 `src/`、`a/b` 等短路径）。
+pub(in crate::engine) fn can_lock_gather_prefix(
+    prefix: &str,
+    layout: &Layout,
+    fuzzy: &FuzzyRules,
+    gather_key: char,
+) -> bool {
+    // 取最后一个 `'` 或聚拢键之后的当前连续按键段
+    let chunk = prefix.rsplit(['\'', gather_key]).next().unwrap_or("");
+    let chars: Vec<char> = chunk.chars().collect();
+    if chars.len() < 4 || chars.len() == 5 {
+        return false;
+    }
+    let tail = &chars[chars.len() - 4..];
+    layout.pair(tail[0], tail[1], fuzzy).is_some()
+        && tail[2].is_ascii_lowercase()
+        && tail[3].is_ascii_lowercase()
+}
+
 impl Engine {
-    /// 敲下 `key` 是不是要进辅码态。五条边界：
+    /// 双拼直接辅码当前是否生效：辅码开着、模式为直接辅码、有可用码表、当前在双拼方案下，
+    /// 且不在英文 / 九宫格 / 注音模式。切到全拼时自动回退为 `false`（走引导键模式）。
+    pub fn direct_aux_active(&self) -> bool {
+        self.aux_enabled
+            && self.aux_mode == AuxCodeMode::Direct
+            && !self.aux_codes.is_empty()
+            && self.shuangpin.is_some()
+            && !self.english_mode
+            && !self.nine_key
+            && !self.zhuyin
+    }
+
+    /// 双拼直接辅码下，敲下 `key` 是否作为聚拢键收进缓冲区（将前 4 码锁定为「2 码双拼 + 2 码辅码」单字）。
+    /// 壳在标点分流之前调这里（与 [`Self::takes_semicolon`] 同路），命中时把 `key` 交给 [`Self::push`]。
+    pub fn takes_aux_gather(&self, key: char) -> bool {
+        if !self.direct_aux_active()
+            || key != self.aux_gather_key
+            || self.composition.is_empty()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.raw_mode()
+            || (key == ';' && self.takes_semicolon())
+        {
+            return false;
+        }
+        let Some(layout) = self.shuangpin.as_deref() else {
+            return false;
+        };
+        can_lock_gather_prefix(
+            self.composition.scope(),
+            layout,
+            &self.fuzzy,
+            self.aux_gather_key,
+        )
+    }
+
+    /// 敲下 `key` 是不是要进引导键辅码态。六条边界：
     ///
     /// - 辅码开着且有可用码表（`[aux_code] enabled` 缺省关；没装表或表全被关掉都不触发，`;` 保持原生行为）；
+    /// - 不在双拼直接辅码生效态（直接辅码下由第 3 码与聚拢键接管，`;` 恢复原生标点 / 微软 `ing`；全拼下自动回退可触发）；
     /// - 配的触发键，且当前不在辅码态（已经在里面时再敲是幂等的，不算触发）；
     /// - 这个键没被键盘方案吃掉：微软 / 搜狗双拼里能当韵母的 `;` 优先当韵母（`x;` = xing）；
     /// - 光标在拼音段末尾（光标停在中间时只按光标前那段算候选，不是完整的输入）；
     /// - 作用域能完整切分成音节（简拼、残缺音节、英文直输段、表达式 / 问字模式都不触发）。
     pub fn aux_trigger(&self, key: char) -> bool {
         self.aux_enabled
+            && !self.direct_aux_active()
             && !self.aux_codes.is_empty()
             && key == self.aux_code_key
             && self.aux_code.is_none()

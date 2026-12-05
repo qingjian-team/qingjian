@@ -13,6 +13,7 @@ mod aux_hint;
 mod code;
 mod converting;
 mod diagnosing;
+mod direct_aux;
 mod english_tail;
 mod generating;
 mod lookup;
@@ -21,6 +22,8 @@ mod nine_key;
 mod phonetic;
 mod result;
 mod snapshot;
+
+pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 
 pub(crate) use english_tail::EnglishTail;
 pub use result::Query;
@@ -37,6 +40,11 @@ impl Engine {
         self.last_choice.set(None);
         self.last_choice_scores.borrow_mut().clear();
         self.corrected_alternates.borrow_mut().clear();
+        self.direct_aux_consumptions.borrow_mut().scope.clear();
+        self.direct_aux_consumptions
+            .borrow_mut()
+            .consumptions
+            .clear();
         self.forget_stale_compose();
         let mut query = match self.query_inner() {
             Ok(query) => query,
@@ -158,7 +166,14 @@ impl Engine {
         if self.modes().is_question(keys, self.zhuyin) {
             return Ok(self.query_question(keys, rest, start));
         }
-        if is_raw(keys, self.modes(), self.shuangpin.as_deref(), self.zhuyin) {
+        if is_raw(
+            keys,
+            self.modes(),
+            self.shuangpin.as_deref(),
+            self.zhuyin,
+            &self.fuzzy,
+            self.direct_aux_active().then_some(self.aux_gather_key),
+        ) {
             return Ok(self.query_raw(keys, rest, start));
         }
         // 形码与拼音是两条平行的管线，在进切分之前分岔。放在这里是为了让 `?` 问字与

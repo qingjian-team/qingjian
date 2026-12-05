@@ -59,8 +59,13 @@ impl Host {
         self.engine
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.apply_scheme(&config);
+        self.engine.set_aux_mode(config.general.aux_code_mode());
         self.engine
             .set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+        self.engine.set_aux_gather_key(
+            config.general.aux_code_gather_key(),
+            config.general.page_keys(),
+        );
         self.engine
             .set_aux_keep_empty(config.general.aux_code_keep_empty);
         self.engine.set_aux_enabled(config.aux_code.enabled);

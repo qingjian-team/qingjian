@@ -127,6 +127,7 @@ impl Engine {
             correction: None,
             held: String::new(),
             aux: None,
+            syllable_aux: Vec::new(),
             timings: Timings {
                 parse,
                 lookup,

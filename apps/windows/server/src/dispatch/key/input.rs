@@ -623,6 +623,7 @@ impl Router {
         if self.engine.expression_input(c)
             || (self.engine.unicode_entry() && (c.is_ascii_digit() || c == '+'))
             || (c == ';' && self.engine.takes_semicolon())
+            || self.engine.takes_aux_gather(c)
         {
             self.engine.push(c);
             return Effect::Changed(None);

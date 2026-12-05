@@ -34,6 +34,23 @@ impl Engine {
                 candidate.syllables.concat(),
             );
         }
+        // 双拼直接辅码：按最近一次查询记下的精确字节数消耗（把 3 键辅码 / 5 键聚拢锁一并吃净），
+        // 学习键仍用解码后的纯全拼串（不含辅码与聚拢键）
+        if self.direct_aux_active() {
+            let snapshot = self.direct_aux_consumptions.borrow();
+            if snapshot.scope == keys
+                && let Some(&(_, _, _, consumed)) =
+                    snapshot.consumptions.iter().find(|(t, k, s, _)| {
+                        t == &candidate.text && *k == candidate.kind && s == &candidate.syllables
+                    })
+            {
+                return (consumed.min(keys.len()), candidate.syllables.concat());
+            }
+            drop(snapshot);
+            if let Some(result) = self.direct_aux_consumed_fallback(keys, candidate) {
+                return result;
+            }
+        }
         // 混输时候选可能来自全拼或交替读法：挑对得上最多音节的那条读法换算键数与学习键
         let readings = self.decode_readings(keys);
         if !readings.is_empty() {

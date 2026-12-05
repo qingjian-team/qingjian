@@ -143,6 +143,10 @@ pub struct Query {
     /// [触发键 `Typed`][码段 `AuxCode`] 两段，候选也已经按码段筛过。
     pub aux: Option<AuxSegment>,
 
+    /// 双拼直接辅码下主切分各音节对应的辅码（与 `segmentations[0]` 音节逐一对齐，`None` 表示无辅码）。
+    /// 非空且 `spelled == 0` 时，preedit 与候选窗拼音行在对应音节后插入 `[aux]`（`MarkedKind::AuxCode`）。
+    pub syllable_aux: Vec<Option<String>>,
+
     /// 同一段拼音里前面选好、还没上屏的词（见 [`crate::Engine::take_held`]），显示在拼音前面。
     pub held: String,
 }
@@ -295,24 +299,67 @@ impl Query {
             None => Vec::with_capacity(2),
         };
         if self.correction.is_none() {
-            let typed = if let Some(typed) = typed {
-                typed
-            } else if let Some(display) = &self.typed_display {
-                // 九宫格的拼音行同时是输入日志里的拼音，构造时照词库写法（`lv`），到这里才换成显示写法
-                display
-                    .split('\'')
-                    .map(umlaut_spelling)
-                    .collect::<Vec<_>>()
-                    .join("'")
-            } else {
-                let spelled = self.segmentations.get(self.spelled..).unwrap_or_default();
-                match &self.typed_case {
-                    Some(typed) => join_marked_typed(typed, spelled, &self.tail),
-                    None => join_spelled(spelled, &self.tail),
+            if self.spelled == 0
+                && !self.syllable_aux.is_empty()
+                && self.syllable_aux.iter().any(Option::is_some)
+            {
+                let syllables: Vec<String> = if let Some(typed) = typed {
+                    typed.split('\'').map(str::to_owned).collect()
+                } else {
+                    let mut parts: Vec<String> = self
+                        .segmentations
+                        .first()
+                        .map(|seg| {
+                            seg.syllables
+                                .iter()
+                                .map(|s| umlaut_spelling(&s.text).into_owned())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !self.tail.is_empty() {
+                        parts.push(self.tail.clone());
+                    }
+                    parts
+                };
+                let mut typed_buf = String::new();
+                for (index, part) in syllables.iter().enumerate() {
+                    if index > 0 {
+                        typed_buf.push('\'');
+                    }
+                    typed_buf.push_str(part);
+                    if let Some(Some(code)) = self.syllable_aux.get(index) {
+                        if !typed_buf.is_empty() {
+                            segments.push(MarkedSegment::new(
+                                std::mem::take(&mut typed_buf),
+                                MarkedKind::Typed,
+                            ));
+                        }
+                        segments.push(MarkedSegment::new(format!("[{code}]"), MarkedKind::AuxCode));
+                    }
                 }
-            };
-            if !typed.is_empty() {
-                segments.push(MarkedSegment::new(typed, MarkedKind::Typed));
+                if !typed_buf.is_empty() {
+                    segments.push(MarkedSegment::new(typed_buf, MarkedKind::Typed));
+                }
+            } else {
+                let typed = if let Some(typed) = typed {
+                    typed
+                } else if let Some(display) = &self.typed_display {
+                    // 九宫格的拼音行同时是输入日志里的拼音，构造时照词库写法（`lv`），到这里才换成显示写法
+                    display
+                        .split('\'')
+                        .map(umlaut_spelling)
+                        .collect::<Vec<_>>()
+                        .join("'")
+                } else {
+                    let spelled = self.segmentations.get(self.spelled..).unwrap_or_default();
+                    match &self.typed_case {
+                        Some(typed) => join_marked_typed(typed, spelled, &self.tail),
+                        None => join_spelled(spelled, &self.tail),
+                    }
+                };
+                if !typed.is_empty() {
+                    segments.push(MarkedSegment::new(typed, MarkedKind::Typed));
+                }
             }
         }
         if let Some(aux) = &self.aux {
