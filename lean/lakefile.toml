@@ -1,0 +1,6 @@
+name = "qingjian_proofs"
+version = "0.1.0"
+defaultTargets = ["Qingjian"]
+
+[[lean_lib]]
+name = "Qingjian"

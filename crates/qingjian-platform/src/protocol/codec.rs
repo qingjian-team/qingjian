@@ -69,3 +69,72 @@ fn read_fully_or_eof<R: Read>(reader: &mut R, buf: &mut [u8]) -> io::Result<bool
     }
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 把一次 `read_message` 归成 Lean 侧 `Step` 的同一类出口。
+    /// 帧体不是合法 JSON（比如声明长度为 0）也算「切帧成功」——JSON 语义不在规范范围内。
+    fn classify(buf: &[u8]) -> String {
+        let mut reader = buf;
+        let result = read_message::<_, serde_json::Value>(&mut reader);
+        let consumed = buf.len() - reader.len();
+        match result {
+            Ok(None) => "eof".to_string(),
+            Ok(Some(_)) => format!("frame {}", consumed - 4),
+            Err(CodecError::TooLarge(_)) => "toolarge".to_string(),
+            Err(CodecError::Json(_)) => format!("frame {}", consumed - 4),
+            Err(CodecError::Io(e)) if e.kind() == io::ErrorKind::UnexpectedEof => {
+                if buf.len() < 4 {
+                    "short".to_string()
+                } else {
+                    "truncated".to_string()
+                }
+            }
+            Err(other) => panic!("unexpected codec error: {other}"),
+        }
+    }
+
+    /// 与 `lean/Qingjian/DiffCodec.lean` 同表同序：前缀声明长度 × 实际可读帧体字节数。
+    #[test]
+    fn codec_matches_the_lean_spec() {
+        const DECLARED: [u32; 16] = [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            8,
+            255,
+            256,
+            65_535,
+            65_536,
+            65_537,
+            16_777_215,
+            16_777_216,
+            16_777_217,
+            u32::MAX,
+        ];
+        let mut out = String::new();
+        for declared in DECLARED {
+            for body_len in 0..6usize {
+                let mut buf = declared.to_le_bytes().to_vec();
+                buf.extend(std::iter::repeat_n(b'4', body_len));
+                let verdict = classify(&buf);
+                // 规范里的两条主结论，这里顺手兜一层：帧不超上限、不短于声明长度。
+                if let Some(claimed) = verdict.strip_prefix("frame ") {
+                    let len: usize = claimed.parse().expect("frame len");
+                    assert!(len <= MAX_FRAME as usize);
+                    assert!(4 + len <= buf.len());
+                }
+                out.push_str(&format!("{declared} {body_len} {verdict}\n"));
+            }
+        }
+        if let Ok(path) = std::env::var("QINGJIAN_LEAN_DIFF_OUT") {
+            std::fs::write(path, &out).expect("write diff output");
+        }
+        assert_eq!(out.lines().count(), 96);
+    }
+}

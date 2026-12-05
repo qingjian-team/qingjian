@@ -1,0 +1,102 @@
+# Lean 证明的门禁：只有碰 lean/（或这份 workflow）的改动才触发。
+# 证明失败该挡住 lean/ 目录的合并，不该挡住发版，所以独立于 ci.yml，也不参与 release。
+# 工具链钉在 lean/lean-toolchain（v4.36.0），首次运行要下 ~600 MB；缓存 ~/.elan 与 lean/.lake 之后十几秒。
+# actions 一律钉到 commit（注释里是对应的标签），与 ci.yml 同规矩。
+name: lean
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lean/**"
+      - ".github/workflows/lean.yml"
+  pull_request:
+    paths:
+      - "lean/**"
+      - ".github/workflows/lean.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proofs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned toolchain
+        id: toolchain
+        run: echo "version=$(cat lean/lean-toolchain)" >> "$GITHUB_OUTPUT"
+
+      # 缓存里带着 elan 与已下载的工具链；键里带版本号，改 lean-toolchain 自动失效。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.elan
+            lean/.lake
+          key: lean-${{ runner.os }}-${{ steps.toolchain.outputs.version }}
+
+      # elan 会按 lean/lean-toolchain 自动装对应版本；缓存命中时这里是空转。
+      - name: Install elan
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+              | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: lake build
+        working-directory: lean
+        run: lake build
+
+      # 公理清单里只要出现 sorryAx，就说明有没证完的地方被提交进来了。
+      # propext / Classical.choice / Quot.sound 是 Lean 标准公理，允许。
+      - name: No sorry
+        working-directory: lean
+        run: |
+          lake env lean Qingjian/Check.lean | tee /tmp/axioms.txt
+          if grep -q 'sorryAx' /tmp/axioms.txt; then
+            echo "::error::证明里还有 sorry"
+            exit 1
+          fi
+
+      # 差分测试的 Lean 侧输出（判定值逐行打印）。
+      - name: Lean verdicts
+        working-directory: lean
+        run: |
+          lake env lean Qingjian/Diff.lean > /tmp/path.lean.txt
+          lake env lean Qingjian/DiffContainer.lean > /tmp/container.lean.txt
+          lake env lean Qingjian/DiffCodec.lean > /tmp/codec.lean.txt
+          wc -l /tmp/path.lean.txt /tmp/container.lean.txt /tmp/codec.lean.txt
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Rust 侧用同一批输入跑真实现，把判定值写出来。
+      - name: Rust verdicts
+        run: |
+          QINGJIAN_LEAN_DIFF_OUT=/tmp/path.rust.txt \
+            cargo test --locked -p qingjian-download --test diff_table
+          QINGJIAN_LEAN_DIFF_OUT=/tmp/container.rust.txt \
+            cargo test --locked -p qingjian-format fits_matches_the_lean_spec
+          QINGJIAN_LEAN_DIFF_OUT=/tmp/codec.rust.txt \
+            cargo test --locked -p qingjian-platform codec_matches_the_lean_spec
+
+      # 两边逐字节相同才算对齐；差异说明规范或实现被改动了，要一起改。
+      - name: Compare
+        run: |
+          cmp /tmp/path.lean.txt /tmp/path.rust.txt
+          cmp /tmp/container.lean.txt /tmp/container.rust.txt
+          cmp /tmp/codec.lean.txt /tmp/codec.rust.txt
+          echo "Lean 与 Rust 判定一致"
