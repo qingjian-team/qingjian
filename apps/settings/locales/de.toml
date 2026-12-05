@@ -634,6 +634,9 @@ no_thread = "Download-Thread kann nicht gestartet werden: {error}"
 cant_remove = "Löschen nicht möglich: {error}"
 bad_index = "Wörterbuchliste nicht lesbar: {error}"
 index_too_new = "Die Wörterbuchliste hat ein neueres Format; erst Qingjian aktualisieren"
+unsigned_manifest = "Dieser Download ist nicht signiert und wurde abgelehnt"
+untrusted_signature = "Die Signatur passt nicht zum Inhalt; abgelehnt"
+malformed_signature = "Die Signaturdatei ist nicht lesbar"
 
 [cloud_test]
 ok = "Verbunden: {model} hat innerhalb von {ms} ms geantwortet"

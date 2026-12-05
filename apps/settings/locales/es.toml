@@ -634,6 +634,9 @@ no_thread = "No se puede iniciar el hilo de descarga: {error}"
 cant_remove = "No se puede eliminar: {error}"
 bad_index = "No se pudo leer la lista de diccionarios: {error}"
 index_too_new = "La lista de diccionarios usa un formato más nuevo; actualiza Qingjian primero"
+unsigned_manifest = "Esta descarga no tiene firma; se ha rechazado"
+untrusted_signature = "La firma no coincide con el contenido; se ha rechazado"
+malformed_signature = "No se puede leer el archivo de firma"
 
 [cloud_test]
 ok = "Conectado: {model} respondió en {ms} ms"

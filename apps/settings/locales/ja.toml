@@ -634,6 +634,9 @@ no_thread = "ダウンロード用スレッドを開始できません：{error}
 cant_remove = "削除できません：{error}"
 bad_index = "辞書リストを読み取れません：{error}"
 index_too_new = "辞書リストが新しい形式です。先に青簡をアップデートしてください"
+unsigned_manifest = "このダウンロードには署名がないため拒否しました"
+untrusted_signature = "ダウンロードの署名が内容と一致しないため拒否しました"
+malformed_signature = "署名ファイルを読めませんでした"
 
 [cloud_test]
 ok = "接続できました：{model} が {ms} ms 以内に応答しました"
