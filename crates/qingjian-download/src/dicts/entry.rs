@@ -6,7 +6,7 @@ use qingjian_translate::DOWNLOADED_DIR;
 use serde::Deserialize;
 
 use super::{Author, DictKind};
-use crate::{Install, Item, Repo, Target};
+use crate::{Install, Item, Repo, Target, is_safe_name};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DictEntry {
@@ -48,9 +48,14 @@ pub struct DictEntry {
 
 impl DictEntry {
     /// 这一版输入法能不能显示它：附加词库，或语言认得的释义表。
+    ///
+    /// `id` 与 `tag` 会拼进本地路径，不成名字的一律不列出来（清单是远端仓库给的）。
     pub fn listed(&self) -> bool {
         let known = self.kind == DictKind::Extra || self.glossary_language().is_some();
-        known && self.qj_format >= FORMAT_VERSION
+        known
+            && self.qj_format >= FORMAT_VERSION
+            && is_safe_name(&self.id)
+            && is_safe_name(&self.tag)
     }
 
     /// 格式比这一版输入法新：列出来但不能下，提示先更新输入法。

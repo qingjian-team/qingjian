@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use qingjian_format::{Kind, qjz};
 
 use crate::DownloadError;
+use crate::path::is_safe_rel_path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Install {
@@ -28,6 +29,26 @@ impl Install {
         target.parent().map_or(target.clone(), Path::to_path_buf)
     }
 
+    /// 清单里的相对路径先校验再拼：`install_dir` 与 `archive_dir` 都来自远端 `index.json`，
+    /// 带 `..` 或绝对路径时会落到下载目录外面（`run` 会先建父目录、再换名字）。
+    pub(crate) fn check(&self) -> Result<(), DownloadError> {
+        let (archive_dir, install_dir) = match self {
+            Self::Archive {
+                archive_dir,
+                install_dir,
+            } => (Some(archive_dir.as_str()), install_dir.as_str()),
+            Self::Qjz { dest, .. } => (None, dest.as_str()),
+        };
+        let unsafe_path =
+            !is_safe_rel_path(install_dir) || archive_dir.is_some_and(|dir| !is_safe_rel_path(dir));
+        if unsafe_path {
+            return Err(DownloadError::BadManifest(
+                "index points outside the download directory".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     fn target(&self, downloads: &Path) -> PathBuf {
         match self {
             Self::Archive { install_dir, .. } => downloads.join(install_dir),
@@ -42,6 +63,7 @@ impl Install {
         work: &Path,
         downloads: &Path,
     ) -> Result<(), DownloadError> {
+        self.check()?;
         let target = self.target(downloads);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)
@@ -146,6 +168,49 @@ mod tests {
     use super::*;
     use std::io::Read;
 
+    fn qjz(dest: &str) -> Install {
+        Install::Qjz {
+            dest: dest.to_owned(),
+            kind: Kind::Dictionary,
+        }
+    }
+
+    #[test]
+    fn only_plain_relative_paths_are_installed() {
+        assert!(qjz("dicts/domain-medicine.qj").check().is_ok());
+        assert!(qjz("glossaries/glossary-ja.qj").check().is_ok());
+        for bad in [
+            "dicts/../../evil.qj",
+            "../evil.qj",
+            "/etc/passwd",
+            "dicts//x.qj",
+            "C:/Windows/evil.qj",
+        ] {
+            assert!(qjz(bad).check().is_err(), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn model_archive_directory_is_checked_too() {
+        let good = Install::Archive {
+            archive_dir: "zhiyi-onnx".to_owned(),
+            install_dir: "models/zhiyi-onnx".to_owned(),
+        };
+        assert!(good.check().is_ok());
+        let escapes = [
+            Install::Archive {
+                archive_dir: "../../..".to_owned(),
+                install_dir: "models/zhiyi-onnx".to_owned(),
+            },
+            Install::Archive {
+                archive_dir: "zhiyi-onnx".to_owned(),
+                install_dir: "../../Documents".to_owned(),
+            },
+        ];
+        for install in escapes {
+            assert!(install.check().is_err());
+        }
+    }
     /// 造一个 `.tar.gz`：里面只有 `archive_dir/zeros.bin`，内容是 `zeros` 个零字节。
     fn gzip_of_zeros(dir: &Path, archive_dir: &str, zeros: u64) -> PathBuf {
         let path = dir.join("model.tar.gz");

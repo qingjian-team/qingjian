@@ -93,3 +93,11 @@ When you play a game in landscape, the normal keyboard covers almost the whole s
 ## Not yet supported
 
 Offline on-device speech recognition, custom themes.
+
+## Autofill and verification codes
+
+On Android 11 and later, compatible password managers show autofill suggestions as capsules in the middle of the toolbar. They temporarily replace the tool buttons; swipe left or right to see more. The Qingjian menu and hide-keyboard button remain available at the ends. Tap a suggestion to let Android fill the fields. The app and password manager must also support inline autofill.
+
+When Settings → Clipboard → Verification codes → Suggest copied codes is enabled, copied verification codes and TOTP codes appear in the toolbar for ordinary text and numeric fields, independently of clipboard history recording. Sensitive copies show only “Paste verification code” until tapped. A consumed copy is not offered again; replacing the clipboard or two minutes passing clears it. Password, private, email and URL fields are excluded.
+
+Copied-code suggestions are off by default. While disabled, clipboard history follows its existing rules. When both history recording and code suggestions are off, Qingjian does not read the system clipboard. With suggestions enabled, text explicitly labeled as a verification code stays out of history; standalone numbers such as years and amounts, including grouped digits, still follow your history setting. Content marked sensitive by the system is always excluded from history. Qingjian does not read SMS messages or notifications or request access to them.
