@@ -347,6 +347,49 @@ fn a_clean_split_selection_still_makes_the_whole_word() {
     );
 }
 
+/// 用户词列表里有没有这条（按 `交易中心` 的读音查）。
+fn learned_word(engine: &Engine, text: &str) -> bool {
+    let patterns: Vec<_> = ["jiao", "yi", "zhong", "xin"]
+        .map(qingjian_dictionary::SyllablePattern::complete)
+        .to_vec();
+    engine.learner().user_words().is_some_and(|words| {
+        words
+            .lookup_exact(&patterns)
+            .iter()
+            .any(|hit| hit.text == text)
+    })
+}
+
+#[test]
+fn a_pinned_phrase_is_not_learned_again_as_a_user_word() {
+    // #1038：配置里已经有 (jiaoyizhongxin, 交易中心)，逐词选完不再往用户词里记一份——
+    // 短语本来就把这个码下的候选挡掉了，用户词只会等短语删掉后冒出来，两处各记一份删不干净
+    let mut engine = jiaoyi_engine();
+    engine
+        .set_custom_phrases(vec![crate::CustomPhrase::new("jiaoyizhongxin", "交易中心")])
+        .unwrap();
+    engine.set_input("jiaoyizhongxin");
+    assert_eq!(texts_of(&engine)[0], "交易中心", "置顶的短语排第一");
+    select(&mut engine, "交易");
+    select(&mut engine, "中心");
+    assert!(engine.composition().is_empty());
+    assert!(!learned_word(&engine, "交易中心"), "短语里已有同码同词");
+}
+
+#[test]
+fn a_pinned_phrase_only_blocks_the_code_it_was_pinned_under() {
+    // 对照：短语在别的码下（简拼 jyzx）时，全拼这段照旧记成用户词
+    let mut engine = jiaoyi_engine();
+    engine
+        .set_custom_phrases(vec![crate::CustomPhrase::new("jyzx", "交易中心")])
+        .unwrap();
+    engine.set_input("jiaoyizhongxin");
+    select(&mut engine, "交易");
+    select(&mut engine, "中心");
+    assert!(engine.composition().is_empty());
+    assert!(learned_word(&engine, "交易中心"), "不同码不算重复");
+}
+
 #[test]
 fn deleting_a_letter_with_the_forward_key_also_stops_the_whole_word() {
     // 删到光标后（Delete）也算编辑过
