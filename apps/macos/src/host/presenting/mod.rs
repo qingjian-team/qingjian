@@ -212,6 +212,11 @@ impl Host {
         self.layout == LayoutMode::Horizontal && self.highlight_keys == HighlightKeys::LeftRight
     }
 
+    /// 候选窗口当前在光标上方倒着排（1 号在最底）：`↑` 往序号大的方向走、`↓` 往序号小的方向走。
+    pub fn candidates_reversed(&self) -> bool {
+        self.reverse_above && self.layout == LayoutMode::Vertical && self.window.reversed()
+    }
+
     /// 新一轮候选：每页格数取配置与窗口能画的行数中较小者，云端槽位数取配置。
     pub fn reset_session(&mut self, preedit: Option<Preedit>, candidates: Vec<Candidate>) {
         self.status = None;
@@ -336,6 +341,7 @@ impl Host {
             mode: self.input_mode(),
             panel: None,
             keyboard,
+            reversed: false,
         };
         self.window.show(frame, self.anchor);
     }

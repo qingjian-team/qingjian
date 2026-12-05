@@ -208,6 +208,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             show_english_pronunciation: false,
             candidate_diff_highlight: true,
             layout: LayoutMode::default(),
+            reverse_above: false,
             horizontal_grid: false,
             grid_page_keys: false,
             highlight_keys: HighlightKeys::default(),

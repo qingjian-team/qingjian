@@ -236,6 +236,9 @@ pub struct Host {
     /// 候选窗口竖排 / 横排（配置 `[general] layout`）。
     pub layout: LayoutMode,
 
+    /// 竖排窗口在光标上方时倒着排（配置 `[general] vertical_reverse_above`）。
+    pub reverse_above: bool,
+
     /// 横排时上下键展开成矩阵的开关（配置 `[general] horizontal_grid`，缺省关）。
     pub horizontal_grid: bool,
 

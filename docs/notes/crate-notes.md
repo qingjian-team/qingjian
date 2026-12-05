@@ -612,6 +612,8 @@ IMK 输入法，源码按 `app / host / imk / candidates / menubar / preferences
 
 `[shortcut] enter_translation`（缺省关）只在无修饰键的回车且中文组句有高亮非中文译词时，路由到既有 `commit_translation_at`；译词缺失、为中文或首条空白时继续原来的命令路径。入口读取 `Host.settings` 当前配置，沿用文件监视器热加载；共享设置的快捷键页按平台支持表显示并支持恢复默认，空格与其他键不变。
 
+`[general] vertical_reverse_above`（缺省关，#293）：竖排候选窗放到光标上方时，候选从下往上排让 1 紧挨输入行（青简渲染器与系统 AppKit 绘制均支持；`candidates/window.rs` 在上下边切换时重画，首次弹出猜错边先清渲染器动画避免高亮从顶滑到底），`↑` / `↓` 与未动高亮时的符号面板触发键随视觉方向翻转（越南语模式同步翻转）。
+
 **在 Linux 上也能对它做类型检查**（不链接、不产出可执行文件，但编译错误与 clippy 都查得到）。
 `qingjian-macos` 在非 Apple 平台上是硬 `compile_error!`、提交钩子也排除它，于是在 Linux 上改它等于盲改。办法是对 darwin 目标 check，
 唯一的拦路虎是 `onig_sys`（candle → tokenizers 带进来的 C 库）要编 C，给它一个假的 pkg-config 条目让它改走「系统库」：

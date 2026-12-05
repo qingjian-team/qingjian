@@ -44,6 +44,12 @@ pub struct CandidateWindow {
     /// 这一段（候选窗从显示到收起）用过的光标行：应用中途给不出光标时沿用它，不追着鼠标走（#167）。
     last_anchor: Option<NSRect>,
 
+    /// 竖排窗口在光标上方时倒着排（配置 `[general] vertical_reverse_above`）。
+    reverse_above: bool,
+
+    /// 当前这一帧是否正按倒排显示在光标上方，供方向键翻转与下一帧复用。
+    reversed: bool,
+
     /// 用来取屏幕尺寸。
     mtm: MainThreadMarker,
 }
@@ -60,20 +66,46 @@ impl CandidateWindow {
             appearance: None,
             key_hint: KeyHintPanel::new(mtm),
             last_anchor: None,
+            reverse_above: false,
+            reversed: false,
             mtm,
         }
     }
 
     /// 显示一帧。`anchor` 是光标行的屏幕矩形，窗口贴在它下方，放不下就放上方。
-    pub fn show(&mut self, frame: Frame, anchor: NSRect) {
+    pub fn show(&mut self, mut frame: Frame, anchor: NSRect) {
         self.view.close_menu();
         if frame.is_empty() {
             self.hide();
             return;
         }
         let anchor = self.steady_anchor(anchor);
-        let bounds = self.view.set_frame(&frame);
-        let content = self.place(bounds.content.size, anchor);
+        let first_show = !self.panel.isVisible();
+        // 倒着排不改窗口大小，按画出来的尺寸定位就知道该不该倒；只有换了边才重画
+        let guess = should_reverse_above(
+            self.reverse_above,
+            self.view.layout(),
+            frame.is_panel(),
+            self.reversed,
+        );
+        frame.reversed = guess;
+        let mut bounds = self.view.set_frame(&frame);
+        let (content, above) = self.place(bounds.content.size, anchor);
+        let reversed = should_reverse_above(
+            self.reverse_above,
+            self.view.layout(),
+            frame.is_panel(),
+            above,
+        );
+        self.reversed = reversed;
+        if reversed != guess {
+            if first_show {
+                // 首次弹出若猜错了上下边，先清掉渲染器记住的猜测帧，避免高亮从顶滑到底
+                self.view.stop_animation();
+            }
+            frame.reversed = reversed;
+            bounds = self.view.set_frame(&frame);
+        }
         let keyboard = frame.keyboard;
         let origin = NSPoint::new(
             content.x - bounds.content.origin.x,
@@ -119,6 +151,7 @@ impl CandidateWindow {
 
     pub fn hide(&mut self) {
         self.last_anchor = None;
+        self.reversed = false;
         self.view.close_menu();
         self.panel.orderOut(None);
         self.key_hint.hide();
@@ -182,6 +215,19 @@ impl CandidateWindow {
         self.view.set_layout(layout);
     }
 
+    /// 竖排窗口在光标上方时是否倒着排（配置 `[general] vertical_reverse_above`）。下一帧生效。
+    pub fn set_reverse_above(&mut self, reverse: bool) {
+        self.reverse_above = reverse;
+        if !reverse {
+            self.reversed = false;
+        }
+    }
+
+    /// 候选窗口当前是否倒着排在光标上方（1 在最底）。
+    pub fn reversed(&self) -> bool {
+        self.reversed
+    }
+
     /// 青简渲染器 / 系统绘制。下一帧生效。青简渲染器的阴影由主题画进位图，系统绘制用系统阴影；
     /// 两种画法都有点击区域并接收鼠标。
     pub fn set_renderer(&self, renderer: CandidateRenderer) {
@@ -229,27 +275,11 @@ impl CandidateWindow {
         self.view.theme().max_rows
     }
 
-    /// 内容区左下角坐标：贴在光标行下方；下方放不下放上方；不出光标所在的那块屏幕。
+    /// 内容区左下角坐标与是否落在了光标上方：贴在光标行下方；下方放不下放上方；不出光标所在的那块屏幕。
     /// 光标矩形是零或落在所有屏幕之外（应用不支持、或给的是胡话）时以鼠标位置为准，至少落在用户看着的屏幕上。
-    fn place(&self, size: NSSize, anchor: NSRect) -> NSPoint {
+    fn place(&self, size: NSSize, anchor: NSRect) -> (NSPoint, bool) {
         let (anchor, screen) = self.caret(anchor);
-        let min_x = screen.origin.x;
-        let max_x = (screen.origin.x + screen.size.width - size.width).max(min_x);
-        let x = anchor.origin.x.clamp(min_x, max_x);
-        let below = anchor.origin.y - CARET_GAP - size.height;
-        let above = anchor.origin.y + anchor.size.height + CARET_GAP;
-        let top = screen.origin.y + screen.size.height;
-        let y = if below >= screen.origin.y {
-            below
-        } else if above + size.height <= top {
-            above
-        } else {
-            // 上下都放不下（屏幕很矮或窗口很高）：贴屏幕底边，宁可盖住光标也别出屏
-            screen.origin.y
-        };
-        // 无论怎么算，最后都要落在这块屏幕里：出屏等于不显示
-        let max_y = (top - size.height).max(screen.origin.y);
-        NSPoint::new(x, y.clamp(screen.origin.y, max_y))
+        place_in_screen(size, anchor, screen)
     }
 
     /// 应用给得出光标就用它并记下；给不出时沿用这一段记下的，一段里第一次就给不出才用鼠标位置，同样记下。
@@ -342,4 +372,105 @@ fn main_screen_or_anywhere(mtm: MainThreadMarker) -> NSRect {
                 NSSize::new(f64::MAX, f64::MAX),
             )
         })
+}
+
+/// 在给定屏幕可见区域内放置内容区，返回左下角坐标及窗口是否位于光标上方。
+fn place_in_screen(size: NSSize, anchor: NSRect, screen: NSRect) -> (NSPoint, bool) {
+    let min_x = screen.origin.x;
+    let max_x = (screen.origin.x + screen.size.width - size.width).max(min_x);
+    let x = anchor.origin.x.clamp(min_x, max_x);
+    let below = anchor.origin.y - CARET_GAP - size.height;
+    let above = anchor.origin.y + anchor.size.height + CARET_GAP;
+    let top = screen.origin.y + screen.size.height;
+    let y = if below >= screen.origin.y {
+        below
+    } else if above + size.height <= top {
+        above
+    } else {
+        // 上下都放不下（屏幕很矮或窗口很高）：贴屏幕底边，宁可盖住光标也别出屏
+        screen.origin.y
+    };
+    // 无论怎么算，最后都要落在这块屏幕里：出屏等于不显示
+    let max_y = (top - size.height).max(screen.origin.y);
+    let y = y.clamp(screen.origin.y, max_y);
+    let placed_above = y >= anchor.origin.y + anchor.size.height;
+    (NSPoint::new(x, y), placed_above)
+}
+
+/// 只有在开关启用、竖排、不是符号面板、且窗口放到了光标上方时，候选才倒着排（#293）。
+fn should_reverse_above(
+    enabled: bool,
+    layout: LayoutMode,
+    is_panel: bool,
+    placed_above: bool,
+) -> bool {
+    enabled && layout == LayoutMode::Vertical && !is_panel && placed_above
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use qingjian_platform::LayoutMode;
+
+    use super::{CARET_GAP, place_in_screen, should_reverse_above};
+
+    #[test]
+    fn places_below_when_space_allows_and_above_near_bottom() {
+        let screen = NSRect::new(NSPoint::new(0.0, 40.0), NSSize::new(1440.0, 860.0));
+        let size = NSSize::new(220.0, 200.0);
+
+        let high_anchor = NSRect::new(NSPoint::new(300.0, 500.0), NSSize::new(2.0, 20.0));
+        let (below_pos, below_above) = place_in_screen(size, high_anchor, screen);
+        assert!(!below_above);
+        assert_eq!(below_pos.y, 500.0 - CARET_GAP - 200.0);
+
+        let low_anchor = NSRect::new(NSPoint::new(300.0, 100.0), NSSize::new(2.0, 20.0));
+        let (above_pos, is_above) = place_in_screen(size, low_anchor, screen);
+        assert!(is_above);
+        assert_eq!(above_pos.y, 100.0 + 20.0 + CARET_GAP);
+    }
+
+    #[test]
+    fn tight_screen_fallback_is_not_treated_as_above_cursor() {
+        let screen = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 260.0));
+        let size = NSSize::new(220.0, 200.0);
+        let anchor = NSRect::new(NSPoint::new(100.0, 120.0), NSSize::new(2.0, 20.0));
+        let (pos, is_above) = place_in_screen(size, anchor, screen);
+        assert_eq!(pos.y, 0.0);
+        assert!(!is_above);
+    }
+
+    #[test]
+    fn reverse_above_requires_enabled_vertical_candidate_list_above_cursor() {
+        assert!(should_reverse_above(
+            true,
+            LayoutMode::Vertical,
+            false,
+            true
+        ));
+        assert!(!should_reverse_above(
+            false,
+            LayoutMode::Vertical,
+            false,
+            true
+        ));
+        assert!(!should_reverse_above(
+            true,
+            LayoutMode::Horizontal,
+            false,
+            true
+        ));
+        assert!(!should_reverse_above(
+            true,
+            LayoutMode::Vertical,
+            true,
+            true
+        ));
+        assert!(!should_reverse_above(
+            true,
+            LayoutMode::Vertical,
+            false,
+            false
+        ));
+    }
 }

@@ -40,6 +40,9 @@ pub struct Frame {
 
     /// 双拼键位提示；有它时在候选窗旁另开一块窗口画键盘。
     pub keyboard: Option<qingjian_render::Keyboard>,
+
+    /// 竖排窗口在光标上方时候选倒着排（1 紧挨输入行）。
+    pub reversed: bool,
 }
 
 impl Frame {

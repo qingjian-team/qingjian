@@ -175,7 +175,6 @@
   - [ ] 按音节首字母跳光标：Linux
   - [ ] 候选字粗细：macOS
   - [ ] 成对符号自动补全：macOS、Linux
-  - [ ] 竖排在光标上方时倒着排：macOS
   - [ ] 发音（朗读高亮的候选）：macOS、Linux
   - [ ] 以词定字快捷键：macOS、Linux
 - [ ] 剪贴板局域网同步：Linux；扫码配对、Android 全屏霓虹灯、蓝牙兜底

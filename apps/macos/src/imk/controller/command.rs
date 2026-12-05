@@ -91,11 +91,13 @@ impl QingjianInputController {
             self.refresh(client);
         } else if selector == sel!(moveDown:) {
             if !self.two_area_arrow(Arrow::Down, client) {
-                self.move_highlight(1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(vertical_arrow_step(true, reversed), client);
             }
         } else if selector == sel!(moveUp:) {
             if !self.two_area_arrow(Arrow::Up, client) {
-                self.move_highlight(-1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(vertical_arrow_step(false, reversed), client);
             }
         } else if selector == sel!(moveLeft:) {
             // 横排、高亮移动键选 ← / →：分两区走；横排矩阵开着：左右键在候选之间移动高亮；否则照旧移动拼音光标

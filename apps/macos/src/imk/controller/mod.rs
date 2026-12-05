@@ -347,14 +347,18 @@ impl QingjianInputController {
         {
             return consumed;
         }
-        // 高亮还在第一个时按 ↑ 打开符号面板；长按连发的不算，免得往回翻过头弹出来。
-        // 方向键分两区时（arrows::route）候选里的 ↑ 是回拼音行，要在拼音行里再按一次 ↑
-        if key == 126
-            && pressed.is_empty()
+        // 高亮还在第一个时按背离候选方向的方向键打开符号面板（正排按 ↑，光标上方倒排时 1 在最底改按 ↓）；
+        // 长按连发的不算，免得往回翻过头弹出来。方向键分两区时（arrows::route）候选里的 ↑ 是回拼音行，要在拼音行里再按一次 ↑。
+        if pressed.is_empty()
             && !event.isARepeat()
             && host::with(|h| {
                 !h.engine.composition().is_empty()
-                    && (!h.two_area_arrows() || h.session.focus == Focus::Pinyin)
+                    && is_panel_trigger_key(
+                        key,
+                        h.candidates_reversed(),
+                        h.two_area_arrows(),
+                        h.session.focus,
+                    )
             })
             .unwrap_or(false)
             && self.open_panel(client)
@@ -523,5 +527,50 @@ impl QingjianInputController {
             Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), client),
             _ => false,
         }
+    }
+}
+
+/// 组句中高亮还在第一个时，哪一个方向键拿来打开符号面板（126 为 ↑，125 为 ↓）。
+fn is_panel_trigger_key(
+    key: u16,
+    candidates_reversed: bool,
+    two_area_arrows: bool,
+    focus: Focus,
+) -> bool {
+    if candidates_reversed {
+        key == 125
+    } else {
+        key == 126 && (!two_area_arrows || focus == Focus::Pinyin)
+    }
+}
+
+/// 竖排候选窗里 `↓` / `↑` 对应的逻辑步长：光标上方倒着排时（1 在最底）方向翻转。
+pub(super) fn vertical_arrow_step(down: bool, candidates_reversed: bool) -> isize {
+    match (down, candidates_reversed) {
+        (true, false) | (false, true) => 1,
+        (true, true) | (false, false) => -1,
+    }
+}
+
+#[cfg(test)]
+mod reversed_arrow_tests {
+    use super::{Focus, is_panel_trigger_key, vertical_arrow_step};
+
+    #[test]
+    fn normal_order_opens_panel_on_up_and_steps_down_forward() {
+        assert!(is_panel_trigger_key(126, false, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(125, false, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(126, false, true, Focus::Candidates));
+        assert!(is_panel_trigger_key(126, false, true, Focus::Pinyin));
+        assert_eq!(vertical_arrow_step(true, false), 1);
+        assert_eq!(vertical_arrow_step(false, false), -1);
+    }
+
+    #[test]
+    fn reversed_order_opens_panel_on_down_and_flips_arrow_steps() {
+        assert!(is_panel_trigger_key(125, true, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(126, true, false, Focus::Candidates));
+        assert_eq!(vertical_arrow_step(true, true), -1);
+        assert_eq!(vertical_arrow_step(false, true), 1);
     }
 }

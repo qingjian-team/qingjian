@@ -124,6 +124,9 @@ impl Host {
         self.window
             .set_key_hint_size(config.general.key_hint_size());
         self.window.set_layout(config.general.layout);
+        self.reverse_above = config.general.vertical_reverse_above;
+        self.window
+            .set_reverse_above(config.general.vertical_reverse_above);
         if self.layout != config.general.layout
             || self.horizontal_grid != config.general.horizontal_grid
             || self.grid_page_keys != config.general.grid_page_keys

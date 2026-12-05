@@ -215,7 +215,7 @@ impl Feature {
             Self::PickChar => [Todo, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateFontWeight => [Todo, Yes, No],
-            Self::VerticalReverseAbove => [Todo, Yes, No],
+            Self::VerticalReverseAbove => [Yes, Yes, No],
             Self::PairPunctuation => [Todo, Yes, Todo],
         }
     }
