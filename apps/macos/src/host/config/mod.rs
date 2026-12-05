@@ -21,6 +21,19 @@ impl Host {
         self.engine.set_traditional(config.general.traditional());
         self.engine
             .set_full_width_punctuation(config.general.full_width_punctuation);
+        let pair = (
+            config.general.pair_punctuation,
+            config.general.english_pair_punctuation,
+        );
+        self.engine.set_pair_punctuation(pair.0, pair.1);
+        // 只在运行中从关打开时申请辅助功能权限；启动时就开着（老配置文件里写着 true）不弹，没授权就只插左半边
+        let newly_enabled = self
+            .applied_pair_punctuation
+            .is_some_and(|(prev_zh, _)| pair.0 && !prev_zh);
+        self.applied_pair_punctuation = Some(pair);
+        if newly_enabled && !crate::imk::synthetic::has_access() {
+            crate::imk::synthetic::request_access();
+        }
         self.apply_custom_phrases(&config);
         self.engine.set_mode_keys(config.shortcut.mode);
         self.engine.set_chinese_first(config.general.chinese_first);

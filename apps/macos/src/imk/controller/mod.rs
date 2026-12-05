@@ -26,6 +26,7 @@ mod digits;
 mod display;
 mod enter_translation;
 mod navigation;
+mod pairing;
 mod panel;
 mod text;
 mod trace;
@@ -293,6 +294,10 @@ impl QingjianInputController {
             flags.contains(NSEventModifierFlags::Shift),
         );
         let key = event.keyCode();
+        // 自发投递的合成键（成对符号回退光标 / 跳过 / 双删）直接放行给宿主，不触发 break_chain 或 Shift 状态。
+        if crate::imk::synthetic::take_pending_key(key) {
+            return false;
+        }
         let pressed = Modifiers {
             option,
             shift,

@@ -182,7 +182,8 @@ pub struct GeneralConfig {
     /// 英文模式下的同一件事，中英各记一份；缺省半角。只有 Windows 用（macOS 英文模式一律半角）。
     pub english_full_width_punctuation: bool,
 
-    /// 中文与日文模式下敲左括号、左引号、左书名号时连右半边一起补上，光标停在中间（#928）；缺省开。
+    /// 中文与日文模式下敲左括号、左引号、左书名号时连右半边一起补上，光标停在中间（#928）。
+    /// macOS 缺省关：补全要系统「辅助功能」权限，用户自己打开时才弹授权框、看得懂为什么；其他平台缺省开。
     pub pair_punctuation: bool,
 
     /// 英文模式下的同一件事（半角括号与双引号）；缺省关：代码编辑器、浏览器地址栏自己会补，两边一起补会多出一个。
@@ -340,7 +341,7 @@ impl Default for GeneralConfig {
             double_shift_input: ThirdInputMethod::default(),
             full_width_punctuation: true,
             english_full_width_punctuation: false,
-            pair_punctuation: true,
+            pair_punctuation: !cfg!(target_os = "macos"),
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
             punct_commits: false,

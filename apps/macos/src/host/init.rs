@@ -171,6 +171,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             applied_predict: PredictConfig::default(),
             applied_dictionaries: DictionariesConfig::default(),
             applied_aux_code: None,
+            applied_pair_punctuation: None,
             aux_files: Vec::new(),
             code_word_files: Vec::new(),
             dictionary_files: Vec::new(),

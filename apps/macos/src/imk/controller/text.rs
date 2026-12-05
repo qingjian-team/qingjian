@@ -88,6 +88,9 @@ impl QingjianInputController {
                     host::with(|h| h.engine.note_passthrough(letter));
                     return true;
                 }
+                if !c.is_ascii_alphanumeric() && self.apply_paired(&c.to_string(), true, client) {
+                    return true;
+                }
                 return self.pass_through(c, client);
             }
             // 英文候选：字母（以及组词中的 _ ' -）进缓冲区，候选来自英文词表。选词与中文模式一样：
@@ -118,6 +121,9 @@ impl QingjianInputController {
                 } else {
                     self.commit_raw(client);
                 }
+            }
+            if !c.is_ascii_alphanumeric() && self.apply_paired(&c.to_string(), true, client) {
+                return true;
             }
             return self.pass_through(c, client);
         }
@@ -265,13 +271,21 @@ impl QingjianInputController {
         let lead = c.is_ascii_alphanumeric()
             && host::with(|h| h.engine.auto_space_before(c.encode_utf8(&mut [0; 4])))
                 .unwrap_or(false);
-        // 中文模式下的全角标点；转不了的（数字、字母以外的其他键）原样交给应用
+        // 中文模式下的全角标点；转不了的（数字、字母以外的其他键）按半角查成对或原样交给应用
         match host::with(|h| h.engine.punctuate(c)).flatten() {
             Some(full_width) => {
-                client.insert_text(full_width);
+                if !self.apply_paired(full_width, false, client) {
+                    client.insert_text(full_width);
+                }
                 true
             }
             None => {
+                if !lead
+                    && !c.is_ascii_alphanumeric()
+                    && self.apply_paired(&c.to_string(), false, client)
+                {
+                    return true;
+                }
                 host::with(|h| h.engine.note_passthrough(c));
                 if lead {
                     client.insert_text(&format!(" {c}"));

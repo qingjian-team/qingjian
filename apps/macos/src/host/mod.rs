@@ -125,6 +125,9 @@ pub struct Host {
     /// 辅码码表是按哪份 `[aux_code]` 装的；还没装过为 `None`。
     applied_aux_code: Option<AuxCodeConfig>,
 
+    /// 上次套用的成对符号开关（中/日, 英文）；用于只在开启且未获系统权限时申请一次权限。
+    applied_pair_punctuation: Option<(bool, bool)>,
+
     /// 上次装码表时用户 `codes/` 与 `schemes/` 的文件快照：设置程序导入或改了方案，下一次看配置时就重装。
     aux_files: Vec<(PathBuf, Option<std::time::SystemTime>, u64)>,
 

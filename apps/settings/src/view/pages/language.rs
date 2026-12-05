@@ -133,7 +133,7 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
                 Some(tr("language.english_pair_punctuation_info")),
                 ("general", "english_pair_punctuation"),
                 general.english_pair_punctuation,
-                false,
+                !general.pair_punctuation,
             )?])
         })?);
     }

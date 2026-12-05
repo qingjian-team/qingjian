@@ -28,6 +28,7 @@ impl QingjianInputController {
                     host::with(|h| h.engine.backspace(repeat)).unwrap_or(Backspace::Released);
                 return match verdict {
                     Backspace::Released => {
+                        self.pair_backspace_forward_delete(repeat, client);
                         host::with(|h| h.engine.note_backspace());
                         false
                     }
@@ -35,6 +36,18 @@ impl QingjianInputController {
                 };
             } else if selector == sel!(deleteWordBackward:)
                 || selector == sel!(deleteToBeginningOfLine:)
+                || selector == sel!(moveLeft:)
+                || selector == sel!(moveRight:)
+                || selector == sel!(moveUp:)
+                || selector == sel!(moveDown:)
+                || selector == sel!(moveWordLeft:)
+                || selector == sel!(moveWordRight:)
+                || selector == sel!(moveToBeginningOfLine:)
+                || selector == sel!(moveToEndOfLine:)
+                || selector == sel!(moveToLeftEndOfLine:)
+                || selector == sel!(moveToRightEndOfLine:)
+                || selector == sel!(pageUp:)
+                || selector == sel!(pageDown:)
             {
                 host::with(|h| h.engine.break_chain());
             } else if selector == sel!(insertNewline:) {
