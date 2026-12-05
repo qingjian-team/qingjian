@@ -8,9 +8,10 @@ use std::time::Instant;
 
 use windows::Win32::Foundation::{FALSE, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+    VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
+use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::{BOOL, GUID, Ref, Result};
 
 use qingjian_platform::KeyCombo;
@@ -45,6 +46,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         if let Some(eat) = self
             .preflight_digit(&pic, event)
             .or_else(|| self.preflight_syllable_jump(&pic, event))
+            .or_else(|| self.preflight_passthrough(&pic, event, lparam))
         {
             return Ok(eat.into());
         }
@@ -73,11 +75,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        self.last_passthrough_key.set(None);
         self.note_key_up(wparam.0 as u32);
         Ok(FALSE)
     }
 
     fn OnKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        self.last_passthrough_key.set(None);
         self.note_key_up(wparam.0 as u32);
         Ok(FALSE)
     }
@@ -291,6 +295,48 @@ impl TextService_Impl {
         };
         if digit_passthrough_native(&next) {
             log("digit passthrough: releasing key to app in OnTestKeyDown");
+            return Some(false);
+        }
+        *self.pending_preflight.borrow_mut() = Some(next);
+        Some(true)
+    }
+
+    /// 组句外紧随上屏的空格 / 回车 / 退格 / Shift 大写：在 Test 阶段先通知 Server 同步上文，
+    /// Server 回纯 Passthrough 时不吃键，应用仍收原生按键（不破坏 WinForms / 记事本 / 终端手感）；
+    /// Server 若因自动空格补出了 `" C"`，缓存结果并在 `OnKeyDown` 写入。
+    fn preflight_passthrough(
+        &self,
+        pic: &Ref<ITfContext>,
+        event: KeyEvent,
+        lparam: LPARAM,
+    ) -> Option<bool> {
+        if self.shared.composing()
+            || self.shared.translating()
+            || !self.shared.has_recent_commits()
+            || self.would_eat(&event)
+            || !should_preflight_passthrough(&event)
+        {
+            return None;
+        }
+        let stamp = (event.virtual_key, lparam.0, unsafe { GetMessageTime() });
+        if self.last_passthrough_key.get() == Some(stamp) {
+            return Some(false);
+        }
+        self.pending_preflight.borrow_mut().take();
+        if !self.ensure_connected() {
+            return Some(false);
+        }
+        let Some(next) = self.query_key(pic, event) else {
+            return Some(false);
+        };
+        self.last_passthrough_key.set(Some(stamp));
+        if event.virtual_key == VK_BACK.0 as u32 {
+            self.shared.note_passthrough_backspace();
+        } else {
+            self.shared.clear_recent_commits();
+        }
+        if digit_passthrough_native(&next) {
+            self.shared.set_emptied_backspace(false);
             return Some(false);
         }
         *self.pending_preflight.borrow_mut() = Some(next);
@@ -579,6 +625,21 @@ fn eats_without_server(event: &KeyEvent, grace_active: bool) -> bool {
 fn is_select_all(event: &KeyEvent) -> bool {
     let modifiers = event.modifiers;
     event.virtual_key == 0x41 && modifiers.ctrl && !modifiers.alt && !modifiers.win
+}
+
+/// 组句外需要同步给 Server 以维护上屏上文的直通键：空格、回车、退格与中文模式下的 Shift 大写字母。
+fn should_preflight_passthrough(event: &KeyEvent) -> bool {
+    if event.modifiers.has_command_key() {
+        return false;
+    }
+    let vk = event.virtual_key;
+    if vk == VK_SPACE.0 as u32 || vk == VK_RETURN.0 as u32 || vk == VK_BACK.0 as u32 {
+        return true;
+    }
+    is_letter(vk)
+        && !event.modifiers.caps
+        && !event.modifiers.english_mode
+        && event.character.is_some_and(|c| c.is_ascii_uppercase())
 }
 
 /// 这个键是不是组句中要预问 Server 的按音节首字母跳光标键（纯 `Ctrl + 字母`，且不是已配的显式组合键）。

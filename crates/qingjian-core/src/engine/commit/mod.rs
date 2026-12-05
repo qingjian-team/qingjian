@@ -41,6 +41,7 @@ impl Engine {
         if let Some(last) = self.recent_commits.last_mut() {
             last.chars = text.chars().count();
             last.tail = text.chars().last();
+            last.english_tail = crate::spacing::trailing_spaced_word(&text).map(str::to_owned);
         }
         let text = if lead { format!(" {text}") } else { text };
         Some(self.take_held() + &text)
@@ -55,7 +56,9 @@ impl Engine {
         if self.take_panel().is_some() && !self.private && !self.is_contact(&candidate.text) {
             self.panel_history.record(&candidate.text);
         }
-        let lead = self.auto_space_before(&candidate.text);
+        let lead = (candidate.kind == CandidateKind::English
+            && self.english_space_before(&candidate.text))
+            || self.auto_space_before(&candidate.text);
         let before = self.hold_selections.then(|| self.composition.clone());
         let previous_log_id = self.recent_commits.last().map(|commit| commit.log_id);
         let text = self.commit_with(candidate, InputSource::from(candidate.kind), None);
@@ -429,6 +432,7 @@ impl Engine {
                 text: candidate.text.clone(),
                 chars: text.chars().count(),
                 tail: text.chars().last(),
+                english_tail: crate::spacing::trailing_spaced_word(&text).map(str::to_owned),
                 input,
                 chosen: matches!(
                     candidate.kind,
@@ -450,6 +454,9 @@ impl Engine {
             let mut plain = LastCommit::plain(&candidate.text);
             plain.chars = text.chars().count();
             plain.tail = text.chars().last();
+            plain.english_tail = (candidate.kind == CandidateKind::English)
+                .then(|| crate::spacing::trailing_spaced_word(&text).map(str::to_owned))
+                .flatten();
             plain
         };
         self.remember_commit(commit);

@@ -216,6 +216,7 @@ fn commit_clicked(context: &PollContext, frame: &Frame, commit: String) {
     } else {
         String::new()
     };
+    context.shared.note_committed(&commit);
     context.shared.follow_frame(frame);
     context
         .shared

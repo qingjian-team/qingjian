@@ -2,11 +2,12 @@
 
 use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{KeyEvent, KeyModifiers};
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_BACK;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_RETURN, VK_SPACE};
 
 use super::{
     digit_passthrough_native, eats_key, eats_without_server, guard_backspace,
-    passthrough_digit_to_app, pronounce_key, should_preflight_syllable_jump,
+    passthrough_digit_to_app, pronounce_key, should_preflight_passthrough,
+    should_preflight_syllable_jump,
 };
 use crate::com::key::event::to_key_event;
 use crate::com::service::next::Next;
@@ -299,4 +300,45 @@ fn repeat_backspace_is_guarded_only_right_after_emptying() {
     // 别的键与退格无关
     let other = key(0x41, CHINESE.0, CHINESE.1).with_repeat(true);
     assert!(!guard_backspace(&other, true));
+}
+
+#[test]
+fn passthrough_context_keys_preflight_outside_composition() {
+    let space = KeyEvent::new(VK_SPACE.0 as u32, Some(' '), KeyModifiers::default());
+    let enter = KeyEvent::new(VK_RETURN.0 as u32, Some('\r'), KeyModifiers::default());
+    let back = KeyEvent::new(VK_BACK.0 as u32, None, KeyModifiers::default());
+    let upper_c = KeyEvent::new(
+        0x43,
+        Some('C'),
+        KeyModifiers {
+            shift: true,
+            ..KeyModifiers::default()
+        },
+    );
+    let english_upper = KeyEvent::new(
+        0x43,
+        Some('C'),
+        KeyModifiers {
+            shift: true,
+            english_mode: true,
+            ..KeyModifiers::default()
+        },
+    );
+    let ctrl_space = KeyEvent::new(
+        VK_SPACE.0 as u32,
+        Some(' '),
+        KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        },
+    );
+    let left = KeyEvent::new(0x25, None, KeyModifiers::default());
+
+    assert!(should_preflight_passthrough(&space));
+    assert!(should_preflight_passthrough(&enter));
+    assert!(should_preflight_passthrough(&back));
+    assert!(should_preflight_passthrough(&upper_c));
+    assert!(!should_preflight_passthrough(&english_upper));
+    assert!(!should_preflight_passthrough(&ctrl_space));
+    assert!(!should_preflight_passthrough(&left));
 }

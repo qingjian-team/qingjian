@@ -52,6 +52,10 @@ pub(crate) struct Shared {
     /// 最近一次收键的文档上下文；失焦 / 停用回调不带上下文，落定拼音要用它。
     last_context: RefCell<Option<ITfContext>>,
 
+    /// 本会话最近已上屏、尚未被组句外退格或直通分隔键清完的字符数上限（截断到 64）。
+    /// 大于 0 时，组句外的空格 / 回车 / 退格 / Shift 大写会先通知 Server 同步上下文，再把键放行给应用。
+    recent_commit_chars: Cell<usize>,
+
     /// 组句被应用强行终止过：拼音已成普通文本，但 Server 的缓冲还在，下次说话前先让它清空。
     server_stale: Cell<bool>,
 
@@ -97,6 +101,7 @@ impl Shared {
             syllable_jump_mask: Cell::new(0),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
+            recent_commit_chars: Cell::new(0),
             server_stale: Cell::new(false),
             foreground: Cell::new(false),
             injected_shift: Cell::new(0),
@@ -363,11 +368,36 @@ impl Shared {
         crate::com::service::on_composing_keys_changed();
     }
 
+    /// 记下刚交给应用的上屏字数（上限 64），让组句外紧随的空格 / 回车 / 退格 / Shift 大写同步给 Server。
+    pub(crate) fn note_committed(&self, text: &str) {
+        let added = text.chars().count();
+        if added > 0 {
+            let next = self.recent_commit_chars.get().saturating_add(added).min(64);
+            self.recent_commit_chars.set(next);
+        }
+    }
+
+    pub(crate) fn has_recent_commits(&self) -> bool {
+        self.recent_commit_chars.get() > 0
+    }
+
+    /// 组句外退格了一格：扣减一次，归零后长按退格不再发 IPC。
+    pub(crate) fn note_passthrough_backspace(&self) {
+        self.recent_commit_chars
+            .set(self.recent_commit_chars.get().saturating_sub(1));
+    }
+
+    /// 组句外敲了空格 / 回车 / Shift 大写，已把上下文断开同步给 Server，后续连按不再发 IPC。
+    pub(crate) fn clear_recent_commits(&self) {
+        self.recent_commit_chars.set(0);
+    }
+
     /// 清掉一切本地组句状态，不碰文档。
     pub(crate) fn reset(&self) {
         self.set_composition(None);
         self.set_preedit("");
         self.set_last_context(None);
+        self.clear_recent_commits();
         self.end_composing();
     }
 

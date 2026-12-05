@@ -109,6 +109,9 @@ impl TextService_Impl {
         {
             return;
         }
+        if let Some(text) = commit.as_deref() {
+            self.shared.note_committed(text);
+        }
         let Ok(context) = pic.ok() else {
             log(&format!(
                 "no context, update dropped: commit_len={} preedit_len={}",

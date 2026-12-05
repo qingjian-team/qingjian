@@ -575,6 +575,8 @@ impl Engine {
             text: text.to_owned(),
             chars: traditional_text.chars().count(),
             tail: traditional_text.chars().last(),
+            english_tail: crate::spacing::trailing_spaced_word(&traditional_text)
+                .map(str::to_owned),
             input,
             chosen: None,
             choice: None,

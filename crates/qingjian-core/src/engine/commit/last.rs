@@ -26,6 +26,11 @@ pub struct LastCommit {
     /// 应用里收到的最后一个字符（上屏译文时是译文的），自动空格按它判断上文。
     pub tail: Option<char>,
 
+    /// 这次选词上屏在屏幕末尾落下的西文词尾（如 `very`、`开发 rust` 的 `rust`、译词 `develop`）；
+    /// 直通字符、标点、原样上屏、快捷 / 自定义短语或汉字结尾时为 `None`。
+    /// 连续选两个英文词时用来判断上文是不是选出来的词，并在应用提供光标前文时核对中间没有空格 / 换行 / Shift 大写 / 退格打断。
+    pub english_tail: Option<String>,
+
     /// 消耗掉的那段拼音（按输入串记选择用的键）。
     pub input: String,
 
@@ -72,6 +77,7 @@ impl LastCommit {
             text: text.to_owned(),
             chars: text.chars().count(),
             tail: text.chars().last(),
+            english_tail: None,
             input: String::new(),
             chosen: None,
             choice: None,

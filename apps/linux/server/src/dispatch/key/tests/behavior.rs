@@ -47,7 +47,8 @@ fn english_candidates_select_current_page_and_preserve_trailing_space() {
         .clone();
     let result = key(&mut router, 32, Some(' '), english);
     assert_eq!(result.0, KeyOutcome::Consumed);
-    assert_eq!(result.1, Some(first + " "));
+    // 紧接上一个数字选出的英文词之后，自动补词间前导空格并保留空格键本身
+    assert_eq!(result.1, Some(format!(" {first} ")));
     compose(&mut router, "hel", english);
     key(&mut router, 0x39, Some('9'), english);
     assert_eq!(

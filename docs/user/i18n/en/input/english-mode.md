@@ -85,6 +85,7 @@ You don't need to switch in Chinese mode:
 - When the whole input is an English word, English candidates appear directly. If it isn't valid pinyin (`hello`), English comes first; if it is (`china`), English comes second.
   With 中文排在英文词前面 (Chinese before English words) on under 设置 → 候选 (Settings → Candidates), English always comes second (`hello` gives 荷兰咯 first, then hello), so `Space` still commits Chinese and `2` picks the English word; when there's no Chinese candidate (`github`), English still comes first.
   Proper nouns are committed with the correct capitalization: `windows` → **Windows**, `github` → **GitHub**, `python` → **Python**.
+  Selecting two English words in a row automatically inserts a space between them (e.g., picking `very` then `busy` outputs `very busy`, even when automatic CJK/Latin spacing is off); passthrough punctuation, digits, and Shift-typed uppercase letters do not trigger a space, so strings like `github.com` and `3px` stay intact.
 - When the input isn't valid pinyin and has at least 3 letters, English is completed: `compa` → company / companies / compared.
   How many English candidates appear, and how high they can rank, is set under 设置 → 候选 (Settings → Candidates): the count is 1–4 (default 4; 1 keeps only the topmost one), and with Chinese candidates present the highest position defaults to 1 (no limit).
 - For input like `key` or `id`, which looks like English but can also be read as pinyin, the Chinese word comes first if you usually pick it and the English word moves down.
