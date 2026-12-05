@@ -52,9 +52,9 @@ impl UpdateCheck {
         self.running
     }
 
-    /// 要提示的新版本。
+    /// 要提示的新版本。手动检查的结果不看自动检查开关（#1058）。
     pub fn available(&self, config: &UpdateConfig) -> Option<Available> {
-        Checker::available_in(&self.state, VERSION, config)
+        Checker::available_in_manual(&self.state, VERSION, config)
     }
 
     pub fn start(&mut self, config: &UpdateConfig, waker: Option<Waker>) -> Result<(), String> {

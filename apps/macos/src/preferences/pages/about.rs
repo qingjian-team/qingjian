@@ -63,8 +63,11 @@ pub const UPDATE_NOTE: &str = "每天向官网读一次版本列表，有新版�
 /// 「关于」页上检查更新那一行要显示的状态。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateStatus {
-    /// 查到的新版本号。
+    /// 查到的新版本号，菜单里用：开关关着不提示。
     pub available: Option<String>,
+
+    /// 「关于」页要显示的新版本号：手动点「立即检查」的结果不看开关（#1058）。
+    pub found: Option<String>,
 
     /// 正在查。
     pub checking: bool,
@@ -78,7 +81,7 @@ pub struct UpdateStatus {
 
 impl UpdateStatus {
     fn text(&self) -> String {
-        match (&self.available, self.checking) {
+        match (&self.found, self.checking) {
             (Some(version), _) => format!("有新版本 {version}"),
             (None, true) => "正在检查…".to_owned(),
             (None, false) if self.dev_build => "本地开发版，不检查更新".to_owned(),
@@ -113,7 +116,7 @@ impl AboutPage {
         );
         self.status
             .setStringValue(&NSString::from_str(&update.text()));
-        self.download.setHidden(update.available.is_none());
+        self.download.setHidden(update.found.is_none());
     }
 }
 
