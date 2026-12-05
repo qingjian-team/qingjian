@@ -6,7 +6,7 @@
 
 mod error;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 thread_local! {
     /// 零声母简写开关（`aquan` 的 `a` 当 `an`、`e'liao` 的 `e` 当 `er`），缺省关。
@@ -14,11 +14,25 @@ thread_local! {
     /// 放线程本地而不是全局静态：测试并行跑，一条用例打开它不该影响别的用例；
     /// 引擎在哪个线程上跑就用哪个线程的设定。
     static ZERO_INITIAL: Cell<bool> = const { Cell::new(false) };
+
+    /// 切分时认的模糊音规则：`zuang` 本身不是音节，开着 z-zh 时读作 `zhuang`，整段该当一个音节。
+    /// 引擎每次查询前同步（[`set_fuzzy_rules`]）；缺省关，关着时切分与不带这个功能完全一致。
+    static FUZZY: RefCell<Option<crate::fuzzy::FuzzyRules>> = const { RefCell::new(None) };
 }
 
 /// 打开 / 关闭零声母简写。缺省关，关着时切分与不带这个功能完全一致。
 pub fn set_zero_initial_abbreviation(on: bool) {
     ZERO_INITIAL.with(|flag| flag.set(on));
+}
+
+/// 同步切分用的模糊音规则；全关的规则按「不开」存，省得每次切分都套一遍空规则。
+pub fn set_fuzzy_rules(rules: &crate::fuzzy::FuzzyRules) {
+    let next = rules.any().then(|| rules.clone());
+    FUZZY.with(|slot| {
+        if slot.borrow().as_ref() != next.as_ref() {
+            *slot.borrow_mut() = next;
+        }
+    });
 }
 
 /// 当前线程上零声母简写开没开。
@@ -178,6 +192,7 @@ fn sort_key(segmentation: &Segmentation) -> (usize, usize, usize, usize, Vec<Rev
 /// `is_last` 是这一段是不是整串的最后一段：只有最后一段允许留一个残缺音节（`zho` → zhong / zhou）。
 fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
     let allow_partial = is_last;
+    let fuzzy = FUZZY.with(|slot| slot.borrow().clone());
     let n = chunk.len();
     let mut best: Vec<Vec<Segmentation>> = vec![Vec::new(); n + 1];
     best[0].push(Segmentation {
@@ -245,6 +260,21 @@ fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
             && !tokens.contains(&(rest.len(), false))
         {
             tokens.push((rest.len(), false));
+        }
+        // 模糊音：`zuang` 不在音节表里，但开着 z-zh 时它就是 `zhuang` 的一种写法，整段该当一个完整音节。
+        // 少了这一条，`zuangtai` 会被切成 `zu ang tai`，`zhuang tai`（状态）根本查不到（#1125）。
+        // 只补完整音节：前缀、简拼本来就按字母覆盖，不需要再展开。
+        if let Some(rules) = &fuzzy {
+            for len in 2..=rest.len().min(MAX_SYLLABLE_LEN) {
+                let text = &rest[..len];
+                if !tokens
+                    .iter()
+                    .any(|&(token, complete)| token == len && complete)
+                    && rules.covers(text)
+                {
+                    tokens.push((len, true));
+                }
+            }
         }
         for (len, complete) in tokens {
             let text = &rest[..len];

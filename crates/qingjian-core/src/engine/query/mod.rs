@@ -33,6 +33,8 @@ impl Engine {
     /// 光标停在拼音中间时只按光标前的那段算候选（`ni|hao` 出 你），光标后的拼音留着，
     /// 上屏之后接着组句；见 [`crate::Composition::scope`]。
     pub fn query(&self) -> Result<Query, ParseError> {
+        // 切分要认模糊音（`zuangtai` 的 `zuang` 是 `zhuang`）：规则在引擎上，解析器按线程本地取。
+        crate::parser::set_fuzzy_rules(&self.fuzzy);
         self.last_rescored.set(false);
         self.last_choice.set(None);
         self.last_choice_scores.borrow_mut().clear();
