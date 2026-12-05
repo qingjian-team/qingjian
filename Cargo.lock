@@ -4150,6 +4150,7 @@ dependencies = [
  "palette",
  "qingjian-code",
  "qingjian-dictionary",
+ "regex",
  "serde",
  "thiserror 2.0.21",
  "toml",
