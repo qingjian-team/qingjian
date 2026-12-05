@@ -100,7 +100,14 @@ impl Checker {
     pub fn available(&self, config: &UpdateConfig) -> Option<Available> {
         let version = self.version.as_ref()?;
         let state = self.lock();
-        Self::relevant(&state, version, config).cloned()
+        Self::relevant(&state, version, config, true).cloned()
+    }
+
+    /// 设置页用，同上但不看「自动检查更新」开关（#1058）。
+    pub fn available_manual(&self, config: &UpdateConfig) -> Option<Available> {
+        let version = self.version.as_ref()?;
+        let state = self.lock();
+        Self::relevant(&state, version, config, false).cloned()
     }
 
     /// 参与比较的版本号：`QINGJIAN_UPDATE_VERSION` 可以顶替壳的版本号（拿 `-dev` 包测提示用）。
@@ -153,15 +160,32 @@ impl Checker {
     ) -> Option<Available> {
         let version = Version::parse(&Self::effective_version(current))
             .filter(|version| !version.is_dev())?;
-        Self::relevant(state, &version, config).cloned()
+        Self::relevant(state, &version, config, true).cloned()
     }
 
+    /// 同上，但**不看**「自动检查更新」开关：手动点「立即检查」拿到的结果总要能看见（#1058）。
+    ///
+    /// 开关管的是每天自动去官网读一次版本列表与菜单里的被动提示（[`Self::available`]），
+    /// 不是「关掉之后连自己刚查到的结果也藏起来」。设置页「关于」用它。
+    pub fn available_in_manual(
+        state: &UpdateState,
+        current: &str,
+        config: &UpdateConfig,
+    ) -> Option<Available> {
+        let version = Version::parse(&Self::effective_version(current))
+            .filter(|version| !version.is_dev())?;
+        Self::relevant(state, &version, config, false).cloned()
+    }
+
+    /// `require_switch_on` 为真时还要求「自动检查更新」开着——菜单、状态栏这类被动提示照旧
+    /// 开关关着不打扰；手动检查的结果传 false。
     fn relevant<'a>(
         state: &'a UpdateState,
         version: &Version,
         config: &UpdateConfig,
+        require_switch_on: bool,
     ) -> Option<&'a Available> {
-        if !config.check {
+        if require_switch_on && !config.check {
             return None;
         }
         state.available.as_ref().filter(|found| {
@@ -251,5 +275,20 @@ mod tests {
         let state = state("0.1.4", "stable");
         let on = config(true, UpdateChannel::Stable);
         assert!(Checker::available_in(&state, "0.1.3-dev-d893e1e", &on).is_none());
+    }
+
+    /// #1058：关掉自动检查后手动点「立即检查」，结果照样要能看见——开关只管自动查询与被动提示。
+    #[test]
+    fn a_manual_check_is_shown_with_the_automatic_check_off() {
+        let state = state("0.1.4", "beta");
+        let off = config(false, UpdateChannel::Beta);
+        assert!(Checker::available_in(&state, "0.1.3", &off).is_none());
+        assert_eq!(
+            Checker::available_in_manual(&state, "0.1.3", &off).map(|found| found.version),
+            Some("0.1.4".to_owned())
+        );
+        // 装了新版 / 开发包两项照旧过滤
+        assert!(Checker::available_in_manual(&state, "0.1.4", &off).is_none());
+        assert!(Checker::available_in_manual(&state, "0.1.3-dev-d893e1e", &off).is_none());
     }
 }

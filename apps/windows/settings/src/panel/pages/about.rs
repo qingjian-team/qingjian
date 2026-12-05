@@ -60,7 +60,8 @@ fn update_status(settings: &Settings) -> String {
         return format!("检查失败：{error}");
     }
     let update = &settings.config.update;
-    match Checker::available_in(&settings.update_state, VERSION, update) {
+    // 手动点「立即检查」的结果不看自动检查开关（#1058），否则刚查到的版本会被说成「已是最新」。
+    match Checker::available_in_manual(&settings.update_state, VERSION, update) {
         Some(found) => format!("有新版本 {}", found.version),
         None if Checker::is_dev_version(VERSION) => "本地开发版，不检查更新".to_owned(),
         None if settings.update_state.checked_at > 0 => "已是最新版本".to_owned(),
@@ -70,7 +71,7 @@ fn update_status(settings: &Settings) -> String {
 
 pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> View {
     let update = &settings.config.update;
-    let available = Checker::available_in(&settings.update_state, VERSION, update).is_some();
+    let available = Checker::available_in_manual(&settings.update_state, VERSION, update).is_some();
     let mut update_buttons: Vec<View> = vec![
         Button::new()
             .on_click(context.message(Message::CheckUpdateNow))
