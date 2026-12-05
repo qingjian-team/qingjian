@@ -25,7 +25,8 @@ impl Engine {
                 .query()
                 .map(|query| query.candidates.items)
                 .unwrap_or_default();
-            let results = self.search_panel(&items);
+            let query = self.composition.text().to_owned();
+            let results = self.search_panel(&items, &query);
             SymbolPanel::new(self.composition.text(), results, self.panel_history.uses())
         } else {
             SymbolPanel::new("", Vec::new(), self.panel_history.uses())
@@ -72,13 +73,32 @@ impl Engine {
 
     /// 候选里已经配好的 emoji / 颜文字 / 符号先收，再拿前几个词查关键词与三张内置表。
     /// 关键词与 emoji 表查出的只收面板里有的（版本太新、系统显示不出来的不出）；内置符号与颜文字表的照收。
-    fn search_panel(&self, items: &[Candidate]) -> Vec<Candidate> {
+    fn search_panel(&self, items: &[Candidate], query: &str) -> Vec<Candidate> {
         let mut found: Vec<Candidate> = Vec::new();
         let mut push = |candidate: Candidate| {
             if found.len() < SEARCH_LIMIT && !found.iter().any(|c| c.text == candidate.text) {
                 found.push(candidate);
             }
         };
+        // 输入本身就是符号表的键时（`pi`、`alpha`、`assistant` 这类英文键）直接出：
+        // 中文模式下 `pi` 会先解成简拼（偏导 / 平方），符号表按词匹配就永远轮不到它。
+        let key = query.trim().to_lowercase();
+        if !key.is_empty() {
+            for text in KEYWORDS
+                .lookup(&key)
+                .chain(builtin::SYMBOLS.lookup(&key))
+                .chain(builtin::KAOMOJI.lookup(&key))
+            {
+                push(CATALOG.item(text).cloned().unwrap_or_else(|| Candidate {
+                    text: text.to_owned(),
+                    kind: CandidateKind::Symbol,
+                    syllables: Vec::new(),
+                    reading: Some(key.clone()),
+                    translation: None,
+                    aux_code: None,
+                }));
+            }
+        }
         for item in items.iter().filter(|c| c.kind.follows_word()) {
             push(
                 CATALOG
