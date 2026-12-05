@@ -1,6 +1,6 @@
-# lean/ —— 青简四处「信任边界」的机器验证规范
+# lean/ —— 青简五处「信任边界」的机器验证规范
 
-这个目录里是输入法里四处「外部字节直接决定内部行为」的 Lean 4 规范与证明：
+这个目录里是输入法里五处「外部字节直接决定内部行为」的 Lean 4 规范与证明：
 
 | 位置 | 闸门 | 对应 Rust |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | 体积与解压上限 | 远端压缩包最多能占多少磁盘 | `install.rs`、`qjz/mod.rs`、`fetch.rs` |
 | `.qj` 分节表 | 文件里的 offset/length 能不能越出映射区 | `qingjian-format/src/file/container.rs` |
 | 线上帧格式 | 4 字节长度前缀能不能骗出巨量分配、能不能静默截断 | `qingjian-platform/src/protocol/codec.rs` |
+| 清单尺寸 | 远端 `manifest.json` 写的每块与整包大小能不能撑爆分配 | `qingjian-download/src/fetch.rs` 的 `check_sizes` |
 
 共同点：输入是字节或字符串，输出是「接受/拒绝」或定长的切分结果，没有 IO、没有锁、没有平台 API。
 **不是**「整个输入法形式化」——那件事的边界与成本见仓库根目录的评估文档。
@@ -24,14 +25,16 @@ cd lean && lake build      # 干净构建约 12 秒（无 mathlib 依赖）
 lake env lean Qingjian/Diff.lean           # 落点校验：1464 行判定值
 lake env lean Qingjian/DiffContainer.lean  # 分节表：35937 行判定值
 lake env lean Qingjian/DiffCodec.lean      # 切帧：96 行判定值
+lake env lean Qingjian/DiffManifest.lean   # 清单尺寸：464 行判定值
 ```
 
-Rust 侧对应的三份差分分别跑：
+Rust 侧对应的四份差分分别跑（都设 `QINGJIAN_LEAN_DIFF_OUT=…` 写出判定）：
 
 ```bash
 cargo test -p qingjian-download --test diff_table
-cargo test -p qingjian-format  fits_matches        # 设 QINGJIAN_LEAN_DIFF_OUT=… 写出判定
-cargo test -p qingjian-platform codec_matches    # 同上
+cargo test -p qingjian-download --lib  sizes_match_the_lean_spec
+cargo test -p qingjian-format  fits_matches
+cargo test -p qingjian-platform codec_matches
 ```
 
 `lake env lean Qingjian/Check.lean` 会打印每条定理依赖的公理；结果只有 `propext`、
@@ -83,6 +86,18 @@ cargo test -p qingjian-platform codec_matches    # 同上
 | `decode_leaves_rest` / `decode_two` | **不多吃**：解一帧只消耗 `4 + len`，后面的字节原样留给下一帧 |
 | `write_len_fits` | 允许写出的长度一定装得进 `u32` 前缀，`u32::try_from` 不会悄悄截断 |
 
+第五块（`Qingjian/Download/Manifest.lean`，对应 `fetch.rs` 的 `check_sizes`，即 main 上 #1279 的修复）：
+
+| 定理 | 说的是什么 |
+| --- | --- |
+| `checkSizes_iff` | **完整刻画**：判过 ⟺ 每块在 `1..=64 MiB`、和等于整包、整包 ≤ 512 MiB、和装得进 `u64` |
+| `checkSizes_part_bounded` | **单块分配有上界**：判过就意味着 `Vec::with_capacity` 拿不到超过 64 MiB 的数 |
+| `checkSizes_total_bounded` | **整包有上界**：各块之和 ≤ 512 MiB |
+| `checkSizes_no_overflow` | **求和不会溢出**：`checked_add` 的 `None` 分支到不了 |
+| `checkSizes_count_bounded` | 每块至少 1 字节，所以块数不超过 512 MiB |
+| `checkSizes_{zero_part,over_part,mismatch,over_archive}_rejected` | 四条拒绝路径各自单独成立 |
+| `checkSizes_{nine_full_parts_rejected,eight_full_parts_accepted,two_1k_accepted}` | 与 `fetch::tests` 同口径的常数样例（9×64 MiB 拒、8×64 MiB 收、2×1024 收） |
+
 ## 和 Rust 实现的距离
 
 规范是照抄 Rust 判定顺序写的模型，不是从 Rust 代码翻译出来的，所以两者之间还有一层没被证明：
@@ -99,6 +114,10 @@ cargo test -p qingjian-platform codec_matches    # 同上
 - **`Codec.lean` 覆盖的是切帧，不是 JSON**：`read_message` 在 `len` 判过之后还有 `serde_json::from_slice`，
   那边是 `serde` 的语义（转义、数字溢出、深度限制），没有被建模。差分是用 `&[u8]` 当 `Read` 直接调真函数，
   96 条输入（16 种声明长度 × 0–5 字节实际帧体），两侧输出 SHA-256 相同（`e6242bac…924f`）。
+- **`Manifest.lean` 证的是判定，不是 JSON 解析**：`serde_json` 怎么把数字读成 `u64`（负数、浮点、超 `u64` 的字面量）
+  没有建模；覆盖的是「拿到 `u64` 之后决定收不收」这一段。清单本身还有 512 KiB 的下载上限，
+  空 `parts` 也由 `check_manifest` 的 `parts.is_empty()` 另外拒——`checkSizes [] 0` 在这一层是收的，两处闸门分工写在定理注释里。
+  差分 464 条（10 种块数 × 6 种单块尺寸 × 5 种整包声明值，加两块不同尺寸的组合），两侧 SHA-256 同为 `e1560785…1a12`。
 - **`Limits.lean` 与实现的对应关系是「常数与公式级」的**：`unpack_limit` 是 20 行的纯算术函数，
   常数照抄；`Capped` 是按 `Read` 语义抽出来的状态机，真实代码里还涉及 `std::io` 的错误传播，
   这一层没有被证明，只证了「额度账」与「耗尽行为」。
@@ -114,8 +133,10 @@ Qingjian/Download/Path.lean       落点校验：规范 + 定理
 Qingjian/Download/Limits.lean     体积与解压上限：规范 + 定理
 Qingjian/Format/Container.lean    `.qj` 分节表边界：规范 + 定理
 Qingjian/Platform/Codec.lean      帧格式（前缀/上限/往返）：规范 + 定理
+Qingjian/Download/Manifest.lean   清单尺寸判定（完整刻画/上界/不溢出）：规范 + 定理
 Qingjian/DiffContainer.lean       分节表差分的 Lean 侧输出
 Qingjian/DiffCodec.lean           切帧差分的 Lean 侧输出
+Qingjian/DiffManifest.lean        清单尺寸差分的 Lean 侧输出
 Qingjian/Diff.lean                差分枚举的 Lean 侧输出
 Qingjian/Check.lean               #print axioms 清单
 ```

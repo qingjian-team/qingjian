@@ -279,6 +279,7 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manifest::{Part, Piece};
     use crate::{Install, Item, Repo};
     use qingjian_format::Kind;
 
@@ -395,5 +396,87 @@ mod tests {
             check_manifest(text.as_bytes(), "x-v1").unwrap_err(),
             DownloadError::ManifestSize
         );
+    }
+
+    /// 差分测试：把 `lean/Qingjian/Download/Manifest.lean` 里那张尺寸判定的规范，
+    /// 与这里真正跑的 `check_sizes` 对同一批输入逐个比对。
+    ///
+    /// 两边用同一张尺寸表、同一种枚举顺序（464 条）：`n` 块同尺寸（`n = 0..=9`）、
+    /// 再补上两块不同尺寸的全部组合；整包声明值取「和、和 −1、和 +1、512 MiB、512 MiB + 1」。
+    /// Lean 侧由 `lean/Qingjian/DiffManifest.lean` 输出同样格式的 0/1：
+    ///
+    /// ```bash
+    /// cd lean && lake env lean Qingjian/DiffManifest.lean > /tmp/manifest.lean.txt
+    /// QINGJIAN_LEAN_DIFF_OUT=/tmp/manifest.rust.txt \
+    ///   cargo test -p qingjian-download --lib sizes_match_the_lean_spec
+    /// cmp /tmp/manifest.lean.txt /tmp/manifest.rust.txt
+    /// ```
+    #[test]
+    fn sizes_match_the_lean_spec() {
+        /// 单块尺寸的取样点，顺序与 Lean 侧 `sizes` 相同。
+        const SIZES: [u64; 6] = [
+            0,
+            1,
+            1024,
+            MAX_PART_BYTES - 1,
+            MAX_PART_BYTES,
+            MAX_PART_BYTES + 1,
+        ];
+
+        /// 整包声明值的取样点，顺序与 Lean 侧 `archivesFor` 相同。
+        fn archives_for(sum: u64) -> Vec<u64> {
+            let mut out = Vec::new();
+            if sum > 0 {
+                out.push(sum - 1);
+            }
+            out.extend([sum, sum + 1, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_BYTES + 1]);
+            out
+        }
+
+        /// 真实现对这个清单的判定：`0` 拒、`1` 收。
+        fn verdict(parts: &[u64], archive: u64) -> u8 {
+            let manifest = Manifest {
+                tag: "x-v1".to_owned(),
+                archive: Piece {
+                    bytes: archive,
+                    sha256: "aa".to_owned(),
+                },
+                parts: parts
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &bytes)| Part {
+                        name: format!("x.part{index}"),
+                        bytes,
+                        sha256: "aa".to_owned(),
+                    })
+                    .collect(),
+            };
+            u8::from(check_sizes(&manifest).is_ok())
+        }
+
+        let mut lines = String::new();
+        for count in 0..=9usize {
+            for size in SIZES {
+                let parts = vec![size; count];
+                for archive in archives_for(size * count as u64) {
+                    lines.push_str(&format!("{}\n", verdict(&parts, archive)));
+                }
+            }
+        }
+        for first in SIZES {
+            for second in SIZES {
+                for archive in archives_for(first + second) {
+                    lines.push_str(&format!("{}\n", verdict(&[first, second], archive)));
+                }
+            }
+        }
+
+        // 干跑一遍，保证枚举本身没走偏：464 条，且只含 0/1。
+        assert_eq!(lines.lines().count(), 464);
+        assert!(lines.lines().all(|line| line == "0" || line == "1"));
+
+        if let Ok(path) = std::env::var("QINGJIAN_LEAN_DIFF_OUT") {
+            std::fs::write(path, &lines).expect("写判定结果");
+        }
     }
 }
