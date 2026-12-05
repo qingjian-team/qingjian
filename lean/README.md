@@ -89,7 +89,7 @@ cargo test -p qingjian-platform codec_matches    # 同上
 
 - **表示差异**：Rust 的 `str::len()` 数的是字节，模型数的是字符。字节数 ≥ 字符数，所以
   「实现放行」蕴含「模型放行」——模型上证出的安全性对实现同样成立。
-- **对齐手段**：`Qingjian/Diff.lean` 与 `crates/qingjian-download/tests/diff_table.rs` 用同一张
+- **对齐手段**：`Qingjian/Diff.lean` 与 `crates/qingjian-download/tests/diff_table.rs`（该测试随 #1278 落地，本 PR 不含它）用同一张
   字母表枚举长度 0–3 的全部 1464 个串，两侧打印同样的 `rel name` 判定值。实测两份输出
   SHA-256 相同（`da158442bc471e09b4139c2af256d56db1565015c15f39af891fd31531ef2dd7`）。
   这是「差分测试」，不是「refinement 证明」：它覆盖有限输入，不覆盖全部输入。
