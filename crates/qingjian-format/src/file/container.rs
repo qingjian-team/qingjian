@@ -35,7 +35,10 @@ fn fits(file_len: usize, offset: u64, length: u64) -> bool {
     let (Ok(offset), Ok(length)) = (usize::try_from(offset), usize::try_from(length)) else {
         return false;
     };
-    offset % SECTION_ALIGN == 0 && offset.checked_add(length).is_some_and(|end| end <= file_len)
+    offset % SECTION_ALIGN == 0
+        && offset
+            .checked_add(length)
+            .is_some_and(|end| end <= file_len)
 }
 
 impl Container {
