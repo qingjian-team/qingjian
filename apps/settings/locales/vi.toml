@@ -634,6 +634,9 @@ no_thread = "Không bắt đầu được luồng tải xuống: {error}"
 cant_remove = "Không xóa được: {error}"
 bad_index = "Không đọc được danh sách từ điển: {error}"
 index_too_new = "Danh sách từ điển dùng định dạng mới hơn; cần cập nhật Qingjian trước"
+unsigned_manifest = "Bản tải này không có chữ ký nên đã bị từ chối"
+untrusted_signature = "Chữ ký không khớp với nội dung nên đã bị từ chối"
+malformed_signature = "Không đọc được tệp chữ ký"
 
 [cloud_test]
 ok = "Kết nối bình thường: {model} trả lời trong {ms} ms"

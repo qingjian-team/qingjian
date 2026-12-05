@@ -55,6 +55,9 @@ pub fn describe(error: &DownloadError) -> String {
         DownloadError::CantInstall(detail) => with("download.cant_install", detail),
         DownloadError::BadIndex(detail) => with("download.bad_index", detail),
         DownloadError::IndexTooNew => tr("download.index_too_new").to_owned(),
+        DownloadError::UnsignedManifest => tr("download.unsigned_manifest").to_owned(),
+        DownloadError::UntrustedSignature => tr("download.untrusted_signature").to_owned(),
+        DownloadError::MalformedSignature => tr("download.malformed_signature").to_owned(),
         DownloadError::Cancelled => tr("download.cancelled").to_owned(),
     }
 }

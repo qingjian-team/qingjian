@@ -647,6 +647,9 @@ no_thread = "Can't start the download thread: {error}"
 cant_remove = "Can't delete: {error}"
 bad_index = "Couldn't read the dictionary list: {error}"
 index_too_new = "The dictionary list uses a newer format; update Qingjian first"
+unsigned_manifest = "This download has no signature; refusing it"
+untrusted_signature = "The signature does not match the download content; refusing it"
+malformed_signature = "The signature file is unreadable"
 
 [cloud_test]
 ok = "Connected: {model} replied within {ms} ms"

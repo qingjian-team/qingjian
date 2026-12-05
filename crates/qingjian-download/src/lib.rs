@@ -21,12 +21,13 @@ mod path;
 mod remote_index;
 mod repo;
 mod shared;
+mod signature;
 mod stage;
 mod target;
 
 pub use downloads::Downloads;
 pub use error::DownloadError;
-pub use fetch::fetch_small;
+pub use fetch::{fetch_small, fetch_small_signed};
 pub use install::Install;
 pub use item::Item;
 pub use path::{is_safe_name, is_safe_rel_path};

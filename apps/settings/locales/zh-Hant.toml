@@ -645,6 +645,9 @@ no_thread = "起不了下載執行緒：{error}"
 cant_remove = "刪不掉：{error}"
 bad_index = "詞庫清單讀不懂：{error}"
 index_too_new = "詞庫清單是新格式，要先更新輸入法"
+unsigned_manifest = "這份下載沒有簽名，已拒絕"
+untrusted_signature = "下載內容的簽名對不上，已拒絕"
+malformed_signature = "簽名檔讀不懂，已拒絕"
 
 [cloud_test]
 ok = "連線正常：{model} 在 {ms} ms 內回覆"

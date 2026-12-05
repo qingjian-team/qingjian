@@ -647,6 +647,9 @@ no_thread = "起不了下载线程：{error}"
 cant_remove = "删不掉：{error}"
 bad_index = "词库清单读不懂：{error}"
 index_too_new = "词库清单是新格式，要先更新输入法"
+unsigned_manifest = "这份下载没有签名，已拒绝"
+untrusted_signature = "下载内容的签名对不上，已拒绝"
+malformed_signature = "签名文件读不懂，已拒绝"
 
 [cloud_test]
 ok = "连接正常：{model} 在 {ms} ms 内回复"

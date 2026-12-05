@@ -62,6 +62,9 @@ fn error_code(error: &DownloadError) -> &'static str {
         | DownloadError::BadManifest(_)
         | DownloadError::ManifestTooLarge
         | DownloadError::TooLarge
+        | DownloadError::UnsignedManifest
+        | DownloadError::UntrustedSignature
+        | DownloadError::MalformedSignature
         | DownloadError::BadIndex(_) => "corrupt",
         DownloadError::IndexTooNew => "newer",
         DownloadError::NoDataDir
