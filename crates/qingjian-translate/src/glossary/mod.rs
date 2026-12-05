@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use qingjian_core::{Language, PartOfSpeech, Sense, Translation, Translator};
-use qingjian_format::{Container, Kind, Metadata, Table, Writer, hash};
+use qingjian_format::{Container, Kind, Metadata, Table, Text, Writer, hash};
 
 use crate::error::GlossaryError;
 use entry_record::EntryRecord;
@@ -20,6 +20,46 @@ const TEXT_TAG: [u8; 4] = *b"TEXT";
 const ENTRIES_TAG: [u8; 4] = *b"ENTR";
 const SENSES_TAG: [u8; 4] = *b"SENS";
 const HASH_TAG: [u8; 4] = *b"HASH";
+
+/// 两张表条目数之和达到这个值才并行校验：小释义表开线程不值。
+const PARALLEL_VALIDATE_MIN_ENTRIES: usize = 100_000;
+
+/// `[start, start + len)` 落在 arena 里（长度 0 表示没有，`start` 可以等于 arena 末尾）。
+fn in_arena(text: &Text, start: u32, len: u16) -> bool {
+    text.get(start as usize..start as usize + usize::from(len))
+        .is_some()
+}
+
+/// 每个词条的词文本落在 arena 内、释义范围落在释义表内。
+fn validate_entries(
+    text: &Text,
+    entries: &Table<EntryRecord>,
+    senses_len: usize,
+) -> Result<(), GlossaryError> {
+    for entry in entries.iter() {
+        if !in_arena(text, entry.word_start, entry.word_len)
+            || entry.sense_start as usize + usize::from(entry.sense_count) > senses_len
+        {
+            return Err(GlossaryError::Corrupt(
+                "entry points outside the arena or sense table",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 每条释义的译文、读音、词性都落在 arena 内。
+fn validate_senses(text: &Text, senses: &Table<SenseRecord>) -> Result<(), GlossaryError> {
+    for sense in senses.iter() {
+        if !in_arena(text, sense.text_start, sense.text_len)
+            || !in_arena(text, sense.reading_start, sense.reading_len)
+            || !in_arena(text, sense.pos_start, sense.pos_len)
+        {
+            return Err(GlossaryError::Corrupt("sense points outside the arena"));
+        }
+    }
+    Ok(())
+}
 
 /// 释义表，一个实例对应一种学习语言。
 #[derive(Debug)]
@@ -97,31 +137,35 @@ impl Glossary {
         let entries: Table<EntryRecord> = container.table(ENTRIES_TAG)?;
         let senses: Table<SenseRecord> = container.table(SENSES_TAG)?;
         let index: Table<u32> = container.table(HASH_TAG)?;
-        let in_arena = |start: u32, len: u16| {
-            text.get(start as usize..start as usize + usize::from(len))
-                .is_some()
-        };
-        for entry in entries.iter() {
-            if !in_arena(entry.word_start, entry.word_len)
-                || entry.sense_start as usize + usize::from(entry.sense_count) > senses.len()
-            {
+        if entries.len() + senses.len() >= PARALLEL_VALIDATE_MIN_ENTRIES {
+            std::thread::scope(|scope| -> Result<(), GlossaryError> {
+                let hash_check = scope.spawn(|| hash::is_valid(&index, entries.len()));
+                let senses_check = scope.spawn(|| validate_senses(&text, &senses));
+                // 报错优先级与串行一致：entries → senses → hash。
+                validate_entries(&text, &entries, senses.len())?;
+                match senses_check.join() {
+                    Ok(result) => result?,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+                let valid = match hash_check.join() {
+                    Ok(valid) => valid,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                };
+                if !valid {
+                    return Err(GlossaryError::Corrupt(
+                        "hash index does not match the entry table",
+                    ));
+                }
+                Ok(())
+            })?;
+        } else {
+            validate_entries(&text, &entries, senses.len())?;
+            validate_senses(&text, &senses)?;
+            if !hash::is_valid(&index, entries.len()) {
                 return Err(GlossaryError::Corrupt(
-                    "entry points outside the arena or sense table",
+                    "hash index does not match the entry table",
                 ));
             }
-        }
-        for sense in senses.iter() {
-            if !in_arena(sense.text_start, sense.text_len)
-                || !in_arena(sense.reading_start, sense.reading_len)
-                || !in_arena(sense.pos_start, sense.pos_len)
-            {
-                return Err(GlossaryError::Corrupt("sense points outside the arena"));
-            }
-        }
-        if !hash::is_valid(&index, entries.len()) {
-            return Err(GlossaryError::Corrupt(
-                "hash index does not match the entry table",
-            ));
         }
         tracing::debug!(
             language = language.code(),
