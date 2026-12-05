@@ -99,6 +99,16 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 - 编辑剪贴板或常用语的浮动编辑框（`PhraseEditor`）自己当输入连接，光标就是 `Editable` 的 selection：点或拖动按排版换算到字的位置，按住空格左右滑发来的方向键在正文里逐字挪，组句中挪光标先 `onCursorMovedAway` 落下拼音，跟外面的输入框一致。
 - 常用语（`PhraseBook`，`phrases.json`）按分组列，卡片带输入码；带输入码的挂成 Core 自定义短语，打码直接出。输入码最多 32 个字母，跟 Core 自定义短语的上限一致。
 
+复制验证码提示默认关闭。`ClipboardWatcher` 在历史和提示开关都关闭时取消监听，`capture` 直接返回，不读取系统剪贴板；任一开关开启时重新注册监听。提示关闭时不调用识别，历史沿用原有规则。开启提示后，通过 JNI 调用 `qingjian_core::otp::detect`，返回数字和 `contextual` 标记；带「验证码」等明确上下文的内容跳过历史，裸 4–8 位数字和分组 TOTP 仍按历史设置记录。系统标记敏感的内容始终不记历史，提示只显示遮盖文字。普通文本框、数字框可用，密码、私密输入、邮箱与 URL 排除。
+
+`verification/Inbox` 只保存当前复制的验证码，最多 2 分钟；重复读取不延长有效期，用过的复制时间戳在剩余有效期内去重。界面重建、空内联响应不丢弃未用的码，复制其他内容或关闭提示会清除。`Sources` 管理复制验证码开关；临时提示本身不写日志、磁盘或剪贴板。
+
+## 内联自动填充
+
+`method.xml` 声明 `supportsInlineSuggestions` 后，Android 11 通过 `InputMethodService.onCreateInlineSuggestionsRequest` 把候选数量、尺寸和样式规格交给自动填充服务。`InlineSuggestionsHost` 把受系统保护的 `InlineContentView` 放进工具栏中间的横向滚动区域，只替换中间工具，保留两端入口。胶囊高 40dp，宽度随内容且最多 240dp，窄屏再受中间区域限制；保留 inflate 回调给出的真实尺寸，不拉伸远端视图。背景与文字复用 `Palette`。验证码胶囊共用这段区域。
+
+组句、临时提示和高度手柄优先显示；没有建议时恢复工具。异步加载用代际检查丢弃旧回调，占位容器保持服务返回的顺序。远端 Surface 不受父视图的 Canvas 裁剪影响，布局和滚动时必须同步 `InlineContentView.clipBounds`，完全离开可视区域时设为不可见，避免空裁剪使文字越过中间区域盖住两端入口。换输入框、重建和分离视图时清空宿主，青简不读取系统建议中的密码或账号。
+
 ## 翻译选中的文字
 
 - PC 的「翻译选中文字」（快捷键读选区）在手机上改成系统文字选择菜单里的「青简翻译」：`ProcessTextActivity` 接 `ACTION_PROCESS_TEXT`，透明窗口 + 底部卡片（主题 `Theme.Qingjian.Sheet`），不进最近任务。

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use qingjian_format::{Container, FormatError, Kind, Metadata, Table, Text, Writer};
+use qingjian_format::{
+    Container, FLAG_KEYS_CANONICAL, FormatError, Kind, Metadata, Table, Text, Writer,
+};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use crate::error::DictionaryError;
@@ -9,10 +11,12 @@ use crate::pattern::canonical_syllable;
 use crate::tones::{self, SPILLED, Spill, Tones, split_tone};
 
 use self::readings::Readings;
+use self::stats::{STAT_TAG, Stats};
 
 mod export;
 mod lookup;
 mod readings;
+mod stats;
 
 /// 收窄到多小的区间就改成逐键比对。
 const LINEAR_SCAN_LIMIT: usize = 48;
@@ -106,7 +110,8 @@ pub struct Dictionary {
     /// 只出单字：多音节的键查词时跳过。用户在设置里关掉基础词库时由装配方标，单字仍要靠它出。不落盘。
     chars_only: bool,
 
-    /// 多音字全部读音的词频之和，加载时从单音节的键算出来，不落盘。
+    /// 多音字全部读音的词频之和。`.qj` 里有 `STAT` 分节时直接从里面读，没有（0.4.0 及更早的文件）
+    /// 就从单音节的键算一遍。
     readings: Readings,
 }
 
@@ -263,6 +268,9 @@ impl Dictionary {
     }
 
     /// 打开 `.qj` 词库：映射四个分节，逐条校验偏移落在 arena 内且在字符边界上（坏文件报错而不是查询时 panic）。
+    ///
+    /// 派生统计（总词频、多音字读音和）与"键是否旧格式"都优先看文件里的记号；老文件没有记号时
+    /// 才按原样扫全库，行为和以前一致。
     pub fn open_qj(path: &Path) -> Result<Self, DictionaryError> {
         let container = Container::open(path, Kind::Dictionary)?;
         let texts = container.text(TEXT_TAG)?;
@@ -274,6 +282,12 @@ impl Dictionary {
             Err(FormatError::MissingSection(_)) => (Table::default(), Text::default()),
             Err(error) => return Err(error.into()),
         };
+        let stats = match container.bytes(STAT_TAG) {
+            Ok(bytes) => Some(Stats::decode(bytes)?),
+            Err(FormatError::MissingSection(_)) => None,
+            Err(error) => return Err(error.into()),
+        };
+        let canonical_keys = container.flags() & FLAG_KEYS_CANONICAL != 0;
         let mut previous = None;
         for spill in spills.iter() {
             let start = spill.start as usize;
@@ -285,40 +299,15 @@ impl Dictionary {
             }
             previous = Some(spill.slot);
         }
-        let mut total_frequency = 0u64;
-        for slot in slots.iter() {
-            let start = slot.text_start as usize;
-            if texts
-                .get(start..start + usize::from(slot.text_len))
-                .is_none()
-            {
-                return Err(DictionaryError::Corrupt(
-                    "slot points outside the text arena",
-                ));
-            }
-            total_frequency += u64::from(slot.frequency);
-        }
-        for entry in index.iter() {
-            let start = entry.key_start as usize;
-            if keys
-                .get(start..start + usize::from(entry.key_len))
-                .is_none()
-            {
-                return Err(DictionaryError::Corrupt("key points outside the key arena"));
-            }
-            let first = entry.first_slot as usize;
-            if first + entry.slot_count as usize > slots.len() {
-                return Err(DictionaryError::Corrupt(
-                    "key points outside the slot table",
-                ));
-            }
-        }
-        let has_legacy_keys = index.iter().any(|entry| {
-            let start = entry.key_start as usize;
-            keys[start..start + usize::from(entry.key_len)]
-                .split(' ')
-                .any(|syllable| canonical_syllable(syllable) != syllable)
-        });
+        let mut total_frequency = stats.as_ref().map_or(0, |stats| stats.total_frequency);
+        total_frequency += validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
+        let has_legacy_keys = !canonical_keys
+            && index.iter().any(|entry| {
+                let start = entry.key_start as usize;
+                keys[start..start + usize::from(entry.key_len)]
+                    .split(' ')
+                    .any(|syllable| canonical_syllable(syllable) != syllable)
+            });
         if has_legacy_keys {
             let metadata = container.metadata().clone();
             let mut owned_keys = String::with_capacity(keys.len());
@@ -367,7 +356,7 @@ impl Dictionary {
             name = %container.metadata().name,
             "词库已映射"
         );
-        Ok(Self {
+        let mut dictionary = Self {
             texts,
             keys,
             index,
@@ -379,13 +368,27 @@ impl Dictionary {
             secondary: false,
             chars_only: false,
             readings: Readings::default(),
-        }
-        .with_readings())
+        };
+        dictionary.readings = match stats {
+            Some(stats) => stats.readings,
+            None => Readings::build(&dictionary),
+        };
+        Ok(dictionary)
     }
 
     fn with_readings(mut self) -> Self {
         self.readings = Readings::build(&self);
         self
+    }
+
+    /// 键里有没有旧式写法（`lue`/`nue` 这类没归一到 `lve`/`nve` 的拼音）。写库时据此决定要不要打「键已规范化」标志。
+    fn has_legacy_keys(&self) -> bool {
+        self.index.iter().any(|entry| {
+            let start = entry.key_start as usize;
+            self.keys[start..start + usize::from(entry.key_len)]
+                .split(' ')
+                .any(|syllable| canonical_syllable(syllable) != syllable)
+        })
     }
 
     /// 写成 `.qj`：内存里的四段原样落盘。`metadata.entries` 会填成词条数。
@@ -394,11 +397,23 @@ impl Dictionary {
             entries: self.slots.len() as u64,
             ..metadata.clone()
         };
+        // 手工拼出来的词库可能还没算过读音和；落盘的值必须和"打开时自己算"的结果一致。
+        let computed;
+        let readings = if self.readings.is_empty() && !self.index.is_empty() {
+            computed = Readings::build(self);
+            &computed
+        } else {
+            &self.readings
+        };
         let mut writer = Writer::new(Kind::Dictionary, &metadata)?
             .section(TEXT_TAG, self.texts.as_bytes())
             .section(KEYS_TAG, self.keys.as_bytes())
             .section(INDEX_TAG, self.index.as_bytes())
-            .section(SLOTS_TAG, self.slots.as_bytes());
+            .section(SLOTS_TAG, self.slots.as_bytes())
+            .section(STAT_TAG, &Stats::encode(self.total_frequency, readings));
+        if !self.has_legacy_keys() {
+            writer = writer.flag(FLAG_KEYS_CANONICAL);
+        }
         if !self.spills.is_empty() {
             writer = writer
                 .section(SPILL_TAG, self.spills.as_bytes())
@@ -485,6 +500,97 @@ impl Dictionary {
     fn tones(&self, position: usize, slot: &Slot) -> Tones<'_> {
         slot_tones(&self.spills, &self.spilled, position, slot)
     }
+}
+
+/// 两张表条目数之和超过这个值才并行校验：小词库开线程比省下的还贵。
+const PARALLEL_VALIDATE_MIN_ENTRIES: usize = 200_000;
+
+/// 校验词目与键索引的偏移都落在各自的 arena / 表内，返回需要累加的总词频。
+///
+/// 两件事互不依赖，而冷启动的瓶颈是缺页不是比较：两个线程同时触碰两段映射，
+/// 能把磁盘等待叠起来。条目少时仍走串行，开线程不值这个钱。
+fn validate_tables(
+    texts: &Text,
+    slots: &Table<Slot>,
+    keys: &Text,
+    index: &Table<KeyIndex>,
+    sum_frequency: bool,
+) -> Result<u64, DictionaryError> {
+    let slots_len = slots.len();
+    if slots_len + index.len() < PARALLEL_VALIDATE_MIN_ENTRIES {
+        let total = validate_slots(texts, slots, sum_frequency)?;
+        validate_index(keys, index, slots_len)?;
+        return Ok(total);
+    }
+    let (slots_head, slots_tail) = slots.split_at(slots_len / 2);
+    let (index_head, index_tail) = index.split_at(index.len() / 2);
+    std::thread::scope(|scope| {
+        let tail_slots = scope.spawn(|| validate_slots(texts, slots_tail, sum_frequency));
+        let head_index = scope.spawn(|| validate_index(keys, index_head, slots_len));
+        let tail_index = scope.spawn(|| validate_index(keys, index_tail, slots_len));
+        // 报错优先级与串行一致：先 slot（且靠前的分片先报），再 index。
+        let head_total = validate_slots(texts, slots_head, sum_frequency)?;
+        let tail_total = joined(tail_slots)?;
+        joined(head_index)?;
+        joined(tail_index)?;
+        Ok(head_total + tail_total)
+    })
+}
+
+/// 等一个 scoped 线程；它 panic 就把原样的栈抛回调用方，不吞。
+fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    match handle.join() {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// 每个词目的文本区间必须落在 `TEXT` 里。`sum_frequency` 只有老词库（没有 `STAT`）才需要。
+fn validate_slots(
+    texts: &Text,
+    slots: &[Slot],
+    sum_frequency: bool,
+) -> Result<u64, DictionaryError> {
+    let mut total = 0;
+    for slot in slots {
+        let start = slot.text_start as usize;
+        if texts
+            .get(start..start + usize::from(slot.text_len))
+            .is_none()
+        {
+            return Err(DictionaryError::Corrupt(
+                "slot points outside the text arena",
+            ));
+        }
+        if sum_frequency {
+            total += u64::from(slot.frequency);
+        }
+    }
+    Ok(total)
+}
+
+/// 每个键的文本区间落在 `KEYS` 里、词目范围落在 `SLOT` 里。
+fn validate_index(
+    keys: &Text,
+    index: &[KeyIndex],
+    slots_len: usize,
+) -> Result<(), DictionaryError> {
+    for entry in index {
+        let start = entry.key_start as usize;
+        if keys
+            .get(start..start + usize::from(entry.key_len))
+            .is_none()
+        {
+            return Err(DictionaryError::Corrupt("key points outside the key arena"));
+        }
+        let first = entry.first_slot as usize;
+        if first + entry.slot_count as usize > slots_len {
+            return Err(DictionaryError::Corrupt(
+                "key points outside the slot table",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// 第 `position` 条词目的声调：压在词目里的直接解开，溢出的到溢出表里二分找。
