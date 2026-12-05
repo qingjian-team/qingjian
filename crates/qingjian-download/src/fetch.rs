@@ -74,7 +74,8 @@ pub fn fetch_small<T>(
         .map(|(value, _)| value)
 }
 
-/// 同上，但按 [`policy`] 验收到的文件的签名（仓库根的 `index.json` 用这个）。
+/// 同上，但验收到的文件的签名（仓库根的 `index.json` 用这个）；要不要强制由环境变量
+/// `QINGJIAN_DOWNLOAD_REQUIRE_SIGNATURE` 决定，缺省是「有签就验、没签放行」。
 pub fn fetch_small_signed<T>(
     urls: Vec<String>,
     parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
