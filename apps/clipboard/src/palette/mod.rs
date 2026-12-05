@@ -47,7 +47,6 @@ impl Palette {
             selected_text: on_accent,
             ..fluent
         };
-        let window = WidgetColors::fluent_backdrop(dark);
         Self {
             widgets,
             window: if acrylic {
