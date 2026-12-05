@@ -2,6 +2,7 @@
 //! 另有全局快捷键的占用检查。
 
 use qingjian_platform::KeyCombo;
+use windows::Win32::Foundation::{GetLastError, NO_ERROR, SetLastError};
 use windows::Win32::UI::Input::Ime::{
     IME_CHOTKEY_IME_NONIME_TOGGLE, ImmGetHotKey, ImmSetHotKey, MOD_IGNORE_ALL_MODIFIER, MOD_LEFT,
     MOD_RIGHT,
@@ -12,6 +13,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 use crate::i18n::tr;
+
+const PROBE_ID: i32 = 0x5157;
 
 /// 这个组合现在能注册成全局快捷键：试着注册一下马上放掉。系统保留的（Win + V）与别的程序占着的都注册不上。
 pub fn combo_available(combo: KeyCombo) -> bool {
@@ -31,19 +34,42 @@ pub fn combo_available(combo: KeyCombo) -> bool {
     } else {
         u32::from(combo.key.to_ascii_uppercase())
     };
-    const PROBE_ID: i32 = 0x5157;
+    probe_hotkey_error(modifiers, key).is_none()
+}
+
+/// 试探某个全局快捷键能否注册，立即注销；失败时返回 Win32 错误码（如 `1409` 表示已被其他程序占用）。
+fn probe_hotkey_error(modifiers: HOT_KEY_MODIFIERS, key: u32) -> Option<u32> {
+    unsafe { SetLastError(NO_ERROR) };
     let registered = unsafe { RegisterHotKey(None, PROBE_ID, modifiers, key) }.is_ok();
     if registered {
         let _ = unsafe { UnregisterHotKey(None, PROBE_ID) };
+        None
+    } else {
+        Some(unsafe { GetLastError() }.0)
     }
-    registered
 }
 
-pub fn ctrl_space_enabled() -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HotKeySnapshot {
+    ok: bool,
+    modifiers: u32,
+    key: u32,
+    layout: usize,
+    last_error: u32,
+}
+
+impl HotKeySnapshot {
+    fn is_ctrl_space(self) -> bool {
+        self.ok && is_ctrl_space(self.modifiers, self.key, HKL(self.layout as _))
+    }
+}
+
+fn read_ime_hotkey() -> HotKeySnapshot {
     let mut modifiers = 0;
     let mut key = 0;
     let mut layout = HKL::default();
-    unsafe {
+    unsafe { SetLastError(NO_ERROR) };
+    let ok = unsafe {
         ImmGetHotKey(
             IME_CHOTKEY_IME_NONIME_TOGGLE.0,
             &mut modifiers,
@@ -51,8 +77,19 @@ pub fn ctrl_space_enabled() -> bool {
             &mut layout,
         )
     }
-    .as_bool()
-        && is_ctrl_space(modifiers, key, layout)
+    .as_bool();
+    let last_error = unsafe { GetLastError() }.0;
+    HotKeySnapshot {
+        ok,
+        modifiers,
+        key,
+        layout: layout.0 as usize,
+        last_error,
+    }
+}
+
+pub fn ctrl_space_enabled() -> bool {
+    read_ime_hotkey().is_ctrl_space()
 }
 
 fn is_ctrl_space(modifiers: u32, key: u32, layout: HKL) -> bool {
@@ -63,8 +100,9 @@ fn is_ctrl_space(modifiers: u32, key: u32, layout: HKL) -> bool {
 }
 
 pub fn set_ctrl_space(enabled: bool) -> Result<(), String> {
+    let before = read_ime_hotkey();
     // 防止用户取消勾选前，别的程序已把此槽位改成另一种组合。
-    if !enabled && !ctrl_space_enabled() {
+    if !enabled && !before.is_ctrl_space() {
         return Ok(());
     }
     let (modifiers, key) = if enabled {
@@ -72,6 +110,7 @@ pub fn set_ctrl_space(enabled: bool) -> Result<(), String> {
     } else {
         (0, 0)
     };
+    unsafe { SetLastError(NO_ERROR) };
     let changed = unsafe {
         ImmSetHotKey(
             IME_CHOTKEY_IME_NONIME_TOGGLE.0,
@@ -81,9 +120,34 @@ pub fn set_ctrl_space(enabled: bool) -> Result<(), String> {
         )
     }
     .as_bool();
-    if changed && ctrl_space_enabled() == enabled {
+    let set_error = unsafe { GetLastError() };
+    let after = read_ime_hotkey();
+    if changed && after.is_ctrl_space() == enabled {
         Ok(())
     } else {
+        let probe_error = if enabled {
+            probe_hotkey_error(MOD_CONTROL | MOD_NOREPEAT, u32::from(VK_SPACE.0))
+        } else {
+            None
+        };
+        tracing::warn!(
+            enabled,
+            changed,
+            last_error = set_error.0,
+            last_error_message = %windows::core::Error::from(set_error),
+            before_ok = before.ok,
+            before_modifiers = format_args!("{:#x}", before.modifiers),
+            before_key = format_args!("{:#x}", before.key),
+            before_layout = format_args!("{:#x}", before.layout),
+            before_error = before.last_error,
+            after_ok = after.ok,
+            after_modifiers = format_args!("{:#x}", after.modifiers),
+            after_key = format_args!("{:#x}", after.key),
+            after_layout = format_args!("{:#x}", after.layout),
+            after_error = after.last_error,
+            ctrl_space_probe_error = probe_error,
+            "failed to update Windows system Ctrl+Space IME hotkey"
+        );
         Err(tr("language.ctrl_space_failed").to_owned())
     }
 }
@@ -102,5 +166,25 @@ mod tests {
         }
         assert!(!is_ctrl_space(0x02, 0, HKL::default()));
         assert!(!is_ctrl_space(0x02, 0x20, HKL(std::ptr::dangling_mut())));
+    }
+
+    #[test]
+    fn hotkey_snapshot_requires_successful_read_and_ctrl_space_binding() {
+        let valid = HotKeySnapshot {
+            ok: true,
+            modifiers: MOD_CONTROL.0 | MOD_LEFT | MOD_RIGHT,
+            key: u32::from(VK_SPACE.0),
+            layout: 0,
+            last_error: 0,
+        };
+        assert!(valid.is_ctrl_space());
+        assert!(!HotKeySnapshot { ok: false, ..valid }.is_ctrl_space());
+        assert!(
+            !HotKeySnapshot {
+                layout: 0x0804,
+                ..valid
+            }
+            .is_ctrl_space()
+        );
     }
 }
