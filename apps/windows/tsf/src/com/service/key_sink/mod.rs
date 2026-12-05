@@ -82,10 +82,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         Ok(FALSE)
     }
 
-    /// 保留键命中：切中英由 DLL 处理，翻译和组句中的 AI 联想转发给 Server。
+    /// 保留键命中：切中英由 DLL 处理，翻译、AI 联想与组句期动态快捷键转发给 Server。
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         let guid = unsafe { *rguid };
-        log(&format!("保留键命中 guid={guid:?}"));
+        let jump_letter = preserved::syllable_jump_letter(guid);
+        if jump_letter.is_some() {
+            if !self.shared.is_private() {
+                log("preserved key hit: syllable_jump");
+            }
+        } else {
+            log(&format!("保留键命中 guid={guid:?}"));
+        }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
         }
@@ -99,7 +106,30 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             self.set_english_mode(!self.mode_state.english());
             return Ok(true.into());
         }
-        let combo = if guid == preserved::GUID_TRANSLATE {
+        let composing_active =
+            self.shared.composing() && !self.shared.translating() && !self.shared.text_box();
+        let combo = if let Some(letter) = jump_letter {
+            if composing_active && !self.mode_state.vietnamese() {
+                Some(preserved::ctrl_letter_combo(letter))
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_SINGLE_CHARS {
+            if composing_active && !self.mode_state.vietnamese() {
+                self.single_chars_preserved.get()
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_NEXT_WORD {
+            if composing_active && !self.mode_state.vietnamese() {
+                self.next_word_preserved.get()
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_TRANSLATE {
             self.translate_combo.get()
         } else if guid == preserved::GUID_TRANSLATE_PANEL && !self.shared.composing() {
             self.translate_panel_combo.get()

@@ -374,16 +374,7 @@ impl Engine {
     /// 当前拼音里没有该字母开头的音节，或不在拼音组句（英文、直输段、表达式、问字、注音、纯形码、九宫格）时返回 `false`，
     /// 光标不动、壳把组合键交还应用。
     pub fn move_cursor_to_syllable(&mut self, letter: char) -> bool {
-        if !letter.is_ascii_alphabetic()
-            || self.composition.is_empty()
-            || self.english_mode
-            || self.raw_mode()
-            || self.expression_mode()
-            || self.question_mode()
-            || self.zhuyin
-            || !self.phonetic
-            || self.nine_key
-        {
+        if !letter.is_ascii_alphabetic() || !self.can_syllable_jump() {
             return false;
         }
         let target = letter.to_ascii_lowercase();
@@ -399,6 +390,80 @@ impl Engine {
             .unwrap_or(matches[0]);
         self.composition.move_to(next);
         true
+    }
+
+    /// 当前组句中所有能被 [`Self::move_cursor_to_syllable`] 命中的首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    ///
+    /// 不在可跳转的拼音组句状态时返回 `0`。Windows 壳据此只在组句中把真正会命中的 `Ctrl + 字母`
+    /// 动态登记为 TSF 保留键，避免 Electron 等应用在普通 `OnTestKeyDown` 阶段抢走 `Ctrl + Z` 等快捷键。
+    pub fn syllable_jump_mask(&self) -> u32 {
+        if !self.can_syllable_jump() {
+            return 0;
+        }
+        let mut mask = 0u32;
+        let mut mark = |text: &str| {
+            if let Some(&byte) = text.as_bytes().first()
+                && byte.is_ascii_lowercase()
+            {
+                mask |= 1u32 << (byte - b'a');
+            }
+        };
+        let text = self.composition.text();
+        if let Some(layout) = &self.shuangpin {
+            let decoded = layout.decode_fuzzy(text, &self.fuzzy);
+            let mut offset = 0;
+            for unit in decoded.units() {
+                if !unit.is_separator() {
+                    mark(&unit.pinyin);
+                    mark(&unit.keys);
+                }
+                offset += unit.keys.len();
+            }
+            let tail_start = offset + text[offset..].bytes().take_while(|&b| b == b'\'').count();
+            if tail_start < text.len() {
+                mark(&text[tail_start..]);
+            }
+            return mask;
+        }
+        match segment_longest_prefix(text) {
+            Ok((segmentations, _)) => {
+                let mut pos = 0;
+                if let Some(best) = segmentations.first() {
+                    for syllable in &best.syllables {
+                        while text.as_bytes().get(pos) == Some(&b'\'') {
+                            pos += 1;
+                        }
+                        if text[pos..].starts_with(&syllable.text) {
+                            mark(&syllable.text);
+                            pos += syllable.text.len();
+                        }
+                    }
+                }
+                while text.as_bytes().get(pos) == Some(&b'\'') {
+                    pos += 1;
+                }
+                if pos < text.len() {
+                    mark(&text[pos..]);
+                }
+            }
+            Err(_) => {
+                for part in text.split('\'') {
+                    mark(part);
+                }
+            }
+        }
+        mask
+    }
+
+    fn can_syllable_jump(&self) -> bool {
+        !(self.composition.is_empty()
+            || self.english_mode
+            || self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || !self.phonetic
+            || self.nine_key)
     }
 
     /// 缓冲区里所有以 `target`（小写 ASCII 字母）开头的音节起始字节位置，按出现先后排。

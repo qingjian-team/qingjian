@@ -43,6 +43,9 @@ pub(crate) struct Shared {
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
 
+    /// 当前组句中可被 `Ctrl + 字母` 命中的音节首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    syllable_jump_mask: Cell<u32>,
+
     /// 「翻译选中文字」评审进行中：所有键交给 Server 定接受 / 取消，轮询定时器照常拉云端译文。
     translating: Cell<bool>,
 
@@ -91,6 +94,7 @@ impl Shared {
             context_reported: Cell::new(false),
             private: Cell::new(false),
             text_box: Cell::new(false),
+            syllable_jump_mask: Cell::new(0),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
             server_stale: Cell::new(false),
@@ -174,12 +178,14 @@ impl Shared {
         if value {
             self.emptied_backspace.set(false);
         }
-        // 组句结束：下一段重新报输入框状态、重新定锚点；进程内候选窗一并收起。
+        // 组句结束：下一段重新报输入框状态、重新定锚点；进程内候选窗与组句期保留键一并收起。
         if !value {
             self.text_box.set(false);
+            self.syllable_jump_mask.set(0);
             self.context_reported.set(false);
             self.anchor.set(None);
             self.hide_remote_candidates();
+            crate::com::service::on_composing_keys_changed();
         }
     }
 
@@ -202,8 +208,14 @@ impl Shared {
     /// 按 Server 回的帧记下在不在组句、面板是不是停在翻译框，并留下最近一帧给进程内候选窗重画。
     pub(crate) fn follow_frame(&self, frame: &Frame) {
         self.set_last_frame(frame);
+        self.syllable_jump_mask.set(frame.syllable_jump_mask);
         self.set_composing(!frame.is_empty());
         self.text_box.set(frame.panel_text_box);
+        crate::com::service::on_composing_keys_changed();
+    }
+
+    pub(crate) fn syllable_jump_mask(&self) -> u32 {
+        self.syllable_jump_mask.get()
     }
 
     /// Server 下发了新的画法（字号 / 字重 / 倒排）：登记下来，进程内候选窗下次显示按新值重建字体。
@@ -292,7 +304,9 @@ impl Shared {
     }
 
     pub(crate) fn set_translating(&self, value: bool) {
-        self.translating.set(value);
+        if self.translating.replace(value) != value {
+            crate::com::service::on_composing_keys_changed();
+        }
     }
 
     /// 通知 Server 收起候选窗口。引擎正被别处借着或没连上时静默跳过。
@@ -341,10 +355,12 @@ impl Shared {
     pub(crate) fn end_composing(&self) {
         self.composing.set(false);
         self.text_box.set(false);
+        self.syllable_jump_mask.set(0);
         self.translating.set(false);
         self.candidate_list.end();
         self.hide_remote_candidates();
         self.hide_candidates();
+        crate::com::service::on_composing_keys_changed();
     }
 
     /// 清掉一切本地组句状态，不碰文档。

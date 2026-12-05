@@ -121,6 +121,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         if let Some(thread_mgr) = self.thread_mgr.borrow_mut().take()
             && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
         {
+            self.drop_composing_preserved_keys(&keystroke);
             self.drop_switch_preserved_key(&keystroke);
             if let Some(combo) = self.traditional_combo.take() {
                 preserved::unregister_traditional(&keystroke, combo);

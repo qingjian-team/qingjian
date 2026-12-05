@@ -2,6 +2,7 @@
 //! `ITfKeyEventSink`（收键，[`key_sink`]）与显示属性提供者（[`display`]）。
 //! 连 Server 在 [`connection`]，中英模式在 [`mode`]，往文档写字在 [`document`]，符号面板的开关状态在 [`panel`]。
 
+mod composing_keys;
 mod connection;
 mod display;
 mod document;
@@ -107,6 +108,15 @@ pub struct TextService {
     /// 已登记的带 Alt 发音保留键；只在组句时接管。
     pronounce_combo: Cell<Option<KeyCombo>>,
 
+    /// 组句期间动态登记的单字模式保留键；退出组句立即撤掉。
+    single_chars_preserved: Cell<Option<KeyCombo>>,
+
+    /// 组句期间动态登记的按词跳保留键；退出组句立即撤掉。
+    next_word_preserved: Cell<Option<KeyCombo>>,
+
+    /// 组句期间动态登记的按音节首字母跳光标保留键位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    syllable_jump_preserved: Cell<u32>,
+
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: Cell<Option<InputSettings>>,
@@ -200,6 +210,11 @@ pub(super) fn on_indicator_state(state: IndicatorState) {
     with_active(|service| service.apply_indicator_state(state));
 }
 
+/// 组句状态或可跳转首字母集合变了：按当前状态同步组句期动态保留键。
+pub(super) fn on_composing_keys_changed() {
+    with_active(TextService_Impl::sync_composing_preserved_keys);
+}
+
 impl TextService {
     #[allow(clippy::new_without_default)] // 有 lock_module 副作用
     pub fn new() -> Self {
@@ -225,6 +240,9 @@ impl TextService {
             punctuation_combo: Cell::new(None),
             predict_combo: Cell::new(None),
             pronounce_combo: Cell::new(None),
+            single_chars_preserved: Cell::new(None),
+            next_word_preserved: Cell::new(None),
+            syllable_jump_preserved: Cell::new(0),
             input_settings: Cell::new(None),
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),

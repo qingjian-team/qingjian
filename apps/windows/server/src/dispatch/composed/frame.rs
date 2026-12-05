@@ -82,6 +82,11 @@ impl Router {
             frame.panel_text_box = self.engine.composition().is_empty();
             self.translate_preedit(&mut frame);
         }
+        frame.syllable_jump_mask = if self.config.syllable_jump && !frame.panel_text_box {
+            self.engine.syllable_jump_mask()
+        } else {
+            0
+        };
         frame
     }
 
@@ -129,6 +134,7 @@ impl Router {
                 notice: None,
                 symbol_panel: false,
                 panel_text_box: false,
+                syllable_jump_mask: 0,
                 differs: Vec::new(),
             },
             Some(Composed::Raw { text, cursor }) => Frame {
@@ -157,6 +163,7 @@ impl Router {
                     .or_else(|| self.engine.mode_hint().map(str::to_owned)),
                 symbol_panel: false,
                 panel_text_box: false,
+                syllable_jump_mask: 0,
                 differs: Vec::new(),
             },
             Some(Composed::Candidates {
@@ -260,6 +267,7 @@ impl Router {
                         .or_else(|| self.engine.mode_hint().map(str::to_owned)),
                     symbol_panel: false,
                     panel_text_box: false,
+                    syllable_jump_mask: 0,
                     differs,
                 }
             }
