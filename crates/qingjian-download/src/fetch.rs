@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::http::client;
 use crate::manifest::Manifest;
 use crate::shared::Shared;
-use crate::{DownloadError, Install, Stage, Target};
+use crate::{DownloadError, Install, Stage, Target, path::is_safe_name};
 
 /// 进度最多这么久报一次，免得每个数据块都重画界面。
 const REPORT_EVERY: Duration = Duration::from_millis(100);
@@ -20,6 +20,8 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
 pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
+    // 拼路径之前就把清单里的落点校验掉：下面第一件事就是删这个工作目录
+    target.install.check()?;
     let runtime = runtime()?;
     let work = target.work_dir(downloads);
     let _ = std::fs::remove_dir_all(&work);
@@ -65,7 +67,7 @@ async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathB
     // 先回来的那边在前，分块也先从它下
     let mut order = hosts.clone();
     order.rotate_left(first);
-    let archive_path = work.join(format!("{}.download", target.tag));
+    let archive_path = work.join("archive.download");
     let mut archive =
         File::create(&archive_path).map_err(|error| DownloadError::CantWrite(error.to_string()))?;
     let mut whole = Sha256::new();
@@ -117,6 +119,10 @@ fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, DownloadError> {
         Ok(manifest) if manifest.tag != tag || manifest.parts.is_empty() => {
             Err(DownloadError::WrongManifest)
         }
+        // 分块名会拼进 URL，也可能是本地存档的一部分：只认单段名字
+        Ok(manifest) if !manifest.parts.iter().all(|part| is_safe_name(&part.name)) => Err(
+            DownloadError::BadManifest("part name is not a plain file name".to_owned()),
+        ),
         Ok(manifest) => {
             let sum: u64 = manifest.parts.iter().map(|part| part.bytes).sum();
             if sum == manifest.archive.bytes {
@@ -251,10 +257,17 @@ mod tests {
         };
         run(&target, &dir, &shared).unwrap();
         assert!(dir.join("dicts/domain-automotive.qj").is_file());
-        assert!(
-            !dir.join("dicts/.download-domain-automotive-v1.0.0")
-                .exists()
-        );
+        let leftovers = std::fs::read_dir(dir.join("dicts"))
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".download-")
+            })
+            .count();
+        assert_eq!(leftovers, 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
