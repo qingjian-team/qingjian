@@ -219,6 +219,11 @@ impl Query {
         // 读音对不上敲的（模糊音、敲错变体、云端推荐）不换：拼音行仍是用户敲的
         let fits = |toned: &[String]| {
             spelled.is_some_and(|spelled| {
+                // 单个未打完的音节（如声母 n / l / zh 或前缀 zho）不展开成候选读音，
+                // 避免刚敲 n 拼音行就变成 nà（#1158）；多音节简拼（nh → nǐ'hǎo）仍按候选展开。
+                if spelled.syllables.len() == 1 && !spelled.syllables[0].complete {
+                    return false;
+                }
                 spelled.syllables.iter().zip(toned).all(|(typed, read)| {
                     // ü 的几种敲法（`qv`、`lue`）先归一成词库写法再比
                     qingjian_dictionary::strip_marks(read)
