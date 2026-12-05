@@ -1,5 +1,5 @@
 //! 下载，跑在下载线程里：清单 → 逐块下载并核对 → 核对拼起来的整个文件 → 交给 [`Install`] 装。
-//! 取小文件的 [`fetch_small`] 也给取仓库清单用。
+//! 取小文件的 [`fetch_small`] / [`fetch_small_signed`] 也给取仓库清单（`index.json`）用。
 
 use std::fs::File;
 use std::io::Write;
@@ -19,11 +19,34 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
-/// 清单的签名文件放在清单旁边（`manifest.json.sig`），由发版侧的 `qingjian-release-sign sign manifest.json` 生成。
+/// 签名文件放在被签的文件旁边（`manifest.json.sig`、`index.json.sig`），由发版侧的
+/// `qingjian-release-sign sign <文件>` 生成。
 const SIGNATURE_SUFFIX: &str = ".sig";
 
-/// 设成 `1` 就只认签过名的清单：两个仓库的清单都补上签名之后可以打开，过渡期缺省不要求。
+/// 设成 `1` 就只认签过名的清单：两个仓库的清单与库列表都补上签名之后可以打开，过渡期缺省不要求。
 const REQUIRE_SIGNATURE_ENV: &str = "QINGJIAN_DOWNLOAD_REQUIRE_SIGNATURE";
+
+/// 取一份清单时怎么对待旁边的 `.sig`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Signatures {
+    /// 不看签名（仓库里自己拼的地址、本机镜像等没有 `.sig` 的场合）。
+    Ignore,
+
+    /// 有就验、没有放行：过渡期的缺省。
+    Optional,
+
+    /// 必须有且验过。
+    Required,
+}
+
+/// 当前的策略：环境变量开着就强制，否则有签就验。
+pub(crate) fn policy() -> Signatures {
+    if std::env::var(REQUIRE_SIGNATURE_ENV).is_ok_and(|value| value.trim() == "1") {
+        Signatures::Required
+    } else {
+        Signatures::Optional
+    }
+}
 
 pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
     let runtime = runtime()?;
@@ -47,7 +70,26 @@ pub fn fetch_small<T>(
 ) -> Result<T, DownloadError> {
     let client = client()?;
     runtime()?
-        .block_on(first_ok(&client, urls, parse))
+        .block_on(first_ok(&client, urls, parse, Signatures::Ignore))
+        .map(|(value, _)| value)
+}
+
+/// 同上，但按 [`policy`] 验收到的文件的签名（仓库根的 `index.json` 用这个）。
+pub fn fetch_small_signed<T>(
+    urls: Vec<String>,
+    parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+) -> Result<T, DownloadError> {
+    fetch_small_with(urls, parse, policy())
+}
+
+pub(crate) fn fetch_small_with<T>(
+    urls: Vec<String>,
+    parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+    signatures: Signatures,
+) -> Result<T, DownloadError> {
+    let client = client()?;
+    runtime()?
+        .block_on(first_ok(&client, urls, parse, signatures))
         .map(|(value, _)| value)
 }
 
@@ -62,8 +104,7 @@ fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
 async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathBuf, DownloadError> {
     let client = client()?;
     let hosts = target.repo.release_hosts();
-    let (manifest, first) =
-        fetch_manifest(&client, &hosts, &target.tag, require_signature()).await?;
+    let (manifest, first) = fetch_manifest(&client, &hosts, &target.tag, policy()).await?;
     // 先回来的那边在前，分块也先从它下
     let mut order = hosts.clone();
     order.rotate_left(first);
@@ -118,13 +159,14 @@ async fn fetch_manifest(
     client: &reqwest::Client,
     hosts: &[String],
     tag: &str,
-    required: bool,
+    signatures: Signatures,
 ) -> Result<(Manifest, usize), DownloadError> {
     let mut pending = tokio::task::JoinSet::new();
     for (index, host) in hosts.iter().cloned().enumerate() {
         let client = client.clone();
         let tag = tag.to_owned();
-        pending.spawn(async move { (index, manifest_from(&client, &host, &tag, required).await) });
+        pending
+            .spawn(async move { (index, manifest_from(&client, &host, &tag, signatures).await) });
     }
     let mut last_error = DownloadError::Unreachable;
     while let Some(joined) = pending.join_next().await {
@@ -147,42 +189,43 @@ async fn manifest_from(
     client: &reqwest::Client,
     host: &str,
     tag: &str,
-    required: bool,
+    signatures: Signatures,
 ) -> Result<Manifest, DownloadError> {
     let url = format!("{host}/{tag}/manifest.json");
     let bytes = get_small(client, &url).await?;
-    // 签名必须来自取清单的同一个 host：别处的 `.sig` 说明不了这份清单是谁签的
-    let signature = match get_small(client, &format!("{url}{SIGNATURE_SUFFIX}")).await {
-        Ok(signature) => Some(String::from_utf8_lossy(&signature).into_owned()),
-        // 还没签：过渡期照装，只在日志里说一声
-        Err(DownloadError::Status(404)) => None,
-        Err(error) => {
-            tracing::warn!(%error, url, "manifest signature not fetched, treating it as unsigned");
-            None
-        }
-    };
-    verify_manifest(&bytes, signature.as_deref(), required)?;
+    let signature = sidecar_signature(client, &url).await;
+    verify_signed(&bytes, signature.as_deref(), signatures)?;
     check_manifest(&bytes, tag)
 }
 
-/// 有签名就一定要验过；没签名只在 [`REQUIRE_SIGNATURE_ENV`] 打开时才算失败。
-fn verify_manifest(
-    bytes: &[u8],
-    signature: Option<&str>,
-    required: bool,
-) -> Result<(), DownloadError> {
-    match signature {
-        Some(signature) => crate::signature::verify(bytes, signature),
-        None if required => Err(DownloadError::UnsignedManifest),
-        None => {
-            tracing::debug!("manifest is unsigned, accepting it for now");
-            Ok(())
+/// 取被签文件旁边的 `.sig`：没有（404）或取不到都当没签名，由 [`verify_signed`] 按策略决定放不放行。
+///
+/// 签名必须来自取文件的那同一个 host：别处的 `.sig` 说明不了这份文件是谁签的。
+async fn sidecar_signature(client: &reqwest::Client, url: &str) -> Option<String> {
+    match get_small(client, &format!("{url}{SIGNATURE_SUFFIX}")).await {
+        Ok(signature) => Some(String::from_utf8_lossy(&signature).into_owned()),
+        Err(DownloadError::Status(404)) => None,
+        Err(error) => {
+            tracing::warn!(%error, url, "signature not fetched, treating the file as unsigned");
+            None
         }
     }
 }
 
-fn require_signature() -> bool {
-    std::env::var(REQUIRE_SIGNATURE_ENV).is_ok_and(|value| value.trim() == "1")
+/// 有签名就一定要验过；没签名时按 [`Signatures`] 决定：过渡期放行，强制时报错。
+fn verify_signed(
+    bytes: &[u8],
+    signature: Option<&str>,
+    signatures: Signatures,
+) -> Result<(), DownloadError> {
+    match signature {
+        Some(signature) => crate::signature::verify(bytes, signature),
+        None if signatures == Signatures::Required => Err(DownloadError::UnsignedManifest),
+        None => {
+            tracing::debug!("file is unsigned, accepting it for now");
+            Ok(())
+        }
+    }
 }
 
 /// 清单的标签与大小要对得上。
@@ -203,11 +246,12 @@ fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, DownloadError> {
     }
 }
 
-/// 几个地址同时取一个小文件，返回第一个取到且 `parse` 通过的结果与它是第几个地址；全都失败时报最后一个错。
+/// 几个地址同时取一个小文件，返回第一个取到、签名过得去且 `parse` 通过的结果与它是第几个地址；全都失败时报最后一个错。
 async fn first_ok<T>(
     client: &reqwest::Client,
     urls: Vec<String>,
     parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+    signatures: Signatures,
 ) -> Result<(T, usize), DownloadError> {
     let mut pending = tokio::task::JoinSet::new();
     for (index, url) in urls.into_iter().enumerate() {
@@ -219,10 +263,26 @@ async fn first_ok<T>(
         let Ok((index, result, url)) = joined else {
             continue;
         };
-        match result.and_then(|bytes| parse(&bytes)) {
-            Ok(value) => return Ok((value, index)),
+        let bytes = match result {
+            Ok(bytes) => bytes,
             Err(error) => {
                 tracing::warn!(url, %error, "small file not fetched");
+                last_error = error;
+                continue;
+            }
+        };
+        if signatures != Signatures::Ignore {
+            let signature = sidecar_signature(client, &url).await;
+            if let Err(error) = verify_signed(&bytes, signature.as_deref(), signatures) {
+                tracing::warn!(url, %error, "small file not trusted");
+                last_error = error;
+                continue;
+            }
+        }
+        match parse(&bytes) {
+            Ok(value) => return Ok((value, index)),
+            Err(error) => {
+                tracing::warn!(url, %error, "small file not parsed");
                 last_error = error;
             }
         }
@@ -343,33 +403,45 @@ mod tests {
   ]
 }"#;
 
-    /// 起一个只会回清单、对 `.sig` 回 404 的本机服务，服务 `count` 个请求。
-    fn serve(count: usize) -> (String, std::thread::JoinHandle<()>) {
+    /// 起一个只会回 `body`、对 `.sig` 回 404 的本机服务；`stop` 置上后收摊。
+    fn serve(
+        body: &'static str,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+    ) {
         use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
         let address = listener.local_addr().unwrap();
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&stop);
         let handle = std::thread::spawn(move || {
-            for _ in 0..count {
+            while !flag.load(Ordering::Relaxed) {
                 let Ok((mut stream, _)) = listener.accept() else {
-                    return;
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    continue;
                 };
+                let _ = stream.set_nonblocking(false);
                 let mut buffer = [0u8; 2048];
                 let read = stream.read(&mut buffer).unwrap_or(0);
                 let request = String::from_utf8_lossy(&buffer[..read]);
-                let (status, body) = if request.contains(".sig") {
+                let (status, payload) = if request.contains(".sig") {
                     ("404 Not Found", String::new())
                 } else {
-                    ("200 OK", MANIFEST.to_owned())
+                    ("200 OK", body.to_owned())
                 };
                 let head = format!(
                     "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
+                    payload.len()
                 );
                 let _ = stream.write_all(head.as_bytes());
-                let _ = stream.write_all(body.as_bytes());
+                let _ = stream.write_all(payload.as_bytes());
             }
         });
-        (format!("http://{address}"), handle)
+        (format!("http://{address}"), stop, handle)
     }
 
     #[test]
@@ -377,30 +449,65 @@ mod tests {
         let client = client().unwrap();
         let runtime = runtime().unwrap();
 
-        let (host, server) = serve(2);
+        let (host, stop, server) = serve(MANIFEST);
         let manifest = runtime
-            .block_on(fetch_manifest(&client, &[host], "t-v1.0.0", false))
+            .block_on(fetch_manifest(
+                &client,
+                &[host],
+                "t-v1.0.0",
+                Signatures::Optional,
+            ))
             .unwrap()
             .0;
         assert_eq!(manifest.tag, "t-v1.0.0");
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
         server.join().unwrap();
 
-        let (host, server) = serve(2);
+        let (host, stop, server) = serve(MANIFEST);
         let error = runtime
-            .block_on(fetch_manifest(&client, &[host], "t-v1.0.0", true))
+            .block_on(fetch_manifest(
+                &client,
+                &[host],
+                "t-v1.0.0",
+                Signatures::Required,
+            ))
             .unwrap_err();
         assert!(
             matches!(error, DownloadError::UnsignedManifest),
             "{error:?}"
         );
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        server.join().unwrap();
+    }
+
+    /// 仓库根的 `index.json` 走的是同一条验签路径：没有 `.sig` 时看策略。
+    #[test]
+    fn an_unsigned_index_is_accepted_by_default_and_refused_when_required() {
+        const INDEX: &str = r#"{"format": 1, "dicts": []}"#;
+        let parse = |bytes: &[u8]| Ok::<_, DownloadError>(bytes.len());
+
+        let (host, stop, server) = serve(INDEX);
+        let fetched = fetch_small_with(vec![host], parse, Signatures::Optional).unwrap();
+        assert_eq!(fetched, INDEX.len());
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        server.join().unwrap();
+
+        let (host, stop, server) = serve(INDEX);
+        let error = fetch_small_with(vec![host], parse, Signatures::Required).unwrap_err();
+        assert!(
+            matches!(error, DownloadError::UnsignedManifest),
+            "{error:?}"
+        );
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
         server.join().unwrap();
     }
 
     #[test]
     fn unsigned_manifest_is_only_refused_when_signatures_are_required() {
-        assert!(verify_manifest(b"{}", None, false).is_ok());
+        assert!(verify_signed(b"{}", None, Signatures::Optional).is_ok());
+        assert!(verify_signed(b"{}", None, Signatures::Ignore).is_ok());
         assert!(matches!(
-            verify_manifest(b"{}", None, true),
+            verify_signed(b"{}", None, Signatures::Required),
             Err(DownloadError::UnsignedManifest)
         ));
     }
@@ -408,7 +515,7 @@ mod tests {
     #[test]
     fn an_empty_signature_file_is_not_a_signature() {
         assert!(matches!(
-            verify_manifest(b"{}", Some("\n"), false),
+            verify_signed(b"{}", Some("\n"), Signatures::Optional),
             Err(DownloadError::MalformedSignature)
         ));
     }

@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use super::{IndexState, Listing, Status};
 
-use crate::{Notify, fetch_small};
+use crate::{Notify, fetch_small_signed};
 
 pub struct RemoteIndex<T> {
     /// 缓存 `index.json` 的目录；没有时不读也不写缓存。
@@ -77,7 +77,7 @@ impl<T: Listing> RemoteIndex<T> {
                 .into_iter()
                 .map(|host| format!("{host}/index.json"))
                 .collect();
-            let result = fetch_small(urls, |bytes| {
+            let result = fetch_small_signed(urls, |bytes| {
                 T::parse(bytes).map(|items| (items, bytes.to_vec()))
             });
             if let Ok(mut slot) = state.lock() {

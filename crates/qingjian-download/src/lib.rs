@@ -26,7 +26,7 @@ mod target;
 
 pub use downloads::Downloads;
 pub use error::DownloadError;
-pub use fetch::fetch_small;
+pub use fetch::{fetch_small, fetch_small_signed};
 pub use install::Install;
 pub use item::Item;
 pub use remote_index::{IndexState, Listing, RemoteIndex, Status};
