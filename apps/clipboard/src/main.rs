@@ -95,6 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut forced_edge = None;
     let mut forced_dark = None;
+    let mut theme_id: Option<String> = None;
     let mut managed = false;
     let mut clear = false;
     let (mut config, mut path) = default_paths()?;
@@ -128,6 +129,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(PathBuf::from)
                         .ok_or("--config expects a path")?,
                 );
+            }
+            "--theme-id" => {
+                theme_id = Some(args.next().ok_or("--theme-id expects a theme id")?);
             }
             "--theme" => {
                 forced_dark = Some(match args.next().as_deref() {
@@ -168,6 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             forced_edge,
             forced_dark,
+            theme_id,
             acrylic,
         ),
         WindowOptions::new("Qingjian Clipboard", (420.0, 360.0))
