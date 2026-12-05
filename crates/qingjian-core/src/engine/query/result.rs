@@ -219,6 +219,12 @@ impl Query {
         // 读音对不上敲的（模糊音、敲错变体、云端推荐）不换：拼音行仍是用户敲的
         let fits = |toned: &[String]| {
             spelled.is_some_and(|spelled| {
+                // 就一个音节还没打完（`n`、`zho`）：拼音行照敲的显示，不跳成高亮候选的完整读音，
+                // 不然打 `n` 拼音行就变成 `nǐ` / `nà`，看着像输入被人改了（#1158）。
+                // 简拼是把整词缩成几声母（`nh` → `nǐ'hǎo`），音节不止一个，不受这一条影响。
+                if spelled.syllables.len() == 1 && !spelled.syllables[0].complete {
+                    return false;
+                }
                 spelled.syllables.iter().zip(toned).all(|(typed, read)| {
                     // ü 的几种敲法（`qv`、`lue`）先归一成词库写法再比
                     qingjian_dictionary::strip_marks(read)

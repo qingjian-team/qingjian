@@ -76,3 +76,16 @@ fn readings_that_do_not_fit_the_input_are_not_shown() {
     let line: String = segments.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(line, query.marked_text());
 }
+
+/// 单音节还没打完时不换成候选的读音（#1158）：打 `n` 拼音行仍是 `n`，不是 你 的 `nǐ` / 哪 的 `nǎ`。
+#[test]
+fn a_half_typed_syllable_keeps_the_typed_letters() {
+    let base = "哪\tna\t9000\n那\tna\t8000\n你\tni\t9000\n了\tle\t9000\n";
+    let mut engine = Engine::new(Dictionary::parse(base).unwrap());
+    engine.set_show_tones(true);
+    assert_eq!(window_line(&mut engine, "n", "你").0, "n");
+    assert_eq!(window_line(&mut engine, "n", "哪").0, "n");
+    assert_eq!(window_line(&mut engine, "l", "了").0, "l");
+    // 音节打完了照常标：`ni` 是完整音节，`ni` / `nǐ` 都该是 `nǐ`
+    assert_eq!(window_line(&mut engine, "ni", "你").0, "nǐ");
+}
