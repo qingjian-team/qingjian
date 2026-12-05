@@ -49,7 +49,7 @@ pub use self::rescore::{ModelDirs, find_model};
 use self::rescore::{ModelLoader, RescoreState};
 pub use self::schemes::find_bundled_schemes;
 use self::session::SessionInfo;
-pub use self::status::{NoopStatusSink, StatusEvent, StatusSink, StatusView};
+pub use self::status::{IndicatorMenu, NoopStatusSink, StatusEvent, StatusSink, StatusView};
 use self::translate::Translation;
 
 /// 学习数据落盘间隔（与 macOS 壳一致）；Server 没有定时器，借消息节拍看时间。

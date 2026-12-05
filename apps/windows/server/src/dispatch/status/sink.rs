@@ -1,10 +1,13 @@
-use super::StatusView;
+use super::{IndicatorMenu, StatusView};
 
 /// 状态条输出端。Router 在工人线程上调，窗口在 UI 线程上，故要 `Send`。
 pub trait StatusSink: Send {
     fn show_status(&self, view: StatusView);
 
     fn hide_status(&self);
+
+    /// 弹出任务栏「中 / 英」图标右键菜单（在 Server 进程的独立线程里跑，不阻塞工人线程与主 UI 线程）。
+    fn show_indicator_menu(&self, _menu: IndicatorMenu) {}
 
     /// 起设置程序（任务栏图标右键菜单用；悬浮条上的齿轮在 UI 线程直接起）。
     fn open_settings(&self) {}

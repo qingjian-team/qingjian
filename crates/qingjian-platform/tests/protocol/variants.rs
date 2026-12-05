@@ -111,6 +111,10 @@ fn client_messages() -> Vec<ClientMessage> {
             session,
             command: IndicatorCommand::OpenSymbolPanel,
         },
+        ClientMessage::Indicator {
+            session,
+            command: IndicatorCommand::ShowMenu { x: 1820, y: 1040 },
+        },
         ClientMessage::CloseSession { session },
     ]
 }

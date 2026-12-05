@@ -704,7 +704,7 @@ Windows 的 `dispatch/mode` 管理可选的初始英文与按应用模式记忆�
 模式缺省全局共享，启用按应用记忆后由 Server 按宿主保存；当前激活值在 `Router.english`。DLL 激活 / 得到焦点 / 轮询时 `SyncMode` 取回，用户切了 `ModeChanged` 报上去。会话号用线程 id（`com::session_id`）——TSF 的 client id
 各进程都是同样那几个值，拿它当会话号会在 Server 那边撞号；线程 id 别的进程也枚举得到，所以 Server 的管道层按连接把它换成自己分配的全局号（`ipc/sessions.rs`），Router 里看不到 DLL 报的号。四条切换入口都汇到
 `service/mode.rs::set_english_mode` 一处拦住；状态条点击在 Server 侧（`dispatch/status/mod.rs`）按同一项拦，
-设置界面在 `settings/src/panel/pages/general.rs`。
+设置界面在 `settings/src/panel/pages/general.rs`。任务栏「中 / 英」图标右键菜单由 DLL 转发 `IndicatorCommand::ShowMenu { x, y }` 并让出前台权，Server 在独立线程的不可见助手窗口上弹出（`ui/indicator_menu.rs`），不在宿主（`explorer.exe` / `InputHost.dll`）UI 线程跑 Win32 模态菜单循环（#1232 / #1219 / #1261）。
 
 TSF 原有数字 / OEM 标点 / 空格键码按当前布局用 `ToUnicodeEx` 解析（bit 2 避免改变键盘状态），
 仅接受单个非代理项 UTF-16 单元。字母、小键盘和 AltGr 处理不变，不保证组合音符输入。

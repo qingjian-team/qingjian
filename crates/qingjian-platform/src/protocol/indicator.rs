@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// 任务栏「中 / 英」图标右键菜单里要交给 Server 办的项（中 / 英切换在 DLL 侧自己做）。
+/// 任务栏「中 / 英」图标发往 Server 的指令：弹出右键菜单或直接触发对应动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IndicatorCommand {
     /// 翻转当前模式的全角标点，与悬浮条上点「，。」一样。
@@ -20,10 +20,14 @@ pub enum IndicatorCommand {
 
     /// 打开符号面板。
     OpenSymbolPanel,
+
+    /// 在屏幕坐标 `(x, y)` 弹出任务栏「中 / 英」图标右键菜单。
+    /// 由 Server 在自己进程的窗口与线程里弹出，避免在宿主（如 `explorer.exe` / `InputHost.dll`）
+    /// UI 线程跑模态菜单循环引起崩溃或任务栏卡死（#1232 / #1219 / #1261）。
+    ShowMenu { x: i32, y: i32 },
 }
 
-/// 右键菜单打勾用的开关状态。DLL 不读配置文件（UWP 沙箱里读不到），由 Server 随
-/// [`super::ServerMessage::ModeSync`] 每一拍带下来。
+/// Server 随 [`super::ServerMessage::ModeSync`] 每一拍同步给 DLL 的指示器与面板状态。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IndicatorState {

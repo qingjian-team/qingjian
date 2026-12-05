@@ -8,6 +8,7 @@
 mod candidate_editor;
 mod candidates;
 mod command;
+mod indicator_menu;
 mod layered;
 mod monitor;
 mod painter;
@@ -46,12 +47,12 @@ pub use self::panel::PanelEvents;
 use self::panel::PanelWindow;
 use self::status::StatusBar;
 use crate::dispatch::{
-    CandidateMenu, CandidateSink, KeyHintView, PanelFrame, RenderSettings, StatusEvent, StatusSink,
-    StatusView,
+    CandidateMenu, CandidateSink, IndicatorMenu, KeyHintView, PanelFrame, RenderSettings,
+    StatusEvent, StatusSink, StatusView,
 };
 
-/// 状态条上的操作（点格子 / 拖动结束）回给 Router 的回调，UI 线程上调。
-pub type StatusEvents = Box<dyn Fn(StatusEvent) + Send>;
+/// 状态条与任务栏菜单上的操作回给 Router 的回调，由 UI 线程或独立菜单线程调。
+pub type StatusEvents = Arc<dyn Fn(StatusEvent) + Send + Sync>;
 
 /// 唤醒 UI 线程去排空命令队列的线程消息。
 const WM_WAKE: u32 = WM_APP;
@@ -67,6 +68,9 @@ pub struct UiHandle {
 
     /// 候选窗口当前是否在光标上方倒着排（UI 线程写、Router 线程读）。
     reversed: Arc<AtomicBool>,
+
+    /// 任务栏右键菜单线程选完后回传给 Router 工人线程的回调。
+    on_status: StatusEvents,
 }
 
 impl UiHandle {
@@ -81,13 +85,14 @@ impl UiHandle {
         let (command_tx, command_rx) = mpsc::channel::<UiCommand>();
         let reversed = Arc::new(AtomicBool::new(false));
         let ui_reversed = Arc::clone(&reversed);
+        let ui_status = Arc::clone(&on_status);
         thread::Builder::new()
             .name("qingjian-candidates".to_owned())
             .spawn(move || {
                 run(
                     command_rx,
                     &ready_tx,
-                    on_status,
+                    ui_status,
                     on_click,
                     on_panel,
                     ui_reversed,
@@ -99,6 +104,7 @@ impl UiHandle {
                 sender: command_tx,
                 thread_id,
                 reversed,
+                on_status,
             }),
             _ => Err(Error::from(E_FAIL)),
         }
@@ -157,6 +163,10 @@ impl StatusSink for UiHandle {
 
     fn hide_status(&self) {
         self.post(UiCommand::StatusHide);
+    }
+
+    fn show_indicator_menu(&self, menu: IndicatorMenu) {
+        indicator_menu::show(menu, Arc::clone(&self.on_status));
     }
 
     fn open_settings(&self) {

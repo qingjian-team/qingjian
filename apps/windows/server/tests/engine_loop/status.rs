@@ -174,6 +174,75 @@ fn indicator_menu_toggles_status_bar() {
 }
 
 #[test]
+fn indicator_show_menu_delivers_state_and_set_mode_updates_global_mode() {
+    use std::sync::{Arc, Mutex};
+
+    use qingjian_platform::protocol::IndicatorCommand;
+    use qingjian_windows_server::dispatch::{IndicatorMenu, StatusSink, StatusView};
+
+    struct CapturingSink(Arc<Mutex<Vec<IndicatorMenu>>>);
+
+    impl StatusSink for CapturingSink {
+        fn show_status(&self, _view: StatusView) {}
+        fn hide_status(&self) {}
+        fn show_indicator_menu(&self, menu: IndicatorMenu) {
+            self.0.lock().unwrap().push(menu);
+        }
+    }
+
+    let config = RouterConfig {
+        status_enabled: true,
+        full_width: true,
+        english_full_width: false,
+        ..RouterConfig::default()
+    };
+    let mut router = router_with(config);
+    let menus = Arc::new(Mutex::new(Vec::new()));
+    router.set_status_sink(Box::new(CapturingSink(Arc::clone(&menus))));
+    router.handle(ClientMessage::ModeChanged {
+        session: SESSION,
+        english: false,
+        vietnamese: false,
+    });
+
+    // 右键任务栏图标：DLL 只报坐标，由 Server 结合最新状态弹出菜单（#1232）。
+    router.handle(ClientMessage::Indicator {
+        session: SESSION,
+        command: IndicatorCommand::ShowMenu { x: 1800, y: 1030 },
+    });
+    assert_eq!(
+        menus.lock().unwrap().as_slice(),
+        &[IndicatorMenu {
+            point: (1800, 1030),
+            english: false,
+            english_enabled: true,
+            full_width: true,
+            status_bar: true,
+            update_available: false,
+        }]
+    );
+
+    // 菜单里选「英文」后全局模式切到英文，下次再弹菜单全角标点跟英文模式走。
+    router.handle_status_event(StatusEvent::SetMode { english: true });
+    assert_eq!(synced_mode(&mut router, SESSION), Some(true));
+    router.handle(ClientMessage::Indicator {
+        session: SESSION,
+        command: IndicatorCommand::ShowMenu { x: 1800, y: 1030 },
+    });
+    assert_eq!(
+        menus.lock().unwrap().last(),
+        Some(&IndicatorMenu {
+            point: (1800, 1030),
+            english: true,
+            english_enabled: true,
+            full_width: false,
+            status_bar: true,
+            update_available: false,
+        })
+    );
+}
+
+#[test]
 fn mode_is_shared_by_every_app() {
     let config = RouterConfig {
         status_enabled: true,

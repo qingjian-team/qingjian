@@ -410,7 +410,7 @@ fn serve(mut router: Router) -> ExitCode {
     // 工人循环的活：各连接的消息 + 状态条、候选窗、符号面板上的操作（UI 线程投进来）。
     let (work_tx, work_rx) = std::sync::mpsc::channel::<Work>();
     let status_events = work_tx.clone();
-    let on_status = Box::new(move |event| {
+    let on_status = std::sync::Arc::new(move |event| {
         let _ = status_events.send(Work::Status(event));
     });
     let clicks = work_tx.clone();

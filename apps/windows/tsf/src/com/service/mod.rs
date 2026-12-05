@@ -111,9 +111,6 @@ pub struct TextService {
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: Cell<Option<InputSettings>>,
 
-    /// 右键菜单打勾用的开关状态，Server 随 `SyncMode` 每一拍带下来。
-    indicator_state: Cell<IndicatorState>,
-
     /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
     conversion_guard_until: Cell<Option<Instant>>,
 
@@ -229,7 +226,6 @@ impl TextService {
             predict_combo: Cell::new(None),
             pronounce_combo: Cell::new(None),
             input_settings: Cell::new(None),
-            indicator_state: Cell::new(IndicatorState::default()),
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),
