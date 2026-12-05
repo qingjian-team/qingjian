@@ -19,6 +19,7 @@ mod emoji;
 mod english;
 mod follow_up;
 mod fourteen_key;
+mod fuzzy;
 mod general;
 mod generated;
 mod held;

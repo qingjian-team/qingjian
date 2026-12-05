@@ -167,6 +167,19 @@ impl FuzzyRules {
                 .any(|form| canonical_syllable(form) == canonical_syllable(syllable))
     }
 
+    /// `typed` 自己不是合法音节，但按开着的规则能读成某个合法音节（`zuang` → `zhuang`）。
+    ///
+    /// 切分用：这种串要当成一个完整音节，否则 `zuangtai` 会被拆成 `zu ang tai`，
+    /// `zhuang tai`（状态）就查不到了（#1125）。
+    pub fn covers(&self, typed: &str) -> bool {
+        self.any()
+            && !parser::is_syllable(typed)
+            && self
+                .alternatives(SyllablePattern::complete(typed))
+                .iter()
+                .any(|form| parser::is_syllable(form))
+    }
+
     /// 一个音节的全部写法，第一个是敲的原文；没开模糊音就只有它自己。
     /// 同一位置的写法互不覆盖（词库多写法查询的契约）：前缀 `zh` 换成 `z` 后只留 `z`。
     fn alternatives(&self, pattern: SyllablePattern<'_>) -> Vec<String> {
@@ -379,5 +392,21 @@ mod tests {
         assert_eq!(FuzzyRules::label("z_zh"), "z = zh");
         assert_eq!(FuzzyRules::label("an_ang"), "an = ang");
         assert_eq!(FuzzyRules::label("ian=iang"), "ian = iang");
+    }
+
+    /// #1125：`zuang` 不是音节，开了 z-zh 才等于 `zhuang`，切分时要认它。
+    #[test]
+    fn a_typed_form_of_another_syllable_is_covered() {
+        let mut rules = FuzzyRules::default();
+        assert!(!rules.covers("zuang"));
+        rules.z_zh = true;
+        assert!(rules.covers("zuang"));
+        assert!(!rules.covers("suang"));
+        rules.s_sh = true;
+        assert!(rules.covers("suang"));
+        // 本来就是音节、或者只是前缀的，不算「模糊写法」
+        assert!(!rules.covers("zhuang"));
+        assert!(!rules.covers("zuangt"));
+        assert!(!rules.covers("zu"));
     }
 }
