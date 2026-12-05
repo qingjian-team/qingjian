@@ -30,6 +30,9 @@ struct Session final : fcitx::InputContextProperty {
     /// 最近提交给客户端的预编辑；框架失焦提交事实依赖此字段。
     bool clientPreedit = false;
 
+    /// 最近一次帧里还有预编辑或待回灌的整句：组句里命令修饰键仍交给 Server 判定。
+    bool composing = false;
+
     uint64_t revision = 0;
 
     uint64_t generation = 0;

@@ -3,6 +3,7 @@
 #include "candidate/list.h"
 #include "candidate/word.h"
 #include "key/mapping.h"
+#include "key/passthrough.h"
 #include "../../surrounding.h"
 #include <fcitx/addonmanager.h>
 #include <fcitx/inputcontext.h>
@@ -121,6 +122,7 @@ void QingjianEngine::clear(InputContext *context) {
     const auto revision = ++session->revision;
     session->displayIdentity = nullptr;
     session->clientPreedit = false;
+    session->composing = false;
     session->selectionText.clear();
     clearPanel(context->inputPanel());
     context->updatePreedit();
@@ -400,6 +402,9 @@ void QingjianEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
     if (context->frontendName() == "dbus" && !caps.test(CapabilityFlag::KeyEventOrderFix)) {
         if (nativeKey(context, event.rawKey(), event.isRelease(), event.time())) event.filterAndAccept();
     } else {
+        // Wayland 上转发回去的按键丢修饰位（#1254）：组句之外的应用快捷键不消费，直接交给应用。
+        const auto *session = context->propertyFor(&sessions_);
+        if (qingjian::returnsToApplication(event.rawKey(), context->frontendName(), session->composing)) return;
         queueKey(context, event.rawKey(), event.isRelease(), event.time());
         event.filterAndAccept();
     }
@@ -501,6 +506,7 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     watch(context, !preedit.empty() || frame.value("translation_pending", false));
 }
 void QingjianEngine::watch(InputContext *context, bool composing) {
+    context->propertyFor(&sessions_)->composing = composing;
     if (!composing) {
         if (polled_.get() == context) stopPolling();
         return;
