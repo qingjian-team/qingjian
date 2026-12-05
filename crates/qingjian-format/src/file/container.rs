@@ -27,6 +27,17 @@ pub struct Container {
     metadata: Metadata,
 }
 
+/// 一条分节表项是否落在文件里：起点按 [`SECTION_ALIGN`] 对齐，且 `offset + length` 不越界。
+///
+/// 抽成独立函数是为了能被单独测：`lean/Qingjian/Format/Container.lean` 里的 `entryFits` 与这里逐条对应，
+/// `mod tests` 用同一批输入比对两边的判定（`lean/Qingjian/DiffContainer.lean` 是 Lean 侧）。
+fn fits(file_len: usize, offset: u64, length: u64) -> bool {
+    let (Ok(offset), Ok(length)) = (usize::try_from(offset), usize::try_from(length)) else {
+        return false;
+    };
+    offset % SECTION_ALIGN == 0 && offset.checked_add(length).is_some_and(|end| end <= file_len)
+}
+
 impl Container {
     /// 打开并校验：魔数、版本、种类、分节表边界、`META` 可解析。
     pub fn open(path: &Path, expected: Kind) -> Result<Self, FormatError> {
@@ -77,13 +88,11 @@ impl Container {
             <[SectionEntry]>::ref_from_bytes(table_bytes).map_err(|_| FormatError::Truncated)?;
         let mut sections = HashMap::with_capacity(count);
         for entry in entries {
-            let offset = usize::try_from(entry.offset).map_err(|_| FormatError::Truncated)?;
-            let length = usize::try_from(entry.length).map_err(|_| FormatError::Truncated)?;
-            if offset % SECTION_ALIGN != 0
-                || offset.checked_add(length).is_none_or(|end| end > map.len())
-            {
+            if !fits(map.len(), entry.offset, entry.length) {
                 return Err(FormatError::Truncated);
             }
+            let offset = usize::try_from(entry.offset).map_err(|_| FormatError::Truncated)?;
+            let length = usize::try_from(entry.length).map_err(|_| FormatError::Truncated)?;
             sections.insert(entry.tag, (offset, length));
         }
         let &(offset, length) = sections
@@ -152,6 +161,26 @@ impl Container {
 mod tests {
     use super::*;
     use crate::Writer;
+
+    /// 与 `lean/Qingjian/Format/Container.lean` 的 `entryFits` 比对：三层循环的顺序必须与
+    /// `lean/Qingjian/DiffContainer.lean` 一致。需要写出判定时设 `QINGJIAN_LEAN_DIFF_OUT=<路径>`。
+    #[test]
+    fn fits_matches_the_lean_spec() {
+        use std::fmt::Write as _;
+
+        let mut out = String::new();
+        for file_len in 0..=32usize {
+            for offset in 0..=32u64 {
+                for length in 0..=32u64 {
+                    let _ = writeln!(out, "{}", u8::from(fits(file_len, offset, length)));
+                }
+            }
+        }
+        assert_eq!(out.lines().count(), 35_937);
+        if let Ok(path) = std::env::var("QINGJIAN_LEAN_DIFF_OUT") {
+            std::fs::write(path, &out).expect("写判定结果");
+        }
+    }
 
     fn sample(name: &str) -> (tempfile_path::TempPath, Metadata) {
         let metadata = Metadata {
