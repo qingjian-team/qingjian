@@ -1,4 +1,4 @@
-use super::{CandidateWindow, Style, is_shell_process};
+use super::{CandidateWindow, Style, immersive_host, is_shell_process};
 use qingjian_platform::protocol::InputSettings;
 use windows::Win32::Foundation::RECT as WinRect;
 use windows::core::w;
@@ -8,8 +8,39 @@ fn shells_are_matched_by_exact_lowercase_name() {
     assert!(is_shell_process("searchhost.exe"));
     assert!(is_shell_process("startmenuexperiencehost.exe"));
     assert!(!is_shell_process("explorer.exe"));
-    // 大小写不匹配是调用方的事：`classify` 先转小写，这里不做模糊匹配，免得把 `searchhost.exe.bak` 之类算进去。
+    assert!(!is_shell_process("wps.exe"));
+    assert!(!is_shell_process("wxwork.exe"));
+    // 大小写不匹配是调用方的事：`process_name` 先转小写，这里不做模糊匹配，免得把 `searchhost.exe.bak` 之类算进去。
     assert!(!is_shell_process("SearchHost.exe"));
+}
+
+/// 普通桌面进程（含 32 位 WoW64 进程，见 #1259 / #1271）自己的窗口不能被误判为沉浸式 Shell。
+#[test]
+fn desktop_process_window_is_not_classified_as_immersive() {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+    };
+
+    assert!(!immersive_host(0));
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            w!("desktop-host"),
+            WINDOW_STYLE(0),
+            0,
+            0,
+            10,
+            10,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .expect("测试窗口");
+    assert!(!immersive_host(hwnd.0 as u64));
+    let _ = unsafe { DestroyWindow(hwnd) };
 }
 
 #[test]
