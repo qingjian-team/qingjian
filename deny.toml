@@ -120,7 +120,7 @@ reason = "Core 不依赖平台层；只有下面这些包可以直接用 platfor
 
 [[bans.deny]]
 name = "qingjian-render"
-wrappers = ["qingjian-android", "qingjian-cli", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-clipboard-app", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
 reason = "Core 不依赖渲染层；只有下面这些包可以直接用 render"
 
 [[bans.deny]]
