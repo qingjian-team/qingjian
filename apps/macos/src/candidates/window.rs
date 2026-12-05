@@ -107,16 +107,16 @@ impl CandidateWindow {
             bounds = self.view.set_frame(&frame);
         }
         let keyboard = frame.keyboard;
-        let origin = NSPoint::new(
-            content.x - bounds.content.origin.x,
-            content.y - bounds.content.origin.y,
-        );
         let material = self.view.material();
-        self.backdrop.update(material, bounds.content);
+        let backdrop = self.backdrop.update(material, bounds);
+        let origin = NSPoint::new(
+            content.x - bounds.content.origin.x - backdrop.offset.x,
+            content.y - bounds.content.origin.y - backdrop.offset.y,
+        );
         self.panel
-            .setFrame_display(NSRect::new(origin, bounds.size), true);
+            .setFrame_display(NSRect::new(origin, backdrop.panel_size), true);
         self.order_front_on_active_space();
-        self.apply_chrome(material.is_some());
+        self.apply_chrome();
         match keyboard {
             Some(keyboard) => {
                 let (caret, screen) = self.caret(anchor);
@@ -137,15 +137,11 @@ impl CandidateWindow {
         }
     }
 
-    /// 阴影与鼠标：系统绘制要系统阴影，青简渲染器的阴影画在位图里，垫了系统材质时又交回系统按窗口形状算；
+    /// 阴影与鼠标：系统绘制用系统阴影，青简渲染器的不透明主题把阴影画在位图里、系统材质主题由材质视图自带层阴影
+    /// （关掉 `NSPanel` 系统阴影，避免 macOS 27 在 `NSGlassEffectView` 外圈叠出 1px 黑边）；
     /// 两种候选画法与符号面板都收鼠标，面板本身仍是 `NonactivatingPanel`，不会抢走应用的键盘焦点。
-    fn apply_chrome(&self, material: bool) {
-        self.panel
-            .setHasShadow(!self.view.uses_bitmap() || material);
-        if material {
-            // 窗口形状每帧都变，系统阴影不会自己重算
-            self.panel.invalidateShadow();
-        }
+    fn apply_chrome(&self) {
+        self.panel.setHasShadow(!self.view.uses_bitmap());
         self.panel.setIgnoresMouseEvents(false);
     }
 
