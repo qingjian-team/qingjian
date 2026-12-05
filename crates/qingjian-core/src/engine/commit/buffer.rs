@@ -51,6 +51,7 @@ impl Engine {
                 .record_choice(&abbreviation, "", &candidate.text);
         }
         let created = !self.knows_word(&candidate)
+            && !self.has_pinned_phrase(&key, &candidate.text)
             && self.learner.choice_weight(&key, &candidate.text) >= AUTO_WORD_THRESHOLD_SAME_BUFFER;
         if created {
             tracing::debug!(text = %candidate.text, "buffer phrase learned as a user word");

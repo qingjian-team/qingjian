@@ -76,6 +76,9 @@ impl Engine {
         if self.knows_word(&candidate) {
             return;
         }
+        if self.has_pinned_phrase(&candidate.syllables.concat(), &candidate.text) {
+            return;
+        }
         tracing::debug!(text = %candidate.text, "自动造词");
         self.learner
             .learn_word(&candidate.text, &candidate.syllables);
@@ -96,6 +99,18 @@ impl Engine {
                     .iter()
                     .any(|hit| hit.text == candidate.text)
             })
+    }
+
+    /// 自定义短语里是否已有同码同词（`[general] custom_phrases`，简体存）。有就别再造用户词：
+    /// 短语会把这个码下的候选整个挡掉，用户词只会在短语被删掉后冒出来，两处各记一份删不干净（#1038）。
+    pub(in crate::engine) fn has_pinned_phrase(&self, code: &str, text: &str) -> bool {
+        let text = self
+            .traditional
+            .restore(text)
+            .unwrap_or_else(|| text.to_owned());
+        self.custom_phrases
+            .iter()
+            .any(|phrase| phrase.enabled && phrase.code == code && phrase.text == text)
     }
 
     /// 主词库或用户词里是否已有这个词（同音节）。
