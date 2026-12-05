@@ -81,6 +81,9 @@ pub struct ClipboardApp {
 
     pub(crate) accent: Accent,
 
+    /// 用哪一套青简主题（`--theme-id` 传进来）；空着按 Fluent 自己的配色。
+    pub(crate) theme_id: Option<String>,
+
     /// 窗口开了亚克力材质。
     pub(crate) acrylic: bool,
 
@@ -127,6 +130,7 @@ impl ClipboardApp {
         watch: system::Watch,
         forced_edge: Option<Edge>,
         forced_dark: Option<bool>,
+        theme_id: Option<String>,
         acrylic: bool,
     ) -> Self {
         let settings = watch.settings.clone();
@@ -162,6 +166,7 @@ impl ClipboardApp {
             dark: forced_dark.unwrap_or(false),
             forced_dark,
             accent: system_accent(),
+            theme_id,
             acrylic,
             list_generation: 0,
             visible: false,
