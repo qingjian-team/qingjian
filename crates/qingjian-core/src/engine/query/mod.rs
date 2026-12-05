@@ -56,6 +56,23 @@ impl Engine {
             let mut query = match self.query_inner() {
                 Ok(query) => query,
                 Err(error) => {
+                    // 整段输入是符号表的键（`alpha`、`upsilon` 这些拼不出拼音的英文名）：
+                    // 给一条只有该符号的候选，别让用户因为「拼不出来」就看不到它
+                    if let Some(candidate) = self.typed_symbol_candidate() {
+                        let mut symbol_query = Query::custom_only(
+                            &self.composition.typed_text(),
+                            self.composition.cursor(),
+                            self.shuangpin.is_some() || self.zhuyin,
+                            self.shuangpin.is_some() && self.shuangpin_raw_preedit,
+                            self.shuangpin.is_some() && self.shuangpin_raw_window,
+                            self.composition.scope(),
+                            self.marked_rest(self.composition.rest()),
+                        );
+                        symbol_query.candidates.items.push(candidate);
+                        symbol_query.aux = self.aux_segment();
+                        symbol_query.held = self.held_text();
+                        return Ok(symbol_query);
+                    }
                     if !self
                         .custom_phrases
                         .iter()
@@ -92,6 +109,16 @@ impl Engine {
             self.order_by_context(&mut query.candidates.items);
             query
         };
+        // 整段输入就是符号表的键（`upsilon` 拼不出拼音，但上游会把它当英文候选放过去）时补一条
+        if let Some(candidate) = self.typed_symbol_candidate()
+            && !query
+                .candidates
+                .items
+                .iter()
+                .any(|item| item.text == candidate.text)
+        {
+            query.candidates.items.push(candidate);
+        }
         if let Some(pending_request) = self.rerank_choices(&mut query.candidates.items) {
             self.save_choice_snapshot(pending_request, &query);
         }
