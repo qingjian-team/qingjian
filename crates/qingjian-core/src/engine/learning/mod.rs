@@ -197,37 +197,44 @@ impl Engine {
 
     /// 往输入日志记一次上屏。`keys` 是这次消耗掉的原始键，`index` 从上一次查询的候选里找。
     /// 攒着的直通字符先写出去（顺序要对）；这段组句里退格过且最终键串变了，紧跟着记一条 `retype`。
+    ///
+    /// 参数位置上用过 `cb` 的快捷上屏不记：内容是剪贴板里的，不是用户打的字，记下来等于把
+    /// 剪贴板（可能是密码、聊天记录）抄进 `input-log.jsonl`。序号照旧往前走，撤销条目的 `of` 不断。
     pub(super) fn log_commit(&mut self, keys: &str, text: &str, source: InputSource) -> u64 {
         self.record_exposures();
         self.flush_passthrough();
         self.log_sequence += 1;
         let snapshot = self.last_query.borrow().clone().unwrap_or_default();
+        // 剪贴板带来的上屏不进日志：内容是用户复制的，不是打的字。序号照旧往前走。
+        let from_clipboard = snapshot.clipboard && source == InputSource::Shortcut;
         let index = snapshot.candidates.iter().position(|c| c == text);
         let ms = self
             .composition_started
             .map_or(0, |started| started.elapsed().as_millis() as u64);
-        self.logger.record(InputLogEntry::Commit(CommitEntry {
-            id: self.log_sequence,
-            scope: snapshot.scope,
-            keys: keys.to_owned(),
-            pinyin: snapshot.pinyin,
-            corrected: snapshot.corrected,
-            text: text.to_owned(),
-            source,
-            index,
-            top: snapshot
-                .candidates
-                .into_iter()
-                .take(LOGGED_CANDIDATES)
-                .collect(),
-            scheme: self.scheme_key(),
-            english: self.english_mode,
-            rescored: snapshot.rescored,
-            choice: snapshot.choice,
-            app: self.application.clone(),
-            pages: self.page_turns,
-            ms,
-        }));
+        if !from_clipboard {
+            self.logger.record(InputLogEntry::Commit(CommitEntry {
+                id: self.log_sequence,
+                scope: snapshot.scope,
+                keys: keys.to_owned(),
+                pinyin: snapshot.pinyin,
+                corrected: snapshot.corrected,
+                text: text.to_owned(),
+                source,
+                index,
+                top: snapshot
+                    .candidates
+                    .into_iter()
+                    .take(LOGGED_CANDIDATES)
+                    .collect(),
+                scheme: self.scheme_key(),
+                english: self.english_mode,
+                rescored: snapshot.rescored,
+                choice: snapshot.choice,
+                app: self.application.clone(),
+                pages: self.page_turns,
+                ms,
+            }));
+        }
         self.committed_since_break = true;
         self.page_turns = 0;
         if let Some(before) = self.retype_snapshot.take() {
