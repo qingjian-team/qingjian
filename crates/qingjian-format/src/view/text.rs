@@ -33,7 +33,8 @@ impl Text {
     /// 从映射里取一段并校验 UTF-8。
     pub(crate) fn mapped(map: Arc<Mmap>, offset: usize, len: usize) -> Option<Self> {
         let bytes = map.get(offset..offset + len)?;
-        std::str::from_utf8(bytes).ok()?;
+        // 中文 arena 上 simdutf8 比标准库快 5–12 倍（实测见基准报告），语义与 `str::from_utf8` 相同。
+        simdutf8::basic::from_utf8(bytes).ok()?;
         Some(Self::Mapped { map, offset, len })
     }
 }

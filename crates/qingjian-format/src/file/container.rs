@@ -20,6 +20,9 @@ pub struct Container {
     /// 数据种类。
     kind: Kind,
 
+    /// 文件头 [`Header::reserved`] 第 0 字节的标志位。
+    flags: u8,
+
     /// 标签 → (偏移, 长度)。
     sections: HashMap<[u8; 4], (usize, usize)>,
 
@@ -110,6 +113,7 @@ impl Container {
         Ok(Self {
             map,
             kind,
+            flags: header.reserved[0],
             sections,
             metadata,
         })
@@ -117,6 +121,11 @@ impl Container {
 
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// 文件头标志位，见 [`crate::FLAG_KEYS_CANONICAL`]。
+    pub fn flags(&self) -> u8 {
+        self.flags
     }
 
     pub fn metadata(&self) -> &Metadata {
@@ -222,6 +231,19 @@ mod tests {
             container.table::<u64>(*b"NUMS"),
             Err(FormatError::Malformed { .. })
         ));
+    }
+
+    #[test]
+    fn flags_round_trip_through_header() {
+        let path = tempfile_path::TempPath::new("flags");
+        Writer::new(Kind::Dictionary, &Metadata::default())
+            .unwrap()
+            .flag(crate::FLAG_KEYS_CANONICAL)
+            .section(*b"TEXT", "你好".as_bytes())
+            .write_to(&path.0)
+            .unwrap();
+        let container = Container::open(&path.0, Kind::Dictionary).unwrap();
+        assert_eq!(container.flags(), crate::FLAG_KEYS_CANONICAL);
     }
 
     #[test]

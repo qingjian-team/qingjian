@@ -72,9 +72,10 @@ jobs:
       - name: Lean verdicts
         working-directory: lean
         run: |
+          lake env lean Qingjian/Diff.lean > /tmp/path.lean.txt
           lake env lean Qingjian/DiffContainer.lean > /tmp/container.lean.txt
           lake env lean Qingjian/DiffCodec.lean > /tmp/codec.lean.txt
-          wc -l /tmp/container.lean.txt /tmp/codec.lean.txt
+          wc -l /tmp/path.lean.txt /tmp/container.lean.txt /tmp/codec.lean.txt
 
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
@@ -85,6 +86,8 @@ jobs:
       # Rust 侧用同一批输入跑真实现，把判定值写出来。
       - name: Rust verdicts
         run: |
+          QINGJIAN_LEAN_DIFF_OUT=/tmp/path.rust.txt \
+            cargo test --locked -p qingjian-download --test diff_table
           QINGJIAN_LEAN_DIFF_OUT=/tmp/container.rust.txt \
             cargo test --locked -p qingjian-format fits_matches_the_lean_spec
           QINGJIAN_LEAN_DIFF_OUT=/tmp/codec.rust.txt \
@@ -93,6 +96,7 @@ jobs:
       # 两边逐字节相同才算对齐；差异说明规范或实现被改动了，要一起改。
       - name: Compare
         run: |
+          cmp /tmp/path.lean.txt /tmp/path.rust.txt
           cmp /tmp/container.lean.txt /tmp/container.rust.txt
           cmp /tmp/codec.lean.txt /tmp/codec.rust.txt
           echo "Lean 与 Rust 判定一致"

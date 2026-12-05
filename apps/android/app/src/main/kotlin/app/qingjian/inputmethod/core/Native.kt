@@ -166,6 +166,9 @@ internal object Native {
     /** 剪贴板卡片的代码显示 JSON（{code, spans: [[起, 止, 种类]]}，UTF-16 偏移），不要句柄。 */
     external fun codeView(text: String): String?
 
+    /** Core 验证码识别 JSON（{code, contextual}）；没有匹配时返回 null。 */
+    external fun detectOtp(text: String): String?
+
     /** 拆词：一段文字切成可点选的小块（JSON 字符串数组）。 */
     external fun textPieces(handle: Long, text: String): String?
 
