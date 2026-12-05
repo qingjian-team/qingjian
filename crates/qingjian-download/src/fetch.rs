@@ -19,6 +19,13 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
+/// 单个分块最多这么大：线上的分块都在几 MB 以内，留十几倍余量。
+/// 清单写的尺寸要是没上限，`Vec::with_capacity` 会先于任何校验把进程带走。
+const MAX_PART_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 整包最多这么大：现在最大的模型包 42 MB，词库最大 7.9 MB。
+const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+
 pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
     // 拼路径之前就把清单里的落点校验掉：下面第一件事就是删这个工作目录
     target.install.check()?;
@@ -71,7 +78,8 @@ async fn download(target: &Target, work: &Path, shared: &Shared) -> Result<PathB
     let mut archive =
         File::create(&archive_path).map_err(|error| DownloadError::CantWrite(error.to_string()))?;
     let mut whole = Sha256::new();
-    let total = manifest.parts.iter().map(|part| part.bytes).sum();
+    // 清单校验过：分块加起来就等于整包，直接用它，不再自己求和（那一步在 u64 上会溢出）
+    let total = manifest.archive.bytes;
     let mut done = 0;
     shared.set(Stage::Downloading { done, total });
     for part in &manifest.parts {
@@ -124,15 +132,37 @@ fn check_manifest(bytes: &[u8], tag: &str) -> Result<Manifest, DownloadError> {
             DownloadError::BadManifest("part name is not a plain file name".to_owned()),
         ),
         Ok(manifest) => {
-            let sum: u64 = manifest.parts.iter().map(|part| part.bytes).sum();
-            if sum == manifest.archive.bytes {
-                Ok(manifest)
-            } else {
-                Err(DownloadError::ManifestSize)
-            }
+            check_sizes(&manifest)?;
+            Ok(manifest)
         }
         Err(error) => Err(DownloadError::BadManifest(error.to_string())),
     }
+}
+
+/// 清单里的尺寸来自远端，不能直接当分配量用：单个分块与整包各有上限，求和也不许溢出。
+fn check_sizes(manifest: &Manifest) -> Result<(), DownloadError> {
+    let mut sum: u64 = 0;
+    for part in &manifest.parts {
+        if part.bytes == 0 || part.bytes > MAX_PART_BYTES {
+            return Err(DownloadError::BadManifest(format!(
+                "part {} is {} bytes, outside 1..={MAX_PART_BYTES}",
+                part.name, part.bytes
+            )));
+        }
+        sum = sum
+            .checked_add(part.bytes)
+            .ok_or_else(|| DownloadError::BadManifest("part sizes overflow".to_owned()))?;
+    }
+    if sum != manifest.archive.bytes {
+        return Err(DownloadError::ManifestSize);
+    }
+    if manifest.archive.bytes > MAX_ARCHIVE_BYTES {
+        return Err(DownloadError::BadManifest(format!(
+            "archive is {} bytes, over the {MAX_ARCHIVE_BYTES} limit",
+            manifest.archive.bytes
+        )));
+    }
+    Ok(())
 }
 
 /// 几个地址同时取一个小文件，返回第一个取到且 `parse` 通过的结果与它是第几个地址；全都失败时报最后一个错。
@@ -163,17 +193,27 @@ async fn first_ok<T>(
 }
 
 async fn get_small(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, DownloadError> {
-    let response = client
+    let mut response = client
         .get(url)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(describe)?;
-    let bytes = response.bytes().await.map_err(describe)?;
-    if bytes.len() > MAX_SMALL_BYTES {
+    // 先看头，明显超了就一个字节都不读；没有长度的边读边卡，不攒一整个大响应再判
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_SMALL_BYTES as u64)
+    {
         return Err(DownloadError::ManifestTooLarge);
     }
-    Ok(bytes.to_vec())
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(describe)? {
+        if bytes.len() + chunk.len() > MAX_SMALL_BYTES {
+            return Err(DownloadError::ManifestTooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 /// 下一块，边下边报进度（`before` 是这块之前已下好的字节数）；超过清单写的大小就停。
@@ -191,7 +231,9 @@ async fn fetch_part(
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(describe)?;
-    let mut bytes = Vec::with_capacity(expected as usize);
+    // 清单已经卡过上限，这里再收一次：分配量永远来自一个有限值
+    let reserve = usize::try_from(expected.min(MAX_PART_BYTES)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(reserve);
     let mut reported = Instant::now();
     while let Some(chunk) = response.chunk().await.map_err(describe)? {
         if shared.cancelled() {
@@ -295,5 +337,63 @@ mod tests {
         assert_eq!(manifest.archive.bytes, 3);
         assert_eq!(manifest.parts[1].name, "zhiyi-v1.0.0.tar.gz.part2");
         assert!(check_manifest(text.as_bytes(), "zhiyi-v2.0.0").is_err());
+    }
+
+    /// `parts` 个分块、每块 `bytes` 字节的清单，整包尺寸按加起来写。
+    fn manifest_with_parts(parts: usize, bytes: u64) -> String {
+        let names: Vec<String> = (0..parts)
+            .map(|index| {
+                format!(r#"{{"name": "x.part{index}", "bytes": {bytes}, "sha256": "aa"}}"#)
+            })
+            .collect();
+        format!(
+            r#"{{"tag": "x-v1", "archive": {{"bytes": {}, "sha256": "aa"}}, "parts": [{}]}}"#,
+            bytes.saturating_mul(parts as u64),
+            names.join(", ")
+        )
+    }
+
+    #[test]
+    fn rejects_part_sizes_the_downloader_cannot_hold() {
+        // 单个分块超过上限：先于任何分配被拒
+        let text = manifest_with_parts(1, MAX_PART_BYTES + 1);
+        assert!(matches!(
+            check_manifest(text.as_bytes(), "x-v1"),
+            Err(DownloadError::BadManifest(_))
+        ));
+
+        // 0 字节的分块
+        let text = manifest_with_parts(1, 0);
+        assert!(matches!(
+            check_manifest(text.as_bytes(), "x-v1"),
+            Err(DownloadError::BadManifest(_))
+        ));
+
+        // 每块都合法，加起来超过整包上限
+        let text = manifest_with_parts(9, MAX_PART_BYTES);
+        assert!(matches!(
+            check_manifest(text.as_bytes(), "x-v1"),
+            Err(DownloadError::BadManifest(_))
+        ));
+
+        // 尺寸对得上就放行
+        let text = manifest_with_parts(2, 1024);
+        assert!(check_manifest(text.as_bytes(), "x-v1").is_ok());
+    }
+
+    #[test]
+    fn parts_must_add_up_to_the_archive() {
+        let text = r#"{
+  "tag": "x-v1",
+  "archive": {"bytes": 3, "sha256": "aa"},
+  "parts": [
+    {"name": "x.part1", "bytes": 2, "sha256": "bb"},
+    {"name": "x.part2", "bytes": 2, "sha256": "cc"}
+  ]
+}"#;
+        assert_eq!(
+            check_manifest(text.as_bytes(), "x-v1").unwrap_err(),
+            DownloadError::ManifestSize
+        );
     }
 }
