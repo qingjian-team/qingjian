@@ -26,6 +26,7 @@ mod result;
 mod snapshot;
 
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
+pub(in crate::engine) use nine_key::KeypadWordIndex;
 
 pub(crate) use english_mix::{EnglishHead, EnglishTail};
 pub use result::Query;

@@ -14,6 +14,7 @@ pub use keypad::Keypad;
 pub use lattice::Lattice;
 pub use position::Position;
 pub use shape::Shape;
+pub(crate) use table::CodeTable;
 
 use crate::parser::MAX_SYLLABLE_LEN;
 
@@ -45,6 +46,11 @@ pub fn lattice(input: &str, keypad: Keypad) -> (Lattice, &str) {
     Lattice::build(input, keypad)
 }
 
+/// 按指定码表（含模糊音补充音节）构造字节偏移音节 DAG。
+pub(crate) fn lattice_with_table<'a>(input: &'a str, table: &CodeTable) -> (Lattice, &'a str) {
+    Lattice::build_with_table(input, table)
+}
+
 /// 这段码（键码与已选定字母）对应的全部完整音节（不含未打完前缀与简拼声母）。
 pub fn complete_syllables(span: &str, keypad: Keypad) -> Vec<String> {
     keypad.table().complete_syllables(span)
@@ -59,7 +65,11 @@ pub fn spellings_from(input: &str, start: usize, keypad: Keypad) -> Vec<String> 
 /// 把输入切成最优的几种形状（最多 `BEAM` 种，最优在前）。切不到末尾时退到能切到的最长前缀，
 /// 返回值第二项是切掉的尾巴。第一个字符都切不动返回空。
 pub fn segment(input: &str, keypad: Keypad) -> (Vec<Shape>, &str) {
-    let table = keypad.table();
+    segment_with_table(input, keypad.table())
+}
+
+/// 按指定码表把输入切成最优的几种形状。
+pub(crate) fn segment_with_table<'a>(input: &'a str, table: &CodeTable) -> (Vec<Shape>, &'a str) {
     let bytes = input.as_bytes();
     let mut reached: Vec<Vec<Shape>> = vec![Vec::new(); bytes.len() + 1];
     reached[0].push(Shape::default());

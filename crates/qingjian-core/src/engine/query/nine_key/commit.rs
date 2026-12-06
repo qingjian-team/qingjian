@@ -1,13 +1,25 @@
 //! 九宫格上屏：选候选时消耗多少缓冲区，回车时上屏什么。
 
+use super::display;
 use crate::candidate::Candidate;
 use crate::engine::Engine;
+use crate::nine_key;
 
 impl Engine {
-    /// 候选按音节长度消耗九宫格缓冲区（一个字母一个数字，读法与数字串等长）：跳过 `'`，不超过作用域；
+    /// 候选按音节消耗九宫格缓冲区：开模糊音时音节长度可能与输入键数不同（如 `z=zh` 下 `94` 对 `zhi`），
+    /// 沿音节 DAG 对齐拿到精确消耗字节数；否则按音节长度消耗、跳过 `'`，不超过作用域；
     /// 末尾没打完的音节（候选音节比剩下的输入长）把输入吃完。
     pub(in crate::engine) fn nine_key_consumed(&self, candidate: &Candidate) -> usize {
-        let scope = self.composition.scope().as_bytes();
+        let scope_str = self.composition.scope();
+        if self.fuzzy.any() && !candidate.syllables.is_empty() {
+            let (lattice, _) = nine_key::lattice_with_table(scope_str, self.nine_key_table());
+            if let Some(consumed) =
+                display::align_consumed(&lattice, &candidate.syllables, &self.fuzzy)
+            {
+                return consumed.min(scope_str.len());
+            }
+        }
+        let scope = scope_str.as_bytes();
         let mut consumed = 0;
         for syllable in &candidate.syllables {
             if consumed > 0 && scope.get(consumed) == Some(&b'\'') {

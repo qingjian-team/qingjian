@@ -3,9 +3,11 @@
 
 use qingjian_dictionary::SyllablePattern;
 
+use super::fuzzy;
 use crate::candidate::{Candidate, CandidateKind};
 use crate::engine::{Engine, Learner};
 use crate::nine_key::{self, Lattice};
+use crate::ranking::FUZZY_PENALTY;
 use crate::sentence::{self, Conversion, LatticeEdge, SearchInput, SentenceWord};
 
 /// 九宫格统一 DAG 的束宽：多读法与多边界汇在同一字节偏移上，略宽于全拼的 8 让竞争切法留得住。
@@ -49,6 +51,7 @@ impl Engine {
             return None;
         }
         let end = lattice.end();
+        let table = self.nine_key_table();
         let trailing_exact: Vec<Vec<Option<Vec<String>>>> = lattice
             .edges()
             .iter()
@@ -60,7 +63,7 @@ impl Engine {
                             .then(|| {
                                 let span = &keys
                                     [edge.position.start..edge.position.start + edge.position.len];
-                                nine_key::complete_syllables(span, self.keypad)
+                                table.complete_syllables(span)
                             })
                             .filter(|list| !list.is_empty())
                     })
@@ -68,32 +71,6 @@ impl Engine {
             })
             .collect();
         let dictionaries = self.all_dictionaries();
-        let graph: Vec<Vec<LatticeEdge<'_>>> = lattice
-            .edges()
-            .iter()
-            .zip(&trailing_exact)
-            .map(|(outgoing, overrides)| {
-                outgoing
-                    .iter()
-                    .zip(overrides)
-                    .map(|(edge, exact)| {
-                        let patterns = match exact {
-                            Some(syllables) => syllables
-                                .iter()
-                                .map(|s| SyllablePattern::complete(s))
-                                .collect(),
-                            None => edge.position.patterns(),
-                        };
-                        LatticeEdge {
-                            to: edge.next,
-                            patterns,
-                            penalty: 0.0,
-                            aux: None,
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
         let beam = self.search_limits.beam_width.max(LATTICE_BEAM_WIDTH);
         let input = SearchInput::new(
             &dictionaries,
@@ -103,6 +80,102 @@ impl Engine {
             |_, _| 0.0,
         )
         .with_limits(self.search_limits);
+        if !self.fuzzy.any() {
+            let graph: Vec<Vec<LatticeEdge<'_>>> = lattice
+                .edges()
+                .iter()
+                .zip(&trailing_exact)
+                .map(|(outgoing, overrides)| {
+                    outgoing
+                        .iter()
+                        .zip(overrides)
+                        .map(|(edge, exact)| {
+                            let patterns = match exact {
+                                Some(syllables) => syllables
+                                    .iter()
+                                    .map(|s| SyllablePattern::complete(s))
+                                    .collect(),
+                                None => edge.position.patterns(),
+                            };
+                            LatticeEdge {
+                                to: edge.next,
+                                patterns,
+                                penalty: 0.0,
+                                aux: None,
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            return sentence::convert_lattice(
+                &input,
+                &graph,
+                beam,
+                &mut self.span_cache.borrow_mut(),
+            );
+        }
+        // 开模糊音时按边拆成「原样（代价 0）」与「模糊新增（代价 FUZZY_PENALTY）」两条平行边，
+        // 各自满足词库多写法契约且不污染格子缓存。
+        struct OwnedEdge {
+            to: usize,
+            patterns: fuzzy::PatternList,
+            penalty: f64,
+        }
+        let owned_edges: Vec<Vec<OwnedEdge>> = lattice
+            .edges()
+            .iter()
+            .zip(&trailing_exact)
+            .map(|(outgoing, overrides)| {
+                let mut built = Vec::with_capacity(outgoing.len() * 2);
+                for (edge, exact) in outgoing.iter().zip(overrides) {
+                    let base: Vec<SyllablePattern<'_>> = match exact {
+                        Some(syllables) => syllables
+                            .iter()
+                            .map(|s| SyllablePattern::complete(s))
+                            .collect(),
+                        None => edge.position.patterns(),
+                    };
+                    let (exact_patterns, fuzzy_patterns) =
+                        fuzzy::split_lattice_edge(&self.fuzzy, &base);
+                    if !exact_patterns.is_empty() {
+                        built.push(OwnedEdge {
+                            to: edge.next,
+                            patterns: exact_patterns,
+                            penalty: 0.0,
+                        });
+                    }
+                    if !fuzzy_patterns.is_empty() {
+                        built.push(OwnedEdge {
+                            to: edge.next,
+                            patterns: fuzzy_patterns,
+                            penalty: FUZZY_PENALTY,
+                        });
+                    }
+                }
+                built
+            })
+            .collect();
+        let graph: Vec<Vec<LatticeEdge<'_>>> = owned_edges
+            .iter()
+            .map(|outgoing| {
+                outgoing
+                    .iter()
+                    .map(|edge| LatticeEdge {
+                        to: edge.to,
+                        patterns: edge
+                            .patterns
+                            .iter()
+                            .map(|(text, complete)| SyllablePattern {
+                                text,
+                                complete: *complete,
+                            })
+                            .collect(),
+                        penalty: edge.penalty,
+                        aux: None,
+                    })
+                    .collect()
+            })
+            .collect();
         sentence::convert_lattice(&input, &graph, beam, &mut self.span_cache.borrow_mut())
     }
 
@@ -112,7 +185,7 @@ impl Engine {
         candidate: &Candidate,
     ) -> Option<Vec<SentenceWord>> {
         let keys = self.composition.scope();
-        let (lattice, _) = nine_key::lattice(keys, self.keypad);
+        let (lattice, _) = nine_key::lattice_with_table(keys, self.nine_key_table());
         let conversion = self.convert_nine_key(keys, &lattice)?;
         (conversion.text == candidate.text).then_some(conversion.words)
     }

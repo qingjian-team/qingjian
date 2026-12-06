@@ -519,3 +519,134 @@ fn chosen_two_char_word_beats_nine_key_sentence_after_two_selections() {
     assert_eq!(texts_of(&after)[0], "已接");
     assert_eq!(texts_of(&after)[1], "一接");
 }
+
+#[test]
+fn fuzzy_pinyin_finds_words_sentences_and_virtual_syllables() {
+    let dictionary = concat!(
+        "知道\tzhi dao\t9000\n",
+        "字\tzi\t5000\n",
+        "知\tzhi\t4000\n",
+        "装\tzhuang\t8000\n",
+        "你\tni\t9000\n",
+        "里\tli\t6000\n",
+        "单\tdan\t8000\n",
+        "当\tdang\t6000\n",
+        "今天\tjin tian\t9000\n",
+    );
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+    engine.set_nine_key(true);
+
+    // 没开模糊音时 94326(zi'dao) 不出 知道，98264(zuang) 不出 装
+    assert!(!texts_of(&query(&mut engine, "94326")).contains(&"知道"));
+    assert!(!texts_of(&query(&mut engine, "98264")).contains(&"装"));
+
+    // 开 z=zh：94 出 知，94326 出 知道且拼音行保持 1 键 1 字母，虚拟音节 98264(zuang) 出 装
+    engine.set_fuzzy(FuzzyRules {
+        z_zh: true,
+        n_l: true,
+        an_ang: true,
+        ..FuzzyRules::default()
+    });
+
+    assert!(texts_of(&query(&mut engine, "94")).contains(&"知"));
+    let zd = query(&mut engine, "94326");
+    assert_eq!(texts_of(&zd)[0], "知道");
+    assert_eq!(zd.marked_text(), "zi'dao");
+
+    let zuang = query(&mut engine, "98264");
+    assert_eq!(texts_of(&zuang)[0], "装");
+    assert_eq!(zuang.marked_text(), "zuang");
+
+    // n=l：54(li) 出 你；an=ang：3264(dang) 出 单
+    assert!(texts_of(&query(&mut engine, "54")).contains(&"你"));
+    assert!(texts_of(&query(&mut engine, "3264")).contains(&"单"));
+
+    // 整句走模糊音：546842694326 (jin tian zi dao) → 今天知道
+    let sentence = query(&mut engine, "546842694326");
+    assert_eq!(texts_of(&sentence)[0], "今天知道");
+    assert_eq!(sentence.marked_text(), "jin'tian'zi'dao");
+}
+
+#[test]
+fn fuzzy_partial_commit_consumes_exact_typed_digits() {
+    let dictionary = "知\tzhi\t8000\n道\tdao\t8000\n自\tzi\t8000\n己\tji\t8000\n";
+    let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+    engine.set_nine_key(true);
+    engine.set_fuzzy(FuzzyRules {
+        z_zh: true,
+        ..FuzzyRules::default()
+    });
+
+    // 94326 (zi'dao) 选「知」(zhi，3 字母)，只应消耗 2 个数字 94，留下 326
+    let q = query(&mut engine, "94326");
+    let zhi = q
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "知")
+        .unwrap();
+    assert_eq!(engine.commit(&zhi), "");
+    assert_eq!(engine.held_text(), "知");
+    assert_eq!(engine.composition().text(), "326");
+    engine.clear();
+
+    // 94454 (zhi'ji) 选「自」(zi，2 字母)，应消耗 3 个数字 944，留下 54
+    let q = query(&mut engine, "94454");
+    let zi = q
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "自")
+        .unwrap();
+    assert_eq!(engine.commit(&zi), "");
+    assert_eq!(engine.held_text(), "自");
+    assert_eq!(engine.composition().text(), "54");
+}
+
+#[test]
+fn english_mixed_input_finds_words_and_respects_options() {
+    let dict = Dictionary::parse("洗涤\txi di\t9000\n好\thao\t9000\n哦了\to le\t5000\n").unwrap();
+    let english = WordList::parse(
+        "app\tapp\t4860\nOK\tok\t5140\nWiFi\twifi\t3940\nGitHub\tgithub\t3180\nIan\tian\t4320\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dict).with_english(english);
+    engine.set_nine_key(true);
+
+    // 277(app) / 448482(GitHub)：拼音切分不通顺，精确英文词排第一且拼音行显示原词
+    let app = query(&mut engine, "277");
+    assert_eq!(texts_of(&app)[0], "app");
+    assert_eq!(app.candidates.items[0].kind, CandidateKind::English);
+    assert_eq!(app.marked_text(), "app");
+
+    let gh = query(&mut engine, "448482");
+    assert_eq!(texts_of(&gh)[0], "GitHub");
+    assert_eq!(gh.marked_text(), "GitHub");
+    let gh_cand = gh.candidates.items[0].clone();
+    assert_eq!(engine.commit(&gh_cand), "GitHub");
+    assert!(engine.composition().is_empty());
+
+    // 9434(WiFi)：中文有完整切分「洗涤」，中文留第一、WiFi 排第二
+    let wifi = query(&mut engine, "9434");
+    assert_eq!(texts_of(&wifi)[0], "洗涤");
+    assert_eq!(texts_of(&wifi)[1], "WiFi");
+
+    // 65(OK)：2 键英文未学过时让中文先，OK 在第二
+    let ok = query(&mut engine, "65");
+    assert_eq!(texts_of(&ok)[0], "哦了");
+    assert_eq!(texts_of(&ok)[1], "OK");
+
+    // 426(好)：正常 3 键中文音节不被中频 3 字母人名 Ian 干扰
+    let hao = query(&mut engine, "426");
+    assert_eq!(texts_of(&hao)[0], "好");
+    assert!(!texts_of(&hao).contains(&"Ian"));
+
+    // english_min_position 与 english_in_chinese 开关生效
+    engine.set_english_min_position(2);
+    let wifi2 = query(&mut engine, "9434");
+    assert_eq!(texts_of(&wifi2)[1], "WiFi");
+
+    engine.set_english_in_chinese(false);
+    assert!(!texts_of(&query(&mut engine, "277")).contains(&"app"));
+    assert!(!texts_of(&query(&mut engine, "9434")).contains(&"WiFi"));
+}

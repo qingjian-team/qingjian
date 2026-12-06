@@ -276,6 +276,13 @@ impl WordList {
             .map(|entry| (self.code(entry), self.word(entry), entry.frequency))
     }
 
+    /// 按下标取第 `index` 条词目：(小写编码, 原样词, 词频)，供外部按键码索引零拷贝取词。
+    pub fn get_at(&self, index: usize) -> Option<(&str, &str, u32)> {
+        self.entries
+            .get(index)
+            .map(|entry| (self.code(entry), self.word(entry), entry.frequency))
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

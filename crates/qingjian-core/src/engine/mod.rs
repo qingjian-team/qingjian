@@ -391,6 +391,12 @@ pub struct Engine {
     /// 开着 `nine_key` 时是哪种键盘。
     keypad: Keypad,
 
+    /// 九宫格 / 十四键含模糊音补充音节的码表；未开模糊音或无补充音节时为 `None`（复用静态码表）。
+    nine_key_fuzzy_table: Option<crate::nine_key::CodeTable>,
+
+    /// 九宫格 / 十四键英文词表键码索引（惰性构建，换键盘或换英文词表时失效）。
+    nine_key_english_index: std::cell::RefCell<Option<(Keypad, query::KeypadWordIndex)>>,
+
     /// 九宫格要保住的读法：(当时的缓冲区, 各音节在缓冲区里的起点与写法)。退格把选定的音节退回成数字、
     /// 点拼音行把光标挪进中间时记下；之后只删键或挪光标时候选与拼音行仍按这些写法排
     /// （`ni` 退回成 `64` 还读 ni，不换成默认的 mi），见 `unpin_nine_key`、`keep_nine_key_reading`。
@@ -714,6 +720,8 @@ impl Engine {
             zhuyin: false,
             nine_key: false,
             keypad: Keypad::Nine,
+            nine_key_fuzzy_table: None,
+            nine_key_english_index: std::cell::RefCell::new(None),
             nine_key_unpinned: None,
             code: None,
             phonetic: true,

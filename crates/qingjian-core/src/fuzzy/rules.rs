@@ -169,7 +169,7 @@ impl FuzzyRules {
 
     /// 一个音节的全部写法，第一个是敲的原文；没开模糊音就只有它自己。
     /// 同一位置的写法互不覆盖（词库多写法查询的契约）：前缀 `zh` 换成 `z` 后只留 `z`。
-    fn alternatives(&self, pattern: SyllablePattern<'_>) -> Vec<String> {
+    pub(crate) fn alternatives(&self, pattern: SyllablePattern<'_>) -> Vec<String> {
         let mut forms = vec![pattern.text.to_owned()];
         if !self.any() {
             return forms;

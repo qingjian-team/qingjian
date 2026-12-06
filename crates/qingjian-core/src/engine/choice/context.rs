@@ -70,15 +70,30 @@ impl Engine {
             return;
         }
         let ngram = self.learner.user_ngram();
+        let prev_unigram = previous
+            .as_deref()
+            .filter(|prev| prev.chars().count() == 1)
+            .and_then(|prev| model.log_prob(None, prev));
         let mut scored: Vec<(f64, Candidate)> = slots
             .iter()
             .enumerate()
             .map(|(rank, &index)| {
                 let candidate = &items[index];
                 let context = previous.as_deref().map_or(0.0, |previous| {
-                    let lm = model
+                    let mut lm = model
                         .log_prob(Some(previous), &candidate.text)
                         .unwrap_or(UNKNOWN_LOG_PROB);
+                    // 「好 + 吧」这类高频双字词在语料分词时合为一个词，拆开后的二元分 (好, 吧) 反而偏低；
+                    // 用 P(prev+c) / P(prev) 补回被合词切分遮蔽的接续概率。
+                    if let Some(prev_lp) = prev_unigram {
+                        let mut joined =
+                            String::with_capacity(previous.len() + candidate.text.len());
+                        joined.push_str(previous);
+                        joined.push_str(&candidate.text);
+                        if let Some(joined_lp) = model.log_prob(None, &joined) {
+                            lm = lm.max((joined_lp - prev_lp).min(0.0));
+                        }
+                    }
                     let pair = ngram.map_or(0, |n| n.pair(Some(previous), &candidate.text));
                     CONTEXT_LM_WEIGHT * lm + USER_PAIR_WEIGHT * f64::from(pair).ln_1p()
                 });

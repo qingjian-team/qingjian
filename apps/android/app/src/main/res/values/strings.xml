@@ -153,7 +153,7 @@
     <string name="fuzzy_title">模糊音</string>
     <string name="fuzzy_off">不用</string>
     <string name="fuzzy_on">开了 %d 条</string>
-    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格、14 键不支持</string>
+    <string name="fuzzy_note">z = zh 时打 zi 也出「知」</string>
     <string name="full_width_title">中文用全角标点</string>
     <string name="full_width_note">关掉中文键盘打半角标点</string>
     <string name="pair_punctuation_title">成对符号自动补全</string>

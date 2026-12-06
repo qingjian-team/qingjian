@@ -1,6 +1,7 @@
 //! 注入与开关（词库的在 `dictionaries.rs`）：模糊音、双拼、翻译 / 学习 / 联想等 trait 实现的挂接，以及相应的只读访问。
 
 mod aux_code;
+mod keypad;
 mod learning;
 mod readings;
 
@@ -17,7 +18,6 @@ use crate::engine::Learner;
 use crate::engine::decoded::EngineDecoded;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
-use crate::nine_key::Keypad;
 use crate::panel::PanelHistory;
 use crate::sentence::{Interpolation, LanguageModel, Personal, SearchLimits, SentenceScorer};
 use crate::shuangpin::{Layout, Scheme};
@@ -154,33 +154,6 @@ impl Engine {
     /// 目前是否處於注音模式。
     pub fn is_zhuyin_mode(&self) -> bool {
         self.zhuyin
-    }
-
-    /// 九宫格方案开关（手机 9 键或 14 键，见 [`Self::set_keypad`]）。与双拼、注音一样是输入方案，不是模式。
-    pub fn set_nine_key(&mut self, on: bool) {
-        if self.nine_key != on {
-            self.chain.clear_code_words();
-        }
-        self.nine_key = on;
-        self.forget_span_cache();
-    }
-
-    pub fn is_nine_key(&self) -> bool {
-        self.nine_key
-    }
-
-    /// 九宫格方案用哪种并键键盘：九键的数字键，或十四键（全键盘两两并键）。只在 [`Self::set_nine_key`] 开着时起作用；
-    /// 换键盘时缓冲区里的码对不上，壳先清掉组句再换。
-    pub fn set_keypad(&mut self, keypad: Keypad) {
-        if self.keypad != keypad {
-            self.chain.clear_code_words();
-        }
-        self.keypad = keypad;
-        self.forget_span_cache();
-    }
-
-    pub fn keypad(&self) -> Keypad {
-        self.keypad
     }
 
     /// 设繁体输出：候选与上屏文本在出 Core 时换成繁体，词库与学习数据仍是简体（见 [`crate::traditional`]）。
@@ -420,12 +393,16 @@ impl Engine {
 
     /// 换模糊音规则：格子缓存、拼写纠正缓存与补充音节表随规则一起更新。
     pub fn set_fuzzy(&mut self, rules: FuzzyRules) {
-        if self.fuzzy != rules {
+        let changed = self.fuzzy != rules;
+        if changed {
             self.forget_span_cache();
             self.correction_cache.borrow_mut().take();
             self.fuzzy_trie = Self::build_fuzzy_trie(&rules);
         }
         self.fuzzy = rules;
+        if changed {
+            self.rebuild_nine_key_fuzzy_table();
+        }
     }
 
     pub fn fuzzy(&self) -> &FuzzyRules {
@@ -600,6 +577,7 @@ impl Engine {
 
     pub fn with_english(mut self, words: WordList) -> Self {
         self.english = Some(words);
+        *self.nine_key_english_index.borrow_mut() = None;
         self
     }
 
