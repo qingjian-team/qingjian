@@ -1,7 +1,7 @@
 //! 录快捷键：哪几项能录、按下的键能不能用（缺修饰键、跟别的撞了），以及各平台给人看的写法。
 
 use bamboo_slip::{KeyCode, KeyPress};
-use qingjian_platform::{CommitKey, Config, KeyCombo, Modifiers};
+use qingjian_platform::{CommitKey, Config, KeyCombo, Modifiers, QuickSelectKeys};
 
 use crate::i18n::{tr, tr_args};
 use crate::support::Feature;
@@ -26,6 +26,10 @@ pub enum Shortcut {
     CommitCandidate,
     /// 组句时原样上屏敲的字母的键。
     CommitRaw,
+    /// 组句时直接上屏当前页第 2 个候选的符号键。
+    SelectSecond,
+    /// 组句时直接上屏当前页第 3 个候选的符号键。
+    SelectThird,
     /// 组句时切换单字模式（只在组句时拿走）。
     SingleChars,
     /// 组句时按词跳（只在组句时拿走）。
@@ -36,7 +40,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     #[cfg(test)]
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Translation,
         Self::TranslationSecond,
         Self::TranslateSelection,
@@ -48,6 +52,8 @@ impl Shortcut {
         Self::AuxCodeGatherKey,
         Self::CommitCandidate,
         Self::CommitRaw,
+        Self::SelectSecond,
+        Self::SelectThird,
         Self::SingleChars,
         Self::NextWord,
         Self::PickChar,
@@ -66,6 +72,8 @@ impl Shortcut {
             Self::AuxCodeGatherKey => tr("shortcut.aux_code_gather_key"),
             Self::CommitCandidate => tr("shortcut.commit_candidate"),
             Self::CommitRaw => tr("shortcut.commit_raw"),
+            Self::SelectSecond => tr("shortcut.select_second"),
+            Self::SelectThird => tr("shortcut.select_third"),
             Self::SingleChars => tr("shortcut.single_chars"),
             Self::NextWord => tr("shortcut.next_word"),
             Self::PickChar => tr("shortcuts.pick_char"),
@@ -86,6 +94,8 @@ impl Shortcut {
             Self::AuxCodeGatherKey => ("general", "aux_code_gather_key"),
             Self::CommitCandidate => ("shortcut", "commit_candidate"),
             Self::CommitRaw => ("shortcut", "commit_raw"),
+            Self::SelectSecond => ("shortcut", "select_second"),
+            Self::SelectThird => ("shortcut", "select_third"),
             Self::SingleChars => ("shortcut", "single_chars"),
             Self::NextWord => ("shortcut", "next_word"),
             Self::PickChar => ("shortcut", "pick_char"),
@@ -104,7 +114,9 @@ impl Shortcut {
             | Self::SingleChars
             | Self::NextWord
             | Self::PickChar => tr("shortcut.prompt_combo"),
-            Self::AuxCodeKey | Self::AuxCodeGatherKey => tr("shortcut.prompt_symbol"),
+            Self::AuxCodeKey | Self::AuxCodeGatherKey | Self::SelectSecond | Self::SelectThird => {
+                tr("shortcut.prompt_symbol")
+            }
             Self::CommitCandidate | Self::CommitRaw => tr("shortcut.prompt_commit"),
         }
     }
@@ -125,6 +137,14 @@ impl Shortcut {
             Self::AuxCodeGatherKey => config.general.aux_code_gather_key().to_string(),
             Self::CommitCandidate => shortcut.commit_candidate.label(),
             Self::CommitRaw => shortcut.commit_raw.label(),
+            Self::SelectSecond => shortcut
+                .select_second
+                .unwrap_or(QuickSelectKeys::SECOND_DEFAULT)
+                .to_string(),
+            Self::SelectThird => shortcut
+                .select_third
+                .unwrap_or(QuickSelectKeys::THIRD_DEFAULT)
+                .to_string(),
             Self::SingleChars => combo_label(
                 shortcut
                     .single_chars
@@ -208,6 +228,58 @@ impl Shortcut {
                 {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
+                if let Some(other) = [
+                    (Self::SelectSecond, config.shortcut.select_second),
+                    (Self::SelectThird, config.shortcut.select_third),
+                ]
+                .into_iter()
+                .find_map(|(other, bound)| (bound == Some(key)).then_some(other))
+                {
+                    return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
+                }
+                Ok(key.to_string())
+            }
+            Self::SelectSecond | Self::SelectThird => {
+                if modifiers.control || modifiers.option || modifiers.command {
+                    return Err(tr("shortcut.need_symbol").to_owned());
+                }
+                let key = match &press.key {
+                    KeyCode::Character(text) => {
+                        single(text).filter(|symbol| QuickSelectKeys::is_valid_key(*symbol))
+                    }
+                    _ => None,
+                }
+                .ok_or(tr("shortcut.need_symbol"))?;
+                let (previous, next) = config.general.page_keys();
+                if key == previous
+                    || key == next
+                    || config.shortcut.extra_page_keys.step(key).is_some()
+                {
+                    return Err(tr_args("shortcut.is_page_key", &[("key", &key)]));
+                }
+                if config.aux_code.enabled {
+                    let active_aux_key = match config.general.aux_code_mode() {
+                        qingjian_core::AuxCodeMode::Trigger => config.general.aux_code_key(),
+                        qingjian_core::AuxCodeMode::Direct => config.general.aux_code_gather_key(),
+                    };
+                    if key == active_aux_key {
+                        return Err(tr_args("shortcut.is_aux_key", &[("key", &key)]));
+                    }
+                }
+                if let Some(other) = [Self::CommitCandidate, Self::CommitRaw]
+                    .into_iter()
+                    .find(|other| other.commit_key(config) == Some(CommitKey::Symbol(key)))
+                {
+                    return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
+                }
+                let (other, other_key) = if self == Self::SelectSecond {
+                    (Self::SelectThird, config.shortcut.select_third)
+                } else {
+                    (Self::SelectSecond, config.shortcut.select_second)
+                };
+                if other_key == Some(key) {
+                    return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
+                }
                 Ok(key.to_string())
             }
             Self::CommitCandidate | Self::CommitRaw => {
@@ -240,6 +312,15 @@ impl Shortcut {
                     };
                     if symbol == active_aux_key {
                         return Err(tr_args("shortcut.is_aux_key", &[("key", &symbol)]));
+                    }
+                    if let Some(other) = [
+                        (Self::SelectSecond, config.shortcut.select_second),
+                        (Self::SelectThird, config.shortcut.select_third),
+                    ]
+                    .into_iter()
+                    .find_map(|(other, bound)| (bound == Some(symbol)).then_some(other))
+                    {
+                        return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                     }
                 }
                 let other = if self == Self::CommitCandidate {
@@ -652,5 +733,50 @@ mod tests {
                 .accept(&press("j", Held::default()), &config)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn quick_select_recorders_accept_symbols_and_check_conflicts() {
+        bamboo_slip_i18n::pin_locale("zh-Hans");
+        let mut config = Config::default();
+        // 辅码关着时 `;` 可直接录成选第 2 候选，`'` 可录成选第 3 候选
+        assert_eq!(
+            Shortcut::SelectSecond.accept(&press(";", Held::default()), &config),
+            Ok(";".to_owned())
+        );
+        assert_eq!(
+            Shortcut::SelectThird.accept(&press("'", Held::default()), &config),
+            Ok("'".to_owned())
+        );
+        // 辅码开着时不能与激活的辅码键撞
+        config.aux_code.enabled = true;
+        assert!(
+            Shortcut::SelectSecond
+                .accept(&press(";", Held::default()), &config)
+                .is_err()
+        );
+        assert_eq!(
+            Shortcut::SelectSecond.accept(&press(",", Held::default()), &config),
+            Ok(",".to_owned())
+        );
+        // 不能与彼此、翻页键、字母数字或带 Ctrl 组合撞
+        config.aux_code.enabled = false;
+        config.shortcut.select_second = Some(';');
+        assert!(
+            Shortcut::SelectThird
+                .accept(&press(";", Held::default()), &config)
+                .is_err()
+        );
+        for bad in [
+            press("a", Held::default()),
+            press("2", Held::default()),
+            press("[", Held::default()),
+            press(";", alt()),
+        ] {
+            assert!(
+                Shortcut::SelectSecond.accept(&bad, &config).is_err(),
+                "{bad:?}"
+            );
+        }
     }
 }

@@ -38,7 +38,7 @@ use qingjian_platform::{
     Appearance, AppsConfig, AuxCodeConfig, CandidateRenderer, DEFAULT_ENGLISH_CANDIDATES_ON,
     DictionariesConfig, GeneralConfig, HighlightKeys, KeyCombo, KeyHintMode, LEARNING_LANGUAGE_OFF,
     LayoutMode, LocalModelConfig, LogLevel, Modifiers, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
-    Scheme, ShortcutConfig, UpdateChannel,
+    QuickSelectKeys, Scheme, ShortcutConfig, UpdateChannel,
 };
 use qingjian_predict::{
     API_USAGE_FILE, CloudGlossFiller, CloudPredictor, ConnectionTest, PredictConfig, PredictError,
@@ -202,6 +202,9 @@ pub struct Host {
 
     /// 组句中按 `⌃ + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`），缺省开。
     pub syllable_jump: bool,
+
+    /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
+    pub quick_select: QuickSelectKeys,
 
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,

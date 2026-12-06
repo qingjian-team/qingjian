@@ -7,7 +7,7 @@ use bamboo_slip::{
     section_title,
 };
 use qingjian_core::ModeKeys;
-use qingjian_platform::{HighlightKeys, KeyCombo, PAGE_KEY_OPTIONS};
+use qingjian_platform::{HighlightKeys, KeyCombo, PAGE_KEY_OPTIONS, QuickSelectKeys};
 
 use crate::i18n::{tr, tr_args};
 use crate::message::Message;
@@ -238,6 +238,73 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?));
     }
+    let second_enabled = config.shortcut.select_second.is_some();
+    let second_default = if config.shortcut.select_third == Some(QuickSelectKeys::SECOND_DEFAULT) {
+        ","
+    } else {
+        ";"
+    };
+    let second_switch = switch(page, second_enabled).build(
+        ui,
+        theme,
+        "select-second",
+        Message::set(
+            "shortcut",
+            "select_second",
+            if second_enabled { "" } else { second_default },
+        ),
+    )?;
+    let second_head = SettingRow::new(tr("shortcuts.select_second"))
+        .info(tr("shortcuts.select_second_info"))
+        .control(second_switch)
+        .build(ui, theme)?;
+    rows.push(if second_enabled {
+        branch(ui, page, "select-second", second_head, |ui| {
+            Ok(vec![recorder(
+                ui,
+                page,
+                Shortcut::SelectSecond,
+                None,
+                false,
+            )?])
+        })?
+    } else {
+        Branch::leaf(second_head)
+    });
+
+    let third_enabled = config.shortcut.select_third.is_some();
+    let third_default = if config.shortcut.select_second == Some(QuickSelectKeys::THIRD_DEFAULT) {
+        ","
+    } else {
+        "'"
+    };
+    let third_switch = switch(page, third_enabled).build(
+        ui,
+        theme,
+        "select-third",
+        Message::set(
+            "shortcut",
+            "select_third",
+            if third_enabled { "" } else { third_default },
+        ),
+    )?;
+    let third_head = SettingRow::new(tr("shortcuts.select_third"))
+        .info(tr("shortcuts.select_third_info"))
+        .control(third_switch)
+        .build(ui, theme)?;
+    rows.push(if third_enabled {
+        branch(ui, page, "select-third", third_head, |ui| {
+            Ok(vec![recorder(
+                ui,
+                page,
+                Shortcut::SelectThird,
+                None,
+                false,
+            )?])
+        })?
+    } else {
+        Branch::leaf(third_head)
+    });
     out.push(section_title(
         ui,
         theme,

@@ -3,7 +3,7 @@ use qingjian_platform::protocol::KeyModifiers;
 use qingjian_platform::{
     Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
     KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
-    PreeditMode, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
+    PreeditMode, QuickSelectKeys, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
 };
 
 use super::RenderSettings;
@@ -136,6 +136,9 @@ pub struct RouterConfig {
 
     /// 组句时上屏高亮候选与原样上屏字母的键（`[shortcut] commit_candidate` / `commit_raw`）。
     pub commit_keys: CommitKeys,
+
+    /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
+    pub quick_select: QuickSelectKeys,
 
     /// 简繁切换快捷键；与选区翻译相同时不登记，保留翻译行为。
     pub toggle_traditional: Option<KeyCombo>,
@@ -282,6 +285,7 @@ impl From<&Config> for RouterConfig {
             predict: config.shortcut.predict,
             pronounce: config.shortcut.pronounce,
             commit_keys: config.shortcut.commit_keys(),
+            quick_select: config.shortcut.quick_select_keys(),
             toggle_traditional: config
                 .shortcut
                 .toggle_traditional

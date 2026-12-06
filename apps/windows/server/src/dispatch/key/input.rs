@@ -643,6 +643,18 @@ impl Router {
                 return Effect::Changed(None);
             }
         }
+        // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
+        // 避开算式、问字、辅码态、注音、翻页键，以及当前页不足 2 / 3 个候选的情况（落回原语义）。
+        if !expression
+            && !self.engine.question_mode()
+            && !self.engine.in_aux()
+            && !self.engine.is_zhuyin_mode()
+            && self.page_step(event).is_none()
+            && let Some(slot) = self.config.quick_select.slot(c)
+            && let Some(index) = self.slot_index(slot)
+        {
+            return Effect::Changed(self.commit_index(index));
+        }
         // `-` `=` 翻不动时落回原字符（与 macOS 一致）；`[` `]` `,` `.` 翻不动照旧吃键，落字会往文档里插标点
         if let Some(step) = self.page_step(event)
             && (!matches!(c, '-' | '=') || self.can_page(step))

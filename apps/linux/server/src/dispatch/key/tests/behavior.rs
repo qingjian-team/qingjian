@@ -157,3 +157,75 @@ fn rebound_commit_keys_commit_and_free_space_does_nothing() {
         Some("第1项")
     );
 }
+
+#[test]
+fn quick_select_keys_commit_second_and_third_and_respect_conflicts() {
+    use qingjian_core::ShuangpinScheme;
+    use qingjian_platform::QuickSelectKeys;
+
+    let normal = KeyModifiers::default();
+    let mut r = router(4);
+    r.config.quick_select = QuickSelectKeys {
+        second: Some(';'),
+        third: Some('\''),
+    };
+
+    // 非组句状态不截获：`;` 按全角输出 `；`
+    assert_eq!(
+        key(&mut r, 0xBA, Some(';'), normal).1.as_deref(),
+        Some("；")
+    );
+
+    // 组句状态选当前页第 2 / 第 3 候选
+    compose(&mut r, "qq", normal);
+    assert_eq!(
+        key(&mut r, 0xBA, Some(';'), normal).1.as_deref(),
+        Some("第2项")
+    );
+    compose(&mut r, "qq", normal);
+    assert_eq!(
+        key(&mut r, 0xDE, Some('\''), normal).1.as_deref(),
+        Some("第3项")
+    );
+
+    // 翻到第 2 页后同样作用于当前页的第 2 / 第 3 项（第 6 / 第 7 项）
+    compose(&mut r, "qq", normal);
+    key(&mut r, 0xDD, Some(']'), normal);
+    assert_eq!(
+        key(&mut r, 0xBA, Some(';'), normal).1.as_deref(),
+        Some("第6项")
+    );
+
+    // 候选不足 2 / 3 个时回退原语义：`'` 仍作隔音符进缓冲区
+    compose(&mut r, "ni", normal);
+    let (outcome, commit, _) = key(&mut r, 0xDE, Some('\''), normal);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(r.engine.composition().text(), "ni'");
+    key(&mut r, 0x1B, None, normal);
+
+    // 微软双拼末尾落单声母时 `;` 优先作 `ing` 韵母，不抢选候选
+    r.engine.set_shuangpin(Some(ShuangpinScheme::Microsoft));
+    compose(&mut r, "t", normal);
+    let (outcome, commit, _) = key(&mut r, 0xBA, Some(';'), normal);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(r.engine.composition().text(), "t;");
+    key(&mut r, 0x1B, None, normal);
+    r.engine.set_shuangpin(None);
+
+    // 英文模式（如 `don't`）与表达式模式不触发
+    let english = KeyModifiers {
+        english_mode: true,
+        ..normal
+    };
+    compose(&mut r, "hel", english);
+    let (outcome, commit, _) = key(&mut r, 0xDE, Some('\''), english);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(r.engine.composition().text(), "hel'");
+    key(&mut r, 0x1B, None, english);
+
+    // 翻页键优先于同键位的快速选词
+    r.config.page_keys = (';', '\'');
+    compose(&mut r, "qq", normal);
+    let (outcome, commit, _) = key(&mut r, 0xDE, Some('\''), normal);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+}

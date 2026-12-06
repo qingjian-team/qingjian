@@ -50,6 +50,15 @@ To use a different key combination, see [Editing the configuration file](../adva
 - In Shuangpin, initials match the decoded pinyin first and fall back to the typed first key (reversed when raw keys are shown in the input box).
 - Controlled by `[shortcut] syllable_jump = true` in the configuration file.
 
+## Keys for the 2nd and 3rd candidates
+
+With 选第 2 候选快捷键 (2nd candidate key) or 选第 3 候选快捷键 (3rd candidate key) turned on under 设置 → 快捷键 (Settings → Shortcuts), pressing the chosen symbol key while typing commits the 2nd or 3rd candidate on the current page. Both are off by default; turning one on fills in `;` and `'` respectively, and you can click the key box to pick another single symbol such as `,`.
+
+- Only works while composing Chinese; when you're not typing, the key gives its usual punctuation.
+- When the current page has fewer than 2 or 3 candidates, the key does what it normally does (`'` is still the syllable separator).
+- The `;` final in Microsoft and Sogou Shuangpin, auxiliary codes, paging keys, English mode, calculations, asking about characters and the Dachen Zhuyin keys all take priority.
+- Controlled by `[shortcut] select_second = ""` and `select_third = ""` in the configuration file.
+
 ## Shortcut for switching Simplified and Traditional (Windows)
 
 With Ctrl + Shift + F 切换简繁输出 (Ctrl + Shift + F switches Simplified/Traditional) on, `Ctrl + Shift + F` switches output between Simplified and Traditional. Candidates change to the new forms right away, the pinyin you are typing stays, and text already committed doesn't change.

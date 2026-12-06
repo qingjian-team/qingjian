@@ -118,6 +118,7 @@ impl Host {
         self.translate_panel_keys = config.shortcut.translate_panel;
         self.next_word_keys = next_word_key(&config.shortcut);
         self.syllable_jump = config.shortcut.syllable_jump;
+        self.quick_select = config.shortcut.quick_select_keys();
         self.page_size = config.general.page_size();
         self.cloud_slots = config.predict.slots;
         self.page_keys = config.general.page_keys();

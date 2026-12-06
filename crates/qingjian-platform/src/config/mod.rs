@@ -23,6 +23,7 @@ mod optional_key_combo;
 mod page_keys;
 mod phrases;
 mod preedit_mode;
+mod quick_select;
 mod retired;
 mod scheme;
 mod shift_letter;
@@ -76,6 +77,7 @@ pub use numpad_digit::NumpadDigit;
 pub use page_keys::PageKeys;
 pub use phrases::{export_phrases, import_phrases};
 pub use preedit_mode::PreeditMode;
+pub use quick_select::QuickSelectKeys;
 pub use scheme::{Scheme, scheme_label, scheme_name};
 pub use shift_letter::ShiftLetter;
 pub use shortcut::ShortcutConfig;
@@ -442,6 +444,9 @@ extra_candidate_navigation = false
 # 不能用 Ctrl / Alt / Win 组合、字母数字、翻页键；两项不能相同。空格或回车让出去后又没配给另一项，组句时按它不做事。Windows、Linux 用
 commit_candidate = "space"
 commit_raw = "enter"
+# 组句时直接选当前页第 2 / 第 3 个候选的符号键（常见 ";" 与 "'"，也可用 "," 等单符号），空串关闭（缺省）
+select_second = ""
+select_third = ""
 "#,
     template_shortcut_keys!(),
     r#"

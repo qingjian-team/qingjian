@@ -451,6 +451,7 @@ P2C 自由生成实验：`--eval-text <集> --eval-generate data/models/hanzhang
 
 上屏键 `[shortcut] commit_candidate` / `commit_raw`（`config::commit_key`）：`CommitKey` 只收空格、回车（可带 Shift）与一个符号键——Windows 的 TSF DLL 组句时只把不带 Ctrl / Alt / Win 的键送进 Server；
 `CommitKeys::route` 给 Windows 与 Linux 的 Router 共用，缺省的那个键返回 `Keep` 走原路径（直输段、只剩一个 `?` 的细节都在那里），换过的键直接上屏，让出去又没配的空格 / 回车组句中吃掉；注音在缺省键下走原路径、自定义换键时放行生效（缺声调时空格仍优先补一声，#1264），macOS 还没接。
+二三候选直选键 `[shortcut] select_second` / `select_third`（`config::quick_select::QuickSelectKeys`，缺省均关，常用 `;` / `'`，两项相同时全部失效）：Windows、Linux 与 macOS 三端共用，仅在中文组句且非算式 / 问字 / 直输 / 辅码 / 注音 / 翻页键、且当前页存在对应槽位时上屏第 2 / 第 3 候选（微软/搜狗双拼 `takes_semicolon` 与辅码触发优先，不足候选时落回原语义）；设置页以「开关 + 展开录键」提供，辅码启用时校验不与当前辅码键撞。
 设置的导出导入（`config::transfer`，设置程序「高级」页用）：导出去掉 `[[custom_phrases]]`、`predict.api_key`、`status_bar.x/y`，导入时这几项保留本机原值，合并前后都当 `Config` 读一遍；短语的导入导出在 `config::phrases`，导入不收整份配置、读不成 TOML 时按 Rime `custom_phrase.txt` 的 TSV 读。
 
 

@@ -235,6 +235,18 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Shortcuts,
+        "shortcuts.select_second",
+        "personalize/keys-settings",
+        "二三候选快捷键",
+    ),
+    (
+        PageId::Shortcuts,
+        "shortcuts.select_third",
+        "personalize/keys-settings",
+        "二三候选快捷键",
+    ),
+    (
+        PageId::Shortcuts,
         "shortcuts.traditional",
         "personalize/keys-settings",
         "简繁切换快捷键（Windows）",

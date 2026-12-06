@@ -386,6 +386,18 @@ impl Router {
                 return Effect::Changed(None);
             }
         }
+        // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
+        // 避开算式、问字、辅码态、注音、翻页键，以及当前页不足 2 / 3 个候选的情况（落回原语义）。
+        if !expression
+            && !self.engine.question_mode()
+            && !self.engine.in_aux()
+            && !self.engine.is_zhuyin_mode()
+            && codes::page_key(event, self.config.page_keys).is_none()
+            && let Some(slot) = self.config.quick_select.slot(c)
+            && let Some(index) = self.slot_index(slot)
+        {
+            return Effect::Changed(self.commit_index(index));
+        }
         if let Some(step) = codes::page_key(event, self.config.page_keys) {
             self.page(step);
             return Effect::Navigated;

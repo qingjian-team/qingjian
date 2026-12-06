@@ -197,6 +197,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             translate_panel_keys: KeyCombo::TRANSLATE_PANEL_DEFAULT,
             next_word_keys: Some(KeyCombo::NEXT_WORD_DEFAULT),
             syllable_jump: true,
+            quick_select: QuickSelectKeys::default(),
             manual_prediction: None,
             candidate_translation: None,
             translation: None,

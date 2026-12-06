@@ -194,6 +194,23 @@ impl QingjianInputController {
         let is_zhuyin_key = zhuyin
             && ((c.is_ascii_digit() && (!composing || !navigated))
                 || matches!(c, '-' | ';' | ',' | '.' | '/'));
+        // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
+        // 必须在 `(composing && c == '\'')` 之前判断，才能支持 `'` 选第 3 候选；
+        // 避开问字、辅码、算式、直输段、双拼 `;` 韵母、辅码聚拢、翻页键与注音，不足 2 / 3 个候选时落回原语义。
+        if composing
+            && !question
+            && !aux
+            && !expression
+            && !raw
+            && !semicolon
+            && !aux_gather
+            && page_step.is_none()
+            && !host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false)
+            && let Some(offset) = host::with(|h| h.quick_select.offset(c)).flatten()
+            && let Some(index) = host::with(|h| h.session.index_on_page(offset)).flatten()
+        {
+            return self.commit_index(index, client);
+        }
         // 形码满码再敲字母：有候选时先把高亮候选顶上屏，满码空码时直接清空错码重起（#1001）
         if host::with(|h| h.engine.code_tops(c)).unwrap_or(false) {
             self.commit_highlighted(client);
