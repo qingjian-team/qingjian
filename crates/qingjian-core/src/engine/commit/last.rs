@@ -29,6 +29,9 @@ pub struct LastCommit {
     /// 消耗掉的那段拼音（按输入串记选择用的键）。
     pub input: String,
 
+    /// 这次上屏候选的音节；只删了尾部、接着补选同首字母的词时，用来对齐被删掉的那几个音节。
+    pub syllables: Vec<String>,
+
     /// 记过一次选择次数（`Learner::record`）的词；整句上屏没有。
     pub chosen: Option<String>,
 
@@ -73,6 +76,7 @@ impl LastCommit {
             chars: text.chars().count(),
             tail: text.chars().last(),
             input: String::new(),
+            syllables: Vec::new(),
             chosen: None,
             choice: None,
             transitions: Vec::new(),

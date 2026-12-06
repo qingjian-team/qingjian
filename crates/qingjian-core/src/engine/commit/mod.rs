@@ -231,7 +231,7 @@ impl Engine {
                 self.whole_scope()
             }
         };
-        self.apply_retraction(&input, &reading, &candidate.text);
+        self.apply_retraction(&input, &reading, &candidate.text, &candidate.syllables);
         self.recording.clear();
         for (typed, intended) in &typos {
             tracing::debug!(typed, intended, "记录敲错");
@@ -430,6 +430,7 @@ impl Engine {
                 chars: text.chars().count(),
                 tail: text.chars().last(),
                 input,
+                syllables: candidate.syllables.clone(),
                 chosen: matches!(
                     candidate.kind,
                     CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud

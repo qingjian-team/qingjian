@@ -508,7 +508,7 @@ impl Engine {
         let restored = self.traditional.restore(text);
         let text = restored.as_deref().unwrap_or(text);
         let (_, input) = self.whole_scope();
-        self.apply_retraction(&input, "", text);
+        self.apply_retraction(&input, "", text, &[]);
         self.recording.clear();
         let keys = self.composition.scope().to_owned();
         let log_id = self.log_commit(&keys, text, InputSource::CloudSentence);
@@ -569,6 +569,7 @@ impl Engine {
             chars: traditional_text.chars().count(),
             tail: traditional_text.chars().last(),
             input,
+            syllables: Vec::new(),
             chosen: None,
             choice: None,
             transitions: std::mem::take(&mut self.recording),
