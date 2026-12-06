@@ -53,8 +53,8 @@ case "${TARGET:-$(uname -m)}" in
 esac
 
 cd "$ROOT"
-# 先查产品数据再编译，缺了早停
-if [[ "$SAMPLE_DATA" == 0 ]]; then
+# 先查产品数据再编译，缺了早停；离线已有 data/generated/ 时可设 QINGJIAN_SKIP_DATA_FETCH=1 跳过联网校验
+if [[ "$SAMPLE_DATA" == 0 && "${QINGJIAN_SKIP_DATA_FETCH:-0}" != 1 ]]; then
   tools/release/data-fetch.sh --platform macos
 fi
 # 构建标识进「关于」页与诊断信息：git 短哈希（工作区有改动加 +）与日期；编译期 option_env! 读
@@ -133,13 +133,21 @@ apps/clipboard/macos/assemble.sh "$BIN_DIR/qingjian-clipboard" "$APP/Contents/Ap
 cp assets/icon/menu.pdf "$APP/Contents/Resources/qingjian-menu.pdf"
 # 仓库放在 iCloud 同步的目录（Documents）时新建的 .app 会带上 Finder 扩展属性，codesign 会拒（detritus not allowed）：签名前清掉
 xattr -cr "$APP"
-# Apple Silicon 上未签名的二进制不会被系统加载。有 Developer ID 证书就正式签（开 hardened runtime，公证要求），
+# Apple Silicon 上未签名的二进制不会被系统加载。有 Developer ID 证书就由内而外逐包正式签
+# （嵌套的设置与剪贴板 .app 先签，外层 .app 最后签，避免 --deep 在公证或权限校验时漏掉独立要求），
 # 没有就 ad-hoc 签名，本机自用够了
+CLIPBOARD_APP="$APP/Contents/Applications/QingjianClipboard.app"
 if [[ -n "${QINGJIAN_SIGN_IDENTITY:-}" ]]; then
-  codesign --force --deep --options runtime --timestamp --sign "$QINGJIAN_SIGN_IDENTITY" "$APP"
+  APP_SIGN_ARGS=(--force --options runtime --timestamp --sign "$QINGJIAN_SIGN_IDENTITY")
+  codesign "${APP_SIGN_ARGS[@]}" "$SETTINGS_APP"
+  codesign "${APP_SIGN_ARGS[@]}" "$CLIPBOARD_APP"
+  codesign "${APP_SIGN_ARGS[@]}" "$APP"
+  codesign --verify --deep --strict "$APP"
   echo "已用 Developer ID 签名: $QINGJIAN_SIGN_IDENTITY"
 else
-  codesign --force --deep --sign - "$APP"
+  codesign --force --sign - "$SETTINGS_APP"
+  codesign --force --sign - "$CLIPBOARD_APP"
+  codesign --force --sign - "$APP"
 fi
 echo "打包完成: ${APP}（版本 ${VERSION}，构建 ${BUILD_NUMBER}，${ARCH}）"
 

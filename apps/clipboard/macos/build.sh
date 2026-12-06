@@ -5,7 +5,8 @@
 #   apps/clipboard/macos/build.sh                                    # 本机架构
 #   QINGJIAN_TARGET=x86_64-apple-darwin apps/clipboard/macos/build.sh  # 交叉编译另一种（aarch64-apple-darwin 同理）
 #
-# 有 QINGJIAN_SIGN_IDENTITY 就用 Developer ID 签（开 hardened runtime），否则 ad-hoc 签。
+# 有 QINGJIAN_SIGN_IDENTITY 就用 Developer ID 签（开 hardened runtime），否则 ad-hoc 签；
+# 再设了 QINGJIAN_NOTARY_PROFILE 就提交 Apple 公证、把票据钉进 .app 后重打 zip。
 # 成品在 target/installer/qingjian-clipboard-<版本>-macos-<arm64|x86_64>.zip，最后一行打印它的路径。
 set -euo pipefail
 
@@ -38,6 +39,7 @@ VERSION="$(apps/clipboard/macos/assemble.sh "$BIN_DIR/qingjian-clipboard" "$APP"
 xattr -cr "$APP"
 if [[ -n "${QINGJIAN_SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$QINGJIAN_SIGN_IDENTITY" "$APP"
+  codesign --verify --deep --strict "$APP"
 else
   codesign --force --sign - "$APP"
 fi
@@ -47,4 +49,10 @@ ZIP="target/installer/qingjian-clipboard-${VERSION}-macos-${ARCH}.zip"
 rm -f "$ZIP"
 # ditto 保留签名与扩展属性，访达双击解压出来的 .app 才验得过签名
 ditto -c -k --keepParent "$APP" "$ZIP"
+if [[ -n "${QINGJIAN_NOTARY_PROFILE:-}" ]]; then
+  xcrun notarytool submit "$ZIP" --keychain-profile "$QINGJIAN_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+fi
 echo "$ZIP"

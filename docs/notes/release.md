@@ -225,7 +225,7 @@ gh secret set QINGJIAN_ANDROID_KEY_PASSWORD
 
 本机打包：
 - Windows：`powershell -ExecutionPolicy Bypass -File apps\clipboard\installer\build.ps1`，成品在 `target\installer\qingjian-clipboard-<版本>-windows-x86_64-setup.exe`。
-- macOS：`apps/clipboard/macos/build.sh`（`QINGJIAN_TARGET=x86_64-apple-darwin` 打 Intel），成品在 `target/installer/qingjian-clipboard-<版本>-macos-<arm64|x86_64>.zip`。
+- macOS：`apps/clipboard/macos/build.sh`（`QINGJIAN_TARGET=x86_64-apple-darwin` 打 Intel；设 `QINGJIAN_SIGN_IDENTITY` 用 Developer ID 签并验签，再设 `QINGJIAN_NOTARY_PROFILE` 提交公证并将票据钉进 `.app` 后重打 zip；`clipboard-release.yml` 共用 `release.yml` 的 macOS 签名与公证 Secrets），成品在 `target/installer/qingjian-clipboard-<版本>-macos-<arm64|x86_64>.zip`。
 剪贴板的标签不进 `release.yml`（它只认 `v*` 与各平台前缀），也不进 `releases.json`：输入法的检查更新与官网下载页不认它。
 
 ## 本机打包
