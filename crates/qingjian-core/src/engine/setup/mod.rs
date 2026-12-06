@@ -347,8 +347,8 @@ impl Engine {
         }
     }
 
-    /// 一段键的全部读法：纯双拼（或注音）一条，开了混输时还有全拼与两种打法交替的读法。
-    /// 第一条是主读法，拼音行、尾巴与上屏消耗都按它算；其余读法只参与候选与整句比分数。
+    /// 一段键的全部读法：纯双拼（含自定义双拼一键多韵展开）或注音，开了混输时还有全拼与两种打法交替的读法。
+    /// 第一条是主读法，拼音行、尾巴与上屏消耗都按它算；其余读法参与候选与整句比分数。
     pub(super) fn decode_readings(&self, keys: &str) -> Vec<EngineDecoded> {
         match (
             self.zhuyin,
@@ -357,6 +357,11 @@ impl Engine {
         ) {
             (false, Some(layout), true) => layout
                 .decode_mixed(keys, &self.fuzzy)
+                .into_iter()
+                .map(EngineDecoded::Shuangpin)
+                .collect(),
+            (false, Some(layout), false) => layout
+                .decode_all_fuzzy(keys, &self.fuzzy)
                 .into_iter()
                 .map(EngineDecoded::Shuangpin)
                 .collect(),

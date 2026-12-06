@@ -145,7 +145,7 @@ impl Layout {
         let reachable: HashSet<String> = keys
             .iter()
             .flat_map(|first| keys.iter().map(move |second| (*first, *second)))
-            .filter_map(|(first, second)| self.syllable(first, second))
+            .flat_map(|(first, second)| self.syllables(first, second))
             .collect();
         Ok(parser::SYLLABLES
             .iter()
@@ -210,33 +210,67 @@ impl Layout {
         })
     }
 
-    /// 两个键拼成的音节；拼不出合法音节时为 `None`。
-    pub fn syllable(&self, first: char, second: char) -> Option<String> {
+    /// 两个键拼出的全部合法音节（按优先级去重，常用音节在生僻音节之前）：
+    /// 标准无冲突键对只返回 0 或 1 项；自定义双拼一键多韵（如 `t` 同时映射 `ui`/`ie`，`dt` → `dui`/`die`）
+    /// 或零声母重键时返回全部合法音节，交由引擎在词图里按语言模型竞争。
+    pub fn syllables(&self, first: char, second: char) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let push_unique = |list: &mut Vec<String>, s: String| {
+            if !list.contains(&s) {
+                list.push(s);
+            }
+        };
         let pair = [first, second];
         for (syllable, spellings) in &self.zero_initials {
             if spellings.iter().any(|s| s.chars().eq(pair.iter().copied())) {
-                return Some(syllable.clone());
+                push_unique(&mut out, syllable.clone());
             }
         }
-        let initial = self.initial(first)?;
-        // jv / qv 这类全拼键盘别名也是合法音节，解码结果统一成词库写法
-        let valid: Vec<String> = self
-            .finals(second)
-            .iter()
-            .map(|final_| format!("{initial}{final_}"))
-            .filter(|syllable| parser::is_syllable(syllable))
-            .collect();
-        valid
-            .iter()
-            .find(|syllable| !parser::RARE_SYLLABLES.contains(&syllable.as_str()))
-            .or(valid.first())
-            .map(|syllable| canonical_syllable(syllable).to_owned())
-            .or_else(|| {
-                // ü 在 j / q / x / y 后写作 u；同键已有的合法音节仍优先。
-                (matches!(initial, "j" | "q" | "x" | "y")
-                    && self.finals(second).iter().any(|f| f == "v"))
-                .then(|| format!("{initial}u"))
-            })
+        if let Some(initial) = self.initial(first) {
+            let valid: Vec<String> = self
+                .finals(second)
+                .iter()
+                .map(|final_| format!("{initial}{final_}"))
+                .filter(|syllable| parser::is_syllable(syllable))
+                .collect();
+            let has_luo = valid.iter().any(|s| s == "luo");
+            for syllable in valid
+                .iter()
+                .filter(|s| !parser::RARE_SYLLABLES.contains(&s.as_str()))
+                .chain(
+                    valid
+                        .iter()
+                        .filter(|s| parser::RARE_SYLLABLES.contains(&s.as_str())),
+                )
+            {
+                // 各方案 `lo` 均与 `luo` 同键，固定归到 `luo`，避免无意义的二义展开
+                if has_luo && syllable == "lo" {
+                    continue;
+                }
+                push_unique(&mut out, canonical_syllable(syllable).to_owned());
+            }
+            if out.is_empty()
+                && matches!(initial, "j" | "q" | "x" | "y")
+                && self.finals(second).iter().any(|f| f == "v")
+            {
+                out.push(format!("{initial}u"));
+            }
+        }
+        out
+    }
+
+    /// 两个键拼出的全部音节：普通解码优先，配不出合法音节时再试模糊音补全。
+    pub(crate) fn pairs(&self, first: char, second: char, fuzzy: &FuzzyRules) -> Vec<String> {
+        let exact = self.syllables(first, second);
+        if !exact.is_empty() {
+            return exact;
+        }
+        self.pair(first, second, fuzzy).into_iter().collect()
+    }
+
+    /// 两个键拼成的首选音节；拼不出合法音节时为 `None`。
+    pub fn syllable(&self, first: char, second: char) -> Option<String> {
+        self.syllables(first, second).into_iter().next()
     }
 
     /// 一个全拼音节的主写法（两个键）。测试与文档用；拆成声母 + 韵母后查表，零声母查零声母表。
@@ -278,6 +312,92 @@ impl Layout {
     /// 末尾落单的一键当声母（或元音）前缀；用户自己敲的 `'` 结束当前配对。
     pub fn decode(&self, keys: &str) -> Decoded {
         self.decode_fuzzy(keys, &FuzzyRules::default())
+    }
+
+    /// 全部合法双拼读法（支持自定义双拼一键多韵）：
+    /// 无冲突方案只返回 1 条（与 [`Self::decode_fuzzy`] 完全相同）；
+    /// 某对键对应多个合法音节时展开组合（封顶 16 条，主读法始终排第一）。
+    pub(crate) fn decode_all_fuzzy(&self, keys: &str, fuzzy: &FuzzyRules) -> Vec<Decoded> {
+        const MAX_AMBIGUOUS_READINGS: usize = 16;
+
+        let chars: Vec<char> = keys.chars().collect();
+        let mut paths: Vec<Vec<Unit>> = vec![Vec::with_capacity(chars.len() / 2 + 1)];
+        let mut index = 0;
+        while index < chars.len() {
+            let first = chars[index];
+            if first == '\'' {
+                for path in &mut paths {
+                    path.push(Unit::separator());
+                }
+                index += 1;
+                continue;
+            }
+            let second = chars.get(index + 1).copied().filter(|c| *c != '\'');
+            match second {
+                Some(second) => {
+                    let options = self.pairs(first, second, fuzzy);
+                    if options.is_empty() {
+                        break;
+                    }
+                    let pair_keys: String = [first, second].iter().collect();
+                    if options.len() == 1 {
+                        let pinyin = options.into_iter().next().unwrap();
+                        for path in &mut paths {
+                            path.push(Unit {
+                                keys: pair_keys.clone(),
+                                pinyin: pinyin.clone(),
+                                complete: true,
+                            });
+                        }
+                    } else {
+                        let mut next_paths = Vec::with_capacity(
+                            (paths.len() * options.len()).min(MAX_AMBIGUOUS_READINGS),
+                        );
+                        'outer: for path in &paths {
+                            for pinyin in &options {
+                                if next_paths.len() >= MAX_AMBIGUOUS_READINGS {
+                                    break 'outer;
+                                }
+                                let mut next = path.clone();
+                                next.push(Unit {
+                                    keys: pair_keys.clone(),
+                                    pinyin: pinyin.clone(),
+                                    complete: true,
+                                });
+                                next_paths.push(next);
+                            }
+                        }
+                        paths = next_paths;
+                    }
+                    index += 2;
+                }
+                None => {
+                    let Some(pinyin) = self.partial(first) else {
+                        break;
+                    };
+                    let key_str = first.to_string();
+                    for path in &mut paths {
+                        path.push(Unit {
+                            keys: key_str.clone(),
+                            pinyin: pinyin.clone(),
+                            complete: false,
+                        });
+                    }
+                    index += 1;
+                }
+            }
+        }
+        if paths[0].is_empty()
+            && !chars.is_empty()
+            && let Some(abbreviated) = self.decode_initials(&chars)
+        {
+            return vec![Decoded::new(abbreviated, String::new())];
+        }
+        let tail: String = chars[index..].iter().collect();
+        paths
+            .into_iter()
+            .map(|units| Decoded::new(units, tail.clone()))
+            .collect()
     }
 
     /// 模糊音能补成合法音节时保留原读音，供查询展开与上屏消耗共用。
@@ -374,16 +494,15 @@ fn is_final(final_: &str) -> bool {
 mod tests {
     use crate::shuangpin::Scheme;
 
-    /// 内置方案都写得对；打不出来的只有方案自己让位的那几个（与 `every_syllable_round_trips` 的例外一致）。
+    /// 内置方案都写得对：同键多韵展开成几条读法，全部标准音节都打得出来。
     #[test]
     fn every_builtin_layout_passes_the_check() {
         for scheme in Scheme::ALL {
-            let expected: &[&str] = match scheme {
-                Scheme::Xiaolang => &["eng", "biang", "dia", "nen", "lia"],
-                Scheme::Shoudao => &["dia"],
-                _ => &[],
-            };
-            assert_eq!(scheme.layout().check().unwrap(), expected, "{scheme}");
+            assert_eq!(
+                scheme.layout().check().unwrap(),
+                Vec::<&str>::new(),
+                "{scheme}"
+            );
         }
     }
 
@@ -401,16 +520,16 @@ mod tests {
         assert_eq!(layout.decode("k;").pinyin(), "kuai");
         assert_eq!(layout.decode("os").pinyin(), "zhong");
         assert_eq!(layout.decode("ow").pinyin(), "o");
+        assert_eq!(layout.syllables('o', 'w'), ["o", "zhei"]);
+        assert_eq!(layout.syllables('o', 'z'), ["ou", "zhou"]);
         assert_eq!(layout.syllable('v', 's'), None);
-        // 零声母写法先于声母 + 韵母
-        assert_eq!(layout.check().unwrap(), ["zhei", "zhou"]);
+        // 零声母写法先于声母 + 韵母，两者同键共存均可达到
+        assert!(layout.check().unwrap().is_empty());
 
         layout.set_finals(';', Vec::new());
         assert_eq!(
             layout.check().unwrap(),
-            [
-                "guai", "kuai", "huai", "zhei", "zhou", "zhuai", "chuai", "shuai"
-            ]
+            ["guai", "kuai", "huai", "zhuai", "chuai", "shuai"]
         );
     }
 

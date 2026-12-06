@@ -51,6 +51,19 @@ impl Engine {
                 return result;
             }
         }
+        // 英文头 + 拼音尾整句（`firefoxliulanqi` → Firefox浏览器、`githubvhhc` → GitHub账号）：
+        // 候选音节首项是英文头原字母，上屏吃掉整段，学习键为「英文头 + 尾段全拼」。
+        if !self.zhuyin
+            && candidate.kind == crate::candidate::CandidateKind::Sentence
+            && let Some(head) = self.split_english_head(keys)
+            && candidate
+                .syllables
+                .first()
+                .is_some_and(|first| first == &keys[..head.head_len])
+        {
+            let tail_key = self.choice_input_key(&keys[head.head_len..]);
+            return (keys.len(), format!("{}{tail_key}", &keys[..head.head_len]));
+        }
         // 双拼句末中英混输（`woderust` → 我的rust）：候选音节最后一项是尾段英文原字母，
         // 上屏吃掉整段双拼头 + 英文尾，学习键记为「头段解码全拼 + 英文尾」。
         if self.shuangpin.is_some()

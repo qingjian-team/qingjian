@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod head;
 mod pronunciation;
 mod tail;
 

@@ -1,4 +1,6 @@
-//! 拼音侧的候选生成：切分、拼写纠错、词级查找与排序，再补上整句、英文、快捷与 emoji 候选。
+//! 拼音侧的候选生成：切分、拼写纠错、词级查找与排序；整句、英文、快捷与 emoji 这些附加候选见 [`extras`]。
+
+mod extras;
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -10,11 +12,12 @@ use qingjian_dictionary::{Match, canonical_syllable};
 use crate::correction::edit_distance;
 use crate::engine::keys::{abbreviated_count, choice_key, pattern_key};
 use crate::engine::query::chinese_candidate;
+use crate::engine::query::phonetic::extras::Extras;
 use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES};
 use crate::ranking::{FUZZY_PENALTY, Scored};
 use crate::{
-    Candidate, CandidateKind, CandidateList, Engine, ParseError, Query, Segmentation, Timings,
-    correction, parser, ranking,
+    Candidate, CandidateList, Engine, ParseError, Query, Segmentation, Timings, correction, parser,
+    ranking,
 };
 
 /// 排序用的选择次数里，真在这串键下选过的一次顶这么多次全拼按简拼记的（见 [`ABBREVIATION_CHOICE_PREFIX`]）。
@@ -57,6 +60,17 @@ impl Engine {
         let head_wins = english_tail
             .as_ref()
             .is_some_and(|t| !t.competes || self.mixed_beats_plain(keys, t));
+        // 开头是英文词、后接完整拼音（`firefoxliulanqi` → Firefox浏览器、`githubvhhc` → GitHub账号）：
+        // 句末英文未胜出且不在辅码筛词态时尝试，胜出则走独立分支，避免把尾段拼音词裸放到头段导致上屏消费错位
+        if !head_wins
+            && !self.zhuyin
+            && self.aux_filter().is_none()
+            && let Some(english_head) = self.split_english_head(keys)
+            && (!english_head.competes || self.mixed_head_beats_plain(keys, &english_head))
+            && let Some(query) = self.query_english_head(keys, &english_head, &rest, start)
+        {
+            return Ok(query);
+        }
         let shuangpin_head_decoded = (head_wins && self.shuangpin.is_some())
             .then(|| {
                 english_tail
@@ -295,14 +309,7 @@ impl Engine {
             let hits = self.lookup_all(&positions);
             let whole_split = clean && segmentation.syllables.iter().any(|x| !x.complete);
             if mixed_readings {
-                let seg_key = segmentation.joined("");
-                for hit in &hits {
-                    let weight = self.learner.choice_weight(&seg_key, hit.text);
-                    if weight > 0 {
-                        let entry = mixed_choices.entry((hit.text, hit.pinyin)).or_insert(0);
-                        *entry = (*entry).max(weight);
-                    }
-                }
+                self.note_mixed_choices(&segmentation.joined(""), &hits, &mut mixed_choices);
             }
             if !whole_split && let Some(words) = self.learner.user_words() {
                 user_words.extend(
@@ -392,14 +399,7 @@ impl Engine {
                         .or_insert_with(|| self.lookup_exact_all(&positions[..prefix_len]));
                     if mixed_readings {
                         let prefix_key: String = prefix.iter().map(|p| p.text).collect();
-                        for hit in hits.iter() {
-                            let weight = self.learner.choice_weight(&prefix_key, hit.text);
-                            if weight > 0 {
-                                let entry =
-                                    mixed_choices.entry((hit.text, hit.pinyin)).or_insert(0);
-                                *entry = (*entry).max(weight);
-                            }
-                        }
+                        self.note_mixed_choices(&prefix_key, hits, &mut mixed_choices);
                     }
                     let abbreviated = if pure_abbreviated {
                         0
@@ -685,65 +685,21 @@ impl Engine {
         }
         // 附加候选（英文尾段与补全、快捷、整句、emoji）都没有码：码段非空时排不进码那一列，一律不出
         if aux_code.is_none() {
-            // 词级已有整词逐音节覆盖全部输入（`veg` → 这个、`shij` → 时间、`wsm` → 为什么）：
-            // 双拼 / 注音末尾落单键不是拼错，英文既不抢第一也不补全；
-            // 全拼下仅末尾落单声母（前全后简，`shij`/`wod`/`dans`）时精确英文词（`key`/`went`）照旧，
-            // 但不再把非精确英文补全当首候选、也不出补全；纯简拼（`wsm`/`csh`）的非精确补全同样不抢中文首位
-            let has_whole_word = segmentations.first().is_some_and(|best| {
-                let patterns = best.patterns();
-                items.iter().any(|c| {
-                    c.kind == CandidateKind::Chinese
-                        && c.syllables.len() == patterns.len()
-                        && c.syllables
-                            .iter()
-                            .zip(&patterns)
-                            .all(|(syllable, pattern)| pattern.accepts(syllable))
-                })
-            });
-            let decoded_covered = decoded.is_some()
-                && correction::trailing_single_letter(segmentations.first())
-                && has_whole_word;
-            let suppress_completions =
-                decoded.is_none() && !inner_unlikely && trailing_single && has_whole_word;
-            let english_unlikely = unlikely && !decoded_covered;
-            // 中文优先：整句先进去占第一，英文词紧跟其后（第二）；关掉时英文词先进、整句排在开头的英文后面
-            if self.chinese_first {
-                self.insert_sentence(
-                    &mut items,
-                    &segmentations,
-                    correction.is_none(),
-                    tail.is_empty(),
-                    english_tail.as_ref().filter(|_| correction.is_none()),
+            self.insert_phonetic_extras(
+                &mut items,
+                &Extras {
+                    segmentations: &segmentations,
+                    keys,
+                    decoded: decoded.is_some(),
+                    inner_unlikely,
+                    trailing_single,
+                    unlikely,
+                    clean: correction.is_none(),
+                    tail_empty: tail.is_empty(),
+                    english_tail: english_tail.as_ref(),
                     head_wins,
-                );
-                self.insert_english(
-                    &mut items,
-                    english_unlikely,
-                    has_whole_word,
-                    suppress_completions,
-                );
-            } else {
-                self.insert_english(
-                    &mut items,
-                    english_unlikely,
-                    has_whole_word,
-                    suppress_completions,
-                );
-                self.insert_sentence(
-                    &mut items,
-                    &segmentations,
-                    correction.is_none(),
-                    tail.is_empty(),
-                    english_tail.as_ref().filter(|_| correction.is_none()),
-                    head_wins,
-                );
-            }
-            // 整句也是中文：英文候选按 `english_min_position` 让位（缺省不限制）
-            self.place_english(&mut items);
-            // 快捷候选按敲的键认（`rq` 日期），双拼下也是
-            self.insert_shortcuts(&mut items, keys);
-            self.insert_emoji(&mut items);
-            self.insert_keyword_shortcuts(&mut items);
+                },
+            );
         }
         let rank = start.elapsed();
 
@@ -757,7 +713,11 @@ impl Engine {
         } else if let Some(head_decoded) = shuangpin_head_decoded {
             Some(format!("{}'{tail}", head_decoded.marked()))
         } else {
-            decoded.as_ref().map(|d| d.marked())
+            sources
+                .first()
+                .and_then(|&index| readings.get(index))
+                .or(decoded)
+                .map(|d| d.marked())
         };
         let typed_case =
             (decoded.is_none() && correction.is_none() && self.composition.has_shifted())
@@ -786,5 +746,21 @@ impl Engine {
                 rank,
             },
         })
+    }
+
+    /// 混输时按某条读法的全拼键查这些命中的选择权重，同一个词在几条读法下取大者记进 `into`。
+    fn note_mixed_choices<'a>(
+        &self,
+        key: &str,
+        hits: &[Match<'a>],
+        into: &mut HashMap<(&'a str, &'a str), u32>,
+    ) {
+        for hit in hits {
+            let weight = self.learner.choice_weight(key, hit.text);
+            if weight > 0 {
+                let entry = into.entry((hit.text, hit.pinyin)).or_insert(0);
+                *entry = (*entry).max(weight);
+            }
+        }
     }
 }

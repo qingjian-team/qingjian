@@ -591,3 +591,31 @@ fn without_the_switch_nothing_is_synthesised() {
     }
     assert!(candidates(&engine).is_empty(), "码段对不上时不该有候选");
 }
+
+/// 辅码态挪光标到拼音中间：码段留在末尾（`kai'fa;kf`，不跳成 `kai;kf'fa`），
+/// 候选保持整段拼音 + 码段不变，光标落在拼音中间；此时直接上屏能吃掉整段拼音。
+#[test]
+fn moving_caret_in_aux_keeps_code_at_end_and_candidates_stable() {
+    let mut engine = aux_engine();
+    engine.set_input("kaifa");
+    engine.enter_aux();
+    engine.push_aux_code('k');
+    engine.push_aux_code('f');
+
+    let before_candidates = candidates(&engine);
+    assert_eq!(before_candidates[0], "开发");
+
+    // 往左挪 2 格到 `kai|fa`
+    assert!(engine.move_cursor_left());
+    assert!(engine.move_cursor_left());
+    let query = engine.query().unwrap();
+    assert_eq!(query.marked_text(), "kai'fa;kf");
+    assert_eq!(query.marked_cursor(), 3);
+    assert_eq!(candidates(&engine), before_candidates);
+
+    // 直接选「开发」上屏应吃空整段，不留 `fa`
+    let pick = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&pick), "开发");
+    assert!(engine.composition().is_empty());
+    assert!(!engine.in_aux());
+}

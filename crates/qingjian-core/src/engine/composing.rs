@@ -639,8 +639,12 @@ impl Engine {
             return false;
         }
         let body = self.modes().question_body(text, self.zhuyin);
-        shortcut::could_be_unicode(body)
-            && !(body.bytes().all(|b| b.is_ascii_alphabetic()) && crate::chaizi::has_match(body))
+        let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic())
+            && (crate::chaizi::has_match(body)
+                || self
+                    .shuangpin_chaizi_decoded(body)
+                    .is_some_and(|(decoded, _)| crate::chaizi::has_match(&decoded)));
+        shortcut::could_be_unicode(body) && !chaizi_hit
     }
 
     /// 缓冲区里只有一个 `?`：还没决定是问字还是标点。壳在确认标点时调用 [`Self::restore_bare_question`]。

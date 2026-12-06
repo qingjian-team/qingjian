@@ -15,7 +15,7 @@ mod code;
 mod converting;
 mod diagnosing;
 mod direct_aux;
-mod english_tail;
+mod english_mix;
 mod fusing;
 mod generating;
 mod lookup;
@@ -27,7 +27,7 @@ mod snapshot;
 
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 
-pub(crate) use english_tail::EnglishTail;
+pub(crate) use english_mix::{EnglishHead, EnglishTail};
 pub use result::Query;
 pub(super) use result::{join_marked, join_spelled};
 pub(super) use snapshot::QuerySnapshot;
@@ -160,8 +160,16 @@ impl Engine {
 
     pub(super) fn query_inner(&self) -> Result<Query, ParseError> {
         let start = Instant::now();
-        let keys = self.composition.scope();
-        let rest = self.marked_rest(self.composition.rest());
+        // 引导键辅码态里光标可能被挪到拼音中间改错字，但码段始终套在整段拼音末尾，
+        // 候选与显示都不按光标截成半段（见 `problems/aux-code-follows-caret.md`）。
+        let (keys, rest) = if self.aux_code.is_some() {
+            (self.composition.text(), String::new())
+        } else {
+            (
+                self.composition.scope(),
+                self.marked_rest(self.composition.rest()),
+            )
+        };
         if self.english_mode {
             return Ok(self.query_english(keys, rest, start));
         }

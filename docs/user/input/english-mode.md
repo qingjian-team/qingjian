@@ -103,9 +103,10 @@ macOS 上这两项要先在「切换键」里勾上「单击 Shift」才能用�
 - `key`、`id` 这类既像英文词又可读成拼音的输入，若常选中文词，中文词排在前面，英文词退后。
 - 双拼下末尾还差一个键、且这串键正好拼出词库里的整词时（拼音加加 `veg` → zhe g… → 这个），按中文读法给候选：
   这个排在英文词 `veg` 前面，`Space` 不会再把整串当英文上屏；落单键拼不出整词（`cat`）时英文仍排第一。
-- 一句拼音末尾接一个英文词时，整句直接包含该词：`woxiangxuehaorust` → 我想学好rust，`wodeid` → 我的ID，`yongwindows` → 用Windows。
-  该英文词需在词表中（自己在英文模式输入过的也算）。`database` 这类也可读作拼音的输入，按两种读法的通顺程度排序；`fan`、`to` 这类短词按拼音处理。
-  英文词只认句末，`wozaidebugzhege` 这类位于句中的暂不支持（可先上屏前面的中文，再打英文词）。
+- 一句拼音（全拼与双拼均支持）末尾或开头接一个英文词时，整句直接包含该词：
+  - **句末英文**：`woxiangxuehaorust` → 我想学好rust，`wodeid` → 我的ID，`yongwindows` → 用Windows，小鹤双拼 `woderust` → 我的rust。
+  - **句首英文**：`firefoxliulanqi` → Firefox浏览器，`wifimima` → WiFi密码，`githubzhanghao`（小鹤 `githubvhhc`）→ GitHub账号；候选中同时附带英文词本身，单选英文词时仅消耗英文部分，后续拼音留在组句中继续选择。开头的英文词本身也能读成拼音时（`changju` 的 chang、`sizeyunsuan` 的 size）按拼音处理，不拆。
+  - 该英文词需在词表中（在英文模式输入过的也算）。`database` 这类也可读作拼音的输入，按两种读法的通顺程度排序；`fan`、`to` 按拼音处理；双拼下能完整解成双拼的（小鹤 `make` 即 ma ke）也按拼音处理，不作英文拆分。位于句中的英文词（如 `wozaidebugzhege`）暂不支持，可先上屏前段中文再输入英文词。
 - **字母加汉字的词**直接按「字母 + 拼音」打：`cpan` → C盘，`bzhan` → B站，`txu` → T恤，`agu` → A股，`xguang` → X光。
   U盘 因 `u` 是问字的前缀，打 `youpan`（与 优盘 同音，U盘 排前）。它们也能进整句：`wozaibzhan` → 我在B站。
 - 不想在中文模式里看到英文词，关闭「设置 → 候选」的「打拼音时也给英文词」，英文模式不受影响。

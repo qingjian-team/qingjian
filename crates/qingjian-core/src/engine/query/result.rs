@@ -266,7 +266,8 @@ impl Query {
         (segments, cursor)
     }
 
-    /// 敲的键原样分段：前面留着的词、光标前的键、辅码态的触发键与码段，光标后的键单成一段（`Rest`）。
+    /// 敲的键原样分段：前面留着的词、光标前的键、光标后的键（`Rest`），辅码态的触发键与码段固定留在整串末尾。
+    /// 光标在末尾时落在码段后；挪到拼音中间时落在 `before` 与 `after` 之间，码段始终留在整串末尾。
     fn raw_segments(&self) -> (Vec<MarkedSegment>, usize) {
         let (before, after) = self.text.split_at(self.cursor.min(self.text.len()));
         let mut segments = Vec::with_capacity(5);
@@ -275,6 +276,10 @@ impl Query {
         }
         if !before.is_empty() {
             segments.push(MarkedSegment::new(before.to_owned(), MarkedKind::Typed));
+        }
+        let cursor_before_after = segments.iter().map(|s| s.text.chars().count()).sum();
+        if !after.is_empty() {
+            segments.push(MarkedSegment::new(after.to_owned(), MarkedKind::Rest));
         }
         if let Some(aux) = &self.aux {
             segments.push(MarkedSegment::new(
@@ -285,10 +290,11 @@ impl Query {
                 segments.push(MarkedSegment::new(aux.code.clone(), MarkedKind::AuxCode));
             }
         }
-        let cursor = segments.iter().map(|s| s.text.chars().count()).sum();
-        if !after.is_empty() {
-            segments.push(MarkedSegment::new(after.to_owned(), MarkedKind::Rest));
-        }
+        let cursor = if after.is_empty() {
+            segments.iter().map(|s| s.text.chars().count()).sum()
+        } else {
+            cursor_before_after
+        };
         (segments, cursor)
     }
 
@@ -400,8 +406,9 @@ impl Query {
         if self.decoded_keys && self.cursor == 0 {
             return 0;
         }
-        // 辅码态光标也总在末尾：触发键与码段都拼在最后
-        if self.correction.is_some() || self.decoded_keys || self.aux.is_some() {
+        // 辅码态光标在末尾时落在码段后；挪到拼音中间改字时，全拼按字母数精确定位到拼音段内
+        let aux_at_end = self.aux.is_some() && self.cursor >= self.text.len();
+        if self.correction.is_some() || self.decoded_keys || aux_at_end {
             return self
                 .pinyin_segments(None)
                 .iter()

@@ -21,7 +21,7 @@ impl Layout {
     pub fn decode_mixed(&self, keys: &str, fuzzy: &FuzzyRules) -> Vec<Decoded> {
         let extra = fuzzy.virtual_syllables();
         let fuzzy_trie = (!extra.is_empty()).then(|| parser::SyllableTrie::build(&extra));
-        let mut readings = vec![self.decode_fuzzy(keys, fuzzy)];
+        let mut readings = self.decode_all_fuzzy(keys, fuzzy);
         if let Some(full) = full_pinyin(keys, fuzzy_trie.as_ref()) {
             push_reading(&mut readings, full);
         }

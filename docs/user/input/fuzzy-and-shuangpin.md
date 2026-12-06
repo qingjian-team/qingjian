@@ -58,10 +58,12 @@ description: 选择全拼、九套双拼或大千注音；十条模糊音与自�
 - **`;` 键**：微软 / 搜狗 / 紫光的 `;` 为 ing：打拼音时末尾有落单的声母，`;` 当拼音用（`x;` → xing）；其他情况下仍为标点。Android 的微软双拼键盘把 `;` 放在左下角原来 Shift 的位置（往上一划是 Shift），见 [Android：键盘与打字](../platforms/android.md#键盘)。
 - **ü**：微软 / 搜狗的 ü 键为 `y`：`ny` / `ly` 输入女 / 绿，`jy` / `qy` / `xy` / `yy` 解为 ju / qu / xu / yu，原来的 `ju` / `qu` / `xu` / `yu` 也可继续使用。其他方案也接受各自 ü 键与 j / q / x / y 的组合，但同键已有的读法优先（微软 `jv` 仍为 jue，小浪 `jv` 仍为 jing）。
 - **智能ABC**：翘舌声母以 `a` 为 zh、`e` 为 ch、`v` 为 sh（`ai` → zhi、`ei` → chi、`vi` → shi）。
-- **小浪**：翘舌声母以 `e` 为 zh、`i` 为 ch、`v` 为 sh；`x` 为 ü（`lx` → lü，`nx` → nü，`jx` → ju）；`v` 兼作韵母 uai 与 ing；键位表没列出的韵母按原拼键输入。`en` 与 `eng` 同码（`un`），按 en 处理；`dia` / `dai` 同码按 dai，`lia` / `lai` 同码按 lai，`nen` / `niang` 同码按 niang。
-- **首道**：翘舌声母以 `v` 为 zh、`i` 为 ch、`e` 为 sh；零声母双写首字母或照全拼输入（`aa` `ai` `an` `ao` `oo` `ou` `en` `er`），ang 为 `ay`，e / ei / eng 以 `u` 引导（`ue` `ui` `uf`）；ue 在 `l`（`jl` → jue），üe 单独在 `b`（`lb` → lüe）。`den` / `dia` 同码（`dk`），按 den 处理。
+- **小浪**：翘舌声母以 `e` 为 zh、`i` 为 ch、`v` 为 sh；`x` 为 ü（`lx` → lü，`nx` → nü，`jx` → ju）；`v` 兼作韵母 uai 与 ing；键位表没列出的韵母按原拼键输入。`en` / `eng`（`un`）、`dia` / `dai`、`lia` / `lai`、`nen` / `niang` 等同码音节均展开参与候选与整句竞争。
+- **首道**：翘舌声母以 `v` 为 zh、`i` 为 ch、`e` 为 sh；零声母双写首字母或照全拼输入（`aa` `ai` `an` `ao` `oo` `ou` `en` `er`），ang 为 `ay`，e / ei / eng 以 `u` 引导（`ue` `ui` `uf`）；ue 在 `l`（`jl` → jue），üe 单独在 `b`（`lb` → lüe）。`den` / `dia`（`dk`）同码音节均参与候选与整句竞争。
 - **拼音加加**：翘舌声母以 `v` 为 zh、`u` 为 ch、`i` 为 sh（ch / sh 与小鹤、自然码相反）；主排高频韵母 ai→S、ao→D、an→F、ang→G、ei→W、en→R、eng→T，ing 在 `q`；ü 在 `v`（`nv` 女、`lv` 绿），üe 在 `x`（`jx` → jue、`nx` → nüe）；零声母以双写为主（`aa` `as` `af`、`ee` `er` `eq`、`oo` `op`，注意 en 是 `er`、er 是 `eq`），也兼容 o 前缀（`oa` `oe`）；不用 `;` 键。
 - **紫光**：翘舌声母以 `u` 为 zh、`a` 为 ch、`i` 为 sh（`ui` → zhi、`ai` → chi、`ii` → shi，`a` 与 `i` 兼作韵母）；`;` 为 ing；ü 在 `v`（`nv` 女、`lv` 绿），üe 与 ue、ui 同在 `n`（`jn` → jue、`yn` → yue、`gn` → gui）；零声母只写 `o` + 韵母键，不认双写元音（`aa` 是 cha）也不认双写韵母 `ii` `uu`（那是 shi、zhu）。
+
+双拼同样支持句首与句末中英混输（见 [中英文](english-mode.md#在中文模式里打英文)）、`Shift + U` 后按双拼部件读音拆字（见 [日期、算式与快捷输入](shortcuts.md#按部件拆字)），以及出现非法音节断尾时的相邻换位与邻键容错（正常可解码的双拼输入不受影响）。
 
 键位不合手、或想用的方案不在上面，可以自己做一套，见 [自制方案与码表](../advanced/custom-schemes.md#自制双拼方案)（macOS、Windows、Linux）。
 

@@ -191,16 +191,42 @@ impl Engine {
             None => {
                 // u 开头的英文词不当成问字问题：原样给词，空格可直接上屏
                 let english = self.english_word_candidate(scope);
-                let tail = if english.is_some() {
+                // 英文词归英文词，字照旧跟在后面：`uh` 既是英文的 uh，也是「一」——
+                // 那是笔画输入最基础的入口，不能因为撞上一个英文词就一条字都不给。
+                // `unchanged` 这类长词前面不相干，弱匹配由 `lookup` 的门槛挡着。
+                // 双拼下额外按双拼方案解码部件读音（如小鹤 `Uhoho` → `huohuo` → 炎、`Uujuj` → `shanshan` → 屾），
+                // 同时保留原样全拼与笔画输入（合并去重）。
+                let mut tail = if english.is_some() {
                     scope.to_owned()
                 } else {
                     format!("{prefix}{}", self.marked_rest(body))
                 };
                 let mut items: Vec<Candidate> = english.into_iter().collect();
-                // 英文词归英文词，字照旧跟在后面：`uh` 既是英文的 uh，也是「一」——
-                // 那是笔画输入最基础的入口，不能因为撞上一个英文词就一条字都不给。
-                // `unchanged` 这类长词前面不相干，弱匹配由 `lookup` 的门槛挡着。
-                items.extend(chaizi_candidates(body, self.u_stroke_hint));
+                let raw_chaizi = chaizi_candidates(body, self.u_stroke_hint);
+                if let Some((decoded_body, marked)) = self.shuangpin_chaizi_decoded(body)
+                    && decoded_body != body
+                {
+                    let decoded_chaizi = chaizi_candidates(&decoded_body, self.u_stroke_hint);
+                    let short_strokes = body.len() <= 2
+                        && body
+                            .bytes()
+                            .all(|b| matches!(b, b'h' | b's' | b'p' | b'n' | b'z'));
+                    let (primary, secondary) = if decoded_chaizi.is_empty() || short_strokes {
+                        (raw_chaizi, decoded_chaizi)
+                    } else {
+                        if items.is_empty() {
+                            tail = format!("{prefix}{marked}");
+                        }
+                        (decoded_chaizi, raw_chaizi)
+                    };
+                    for cand in primary.into_iter().chain(secondary) {
+                        if !items.iter().any(|existing| existing.text == cand.text) {
+                            items.push(cand);
+                        }
+                    }
+                } else {
+                    items.extend(raw_chaizi);
+                }
                 if scope == shortcut::UUID_KEYWORD {
                     items.extend(self.generated_candidates(shortcut::UUID_KEYWORD, ""));
                 }
@@ -303,6 +329,26 @@ impl Engine {
             .map(|(_, forms)| forms.clone())
             .unwrap_or_default();
         shortcut::as_candidates(forms)
+    }
+    /// 双拼问字拆字解码：把 `body` 按当前双拼方案解成全拼部件读音（无分隔串 + 带 `'` 显示串）。
+    /// 至少解出一个完整双拼音节且无断尾时才返回（纯单键/纯声母简拼回退不接管笔画与码点）。
+    pub(in crate::engine) fn shuangpin_chaizi_decoded(
+        &self,
+        body: &str,
+    ) -> Option<(String, String)> {
+        let layout = self.shuangpin.as_deref()?;
+        if body.len() < 2 || !body.chars().all(|c| layout.is_key(c) || c == '\'') {
+            return None;
+        }
+        let decoded = layout.decode_fuzzy(body, &self.fuzzy);
+        if !decoded.tail().is_empty()
+            || decoded.pinyin().is_empty()
+            || !decoded.units().iter().any(|u| u.complete)
+        {
+            return None;
+        }
+        let flat: String = decoded.pinyin().chars().filter(|&c| c != '\'').collect();
+        Some((flat, decoded.marked()))
     }
 }
 

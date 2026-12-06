@@ -500,7 +500,7 @@ fn shuangpin_recent_picks_promote_repeated_single_char() {
 
 #[test]
 fn shuangpin_mixed_full_pinyin_respects_learned_choice_by_decoded_pinyin() {
-    // 双拼同时接受全拼（产生多读法）时，历史选词记忆按解码全拼生效，不再被双拼原键漏查
+    // 双拼同时接受全拼（产生多读法）时，选词记忆按解码后的全拼查
     let dictionary =
         Dictionary::parse("你好\tni hao\t90000\n拟好\tni hao\t100\n你哈\tni ha\t500\n").unwrap();
     let mut mixed = Engine::new(dictionary).with_learner(Box::new(WordLearner::default()));
@@ -571,8 +571,10 @@ fn shuangpin_english_tail_commits_and_displays_cleanly() {
         "我\two\t90000\n的\tde\t90000\n我的\two de\t90000\n比起\tbi qi\t90000\n比奇堡\tbi qi bao\t80000\n",
     )
     .unwrap();
-    let english =
-        WordList::parse("rust\trust\t4500\ndatabase\tdatabase\t5000\nbc\tBC\t5000\n").unwrap();
+    let english = WordList::parse(
+        "rust\trust\t4500\ndatabase\tdatabase\t5000\nbc\tBC\t5000\nmake\tmake\t6000\n",
+    )
+    .unwrap();
     let mut engine = Engine::new(dictionary).with_english(english);
     engine.set_shuangpin(Some(Scheme::Xiaohe));
 
@@ -592,6 +594,9 @@ fn shuangpin_english_tail_commits_and_displays_cleanly() {
     // 合法双拼音节（小鹤 `bc` = bao）不被当成 2 字母英文缩写误切
     engine.set_input("biqibc");
     assert_eq!(texts_of(&engine)[0], "比奇堡");
+
+    // 4 个键也能完整解成双拼（小鹤 `make` = ma ke）时尾段同样不切成英文
+    assert!(engine.split_english_tail("wodemake").is_none());
 }
 
 #[test]
@@ -635,4 +640,102 @@ fn shuangpin_spelling_correction_rescues_transposition_and_dead_end_typo() {
     assert!(engine.query().unwrap().correction.is_none());
     engine.set_input("kdf");
     assert!(engine.query().unwrap().correction.is_none());
+}
+
+#[test]
+fn shuangpin_supports_chaizi_under_shifted_u() {
+    let mut engine = xiaohe();
+    // 小鹤：`hoho` = huo'huo → 炎；`ujuj` = shan'shan → 屾
+    engine.set_input("Uhoho");
+    assert!(engine.question_mode());
+    assert!(!engine.unicode_entry(), "拆出字时数字应留给选字");
+    let query = engine.query().unwrap();
+    assert_eq!(query.marked_text(), "Uhuo'huo");
+    assert!(
+        query
+            .candidates
+            .items
+            .iter()
+            .take(5)
+            .any(|c| c.text == "炎"),
+        "{:?}",
+        query
+            .candidates
+            .items
+            .iter()
+            .take(5)
+            .map(|c| &c.text)
+            .collect::<Vec<_>>()
+    );
+
+    engine.set_input("Uujuj");
+    let query = engine.query().unwrap();
+    assert!(
+        query
+            .candidates
+            .items
+            .iter()
+            .take(5)
+            .any(|c| c.text == "屾"),
+        "{:?}",
+        query
+            .candidates
+            .items
+            .iter()
+            .take(5)
+            .map(|c| &c.text)
+            .collect::<Vec<_>>()
+    );
+
+    // 兼顾原有全拼拆字与笔画输入
+    engine.set_input("Uhuohuo");
+    assert!(
+        engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .iter()
+            .take(5)
+            .any(|c| c.text == "炎")
+    );
+    engine.set_input("Uh");
+    assert_eq!(texts_of(&engine)[0], "一");
+}
+
+#[test]
+fn custom_shuangpin_multi_final_key_expands_all_valid_syllables() {
+    // 自定义双拼：`t` 同时映射 `ui` 与 `ie`（#1230），`dt` 同时合法拼出 `dui` 和 `die`
+    let mut layout = Scheme::Xiaohe.layout().clone().with_key("multi_final");
+    layout.set_finals('t', vec!["ui".to_owned(), "ie".to_owned()]);
+    assert_eq!(layout.syllables('d', 't'), ["dui", "die"]);
+
+    let dictionary = Dictionary::parse(
+        "对\tdui\t90000\n爹\tdie\t50000\n对的\tdui de\t800000\n爹妈\tdie ma\t800000\n的\tde\t90000\n妈\tma\t50000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary);
+    engine.set_shuangpin_layout(Some(std::sync::Arc::new(layout)));
+
+    // 单音节两韵母候选都能出
+    engine.set_input("dt");
+    let single = texts_of(&engine);
+    assert!(single.contains(&"对".to_owned()), "{single:?}");
+    assert!(single.contains(&"爹".to_owned()), "{single:?}");
+
+    // 词 / 句按得分自动选出正确韵母，且上屏消费干净
+    engine.set_input("dtde");
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "对的");
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "对的");
+    assert!(engine.composition().is_empty());
+
+    engine.set_input("dtma");
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "爹妈");
+    assert_eq!(query.marked_text(), "die'ma");
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "爹妈");
+    assert!(engine.composition().is_empty());
 }

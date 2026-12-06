@@ -100,6 +100,11 @@ impl Engine {
         source: InputSource,
         used_sense: Option<usize>,
     ) -> String {
+        // 引导键辅码态里候选始终按整段拼音套末尾码段生成；即使光标停在拼音中间，
+        // 上屏时也先对齐到末尾再消费，避免只吃前半截把后半段留在缓冲区。
+        if self.aux_code.is_some() {
+            self.composition.move_end();
+        }
         // 「只上屏某个字」挑出来的这一次（见 `Engine::pick_char`）：取走就清，
         // 免得下一次普通上屏也按挑字处理
         let picked_char = std::mem::take(&mut self.picked_char);
@@ -226,13 +231,23 @@ impl Engine {
             // 模型直接生成的整句可能夹杂英文（`yongdockerbushuhenfangbian`），按整个作用域消耗；
             // 纯汉字且音节对齐的切词与短句选择记忆在下方统一写入
             CandidateKind::Generated => self.whole_scope(),
-            // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前
+            // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前。
+            // 若命中「英文头 + 拼音尾」且用户只选了英文头本身（`firefoxliulanqi` 选 Firefox），只吃英文头、留尾段拼音继续选
             CandidateKind::English | CandidateKind::Shortcut | CandidateKind::Custom(_) => {
                 if candidate.kind == CandidateKind::English {
                     self.learner.record(candidate);
                     self.learner.learn_english(&candidate.text);
+                    let scope = self.composition.scope();
+                    if let Some(head) = self.split_english_head(scope)
+                        && candidate.text.eq_ignore_ascii_case(&scope[..head.head_len])
+                    {
+                        (head.head_len, scope[..head.head_len].to_owned())
+                    } else {
+                        self.whole_scope()
+                    }
+                } else {
+                    self.whole_scope()
                 }
-                self.whole_scope()
             }
         };
         self.apply_retraction(&input, &reading, &candidate.text);

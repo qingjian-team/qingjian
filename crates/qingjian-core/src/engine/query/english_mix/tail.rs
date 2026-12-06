@@ -1,6 +1,9 @@
+//! 「拼音头 + 英文尾」的中英混输：`woxiangxuehaorust` → 我想学好rust，切分、与整段拼音读法比分、拼出整句。
+
+use crate::engine::query::english_mix::english_log_prob;
 use crate::engine::{
-    ENGLISH_SWITCH_PENALTY, ENGLISH_ZIPF_FLOOR, Learner, MIN_COMPLETION_LETTERS,
-    MIN_ENGLISH_TAIL_HEAD_LETTERS, MIN_ENGLISH_TAIL_LETTERS, MIN_PINYIN_LIKE_TAIL_LETTERS,
+    ENGLISH_SWITCH_PENALTY, Learner, MIN_COMPLETION_LETTERS, MIN_ENGLISH_TAIL_HEAD_LETTERS,
+    MIN_ENGLISH_TAIL_LETTERS, MIN_PINYIN_LIKE_TAIL_LETTERS,
 };
 use crate::sentence::Conversion;
 use crate::{Candidate, CandidateKind, Engine, Segmentation, correction, parser};
@@ -21,17 +24,6 @@ pub(crate) struct EnglishTail {
 
     /// 这个英文词的 log 概率（按词表词频估），比分用。
     pub log_prob: f64,
-}
-
-/// wordfreq 的 Zipf 频率（词表里 ×1000 存）换成 log 概率：Zipf z 是每十亿词里 10^z 次，即 log P = (z − 9)·ln 10。
-/// 没有词频的（个人表里的词、`kubectl` 这类技术词）按 Zipf 3（百万分之一）算。
-pub(crate) fn english_log_prob(frequency: Option<u32>) -> f64 {
-    let zipf = frequency
-        .map(|f| f64::from(f) / 1000.0)
-        .filter(|z| *z > 0.0)
-        .unwrap_or(ENGLISH_ZIPF_FLOOR)
-        .max(ENGLISH_ZIPF_FLOOR);
-    (zipf - 9.0) * std::f64::consts::LN_10
 }
 
 impl Engine {
@@ -90,8 +82,10 @@ impl Engine {
             (full.is_some(), unlikely)
         };
         if unlikely {
-            // 拼写纠错能把整段纠成通顺的拼音（`shiide` → 是的，`yingagi` → 应该）：那是敲错，不是英文
-            if self.active_correction(scope).is_some() {
+            // 全拼下拼写纠错能把整段纠成通顺的拼音（`shiide` → 是的，`yingagi` → 应该）：那是敲错，不是英文。
+            // 双拼 26×26 格密度高，4+ 字母英文尾（如 `woderust` 的 `st` 换位成 `ts`=`tong`）容易被误纠，
+            // 故双拼只对短于 MIN_PINYIN_LIKE_TAIL_LETTERS 的英文尾让位给纠错。
+            if shuangpin.is_none() && self.active_correction(scope).is_some() {
                 return None;
             }
             if scope.len() >= MIN_COMPLETION_LETTERS
@@ -117,11 +111,20 @@ impl Engine {
             if len == MIN_ENGLISH_TAIL_LETTERS && !acronym && !known {
                 return None;
             }
+            if shuangpin.is_some()
+                && unlikely
+                && len < MIN_PINYIN_LIKE_TAIL_LETTERS
+                && self.active_correction(scope).is_some()
+            {
+                return None;
+            }
             let tail_is_pinyin = match shuangpin {
                 Some(layout) => layout.decode_fuzzy(tail, &self.fuzzy).is_complete(),
                 None => parser::is_fully_segmentable(tail),
             };
-            if tail_is_pinyin && len < MIN_PINYIN_LIKE_TAIL_LETTERS {
+            // 双拼的尾段能完整解成双拼就不切：4 个键已是两个完整音节（`male` = ma le、`make` = ma ke），
+            // 不像全拼 4 个字母常常只够一个音节
+            if tail_is_pinyin && (shuangpin.is_some() || len < MIN_PINYIN_LIKE_TAIL_LETTERS) {
                 return None;
             }
             let head = &scope[..head_len];
@@ -152,35 +155,6 @@ impl Engine {
         })
     }
 
-    /// 按当前输入方案（全拼或双拼）切分一段拼音，供英文尾比分、补回纯拼音候选与上屏对齐共用。
-    pub(in crate::engine) fn segment_for_english_tail(
-        &self,
-        text: &str,
-    ) -> Option<Vec<Segmentation>> {
-        if let Some(layout) = self.shuangpin.as_deref() {
-            let readings = if self.shuangpin_full_pinyin {
-                layout.decode_mixed(text, &self.fuzzy)
-            } else {
-                vec![layout.decode_fuzzy(text, &self.fuzzy)]
-            };
-            let mut segs: Vec<Segmentation> = Vec::new();
-            for reading in readings {
-                if !reading.tail().is_empty() {
-                    continue;
-                }
-                if let Some(seg) = reading.segmentation()
-                    && !segs
-                        .iter()
-                        .any(|existing| existing.syllables == seg.syllables)
-                {
-                    segs.push(seg);
-                }
-            }
-            return (!segs.is_empty()).then_some(segs);
-        }
-        self.segment(text).ok()
-    }
-
     /// 整段也能读成拼音时两种读法比分：头段整句的得分加英文词的 log 概率、扣掉切到英文的代价，高过整段按拼音读的整句就按英文读。
     /// 拼音读法末尾的单字母也读（`huoz` → 或者，不是 或 + 丢掉 z），两边覆盖同样多的字母才公平。
     /// `wodedatabase`：我的 + database 赢过 我的大塔巴瑟；`womenqubeijing`：我们去北京 赢过 我们去 + Beijing；
@@ -193,7 +167,11 @@ impl Engine {
     ///
     /// 例外：用户已经在这串完整键下明确选过中文词、或整段正好是一个用户自造词（例如 `nailong` 选过 奶龙）时，
     /// 直接按拼音读，不再让英文尾段（`long` → 那long）把整段截断。
-    pub(super) fn mixed_beats_plain(&self, scope: &str, tail: &EnglishTail) -> bool {
+    pub(in crate::engine::query) fn mixed_beats_plain(
+        &self,
+        scope: &str,
+        tail: &EnglishTail,
+    ) -> bool {
         let Some(plain_segmentations) = self.segment_for_english_tail(scope) else {
             return false;
         };
@@ -241,7 +219,11 @@ impl Engine {
     }
 
     /// 整段完整切分是否命中了用户自造词，或用户在这串完整键下明确选过的词库词。
-    fn has_chosen_plain_word(&self, scope: &str, segmentations: &[Segmentation]) -> bool {
+    pub(super) fn has_chosen_plain_word(
+        &self,
+        scope: &str,
+        segmentations: &[Segmentation],
+    ) -> bool {
         let dictionaries = self.all_dictionaries();
         let user_words = self.learner.user_words();
         let choice_scope = self.choice_input_key(scope);
@@ -267,7 +249,7 @@ impl Engine {
 
     /// 头段拼音转成的汉字加上英文尾段：候选的音节是头段的全拼音节加上敲的尾段字母（上屏按它们消耗拼音）。
     /// 头段有占位音节的不出。
-    pub(super) fn mixed_sentence(
+    pub(in crate::engine::query) fn mixed_sentence(
         &self,
         head: &Segmentation,
         tail: &EnglishTail,

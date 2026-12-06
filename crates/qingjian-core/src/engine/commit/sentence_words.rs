@@ -40,6 +40,12 @@ impl Engine {
         {
             return Some(words);
         }
+        if !self.zhuyin
+            && let Some(head) = self.split_english_head(scope)
+            && let Some(words) = self.mixed_head_words(scope, &head, &candidate.text)
+        {
+            return Some(words);
+        }
         let wanted = CHOICE_SENTENCE_CANDIDATES.max(SENTENCE_CANDIDATES);
         if let Some(c) = self.active_correction(scope)
             && let Some(words) =
@@ -193,5 +199,28 @@ impl Engine {
             placeholder: false,
         });
         Some(conversion.words)
+    }
+
+    /// 英文头加上尾段拼音转换，与 `text` 对得上时的词序列。
+    fn mixed_head_words(
+        &self,
+        scope: &str,
+        head: &super::super::query::EnglishHead,
+        text: &str,
+    ) -> Option<Vec<sentence::SentenceWord>> {
+        let segmentations = self.segment_for_english_tail(&scope[head.head_len..])?;
+        let best = self.sentence_segmentation(&segmentations, true)?;
+        let conversion = self.convert_sentence(&best.patterns(), true)?;
+        if format!("{}{}", head.word, conversion.text) != text {
+            return None;
+        }
+        let mut words = Vec::with_capacity(1 + conversion.words.len());
+        words.push(sentence::SentenceWord {
+            text: head.word.clone(),
+            syllables: vec![scope[..head.head_len].to_owned()],
+            placeholder: false,
+        });
+        words.extend(conversion.words);
+        Some(words)
     }
 }
