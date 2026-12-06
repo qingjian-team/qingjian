@@ -79,15 +79,16 @@ Supported on macOS and Windows; on Windows, the candidate window must be drawn b
 
 ## Dachen Zhuyin
 
-Supported on Windows and Linux (Android also has a Zhuyin keyboard), not yet on macOS. With 拼音 (Pinyin) set to 大千注音 (Dachen Zhuyin) under 设置 → 输入 (Settings → Input), you type Zhuyin symbols on the Dachen keyboard layout, and candidates share the same dictionary as full pinyin. While typing, the keys become:
+Supported on Windows, macOS and Linux (Android also has a Zhuyin keyboard). With 拼音 (Pinyin) set to 大千注音 (Dachen Zhuyin) under 设置 → 输入 (Settings → Input), you type Zhuyin symbols on the Dachen keyboard layout, and candidates share the same dictionary as full pinyin. While typing, the keys become:
 
 | Action | Keys |
 |---|---|
-| Commit the highlighted candidate | `Enter` |
+| Commit the highlighted candidate | `Enter` (on Windows and Linux you can change it in the shortcut settings) |
 | Commit the Zhuyin symbols as typed | `Shift + Enter` |
-| First tone / neutral tone | `Space` |
-| Tones and symbols (keep typing, don't pick) | Number keys, `-` `;` `,` `.` `/` |
+| First tone / neutral tone | `Space` (press `Space` again after the tone to pick) |
+| Tones and symbols (keep typing, don't pick) | Main-keyboard number keys, `-` `;` `,` `.` `/` |
+| Common punctuation (avoiding the final keys) | `Ctrl + ,` (，), `Ctrl + .` (。), `Ctrl + ;` (；), `Ctrl + /` or `Ctrl + '` (、), `Ctrl + -` (——) |
+| Type digits and operators directly | Numeric keypad digits and operators |
 
-The Dachen keyboard assigns the number keys and `- ; , . /` to Zhuyin symbols and tones, so with Zhuyin these keys no longer pick words; use `Enter` to pick, and `Space` is the first tone.
+The Dachen keyboard assigns the main-keyboard number keys and `- ; , . /` to Zhuyin symbols and tones, so with Zhuyin the number keys don't pick words directly (after moving to a candidate with the arrow keys, numbers pick); use `Enter` to pick. `Space` adds the first tone when the tone is missing; after the tone, `Space` picks. For the punctuation those keys take over, use `Ctrl + , . ; / ' -`; digits can come from the numeric keypad.
 For a syllable typed with a tone, words with that tone come first (ㄇㄚ with the first tone gives 妈 first, ㄇㄚˇ gives 马 first), and sentences are converted by tone too (ㄨㄛˇ ㄒㄧㄤˇ ㄇㄞˋ gives 我想卖); without a tone there's no restriction.
-On Linux you can also press `Space` after the tone to pick.

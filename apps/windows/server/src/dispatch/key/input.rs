@@ -1,9 +1,9 @@
 //! 按键怎么作用到 Engine / 高亮上。分流规则与 macOS 壳的 `handle_text` / `handle_command` 对齐。
 
 use qingjian_core::candidate::arrows::{Arrow, Focus};
-use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation};
+use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation, zhuyin};
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyModifiers};
-use qingjian_platform::{CommitRoute, NumpadDigit};
+use qingjian_platform::{CommitKey, CommitKeys, CommitRoute, NumpadDigit};
 
 use super::{Effect, codes, with_prefix};
 use crate::dispatch::Router;
@@ -171,6 +171,23 @@ impl Router {
                 Effect::Passthrough
             };
         }
+        // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
+        if self.engine.is_zhuyin_mode()
+            && !event.modifiers.caps
+            && !event.modifiers.english_mode
+            && ctrl_only(event.modifiers)
+            && let Some(key) = zhuyin_ctrl_punct_key(event)
+            && let Some(mark) = zhuyin::punctuation_for(key, self.full_width_for(false))
+        {
+            let prefix = if self.composing() {
+                self.commit_highlighted() + &self.engine.take_held()
+            } else {
+                String::new()
+            };
+            self.engine
+                .note_passthrough(mark.chars().next().unwrap_or(key));
+            return Effect::Changed(Some(format!("{prefix}{mark}")));
+        }
         if event.modifiers.has_command_key() {
             return Effect::Passthrough;
         }
@@ -225,10 +242,18 @@ impl Router {
     }
 
     /// 组句中换过的上屏键（`[shortcut] commit_candidate` / `commit_raw`，怎么分见 `CommitKeys::route`）；
-    /// 注音的空格是一声、回车有自己的规则，不参与。返回 `None` 照原来的分派走。
+    /// 注音下缺省键仍走既有的空格一声 / 回车选词规则，自定义换键时放行生效（#1264），但缺声调时空格仍优先补一声。
     fn apply_commit_key(&mut self, event: &KeyEvent) -> Option<Effect> {
-        if !self.composing() || self.engine.is_zhuyin_mode() {
+        if !self.composing() {
             return None;
+        }
+        if self.engine.is_zhuyin_mode() {
+            if self.engine.zhuyin_needs_tone() && CommitKey::SPACE.matches(event) {
+                return None;
+            }
+            if self.config.commit_keys == CommitKeys::default() {
+                return None;
+            }
         }
         let route = self.config.commit_keys.route(event);
         if route == CommitRoute::Keep {
@@ -391,9 +416,20 @@ impl Router {
     /// 配 `[general] shift_letter = "compose"` 时大写也收进缓冲区（Core 按小写匹配、原样上屏时还原大小写）。
     /// 没在组句时的其他字符走全角标点；组句中会转全角的标点先上屏高亮候选再补标点，其余符号仍进英文直输段（见 apply_printable）。
     fn apply_chinese(&mut self, c: char, event: &KeyEvent) -> Effect {
-        // 注音模式下数字与 `- ; , . /` 就是键盘上的音节键，跟着进缓冲区。
+        // 注音模式下小键盘数字与运算符直接出数字 / 半角符号，不被大千键位吞掉（#397）。
+        if self.engine.is_zhuyin_mode() && codes::is_keypad(event.virtual_key) {
+            if !self.composing() {
+                return self.apply_punctuation(c, event);
+            }
+            let committed = self.commit_highlighted() + &self.engine.take_held();
+            let effect = self.apply_punctuation(c, event);
+            return with_prefix(Some(committed), effect, c);
+        }
+        // 注音模式下主键盘数字与 `- ; , . /` 就是键盘上的音节键，跟着进缓冲区；
+        // 方向键切到候选选词态（`navigated`）后，数字键让给下游选候选。
         let is_zhuyin_key = self.engine.is_zhuyin_mode()
-            && (c.is_ascii_digit() || matches!(c, '-' | ';' | ',' | '.' | '/'));
+            && ((c.is_ascii_digit() && (!self.composing() || !self.navigated))
+                || matches!(c, '-' | ';' | ',' | '.' | '/'));
         if c.is_ascii_lowercase()
             || is_zhuyin_key
             || (c.is_ascii_uppercase() && self.config.shift_letter_compose)
@@ -677,4 +713,19 @@ fn ctrl_without_alt_win(modifiers: KeyModifiers) -> bool {
 fn ctrl_only(modifiers: KeyModifiers) -> bool {
     let chord = modifiers.chord();
     chord.ctrl && !chord.shift && !chord.alt && !chord.win
+}
+
+/// 大千注音 `Ctrl + 标点` 对应的半角标点键（按虚拟键码优先，兼容 Ctrl 组合下 `character` 为控制符或空）。
+fn zhuyin_ctrl_punct_key(event: &KeyEvent) -> Option<char> {
+    match event.virtual_key {
+        0xBC => Some(','),
+        0xBE => Some('.'),
+        0xBA => Some(';'),
+        0xBF => Some('/'),
+        0xDE => Some('\''),
+        0xBD => Some('-'),
+        _ => event
+            .character
+            .filter(|c| matches!(c, ',' | '.' | ';' | '/' | '\'' | '-')),
+    }
 }

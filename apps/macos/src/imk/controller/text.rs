@@ -3,7 +3,7 @@
 use super::*;
 
 impl QingjianInputController {
-    pub(super) fn handle_text(&self, text: &str, client: TextClient<'_>) -> bool {
+    pub(super) fn handle_text(&self, text: &str, keypad: bool, client: TextClient<'_>) -> bool {
         tracing::debug!(%text, "inputText");
         self.note_application(&client);
         let mut composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
@@ -181,6 +181,19 @@ impl QingjianInputController {
             && c.is_ascii_punctuation()
             && page_step.is_none()
             && !(punct_commits && qingjian_core::punctuation::converts(c));
+        // 大千注音模式：小键盘数字与运算符直接出数字/半角符号；主键盘数字与 `- ; , . /` 进注音缓冲区
+        // （方向键选候选中时数字仍选词，与 Windows / Linux 对齐）。
+        let zhuyin = host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false);
+        let navigated = host::with(|h| h.session.navigated).unwrap_or(false);
+        if zhuyin && keypad {
+            if composing {
+                self.commit_highlighted_then(client);
+            }
+            return self.pass_through(c, client);
+        }
+        let is_zhuyin_key = zhuyin
+            && ((c.is_ascii_digit() && (!composing || !navigated))
+                || matches!(c, '-' | ';' | ',' | '.' | '/'));
         // 形码满码再敲字母：有候选时先把高亮候选顶上屏，满码空码时直接清空错码重起（#1001）
         if host::with(|h| h.engine.code_tops(c)).unwrap_or(false) {
             self.commit_highlighted(client);
@@ -188,6 +201,7 @@ impl QingjianInputController {
             host::with(|h| h.engine.clear());
         }
         if c.is_ascii_lowercase()
+            || is_zhuyin_key
             || (composing && c == '\'')
             || semicolon
             || aux_gather
@@ -223,7 +237,7 @@ impl QingjianInputController {
             if c == ' ' {
                 return true;
             }
-            return self.handle_text(text, client);
+            return self.handle_text(text, keypad, client);
         }
         // 按住 Shift 打的大写字母：缺省是临时打英文，先把拼音原样上屏，再把字母交给应用；
         // `[general] shift_letter = "compose"` 时进缓冲区（Core 按小写匹配、原样上屏时还原大写）
@@ -244,7 +258,14 @@ impl QingjianInputController {
         }
         if composing {
             match c {
-                ' ' => return self.commit_highlighted(client),
+                ' ' => {
+                    if host::with(|h| h.engine.zhuyin_needs_tone()).unwrap_or(false) {
+                        host::with(|h| h.engine.push(c));
+                        self.refresh(client);
+                        return true;
+                    }
+                    return self.commit_highlighted(client);
+                }
                 c if let Some(offset) = digit_offset(c) => {
                     if let Some(index) = host::with(|h| h.session.index_on_page(offset)).flatten() {
                         return self.commit_index(index, client);

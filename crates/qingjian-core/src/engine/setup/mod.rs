@@ -34,6 +34,11 @@ impl Engine {
         self.full_width_punctuation = enabled;
     }
 
+    /// 中文模式是否开启全角标点转换。
+    pub fn full_width_punctuation(&self) -> bool {
+        self.full_width_punctuation
+    }
+
     /// 中文标点开着也保持半角的符号（写代码常用的 `` ` `` 之类），只认会转全角的标点（[`crate::punctuation::converts`]）。
     pub fn set_half_width_symbols(&mut self, symbols: &str) {
         self.half_width_symbols = symbols

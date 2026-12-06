@@ -78,3 +78,22 @@ pub fn map_key(key: char) -> Option<Component> {
         _ => None,
     }
 }
+
+/// 大千注音下按 `Ctrl + 標點` 輸出的標點（`, . ; / -` 被注音韻母佔用，#397）。
+/// 中文全角標點開著時輸出全角，關著時輸出對應半角字元。
+pub fn punctuation_for(key: char, full_width: bool) -> Option<&'static str> {
+    Some(match (key, full_width) {
+        (',', true) => "，",
+        (',', false) => ",",
+        ('.', true) => "。",
+        ('.', false) => ".",
+        (';', true) => "；",
+        (';', false) => ";",
+        ('/', true) | ('\'', true) => "、",
+        ('/', false) => "/",
+        ('\'', false) => "'",
+        ('-', true) => "——",
+        ('-', false) => "-",
+        _ => return None,
+    })
+}

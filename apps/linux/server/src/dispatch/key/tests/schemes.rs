@@ -85,3 +85,93 @@ fn zhuyin_symbol_keys_and_tones_are_input_and_enter_selects() {
     let text = &expected.candidates.items[expected.highlight].text;
     assert_eq!(key(&mut router, 13, None, normal).1.as_ref(), Some(text));
 }
+
+#[test]
+fn zhuyin_numpad_digits_and_ctrl_punctuation_avoid_conflicts() {
+    let mut engine = qingjian_core::Engine::new(
+        qingjian_dictionary::Dictionary::parse("你\tni\t100\n拟\tni\t90\n").unwrap(),
+    );
+    engine.set_zhuyin_mode(true);
+    let mut router = crate::dispatch::Router::new(
+        engine,
+        crate::dispatch::RouterConfig {
+            page_size: 5,
+            ..Default::default()
+        },
+    );
+    router.handle(qingjian_platform::protocol::ClientMessage::OpenSession {
+        session: qingjian_platform::protocol::SessionId(1),
+        app: None,
+        protocol: qingjian_platform::protocol::PROTOCOL_VERSION,
+    });
+    let normal = KeyModifiers::default();
+    let ctrl = KeyModifiers {
+        ctrl: true,
+        ..normal
+    };
+
+    // 小键盘数字 0–9 与运算符在注音下直接放行，不当注音音节键（#397）
+    let numpad1 = key(&mut router, 0x61, Some('1'), normal);
+    assert_eq!(numpad1.0, KeyOutcome::Passthrough);
+    assert!(router.engine.composition().is_empty());
+
+    // 组句中敲小键盘数字：先上屏当前候选，再放行数字
+    compose(&mut router, "su3", normal);
+    let numpad5 = key(&mut router, 0x65, Some('5'), normal);
+    assert_eq!(numpad5.1.as_deref(), Some("你5"));
+    assert!(router.engine.composition().is_empty());
+
+    // 非组句下 Ctrl + , . ; / ' - 输出中文标点
+    assert_eq!(
+        key(&mut router, 0xBC, Some(','), ctrl).1.as_deref(),
+        Some("，")
+    );
+    assert_eq!(
+        key(&mut router, 0xBE, Some('.'), ctrl).1.as_deref(),
+        Some("。")
+    );
+    assert_eq!(
+        key(&mut router, 0xBA, Some(';'), ctrl).1.as_deref(),
+        Some("；")
+    );
+    assert_eq!(
+        key(&mut router, 0xDE, Some('\''), ctrl).1.as_deref(),
+        Some("、")
+    );
+
+    // 组句中按 Ctrl + , 先上屏当前候选再补逗号
+    compose(&mut router, "su3", normal);
+    assert_eq!(
+        key(&mut router, 0xBC, Some(','), ctrl).1.as_deref(),
+        Some("你，")
+    );
+    assert!(router.engine.composition().is_empty());
+
+    // 方向键选候选中时主键盘数字可选词，不被注音音节（2 = ㄉ）吞掉
+    compose(&mut router, "su3", normal);
+    key(&mut router, 0x28, None, normal);
+    let second = router.current_frame().candidates.items[1].text.clone();
+    assert_eq!(
+        key(&mut router, b'2' as u32, Some('2'), normal)
+            .1
+            .as_deref(),
+        Some(second.as_str())
+    );
+    assert!(router.engine.composition().is_empty());
+
+    // 自定义上屏键在注音下生效，同时缺声调时空格仍优先补一声（#1264）
+    router.config.commit_keys = qingjian_platform::CommitKeys {
+        candidate: qingjian_platform::CommitKey::Space { shift: true },
+        raw: qingjian_platform::CommitKey::Enter { shift: true },
+    };
+    compose(&mut router, "su", normal);
+    assert!(key(&mut router, 32, Some(' '), normal).1.is_none());
+    let shift_space = KeyModifiers {
+        shift: true,
+        ..normal
+    };
+    assert_eq!(
+        key(&mut router, 32, Some(' '), shift_space).1.as_deref(),
+        Some("你")
+    );
+}

@@ -261,6 +261,7 @@ impl TextService_Impl {
             input.shift_letter_compose,
             input.english_candidates,
         ) || pronounce_key(event, self.shared.composing(), input.pronounce)
+            || zhuyin_punctuation_key(event, input.zhuyin)
             || guard_backspace(event, self.shared.emptied_backspace())
             || (self.shared.composing()
                 && [input.predict, input.single_chars, input.next_word]
@@ -569,6 +570,20 @@ fn is_shift(vk: u32) -> bool {
 /// 配置的发音快捷键吃不吃：只在组句时送 Server 取高亮候选，其余时候照常交给应用。
 fn pronounce_key(event: &KeyEvent, composing: bool, combo: Option<KeyCombo>) -> bool {
     composing && combo.is_some_and(|combo| combo.matches(event))
+}
+
+/// 大千注音下的 `Ctrl + , . ; / ' -` 标点快捷键：中文模式纯 Ctrl 按下时送 Server 出标点（#397）。
+fn zhuyin_punctuation_key(event: &KeyEvent, zhuyin: bool) -> bool {
+    let m = event.modifiers;
+    zhuyin
+        && !m.caps
+        && !m.english_mode
+        && !m.vietnamese_mode
+        && m.ctrl
+        && !m.alt
+        && !m.win
+        && !m.shift
+        && matches!(event.virtual_key, 0xBA | 0xBC | 0xBD | 0xBE | 0xBF | 0xDE)
 }
 
 /// 这一记退格要不要为了「删空保护」吃下来交给 Server 判。

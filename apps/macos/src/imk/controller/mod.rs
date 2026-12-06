@@ -485,6 +485,18 @@ impl QingjianInputController {
         if self.try_enter_translation(key, pressed, client) {
             return true;
         }
+        // 注音模式 Shift+Return 上屏原始注音符号（`ㄋㄧˇ`），普通 Return 上屏高亮候选（对齐 Windows / Linux）。
+        if composing
+            && shift
+            && !command
+            && !control
+            && !option
+            && matches!(key, 36 | 76)
+            && host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false)
+        {
+            self.commit_raw(client);
+            return true;
+        }
         let selector = match key {
             36 | 76 => Some(sel!(insertNewline:)),
             48 if shift => Some(sel!(insertBacktab:)),
@@ -525,14 +537,46 @@ impl QingjianInputController {
             self.refresh(client);
             return true;
         }
+        // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
+        if pressed == Modifiers::CONTROL
+            && let Some(ch) = typed.as_deref().and_then(|t| t.chars().next())
+            && let Some(mark) = host::with(|h| {
+                (!h.english_mode() && h.engine.is_zhuyin_mode())
+                    .then(|| {
+                        qingjian_core::zhuyin::punctuation_for(
+                            ch,
+                            h.engine.full_width_punctuation(),
+                        )
+                    })
+                    .flatten()
+            })
+            .flatten()
+        {
+            if composing {
+                self.commit_highlighted_then(client);
+            }
+            client.insert_text(mark);
+            host::with(|h| {
+                if let Some(first) = mark.chars().next() {
+                    h.engine.note_passthrough(first);
+                }
+            });
+            return true;
+        }
         if command || control {
             return false;
         }
+        let keypad = is_keypad_key(key);
         match event.characters() {
-            Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), client),
+            Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), keypad, client),
             _ => false,
         }
     }
+}
+
+/// macOS 小键盘键码（数字 `0`–`9` 与 `. * + / - =`）：注音模式下不吃成音节键（#397）。
+fn is_keypad_key(key: u16) -> bool {
+    matches!(key, 65 | 67 | 69 | 75 | 78 | 81 | 82..=89 | 91 | 92)
 }
 
 /// 组句中高亮还在第一个时，哪一个方向键拿来打开符号面板（126 为 ↑，125 为 ↓）。
