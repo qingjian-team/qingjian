@@ -25,7 +25,8 @@ impl Engine {
     }
 
     fn lattice_sentence_words(&self, candidate: &Candidate) -> Option<Vec<sentence::SentenceWord>> {
-        let scope = self.composition.scope();
+        let raw_scope = self.composition.scope();
+        let scope = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
         if self.nine_key {
             return self.nine_key_sentence_words(candidate);
         }
@@ -88,7 +89,8 @@ impl Engine {
         if candidate.text.is_empty() || !candidate.text.chars().all(sentence::is_han) {
             return None;
         }
-        let scope = self.composition.scope();
+        let raw_scope = self.composition.scope();
+        let scope = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
         let char_count = candidate.text.chars().count();
         let best = if let Some(c) = self.active_correction(scope) {
             c.segmentation

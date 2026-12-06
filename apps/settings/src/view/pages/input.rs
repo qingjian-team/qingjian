@@ -222,10 +222,15 @@ fn code(ui: &mut Ui<Message>, page: &Page) -> Result<Branch, RenderError> {
         )
     };
     branch(ui, page, "code", head, |ui| {
-        Ok(vec![
+        let mut children = vec![
             code_rule(ui, page, auto_key, auto_on)?,
             code_rule(ui, page, top_key, top_on)?,
-        ])
+        ];
+        if general.scheme() == Scheme::Off {
+            children.push(code_rule(ui, page, "clear_on_empty", entry.clear_on_empty)?);
+        }
+        children.push(code_rule(ui, page, "show_code", entry.show_code)?);
+        Ok(children)
     })
 }
 
@@ -531,6 +536,8 @@ fn code_rule(
             Some("input.mixed_auto_commit_info"),
         ),
         "mixed_top" => ("input.mixed_top", Some("input.mixed_top_info")),
+        "clear_on_empty" => ("input.clear_on_empty", Some("input.clear_on_empty_info")),
+        "show_code" => ("input.show_code", Some("input.show_code_info")),
         "auto_commit" => ("input.auto_commit", None),
         _ => ("input.top", None),
     };

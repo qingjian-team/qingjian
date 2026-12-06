@@ -44,6 +44,8 @@ fn prepared_rules_preserve_the_loaded_table() {
             top: Some(true),
             mixed_auto_commit: Some(true),
             mixed_top: Some(true),
+            show_code: Some(true),
+            clear_on_empty: Some(true),
         },
     );
     let prepared = slot.prepare(&config, Some(&user), None, true);
@@ -55,4 +57,6 @@ fn prepared_rules_preserve_the_loaded_table() {
     assert!(scheme.top);
     assert!(scheme.mixed_auto_commit);
     assert!(scheme.mixed_top);
+    assert!(scheme.show_code);
+    assert!(scheme.clear_on_empty);
 }

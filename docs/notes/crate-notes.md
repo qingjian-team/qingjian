@@ -222,7 +222,7 @@ mac 存在 `Session::spelling`（`Host::follow_highlight`）、Windows / Linux �
   学习组件的注入、学习总开关与五笔组词设置集中在 `engine/setup/learning.rs`；设置页通过 `support::Feature::AutoPhrase` 登记平台支持，与形码一样，Linux 壳接入前标为待实现并隐藏整组控件及搜索项。
   拼音与双拼共用既有规则，不受五笔组词开关和词长限制；整段学习在 `engine/commit/buffer.rs`，配置中自定义短语的读写在 `config/phrases.rs`。
   用户五笔方案显式声明 `phrase_rule = "wubi86"`；词库仓库的随包 `wubi86.qj` 由加载器登记此规则，其他随包形码不默认启用。
-  `CodeScheme::phrase_code` 从 `CodeTable` 缓存的最长单字码取 2+2 / 1+1+2 / 前三字与末字首码。
+  `CodeScheme::phrase_code` 从 `CodeTable` 缓存的最长单字码取 2+2 / 1+1+2 / 前三字与末字首码；`CodeScheme::hint_code` 对单字取全码、多字词走 `phrase_code`。纯 86 五笔下 `Engine::wubi_temp_pinyin` 识别 `z` 前缀走 `query_phonetic` 反查并自动标注五笔编码（`code_input` 排除 `z` 反查免触发满码上屏/顶字，逐词上屏时 `commit` 保留前导 `z`）；`CodeRules::show_code`（`[code.<id>] show_code`，默认关）在纯形码与混输下给候选附带形码编码；`CodeRules::clear_on_empty`（`[code.<id>] clear_on_empty`，默认关）开启后 `Engine::code_clears_empty` 在纯形码满码空码时再敲字母直接清空错码重起（四端壳同步接入）。
   `CommitChain` 的有界形码窗口只组合完整上屏词，首次连续输入即学，拼音与形码来源隔离；编辑、标点、焦点/会话与方案切换打断窗口。
   `FrequencyLearner` 的 `code_words` 独立保存 `learning/user-code-words.tsv`（方案键、词、编码），旧根目录文件及备份由 `UserDirs::prepare` 迁移；查询合并静态表与按方案用户表并去重，满码唯一判断也查用户表；一级简码顺序不变。
   新词增量插入有序码表，不在每次上屏重建全部用户表；删除走 `Learner::forget`，文件纳入 `FrequencyLearner::files` 导出/清空。隐私与学习总开关由 `MutedLearner` 拦截写入。

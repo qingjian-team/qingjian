@@ -310,7 +310,15 @@ impl Engine {
             self.gloss_filler
                 .request(self.translator.language(), &candidate.text);
         }
+        let keep_wubi_temp_z = self.wubi_temp_pinyin(self.composition.scope()).is_some()
+            && consumed < self.composition.scope().len();
         self.composition.drain_prefix(consumed);
+        if keep_wubi_temp_z && !self.composition.scope().is_empty() {
+            let cursor = self.composition.cursor() + 1;
+            self.composition.move_to(0);
+            self.composition.push('z');
+            self.composition.move_to(cursor);
+        }
         // 上屏即收尾：码段清空、回初始态（数字键与「标点先上屏」都走这里）
         self.aux_code = None;
         let buffer_left = !self.composition.is_empty();

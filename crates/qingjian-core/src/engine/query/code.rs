@@ -7,8 +7,8 @@ use crate::engine::keys::choice_key;
 use crate::engine::{Learner, MAX_CANDIDATES};
 use crate::ranking::Scored;
 use crate::{
-    Candidate, CandidateKind, CandidateList, Engine, ParseError, Query, Timings, ranking, sentence,
-    shortcut,
+    Candidate, CandidateKind, CandidateList, CodeScheme, Engine, ParseError, Query, Timings,
+    ranking, sentence, shortcut,
 };
 
 impl Engine {
@@ -38,6 +38,10 @@ impl Engine {
     /// 快捷写法（`rq` / `sj` / `xq`）排在编码打全的字词后面：这几个也是常用字的编码前缀（`rq` 是 的 的 `rqyy`），
     /// 不抢首选；emoji 与「日期 / 时间 / 星期」的快捷写法按上屏的字词配，与拼音一样。
     pub(super) fn query_code(&self, keys: &str, rest: String, start: Instant) -> Query {
+        // 纯 86 五笔下 `z` 开头进入临时拼音反查：走拼音查询并给中文候选附带五笔编码（#355）。
+        if let Some(pinyin) = self.wubi_temp_pinyin(keys) {
+            return self.query_wubi_temp_pinyin(pinyin, keys, rest, start);
+        }
         let (mut query, exact) = self.query_code_counted(keys, rest, start);
         let items = &mut query.candidates.items;
         let shortcuts = shortcut::candidates_with_modes_and_clipboard(
@@ -51,6 +55,31 @@ impl Engine {
         items.splice(position..position, shortcuts);
         self.insert_emoji(items);
         self.insert_keyword_shortcuts(items);
+        query
+    }
+
+    /// 纯五笔 `z` 临时拼音反查：去掉前导 `z` 走拼音查询，并给每个中文候选标出五笔编码以便反查学习。
+    fn query_wubi_temp_pinyin(
+        &self,
+        pinyin: &str,
+        keys: &str,
+        rest: String,
+        start: Instant,
+    ) -> Query {
+        let scheme = self.code.as_ref().expect("只在形码方案下调用");
+        let Ok(mut query) = self.query_phonetic(pinyin, rest.clone(), start) else {
+            return self.query_raw(keys, rest, start);
+        };
+        annotate_code_hints(scheme, &mut query.candidates.items);
+        let body = match &query.correction {
+            Some(correction) => correction.segmentation.joined("'"),
+            None => super::join_marked(&query.segmentations, &query.tail),
+        };
+        query.typed_display = Some(if body.is_empty() {
+            keys.to_owned()
+        } else {
+            format!("z'{body}")
+        });
         query
     }
 
@@ -126,6 +155,7 @@ impl Engine {
         let rank = start.elapsed();
         // `exact` 是排序的最高位，打全的都在最前面
         let exact = scored.iter().take_while(|s| s.hit.exact).count();
+        let show_code = self.code.as_ref().is_some_and(|scheme| scheme.show_code);
         let items: Vec<Candidate> = scored
             .into_iter()
             .map(|s| Candidate {
@@ -135,7 +165,7 @@ impl Engine {
                 syllables: Vec::new(),
                 reading: None,
                 translation: None,
-                aux_code: None,
+                aux_code: show_code.then(|| s.hit.pinyin.to_owned()),
             })
             .collect();
         let query = Query {
@@ -198,14 +228,30 @@ impl Engine {
         let tail = prefixed.split_off(priority);
         // 同一个词可能两边都命中，按文本去重，靠前的那条留着
         let mut seen: HashSet<String> = HashSet::new();
-        let combined: Vec<Candidate> = prefixed
+        let mut combined: Vec<Candidate> = prefixed
             .into_iter()
             .chain(std::mem::take(&mut query.candidates.items))
             .chain(tail)
             .filter(|candidate| seen.insert(candidate.text.clone()))
             .take(MAX_CANDIDATES)
             .collect();
+        if let Some(scheme) = self.code.as_ref().filter(|scheme| scheme.show_code) {
+            annotate_code_hints(scheme, &mut combined);
+        }
         query.candidates.items = combined;
         Ok(query)
+    }
+}
+
+/// 给中文候选（字词、整句、生成）标上形码编码，已带码段的不动。
+fn annotate_code_hints(scheme: &CodeScheme, items: &mut [Candidate]) {
+    for candidate in items {
+        if matches!(
+            candidate.kind,
+            CandidateKind::Chinese | CandidateKind::Sentence | CandidateKind::Generated
+        ) && candidate.aux_code.is_none()
+        {
+            candidate.aux_code = scheme.hint_code(&candidate.text);
+        }
     }
 }

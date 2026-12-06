@@ -167,15 +167,28 @@ fn shuangpin_keys_decode_with_the_chosen_scheme() {
 #[test]
 fn wubi_codes_look_up_the_code_table() {
     let mut session = session();
-    session.set_wubi(true, false);
+    session.set_wubi(true, false, false);
     type_keys(&mut session, "wqvb");
     assert_eq!(session.select(0).commit, "你好");
-    session.set_wubi(true, true);
+    session.set_wubi(true, true, false);
     type_keys(&mut session, "nihao");
     assert_eq!(session.select(0).commit, "你好");
-    session.set_wubi(false, false);
+    session.set_wubi(false, false, false);
     type_keys(&mut session, "nihao");
     assert_eq!(session.select(0).commit, "你好");
+}
+
+#[test]
+fn wubi_clear_on_empty_restarts_from_next_letter() {
+    let mut off = session();
+    off.set_wubi(true, false, false);
+    type_keys(&mut off, "xxxxw");
+    assert_eq!(off.select(0).commit, "", "关着时错码后的字母接着累加");
+
+    let mut on = session();
+    on.set_wubi(true, false, true);
+    type_keys(&mut on, "xxxxwqvb");
+    assert_eq!(on.select(0).commit, "你好");
 }
 
 #[test]

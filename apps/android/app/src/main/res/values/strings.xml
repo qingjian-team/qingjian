@@ -70,6 +70,8 @@
     <string name="shuangpin_hints_note">关掉键面和拼音全键盘一样</string>
     <string name="wubi_mixed_title">五笔拼音混输</string>
     <string name="wubi_mixed_note">五笔里也能直接打拼音，打全码的字词排在前面</string>
+    <string name="wubi_clear_on_empty_title">空码续输自动清码</string>
+    <string name="wubi_clear_on_empty_note">单用五笔敲满 4 码没有候选时，再敲字母就清掉错码重起</string>
     <string name="section_clipboard">剪贴板</string>
     <string name="page_clipboard_sync">局域网同步</string>
     <string name="sync_enabled_title">局域网同步</string>

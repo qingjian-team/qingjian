@@ -236,6 +236,9 @@ impl Router {
             .engine
             .code_tops(character)
             .then(|| self.commit_highlighted());
+        if topped.is_none() && self.engine.code_clears_empty(character) {
+            self.engine.clear();
+        }
         self.engine.push(character);
         let committed: String = topped
             .into_iter()

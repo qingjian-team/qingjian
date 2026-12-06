@@ -501,10 +501,13 @@ impl Router {
         self.apply_printable(c, event)
     }
 
-    /// 字母进缓冲区，带上形码的两条规则：满码再敲字母先把高亮候选顶上屏，敲满唯一的全码直接上屏。
-    /// 返回这一键上屏的文本（两条都触发时是两段连起来）。
+    /// 字母进缓冲区，带上形码的规则：满码再敲字母先把高亮候选顶上屏，满码空码再敲字母清空错码重起（#1001），
+    /// 敲满唯一的全码直接上屏。返回这一键上屏的文本（两条都触发时是两段连起来）。
     fn push_letter(&mut self, c: char) -> Option<String> {
         let topped = self.engine.code_tops(c).then(|| self.commit_highlighted());
+        if topped.is_none() && self.engine.code_clears_empty(c) {
+            self.engine.clear();
+        }
         self.engine.push(c);
         let committed: String = topped
             .into_iter()

@@ -66,8 +66,8 @@ internal object Native {
     /** 双拼方案（空串为全拼）与 preedit 是否显示敲的键。 */
     external fun setShuangpin(handle: Long, scheme: String, rawPreedit: Boolean): String?
 
-    /** 五笔开关；[mixed] 时拼音也开着（混输）。 */
-    external fun setWubi(handle: Long, on: Boolean, mixed: Boolean): String?
+    /** 五笔开关；[mixed] 时拼音也开着（混输）；[clearOnEmpty] 单用五笔时满码空码再敲字母清掉错码。 */
+    external fun setWubi(handle: Long, on: Boolean, mixed: Boolean, clearOnEmpty: Boolean): String?
 
     external fun setOptions(handle: Long, options: String): String?
 

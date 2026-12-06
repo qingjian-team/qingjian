@@ -38,8 +38,9 @@ impl Session {
     }
 
     /// 五笔（86 版）开关，与 PC 的 `[general] code = "wubi86"` 同一套：`mixed` 时拼音也开着（混输，编码打全的五笔候选在前），
-    /// 否则只用形码。组句中的输入先原样上屏。码表读不了就留在拼音，原因写日志。
-    pub fn set_wubi(&mut self, on: bool, mixed: bool) -> Frame {
+    /// 否则只用形码；`clear_on_empty` 同 PC 的 `[code.wubi86] clear_on_empty`（只对单用形码生效）。
+    /// 组句中的输入先原样上屏。码表读不了就留在拼音，原因写日志。
+    pub fn set_wubi(&mut self, on: bool, mixed: bool, clear_on_empty: bool) -> Frame {
         let raw = self.engine.take_raw();
         let scheme = if on {
             CodeTable::from_path(&self.code_table)
@@ -49,6 +50,7 @@ impl Session {
                 .map(|table| {
                     let mut scheme = CodeScheme::new(WUBI_LOG_KEY, table);
                     scheme.wubi_phrases = true;
+                    scheme.clear_on_empty = clear_on_empty;
                     scheme
                 })
                 .ok()

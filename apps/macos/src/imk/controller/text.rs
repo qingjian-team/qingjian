@@ -181,9 +181,11 @@ impl QingjianInputController {
             && c.is_ascii_punctuation()
             && page_step.is_none()
             && !(punct_commits && qingjian_core::punctuation::converts(c));
-        // 形码满码再敲字母：先把高亮候选顶上屏，这个字母起下一段编码
+        // 形码满码再敲字母：有候选时先把高亮候选顶上屏，满码空码时直接清空错码重起（#1001）
         if host::with(|h| h.engine.code_tops(c)).unwrap_or(false) {
             self.commit_highlighted(client);
+        } else if host::with(|h| h.engine.code_clears_empty(c)).unwrap_or(false) {
+            host::with(|h| h.engine.clear());
         }
         if c.is_ascii_lowercase()
             || (composing && c == '\'')

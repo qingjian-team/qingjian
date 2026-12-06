@@ -43,7 +43,8 @@ impl Engine {
         else {
             return;
         };
-        let keys = self.composition.scope();
+        let raw_scope = self.composition.scope();
+        let keys = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
         match english_tail {
             Some(tail) if head_wins => {
                 if let Some(mixed) = self.mixed_sentence(best, tail, typos) {

@@ -259,7 +259,9 @@ impl Engine {
         if conversion.has_placeholder() {
             return None;
         }
-        let typed = &self.composition.scope()[tail.head_len..];
+        let raw_scope = self.composition.scope();
+        let scope = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
+        let typed = &scope[tail.head_len..];
         let mut syllables = conversion.syllables;
         syllables.push(typed.to_owned());
         Some(Candidate {

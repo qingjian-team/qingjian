@@ -145,6 +145,9 @@ class InputSettingsActivity : PageActivity() {
             ui.toggle(R.string.wubi_mixed_title, R.string.wubi_mixed_note, settings.wubiMixed) {
                 prefs.edit().putBoolean(Settings.KEY_WUBI_MIXED, it).apply()
             },
+            ui.toggle(R.string.wubi_clear_on_empty_title, R.string.wubi_clear_on_empty_note, settings.wubiClearOnEmpty) {
+                prefs.edit().putBoolean(Settings.KEY_WUBI_CLEAR_ON_EMPTY, it).apply()
+            },
         )
 
         else -> emptyList()

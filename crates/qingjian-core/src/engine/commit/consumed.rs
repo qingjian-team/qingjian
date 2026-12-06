@@ -51,6 +51,17 @@ impl Engine {
                 return result;
             }
         }
+        // 纯五笔 `z` 临时拼音反查：去掉前导 `z` 对齐拼音，吃满整段连 `z` 一起消耗
+        if let Some(body) = self.wubi_temp_pinyin(keys) {
+            let body_consumed = match self.active_correction(body) {
+                Some(c) => c
+                    .edit
+                    .to_original(self.align(&c.corrected, &candidate.syllables).consumed)
+                    .min(body.len()),
+                None => self.align(body, &candidate.syllables).consumed,
+            };
+            return (1 + body_consumed, choice_key(body, body_consumed));
+        }
         // 英文头 + 拼音尾整句（`firefoxliulanqi` → Firefox浏览器、`githubvhhc` → GitHub账号）：
         // 候选音节首项是英文头原字母，上屏吃掉整段，学习键为「英文头 + 尾段全拼」。
         if !self.zhuyin

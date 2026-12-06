@@ -215,6 +215,8 @@ fn per_scheme_code_rules_go_into_nested_sections() {
     Config::set_value(&path, "code.wubi86", "auto_commit", true).unwrap();
     Config::set_value(&path, "code.wubi86", "mixed_auto_commit", true).unwrap();
     Config::set_value(&path, "code.wubi86", "mixed_top", false).unwrap();
+    Config::set_value(&path, "code.wubi86", "show_code", true).unwrap();
+    Config::set_value(&path, "code.wubi86", "clear_on_empty", true).unwrap();
     Config::set_value(&path, "code.huma", "top", true).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("[code.wubi86]") && !text.contains("[code]\n"));
@@ -226,6 +228,8 @@ fn per_scheme_code_rules_go_into_nested_sections() {
             top: Some(false),
             mixed_auto_commit: Some(true),
             mixed_top: Some(false),
+            show_code: Some(true),
+            clear_on_empty: Some(true),
         }
     );
     assert_eq!(config.code_rules("huma").top, Some(true));

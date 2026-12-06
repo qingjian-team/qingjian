@@ -33,7 +33,7 @@ With Wubi only, a few more rules apply:
 - **Auto-commit unique full codes**: when you've typed all 4 code letters and they match only one word, it's committed without pressing Space. For example, `trwu` commits 我们 directly; `khlg` matches 中国, 跑车 and 跨国, so it waits for you to pick.
 - **Commit on next code**: if you type another letter when the code is already full, the highlighted candidate is committed first and that letter becomes the first code of the next word. For example, typing `trwu` right after `khlg` commits 中国 and then 我们.
 - **Punctuation commits**: typing punctuation such as a comma or full stop commits the highlighted candidate first, followed by the full-width punctuation.
-- **Clear empty codes**: when a code matches no word, Space or punctuation just clears the code instead of putting the letters into your text; press `Enter` if you want the letters.
+- **Clear empty codes**: when a code matches no word, Space or punctuation just clears the code instead of putting the letters into your text; press `Enter` if you want the letters. With 空码续输自动清码 (Clear empty full code on next letter) on, typing another letter after a full 4-letter code with no candidates also clears the wrong code and starts again from the new letter (off by default, so it doesn't get in the way of typing English with `Enter`). On Android the switch is under 设置 → 输入 (Settings → Input) once Wubi is selected.
 
 The first two can be turned off: when Pinyin is 关 (Off), 设置 → 输入 (Settings → Input) shows two switches under 形码 (Shape-based), 满码唯一自动上屏 (Auto-commit unique full codes) and 顶字 (Commit on next code), remembered separately for each shape-based scheme.
 

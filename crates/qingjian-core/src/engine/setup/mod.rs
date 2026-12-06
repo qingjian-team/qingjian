@@ -193,6 +193,20 @@ impl Engine {
         }
     }
 
+    /// 候选旁是否显示形码编码（纯形码与形码混输均生效）。
+    pub fn set_code_show(&mut self, show: bool) {
+        if let Some(code) = &mut self.code {
+            code.show_code = show;
+        }
+    }
+
+    /// 纯形码满码空码后再敲字母是否自动清空错码重起。
+    pub fn set_code_clear_on_empty(&mut self, clear: bool) {
+        if let Some(code) = &mut self.code {
+            code.clear_on_empty = clear;
+        }
+    }
+
     /// 当前的形码码表；`None` 表示走拼音（全拼 / 双拼 / 注音）。
     pub fn code_table(&self) -> Option<&CodeTable> {
         self.code.as_ref().map(|scheme| &scheme.table)

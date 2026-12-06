@@ -139,10 +139,11 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     val wubi: Boolean get() = layout == Settings.Layout.WUBI && chinese
 
-    /** 双拼方案与 preedit 写法、五笔混输（键盘设置里的，同 PC 的 `[general]` 那几项）。 */
+    /** 双拼方案与 preedit 写法、五笔混输与空码清码（键盘设置里的，同 PC 的 `[general]`、`[code.wubi86]` 那几项）。 */
     var shuangpinScheme = Settings.DEFAULT_SHUANGPIN
     var shuangpinRawPreedit = false
     var wubiMixed = false
+    var wubiClearOnEmpty = false
 
     /** 模糊音、中文标点全半角、打拼音时给不给英文词（键盘设置里的，交给 Core）；引擎没装好时先记着。 */
     var options = InputOptions()
@@ -558,7 +559,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         apply(engine.setNineKey(nineKey || fourteenKey, fourteenKey))
         apply(engine.setZhuyin(zhuyin))
         apply(engine.setShuangpin(if (shuangpin) shuangpinScheme else "", shuangpinRawPreedit))
-        apply(engine.setWubi(wubi, wubiMixed))
+        apply(engine.setWubi(wubi, wubiMixed, wubiClearOnEmpty))
     }
 
     /**

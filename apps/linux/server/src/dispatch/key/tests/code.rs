@@ -82,6 +82,19 @@ fn disabled_rules_do_not_commit_automatically() {
 }
 
 #[test]
+fn empty_full_code_clears_and_starts_fresh_on_next_letter() {
+    let mut router = code_router(false);
+    router.engine.set_code_clear_on_empty(true);
+    let modifiers = KeyModifiers::default();
+    compose(&mut router, "zzzz", modifiers);
+    assert_eq!(router.engine.composition().text(), "zzzz");
+    let (_, commit, frame) = key(&mut router, b'g' as u32, Some('g'), modifiers);
+    assert!(commit.is_none());
+    assert_eq!(router.engine.composition().text(), "g");
+    assert_eq!(frame.candidates.items[0].text, "一");
+}
+
+#[test]
 fn mixed_input_keeps_pinyin_and_does_not_auto_commit() {
     let mut router = code_router(true);
     let modifiers = KeyModifiers::default();

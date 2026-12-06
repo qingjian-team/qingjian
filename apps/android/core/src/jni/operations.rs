@@ -241,6 +241,9 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setWubi<'local>
     handle: jlong,
     on: jboolean,
     mixed: jboolean,
+    clear_on_empty: jboolean,
 ) -> jstring {
-    frame(env, handle, |session| session.set_wubi(on != 0, mixed != 0))
+    frame(env, handle, |session| {
+        session.set_wubi(on != 0, mixed != 0, clear_on_empty != 0)
+    })
 }
