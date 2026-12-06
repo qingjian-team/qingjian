@@ -322,6 +322,16 @@ impl Router {
         {
             return Effect::Changed(self.commit_index(index));
         }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`），
+        // 选候选改用 Ctrl + 数字
+        if composing
+            && self.engine.expression_mode()
+            && event.modifiers.ctrl
+            && let Some(digit) = codes::digit_key(event.virtual_key)
+            && let Some(index) = self.slot_index(digit)
+        {
+            return Effect::Changed(self.commit_index(index));
+        }
         if c.is_ascii_alphabetic()
             || (composing && (c.is_ascii_digit() || matches!(c, '_' | '\'' | '-')))
         {
