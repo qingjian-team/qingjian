@@ -312,7 +312,7 @@ impl Feature {
             Self::VocabularyTranslation => &[(PageId::Cloud, "cloud.vocabulary_translation")],
             Self::TranslatePanel => &[(PageId::Shortcuts, "shortcut.translate_panel")],
             Self::Pronounce => &[(PageId::Shortcuts, "shortcut.pronounce")],
-            Self::PickChar => &[(PageId::Shortcuts, "shortcuts.pick_char")],
+            Self::PickChar => &[(PageId::Shortcuts, "shortcut.pick_char")],
             Self::KeyHint => &[(PageId::Input, "input.key_hint")],
             Self::ShowTones => &[(PageId::Candidates, "candidates.show_tones")],
             Self::CandidateDiffHighlight => &[(PageId::Appearance, "appearance.diff_highlight")],

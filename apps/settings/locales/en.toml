@@ -435,13 +435,11 @@ select_third_info = "While composing, press this symbol key to commit the 3rd ca
 syllable_jump = "Jump to syllable by initial"
 syllable_jump_info = "While composing, press {ctrl} plus a letter to jump before a matching syllable; configured shortcuts take priority, and unmatched keys pass through"
 ctrl_key = "Ctrl"
-pick_char = "Pick one character from the word"
-pick_char_info = "While composing, press the key below for the first character of the highlighted candidate or with Shift for the last; consumes the pinyin"
-pick_char_key_info = "While composing, take the first character of the highlighted candidate (Shift for the last)"
+pick_char_info = "While composing, press it for the first character of the highlighted candidate or with Shift for the last"
 unset = "Not set"
 next_word_key_info = "Press while typing to keep a word and move to the next one"
-v_clipboard_cb = "Use the system clipboard when a v-mode argument says `cb`"
-v_clipboard_cb_info = "In `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` the `cb` becomes the current text of the system clipboard; newlines, spaces, semicolons, commas and tabs inside it split the arguments. Off by default: with it off `cb` is just an ordinary argument"
+v_clipboard_cb = "Use system clipboard in v mode"
+v_clipboard_cb_info = "Replaces cb in the arguments with the current system clipboard text, e.g. vstat;cb"
 
 [shortcut]
 clipboard = "Open clipboard"
@@ -477,6 +475,7 @@ is_page_key = "“{key}” is already a page key"
 is_aux_key = "“{key}” is already the auxiliary code trigger"
 single_chars = "Single characters"
 next_word = "Next word"
+pick_char = "Pick one character from candidate"
 
 [phrases]
 add = "Add…"

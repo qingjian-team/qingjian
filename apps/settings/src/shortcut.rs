@@ -76,7 +76,7 @@ impl Shortcut {
             Self::SelectThird => tr("shortcut.select_third"),
             Self::SingleChars => tr("shortcut.single_chars"),
             Self::NextWord => tr("shortcut.next_word"),
-            Self::PickChar => tr("shortcuts.pick_char"),
+            Self::PickChar => tr("shortcut.pick_char"),
         }
     }
 

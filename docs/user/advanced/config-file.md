@@ -38,7 +38,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] aux_code_mode` | 输入 → 辅码模式 | `trigger`（引导键，缺省）或 `direct`（双拼万象式直接辅码；全拼自动回退引导键） |
 | `[general] aux_code_gather_key` | 输入 → 聚拢键 | 双拼直接辅码下 4 码后锁定「2+2」单字的键，缺省 `"/"` |
 | `[general] aux_code_keep_empty` | 输入 → 码删空后留在辅码 | `false` 为删空即退出 |
-| `[general] v_mode_clipboard_cb` | 高级 → v 模式的参数打 `cb` 时用剪贴板内容 | `true` / `false`，缺省 `false`：打开后 `vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成剪贴板历史里最近一条文本（换行、分号、逗号、制表符都当参数分隔）；关着时 `cb` 只是普通参数 |
+| `[general] v_mode_clipboard_cb` | 快捷键 → v 模式用系统剪贴板作参数 | `true` / `false`，缺省 `false`：打开后 `vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成系统剪贴板当前文本（换行、空格、分号、逗号、制表符都当参数分隔）；关着时 `cb` 只是普通参数 |
 | `[general] aux_code_weighting` | 输入 → 码段只调顺序，不筛候选 | `false`（缺省）：码段是过滤器，对不上码的词不出；`true`：码段只调顺序，对不上的词排到后面，一个都对不上时按音节拼出提示词 |
 | `[general] traditional_variant` | 候选 → 输出字形 | `off`、`taiwan`、`hongkong`、`standard`；0.2.1 及以前的 `traditional = true` 按 `taiwan` 读 |
 | `[general] emoji`、`kaomoji`、`symbols` | 候选 → emoji / 颜文字 / 符号 | `0`–`3`，缺省 3 / 1 / 1；以前写的 `emoji = true / false` 相当于 3 / 0 |
