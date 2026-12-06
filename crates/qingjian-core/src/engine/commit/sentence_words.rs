@@ -34,13 +34,19 @@ impl Engine {
         {
             return Some(words);
         }
-        if self.decode(scope).is_none()
+        if !self.zhuyin
             && let Some(tail) = self.split_english_tail(scope)
             && let Some(words) = self.mixed_words(scope, &tail, &candidate.text)
         {
             return Some(words);
         }
         let wanted = CHOICE_SENTENCE_CANDIDATES.max(SENTENCE_CANDIDATES);
+        if let Some(c) = self.active_correction(scope)
+            && let Some(words) =
+                self.matching_sentence_words(&c.segmentation, false, wanted, &candidate.text)
+        {
+            return Some(words);
+        }
         // 混输：候选的文本可能来自任意一条读法的整句转换，逐条对上就取那条的词序列
         let readings = self.decode_readings(scope);
         if !readings.is_empty() {
@@ -77,9 +83,21 @@ impl Engine {
             return None;
         }
         let scope = self.composition.scope();
-        let best = match self.active_correction(scope) {
-            Some(c) => c.segmentation,
-            None => {
+        let char_count = candidate.text.chars().count();
+        let best = if let Some(c) = self.active_correction(scope) {
+            c.segmentation
+        } else {
+            let readings = self.decode_readings(scope);
+            if !readings.is_empty() {
+                let segs: Vec<Segmentation> = readings
+                    .iter()
+                    .filter_map(|reading| reading.segmentation())
+                    .collect();
+                segs.iter()
+                    .find(|seg| seg.syllables.len() == char_count)
+                    .cloned()
+                    .or_else(|| self.sentence_segmentation(&segs, true).cloned())?
+            } else {
                 let (segmentations, _) = self.segment_longest_prefix(scope).ok()?;
                 self.sentence_segmentation(&segmentations, true)?.clone()
             }
@@ -162,8 +180,9 @@ impl Engine {
         tail: &EnglishTail,
         text: &str,
     ) -> Option<Vec<sentence::SentenceWord>> {
-        let segmentations = self.segment(&scope[..tail.head_len]).ok()?;
-        let mut conversion = self.convert_sentence(&segmentations.first()?.patterns(), true)?;
+        let segmentations = self.segment_for_english_tail(&scope[..tail.head_len])?;
+        let best = self.sentence_segmentation(&segmentations, true)?;
+        let mut conversion = self.convert_sentence(&best.patterns(), true)?;
         conversion.text.push_str(&tail.word);
         if conversion.text != text {
             return None;

@@ -51,6 +51,31 @@ impl Engine {
                 return result;
             }
         }
+        // 双拼句末中英混输（`woderust` → 我的rust）：候选音节最后一项是尾段英文原字母，
+        // 上屏吃掉整段双拼头 + 英文尾，学习键记为「头段解码全拼 + 英文尾」。
+        if self.shuangpin.is_some()
+            && candidate.kind == crate::candidate::CandidateKind::Sentence
+            && let Some(tail) = self.split_english_tail(keys)
+            && candidate
+                .syllables
+                .last()
+                .is_some_and(|last| last == &keys[tail.head_len..])
+        {
+            let head_key = self.choice_input_key(&keys[..tail.head_len]);
+            return (keys.len(), format!("{head_key}{}", &keys[tail.head_len..]));
+        }
+        // 双拼断尾纠错生效：按纠正后的双拼串解出全拼对齐，再经编辑映射回原缓冲区的字节消费量
+        if let Some(layout) = self.shuangpin.as_deref()
+            && let Some(c) = self.active_correction(keys)
+        {
+            let decoded = layout.decode_fuzzy(&c.corrected, &self.fuzzy);
+            let pinyin_len = self.align(decoded.pinyin(), &candidate.syllables).consumed;
+            if pinyin_len > 0 {
+                let corrected_keys = decoded.keys_for(pinyin_len);
+                let consumed = c.edit.to_original(corrected_keys).min(keys.len());
+                return (consumed, choice_key(decoded.pinyin(), pinyin_len));
+            }
+        }
         // 混输时候选可能来自全拼或交替读法：挑对得上最多音节的那条读法换算键数与学习键
         let readings = self.decode_readings(keys);
         if !readings.is_empty() {

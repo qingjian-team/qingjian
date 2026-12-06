@@ -9,11 +9,11 @@ use crate::{Engine, sentence};
 const SEGMENTATIONS_TRIED: usize = 16;
 
 impl Engine {
-    /// 当前输入（全拼，查过一次之后）的整句为什么不是 `gold`；整句就是 `gold` 或拼音切不动时为 `None`。
+    /// 当前输入（全拼 / 双拼 / 注音，查过一次之后）的整句为什么不是 `gold`；整句就是 `gold` 或拼音切不动时为 `None`。
     /// 只看不带拼写纠错的整段拼音，与评测集的输入一致。
     pub fn diagnose_sentence(&self, gold: &str, top: Option<&str>) -> Option<sentence::Loss> {
         let keys = self.composition.scope();
-        let (segmentations, _) = self.segment_longest_prefix(keys).ok()?;
+        let segmentations = self.diagnosis_segmentations(keys)?;
         let best = self.sentence_segmentation(&segmentations, true)?;
         let patterns = best.patterns();
         // 与整句首选同一个规则：原样读得通就不加敲错边
@@ -86,10 +86,22 @@ impl Engine {
     /// `gold` 在词图前 `k` 条整句路径里排第几（从 0 起；不在为 `None`）：量词图多交出几条整句给选词模型值不值。
     pub fn sentence_path_rank(&self, gold: &str, k: usize) -> Option<usize> {
         let keys = self.composition.scope();
-        let (segmentations, _) = self.segment_longest_prefix(keys).ok()?;
+        let segmentations = self.diagnosis_segmentations(keys)?;
         let best = self.sentence_segmentation(&segmentations, true)?;
         self.sentence_paths(&best.patterns(), !reads_as_typed(best), false, k)
             .iter()
             .position(|p| p.text == gold)
+    }
+
+    fn diagnosis_segmentations(&self, keys: &str) -> Option<Vec<crate::Segmentation>> {
+        let readings = self.decode_readings(keys);
+        if !readings.is_empty() {
+            let segs: Vec<crate::Segmentation> = readings
+                .iter()
+                .filter_map(|reading| reading.segmentation())
+                .collect();
+            return (!segs.is_empty()).then_some(segs);
+        }
+        self.segment_longest_prefix(keys).ok().map(|(segs, _)| segs)
     }
 }

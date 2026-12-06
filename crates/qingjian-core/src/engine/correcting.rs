@@ -2,14 +2,14 @@
 
 use crate::engine::Learner;
 use crate::engine::keys::reads_as_typed;
+use crate::shuangpin::Layout;
 use crate::{Correction, Engine, correction, parser};
 
 impl Engine {
     /// 这段作用域生效的拼写纠正（带缓存）：拼音不像话、用户没对它回车原样上屏过、
     /// 且一处编辑后能凑出至少一个两音节词时，取整句转换得分最高的那个纠正。
     pub(super) fn active_correction(&self, scope: &str) -> Option<Correction> {
-        // 双拼敲错一个键换掉的是整个声母 / 韵母，全拼那套「一处编辑」的纠错模型不适用
-        if self.shuangpin.is_some() {
+        if self.zhuyin || self.nine_key {
             return None;
         }
         // 形码敲的是字根编码，不是拼音；混输下码长以内可能是编码，超过码长才只剩拼音
@@ -23,9 +23,183 @@ impl Engine {
         {
             return cached.clone();
         }
-        let found = self.find_correction(scope);
+        let found = if let Some(layout) = self.shuangpin.as_deref() {
+            self.find_shuangpin_correction(scope, layout)
+        } else {
+            self.find_correction(scope)
+        };
         *self.correction_cache.borrow_mut() = Some((scope.to_owned(), found.clone()));
         found
+    }
+
+    /// 双拼断尾 / 退化简拼时的轻量纠错：
+    /// 正常双拼（含末尾等待第二键）完全不触发；仅当出现非法音节断尾或整串退化为纯声母简拼时，
+    /// 尝试「相邻两键换位」与「断尾处的键盘物理邻键替换」，用整句语言模型得分裁决。
+    fn find_shuangpin_correction(&self, scope: &str, layout: &Layout) -> Option<Correction> {
+        if !self.spelling_correction
+            || !(correction::MIN_LETTERS..=correction::MAX_LETTERS).contains(&scope.len())
+            || !scope.chars().all(|c| layout.is_key(c))
+            || self.learner.raw_count(scope) > 0
+        {
+            return None;
+        }
+        if self
+            .english
+            .as_ref()
+            .is_some_and(|english| english.get(scope).is_some())
+        {
+            return None;
+        }
+        // 双拼同时接受全拼时，整段已是合法完整全拼就不纠
+        if self.shuangpin_full_pinyin && self.is_fully_segmentable(scope) {
+            return None;
+        }
+        let orig = layout.decode_fuzzy(scope, &self.fuzzy);
+        let pure_initials = orig.tail().is_empty()
+            && !orig.units().is_empty()
+            && orig
+                .units()
+                .iter()
+                .all(|u| !u.complete && !u.is_separator());
+        // 正常双拼（整段完整，或只有末尾 1 键在等韵母）直接放行，零开销零误伤
+        if orig.tail().is_empty() && !pure_initials {
+            return None;
+        }
+
+        let chars: Vec<char> = scope.chars().collect();
+        let n = chars.len();
+        let mut variants: Vec<(correction::Edit, String, crate::Segmentation)> = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        // 1. 相邻两键换位：允许整段完整，或仅末尾 1 键待补（手快按反时不必等下一个音节打完）
+        for i in 0..n - 1 {
+            if chars[i] == chars[i + 1] {
+                continue;
+            }
+            let mut next = chars.clone();
+            next.swap(i, i + 1);
+            let candidate: String = next.iter().collect();
+            if !seen.insert(candidate.clone()) {
+                continue;
+            }
+            let decoded = layout.decode_fuzzy(&candidate, &self.fuzzy);
+            if !decoded.tail().is_empty() {
+                continue;
+            }
+            let Some(seg) = decoded.segmentation() else {
+                continue;
+            };
+            let ok = seg.syllables.len() >= 2
+                && (seg.incomplete_count() == 0
+                    || (seg.incomplete_count() == 1 && seg.last_is_partial()));
+            if ok {
+                variants.push((
+                    correction::Edit::Transpose {
+                        index: i,
+                        first: chars[i],
+                        second: chars[i + 1],
+                    },
+                    candidate,
+                    seg,
+                ));
+            }
+        }
+
+        // 2. 断尾处的物理邻键替换：要求替换后全部音节完整
+        let break_pos = if orig.tail().is_empty() {
+            0
+        } else {
+            chars.len().saturating_sub(orig.tail().chars().count())
+        };
+        let mut positions = Vec::with_capacity(3);
+        if break_pos > 0 {
+            positions.push(break_pos - 1);
+        }
+        if break_pos < n {
+            positions.push(break_pos);
+        }
+        if break_pos + 1 < n {
+            positions.push(break_pos + 1);
+        }
+        let alphabet: Vec<char> = ('a'..='z')
+            .chain(layout.uses_semicolon().then_some(';'))
+            .collect();
+        for pos in positions {
+            let from = chars[pos];
+            for &to in &alphabet {
+                if to == from || !shuangpin_adjacent(from, to) {
+                    continue;
+                }
+                let mut next = chars.clone();
+                next[pos] = to;
+                let candidate: String = next.iter().collect();
+                if !seen.insert(candidate.clone()) {
+                    continue;
+                }
+                let decoded = layout.decode_fuzzy(&candidate, &self.fuzzy);
+                if !decoded.is_complete() {
+                    continue;
+                }
+                let Some(seg) = decoded.segmentation() else {
+                    continue;
+                };
+                if seg.syllables.len() >= 2 && seg.incomplete_count() == 0 {
+                    variants.push((
+                        correction::Edit::Substitute { index: pos, from },
+                        candidate,
+                        seg,
+                    ));
+                }
+            }
+        }
+
+        // 若有完全完整的变体，优先只在完整变体中挑（避免残缺换位靠高频前缀抢走完整解）
+        if variants.iter().any(|(_, _, s)| s.incomplete_count() == 0) {
+            variants.retain(|(_, _, s)| s.incomplete_count() == 0);
+        }
+
+        let mut best: Option<(f64, f64, Correction)> = None;
+        for (edit, corrected, segmentation) in variants {
+            let Some(conversion) = self.convert_sentence(&segmentation.patterns(), false) else {
+                continue;
+            };
+            if conversion.has_placeholder() {
+                continue;
+            }
+            let transpose = matches!(edit, correction::Edit::Transpose { .. });
+            let score = conversion.score - self.typo_costs.correction_cost(transpose, 0);
+            let undiscounted = conversion.score - self.typo_costs.correction_cost(false, 0);
+            if best.as_ref().is_none_or(|(b, _, _)| score > *b) {
+                best = Some((
+                    score,
+                    undiscounted,
+                    Correction {
+                        original: scope.to_owned(),
+                        corrected,
+                        edit,
+                        segmentation,
+                    },
+                ));
+            }
+        }
+        let (_, undiscounted, found) = best?;
+        // 退化为纯声母简拼时，只有纠正后明显胜过原简拼读法才纠；断尾输入则无原样整句得分，直接救活
+        if pure_initials {
+            let raw_score = orig
+                .segmentation()
+                .and_then(|seg| self.convert_sentence(&seg.patterns(), false))
+                .filter(|conversion| !conversion.has_placeholder())
+                .map(|conversion| conversion.score);
+            if raw_score.is_some_and(|raw| undiscounted <= raw) {
+                return None;
+            }
+        }
+        tracing::debug!(
+            original = %found.original,
+            corrected = %found.corrected,
+            "shuangpin spelling correction applied"
+        );
+        Some(found)
     }
 
     pub(super) fn find_correction(&self, scope: &str) -> Option<Correction> {
@@ -135,4 +309,15 @@ impl Engine {
         );
         Some(found)
     }
+}
+
+/// QWERTY 物理邻键（补上微软 / 搜狗双拼 `;` 键与其相邻的 `l` / `p`）。
+fn shuangpin_adjacent(a: char, b: char) -> bool {
+    if a == ';' {
+        return matches!(b, 'l' | 'p');
+    }
+    if b == ';' {
+        return matches!(a, 'l' | 'p');
+    }
+    correction::typo::adjacent(a, b)
 }

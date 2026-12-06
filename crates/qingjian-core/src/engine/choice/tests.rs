@@ -586,3 +586,68 @@ fn round2_snapshot_matches_fresh_query_and_invalidates_on_mutations() {
             .all(|c| c.text != "开罚")
     );
 }
+
+/// 严格对齐的假选词模型：只接受全拼与音节完全一致的输入（模拟真实知意 `InputVocab::align`）。
+struct StrictPrefers(&'static str);
+
+impl ChoiceModel for StrictPrefers {
+    fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
+        (syllables.concat() == keys).then(|| vec![1; syllables.len()])
+    }
+
+    fn letter_units(&self, _keys: &str) -> Vec<u32> {
+        vec![1]
+    }
+
+    fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
+        texts
+            .iter()
+            .map(|t| if *t == self.0 { 100.0 } else { 0.0 })
+            .collect()
+    }
+}
+
+#[test]
+fn shuangpin_aligns_decoded_pinyin_for_choice_reranking_and_chosen_long_word() {
+    // 小鹤双拼 `kdfa` 解码为 `kaifa`：知意重排应对齐解码后的全拼而非双拼原键 `kdfa`
+    let mut engine =
+        Engine::new(Dictionary::parse("开发\tkai fa\t9000\n开罚\tkai fa\t10\n").unwrap())
+            .with_learner(Box::<Choices>::default());
+    engine.set_shuangpin(Some(crate::shuangpin::Scheme::Xiaohe));
+    engine.set_choice_model(Some(Arc::new(StrictPrefers("开罚"))));
+
+    engine.set_input("kdfa");
+    assert_eq!(first_texts(&engine), ["开发", "开罚"]);
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine), ["开罚", "开发"]);
+
+    // 3+ 字长词被用户选过后，双拼下同样按解码全拼键保护，不被选词模型翻回
+    let mut long_engine = Engine::new(
+        Dictionary::parse("为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n吗\tma\t90000\n")
+            .unwrap(),
+    )
+    .with_learner(Box::<Choices>::default());
+    long_engine.set_shuangpin(Some(crate::shuangpin::Scheme::Xiaohe));
+    long_engine.set_choice_model(Some(Arc::new(StrictPrefers("为侵权吗"))));
+
+    // 小鹤：wei=ww, qin=qb, quan=qr, ma=ma
+    long_engine.set_input("wwqbqrma");
+    let _ = long_engine.query().unwrap();
+    settle(&mut long_engine);
+    assert_eq!(first_texts(&long_engine)[0], "为侵权吗");
+
+    let alt = long_engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "未侵权吗" && c.kind == CandidateKind::Sentence)
+        .unwrap();
+    long_engine.commit(&alt);
+
+    long_engine.set_input("wwqbqrma");
+    let _ = long_engine.query().unwrap();
+    settle(&mut long_engine);
+    assert_eq!(first_texts(&long_engine)[0], "未侵权吗");
+}

@@ -149,20 +149,15 @@ impl Engine {
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
     pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) -> Option<ChoiceRequest> {
         let choice = self.choice.as_ref()?;
-        let keys: String = self
-            .composition
-            .scope()
-            .chars()
-            .filter(|c| *c != '\'')
-            .collect();
         let english = self.english_mode;
+        let scope = self.composition.scope();
+        let keys = self.choice_alignment_keys(scope, items, english, &*choice.model)?;
         // 英文模式只比英文补全，和敲的一样的那个词留在原位；中文模式只比中文，夹在里面的英文词、emoji 不动
         let mut whole: Vec<(usize, Vec<u32>)> = Vec::new();
         // 敲错边读出的备选不比：知意把 `suran` 的 虽然 当成 `su` 是 `sui` 的简拼对齐上，重排里的语言模型分与位置先验
         // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）。
         // 用户在这串键下手动降权的候选也不参与重排，避免选词模型把刚降权的词又拉回首位。
         let corrected = self.corrected_alternates.borrow();
-        let scope = self.composition.scope();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
             if corrected.contains(&candidate.text)
                 || self.learner.demotion(scope, &candidate.text) > 0
@@ -276,6 +271,76 @@ impl Engine {
             items.insert(whole[0].0, candidate);
         }
         None
+    }
+
+    /// 给选词模型对齐（`ChoiceModel::align`）与长期选词保护用的全拼键串：
+    /// - 英文模式或全拼直接去掉 `'`；
+    /// - 双拼直接辅码命中整段时，用首条全覆盖候选的音节串；
+    /// - 双拼 / 注音用整段解干净后的全拼串（混输多读法时取能与主候选对齐的那条）；
+    /// - 解不完（含未解尾巴或英文尾段）返回 `None`，不拿半截读法错比。
+    fn choice_alignment_keys(
+        &self,
+        scope: &str,
+        items: &[Candidate],
+        english: bool,
+        model: &dyn ChoiceModel,
+    ) -> Option<String> {
+        let literal = || scope.chars().filter(|c| *c != '\'').collect();
+        if english || (self.shuangpin.is_none() && !self.zhuyin) {
+            return Some(literal());
+        }
+        if self.direct_aux_active() {
+            let snapshot = self.direct_aux_consumptions.borrow();
+            if snapshot.scope == scope && !snapshot.consumptions.is_empty() {
+                return items.iter().find_map(|candidate| {
+                    if !matches!(
+                        candidate.kind,
+                        CandidateKind::Chinese | CandidateKind::Sentence
+                    ) || candidate.syllables.is_empty()
+                    {
+                        return None;
+                    }
+                    let covers_all = snapshot.consumptions.iter().any(|(t, k, s, consumed)| {
+                        *consumed == scope.len()
+                            && t == &candidate.text
+                            && *k == candidate.kind
+                            && s == &candidate.syllables
+                    });
+                    covers_all.then(|| candidate.syllables.concat())
+                });
+            }
+        }
+        let complete: Vec<String> = self
+            .decode_readings(scope)
+            .into_iter()
+            .filter(|decoded| decoded.tail().is_empty() && !decoded.pinyin().is_empty())
+            .map(|decoded| {
+                decoded
+                    .pinyin()
+                    .chars()
+                    .filter(|c| *c != '\'')
+                    .collect::<String>()
+            })
+            .collect();
+        match complete.as_slice() {
+            [] => None,
+            [only] => Some(only.clone()),
+            many => {
+                // 混输多读法：优先用能对齐到首个中文/整句候选的那条全拼读法
+                let lead = items.iter().find(|c| {
+                    matches!(c.kind, CandidateKind::Chinese | CandidateKind::Sentence)
+                        && !c.syllables.is_empty()
+                });
+                if let Some(lead) = lead
+                    && let Some(matched) = many
+                        .iter()
+                        .find(|pinyin| model.align(pinyin, &lead.syllables).is_some())
+                {
+                    return Some(matched.clone());
+                }
+                Some(many[0].clone())
+            }
+        }
     }
 
     /// 用户在这串键下选得比模型挑的 `best` 多的三字及以上词或整句、或用户自造词（在 `whole` 里的序号）：

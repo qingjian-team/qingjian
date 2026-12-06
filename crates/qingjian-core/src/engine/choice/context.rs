@@ -55,8 +55,18 @@ impl Engine {
             };
             last_word(&context, model)
         };
-        let keys: String = scope.chars().filter(|&c| c != '\'').collect();
-        if previous.is_none() && !self.recent_picks.has(&keys) {
+        let keys = self.choice_input_key(scope);
+        let has_recent = if self.nine_key {
+            slots.iter().any(|&index| {
+                items[index]
+                    .syllables
+                    .first()
+                    .is_some_and(|s| self.recent_picks.has(s))
+            })
+        } else {
+            self.recent_picks.has(&keys)
+        };
+        if previous.is_none() && !has_recent {
             return;
         }
         let ngram = self.learner.user_ngram();
@@ -72,7 +82,15 @@ impl Engine {
                     let pair = ngram.map_or(0, |n| n.pair(Some(previous), &candidate.text));
                     CONTEXT_LM_WEIGHT * lm + USER_PAIR_WEIGHT * f64::from(pair).ln_1p()
                 });
-                let recent = self.recent_picks.count(&keys, &candidate.text) as f64;
+                let recent_key = if self.nine_key {
+                    candidate
+                        .syllables
+                        .first()
+                        .map_or(keys.as_str(), String::as_str)
+                } else {
+                    keys.as_str()
+                };
+                let recent = self.recent_picks.count(recent_key, &candidate.text) as f64;
                 let score = context + CHINESE_RANK_LOG_PROB[rank] + RECENT_PICK_WEIGHT * recent;
                 (score, candidate.clone())
             })

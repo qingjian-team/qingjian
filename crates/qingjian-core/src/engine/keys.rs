@@ -146,6 +146,19 @@ impl Engine {
     pub(in crate::engine) fn is_fully_segmentable(&self, text: &str) -> bool {
         parser::is_fully_segmentable_with_extra(text, self.fuzzy_trie.as_ref())
     }
+
+    /// 按输入串查学习记录（`choice_weight` / `recent_picks`）用的键：
+    /// 双拼 / 注音在整段解干净时用解码后的全拼（与 `consumed_by` / `whole_scope` 存的一致），
+    /// 全拼或解不完的输入照原样去掉 `'`。
+    pub(in crate::engine) fn choice_input_key(&self, scope: &str) -> String {
+        if let Some(decoded) = self.decode(scope)
+            && decoded.tail().is_empty()
+            && !decoded.pinyin().is_empty()
+        {
+            return choice_key(decoded.pinyin(), decoded.pinyin().len());
+        }
+        choice_key(scope, scope.len())
+    }
 }
 
 /// 按输入串记选择用的键：作用域开头 `len` 个字节里的字母（去掉分隔符 `'`），

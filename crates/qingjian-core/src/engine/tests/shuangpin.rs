@@ -475,3 +475,164 @@ fn fuzzy_final_syllable_consumes_all_its_keys() {
         engine.composition().text()
     );
 }
+
+#[test]
+fn shuangpin_recent_picks_promote_repeated_single_char() {
+    // 无选词模型时，双拼连续挑同音次选单字（小鹤 `hc` = hao），第 4 次应靠 `recent_picks` 提前
+    let dictionary = Dictionary::parse("好\thao\t90000\n号\thao\t10000\n").unwrap();
+    let mut engine = Engine::new(dictionary);
+    engine.set_shuangpin(Some(Scheme::Xiaohe));
+    for _ in 0..3 {
+        engine.set_input("hc");
+        let pick = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "号")
+            .unwrap();
+        engine.commit(&pick);
+    }
+    engine.set_input("hc");
+    assert_eq!(texts_of(&engine)[0], "号");
+}
+
+#[test]
+fn shuangpin_mixed_full_pinyin_respects_learned_choice_by_decoded_pinyin() {
+    // 双拼同时接受全拼（产生多读法）时，历史选词记忆按解码全拼生效，不再被双拼原键漏查
+    let dictionary =
+        Dictionary::parse("你好\tni hao\t90000\n拟好\tni hao\t100\n你哈\tni ha\t500\n").unwrap();
+    let mut mixed = Engine::new(dictionary).with_learner(Box::new(WordLearner::default()));
+    mixed.set_shuangpin(Some(Scheme::Xiaohe));
+    mixed.set_shuangpin_full_pinyin(true);
+
+    mixed.set_input("nihao");
+    let pick = mixed
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "拟好")
+        .unwrap();
+    mixed.commit(&pick);
+
+    mixed.set_input("nihao");
+    assert_eq!(texts_of(&mixed)[0], "拟好");
+}
+
+#[test]
+fn shuangpin_uses_generative_p2c_with_decoded_pinyin() {
+    use crate::sentence::SentenceScorer;
+
+    struct ExpectFullPinyin(&'static str, &'static str);
+    impl SentenceScorer for ExpectFullPinyin {
+        fn score(&self, _context: &str, _keys: &str, texts: &[&str]) -> Vec<f64> {
+            vec![-1.0; texts.len()]
+        }
+        fn generate(&self, keys: &str, _beam: usize, _max_chars: usize) -> Vec<String> {
+            if keys == self.0 {
+                vec![self.1.to_owned()]
+            } else {
+                Vec::new()
+            }
+        }
+        fn generates(&self) -> bool {
+            true
+        }
+    }
+
+    let dictionary = Dictionary::parse(
+        "我\two\t900000\n想\txiang\t500000\n开发\tkai fa\t900000\n世界\tshi jie\t500000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary).with_sentence_scorer(
+        Box::new(ExpectFullPinyin("woxiangkaifashijie", "我想开发视界")),
+        None,
+        None,
+        None,
+    );
+    engine.set_shuangpin(Some(Scheme::Xiaohe));
+    // 小鹤 6 音节（达 GENERATED_LEAD_MIN_SYLLABLES）：wo=wo, xiang=xl, kai=kd, fa=fa, shi=ui, jie=jp
+    engine.set_input("woxlkdfauijp");
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "我想开发视界");
+    assert_eq!(query.candidates.items[0].kind, CandidateKind::Generated);
+
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "我想开发视界");
+    assert!(engine.composition().is_empty());
+}
+
+#[test]
+fn shuangpin_english_tail_commits_and_displays_cleanly() {
+    let dictionary = Dictionary::parse(
+        "我\two\t90000\n的\tde\t90000\n我的\two de\t90000\n比起\tbi qi\t90000\n比奇堡\tbi qi bao\t80000\n",
+    )
+    .unwrap();
+    let english =
+        WordList::parse("rust\trust\t4500\ndatabase\tdatabase\t5000\nbc\tBC\t5000\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    engine.set_shuangpin(Some(Scheme::Xiaohe));
+
+    engine.set_input("woderust");
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "我的rust");
+    assert_eq!(query.marked_text(), "wo'de'rust");
+
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "我的rust");
+    assert!(
+        engine.composition().is_empty(),
+        "残留：{}",
+        engine.composition().text()
+    );
+
+    // 合法双拼音节（小鹤 `bc` = bao）不被当成 2 字母英文缩写误切
+    engine.set_input("biqibc");
+    assert_eq!(texts_of(&engine)[0], "比奇堡");
+}
+
+#[test]
+fn shuangpin_spelling_correction_rescues_transposition_and_dead_end_typo() {
+    let dictionary = Dictionary::parse(
+        "你\tni\t90000\n好\thao\t90000\n你好\tni hao\t900000\n开发\tkai fa\t500000\n开\tkai\t50000\n发\tfa\t50000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary);
+    engine.set_shuangpin(Some(Scheme::Xiaohe));
+
+    // 1a. 相邻两键按反（退化为纯声母简拼）：小鹤 `inhc`（`in` 非法，退化成 ch'n'h'c）→ `nihc`（你好）
+    engine.set_input("inhc");
+    let query = engine.query().unwrap();
+    assert_eq!(query.correction.as_ref().unwrap().corrected, "nihc");
+    assert_eq!(query.candidates.items[0].text, "你好");
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "你好");
+    assert!(engine.composition().is_empty());
+
+    // 1b. 相邻两键按反（句尾断尾）：小鹤 `kdaf`（`af` 非法断尾）→ `kdfa`（开发）
+    engine.set_input("kdaf");
+    let query = engine.query().unwrap();
+    assert_eq!(query.correction.as_ref().unwrap().corrected, "kdfa");
+    assert_eq!(query.candidates.items[0].text, "开发");
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "开发");
+    assert!(engine.composition().is_empty());
+
+    // 2. 断尾物理邻键错敲：`kdfq`（小鹤 `fq` 非法断尾，`q` 与 `a` 相邻）→ `kdfa`（开发）
+    engine.set_input("kdfq");
+    let query = engine.query().unwrap();
+    assert_eq!(query.correction.as_ref().unwrap().corrected, "kdfa");
+    assert_eq!(query.candidates.items[0].text, "开发");
+    let top = query.candidates.items[0].clone();
+    assert_eq!(engine.commit(&top), "开发");
+    assert!(engine.composition().is_empty());
+
+    // 3. 正常双拼与末尾待补单键不触发误纠
+    engine.set_input("kdfa");
+    assert!(engine.query().unwrap().correction.is_none());
+    engine.set_input("kdf");
+    assert!(engine.query().unwrap().correction.is_none());
+}

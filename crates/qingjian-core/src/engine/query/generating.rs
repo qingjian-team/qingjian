@@ -31,9 +31,34 @@ fn is_p2c_key_byte(b: u8) -> bool {
         )
 }
 
+/// [`Engine::generated_sentence_candidates`] 的结果。
+pub(in crate::engine) struct GeneratedSentences {
+    /// 生成的整句与各自的 P2C 分，最好的在前。
+    pub candidates: Vec<(Candidate, f64)>,
+    /// 为真时排在词图整句前面，否则跟在词图第一条整句后面。
+    pub lead: bool,
+    pub mode: GenerationMode,
+    /// 拼音干净（整段切满、没有残缺音节、没纠错），联合排序只在这时做。
+    pub clean: bool,
+    /// 送给生成器的按键：全拼是原样的按键，双拼 / 注音是解码后的全拼；联合排序补分要用同一串。
+    pub model_keys: String,
+}
+
+impl GeneratedSentences {
+    fn none() -> Self {
+        Self {
+            candidates: Vec::new(),
+            lead: false,
+            mode: GenerationMode::Full,
+            clean: false,
+            model_keys: String::new(),
+        }
+    }
+}
+
 impl Engine {
     /// 模型直接按整段按键生成的整句候选，最好的在前；不该生成或生成不出来时是空的。
-    /// 第二项为真时这些候选排在词图的整句前面，否则跟在词图第一条整句后面。
+    /// `lead` 为真时这些候选排在词图的整句前面，否则跟在词图第一条整句后面。
     ///
     /// 接了生成器（[`Self::generates_sentences`]）时拼音干净的输入也生成，够 [`GENERATED_LEAD_MIN_SYLLABLES`] 个音节的
     /// 排在词图前面（`sentences` 是词图给出的整句，整段就是一个词、词图不出整句时不抢那个词的位置），更短的排第二；拼音没打完（只有末尾一个残缺音节）或敲错纠正过时
@@ -55,57 +80,74 @@ impl Engine {
     /// 漏网的是「英文词本身就是合法拼音、连纠错都不用」那种（`zhegeapihenhaoyong` 的 `api` 读成 `a pi`），
     /// 光看切分分不出来，要等整句评测给出「生成常态参与排序」的结论再说。
     ///
-    /// 双拼 / 注音不走：它们的按键不是模型训练时见过的那套字母。
+    /// 双拼 / 注音的按键不是模型训练时见过的那套字母：只在接了生成器、整段干净解完（没有句末英文、
+    /// 没纠错、没有残缺音节）时，把解码后的全拼串送给生成器；没接生成器时不走。
     pub(in crate::engine) fn generated_sentence_candidates(
         &self,
         best: &Segmentation,
         keys: &str,
         corrected: bool,
+        tail_empty: bool,
         sentences: &[Candidate],
-    ) -> (Vec<(Candidate, f64)>, bool, GenerationMode, bool) {
-        if keys.len() < MIN_GENERATED_LETTERS
-            || self.shuangpin.is_some()
-            || self.zhuyin
-            || !keys.bytes().all(is_p2c_key_byte)
-            || !keys.bytes().any(|b| b.is_ascii_alphabetic())
-        {
-            return (Vec::new(), false, GenerationMode::Full, false);
-        }
-        // `best.letters()` 只计入切出来的字母（不含 `'`、数字或符号），全字母且切满才算完整覆盖
-        let pure_lowercase = keys.bytes().all(|b| b.is_ascii_lowercase());
-        let covers_all = pure_lowercase && best.letters() == keys.len();
-        let incomplete = best.incomplete_count();
-        let clean = incomplete == 0 && covers_all && !corrected;
+    ) -> GeneratedSentences {
         let generator = self.generates_sentences();
-        if clean && !generator {
-            return (Vec::new(), false, GenerationMode::Full, false);
-        }
-        let unfinished = incomplete == 1 && best.last_is_partial() && covers_all;
-        let has_implied = best.syllables.iter().any(|s| s.implied.is_some());
-        let abbreviated = covers_all
-            && !corrected
-            && (incomplete >= 2 || (incomplete == 1 && !best.last_is_partial()) || has_implied);
-        let mode = if corrected {
-            GenerationMode::Typo
-        } else if unfinished {
-            GenerationMode::Partial
-        } else if abbreviated {
-            GenerationMode::Abbreviated
+        let (model_keys, mode, clean, lead) = if self.shuangpin.is_some() || self.zhuyin {
+            if !generator || !tail_empty || corrected || best.incomplete_count() > 0 {
+                return GeneratedSentences::none();
+            }
+            let pinyin = best.joined("");
+            if pinyin.len() < MIN_GENERATED_LETTERS
+                || !pinyin.bytes().all(|b| b.is_ascii_lowercase())
+            {
+                return GeneratedSentences::none();
+            }
+            let lead =
+                !sentences.is_empty() && best.syllables.len() >= GENERATED_LEAD_MIN_SYLLABLES;
+            (pinyin, GenerationMode::Full, true, lead)
         } else {
-            GenerationMode::Full
+            if keys.len() < MIN_GENERATED_LETTERS
+                || !keys.bytes().all(is_p2c_key_byte)
+                || !keys.bytes().any(|b| b.is_ascii_alphabetic())
+            {
+                return GeneratedSentences::none();
+            }
+            // `best.letters()` 只计入切出来的字母（不含 `'`、数字或符号），全字母且切满才算完整覆盖
+            let pure_lowercase = keys.bytes().all(|b| b.is_ascii_lowercase());
+            let covers_all = pure_lowercase && best.letters() == keys.len();
+            let incomplete = best.incomplete_count();
+            let clean = incomplete == 0 && covers_all && !corrected;
+            if clean && !generator {
+                return GeneratedSentences::none();
+            }
+            let unfinished = incomplete == 1 && best.last_is_partial() && covers_all;
+            let has_implied = best.syllables.iter().any(|s| s.implied.is_some());
+            let abbreviated = covers_all
+                && !corrected
+                && (incomplete >= 2 || (incomplete == 1 && !best.last_is_partial()) || has_implied);
+            let mode = if corrected {
+                GenerationMode::Typo
+            } else if unfinished {
+                GenerationMode::Partial
+            } else if abbreviated {
+                GenerationMode::Abbreviated
+            } else {
+                GenerationMode::Full
+            };
+            let lead = if clean {
+                !sentences.is_empty() && best.syllables.len() >= GENERATED_LEAD_MIN_SYLLABLES
+            } else {
+                !generator || !(unfinished || corrected || abbreviated)
+            };
+            (keys.to_owned(), mode, clean, lead)
         };
-        let lead = if clean {
-            !sentences.is_empty() && best.syllables.len() >= GENERATED_LEAD_MIN_SYLLABLES
-        } else {
-            !generator || !(unfinished || corrected || abbreviated)
-        };
-        let mut out: Vec<(Candidate, f64)> = Vec::new();
-        for (text, score) in self.generated_sentences_scored_with_mode(keys, mode) {
+        let mut candidates: Vec<(Candidate, f64)> = Vec::new();
+        for (text, score) in self.generated_sentences_scored_with_mode(&model_keys, mode) {
             // 一个汉字都没有的（整段被当成英文原样抄回来）不算候选：那条路英文词表那边本来就有
-            if !text.chars().any(sentence::is_han) || out.iter().any(|(c, _)| c.text == text) {
+            if !text.chars().any(sentence::is_han) || candidates.iter().any(|(c, _)| c.text == text)
+            {
                 continue;
             }
-            out.push((
+            candidates.push((
                 Candidate {
                     text,
                     kind: CandidateKind::Generated,
@@ -118,10 +160,16 @@ impl Engine {
             ));
         }
         // 异步打分器还没生成出来：把词图整句一并记下补分，生成结果回来那次查询就能直接联合排序
-        if out.is_empty() && clean && generator && !self.language_model.is_empty() {
+        if candidates.is_empty() && clean && generator && !self.language_model.is_empty() {
             let texts: Vec<&str> = sentences.iter().map(|c| c.text.as_str()).collect();
-            self.prefetch_p2c_scores(keys, mode, &texts);
+            self.prefetch_p2c_scores(&model_keys, mode, &texts);
         }
-        (out, lead, mode, clean)
+        GeneratedSentences {
+            candidates,
+            lead,
+            mode,
+            clean,
+            model_keys,
+        }
     }
 }

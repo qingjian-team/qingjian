@@ -46,10 +46,10 @@ impl Engine {
         let readings = self.decode_readings(keys);
         let decoded = readings.first();
         let scope: &str = decoded.map_or(keys, |d| d.pinyin());
-        // 末尾是英文词（`woxiangxuehaorust`）：拼音候选与整句只按头段算，尾段整个跟在整句后面。
+        // 末尾是英文词（`woxiangxuehaorust` / 双拼 `woderust`）：拼音候选与整句只按头段算，尾段整个跟在整句后面。
         // 整段也能读成拼音时（`database`、`…rust` 当简拼）两种读法比分，英文赢了才按头段算，
         // 输了整段按拼音读、英文读法排在拼音整句后面
-        let english_tail = if decoded.is_none() {
+        let english_tail = if !self.zhuyin {
             self.split_english_tail(keys)
         } else {
             None
@@ -57,7 +57,18 @@ impl Engine {
         let head_wins = english_tail
             .as_ref()
             .is_some_and(|t| !t.competes || self.mixed_beats_plain(keys, t));
+        let shuangpin_head_decoded = (head_wins && self.shuangpin.is_some())
+            .then(|| {
+                english_tail
+                    .as_ref()
+                    .and_then(|t| self.decode(&keys[..t.head_len]))
+            })
+            .flatten();
         let parsed = match (decoded, &english_tail) {
+            (Some(_), Some(tail)) if head_wins => self
+                .segment_for_english_tail(&keys[..tail.head_len])
+                .map(|s| (s, "", vec![]))
+                .ok_or(ParseError::NoSegmentation),
             (Some(_), _) => {
                 // 混输：每条读法各给一条切分（解不动的尾巴留在主读法上）
                 let mut segs: Vec<Segmentation> = Vec::new();
@@ -101,9 +112,20 @@ impl Engine {
                 (s, tail, sources)
             }),
         };
-        // 连第一个字母都切不动（`impor`）：拼音这边没戏，但英文词 / 补全、快捷候选还可以有
+        // 连第一个字母都切不动（`impor`）：双拼若首音节就敲错（如小鹤 `nohc` → `nihc`）先试纠错，
+        // 仍救不回来再只出英文词 / 补全、快捷候选
+        let early_correction = if parsed.is_err() && self.shuangpin.is_some() && !head_wins {
+            self.active_correction(keys)
+        } else {
+            None
+        };
         let (segmentations, tail, sources) = match parsed {
             Ok(parsed) => parsed,
+            Err(_) if early_correction.is_some() => (
+                vec![early_correction.as_ref().unwrap().segmentation.clone()],
+                "",
+                vec![0],
+            ),
             Err(error) => {
                 let mut items = Vec::new();
                 self.insert_english(&mut items, true, false, false);
@@ -147,8 +169,15 @@ impl Engine {
         let inner_unlikely = correction::unlikely_pinyin(judged, tail);
         let trailing_single = correction::trailing_single_letter(judged);
         let unlikely = inner_unlikely || trailing_single;
-        let correction = if unlikely {
-            self.active_correction(scope)
+        let correction = if early_correction.is_some() {
+            early_correction
+        } else if unlikely && !head_wins {
+            let target = if self.shuangpin.is_some() {
+                keys
+            } else {
+                scope
+            };
+            self.active_correction(target)
         } else {
             None
         };
@@ -158,8 +187,9 @@ impl Engine {
                 None => (segmentations, tail, sources),
             };
         // 混输时同一段键有多条读法，切分的全拼长度在不同读法之间不可比（双拼展开与全拼不一定同长），
-        // 覆盖量一律换算成敲了多少键来比；非混输仍是字母数
-        let mixed_readings = readings.len() > 1;
+        // 覆盖量一律换算成敲了多少键来比；非混输（以及英文尾胜出或纠错生效时）仍是字母数
+        let mixed_readings =
+            readings.len() > 1 && correction.is_none() && !(english_tail.is_some() && head_wins);
         // 第 `index` 条切分的前 `syllables` 个音节吃掉多少覆盖量（混输按键，非混输按字母）。
         // `keys_for` 收的是全拼串的字节偏移，音节之间有 `'`，所以字母数要加上分隔符数量
         let span =
@@ -223,6 +253,9 @@ impl Engine {
             .any(|s| s.syllables.iter().all(|x| x.complete));
         // 盖住整段、不靠拆开音节读出的用户词（自造词、接受过的云端词）：(词, 拼音)
         let mut user_words: HashSet<(&str, &str)> = HashSet::new();
+        // 混输（双拼同时接受全拼）时 `coverage` 按原始键数算，不同读法对应不同长度的全拼前缀；
+        // 上屏记的是解码全拼，这里按每条读法的全拼前缀查好选择权重，避免拿双拼原键去查全拼记录而查不到。
+        let mut mixed_choices: HashMap<(&str, &str), u32> = HashMap::new();
         for (index, segmentation) in segmentations.iter().enumerate() {
             let reading = sources
                 .get(index)
@@ -261,6 +294,16 @@ impl Engine {
             // 没有替代写法时每条命中都是敲的原音节，`penalty` 直接给 0（单字母简拼能命中几万条）
             let hits = self.lookup_all(&positions);
             let whole_split = clean && segmentation.syllables.iter().any(|x| !x.complete);
+            if mixed_readings {
+                let seg_key = segmentation.joined("");
+                for hit in &hits {
+                    let weight = self.learner.choice_weight(&seg_key, hit.text);
+                    if weight > 0 {
+                        let entry = mixed_choices.entry((hit.text, hit.pinyin)).or_insert(0);
+                        *entry = (*entry).max(weight);
+                    }
+                }
+            }
             if !whole_split && let Some(words) = self.learner.user_words() {
                 user_words.extend(
                     words
@@ -347,6 +390,17 @@ impl Engine {
                     let hits = memo
                         .entry(pattern_key(prefix))
                         .or_insert_with(|| self.lookup_exact_all(&positions[..prefix_len]));
+                    if mixed_readings {
+                        let prefix_key: String = prefix.iter().map(|p| p.text).collect();
+                        for hit in hits.iter() {
+                            let weight = self.learner.choice_weight(&prefix_key, hit.text);
+                            if weight > 0 {
+                                let entry =
+                                    mixed_choices.entry((hit.text, hit.pinyin)).or_insert(0);
+                                *entry = (*entry).max(weight);
+                            }
+                        }
+                    }
                     let abbreviated = if pure_abbreviated {
                         0
                     } else {
@@ -385,7 +439,14 @@ impl Engine {
         // 同输入串（候选覆盖的那段字母）下选过的优先；上下文是上一个上屏的词（句首为 None）：
         // `ba` 在「做了」后面出 吧、句首出 把
         let log_total = (self.total_frequency() as f64).max(1.0).ln();
-        let letters = if mixed_readings {
+        let shuangpin_corrected = self.shuangpin.is_some() && correction.is_some();
+        let letters = if shuangpin_corrected {
+            correction
+                .as_ref()
+                .map_or_else(String::new, |c| c.segmentation.joined(""))
+        } else if let Some(head_decoded) = &shuangpin_head_decoded {
+            choice_key(head_decoded.pinyin(), head_decoded.pinyin().len())
+        } else if mixed_readings {
             choice_key(keys, keys.len())
         } else {
             choice_key(scope, scope.len())
@@ -405,7 +466,8 @@ impl Engine {
         } else {
             Vec::new()
         };
-        // 纠错生效时覆盖的是纠正后的字母，换算回原串再查「这个输入串下选过什么」
+        // 纠错生效时覆盖的是纠正后的字母，换算回原串再查「这个输入串下选过什么」；
+        // 双拼纠错时学习键本来就是纠正后的全拼，直接按覆盖字母数截取
         // 全拼选过、按简拼另记的选择（`^ss`），按覆盖到的长度先拼好键：几万条命中逐条拼键太慢
         let abbreviation_keys: Vec<String> = (0..=letters.len())
             .map(|end| format!("{ABBREVIATION_CHOICE_PREFIX}{}", &letters[..end]))
@@ -418,6 +480,7 @@ impl Engine {
             .map(|key| self.learner.has_choices_for(key))
             .collect();
         let any_choice_possible = !lifted.is_empty()
+            || !mixed_choices.is_empty()
             || literal_has_choice.iter().any(|&b| b)
             || abbr_has_choice.iter().any(|&b| b);
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
@@ -425,9 +488,13 @@ impl Engine {
             if !any_choice_possible {
                 return 0;
             }
-            let covered = correction
-                .as_ref()
-                .map_or(item.coverage, |c| c.edit.to_original(item.coverage));
+            let covered = if shuangpin_corrected {
+                item.coverage
+            } else {
+                correction
+                    .as_ref()
+                    .map_or(item.coverage, |c| c.edit.to_original(item.coverage))
+            };
             let covered = if mixed_readings {
                 letters_before_key
                     .get(covered)
@@ -446,6 +513,16 @@ impl Engine {
                     .map_or(0, |input| self.learner.choice_weight(input, item.hit.text))
             } else {
                 0
+            };
+            let chosen = if mixed_readings {
+                chosen.max(
+                    mixed_choices
+                        .get(&(item.hit.text, item.hit.pinyin))
+                        .copied()
+                        .unwrap_or(0),
+                )
+            } else {
+                chosen
             };
             let by_full_pinyin = if abbr_has_choice.get(covered).copied().unwrap_or(false) {
                 abbreviation_keys
@@ -635,6 +712,7 @@ impl Engine {
                     &mut items,
                     &segmentations,
                     correction.is_none(),
+                    tail.is_empty(),
                     english_tail.as_ref().filter(|_| correction.is_none()),
                     head_wins,
                 );
@@ -655,6 +733,7 @@ impl Engine {
                     &mut items,
                     &segmentations,
                     correction.is_none(),
+                    tail.is_empty(),
                     english_tail.as_ref().filter(|_| correction.is_none()),
                     head_wins,
                 );
@@ -673,7 +752,13 @@ impl Engine {
             .as_ref()
             .filter(|_| head_wins)
             .map_or(tail, |t| &keys[t.head_len..]);
-        let typed_display = decoded.as_ref().map(|d| d.marked());
+        let typed_display = if correction.is_some() {
+            None
+        } else if let Some(head_decoded) = shuangpin_head_decoded {
+            Some(format!("{}'{tail}", head_decoded.marked()))
+        } else {
+            decoded.as_ref().map(|d| d.marked())
+        };
         let typed_case =
             (decoded.is_none() && correction.is_none() && self.composition.has_shifted())
                 .then(|| self.composition.typed_scope());

@@ -2,6 +2,7 @@
 
 use crate::engine::choice::char_emission;
 use crate::engine::keys::{choice_key, reads_as_typed};
+use crate::engine::query::generating::GeneratedSentences;
 use crate::engine::query::{EnglishTail, leading_english};
 use crate::engine::{
     ALTERNATE_MIN_SYLLABLES, CHOICE_SENTENCE_CANDIDATES, Learner, RESCORE_PATHS,
@@ -25,6 +26,7 @@ impl Engine {
         items: &mut Vec<Candidate>,
         segmentations: &[Segmentation],
         typos: bool,
+        tail_empty: bool,
         english_tail: Option<&EnglishTail>,
         head_wins: bool,
     ) {
@@ -50,7 +52,7 @@ impl Engine {
                 // 整段读成拼音的那条本来就是「另一种读法」，只给一条：与比分时同一种切分，取原样读的那条（第二条是纠正）。
                 // 英文尾胜出时词级只查了头段拼音，整段最优路径恰好是主词库里的单整词（如 `nailong` → 奶龙）时，
                 // `plain_sentence` 会误以为词级已出而返回空，这里补回（或从头段长补全里提上来）放到第二位，避免候选沉底或蒸发。
-                let segmentations = self.segment(keys).ok();
+                let segmentations = self.segment_for_english_tail(keys);
                 if tail.competes
                     && let Some((full, full_conversion)) = segmentations
                         .as_deref()
@@ -75,8 +77,13 @@ impl Engine {
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
                 // `typos` 为假就是拼写纠错已经生效（见调用处），那时 `best` 是纠正后的切分
                 // 接了生成器时拼音干净的输入也是生成的在前，没打完、纠正过的词图在前（见 `generated_sentence_candidates`）
-                let (generated, lead, gen_mode, gen_clean) =
-                    self.generated_sentence_candidates(best, keys, !typos, &sentences);
+                let GeneratedSentences {
+                    candidates: generated,
+                    lead,
+                    mode: gen_mode,
+                    clean: gen_clean,
+                    model_keys,
+                } = self.generated_sentence_candidates(best, keys, !typos, tail_empty, &sentences);
                 let mut sentences = sentences;
                 let mut ordered: Vec<Candidate> = Vec::new();
                 let mixed = !generated.is_empty();
@@ -86,7 +93,14 @@ impl Engine {
                     && generated.iter().all(|(_, s)| s.is_finite());
                 if can_fuse {
                     ordered = self.fuse_generated_and_lattice(
-                        items, position, best, keys, gen_mode, generated, sentences, !lead,
+                        items,
+                        position,
+                        best,
+                        &model_keys,
+                        gen_mode,
+                        generated,
+                        sentences,
+                        !lead,
                     );
                 } else {
                     if !lead {

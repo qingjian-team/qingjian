@@ -108,18 +108,17 @@ impl Engine {
                 .segmentations
                 .first()
                 .is_some_and(|best| best.syllables.len() > 1);
-        // 选过的词不挪：盖住的是输入的哪一段这里不知道，开头每一段都问一遍（只问单字前面那几个词）
-        let letters: String = self
-            .composition
-            .scope()
-            .chars()
-            .filter(|&c| c != '\'')
-            .collect();
+        // 选过的词不挪：盖住的是输入的哪一段这里不知道，开头每一段都问一遍（只问单字前面那几个词）；
+        // 双拼 / 注音的选择按解码后的全拼记，这里也查解码后的全拼。
+        let letters = self.choice_input_key(self.composition.scope());
         ranking::keep_single_char_on_first_page(&mut query.candidates.items, several, |c| {
             letters
                 .char_indices()
                 .map(|(at, ch)| at + ch.len_utf8())
                 .any(|end| self.learner.choice_weight(&letters[..end], &c.text) > 0)
+                || (self.nine_key
+                    && !c.syllables.is_empty()
+                    && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
         query.spelled = result::spelling_for(&query.segmentations, query.candidates.items.first());
         // 给输入日志留个摘要：上屏时才知道选了什么，这里才知道看到了什么

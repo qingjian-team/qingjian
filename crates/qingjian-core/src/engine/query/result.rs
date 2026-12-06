@@ -295,6 +295,11 @@ impl Query {
     /// 拼音部分（不含前面留着的词）的分段；`typed` 给了就用它当敲的那段（[`Self::window_segments`]）。
     fn pinyin_segments(&self, typed: Option<String>) -> Vec<MarkedSegment> {
         let mut segments = match &self.correction {
+            // 双拼纠错的 edit 下标在双拼原键上，不把原双拼字母插进展开后的全拼里画删除线
+            Some(correction) if self.decoded_keys => vec![MarkedSegment::new(
+                correction.segmentation.spelled(),
+                MarkedKind::Typed,
+            )],
             Some(correction) => correction.marked_segments(),
             None => Vec::with_capacity(2),
         };
