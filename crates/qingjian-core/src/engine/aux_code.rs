@@ -6,7 +6,6 @@ use std::borrow::Cow;
 
 use super::{AuxSegment, Engine};
 use crate::fuzzy::FuzzyRules;
-use crate::parser;
 use crate::shuangpin::Layout;
 
 /// 辅码输入模式（配置项 `[general] aux_code_mode`）。
@@ -176,6 +175,6 @@ impl Engine {
             && !self.expression_mode()
             && !self.question_mode()
             && !self.raw_mode()
-            && (self.decode(scope).is_some() || parser::segment(scope).is_ok())
+            && (self.decode(scope).is_some() || self.segment(scope).is_ok())
     }
 }

@@ -51,11 +51,16 @@ pub struct SyllableTrie {
 }
 
 impl SyllableTrie {
-    pub fn build(syllables: &[&str]) -> Self {
+    pub fn build<S: AsRef<str>>(syllables: &[S]) -> Self {
         let mut trie = Self {
             nodes: vec![Node::EMPTY],
         };
         for syllable in syllables {
+            let syllable = syllable.as_ref();
+            assert!(
+                syllable.len() <= MAX_SYLLABLE_LEN,
+                "音节长度不超过 {MAX_SYLLABLE_LEN}: {syllable}"
+            );
             let mut current = 0usize;
             for byte in syllable.bytes() {
                 let slot = Self::slot(byte).expect("音节表只能含小写字母");

@@ -203,6 +203,27 @@ impl FuzzyRules {
 
     /// 对一种写法各套一次规则得到的新写法（可能不合法，这里过滤掉）。
     fn apply_once(&self, form: &str, complete: bool) -> Vec<String> {
+        let custom = self.custom_rules();
+        let mut out = self.apply_once_unchecked(form, complete, &custom);
+        out.retain(|f| {
+            !f.is_empty()
+                && f != form
+                && if complete {
+                    parser::is_syllable(f)
+                } else {
+                    parser::is_syllable(f) || parser::is_syllable_prefix(f)
+                }
+        });
+        out
+    }
+
+    /// 对一种写法各套一次启用的内置与自定义规则，不过滤是否合法（供 `apply_once` 与补充音节生成共用）。
+    pub(super) fn apply_once_unchecked(
+        &self,
+        form: &str,
+        complete: bool,
+        custom: &[CustomRule],
+    ) -> Vec<String> {
         let mut out = Vec::new();
         let mut swap_initial = |a: &str, b: &str| {
             if let Some(rest) = form.strip_prefix(a) {
@@ -252,18 +273,9 @@ impl FuzzyRules {
                 swap_final("eng", "ong");
             }
         }
-        for rule in self.custom_rules() {
+        for rule in custom {
             rule.apply(form, complete, &mut out);
         }
-        out.retain(|f| {
-            !f.is_empty()
-                && f != form
-                && if complete {
-                    parser::is_syllable(f)
-                } else {
-                    parser::is_syllable(f) || parser::is_syllable_prefix(f)
-                }
-        });
         out
     }
 }

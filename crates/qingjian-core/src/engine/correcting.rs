@@ -1,7 +1,7 @@
 //! 整段拼写纠错：找一处编辑的纠正并按个人敲错表打折。
 
 use crate::engine::Learner;
-use crate::engine::keys::{reads_as_typed, segment_longest_prefix};
+use crate::engine::keys::reads_as_typed;
 use crate::{Correction, Engine, correction, parser};
 
 impl Engine {
@@ -43,7 +43,7 @@ impl Engine {
         {
             return None;
         }
-        let (segmentations, tail) = segment_longest_prefix(scope).ok()?;
+        let (segmentations, tail) = self.segment_longest_prefix(scope).ok()?;
         // 敲的拼音个个音节都完整（`shabi`、`nihaoa`）就照原样读，不拿整段换成别的拼音；
         // 整句里按敲错边读出的那条只当备选（[`Self::plain_sentence`]）
         if tail.is_empty() && segmentations.iter().any(reads_as_typed) {

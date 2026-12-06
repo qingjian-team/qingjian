@@ -19,18 +19,25 @@ impl Layout {
     /// 混输解码：纯双拼、整段全拼、以及两者在音节边界上交替的读法，按这个顺序返回（都解不动的尾巴留在各自结果里）。
     /// 纯双拼那条与 `decode_fuzzy` 完全相同，混输关掉时行为不变。
     pub fn decode_mixed(&self, keys: &str, fuzzy: &FuzzyRules) -> Vec<Decoded> {
+        let extra = fuzzy.virtual_syllables();
+        let fuzzy_trie = (!extra.is_empty()).then(|| parser::SyllableTrie::build(&extra));
         let mut readings = vec![self.decode_fuzzy(keys, fuzzy)];
-        if let Some(full) = full_pinyin(keys) {
+        if let Some(full) = full_pinyin(keys, fuzzy_trie.as_ref()) {
             push_reading(&mut readings, full);
         }
-        for hybrid in self.hybrids(keys, fuzzy) {
+        for hybrid in self.hybrids(keys, fuzzy, fuzzy_trie.as_ref()) {
             push_reading(&mut readings, hybrid);
         }
         readings
     }
 
     /// 在音节边界上交替的读法：每一位都可以按双拼两键切，也可以按全拼一到六个字母切。
-    fn hybrids(&self, keys: &str, fuzzy: &FuzzyRules) -> Vec<Decoded> {
+    fn hybrids(
+        &self,
+        keys: &str,
+        fuzzy: &FuzzyRules,
+        fuzzy_trie: Option<&parser::SyllableTrie>,
+    ) -> Vec<Decoded> {
         let chars: Vec<char> = keys.chars().collect();
         let mut states: Vec<Vec<Vec<Unit>>> = vec![Vec::new(); chars.len() + 1];
         states[0].push(Vec::new());
@@ -71,7 +78,8 @@ impl Layout {
                     if !text.chars().all(|ch| ch.is_ascii_lowercase()) {
                         break;
                     }
-                    let complete = parser::is_syllable(&text);
+                    let complete = parser::is_syllable(&text)
+                        || fuzzy_trie.is_some_and(|trie| trie.contains(&text));
                     let partial = !complete
                         && index + len == chars.len()
                         && parser::is_syllable_prefix(&text);
@@ -100,8 +108,8 @@ impl Layout {
 /// 整段按全拼切的读法：`parser::segment` 里第一条每个音节都打完（或只有末尾没打完）的切分。
 /// 不含只靠简拼凑出来的切分：双拼键串常能被读成一串声母（`nihc` → `ni'h'c`），那种读法会
 /// 把双拼本身读出的词挤下去（#374）。
-fn full_pinyin(keys: &str) -> Option<Decoded> {
-    let segmentations = parser::segment(keys).ok()?;
+fn full_pinyin(keys: &str, fuzzy_trie: Option<&parser::SyllableTrie>) -> Option<Decoded> {
+    let segmentations = parser::segment_with_extra(keys, fuzzy_trie).ok()?;
     let segmentation = segmentations.into_iter().find(|segmentation| {
         segmentation
             .syllables

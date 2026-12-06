@@ -367,6 +367,9 @@ pub struct Engine {
     /// 模糊音开关，缺省全关。
     fuzzy: FuzzyRules,
 
+    /// 模糊音规则补全出的补充音节表，随 [`Self::fuzzy`] 更新；未开任何规则时为 `None`。
+    fuzzy_trie: Option<crate::parser::SyllableTrie>,
+
     /// 双拼方案，`None` 为全拼。开着时缓冲区里是双拼键，查词前先解成全拼（见 [`crate::shuangpin`]）。
     shuangpin: Option<Arc<Layout>>,
 
@@ -703,6 +706,7 @@ impl Engine {
             auto_phrase: true,
             auto_phrase_max_chars: 4,
             fuzzy: FuzzyRules::default(),
+            fuzzy_trie: None,
             shuangpin: None,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,

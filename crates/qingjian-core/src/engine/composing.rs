@@ -7,7 +7,7 @@ use super::learning::Learner;
 use super::mode_keys::QUESTION_PREFIX;
 use super::{Engine, RECENT_COMMITS};
 use crate::composition::Composition;
-use crate::engine::keys::{is_raw, looks_like_english_word, segment_longest_prefix};
+use crate::engine::keys::{is_raw, looks_like_english_word, unit_len_after, unit_len_before};
 use crate::shortcut;
 use std::time::Instant;
 
@@ -340,7 +340,12 @@ impl Engine {
         let before = &self.composition.text()[..cursor];
         let plain =
             self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
-        let len = unit_len_before(before, self.shuangpin.is_some(), plain);
+        let len = unit_len_before(
+            before,
+            self.shuangpin.is_some(),
+            plain,
+            self.fuzzy_trie.as_ref(),
+        );
         let removed = self.composition.delete_before_cursor(len);
         if removed {
             self.chain.note_edit();
@@ -354,7 +359,12 @@ impl Engine {
         let before = &self.composition.text()[..cursor];
         let plain =
             self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
-        let len = unit_len_before(before, self.shuangpin.is_some(), plain);
+        let len = unit_len_before(
+            before,
+            self.shuangpin.is_some(),
+            plain,
+            self.fuzzy_trie.as_ref(),
+        );
         len > 0 && (0..len).all(|_| self.composition.move_left())
     }
 
@@ -364,7 +374,12 @@ impl Engine {
         let after = &self.composition.text()[cursor..];
         let plain =
             self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
-        let len = unit_len_after(after, self.shuangpin.is_some(), plain);
+        let len = unit_len_after(
+            after,
+            self.shuangpin.is_some(),
+            plain,
+            self.fuzzy_trie.as_ref(),
+        );
         len > 0 && (0..len).all(|_| self.composition.move_right())
     }
 
@@ -425,7 +440,7 @@ impl Engine {
             }
             return mask;
         }
-        match segment_longest_prefix(text) {
+        match self.segment_longest_prefix(text) {
             Ok((segmentations, _)) => {
                 let mut pos = 0;
                 if let Some(best) = segmentations.first() {
@@ -505,7 +520,7 @@ impl Engine {
             };
         }
         let mut positions = Vec::new();
-        match segment_longest_prefix(text) {
+        match self.segment_longest_prefix(text) {
             Ok((segmentations, _)) => {
                 let mut pos = 0;
                 if let Some(best) = segmentations.first() {
@@ -705,81 +720,4 @@ impl Engine {
             held + &raw
         }
     }
-}
-
-/// 光标后的第一个「单位」占几个字节：先跳过紧跟的 `'`，再算一个音节；规则同 [`unit_len_before`]。
-pub(super) fn unit_len_after(after: &str, shuangpin: bool, plain: bool) -> usize {
-    let trimmed = after.trim_start_matches('\'');
-    let separators = after.len() - trimmed.len();
-    let Some(first) = trimmed.chars().next() else {
-        return separators;
-    };
-    if plain || !first.is_ascii_lowercase() {
-        let run = if first.is_ascii_alphanumeric() {
-            trimmed
-                .chars()
-                .take_while(char::is_ascii_alphanumeric)
-                .map(char::len_utf8)
-                .sum()
-        } else {
-            first.len_utf8()
-        };
-        return separators + run;
-    }
-    if shuangpin {
-        let run = trimmed
-            .chars()
-            .take_while(|c| c.is_ascii_lowercase() || *c == ';')
-            .count();
-        return separators + run.min(2);
-    }
-    let syllable = match segment_longest_prefix(trimmed) {
-        Ok((segmentations, _)) => segmentations
-            .first()
-            .and_then(|s| s.syllables.first())
-            .map_or(1, |s| s.text.len()),
-        Err(_) => 1,
-    };
-    separators + syllable
-}
-
-/// 光标前的最后一个「单位」占几个字节：拼音里是一个音节（连同它后面的 `'`），见 [`Engine::delete_syllable_backward`]。
-fn unit_len_before(before: &str, shuangpin: bool, plain: bool) -> usize {
-    let trimmed = before.trim_end_matches('\'');
-    let separators = before.len() - trimmed.len();
-    let Some(last) = trimmed.chars().last() else {
-        return separators;
-    };
-    // 直输段 / 表达式 / 问字，或末尾不是字母：字母数字连成一段删，其他字符一次一个
-    if plain || !last.is_ascii_lowercase() {
-        let run = if last.is_ascii_alphanumeric() {
-            trimmed
-                .chars()
-                .rev()
-                .take_while(char::is_ascii_alphanumeric)
-                .map(char::len_utf8)
-                .sum()
-        } else {
-            last.len_utf8()
-        };
-        return separators + run;
-    }
-    if shuangpin {
-        // 两键一音节：连着的键数是奇数说明末尾落单一键
-        let run = trimmed
-            .chars()
-            .rev()
-            .take_while(|c| c.is_ascii_lowercase() || *c == ';')
-            .count();
-        return separators + if run % 2 == 1 { 1 } else { 2 };
-    }
-    let syllable = match segment_longest_prefix(trimmed) {
-        Ok((_, tail)) if !tail.is_empty() => tail.len(),
-        Ok((segmentations, _)) => segmentations
-            .first()
-            .and_then(|s| s.syllables.last())
-            .map_or(1, |s| s.text.len()),
-        Err(_) => 1,
-    };
-    separators + syllable
 }

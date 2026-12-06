@@ -372,7 +372,7 @@ impl Engine {
         }
         match self.decode(rest) {
             Some(decoded) => decoded.marked(),
-            None => marked_rest(rest),
+            None => marked_rest(rest, self.fuzzy_trie.as_ref()),
         }
     }
 
@@ -405,14 +405,17 @@ impl Engine {
     }
 
     pub fn with_fuzzy(mut self, rules: FuzzyRules) -> Self {
+        self.fuzzy_trie = Self::build_fuzzy_trie(&rules);
         self.fuzzy = rules;
         self
     }
 
-    /// 换模糊音规则：格子缓存里的代价随写法变，一起作废。
+    /// 换模糊音规则：格子缓存、拼写纠正缓存与补充音节表随规则一起更新。
     pub fn set_fuzzy(&mut self, rules: FuzzyRules) {
         if self.fuzzy != rules {
             self.forget_span_cache();
+            self.correction_cache.borrow_mut().take();
+            self.fuzzy_trie = Self::build_fuzzy_trie(&rules);
         }
         self.fuzzy = rules;
     }

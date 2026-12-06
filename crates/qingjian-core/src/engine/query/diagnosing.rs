@@ -2,7 +2,7 @@
 
 use crate::engine::Learner;
 use crate::engine::choice::char_emission;
-use crate::engine::keys::{reads_as_typed, segment_longest_prefix};
+use crate::engine::keys::reads_as_typed;
 use crate::{Engine, sentence};
 
 /// 换切分时最多试几种。
@@ -13,7 +13,7 @@ impl Engine {
     /// 只看不带拼写纠错的整段拼音，与评测集的输入一致。
     pub fn diagnose_sentence(&self, gold: &str, top: Option<&str>) -> Option<sentence::Loss> {
         let keys = self.composition.scope();
-        let (segmentations, _) = segment_longest_prefix(keys).ok()?;
+        let (segmentations, _) = self.segment_longest_prefix(keys).ok()?;
         let best = self.sentence_segmentation(&segmentations, true)?;
         let patterns = best.patterns();
         // 与整句首选同一个规则：原样读得通就不加敲错边
@@ -86,7 +86,7 @@ impl Engine {
     /// `gold` 在词图前 `k` 条整句路径里排第几（从 0 起；不在为 `None`）：量词图多交出几条整句给选词模型值不值。
     pub fn sentence_path_rank(&self, gold: &str, k: usize) -> Option<usize> {
         let keys = self.composition.scope();
-        let (segmentations, _) = segment_longest_prefix(keys).ok()?;
+        let (segmentations, _) = self.segment_longest_prefix(keys).ok()?;
         let best = self.sentence_segmentation(&segmentations, true)?;
         self.sentence_paths(&best.patterns(), !reads_as_typed(best), false, k)
             .iter()

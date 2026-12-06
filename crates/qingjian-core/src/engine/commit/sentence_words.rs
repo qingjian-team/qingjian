@@ -3,8 +3,7 @@
 use super::super::query::EnglishTail;
 use super::super::{CHOICE_SENTENCE_CANDIDATES, Engine, SENTENCE_CANDIDATES};
 use crate::candidate::{Candidate, CandidateKind};
-use crate::engine::keys::segment_longest_prefix;
-use crate::{Segmentation, parser, sentence};
+use crate::{Segmentation, sentence};
 
 impl Engine {
     /// 整句或纯汉字生成整句对应的词序列，用于上屏时写入个人 n-gram。
@@ -62,7 +61,7 @@ impl Engine {
                 self.matching_sentence_words(&c.segmentation, false, wanted, &candidate.text)
             }
             None => {
-                let (segmentations, _) = segment_longest_prefix(scope).ok()?;
+                let (segmentations, _) = self.segment_longest_prefix(scope).ok()?;
                 let best = self.sentence_segmentation(&segmentations, true)?;
                 self.matching_sentence_words(best, true, wanted, &candidate.text)
             }
@@ -81,7 +80,7 @@ impl Engine {
         let best = match self.active_correction(scope) {
             Some(c) => c.segmentation,
             None => {
-                let (segmentations, _) = segment_longest_prefix(scope).ok()?;
+                let (segmentations, _) = self.segment_longest_prefix(scope).ok()?;
                 self.sentence_segmentation(&segmentations, true)?.clone()
             }
         };
@@ -163,7 +162,7 @@ impl Engine {
         tail: &EnglishTail,
         text: &str,
     ) -> Option<Vec<sentence::SentenceWord>> {
-        let segmentations = parser::segment(&scope[..tail.head_len]).ok()?;
+        let segmentations = self.segment(&scope[..tail.head_len]).ok()?;
         let mut conversion = self.convert_sentence(&segmentations.first()?.patterns(), true)?;
         conversion.text.push_str(&tail.word);
         if conversion.text != text {

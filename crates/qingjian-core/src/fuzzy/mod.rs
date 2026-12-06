@@ -8,6 +8,7 @@
 mod custom;
 mod expanded;
 mod rules;
+mod syllables;
 
 pub use custom::CustomRule;
 pub use expanded::Expanded;

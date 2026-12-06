@@ -69,7 +69,7 @@ impl Engine {
         {
             return None;
         }
-        let full = parser::segment(scope).ok();
+        let full = self.segment(scope).ok();
         let unlikely = correction::unlikely_pinyin(full.as_ref().and_then(|s| s.first()), "")
             || correction::trailing_single_letter(full.as_ref().and_then(|s| s.first()));
         if full.is_none() || unlikely {
@@ -100,7 +100,7 @@ impl Engine {
             if parser::is_fully_segmentable(tail) && len < MIN_PINYIN_LIKE_TAIL_LETTERS {
                 return None;
             }
-            if !parser::is_fully_segmentable(&scope[..head_len]) {
+            if !self.is_fully_segmentable(&scope[..head_len]) {
                 return None;
             }
             Some(EnglishTail {
@@ -132,7 +132,7 @@ impl Engine {
     /// 例外：用户已经在这串完整键下明确选过中文词、或整段正好是一个用户自造词（例如 `nailong` 选过 奶龙）时，
     /// 直接按拼音读，不再让英文尾段（`long` → 那long）把整段截断。
     pub(super) fn mixed_beats_plain(&self, scope: &str, tail: &EnglishTail) -> bool {
-        let Ok(plain_segmentations) = parser::segment(scope) else {
+        let Ok(plain_segmentations) = self.segment(scope) else {
             return false;
         };
         if self.has_chosen_plain_word(scope, &plain_segmentations) {
@@ -143,7 +143,7 @@ impl Engine {
             let best = self.sentence_segmentation(segmentations, true)?;
             self.convert_sentence_with(&best.patterns(), true, whole)
         };
-        let Ok(head_segmentations) = parser::segment(&scope[..tail.head_len]) else {
+        let Ok(head_segmentations) = self.segment(&scope[..tail.head_len]) else {
             return false;
         };
         let (Some(head), Some(plain)) = (

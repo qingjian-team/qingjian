@@ -58,7 +58,7 @@ impl Engine {
                 // 整段读成拼音的那条本来就是「另一种读法」，只给一条：与比分时同一种切分，取原样读的那条（第二条是纠正）。
                 // 英文尾胜出时词级只查了头段拼音，整段最优路径恰好是主词库里的单整词（如 `nailong` → 奶龙）时，
                 // `plain_sentence` 会误以为词级已出而返回空，这里补回（或从头段长补全里提上来）放到第二位，避免候选沉底或蒸发。
-                let segmentations = parser::segment(keys).ok();
+                let segmentations = self.segment(keys).ok();
                 if tail.competes
                     && let Some(full) = segmentations
                         .as_deref()
@@ -157,17 +157,35 @@ impl Engine {
                 && s.incomplete_count() == first.incomplete_count()
         };
         let mut best = (f64::NEG_INFINITY, first);
-        for segmentation in segmentations
-            .iter()
-            .take_while(tied)
-            .take(TIED_SEGMENTATIONS)
-        {
+        let mut consider = |segmentation: &'s Segmentation| {
             let score = self
                 .convert_sentence(&segmentation.patterns(), typos)
                 .filter(|conversion| !conversion.has_placeholder())
                 .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
             if score > best.0 {
                 best = (score, segmentation);
+            }
+        };
+        for segmentation in segmentations
+            .iter()
+            .take_while(tied)
+            .take(TIED_SEGMENTATIONS)
+        {
+            consider(segmentation);
+        }
+        // 首选切分用了模糊音补充音节时，把模糊补充更少、完整度相同的切分一并按分数比
+        let first_fuzzy = first.fuzzy_count();
+        if first_fuzzy > 0 {
+            for segmentation in segmentations
+                .iter()
+                .skip_while(tied)
+                .filter(|s| {
+                    s.incomplete_count() == first.incomplete_count()
+                        && s.fuzzy_count() < first_fuzzy
+                })
+                .take(TIED_SEGMENTATIONS)
+            {
+                consider(segmentation);
             }
         }
         Some(best.1)

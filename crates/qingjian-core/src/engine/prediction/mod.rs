@@ -172,18 +172,19 @@ impl Engine {
         if letters < MIN_PREDICTION_LETTERS {
             return None;
         }
-        let (pinyin, syllables, guess, abbreviated) = match segment_longest_prefix(pinyin_source) {
-            Ok((segmentations, tail)) => {
-                let best = segmentations.first();
-                (
-                    query::join_marked(&segmentations, tail),
-                    best.map_or(0, |s| s.syllables.len()),
-                    self.local_guess(&segmentations),
-                    best.is_some_and(mostly_abbreviated),
-                )
-            }
-            Err(_) => (pinyin_source.to_owned(), 0, String::new(), false),
-        };
+        let (pinyin, syllables, guess, abbreviated) =
+            match self.segment_longest_prefix(pinyin_source) {
+                Ok((segmentations, tail)) => {
+                    let best = segmentations.first();
+                    (
+                        query::join_marked(&segmentations, tail),
+                        best.map_or(0, |s| s.syllables.len()),
+                        self.local_guess(&segmentations),
+                        best.is_some_and(mostly_abbreviated),
+                    )
+                }
+                Err(_) => (pinyin_source.to_owned(), 0, String::new(), false),
+            };
         let request = PredictionRequest {
             sequence: self.prediction_sequence,
             manual,

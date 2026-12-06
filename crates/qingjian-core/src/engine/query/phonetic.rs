@@ -5,10 +5,10 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use qingjian_dictionary::Match;
+use qingjian_dictionary::{Match, canonical_syllable};
 
 use crate::correction::edit_distance;
-use crate::engine::keys::{abbreviated_count, choice_key, pattern_key, segment_longest_prefix};
+use crate::engine::keys::{abbreviated_count, choice_key, pattern_key};
 use crate::engine::query::chinese_candidate;
 use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES};
 use crate::ranking::{FUZZY_PENALTY, Scored};
@@ -93,10 +93,10 @@ impl Engine {
                     Ok((segs, tail, sources))
                 }
             }
-            (None, Some(tail)) if head_wins => {
-                parser::segment(&keys[..tail.head_len]).map(|s| (s, "", vec![]))
-            }
-            _ => segment_longest_prefix(keys).map(|(s, tail)| {
+            (None, Some(tail)) if head_wins => self
+                .segment(&keys[..tail.head_len])
+                .map(|s| (s, "", vec![])),
+            _ => self.segment_longest_prefix(keys).map(|(s, tail)| {
                 let sources = vec![0; s.len()];
                 (s, tail, sources)
             }),
@@ -283,8 +283,12 @@ impl Engine {
                 let typed_last = last.complete && last_syllable == Some(patterns[count - 1].text);
                 let fuzzy_last = last.complete
                     && !typed_last
-                    && last_syllable
-                        .is_some_and(|syllable| last_readings.iter().any(|r| r == syllable));
+                    && last_syllable.is_some_and(|syllable| {
+                        let target = canonical_syllable(syllable);
+                        last_readings
+                            .iter()
+                            .any(|r| canonical_syllable(r) == target)
+                    });
                 let mut penalty = expanded.penalty(hit.syllables());
                 // `fan` 是 `fang` 的前缀，按前缀查到的 放 不带模糊音的扣分；当作 an-ang 的读法就该扣
                 if fuzzy_last

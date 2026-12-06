@@ -128,11 +128,26 @@ pub fn rank(
 }
 
 /// 模糊音命中的单字等原样读音的头 [`SINGLE_CHARS_BEFORE_FUZZY`] 个单字之后再出，其余顺序不变；选过的（`chosen`）不等。
-fn defer_altered_chars(items: &mut Vec<Scored<'_>>, chosen: impl Fn(&Scored<'_>) -> bool) {
+/// 只对覆盖整段输入（`coverage >= whole`）的单字生效，避免模糊补充音节单字（如 `zuang` → 装）被短前缀单字（`zu` → 组）压到后面。
+fn defer_altered_chars(
+    items: &mut Vec<Scored<'_>>,
+    whole: usize,
+    chosen: impl Fn(&Scored<'_>) -> bool,
+) {
+    // 只有存在原样读音的整段单字时才延后模糊单字，避免 `zuang`/`suang` 这类模糊补充音节单字被低频模糊两字词压后
+    if !items
+        .iter()
+        .any(|i| i.coverage >= whole && !i.altered() && i.hit.text.chars().count() == 1)
+    {
+        return;
+    }
     let mut typed_chars = 0;
     let mut waiting = Vec::new();
     for item in std::mem::take(items) {
-        let single = item.hit.text.chars().count() == 1;
+        if item.coverage < whole && !waiting.is_empty() {
+            items.append(&mut waiting);
+        }
+        let single = item.coverage >= whole && item.hit.text.chars().count() == 1;
         if typed_chars < SINGLE_CHARS_BEFORE_FUZZY && single && item.altered() && !chosen(&item) {
             waiting.push(item);
             continue;
@@ -179,7 +194,7 @@ pub fn arrange(
         .any(|item| !item.split && item.coverage >= whole);
     let several = whole > first;
     if !several {
-        defer_altered_chars(items, &chosen);
+        defer_altered_chars(items, whole, &chosen);
     }
     let single =
         |item: &Scored<'_>| several && item.coverage == first && item.hit.text.chars().count() == 1;
