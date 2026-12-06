@@ -241,12 +241,11 @@ pub fn split_args(args: &str) -> Vec<&str> {
         .collect()
 }
 
-/// 把分号分隔的参数解析成有限浮点数（`vstat` 等数值子模式共用）。
+/// 把切分好的参数解析成有限浮点数（`vstat`、`vtrans` 等数值子模式共用）。
 ///
 /// 有一个认不出来、或解析成非有限数（`nan`、`inf`、`infinity`、`1e400` 溢出）就返回 `None`，
 /// 避免把无效参数悄悄吞掉或算出 `NaN` / `inf` 放进候选。
-pub fn parse_finite_numbers(args: &str) -> Option<Vec<f64>> {
-    let texts = split_args(args);
+pub fn parse_finite_slice(texts: &[&str]) -> Option<Vec<f64>> {
     if texts.is_empty() {
         return None;
     }
@@ -259,6 +258,14 @@ pub fn parse_finite_numbers(args: &str) -> Option<Vec<f64>> {
         numbers.push(value);
     }
     Some(numbers)
+}
+
+/// 把分号分隔的参数解析成有限浮点数（`vstat` 等数值子模式共用）。
+///
+/// 有一个认不出来、或解析成非有限数（`nan`、`inf`、`infinity`、`1e400` 溢出）就返回 `None`，
+/// 避免把无效参数悄悄吞掉或算出 `NaN` / `inf` 放进候选。
+pub fn parse_finite_numbers(args: &str) -> Option<Vec<f64>> {
+    parse_finite_slice(&split_args(args))
 }
 
 /// `body` 是不是某个子模式名的开头：`b`、`bi`、`bit`、`bit8`、`uu`、`t` 这些。

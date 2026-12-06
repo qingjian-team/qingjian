@@ -619,3 +619,32 @@ fn moving_caret_in_aux_keeps_code_at_end_and_candidates_stable() {
     assert!(engine.composition().is_empty());
     assert!(!engine.in_aux());
 }
+
+/// #1195：全拼简拼命中超过 `MAX_CANDIDATES`（500）条词时，带辅码过滤不能把 500 位外的匹配词提前截断掉。
+#[test]
+fn abbreviated_pinyin_aux_filter_keeps_matches_past_candidate_cap() {
+    let mut dict = String::from("开\tkai\t1000\n发\tfa\t1000\n");
+    for i in 0..560 {
+        dict.push_str(&format!("词{i}\tkai fa\t{}\n", 2000 - i));
+    }
+    dict.push_str("目标\tkai fa\t5\n");
+    let table: Arc<dyn AuxCodeLookup> = Arc::new(
+        AuxCodeTable::from_pairs([
+            ("目标".to_owned(), "ns".to_owned()),
+            ("词0".to_owned(), "aa".to_owned()),
+        ])
+        .unwrap(),
+    );
+    let mut engine = Engine::new(Dictionary::parse(&dict).unwrap()).with_aux_codes(vec![table]);
+    engine.set_aux_enabled(true);
+    engine.set_input("kf");
+    assert!(engine.aux_trigger(';'));
+    engine.enter_aux();
+    assert!(engine.push_aux_code('n'));
+    assert!(engine.push_aux_code('s'));
+    assert_eq!(candidates(&engine), ["目标"]);
+
+    engine.set_aux_weighting(true);
+    let weighted = candidates(&engine);
+    assert_eq!(weighted.first().map(String::as_str), Some("目标"));
+}

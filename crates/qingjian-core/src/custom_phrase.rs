@@ -71,7 +71,8 @@ fn enabled() -> bool {
 }
 
 /// 短语里的时间变量（#800），出候选时按当时的本地时间换掉，候选窗里显示的就是要上屏的：
-/// `{year}` 四位年；`{month}` `{day}` `{hour}` 不补零；`{minute}` `{second}` 补到两位（读成「9 时 05 分」）；
+/// `{year}` 四位年；`{year:02}` / `{year_yy}` 两位年（如 `26`、`05`，#1171）；
+/// `{month}` `{day}` `{hour}` 不补零；`{minute}` `{second}` 补到两位（读成「9 时 05 分」）；
 /// `{weekday}` 是「一」到「日」（写成「星期{weekday}」）。数字变量后面加 `:0` 和位数补零（`{month:02}` 出 03，#906），
 /// 写法同 Rust 的 `format!`。`{{` `}}` 输出花括号本身，认不出的 `{…}` 原样留着。
 pub fn expand_variables<'a>(text: &'a str, now: &ZonedDateTime) -> Cow<'a, str> {
@@ -119,10 +120,14 @@ fn variable(name: &str, now: &ZonedDateTime) -> Option<String> {
         if name == "weekday" || !(1..=9).contains(&width) {
             return None;
         }
+        if name == "year" && width == 2 {
+            return Some(format!("{:02}", now.year().rem_euclid(100)));
+        }
         return Some(format!("{value:0>width$}"));
     }
     Some(match name {
         "year" => now.year().to_string(),
+        "year_yy" => format!("{:02}", now.year().rem_euclid(100)),
         "month" => now.month().to_string(),
         "day" => now.day().to_string(),
         "hour" => now.hour().to_string(),
@@ -325,6 +330,15 @@ mod tests {
             expand_variables("{year}-{month:02}-{day:02} {hour:02}:{minute:02}", &now),
             "2026-03-08 09:05"
         );
+        assert_eq!(
+            expand_variables("{year:02}-{month:02}-{day:02} {year_yy}", &now),
+            "26-03-08 26"
+        );
+        let y2005 = jiff::civil::date(2005, 1, 2)
+            .at(0, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(8)))
+            .unwrap();
+        assert_eq!(expand_variables("{year:02} {year_yy}", &y2005), "05 05");
         // 补零只认 `:0` 加 1–9 位，星期不是数字；认不出的原样留着
         assert_eq!(
             expand_variables("{month:2} {day:00} {weekday:02} {year:05}", &now),

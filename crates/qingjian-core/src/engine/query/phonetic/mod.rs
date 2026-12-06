@@ -560,8 +560,10 @@ impl Engine {
         }
         let context = |item: &Scored<'_>| (choice(item), self.word_log_prob(&item.hit, log_total));
         // 这串键下选过的词不进预选，并按主词库的词排：预选只看结构与词频，排序先比是不是主词库，
-        // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排
-        let rank_keeping_chosen = |items: &mut Vec<Scored<'_>>, limit: usize| {
+        // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排；
+        // 辅码态码段非空时同样在截断前先筛出命中码的候选（#1195），简拼命中上万条时 500 位外的辅码匹配词才不会被砍掉
+        let aux_code = self.aux_filter();
+        let rank_group = |items: &mut Vec<Scored<'_>>, limit: usize| {
             if !any_choice_possible {
                 ranking::rank(items, limit, context);
                 return;
@@ -578,6 +580,22 @@ impl Engine {
                 items.extend(chosen);
                 ranking::rank(items, limit, context);
             }
+        };
+        let rank_keeping_chosen = |items: &mut Vec<Scored<'_>>, limit: usize| match aux_code {
+            Some(code) if !self.aux_weighting => {
+                items.retain(|item| self.matching_code(item.hit.text, code).is_some());
+                rank_group(items, limit);
+            }
+            Some(code) => {
+                let (mut matched, mut unmatched): (Vec<_>, Vec<_>) = std::mem::take(items)
+                    .into_iter()
+                    .partition(|item| self.matching_code(item.hit.text, code).is_some());
+                rank_group(&mut matched, limit);
+                rank_group(&mut unmatched, limit);
+                matched.extend(unmatched);
+                *items = matched;
+            }
+            None => rank_group(items, limit),
         };
         rank_keeping_chosen(&mut scored, MAX_CANDIDATES);
         rank_keeping_chosen(&mut singles, ranking::FIRST_SYLLABLE_CHARS_KEPT);
@@ -627,9 +645,8 @@ impl Engine {
         );
         // 辅码态：词库候选逐个问「有没有以码段开头的码」，命中的按「完全匹配码 > 码长降序 >
         // 原词频序」排到前面（stable sort 保住 rank 排好的原序），无码的词与码段一个都没命中时
-        // 的原候选一条不少地接在后面 —— 码段只加权重，不筛候选。
+        // 的原候选在 `aux_code_weighting` 开启时一条不少地接在后面。
         // 码段为空（刚敲下触发键）时不过滤，候选与纯拼音态一模一样。
-        let aux_code = self.aux_filter();
         let mut items: Vec<Candidate> = Vec::with_capacity(scored.len());
         match aux_code {
             // 码段空着：首条码只在显示开关开着或已在辅码态时挂，否则不逐候选查码
