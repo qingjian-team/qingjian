@@ -118,8 +118,10 @@ pub fn show_typing(engine: &mut Engine, input: &str) {
     {
         let prefix = &input[..index];
         engine.set_input(prefix);
+        let key_started = Instant::now();
         let mut query = match engine.query() {
-            Ok(query) => query,
+            // 与 show / --eval-text 同口径：等异步选词或异步神经重排返回后再计时，避免漏算后台推理耗时
+            Ok(query) => crate::rescoring::settled(engine, query),
             Err(error) => {
                 println!("  {prefix:<16} {error}");
                 continue;
@@ -127,7 +129,11 @@ pub fn show_typing(engine: &mut Engine, input: &str) {
         };
         let report = engine.annotate(&mut query.candidates);
         let t = query.timings;
-        let total = t.total() + report.elapsed;
+        let total = key_started.elapsed();
+        let rank_total = total
+            .saturating_sub(t.parse)
+            .saturating_sub(t.lookup)
+            .saturating_sub(report.elapsed);
         worst = worst.max(total);
         sum += total;
         keys += 1;
@@ -141,7 +147,7 @@ pub fn show_typing(engine: &mut Engine, input: &str) {
             "  {prefix:<16} {:>9} {:>9} {:>9} {:>9} {:>9}  {first}",
             fmt_duration(t.parse),
             fmt_duration(t.lookup),
-            fmt_duration(t.rank),
+            fmt_duration(rank_total),
             fmt_duration(report.elapsed),
             fmt_duration(total),
         );
