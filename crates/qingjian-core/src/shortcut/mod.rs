@@ -20,6 +20,7 @@ mod evaluator;
 pub mod modes;
 mod numeral;
 mod occasions;
+mod reign;
 mod stat;
 mod transform;
 mod uuid_forms;
@@ -36,6 +37,7 @@ pub use numeral::{
     amount_lower, amount_upper, chinese_decimal_lower, chinese_decimal_upper, chinese_lower,
     chinese_upper,
 };
+pub use reign::ReignTable;
 pub use uuid_forms::{UUID_KEYWORD, uuid_forms};
 
 /// 「生成型」候选的词与它的参数：`ts`、`ts;`、`ts;2026-11-05`。
@@ -122,6 +124,7 @@ pub fn candidates_with_modes_and_clipboard(
     now: &ZonedDateTime,
     sub_modes: bool,
     clipboard: Option<&dyn clipboard::Source>,
+    reigns: Option<&ReignTable>,
 ) -> Vec<Candidate> {
     let texts = calendar_forms(input, now)
         .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
@@ -129,7 +132,7 @@ pub fn candidates_with_modes_and_clipboard(
             input
                 .strip_prefix(expression)
                 .map_or_else(Vec::new, |body| {
-                    expression_forms(body, now, sub_modes, clipboard)
+                    expression_forms(body, now, sub_modes, clipboard, reigns)
                 })
         });
     as_candidates_with(texts)
@@ -213,6 +216,7 @@ fn expression_forms(
     now: &ZonedDateTime,
     sub_modes: bool,
     clipboard: Option<&dyn clipboard::Source>,
+    reigns: Option<&ReignTable>,
 ) -> Vec<(String, Option<String>)> {
     // 参数位置上打了 `cb`：先换成剪贴板内容，再按原来的路子解析
     let resolved = clipboard.and_then(|source| clipboard::substitute(body, source));
@@ -229,7 +233,7 @@ fn expression_forms(
     // 日期与数字可以并存：`v1234.5` 既是一千二百三十四点五，也可以是 1234 年 5 月，
     // 后者排在后面，不抢前面的常用读法
     let mut dated = false;
-    if let Some(date_forms) = input_date_forms(body, now) {
+    if let Some(date_forms) = input_date_forms(body, now, reigns) {
         forms.extend(date_forms.into_iter().map(|text| (text, None)));
         dated = true;
     }
@@ -349,7 +353,7 @@ mod tests {
     }
 
     fn texts(input: &str) -> Vec<String> {
-        candidates_with_modes_and_clipboard(input, EXPRESSION_PREFIX, &now(), true, None)
+        candidates_with_modes_and_clipboard(input, EXPRESSION_PREFIX, &now(), true, None, None)
             .into_iter()
             .map(|c| c.text)
             .collect()
@@ -369,7 +373,7 @@ mod tests {
         let now = jiff::ZonedDateTime::now();
         let source = Fixed("1\n2\n2\n4");
         let stat: Vec<String> =
-            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source), None)
                 .into_iter()
                 .map(|candidate| candidate.text)
                 .collect();
@@ -380,7 +384,7 @@ mod tests {
 
         // 与手打的参数混用：`vstat;1;cb` = `1;1;2;2;4`
         let mixed: Vec<String> =
-            candidates_with_modes_and_clipboard("vstat;1;cb", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;1;cb", 'v', &now, true, Some(&source), None)
                 .into_iter()
                 .map(|candidate| candidate.text)
                 .collect();
@@ -393,12 +397,13 @@ mod tests {
                 'v',
                 &now,
                 true,
-                Some(&clipboard::NoClipboard)
+                Some(&clipboard::NoClipboard),
+                None,
             )
             .is_empty()
         );
         assert!(
-            candidates_with_modes_and_clipboard("vstat;1;2", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;1;2", 'v', &now, true, Some(&source), None)
                 .iter()
                 .any(|c| c.text == "1.5")
         );
@@ -575,7 +580,7 @@ mod tests {
     #[test]
     fn sub_mode_candidates_keep_their_labels() {
         let now = now();
-        let stat = candidates_with_modes_and_clipboard("vstat;1;2;3", 'v', &now, true, None);
+        let stat = candidates_with_modes_and_clipboard("vstat;1;2;3", 'v', &now, true, None, None);
         let labels: Vec<&str> = stat.iter().filter_map(|c| c.reading.as_deref()).collect();
         assert!(!labels.is_empty(), "{stat:#?}");
         assert!(
@@ -587,7 +592,8 @@ mod tests {
 
         // 参数从剪贴板来时也一样带着说明
         let source = StubSource("1;2;3");
-        let stat = candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source));
+        let stat =
+            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source), None);
         assert!(stat.iter().any(|c| c.reading.is_some()), "{stat:#?}");
     }
 
@@ -598,13 +604,17 @@ mod tests {
         let now = now();
         let source = StubSource("8");
         for clipboard in [None, Some(&source as &dyn clipboard::Source)] {
-            let on = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, true, clipboard);
-            let off = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, false, clipboard);
+            let on =
+                candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, true, clipboard, None);
+            let off =
+                candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, false, clipboard, None);
             if clipboard.is_some() {
                 assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
             }
-            let on = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, clipboard);
-            let off = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, clipboard);
+            let on =
+                candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, clipboard, None);
+            let off =
+                candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, clipboard, None);
             assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
         }
     }

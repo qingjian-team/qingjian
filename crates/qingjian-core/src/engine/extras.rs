@@ -125,6 +125,7 @@ impl Engine {
             } else {
                 None
             },
+            self.reigns.as_ref(),
         );
         if shortcuts.is_empty() {
             return;

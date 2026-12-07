@@ -50,6 +50,7 @@ impl Engine {
             &jiff::ZonedDateTime::now(),
             true,
             None,
+            self.reigns.as_ref(),
         );
         let position = exact.min(items.len());
         items.splice(position..position, shortcuts);
