@@ -60,6 +60,7 @@ pub fn nihao() -> Frame {
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,
+        keep_annotation_line: false,
     }
 }
 

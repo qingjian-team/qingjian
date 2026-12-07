@@ -94,6 +94,11 @@
       "tones": ["gloss", "fresh", "faint", "code"], "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint"
     },
 
+    "bocchi-item-gloss": {
+      "type": "annotation", "bind": "annotation", "when": "annotation|annotation_slot", "font": "annotation", "senses": 1,
+      "tones": ["gloss", "fresh", "faint", "code"], "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint"
+    },
+
     "bocchi-item": {
       "type": "frame", "padding": [5, 12, 6, 10], "margin": [0, 5, 0, 0],
       "children": [
@@ -101,7 +106,7 @@
         { "type": "text", "bind": "index", "font": "index", "color": "@index", "margin": [0, 6, 0, 0] },
         { "type": "frame", "direction": "column", "children": [
           { "type": "use", "component": "bocchi-word" },
-          { "type": "use", "component": "bocchi-gloss" }
+          { "type": "use", "component": "bocchi-item-gloss" }
         ] }
       ]
     },

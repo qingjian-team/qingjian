@@ -18,6 +18,7 @@ pub(super) fn frame(frame: &Frame) -> qingjian_render::Frame {
         status: frame.status.clone(),
         mode: frame.mode.clone(),
         reversed: frame.reversed,
+        keep_annotation_line: frame.keep_annotation_line,
     }
 }
 

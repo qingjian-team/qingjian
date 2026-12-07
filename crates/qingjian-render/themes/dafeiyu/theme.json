@@ -106,7 +106,7 @@
         { "type": "text", "bind": "index", "font": "index", "color": "@index", "margin": [0, 6, 0, 0] },
         { "type": "frame", "direction": "column", "children": [
           { "type": "use", "component": "whale-word" },
-          { "type": "annotation", "bind": "annotation", "when": "annotation", "font": "annotation", "senses": 1,
+          { "type": "annotation", "bind": "annotation", "when": "annotation|annotation_slot", "font": "annotation", "senses": 1,
             "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint", "pos": "@gloss" }
         ] }
       ]

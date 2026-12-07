@@ -43,6 +43,9 @@ pub struct Frame {
 
     /// 竖排窗口在光标上方时候选倒着排（1 紧挨输入行）。
     pub reversed: bool,
+
+    /// 开启译文显示时横排固定预留译文行高度，避免有无译文切换时窗口高度来回跳动。
+    pub keep_annotation_line: bool,
 }
 
 impl Frame {

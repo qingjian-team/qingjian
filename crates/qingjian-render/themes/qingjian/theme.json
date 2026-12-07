@@ -157,7 +157,7 @@
               { "type": "use", "component": "pager", "margin": [8, 0, 0, 0] }
             ] }
           ] },
-        { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation",
+        { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation|annotation_slot",
           "font": "annotation", "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint",
           "margin": [2, -5, 0, 5], "padding": [0, 0, 2, 0] }
       ]

@@ -180,6 +180,11 @@ impl CandidateWindow {
         }
     }
 
+    /// 同步是否固定预留横排译文行高度（开启译文时为真）。
+    pub(crate) fn set_keep_annotation_line(&self, keep: bool) {
+        self.data.borrow_mut().keep_annotation_line = keep;
+    }
+
     /// 按光标矩形定位并显示：贴光标下方（放不下放上方），四周留出阴影。
     pub(crate) fn show(&self, anchor: RECT) {
         menu::close();

@@ -321,6 +321,7 @@ fn apply(
         }
         UiCommand::Configure(settings) => {
             Painter::configure(painter, &settings);
+            window.set_keep_annotation_line(settings.keep_annotation_line);
             window.theme_changed();
             if let Some(panel) = panel {
                 panel.theme_changed();

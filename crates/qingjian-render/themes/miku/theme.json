@@ -88,6 +88,11 @@
       "tones": ["gloss", "fresh", "faint", "code"], "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint"
     },
 
+    "miku-item-gloss": {
+      "type": "annotation", "bind": "annotation", "when": "annotation|annotation_slot", "font": "annotation", "senses": 1,
+      "tones": ["gloss", "fresh", "faint", "code"], "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint"
+    },
+
     "miku-item": {
       "type": "frame", "padding": [4, 10, 5, 8], "margin": [0, 4, 0, 0],
       "children": [
@@ -96,7 +101,7 @@
           "color": { "if": "highlighted", "then": "@index_hl", "else": "@index" }, "margin": [0, 6, 0, 0] },
         { "type": "frame", "direction": "column", "children": [
           { "type": "use", "component": "miku-word" },
-          { "type": "use", "component": "miku-gloss" }
+          { "type": "use", "component": "miku-item-gloss" }
         ] }
       ]
     },

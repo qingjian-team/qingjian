@@ -60,6 +60,9 @@ pub struct RouterConfig {
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     pub reverse_above: bool,
 
+    /// 开启译文显示时横排固定预留译文行高度（`!config.general.learning_language_off()`）。
+    pub keep_annotation_line: bool,
+
     /// 用户主题目录的戳，热加载轮询时更新；不来自配置文件，重读配置时沿用。
     pub themes_stamp: u64,
 
@@ -230,6 +233,7 @@ impl RouterConfig {
             candidate_weight: self.candidate_weight,
             animations: self.animations,
             reverse_above: self.reverse_above,
+            keep_annotation_line: self.keep_annotation_line,
             themes_stamp: self.themes_stamp,
         }
     }
@@ -257,6 +261,7 @@ impl From<&Config> for RouterConfig {
             candidate_weight: config.general.candidate_font_weight(),
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
+            keep_annotation_line: !config.general.learning_language_off(),
             themes_stamp: 0,
             preedit: config.general.preedit,
             page_keys: config.general.page_keys(),

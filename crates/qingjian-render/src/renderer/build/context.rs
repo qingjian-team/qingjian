@@ -120,6 +120,10 @@ impl<'a> Context<'a> {
             "page.next" => frame.next_page,
             "candidates" => !frame.rows.is_empty(),
             "annotations" => frame.rows.iter().any(|row| !row.annotation.is_empty()),
+            "annotation_slot" => {
+                frame.keep_annotation_line
+                    || frame.rows.iter().any(|row| !row.annotation.is_empty())
+            }
             "highlighted" => self.highlighted().is_some(),
             "highlighted.annotation" => self
                 .highlighted()
@@ -162,9 +166,10 @@ impl<'a> Context<'a> {
     pub(super) fn annotation(&self, name: &str) -> Option<&'a [(String, Tone)]> {
         match (name, self.row) {
             ("annotation", Some(RowContext { row, .. })) if !self.matrix => Some(&row.annotation),
-            ("highlighted.annotation", _) => {
-                self.highlighted().map(|row| row.annotation.as_slice())
-            }
+            ("highlighted.annotation", _) => self
+                .highlighted()
+                .map(|row| row.annotation.as_slice())
+                .or_else(|| self.frame.keep_annotation_line.then_some(&[][..])),
             _ => None,
         }
     }

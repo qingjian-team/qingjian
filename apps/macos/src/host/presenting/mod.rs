@@ -342,6 +342,8 @@ impl Host {
             panel: None,
             keyboard,
             reversed: false,
+            keep_annotation_line: self.engine.learning_language()
+                != qingjian_core::Language::Chinese,
         };
         self.window.show(frame, self.anchor);
     }
