@@ -8,7 +8,7 @@
 
 use crate::Engine;
 use crate::engine::keys::take_last_chars;
-use crate::sentence::Conversion;
+use crate::sentence::{Conversion, GenerationMode};
 
 mod cache;
 mod wake;
@@ -125,21 +125,32 @@ impl Engine {
     /// 词图只会把按键读成拼音，中英混输（`yongdockerbushuhenfangbian`）与生词在它那里没有路径，
     /// 出来的只能是把英文段硬读成拼音的结果（用的哦乘客仍不熟很方便）。这条路不受读法限制。
     /// 同步打分器当场生成，异步的先记下、等壳在用户停顿后取（与重打分同一次请求）。
+    #[cfg(test)]
     pub(super) fn generated_sentences(&self, keys: &str) -> Vec<String> {
+        self.generated_sentences_with_mode(keys, GenerationMode::Full)
+    }
+
+    pub(super) fn generated_sentences_with_mode(
+        &self,
+        keys: &str,
+        mode: GenerationMode,
+    ) -> Vec<String> {
         if keys.is_empty() || !self.has_sentence_scorer() {
             return Vec::new();
         }
         let mut cache = self.neural_cache.borrow_mut();
-        if let Some(texts) = cache.generated(keys) {
+        let context = self.rescoring_context();
+        if let Some(texts) = cache.generated(&context, keys, mode) {
             return texts.iter().take(GENERATED_CANDIDATES).cloned().collect();
         }
         let Some(scorer) = &self.sentence_scorer else {
-            cache.want_generation(keys);
+            cache.want_generation(&context, keys, mode);
             return Vec::new();
         };
-        let texts = scorer.generate(keys, GENERATE_BEAM, GENERATE_MAX_CHARS);
+        let texts =
+            scorer.generate_with_mode(&context, keys, mode, GENERATE_BEAM, GENERATE_MAX_CHARS);
         let out = texts.iter().take(GENERATED_CANDIDATES).cloned().collect();
-        cache.insert_generated(keys, texts);
+        cache.insert_generated(&context, keys, mode, texts);
         out
     }
 
@@ -191,9 +202,10 @@ impl Engine {
         while let Some(scored) = worker.poll() {
             updated |= scored.serial == latest;
             let mut cache = self.neural_cache.borrow_mut();
-            // 生成的结果自带按键、与前文无关，不跟着打分那边的条件一起作废
-            if let Some((keys, texts)) = scored.generated {
-                cache.insert_generated(&keys, texts);
+            if let Some((context, keys, mode, texts)) = scored.generated
+                && context == self.rescoring_context()
+            {
+                cache.insert_generated(&context, &keys, mode, texts);
             }
             if scored.context != cache.context()
                 || scored.keys != cache.keys()

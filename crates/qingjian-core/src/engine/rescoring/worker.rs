@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
-use crate::sentence::SentenceScorer;
+use crate::sentence::{GenerationMode, SentenceScorer};
 
 use super::WakeSlot;
 use super::{GENERATE_BEAM, GENERATE_MAX_CHARS};
@@ -17,8 +17,8 @@ struct Job {
     keys: String,
     texts: Vec<String>,
 
-    /// 要生成整句的那段按键（整段作用域）；`None` 就只打分。
-    generate: Option<String>,
+    /// 要生成整句的那段按键与模式（整段作用域）；`None` 就只打分。
+    generate: Option<(String, String, GenerationMode)>,
 }
 
 /// 后台算好的结果，与任务一一对应。
@@ -31,8 +31,8 @@ pub(crate) struct Scored {
     pub texts: Vec<String>,
     pub scores: Vec<f64>,
 
-    /// 生成用的按键与生成出来的整句，对应任务里的 `generate`。
-    pub generated: Option<(String, Vec<String>)>,
+    /// 生成用的按键、模式与生成出来的整句，对应任务里的 `generate`。
+    pub generated: Option<(String, String, GenerationMode, Vec<String>)>,
 }
 
 /// 后台打分线程：模型前向要几十毫秒，不能放在按键回调里。
@@ -66,18 +66,25 @@ impl RescoreWorker {
                         context_chars = job.context.chars().count(),
                         keys = job.keys.len(),
                         ms = started.elapsed().as_millis(),
-                        "神经重打分完成"
+                        "neural rescoring done"
                     );
-                    let generated = job.generate.map(|keys| {
+                    let generated = job.generate.map(|(context, keys, mode)| {
                         let started = std::time::Instant::now();
-                        let texts = scorer.generate(&keys, GENERATE_BEAM, GENERATE_MAX_CHARS);
+                        let texts = scorer.generate_with_mode(
+                            &context,
+                            &keys,
+                            mode,
+                            GENERATE_BEAM,
+                            GENERATE_MAX_CHARS,
+                        );
                         tracing::debug!(
                             keys = keys.len(),
+                            ?mode,
                             got = texts.len(),
                             ms = started.elapsed().as_millis(),
-                            "整句生成完成"
+                            "sentence generation done"
                         );
-                        (keys, texts)
+                        (context, keys, mode, texts)
                     });
                     let done = Scored {
                         serial: job.serial,
@@ -119,7 +126,7 @@ impl RescoreWorker {
         context: String,
         keys: String,
         texts: Vec<String>,
-        generate: Option<String>,
+        generate: Option<(String, String, GenerationMode)>,
     ) {
         let serial = self.latest.get() + 1;
         self.latest.set(serial);

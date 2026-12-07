@@ -1,7 +1,35 @@
 //! 让模型直接按按键生成的整句候选：接了生成器（含章·通变）时整句以它为主，否则只在词图读不通整段时兜底。
 
 use crate::engine::{GENERATED_LEAD_MIN_SYLLABLES, MIN_GENERATED_LETTERS};
-use crate::{Candidate, CandidateKind, Engine, Segmentation, sentence};
+use crate::sentence::{self, GenerationMode};
+use crate::{Candidate, CandidateKind, Engine, Segmentation};
+
+/// 新版通变词表支持的行内 ASCII 符号（与训练侧 `p2c/format.py` 一致）。
+fn is_p2c_key_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'\''
+                | b'.'
+                | b'_'
+                | b'+'
+                | b'-'
+                | b'/'
+                | b','
+                | b':'
+                | b';'
+                | b'%'
+                | b'@'
+                | b'#'
+                | b'&'
+                | b'='
+                | b'('
+                | b')'
+                | b'!'
+                | b'?'
+                | b'$'
+        )
+}
 
 impl Engine {
     /// 模型直接按整段按键生成的整句候选，最好的在前；不该生成或生成不出来时是空的。
@@ -38,25 +66,39 @@ impl Engine {
         if keys.len() < MIN_GENERATED_LETTERS
             || self.shuangpin.is_some()
             || self.zhuyin
-            || !keys.bytes().all(|b| b.is_ascii_lowercase())
+            || !keys.bytes().all(is_p2c_key_byte)
+            || !keys.bytes().any(|b| b.is_ascii_alphabetic())
         {
             return (Vec::new(), false);
         }
-        // 上面已经保证整段都是小写字母，没有 `'`，`letters()` 与字节长度可比
-        let covers_all = best.letters() == keys.len();
-        let clean = best.incomplete_count() == 0 && covers_all && !corrected;
+        // `best.letters()` 只计入切出来的字母（不含 `'`、数字或符号），全字母且切满才算完整覆盖
+        let pure_lowercase = keys.bytes().all(|b| b.is_ascii_lowercase());
+        let covers_all = pure_lowercase && best.letters() == keys.len();
+        let incomplete = best.incomplete_count();
+        let clean = incomplete == 0 && covers_all && !corrected;
         let generator = self.generates_sentences();
         if clean && !generator {
             return (Vec::new(), false);
         }
-        let unfinished = best.incomplete_count() == 1 && best.last_is_partial() && covers_all;
+        let unfinished = incomplete == 1 && best.last_is_partial() && covers_all;
+        let has_implied = best.syllables.iter().any(|s| s.implied.is_some());
+        let abbreviated = covers_all && !corrected && (incomplete >= 2 || has_implied);
+        let mode = if corrected {
+            GenerationMode::Typo
+        } else if unfinished {
+            GenerationMode::Partial
+        } else if abbreviated {
+            GenerationMode::Abbreviated
+        } else {
+            GenerationMode::Full
+        };
         let lead = if clean {
             !sentences.is_empty() && best.syllables.len() >= GENERATED_LEAD_MIN_SYLLABLES
         } else {
-            !generator || !(unfinished || corrected)
+            !generator || !(unfinished || corrected || abbreviated)
         };
         let mut out: Vec<Candidate> = Vec::new();
-        for text in self.generated_sentences(keys) {
+        for text in self.generated_sentences_with_mode(keys, mode) {
             // 一个汉字都没有的（整段被当成英文原样抄回来）不算候选：那条路英文词表那边本来就有
             if !text.chars().any(sentence::is_han) || out.iter().any(|c| c.text == text) {
                 continue;

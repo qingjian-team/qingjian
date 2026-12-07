@@ -13,7 +13,7 @@ pub(super) enum Projection {
     Quantized {
         matrix: Arc<Q8Matrix>,
 
-        bias: Option<Tensor>,
+        bias: Option<Vec<f32>>,
     },
 }
 
@@ -35,6 +35,17 @@ impl Projection {
         Self::Quantized { matrix, bias: None }
     }
 
+    /// 供 CPU 零分配快路径共享 Q8 矩阵与偏置（零权重拷贝）。
+    pub(super) fn to_cpu_linear(&self) -> Option<super::cpu_fast::CpuLinear> {
+        match self {
+            Self::Quantized { matrix, bias } => Some(super::cpu_fast::CpuLinear {
+                matrix: matrix.clone(),
+                bias: bias.clone(),
+            }),
+            Self::Dense(_) => None,
+        }
+    }
+
     fn new(weight: Tensor, bias: Option<Tensor>, quantize: bool) -> Result<Self> {
         if quantize {
             let (rows, cols) = weight.dims2()?;
@@ -43,9 +54,13 @@ impl Projection {
                 .flatten_all()?
                 .to_vec1::<f32>()?;
             if let Some(matrix) = Q8Matrix::quantize(&values, rows, cols) {
+                let bias_vec = match bias {
+                    Some(b) => Some(b.to_dtype(DType::F32)?.to_vec1::<f32>()?),
+                    None => None,
+                };
                 return Ok(Self::Quantized {
                     matrix: Arc::new(matrix),
-                    bias,
+                    bias: bias_vec,
                 });
             }
         }
@@ -63,10 +78,10 @@ impl Projection {
         if let Some(last) = dims.last_mut() {
             *last = matrix.rows();
         }
-        let y = Tensor::from_vec(matrix.matmul(&values, m), dims, x.device())?;
-        match bias {
-            Some(bias) => y.broadcast_add(bias),
-            None => Ok(y),
-        }
+        Tensor::from_vec(
+            matrix.matmul_with_bias(&values, m, bias.as_deref()),
+            dims,
+            x.device(),
+        )
     }
 }

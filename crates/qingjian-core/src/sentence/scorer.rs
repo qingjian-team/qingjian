@@ -1,3 +1,29 @@
+/// 整句生成时的输入任务模式，对应新版通变的 `<input:*>` 条件 token。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GenerationMode {
+    /// 完整全拼（含干净的中英数字混输）。
+    #[default]
+    Full,
+    /// 末尾音节未打完的逐键进行中状态（如 `mingtia`）。
+    Partial,
+    /// 简拼或简全拼混输（如 `jttqzh`）。
+    Abbreviated,
+    /// 触发过拼写纠错的敲错输入（如 `nihooma`）。
+    Typo,
+}
+
+impl GenerationMode {
+    /// 与训练侧 `p2c/input_tasks.py` 对齐的条件 token 名。
+    pub fn token_name(self) -> &'static str {
+        match self {
+            Self::Full => "<input:full>",
+            Self::Partial => "<input:partial>",
+            Self::Abbreviated => "<input:abbreviated>",
+            Self::Typo => "<input:typo>",
+        }
+    }
+}
+
 /// 整句路径的第二打分来源：给 Viterbi 出的前几条路径再打一次分，与路径本身的得分对数线性插值。
 /// Core 只认这个 trait，实现在 `qingjian-neural`。
 pub trait SentenceScorer: Send {
@@ -13,6 +39,29 @@ pub trait SentenceScorer: Send {
     /// P2C 训练时见过的就是「按键 → 汉字」，这条路不受词图的读法限制。
     fn generate(&self, _keys: &str, _beam: usize, _max_chars: usize) -> Vec<String> {
         Vec::new()
+    }
+
+    /// 生成时可用光标前文；不认前文的模型退回 [`Self::generate`]。
+    fn generate_with_context(
+        &self,
+        _context: &str,
+        keys: &str,
+        beam: usize,
+        max_chars: usize,
+    ) -> Vec<String> {
+        self.generate(keys, beam, max_chars)
+    }
+
+    /// 生成时同时传入输入任务模式（全拼 / 未完成末音节 / 简拼 / 敲错）；未实现者退回到 [`Self::generate_with_context`]。
+    fn generate_with_mode(
+        &self,
+        context: &str,
+        keys: &str,
+        _mode: GenerationMode,
+        beam: usize,
+        max_chars: usize,
+    ) -> Vec<String> {
+        self.generate_with_context(context, keys, beam, max_chars)
     }
 
     /// 是生成器（P2C）：整句以它生成的为主，不再拿它重排词图的路径；词图只在拼音没打完、敲错纠正过时兜底。

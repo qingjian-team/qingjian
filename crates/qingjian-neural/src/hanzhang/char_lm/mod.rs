@@ -1,10 +1,12 @@
 //! 字级 decoder-only Transformer（[`CharLm`]）的前向与前文缓存。
 
+mod cpu_fast;
 mod prefix_cache;
 mod projection;
 mod q8_matrix;
 mod threads;
 
+pub(crate) use cpu_fast::FastBeamSession;
 pub use prefix_cache::PrefixCache;
 
 use std::sync::Arc;
@@ -83,6 +85,20 @@ pub struct CharLm {
 
     /// 中间量的精度（f32，或 Metal 上的 f16），也是不量化时权重的精度。
     dtype: DType,
+
+    /// CPU Q8 模式下的纯切片快路径权重视图（与上面 `Projection::Quantized` 共享 Q8 矩阵，零权重复制）。
+    fast: Option<cpu_fast::CpuFastWeights>,
+}
+
+/// 前向结束时是否计算输出层 logits。
+#[derive(Clone, Copy)]
+enum LogitsMode {
+    /// 只构建 KV 缓存，跳过最终 LayerNorm 与词表投影。
+    None,
+    /// 只对最后一个位置算 logits（单步解码或 prefill 衔接首字生成）。
+    LastOnly,
+    /// 对输入每个位置都算 logits。
+    All,
 }
 
 impl CharLm {
@@ -139,6 +155,11 @@ impl CharLm {
             });
         }
         let ln_f = layer_norm(c, 1e-5, vb.pp("ln_f"))?;
+        let fast = if quantize && device.is_cpu() {
+            build_fast_weights(&tok_emb, &pos_emb, &blocks, &ln_f, &head, &cfg)?
+        } else {
+            None
+        };
         Ok(Self {
             tok_emb,
             pos_emb,
@@ -148,7 +169,24 @@ impl CharLm {
             cfg,
             device,
             dtype,
+            fast,
         })
+    }
+
+    /// 在推理线程池内一次性跑完快路径束搜索回调；非 CPU Q8 模型返回 `None`。
+    pub(crate) fn run_fast_beam<R: Send>(
+        &self,
+        prefix: &[u32],
+        max_beam: usize,
+        max_steps: usize,
+        f: impl FnOnce(&mut FastBeamSession<'_>, Vec<f32>) -> R + Send,
+    ) -> Option<R> {
+        let weights = self.fast.as_ref()?;
+        Some(threads::install(|| {
+            let (mut session, first_lp) =
+                FastBeamSession::prefill(weights, prefix, max_beam, max_steps);
+            f(&mut session, first_lp)
+        }))
     }
 
     pub fn config(&self) -> &ModelConfig {
@@ -174,7 +212,7 @@ impl CharLm {
         &self,
         block: &Block,
         x: &Tensor,
-        mask: &Tensor,
+        mask: Option<&Tensor>,
         past: Option<(&Tensor, &Tensor)>,
     ) -> Result<(Tensor, Tensor, Tensor)> {
         let (b, t, c) = x.dims3()?;
@@ -198,16 +236,23 @@ impl CharLm {
             .contiguous()?;
         let (k_all, v_all) = match past {
             Some((pk, pv)) => {
-                let p = pk.dim(2)?;
-                let pk = pk.broadcast_as((b, h, p, d))?.contiguous()?;
-                let pv = pv.broadcast_as((b, h, p, d))?.contiguous()?;
-                (Tensor::cat(&[&pk, &k], 2)?, Tensor::cat(&[&pv, &v], 2)?)
+                if pk.dim(0)? == b {
+                    (Tensor::cat(&[pk, &k], 2)?, Tensor::cat(&[pv, &v], 2)?)
+                } else {
+                    let p = pk.dim(2)?;
+                    let pk = pk.broadcast_as((b, h, p, d))?.contiguous()?;
+                    let pv = pv.broadcast_as((b, h, p, d))?.contiguous()?;
+                    (Tensor::cat(&[&pk, &k], 2)?, Tensor::cat(&[&pv, &v], 2)?)
+                }
             }
             None => (k, v),
         };
         let scale = 1.0 / (d as f64).sqrt();
         let att = (q.matmul(&k_all.transpose(2, 3)?.contiguous()?)? * scale)?;
-        let att = att.broadcast_add(mask)?;
+        let att = match mask {
+            Some(mask) => att.broadcast_add(mask)?,
+            None => att,
+        };
         let att = ops::softmax_last_dim(&att)?;
         let y = att.matmul(&v_all)?;
         let y = y.transpose(1, 2)?.contiguous()?.reshape((b, t, c))?;
@@ -215,16 +260,22 @@ impl CharLm {
     }
 
     /// 跑一段 token：`idx` 形状 `[b, t]`，位置从 `past` 的长度接着数；`record` 为真时把每层的 K / V
-    /// 连同前文一起收成缓存返回。返回 logits `[b, t, vocab]`。
+    /// 连同前文一起收成缓存返回。按 `logits_mode` 决定是否投影输出层。
     fn run(
         &self,
         idx: &Tensor,
         past: Option<&PrefixCache>,
         record: bool,
-    ) -> Result<(Tensor, Option<PrefixCache>)> {
+        logits_mode: LogitsMode,
+    ) -> Result<(Option<Tensor>, Option<PrefixCache>)> {
         let (_, t) = idx.dims2()?;
         let offset = past.map_or(0, PrefixCache::len);
-        let mask = self.causal_mask(t, offset)?;
+        // t == 1 时所有过去位置和当前位置都可见，掩码全 0，无需分配与相加
+        let mask = if t > 1 {
+            Some(self.causal_mask(t, offset)?)
+        } else {
+            None
+        };
         let pos = self.pos_emb.narrow(0, offset, t)?;
         let mut x = self.tok_emb.forward(idx, self.dtype)?.broadcast_add(&pos)?;
         let mut keys = Vec::new();
@@ -233,7 +284,8 @@ impl CharLm {
             let layer_past = past
                 .filter(|cache| !cache.is_empty())
                 .map(|cache| (&cache.keys[i], &cache.values[i]));
-            let (a, k, v) = self.attention(block, &block.ln1.forward(&x)?, &mask, layer_past)?;
+            let (a, k, v) =
+                self.attention(block, &block.ln1.forward(&x)?, mask.as_ref(), layer_past)?;
             if record {
                 keys.push(k);
                 values.push(v);
@@ -244,8 +296,18 @@ impl CharLm {
                 .forward(&block.fc.forward(&block.ln2.forward(&x)?)?.gelu_erf()?)?;
             x = (x + m)?;
         }
-        let x = self.ln_f.forward(&x)?;
-        let logits = self.head.forward(&x)?;
+        let logits = match logits_mode {
+            LogitsMode::None => None,
+            LogitsMode::LastOnly => {
+                let last = if t > 1 { x.narrow(1, t - 1, 1)? } else { x };
+                let last = self.ln_f.forward(&last)?;
+                Some(self.head.forward(&last)?)
+            }
+            LogitsMode::All => {
+                let x = self.ln_f.forward(&x)?;
+                Some(self.head.forward(&x)?)
+            }
+        };
         let cache = record.then_some(PrefixCache {
             keys,
             values,
@@ -256,18 +318,22 @@ impl CharLm {
 
     /// 前向：`idx` 形状 `[b, t]`（u32），返回 logits `[b, t, vocab]`。
     pub fn forward(&self, idx: &Tensor) -> Result<Tensor> {
-        threads::install(|| Ok(self.run(idx, None, false)?.0))
+        threads::install(|| Ok(self.run(idx, None, false, LogitsMode::All)?.0.unwrap()))
     }
 
     /// 每个位置对下一个 token 的 log-softmax，`[b, t, vocab]`，f32。
     pub fn log_probs(&self, idx: &Tensor) -> Result<Tensor> {
         threads::install(|| {
-            let logits = self.run(idx, None, false)?.0.to_dtype(DType::F32)?;
+            let logits = self
+                .run(idx, None, false, LogitsMode::All)?
+                .0
+                .unwrap()
+                .to_dtype(DType::F32)?;
             ops::log_softmax(&logits, D::Minus1)
         })
     }
 
-    /// 算一段前文的 K / V 缓存；空前文给空缓存。
+    /// 算一段前文的 K / V 缓存（跳过输出层词表投影）；空前文给空缓存。
     pub fn prefix_cache(&self, ids: &[u32]) -> Result<PrefixCache> {
         if ids.is_empty() {
             return Ok(PrefixCache {
@@ -277,20 +343,29 @@ impl CharLm {
             });
         }
         let idx = Tensor::from_vec(ids.to_vec(), (1, ids.len()), &self.device)?;
-        let (_, cache) = threads::install(|| self.run(&idx, None, true))?;
+        let (_, cache) = threads::install(|| self.run(&idx, None, true, LogitsMode::None))?;
         Ok(cache.expect("record was requested"))
+    }
+
+    /// 一次前向跑完整段前缀，仅对最后一位计算下一步 log-softmax（`[1, vocab]`，f32），并返回整段 KV 缓存。
+    pub fn prefill_step(&self, ids: &[u32]) -> Result<(Tensor, PrefixCache)> {
+        let idx = Tensor::from_vec(ids.to_vec(), (1, ids.len()), &self.device)?;
+        threads::install(|| {
+            let (logits, cache) = self.run(&idx, None, true, LogitsMode::LastOnly)?;
+            let last = logits.unwrap().squeeze(1)?.to_dtype(DType::F32)?;
+            Ok((
+                ops::log_softmax(&last, D::Minus1)?,
+                cache.expect("record was requested"),
+            ))
+        })
     }
 
     /// 接着缓存推进一段（`idx` 形状 `[b, t]`），返回最后一位对下一个 token 的 log-softmax（`[b, vocab]`，f32）
     /// 与长出这一段之后的新缓存。逐字生成用。
     pub fn step(&self, cache: &PrefixCache, idx: &Tensor) -> Result<(Tensor, PrefixCache)> {
         threads::install(|| {
-            let (logits, next) = self.run(idx, Some(cache), true)?;
-            let t = logits.dim(1)?;
-            let last = logits
-                .narrow(1, t - 1, 1)?
-                .squeeze(1)?
-                .to_dtype(DType::F32)?;
+            let (logits, next) = self.run(idx, Some(cache), true, LogitsMode::LastOnly)?;
+            let last = logits.unwrap().squeeze(1)?.to_dtype(DType::F32)?;
             Ok((
                 ops::log_softmax(&last, D::Minus1)?,
                 next.expect("record was requested"),
@@ -302,8 +377,69 @@ impl CharLm {
     /// 前文长度加 `t` 不能超过模型上下文。
     pub fn log_probs_after(&self, cache: &PrefixCache, idx: &Tensor) -> Result<Tensor> {
         threads::install(|| {
-            let (logits, _) = self.run(idx, Some(cache), false)?;
-            ops::log_softmax(&logits.to_dtype(DType::F32)?, D::Minus1)
+            let logits = self
+                .run(idx, Some(cache), false, LogitsMode::All)?
+                .0
+                .unwrap()
+                .to_dtype(DType::F32)?;
+            ops::log_softmax(&logits, D::Minus1)
         })
     }
+}
+
+fn extract_layer_norm(ln: &LayerNorm) -> Result<cpu_fast::CpuLayerNorm> {
+    let gamma = ln.weight().to_dtype(DType::F32)?.to_vec1::<f32>()?;
+    let beta = match ln.bias() {
+        Some(b) => b.to_dtype(DType::F32)?.to_vec1::<f32>()?,
+        None => vec![0.0; gamma.len()],
+    };
+    Ok(cpu_fast::CpuLayerNorm { gamma, beta })
+}
+
+fn build_fast_weights(
+    tok_emb: &TokenEmbedding,
+    pos_emb: &Tensor,
+    blocks: &[Block],
+    ln_f: &LayerNorm,
+    head: &Projection,
+    cfg: &ModelConfig,
+) -> Result<Option<cpu_fast::CpuFastWeights>> {
+    let TokenEmbedding::Quantized(tok_matrix) = tok_emb else {
+        return Ok(None);
+    };
+    let Some(head_lin) = head.to_cpu_linear() else {
+        return Ok(None);
+    };
+    let mut cpu_blocks = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let (Some(qkv), Some(attn_proj), Some(fc), Some(mlp_proj)) = (
+            block.qkv.to_cpu_linear(),
+            block.attn_proj.to_cpu_linear(),
+            block.fc.to_cpu_linear(),
+            block.mlp_proj.to_cpu_linear(),
+        ) else {
+            return Ok(None);
+        };
+        cpu_blocks.push(cpu_fast::CpuBlock {
+            ln1: extract_layer_norm(&block.ln1)?,
+            qkv,
+            attn_proj,
+            ln2: extract_layer_norm(&block.ln2)?,
+            fc,
+            mlp_proj,
+        });
+    }
+    let pos_vec = pos_emb
+        .to_dtype(DType::F32)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
+    Ok(Some(cpu_fast::CpuFastWeights {
+        tok_emb: tok_matrix.clone(),
+        pos_emb: pos_vec,
+        blocks: cpu_blocks,
+        ln_f: extract_layer_norm(ln_f)?,
+        head: head_lin.matrix,
+        cfg: cfg.clone(),
+        buffers: std::sync::Mutex::new(None),
+    }))
 }

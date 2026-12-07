@@ -27,6 +27,8 @@ pub struct Vocab {
 
     /// P2C 字表里分开拼音与汉字两段的 token；字级 LM 的字表没有。
     sep: Option<u32>,
+
+    special: HashMap<String, u32>,
 }
 
 impl Vocab {
@@ -47,6 +49,7 @@ impl Vocab {
         // 特殊 token 靠「不是单个字符」认，不写死个数：字级 LM 的字表有 3 个，P2C 的多一个 `<sep>`。
         let mut index = HashMap::with_capacity(file.tokens.len());
         let mut sep = None;
+        let mut special = HashMap::new();
         for (i, token) in file.tokens.iter().enumerate() {
             let mut chars = token.chars();
             match (chars.next(), chars.next()) {
@@ -54,6 +57,7 @@ impl Vocab {
                     index.insert(ch, i as u32);
                 }
                 (Some(_), Some(_)) => {
+                    special.insert(token.clone(), i as u32);
                     if token == "<sep>" {
                         sep = Some(i as u32);
                     }
@@ -65,7 +69,12 @@ impl Vocab {
             index,
             tokens: file.tokens,
             sep,
+            special,
         })
+    }
+
+    pub(super) fn special(&self, name: &str) -> Option<u32> {
+        self.special.get(name).copied()
     }
 
     pub fn len(&self) -> usize {
@@ -94,11 +103,13 @@ impl Vocab {
         text.chars().all(|c| self.index.contains_key(&c))
     }
 
+    pub(super) fn encode_char(&self, ch: char) -> u32 {
+        self.index.get(&ch).copied().unwrap_or(UNK)
+    }
+
     /// 逐字符编码，不认识的记 `UNK`。
     pub fn encode(&self, text: &str) -> Vec<u32> {
-        text.chars()
-            .map(|c| self.index.get(&c).copied().unwrap_or(UNK))
-            .collect()
+        text.chars().map(|ch| self.encode_char(ch)).collect()
     }
 }
 

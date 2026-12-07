@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use crate::sentence::GenerationMode;
+
 /// 神经分缓存：一组条件（前文 + 用户按键）下各整句文本的神经分。
 ///
 /// 一次查询里整句转换会跑好几遍（纠错变体、中英混输比分……），同一段前文下同一条文本只该问模型一次；
@@ -23,11 +25,11 @@ pub(crate) struct NeuralCache {
     ///
     /// 这段按键与打分用的 `keys` 不是一回事：打分的条件是某一批路径覆盖的那段（英文尾巴那条只覆盖头段），
     /// 生成的条件永远是整段作用域。所以自带一份键，不跟着 [`Self::ensure_condition`] 作废。
-    /// 前文不参与：P2C 只认按键。
-    generated: Option<(String, Vec<String>)>,
+    /// 新版通变还用光标前文与输入模式，所以缓存同时匹配三者。
+    generated: Option<(String, String, GenerationMode, Vec<String>)>,
 
-    /// 还没生成、等着送去后台的那段按键。
-    generation_wanted: Option<String>,
+    /// 还没生成、等着送去后台的那段按键与模式。
+    generation_wanted: Option<(String, String, GenerationMode)>,
 }
 
 /// 缓存最多留多少条文本：前文不变时一次组句里的候选也就几十条，超过说明有别的东西在刷。
@@ -82,31 +84,61 @@ impl NeuralCache {
     }
 
     /// 这段按键上生成好的整句；还没生成过返回 `None`。
-    pub fn generated(&self, keys: &str) -> Option<&[String]> {
+    pub fn generated(&self, context: &str, keys: &str, mode: GenerationMode) -> Option<&[String]> {
         self.generated
             .as_ref()
-            .filter(|(cached, _)| cached == keys)
-            .map(|(_, texts)| texts.as_slice())
+            .filter(|(before, cached, m, _)| before == context && cached == keys && *m == mode)
+            .map(|(_, _, _, texts)| texts.as_slice())
     }
 
-    pub fn insert_generated(&mut self, keys: &str, texts: Vec<String>) {
-        self.generation_wanted = None;
-        self.generated = Some((keys.to_owned(), texts));
+    pub fn insert_generated(
+        &mut self,
+        context: &str,
+        keys: &str,
+        mode: GenerationMode,
+        texts: Vec<String>,
+    ) {
+        if self
+            .generation_wanted
+            .as_ref()
+            .is_some_and(|(before, wanted, m)| before == context && wanted == keys && *m == mode)
+        {
+            self.generation_wanted = None;
+        }
+        self.generated = Some((context.to_owned(), keys.to_owned(), mode, texts));
     }
 
     /// 记下要给这段按键生成；已经生成过的不重复记。
-    pub fn want_generation(&mut self, keys: &str) {
-        if self.generated(keys).is_none() {
-            self.generation_wanted = Some(keys.to_owned());
+    pub fn want_generation(&mut self, context: &str, keys: &str, mode: GenerationMode) {
+        if self.generated(context, keys, mode).is_none() {
+            self.generation_wanted = Some((context.to_owned(), keys.to_owned(), mode));
         }
     }
 
-    pub fn wanted_generation(&self) -> Option<&str> {
-        self.generation_wanted.as_deref()
+    pub fn wanted_generation(&self) -> Option<&(String, String, GenerationMode)> {
+        self.generation_wanted.as_ref()
     }
 
     /// 取走等着送去后台生成的按键。
-    pub fn take_wanted_generation(&mut self) -> Option<String> {
+    pub fn take_wanted_generation(&mut self) -> Option<(String, String, GenerationMode)> {
         self.generation_wanted.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NeuralCache;
+    use crate::sentence::GenerationMode;
+
+    #[test]
+    fn late_generation_does_not_clear_request_for_new_context() {
+        let mut cache = NeuralCache::default();
+        cache.want_generation("新", "ni", GenerationMode::Full);
+        cache.insert_generated("旧", "ni", GenerationMode::Full, vec!["你".to_owned()]);
+        assert!(cache.generated("新", "ni", GenerationMode::Full).is_none());
+        assert_eq!(
+            cache.take_wanted_generation(),
+            Some(("新".to_owned(), "ni".to_owned(), GenerationMode::Full))
+        );
     }
 }

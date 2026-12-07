@@ -113,20 +113,24 @@ impl CharScorer {
     /// 教师强制计算 `log P(候选 | 完整拼音)`，只累加候选字符，不计 EOS。
     /// 与字级重排使用相同的求和口径；超长输入报错，不截断用户拼音。
     pub fn score_p2c(&self, keys: &str, texts: &[&str]) -> Result<Vec<f64>, NeuralError> {
-        let sep = self.vocab.sep().ok_or(NeuralError::Corrupt(
-            "Hanzhang Tongbian model requires a <sep> token in its vocabulary",
-        ))?;
+        self.score_p2c_with_context(keys, "", texts)
+    }
+
+    /// 用新版通变的前文条件给给定候选打分。
+    pub fn score_p2c_with_context(
+        &self,
+        keys: &str,
+        context: &str,
+        texts: &[&str],
+    ) -> Result<Vec<f64>, NeuralError> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
-        let head: Vec<u32> = std::iter::once(EOS)
-            .chain(self.vocab.encode(keys))
-            .collect();
         let tails: Vec<Vec<u32>> = texts.iter().map(|text| self.vocab.encode(text)).collect();
         let width = tails.iter().map(Vec::len).max().unwrap_or(0).max(1);
-        if head.len() + width > self.model.config().context {
-            return Err(NeuralError::Corrupt("P2C scoring exceeds model context"));
-        }
+        let mut head =
+            super::p2c::p2c_prefix(&self.vocab, self.model.config(), keys, context, width - 1)?;
+        let sep = head.pop().expect("P2C prefix ends in separator");
         let batch = tails.len();
         let mut flat = vec![0u32; batch * width];
         let mut targets = vec![0u32; batch * width];
