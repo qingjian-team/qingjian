@@ -6,7 +6,7 @@ mod projection;
 mod q8_matrix;
 mod threads;
 
-pub(crate) use cpu_fast::FastBeamSession;
+pub(crate) use cpu_fast::{BeamTopK, FastBeamSession};
 pub use prefix_cache::PrefixCache;
 
 use std::sync::Arc;
@@ -174,18 +174,28 @@ impl CharLm {
     }
 
     /// 在推理线程池内一次性跑完快路径束搜索回调；非 CPU Q8 模型返回 `None`。
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run_fast_beam<R: Send>(
         &self,
         prefix: &[u32],
         max_beam: usize,
         max_steps: usize,
-        f: impl FnOnce(&mut FastBeamSession<'_>, Vec<f32>) -> R + Send,
+        forbidden: &[u32],
+        block_eos_step0: bool,
+        f: impl FnOnce(&mut FastBeamSession<'_>, BeamTopK) -> R + Send,
     ) -> Option<R> {
         let weights = self.fast.as_ref()?;
         Some(threads::install(|| {
-            let (mut session, first_lp) =
-                FastBeamSession::prefill(weights, prefix, max_beam, max_steps);
-            f(&mut session, first_lp)
+            let (mut session, first_top) = FastBeamSession::prefill(
+                weights,
+                prefix,
+                max_beam,
+                max_steps,
+                max_beam,
+                forbidden,
+                block_eos_step0,
+            );
+            f(&mut session, first_top)
         }))
     }
 

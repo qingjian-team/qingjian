@@ -92,49 +92,30 @@ impl<'a> P2c<'a> {
         let mut done: Vec<(f64, Vec<u32>)> = Vec::new();
         let mut beams: Vec<(f64, Vec<u32>)> = vec![(0.0, Vec::new())];
 
+        let forbidden: &[u32] = if strict { &self.forbidden } else { &[] };
         if let Some((fast_done, fast_beams)) = self.model.run_fast_beam(
             &prefix,
             beam,
             max_chars + usize::from(strict),
-            |session, mut first_row| {
-                let vocab_len = config.vocab_size;
+            forbidden,
+            strict,
+            |session, first_top| {
                 let mut done: Vec<(f64, Vec<u32>)> = Vec::new();
                 let mut beams: Vec<(f64, Vec<u32>)> = vec![(0.0, Vec::new())];
-                let mut row_buf: Vec<f32> = Vec::new();
+                let mut step_tops = vec![first_top];
 
                 for step in 0..(max_chars + usize::from(strict)) {
-                    let rows_slice: &mut [f32] = if step == 0 {
-                        &mut first_row
-                    } else {
-                        &mut row_buf
-                    };
                     if strict && step == max_chars {
-                        for (row, (score, text)) in rows_slice.chunks_exact(vocab_len).zip(&beams) {
-                            let terminal = row[EOS as usize];
-                            if terminal.is_finite() {
-                                done.push((score + f64::from(terminal), text.clone()));
+                        for (item, (score, text)) in step_tops.iter().zip(&beams) {
+                            if item.eos_lp.is_finite() {
+                                done.push((score + f64::from(item.eos_lp), text.clone()));
                             }
                         }
                         break;
                     }
                     let mut pool: Vec<(f64, usize, u32)> = Vec::new();
-                    let block_eos = strict && step == 0;
-                    for (index, (row, (score, _))) in rows_slice
-                        .chunks_exact_mut(vocab_len)
-                        .zip(&beams)
-                        .enumerate()
-                    {
-                        if strict {
-                            for &tok in &self.forbidden {
-                                if let Some(slot) = row.get_mut(tok as usize) {
-                                    *slot = f32::NEG_INFINITY;
-                                }
-                            }
-                            if block_eos && let Some(slot) = row.get_mut(EOS as usize) {
-                                *slot = f32::NEG_INFINITY;
-                            }
-                        }
-                        for (token, lp) in top_k(row, beam) {
+                    for (index, (item, (score, _))) in step_tops.iter().zip(&beams).enumerate() {
+                        for &(token, lp) in &item.top {
                             pool.push((score + f64::from(lp), index, token));
                         }
                     }
@@ -170,9 +151,7 @@ impl<'a> P2c<'a> {
                         break;
                     }
 
-                    let stepped = session.step(&order, &tokens);
-                    row_buf.clear();
-                    row_buf.extend_from_slice(stepped);
+                    step_tops = session.step_top_k(&order, &tokens, beam, forbidden, false);
                     beams = next;
                 }
                 (done, beams)

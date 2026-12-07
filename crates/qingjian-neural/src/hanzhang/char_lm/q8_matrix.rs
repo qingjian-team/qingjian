@@ -1,13 +1,32 @@
 //! 按 32 个一块量化成 int8 的权重矩阵（与 GGML 的 Q8_0 同一种分块：每块一个缩放 = 块内最大绝对值 / 127）。
 //!
 //! 乘法路径对输入激活同样按 32 块动态量化为 Q8_0（取值严格落在 `[-127, 127]`），
-//! 再在 x86_64（AVX2 + FMA）与 aarch64（NEON / dotprod）上做 4 路激活分块（1×4 寄存器复用）的
-//! int8×int8 点积：每块权重只从内存载入一次就同时服务 4 条输入行，显著降低内存带宽并消除中间转置与偏置拷贝。
+//! 再在 x86_64（AVX2 + FMA）与 aarch64（NEON / dotprod）上采用 4×4 / 4×1 微内核：
+//! - 每次同时计算 4 行权重 × 4 行激活（或 4 行权重 × 1 行激活），将激活与权重的内存加载各减少 4 倍；
+//! - 各并行任务按不重叠的输出列区间直接写回行优先 `out`，彻底消除中间转置缓冲与转置拷贝。
 
-use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut};
+use rayon::prelude::{
+    IndexedParallelIterator, IntoParallelIterator, ParallelIterator, ParallelSliceMut,
+};
 
 /// 每块的元素数。
 const BLOCK: usize = 32;
+
+/// 仅用于多线程写入互不重叠列区间的原始指针包装。
+#[derive(Clone, Copy)]
+struct SendMutPtr(*mut f32);
+
+// SAFETY: 调用方保证每个 rayon 任务仅写入各自专属且互不重叠的 `[row_start..row_end]` 列区间。
+unsafe impl Send for SendMutPtr {}
+unsafe impl Sync for SendMutPtr {}
+
+impl SendMutPtr {
+    #[inline]
+    unsafe fn write(self, offset: usize, val: f32) {
+        // SAFETY: 由调用方保证 offset 在边界内且无并发写冲突。
+        unsafe { *self.0.add(offset) = val };
+    }
+}
 
 pub(crate) struct Q8Matrix {
     /// 输出维（原权重的行数）。
@@ -90,16 +109,14 @@ impl Q8Matrix {
         out
     }
 
-    /// 零额外分配版本：复用调用方提供的 `xq`、`xs`、`scratch` 与 `out`（长度 = `m * rows`）。
-    #[allow(clippy::too_many_arguments)]
-    pub fn matmul_into_with_scratch(
+    /// 零额外分配版本：复用调用方提供的 `xq`、`xs`，并直接写回行优先 `out`（长度 = `m * rows`）。
+    pub fn matmul_into(
         &self,
         x: &[f32],
         m: usize,
         bias: Option<&[f32]>,
         xq: &mut Vec<i8>,
         xs: &mut Vec<f32>,
-        scratch: &mut Vec<f32>,
         out: &mut [f32],
     ) {
         debug_assert_eq!(x.len(), m * self.cols);
@@ -111,126 +128,208 @@ impl Q8Matrix {
             return;
         }
         quantize_rows_into(x, xq, xs);
-        self.matmul_quantized_into(xq, xs, m, bias, scratch, out);
+        self.matmul_quantized_into(xq, xs, m, bias, out);
     }
 
-    /// 零额外分配版本（自动分配临时转置缓冲）。
-    pub fn matmul_into(
-        &self,
-        x: &[f32],
-        m: usize,
-        bias: Option<&[f32]>,
-        xq: &mut Vec<i8>,
-        xs: &mut Vec<f32>,
-        out: &mut [f32],
-    ) {
-        let mut scratch = Vec::new();
-        self.matmul_into_with_scratch(x, m, bias, xq, xs, &mut scratch, out);
-    }
-
-    /// 输入激活已量化为 Q8_0 时的矩阵乘。
+    /// 输入激活已量化为 Q8_0 时的矩阵乘：4×4 / 4×1 微内核并行直接写回行优先 `out`，零转置拷贝。
     pub fn matmul_quantized_into(
         &self,
         xq: &[i8],
         xs: &[f32],
         m: usize,
         bias: Option<&[f32]>,
-        scratch: &mut Vec<f32>,
         out: &mut [f32],
     ) {
         let cols = self.cols;
         let rows = self.rows;
         let blocks = cols / BLOCK;
-        let dot1 = dot_q8_kernel();
-        let dot4 = dot_q8_4x_kernel();
-        let rows_per_task = (rows / 8).clamp(32, 256);
+        let dot1x1 = dot_q8_1x1_kernel();
+        let dot4x1 = dot_q8_4x1_kernel();
+        let dot1x4 = dot_q8_1x4_kernel();
+        let dot4x4 = dot_q8_4x4_kernel();
+
+        // 按当前线程池线程数切块并对齐到 4 的倍数（最大化 4×4 / 4×1 微内核覆盖、减少任务拆分波次）；
+        // 极小矩阵直接单线程执行，避免 Windows 线程池唤醒开销超过计算本身。
+        let n_threads = rayon::current_num_threads().max(1);
+        let serial = n_threads <= 1 || rows * cols * m < 1_048_576;
+        let rows_per_task = (rows.div_ceil(n_threads).clamp(32, 512) + 3) & !3;
 
         if m == 1 {
-            out.par_chunks_mut(rows_per_task)
-                .enumerate()
-                .for_each(|(task, dst_chunk)| {
-                    let row_start = task * rows_per_task;
-                    for (offset, dst) in dst_chunk.iter_mut().enumerate() {
-                        let row = row_start + offset;
-                        let w_row = &self.weights[row * cols..(row + 1) * cols];
-                        let ws_row = &self.scales[row * blocks..(row + 1) * blocks];
-                        let mut v = dot1(w_row, ws_row, xq, xs);
-                        if let Some(b) = bias {
-                            v += b[row];
-                        }
-                        *dst = v;
+            let run_m1 = |row_start: usize, dst_chunk: &mut [f32]| {
+                let len = dst_chunk.len();
+                let mut r = 0;
+                while r + 4 <= len {
+                    let row = row_start + r;
+                    let ws = [
+                        &self.weights[row * cols..(row + 1) * cols],
+                        &self.weights[(row + 1) * cols..(row + 2) * cols],
+                        &self.weights[(row + 2) * cols..(row + 3) * cols],
+                        &self.weights[(row + 3) * cols..(row + 4) * cols],
+                    ];
+                    let sc = [
+                        &self.scales[row * blocks..(row + 1) * blocks],
+                        &self.scales[(row + 1) * blocks..(row + 2) * blocks],
+                        &self.scales[(row + 2) * blocks..(row + 3) * blocks],
+                        &self.scales[(row + 3) * blocks..(row + 4) * blocks],
+                    ];
+                    let vals = dot4x1(ws, sc, xq, xs);
+                    if let Some(b) = bias {
+                        dst_chunk[r] = vals[0] + b[row];
+                        dst_chunk[r + 1] = vals[1] + b[row + 1];
+                        dst_chunk[r + 2] = vals[2] + b[row + 2];
+                        dst_chunk[r + 3] = vals[3] + b[row + 3];
+                    } else {
+                        dst_chunk[r..r + 4].copy_from_slice(&vals);
                     }
-                });
+                    r += 4;
+                }
+                while r < len {
+                    let row = row_start + r;
+                    let w_row = &self.weights[row * cols..(row + 1) * cols];
+                    let ws_row = &self.scales[row * blocks..(row + 1) * blocks];
+                    let mut v = dot1x1(w_row, ws_row, xq, xs);
+                    if let Some(b) = bias {
+                        v += b[row];
+                    }
+                    dst_chunk[r] = v;
+                    r += 1;
+                }
+            };
+            if serial {
+                run_m1(0, out);
+            } else {
+                out.par_chunks_mut(rows_per_task)
+                    .enumerate()
+                    .for_each(|(task, dst_chunk)| run_m1(task * rows_per_task, dst_chunk));
+            }
             return;
         }
 
-        let needed = rows * m;
-        if scratch.len() < needed {
-            scratch.resize(needed, 0.0);
-        }
-        let transposed = &mut scratch[..needed];
-        transposed
-            .par_chunks_mut(rows_per_task * m)
-            .enumerate()
-            .for_each(|(task, chunk)| {
-                let row_start = task * rows_per_task;
-                for (offset, out_row) in chunk.chunks_exact_mut(m).enumerate() {
-                    let row = row_start + offset;
-                    let w_row = &self.weights[row * cols..(row + 1) * cols];
-                    let ws_row = &self.scales[row * blocks..(row + 1) * blocks];
-                    let b_val = bias.map_or(0.0, |b| b[row]);
-                    let mut i = 0;
-                    while i + 4 <= m {
-                        let x0 = &xq[i * cols..(i + 1) * cols];
-                        let x1 = &xq[(i + 1) * cols..(i + 2) * cols];
-                        let x2 = &xq[(i + 2) * cols..(i + 3) * cols];
-                        let x3 = &xq[(i + 3) * cols..(i + 4) * cols];
-                        let s0 = &xs[i * blocks..(i + 1) * blocks];
-                        let s1 = &xs[(i + 1) * blocks..(i + 2) * blocks];
-                        let s2 = &xs[(i + 2) * blocks..(i + 3) * blocks];
-                        let s3 = &xs[(i + 3) * blocks..(i + 4) * blocks];
-                        let vals = dot4(w_row, ws_row, [x0, x1, x2, x3], [s0, s1, s2, s3]);
-                        out_row[i] = vals[0] + b_val;
-                        out_row[i + 1] = vals[1] + b_val;
-                        out_row[i + 2] = vals[2] + b_val;
-                        out_row[i + 3] = vals[3] + b_val;
-                        i += 4;
-                    }
-                    while i < m {
-                        let x_row = &xq[i * cols..(i + 1) * cols];
-                        let xs_row = &xs[i * blocks..(i + 1) * blocks];
-                        out_row[i] = dot1(w_row, ws_row, x_row, xs_row) + b_val;
-                        i += 1;
-                    }
-                }
-            });
+        let out_ptr = SendMutPtr(out.as_mut_ptr());
+        let run_range = |row_start: usize, row_end: usize| {
+            let mut row = row_start;
+            while row + 4 <= row_end {
+                let ws = [
+                    &self.weights[row * cols..(row + 1) * cols],
+                    &self.weights[(row + 1) * cols..(row + 2) * cols],
+                    &self.weights[(row + 2) * cols..(row + 3) * cols],
+                    &self.weights[(row + 3) * cols..(row + 4) * cols],
+                ];
+                let sc = [
+                    &self.scales[row * blocks..(row + 1) * blocks],
+                    &self.scales[(row + 1) * blocks..(row + 2) * blocks],
+                    &self.scales[(row + 2) * blocks..(row + 3) * blocks],
+                    &self.scales[(row + 3) * blocks..(row + 4) * blocks],
+                ];
+                let b0 = bias.map_or(0.0, |b| b[row]);
+                let b1 = bias.map_or(0.0, |b| b[row + 1]);
+                let b2 = bias.map_or(0.0, |b| b[row + 2]);
+                let b3 = bias.map_or(0.0, |b| b[row + 3]);
 
-        if m <= 8 {
-            for (row, column) in transposed.chunks_exact(m).enumerate() {
-                for (i, &v) in column.iter().enumerate() {
-                    out[i * rows + row] = v;
-                }
-            }
-        } else {
-            const TILE: usize = 32;
-            for r0 in (0..rows).step_by(TILE) {
-                let r1 = (r0 + TILE).min(rows);
-                for c0 in (0..m).step_by(TILE) {
-                    let c1 = (c0 + TILE).min(m);
-                    for r in r0..r1 {
-                        let src = r * m;
-                        for c in c0..c1 {
-                            out[c * rows + r] = transposed[src + c];
+                let mut i = 0;
+                while i + 4 <= m {
+                    let xs_q = [
+                        &xq[i * cols..(i + 1) * cols],
+                        &xq[(i + 1) * cols..(i + 2) * cols],
+                        &xq[(i + 2) * cols..(i + 3) * cols],
+                        &xq[(i + 3) * cols..(i + 4) * cols],
+                    ];
+                    let xs_s = [
+                        &xs[i * blocks..(i + 1) * blocks],
+                        &xs[(i + 1) * blocks..(i + 2) * blocks],
+                        &xs[(i + 2) * blocks..(i + 3) * blocks],
+                        &xs[(i + 3) * blocks..(i + 4) * blocks],
+                    ];
+                    // tile[w_idx][x_idx]
+                    let tile = dot4x4(ws, sc, xs_q, xs_s);
+                    let biases = [b0, b1, b2, b3];
+                    // SAFETY: 每个 task 拥有独享的 [row_start..row_end] 列，互不重叠
+                    unsafe {
+                        for (wi, (vals, bias)) in tile.iter().zip(biases).enumerate() {
+                            for (xi, &val) in vals.iter().enumerate() {
+                                out_ptr.write((i + xi) * rows + row + wi, val + bias);
+                            }
                         }
                     }
+                    i += 4;
                 }
+                while i < m {
+                    let x_row = &xq[i * cols..(i + 1) * cols];
+                    let xs_row = &xs[i * blocks..(i + 1) * blocks];
+                    let vals = dot4x1(ws, sc, x_row, xs_row);
+                    let base = i * rows + row;
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(base, vals[0] + b0);
+                        out_ptr.write(base + 1, vals[1] + b1);
+                        out_ptr.write(base + 2, vals[2] + b2);
+                        out_ptr.write(base + 3, vals[3] + b3);
+                    }
+                    i += 1;
+                }
+                row += 4;
             }
+            while row < row_end {
+                let w_row = &self.weights[row * cols..(row + 1) * cols];
+                let ws_row = &self.scales[row * blocks..(row + 1) * blocks];
+                let b_val = bias.map_or(0.0, |b| b[row]);
+                let mut i = 0;
+                while i + 4 <= m {
+                    let xs_q = [
+                        &xq[i * cols..(i + 1) * cols],
+                        &xq[(i + 1) * cols..(i + 2) * cols],
+                        &xq[(i + 2) * cols..(i + 3) * cols],
+                        &xq[(i + 3) * cols..(i + 4) * cols],
+                    ];
+                    let xs_s = [
+                        &xs[i * blocks..(i + 1) * blocks],
+                        &xs[(i + 1) * blocks..(i + 2) * blocks],
+                        &xs[(i + 2) * blocks..(i + 3) * blocks],
+                        &xs[(i + 3) * blocks..(i + 4) * blocks],
+                    ];
+                    let vals = dot1x4(w_row, ws_row, xs_q, xs_s);
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(i * rows + row, vals[0] + b_val);
+                        out_ptr.write((i + 1) * rows + row, vals[1] + b_val);
+                        out_ptr.write((i + 2) * rows + row, vals[2] + b_val);
+                        out_ptr.write((i + 3) * rows + row, vals[3] + b_val);
+                    }
+                    i += 4;
+                }
+                while i < m {
+                    let x_row = &xq[i * cols..(i + 1) * cols];
+                    let xs_row = &xs[i * blocks..(i + 1) * blocks];
+                    let v = dot1x1(w_row, ws_row, x_row, xs_row) + b_val;
+                    // SAFETY: 同上
+                    unsafe {
+                        out_ptr.write(i * rows + row, v);
+                    }
+                    i += 1;
+                }
+                row += 1;
+            }
+        };
+        if serial {
+            run_range(0, rows);
+        } else {
+            let n_tasks = rows.div_ceil(rows_per_task);
+            (0..n_tasks).into_par_iter().for_each(|task| {
+                let row_start = task * rows_per_task;
+                let row_end = (row_start + rows_per_task).min(rows);
+                run_range(row_start, row_end);
+            });
         }
     }
 }
 
 /// 将长度为 `BLOCK` 倍数的 f32 切片量化为 Q8_0（每 32 个一块，值域 `[-127, 127]`），复用输出缓冲。
 pub(crate) fn quantize_rows_into(values: &[f32], quantized: &mut Vec<i8>, scales: &mut Vec<f32>) {
+    #[cfg(target_arch = "x86_64")]
+    if Q8Matrix::supported() {
+        avx2::quantize_rows_checked(values, quantized, scales);
+        return;
+    }
     quantized.clear();
     quantized.reserve(values.len());
     scales.clear();
@@ -252,14 +351,20 @@ pub(crate) fn quantize_rows_into(values: &[f32], quantized: &mut Vec<i8>, scales
     }
 }
 
-/// 一行 int8 权重按块缩放还原成 f32。
+#[cfg(target_arch = "x86_64")]
+fn supports_avx512_vnni() -> bool {
+    is_x86_feature_detected!("avx512f")
+        && is_x86_feature_detected!("avx512bw")
+        && is_x86_feature_detected!("avx512dq")
+        && is_x86_feature_detected!("avx512vl")
+        && is_x86_feature_detected!("avx512vnni")
+}
+
 type Dequantize = fn(&[i8], &[f32], &mut [f32]);
-
-/// 两段等长 Q8_0 向量（长度是 [`BLOCK`] 倍数）的点积。
-type DotQ8 = fn(&[i8], &[f32], &[i8], &[f32]) -> f32;
-
-/// 一行权重同时对 4 行激活做 Q8_0 点积（1×4 权重寄存器复用）。
-type DotQ8x4 = fn(&[i8], &[f32], [&[i8]; 4], [&[f32]; 4]) -> [f32; 4];
+type DotQ8x1x1 = fn(&[i8], &[f32], &[i8], &[f32]) -> f32;
+type DotQ8x4x1 = fn([&[i8]; 4], [&[f32]; 4], &[i8], &[f32]) -> [f32; 4];
+type DotQ8x1x4 = fn(&[i8], &[f32], [&[i8]; 4], [&[f32]; 4]) -> [f32; 4];
+type DotQ8x4x4 = fn([&[i8]; 4], [&[f32]; 4], [&[i8]; 4], [&[f32]; 4]) -> [[f32; 4]; 4];
 
 fn dequantize_kernel() -> Dequantize {
     #[cfg(target_arch = "x86_64")]
@@ -274,10 +379,15 @@ fn dequantize_kernel() -> Dequantize {
     scalar_dequantize
 }
 
-fn dot_q8_kernel() -> DotQ8 {
+fn dot_q8_1x1_kernel() -> DotQ8x1x1 {
     #[cfg(target_arch = "x86_64")]
-    if Q8Matrix::supported() {
-        return avx2::dot_q8_checked;
+    {
+        if supports_avx512_vnni() {
+            return avx512vnni::dot_q8_checked;
+        }
+        if Q8Matrix::supported() {
+            return avx2::dot_q8_checked;
+        }
     }
     #[cfg(target_arch = "aarch64")]
     {
@@ -290,20 +400,67 @@ fn dot_q8_kernel() -> DotQ8 {
     scalar_dot_q8
 }
 
-fn dot_q8_4x_kernel() -> DotQ8x4 {
+fn dot_q8_4x1_kernel() -> DotQ8x4x1 {
     #[cfg(target_arch = "x86_64")]
-    if Q8Matrix::supported() {
-        return avx2::dot_q8_4x_checked;
+    {
+        if supports_avx512_vnni() {
+            return avx512vnni::dot_q8_4x1_checked;
+        }
+        if Q8Matrix::supported() {
+            return avx2::dot_q8_4x1_checked;
+        }
     }
     #[cfg(target_arch = "aarch64")]
     {
         if std::arch::is_aarch64_feature_detected!("dotprod") {
-            return neon::dot_q8_4x_dotprod_checked;
+            return neon::dot_q8_4x1_dotprod_checked;
         }
-        neon::dot_q8_4x_neon
+        neon::dot_q8_4x1_neon
     }
     #[cfg(not(target_arch = "aarch64"))]
-    scalar_dot_q8_4x
+    scalar_dot_q8_4x1
+}
+
+fn dot_q8_1x4_kernel() -> DotQ8x1x4 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if supports_avx512_vnni() {
+            return avx512vnni::dot_q8_1x4_checked;
+        }
+        if Q8Matrix::supported() {
+            return avx2::dot_q8_1x4_checked;
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("dotprod") {
+            return neon::dot_q8_1x4_dotprod_checked;
+        }
+        neon::dot_q8_1x4_neon
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    scalar_dot_q8_1x4
+}
+
+fn dot_q8_4x4_kernel() -> DotQ8x4x4 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if supports_avx512_vnni() {
+            return avx512vnni::dot_q8_4x4_checked;
+        }
+        if Q8Matrix::supported() {
+            return avx2::dot_q8_4x4_checked;
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("dotprod") {
+            return neon::dot_q8_4x4_dotprod_checked;
+        }
+        neon::dot_q8_4x4_neon
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    scalar_dot_q8_4x4
 }
 
 #[cfg(any(test, not(target_arch = "aarch64")))]
@@ -342,12 +499,37 @@ fn scalar_dot_q8(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
 }
 
 #[cfg(not(target_arch = "aarch64"))]
-fn scalar_dot_q8_4x(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
+fn scalar_dot_q8_4x1(w: [&[i8]; 4], ws: [&[f32]; 4], x: &[i8], xs: &[f32]) -> [f32; 4] {
+    [
+        scalar_dot_q8(w[0], ws[0], x, xs),
+        scalar_dot_q8(w[1], ws[1], x, xs),
+        scalar_dot_q8(w[2], ws[2], x, xs),
+        scalar_dot_q8(w[3], ws[3], x, xs),
+    ]
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn scalar_dot_q8_1x4(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
     [
         scalar_dot_q8(w, ws, x[0], xs[0]),
         scalar_dot_q8(w, ws, x[1], xs[1]),
         scalar_dot_q8(w, ws, x[2], xs[2]),
         scalar_dot_q8(w, ws, x[3], xs[3]),
+    ]
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn scalar_dot_q8_4x4(
+    w: [&[i8]; 4],
+    ws: [&[f32]; 4],
+    x: [&[i8]; 4],
+    xs: [&[f32]; 4],
+) -> [[f32; 4]; 4] {
+    [
+        scalar_dot_q8_1x4(w[0], ws[0], x, xs),
+        scalar_dot_q8_1x4(w[1], ws[1], x, xs),
+        scalar_dot_q8_1x4(w[2], ws[2], x, xs),
+        scalar_dot_q8_1x4(w[3], ws[3], x, xs),
     ]
 }
 
@@ -391,14 +573,11 @@ mod neon {
         }
     }
 
-    /// 仅在检测到 `dotprod` 指令后调用。
     pub(super) fn dot_q8_dotprod_checked(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
-        // SAFETY: dot_q8_kernel 已运行时检查 dotprod。
+        // SAFETY: 调用方已运行时检测 dotprod。
         unsafe { dot_q8_dotprod(w, ws, x, xs) }
     }
 
-    /// 纯向量归约版 dotprod：每轮处理 4 块（128 元素），用 `vpaddq_s32 + vcvtq_f32_s32 + vfmaq_f32`
-    /// 全程留在 NEON 寄存器，避免循环内 `vaddvq_s32` 跨寄存器组停顿。
     #[target_feature(enable = "neon,dotprod")]
     unsafe fn dot_q8_dotprod(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
         let blocks = ws.len();
@@ -410,7 +589,7 @@ mod neon {
             let at1 = at0 + BLOCK;
             let at2 = at1 + BLOCK;
             let at3 = at2 + BLOCK;
-            // SAFETY: at3 + BLOCK <= w.len() == x.len() && b + 4 <= ws.len() == xs.len()
+            // SAFETY: at3 + BLOCK <= w.len() == x.len()
             unsafe {
                 let a0 = vdotq_s32(
                     vdotq_s32(
@@ -476,20 +655,30 @@ mod neon {
         sum
     }
 
-    /// 1×4 权重寄存器复用 + 纯 NEON 向量归约：每块权重载入一次，同时对 4 条激活行做 dotprod，
-    /// 4 路结果全部用 `vpaddq_s32 + vcvtq_f32_s32 + vfmaq_f32` 留在单条 `float32x4_t` 累加器里。
-    pub(super) fn dot_q8_4x_dotprod_checked(
+    /// 4×1 微内核：1 行激活载入一次，同时点积 4 行权重（用于 `m == 1` 或 `m` 尾巴）。
+    pub(super) fn dot_q8_4x1_dotprod_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: &[i8],
+        xs: &[f32],
+    ) -> [f32; 4] {
+        // SAFETY: 同上
+        unsafe { dot_q8_1x4_dotprod(x, xs, w, ws) }
+    }
+
+    /// 1×4 微内核：1 行权重载入一次，同时点积 4 行激活。
+    pub(super) fn dot_q8_1x4_dotprod_checked(
         w: &[i8],
         ws: &[f32],
         x: [&[i8]; 4],
         xs: [&[f32]; 4],
     ) -> [f32; 4] {
-        // SAFETY: dot_q8_4x_kernel 已运行时检查 dotprod。
-        unsafe { dot_q8_4x_dotprod(w, ws, x, xs) }
+        // SAFETY: 同上
+        unsafe { dot_q8_1x4_dotprod(w, ws, x, xs) }
     }
 
     #[target_feature(enable = "neon,dotprod")]
-    unsafe fn dot_q8_4x_dotprod(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
+    unsafe fn dot_q8_1x4_dotprod(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
         let zero = vdupq_n_s32(0);
         let mut acc_f = vdupq_n_f32(0.0);
         for b in 0..ws.len() {
@@ -538,18 +727,181 @@ mod neon {
         out
     }
 
-    /// 不依赖 dotprod 的基线 NEON 回退路径。
+    /// 4×4 寄存器分块微内核：每块 4 行激活与 4 行权重各只从内存加载一次，完成 16 路 dotprod 并在 4 条 `float32x4_t` 寄存器累加。
+    pub(super) fn dot_q8_4x4_dotprod_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        // SAFETY: 调用方已运行时检测 dotprod。
+        unsafe { dot_q8_4x4_dotprod(w, ws, x, xs) }
+    }
+
+    #[target_feature(enable = "neon,dotprod")]
+    unsafe fn dot_q8_4x4_dotprod(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        let zero = vdupq_n_s32(0);
+        let mut acc0 = vdupq_n_f32(0.0);
+        let mut acc1 = vdupq_n_f32(0.0);
+        let mut acc2 = vdupq_n_f32(0.0);
+        let mut acc3 = vdupq_n_f32(0.0);
+        for b in 0..ws[0].len() {
+            let at = b * BLOCK;
+            // SAFETY: at + BLOCK <= w[k].len() == x[j].len()
+            unsafe {
+                let x00 = vld1q_s8(x[0].as_ptr().add(at));
+                let x01 = vld1q_s8(x[0].as_ptr().add(at + 16));
+                let x10 = vld1q_s8(x[1].as_ptr().add(at));
+                let x11 = vld1q_s8(x[1].as_ptr().add(at + 16));
+                let x20 = vld1q_s8(x[2].as_ptr().add(at));
+                let x21 = vld1q_s8(x[2].as_ptr().add(at + 16));
+                let x30 = vld1q_s8(x[3].as_ptr().add(at));
+                let x31 = vld1q_s8(x[3].as_ptr().add(at + 16));
+                let xs_arr = [
+                    *xs[0].get_unchecked(b),
+                    *xs[1].get_unchecked(b),
+                    *xs[2].get_unchecked(b),
+                    *xs[3].get_unchecked(b),
+                ];
+                let xs_vec = vld1q_f32(xs_arr.as_ptr());
+
+                // 权重行 0 × 4 激活行
+                let w0 = vld1q_s8(w[0].as_ptr().add(at));
+                let w1 = vld1q_s8(w[0].as_ptr().add(at + 16));
+                let s0 = vpaddq_s32(
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x00), w1, x01),
+                        vdotq_s32(vdotq_s32(zero, w0, x10), w1, x11),
+                    ),
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x20), w1, x21),
+                        vdotq_s32(vdotq_s32(zero, w0, x30), w1, x31),
+                    ),
+                );
+                acc0 = vfmaq_f32(
+                    acc0,
+                    vcvtq_f32_s32(s0),
+                    vmulq_f32(vdupq_n_f32(*ws[0].get_unchecked(b)), xs_vec),
+                );
+
+                // 权重行 1 × 4 激活行
+                let w0 = vld1q_s8(w[1].as_ptr().add(at));
+                let w1 = vld1q_s8(w[1].as_ptr().add(at + 16));
+                let s1 = vpaddq_s32(
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x00), w1, x01),
+                        vdotq_s32(vdotq_s32(zero, w0, x10), w1, x11),
+                    ),
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x20), w1, x21),
+                        vdotq_s32(vdotq_s32(zero, w0, x30), w1, x31),
+                    ),
+                );
+                acc1 = vfmaq_f32(
+                    acc1,
+                    vcvtq_f32_s32(s1),
+                    vmulq_f32(vdupq_n_f32(*ws[1].get_unchecked(b)), xs_vec),
+                );
+
+                // 权重行 2 × 4 激活行
+                let w0 = vld1q_s8(w[2].as_ptr().add(at));
+                let w1 = vld1q_s8(w[2].as_ptr().add(at + 16));
+                let s2 = vpaddq_s32(
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x00), w1, x01),
+                        vdotq_s32(vdotq_s32(zero, w0, x10), w1, x11),
+                    ),
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x20), w1, x21),
+                        vdotq_s32(vdotq_s32(zero, w0, x30), w1, x31),
+                    ),
+                );
+                acc2 = vfmaq_f32(
+                    acc2,
+                    vcvtq_f32_s32(s2),
+                    vmulq_f32(vdupq_n_f32(*ws[2].get_unchecked(b)), xs_vec),
+                );
+
+                // 权重行 3 × 4 激活行
+                let w0 = vld1q_s8(w[3].as_ptr().add(at));
+                let w1 = vld1q_s8(w[3].as_ptr().add(at + 16));
+                let s3 = vpaddq_s32(
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x00), w1, x01),
+                        vdotq_s32(vdotq_s32(zero, w0, x10), w1, x11),
+                    ),
+                    vpaddq_s32(
+                        vdotq_s32(vdotq_s32(zero, w0, x20), w1, x21),
+                        vdotq_s32(vdotq_s32(zero, w0, x30), w1, x31),
+                    ),
+                );
+                acc3 = vfmaq_f32(
+                    acc3,
+                    vcvtq_f32_s32(s3),
+                    vmulq_f32(vdupq_n_f32(*ws[3].get_unchecked(b)), xs_vec),
+                );
+            }
+        }
+        let mut out = [[0.0f32; 4]; 4];
+        // SAFETY: 每行恰好 4 个 f32
+        unsafe {
+            vst1q_f32(out[0].as_mut_ptr(), acc0);
+            vst1q_f32(out[1].as_mut_ptr(), acc1);
+            vst1q_f32(out[2].as_mut_ptr(), acc2);
+            vst1q_f32(out[3].as_mut_ptr(), acc3);
+        }
+        out
+    }
+
     pub(super) fn dot_q8_neon(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
         // SAFETY: aarch64 标配 NEON。
         unsafe { dot_q8_neon_inner(w, ws, x, xs) }
     }
 
-    pub(super) fn dot_q8_4x_neon(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
+    pub(super) fn dot_q8_4x1_neon(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: &[i8],
+        xs: &[f32],
+    ) -> [f32; 4] {
+        [
+            dot_q8_neon(w[0], ws[0], x, xs),
+            dot_q8_neon(w[1], ws[1], x, xs),
+            dot_q8_neon(w[2], ws[2], x, xs),
+            dot_q8_neon(w[3], ws[3], x, xs),
+        ]
+    }
+
+    pub(super) fn dot_q8_1x4_neon(
+        w: &[i8],
+        ws: &[f32],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [f32; 4] {
         [
             dot_q8_neon(w, ws, x[0], xs[0]),
             dot_q8_neon(w, ws, x[1], xs[1]),
             dot_q8_neon(w, ws, x[2], xs[2]),
             dot_q8_neon(w, ws, x[3], xs[3]),
+        ]
+    }
+
+    pub(super) fn dot_q8_4x4_neon(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        [
+            dot_q8_1x4_neon(w[0], ws[0], x, xs),
+            dot_q8_1x4_neon(w[1], ws[1], x, xs),
+            dot_q8_1x4_neon(w[2], ws[2], x, xs),
+            dot_q8_1x4_neon(w[3], ws[3], x, xs),
         ]
     }
 
@@ -585,36 +937,128 @@ mod neon {
 #[cfg(target_arch = "x86_64")]
 mod avx2 {
     use std::arch::x86_64::{
-        __m256, _mm_add_ps, _mm_add_ss, _mm_cvtss_f32, _mm_loadl_epi64, _mm_movehl_ps,
-        _mm_shuffle_ps, _mm256_add_ps, _mm256_castps256_ps128, _mm256_cvtepi8_epi32,
-        _mm256_cvtepi32_ps, _mm256_extractf128_ps, _mm256_fmadd_ps, _mm256_loadu_si256,
-        _mm256_madd_epi16, _mm256_maddubs_epi16, _mm256_mul_ps, _mm256_set1_epi16, _mm256_set1_ps,
-        _mm256_setzero_ps, _mm256_sign_epi8, _mm256_storeu_ps,
+        __m256, _mm_add_ps, _mm_add_ss, _mm_cvtss_f32, _mm_loadl_epi64, _mm_max_ps, _mm_max_ss,
+        _mm_movehl_ps, _mm_shuffle_ps, _mm256_andnot_ps, _mm256_castps256_ps128,
+        _mm256_cvtepi8_epi32, _mm256_cvtepi32_ps, _mm256_cvtps_epi32, _mm256_extractf128_ps,
+        _mm256_fmadd_ps, _mm256_loadu_ps, _mm256_loadu_si256, _mm256_madd_epi16,
+        _mm256_maddubs_epi16, _mm256_max_ps, _mm256_min_ps, _mm256_mul_ps, _mm256_packs_epi16,
+        _mm256_packs_epi32, _mm256_permutevar8x32_epi32, _mm256_set1_epi16, _mm256_set1_ps,
+        _mm256_setr_epi32, _mm256_setzero_ps, _mm256_sign_epi8, _mm256_storeu_ps,
+        _mm256_storeu_si256,
     };
 
     use super::BLOCK;
 
-    /// 只经 `dequantize_kernel` 在查过 AVX2 与 FMA 之后取用。
+    pub(super) fn quantize_rows_checked(
+        values: &[f32],
+        quantized: &mut Vec<i8>,
+        scales: &mut Vec<f32>,
+    ) {
+        // SAFETY：已查过本机支持 AVX2 与 FMA
+        unsafe { quantize_rows(values, quantized, scales) }
+    }
+
     pub(super) fn dequantize_checked(w: &[i8], scales: &[f32], out: &mut [f32]) {
-        // SAFETY：已查过本机支持 AVX2 与 FMA；长度由 matmul 按同一个 cols 切出
+        // SAFETY：已查过本机支持 AVX2 与 FMA
         unsafe { dequantize(w, scales, out) }
     }
 
-    /// 只经 `dot_q8_kernel` 在查过 AVX2 与 FMA 之后取用。
     pub(super) fn dot_q8_checked(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
-        // SAFETY：已查过本机支持 AVX2 与 FMA；输入输出均为 BLOCK 倍数且值域在 [-127, 127]
+        // SAFETY：同上
         unsafe { dot_q8(w, ws, x, xs) }
     }
 
-    /// 只经 `dot_q8_4x_kernel` 在查过 AVX2 与 FMA 之后取用。
-    pub(super) fn dot_q8_4x_checked(
+    pub(super) fn dot_q8_4x1_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: &[i8],
+        xs: &[f32],
+    ) -> [f32; 4] {
+        // SAFETY：同上
+        unsafe { dot_q8_1x4(x, xs, w, ws) }
+    }
+
+    pub(super) fn dot_q8_1x4_checked(
         w: &[i8],
         ws: &[f32],
         x: [&[i8]; 4],
         xs: [&[f32]; 4],
     ) -> [f32; 4] {
         // SAFETY：同上
-        unsafe { dot_q8_4x(w, ws, x, xs) }
+        unsafe { dot_q8_1x4(w, ws, x, xs) }
+    }
+
+    pub(super) fn dot_q8_4x4_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        // SAFETY：同上
+        unsafe {
+            let [r0, r1] = dot_q8_2x4([w[0], w[1]], [ws[0], ws[1]], x, xs);
+            let [r2, r3] = dot_q8_2x4([w[2], w[3]], [ws[2], ws[3]], x, xs);
+            [r0, r1, r2, r3]
+        }
+    }
+
+    /// AVX2 向量化 Q8_0 量化：每块 32 个 f32 直接用硬件 `vcvtps2dq + vpacks + vpermvar8x32` 打包为 32 个 `i8`，
+    /// 彻底消除 Windows MSVC 默认 SSE2 下每元素调用 CRT `roundf()` 的巨大开销。
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn quantize_rows(values: &[f32], quantized: &mut Vec<i8>, scales: &mut Vec<f32>) {
+        let n_blocks = values.len() / BLOCK;
+        quantized.resize(n_blocks * BLOCK, 0);
+        scales.resize(n_blocks, 0.0);
+        let sign_mask = _mm256_set1_ps(-0.0);
+        let min_q = _mm256_set1_ps(-127.0);
+        let max_q = _mm256_set1_ps(127.0);
+        let perm = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+        let vptr = values.as_ptr();
+        let qptr = quantized.as_mut_ptr();
+        for b in 0..n_blocks {
+            let base = b * BLOCK;
+            // SAFETY: base + 32 <= values.len() && base + 32 <= quantized.len()
+            unsafe {
+                let v0 = _mm256_loadu_ps(vptr.add(base));
+                let v1 = _mm256_loadu_ps(vptr.add(base + 8));
+                let v2 = _mm256_loadu_ps(vptr.add(base + 16));
+                let v3 = _mm256_loadu_ps(vptr.add(base + 24));
+                let m01 = _mm256_max_ps(
+                    _mm256_andnot_ps(sign_mask, v0),
+                    _mm256_andnot_ps(sign_mask, v1),
+                );
+                let m23 = _mm256_max_ps(
+                    _mm256_andnot_ps(sign_mask, v2),
+                    _mm256_andnot_ps(sign_mask, v3),
+                );
+                let max_v = horizontal_max(_mm256_max_ps(m01, m23));
+                let scale = max_v / 127.0;
+                *scales.get_unchecked_mut(b) = scale;
+                let inv = if scale > 0.0 { 1.0 / scale } else { 0.0 };
+                let vinv = _mm256_set1_ps(inv);
+                let i0 = _mm256_cvtps_epi32(_mm256_min_ps(
+                    _mm256_max_ps(_mm256_mul_ps(v0, vinv), min_q),
+                    max_q,
+                ));
+                let i1 = _mm256_cvtps_epi32(_mm256_min_ps(
+                    _mm256_max_ps(_mm256_mul_ps(v1, vinv), min_q),
+                    max_q,
+                ));
+                let i2 = _mm256_cvtps_epi32(_mm256_min_ps(
+                    _mm256_max_ps(_mm256_mul_ps(v2, vinv), min_q),
+                    max_q,
+                ));
+                let i3 = _mm256_cvtps_epi32(_mm256_min_ps(
+                    _mm256_max_ps(_mm256_mul_ps(v3, vinv), min_q),
+                    max_q,
+                ));
+                let p01 = _mm256_packs_epi32(i0, i1);
+                let p23 = _mm256_packs_epi32(i2, i3);
+                let packed = _mm256_packs_epi16(p01, p23);
+                let ordered = _mm256_permutevar8x32_epi32(packed, perm);
+                _mm256_storeu_si256(qptr.add(base).cast(), ordered);
+            }
+        }
     }
 
     #[target_feature(enable = "avx2,fma")]
@@ -623,7 +1067,7 @@ mod avx2 {
             let scale = _mm256_set1_ps(scale);
             for part in 0..4 {
                 let at = b * BLOCK + part * 8;
-                // SAFETY：`at + 8 <= w.len() == out.len()`（块数 × BLOCK = cols）
+                // SAFETY：`at + 8 <= w.len() == out.len()`
                 unsafe {
                     let bytes = _mm_loadl_epi64(w.as_ptr().add(at).cast());
                     let values = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(bytes));
@@ -633,8 +1077,6 @@ mod avx2 {
         }
     }
 
-    /// Q8_0 × Q8_0 AVX2 点积：每次处理 32 字节一整块，无须把权重反量化成 f32。
-    /// 权重与激活值域均在 `[-127, 127]`，`maddubs_epi16` 成对乘加最大 `2 × 127 × 127 = 32258 < 32767`，无溢出。
     #[target_feature(enable = "avx2,fma")]
     unsafe fn dot_q8(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
         let ones = _mm256_set1_epi16(1);
@@ -656,9 +1098,8 @@ mod avx2 {
         horizontal_sum(acc)
     }
 
-    /// 1×4 权重寄存器复用：每 32 字节权重与 `|w|` 只载入计算一次，同时服务 4 条激活行。
     #[target_feature(enable = "avx2,fma")]
-    unsafe fn dot_q8_4x(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
+    unsafe fn dot_q8_1x4(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
         let ones = _mm256_set1_epi16(1);
         let mut acc0 = _mm256_setzero_ps();
         let mut acc1 = _mm256_setzero_ps();
@@ -713,8 +1154,67 @@ mod avx2 {
         ]
     }
 
+    /// 2 行权重 × 4 行激活的 AVX2 寄存器共享微内核（8 个累加器刚好不溢 16 YMM，激活加载减半）。
     #[target_feature(enable = "avx2,fma")]
-    fn horizontal_sum(v: __m256) -> f32 {
+    unsafe fn dot_q8_2x4(
+        w: [&[i8]; 2],
+        ws: [&[f32]; 2],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 2] {
+        let ones = _mm256_set1_epi16(1);
+        let mut acc0 = [_mm256_setzero_ps(); 4];
+        let mut acc1 = [_mm256_setzero_ps(); 4];
+        let blocks = ws[0].len();
+        for b in 0..blocks {
+            let at = b * BLOCK;
+            // SAFETY: at + 32 <= w[r].len() == x[k].len()
+            unsafe {
+                let wv0 = _mm256_loadu_si256(w[0].as_ptr().add(at).cast());
+                let wv1 = _mm256_loadu_si256(w[1].as_ptr().add(at).cast());
+                let aw0 = _mm256_sign_epi8(wv0, wv0);
+                let aw1 = _mm256_sign_epi8(wv1, wv1);
+                let ws0 = *ws[0].get_unchecked(b);
+                let ws1 = *ws[1].get_unchecked(b);
+
+                for k in 0..4 {
+                    let xv = _mm256_loadu_si256(x[k].as_ptr().add(at).cast());
+                    let xsk = *xs[k].get_unchecked(b);
+
+                    let p0 = _mm256_madd_epi16(
+                        _mm256_maddubs_epi16(aw0, _mm256_sign_epi8(xv, wv0)),
+                        ones,
+                    );
+                    acc0[k] =
+                        _mm256_fmadd_ps(_mm256_cvtepi32_ps(p0), _mm256_set1_ps(ws0 * xsk), acc0[k]);
+
+                    let p1 = _mm256_madd_epi16(
+                        _mm256_maddubs_epi16(aw1, _mm256_sign_epi8(xv, wv1)),
+                        ones,
+                    );
+                    acc1[k] =
+                        _mm256_fmadd_ps(_mm256_cvtepi32_ps(p1), _mm256_set1_ps(ws1 * xsk), acc1[k]);
+                }
+            }
+        }
+        [
+            [
+                horizontal_sum(acc0[0]),
+                horizontal_sum(acc0[1]),
+                horizontal_sum(acc0[2]),
+                horizontal_sum(acc0[3]),
+            ],
+            [
+                horizontal_sum(acc1[0]),
+                horizontal_sum(acc1[1]),
+                horizontal_sum(acc1[2]),
+                horizontal_sum(acc1[3]),
+            ],
+        ]
+    }
+
+    #[target_feature(enable = "avx2,fma")]
+    pub(super) fn horizontal_sum(v: __m256) -> f32 {
         let low = _mm256_castps256_ps128(v);
         let high = _mm256_extractf128_ps(v, 1);
         let quad = _mm_add_ps(low, high);
@@ -722,13 +1222,313 @@ mod avx2 {
         let single = _mm_add_ss(pair, _mm_shuffle_ps(pair, pair, 0b01));
         _mm_cvtss_f32(single)
     }
+
+    #[target_feature(enable = "avx2,fma")]
+    fn horizontal_max(v: __m256) -> f32 {
+        let low = _mm256_castps256_ps128(v);
+        let high = _mm256_extractf128_ps(v, 1);
+        let quad = _mm_max_ps(low, high);
+        let pair = _mm_max_ps(quad, _mm_movehl_ps(quad, quad));
+        let single = _mm_max_ss(pair, _mm_shuffle_ps(pair, pair, 0b01));
+        _mm_cvtss_f32(single)
+    }
+}
+
+/// 512-bit AVX-512 VNNI 微内核（Zen 4/5、Intel Ice Lake+ 等）：
+/// - 单次迭代处理 2 个 Q8 块（64 字节），用 `vpdpbusd` 单指令完成 `u8×i8 → i32` 点积；
+/// - 借助 32 个 ZMM 寄存器完整驻留 `4×4` 全部 16 个 512-bit 累加器，零寄存器溢出；
+/// - 权重与激活均严格量化在 `[-127, 127]`，`0 - x` 永不溢出 `i8`。
+#[cfg(target_arch = "x86_64")]
+mod avx512vnni {
+    use std::arch::x86_64::{
+        __m512, _mm256_cvtepi32_ps, _mm256_dpbusd_epi32, _mm256_fmadd_ps, _mm256_loadu_si256,
+        _mm256_set1_ps, _mm256_setzero_ps, _mm256_setzero_si256, _mm256_sign_epi8, _mm512_abs_epi8,
+        _mm512_cvtepi32_ps, _mm512_dpbusd_epi32, _mm512_fmadd_ps, _mm512_insertf32x8,
+        _mm512_loadu_si512, _mm512_mask_sub_epi8, _mm512_movepi8_mask, _mm512_reduce_add_ps,
+        _mm512_set1_ps, _mm512_setzero_ps, _mm512_setzero_si512,
+    };
+
+    use super::BLOCK;
+    use super::avx2::horizontal_sum;
+
+    pub(super) fn dot_q8_checked(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
+        // SAFETY：调用方已检测 avx512f/bw/dq/vl/vnni
+        unsafe { dot_q8(w, ws, x, xs) }
+    }
+
+    pub(super) fn dot_q8_4x1_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: &[i8],
+        xs: &[f32],
+    ) -> [f32; 4] {
+        // SAFETY：同上
+        unsafe { dot_q8_1x4(x, xs, w, ws) }
+    }
+
+    pub(super) fn dot_q8_1x4_checked(
+        w: &[i8],
+        ws: &[f32],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [f32; 4] {
+        // SAFETY：同上
+        unsafe { dot_q8_1x4(w, ws, x, xs) }
+    }
+
+    pub(super) fn dot_q8_4x4_checked(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        // SAFETY：同上
+        unsafe { dot_q8_4x4(w, ws, x, xs) }
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512dq,avx512vl,avx512vnni")]
+    #[inline]
+    fn scale_pair(lo: f32, hi: f32) -> __m512 {
+        _mm512_insertf32x8::<1>(_mm512_set1_ps(lo), _mm256_set1_ps(hi))
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512dq,avx512vl,avx512vnni")]
+    unsafe fn dot_q8(w: &[i8], ws: &[f32], x: &[i8], xs: &[f32]) -> f32 {
+        let blocks = ws.len();
+        let zero512 = _mm512_setzero_si512();
+        let mut acc = _mm512_setzero_ps();
+        let mut b = 0;
+        while b + 2 <= blocks {
+            let at = b * BLOCK;
+            // SAFETY: at + 64 <= w.len() == x.len()
+            unsafe {
+                let wv = _mm512_loadu_si512(w.as_ptr().add(at).cast());
+                let xv = _mm512_loadu_si512(x.as_ptr().add(at).cast());
+                let aw = _mm512_abs_epi8(wv);
+                let neg = _mm512_movepi8_mask(wv);
+                let sx = _mm512_mask_sub_epi8(xv, neg, zero512, xv);
+                let p32 = _mm512_dpbusd_epi32(zero512, aw, sx);
+                let s = scale_pair(
+                    *ws.get_unchecked(b) * *xs.get_unchecked(b),
+                    *ws.get_unchecked(b + 1) * *xs.get_unchecked(b + 1),
+                );
+                acc = _mm512_fmadd_ps(_mm512_cvtepi32_ps(p32), s, acc);
+            }
+            b += 2;
+        }
+        let mut sum = _mm512_reduce_add_ps(acc);
+        if b < blocks {
+            let at = b * BLOCK;
+            let zero256 = _mm256_setzero_si256();
+            // SAFETY: at + 32 <= w.len() == x.len()
+            unsafe {
+                let wv = _mm256_loadu_si256(w.as_ptr().add(at).cast());
+                let xv = _mm256_loadu_si256(x.as_ptr().add(at).cast());
+                let p32 = _mm256_dpbusd_epi32(
+                    zero256,
+                    _mm256_sign_epi8(wv, wv),
+                    _mm256_sign_epi8(xv, wv),
+                );
+                let s = _mm256_set1_ps(*ws.get_unchecked(b) * *xs.get_unchecked(b));
+                sum += horizontal_sum(_mm256_fmadd_ps(
+                    _mm256_cvtepi32_ps(p32),
+                    s,
+                    _mm256_setzero_ps(),
+                ));
+            }
+        }
+        sum
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512dq,avx512vl,avx512vnni")]
+    unsafe fn dot_q8_1x4(w: &[i8], ws: &[f32], x: [&[i8]; 4], xs: [&[f32]; 4]) -> [f32; 4] {
+        let blocks = ws.len();
+        let zero512 = _mm512_setzero_si512();
+        let mut acc = [_mm512_setzero_ps(); 4];
+        let mut b = 0;
+        while b + 2 <= blocks {
+            let at = b * BLOCK;
+            // SAFETY: at + 64 <= w.len() == x[k].len()
+            unsafe {
+                let wv = _mm512_loadu_si512(w.as_ptr().add(at).cast());
+                let aw = _mm512_abs_epi8(wv);
+                let neg = _mm512_movepi8_mask(wv);
+                let ws_lo = *ws.get_unchecked(b);
+                let ws_hi = *ws.get_unchecked(b + 1);
+                for k in 0..4 {
+                    let xv = _mm512_loadu_si512(x[k].as_ptr().add(at).cast());
+                    let sx = _mm512_mask_sub_epi8(xv, neg, zero512, xv);
+                    let p32 = _mm512_dpbusd_epi32(zero512, aw, sx);
+                    let s = scale_pair(
+                        ws_lo * *xs[k].get_unchecked(b),
+                        ws_hi * *xs[k].get_unchecked(b + 1),
+                    );
+                    acc[k] = _mm512_fmadd_ps(_mm512_cvtepi32_ps(p32), s, acc[k]);
+                }
+            }
+            b += 2;
+        }
+        let mut out = [
+            _mm512_reduce_add_ps(acc[0]),
+            _mm512_reduce_add_ps(acc[1]),
+            _mm512_reduce_add_ps(acc[2]),
+            _mm512_reduce_add_ps(acc[3]),
+        ];
+        if b < blocks {
+            let at = b * BLOCK;
+            let zero256 = _mm256_setzero_si256();
+            // SAFETY: at + 32 <= w.len() == x[k].len()
+            unsafe {
+                let wv = _mm256_loadu_si256(w.as_ptr().add(at).cast());
+                let aw = _mm256_sign_epi8(wv, wv);
+                let w_s = *ws.get_unchecked(b);
+                for k in 0..4 {
+                    let xv = _mm256_loadu_si256(x[k].as_ptr().add(at).cast());
+                    let p32 = _mm256_dpbusd_epi32(zero256, aw, _mm256_sign_epi8(xv, wv));
+                    let s = _mm256_set1_ps(w_s * *xs[k].get_unchecked(b));
+                    out[k] += horizontal_sum(_mm256_fmadd_ps(
+                        _mm256_cvtepi32_ps(p32),
+                        s,
+                        _mm256_setzero_ps(),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512dq,avx512vl,avx512vnni")]
+    unsafe fn dot_q8_4x4(
+        w: [&[i8]; 4],
+        ws: [&[f32]; 4],
+        x: [&[i8]; 4],
+        xs: [&[f32]; 4],
+    ) -> [[f32; 4]; 4] {
+        let blocks = ws[0].len();
+        let zero512 = _mm512_setzero_si512();
+        let mut acc = [[_mm512_setzero_ps(); 4]; 4];
+        let mut b = 0;
+        while b + 2 <= blocks {
+            let at = b * BLOCK;
+            // SAFETY: at + 64 <= w[r].len() == x[k].len()
+            unsafe {
+                let wv0 = _mm512_loadu_si512(w[0].as_ptr().add(at).cast());
+                let wv1 = _mm512_loadu_si512(w[1].as_ptr().add(at).cast());
+                let wv2 = _mm512_loadu_si512(w[2].as_ptr().add(at).cast());
+                let wv3 = _mm512_loadu_si512(w[3].as_ptr().add(at).cast());
+
+                let aw0 = _mm512_abs_epi8(wv0);
+                let aw1 = _mm512_abs_epi8(wv1);
+                let aw2 = _mm512_abs_epi8(wv2);
+                let aw3 = _mm512_abs_epi8(wv3);
+
+                let neg0 = _mm512_movepi8_mask(wv0);
+                let neg1 = _mm512_movepi8_mask(wv1);
+                let neg2 = _mm512_movepi8_mask(wv2);
+                let neg3 = _mm512_movepi8_mask(wv3);
+
+                let ws_lo = [
+                    *ws[0].get_unchecked(b),
+                    *ws[1].get_unchecked(b),
+                    *ws[2].get_unchecked(b),
+                    *ws[3].get_unchecked(b),
+                ];
+                let ws_hi = [
+                    *ws[0].get_unchecked(b + 1),
+                    *ws[1].get_unchecked(b + 1),
+                    *ws[2].get_unchecked(b + 1),
+                    *ws[3].get_unchecked(b + 1),
+                ];
+
+                for k in 0..4 {
+                    let xv = _mm512_loadu_si512(x[k].as_ptr().add(at).cast());
+                    let x_lo = *xs[k].get_unchecked(b);
+                    let x_hi = *xs[k].get_unchecked(b + 1);
+
+                    let p0 = _mm512_dpbusd_epi32(
+                        zero512,
+                        aw0,
+                        _mm512_mask_sub_epi8(xv, neg0, zero512, xv),
+                    );
+                    acc[0][k] = _mm512_fmadd_ps(
+                        _mm512_cvtepi32_ps(p0),
+                        scale_pair(ws_lo[0] * x_lo, ws_hi[0] * x_hi),
+                        acc[0][k],
+                    );
+
+                    let p1 = _mm512_dpbusd_epi32(
+                        zero512,
+                        aw1,
+                        _mm512_mask_sub_epi8(xv, neg1, zero512, xv),
+                    );
+                    acc[1][k] = _mm512_fmadd_ps(
+                        _mm512_cvtepi32_ps(p1),
+                        scale_pair(ws_lo[1] * x_lo, ws_hi[1] * x_hi),
+                        acc[1][k],
+                    );
+
+                    let p2 = _mm512_dpbusd_epi32(
+                        zero512,
+                        aw2,
+                        _mm512_mask_sub_epi8(xv, neg2, zero512, xv),
+                    );
+                    acc[2][k] = _mm512_fmadd_ps(
+                        _mm512_cvtepi32_ps(p2),
+                        scale_pair(ws_lo[2] * x_lo, ws_hi[2] * x_hi),
+                        acc[2][k],
+                    );
+
+                    let p3 = _mm512_dpbusd_epi32(
+                        zero512,
+                        aw3,
+                        _mm512_mask_sub_epi8(xv, neg3, zero512, xv),
+                    );
+                    acc[3][k] = _mm512_fmadd_ps(
+                        _mm512_cvtepi32_ps(p3),
+                        scale_pair(ws_lo[3] * x_lo, ws_hi[3] * x_hi),
+                        acc[3][k],
+                    );
+                }
+            }
+            b += 2;
+        }
+        let mut out = [[0.0f32; 4]; 4];
+        for r in 0..4 {
+            for k in 0..4 {
+                out[r][k] = _mm512_reduce_add_ps(acc[r][k]);
+            }
+        }
+        if b < blocks {
+            let at = b * BLOCK;
+            let zero256 = _mm256_setzero_si256();
+            // SAFETY: at + 32 <= w[r].len() == x[k].len()
+            unsafe {
+                for r in 0..4 {
+                    let wv = _mm256_loadu_si256(w[r].as_ptr().add(at).cast());
+                    let aw = _mm256_sign_epi8(wv, wv);
+                    let w_s = *ws[r].get_unchecked(b);
+                    for k in 0..4 {
+                        let xv = _mm256_loadu_si256(x[k].as_ptr().add(at).cast());
+                        let p32 = _mm256_dpbusd_epi32(zero256, aw, _mm256_sign_epi8(xv, wv));
+                        let s = _mm256_set1_ps(w_s * *xs[k].get_unchecked(b));
+                        out[r][k] += horizontal_sum(_mm256_fmadd_ps(
+                            _mm256_cvtepi32_ps(p32),
+                            s,
+                            _mm256_setzero_ps(),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Q8Matrix, quantize_rows_into, scalar_dequantize, scalar_dot_q8};
 
-    /// 量化后的乘积与 f32 相差在量化误差内；1×1 与 1×4 快速路径、偏置融合均与标量路径一致。
+    /// 量化后的乘积与 f32 相差在量化误差内；4×4 / 4×1 / 1×4 / 1×1 与偏置融合均与标量路径一致。
     #[test]
     fn matmul_tracks_the_float_product() {
         let (rows, cols, m) = (70, 96, 5);
@@ -789,5 +1589,37 @@ mod tests {
             assert!((a - b).abs() < 1e-5, "dequantize mismatch: {a} vs {b}");
         }
         assert!(Q8Matrix::quantize(&weight, rows * 2, cols / 2).is_none());
+
+        // 覆盖偶数块（128 = 4 块，主路径 512-bit 2 块一步）与严格 [-127, 127] 范围
+        let (rows2, cols2, m2) = (68, 128, 9);
+        let w2: Vec<f32> = (0..rows2 * cols2)
+            .map(|i| ((i * 23 % 97) as f32 - 48.0) / 30.0)
+            .collect();
+        let x2: Vec<f32> = (0..m2 * cols2)
+            .map(|i| ((i * 19 % 41) as f32 - 20.0) / 12.0)
+            .collect();
+        let q2 = Q8Matrix::quantize(&w2, rows2, cols2).unwrap();
+        assert!(q2.weights.iter().all(|&v| (-127..=127).contains(&v)));
+        let got2 = q2.matmul(&x2, m2);
+        let mut xq2 = Vec::new();
+        let mut xs2 = Vec::new();
+        quantize_rows_into(&x2, &mut xq2, &mut xs2);
+        assert!(xq2.iter().all(|&v| (-127..=127).contains(&v)));
+        let b2 = cols2 / 32;
+        for i in 0..m2 {
+            for j in 0..rows2 {
+                let scalar = scalar_dot_q8(
+                    &q2.weights[j * cols2..(j + 1) * cols2],
+                    &q2.scales[j * b2..(j + 1) * b2],
+                    &xq2[i * cols2..(i + 1) * cols2],
+                    &xs2[i * b2..(i + 1) * b2],
+                );
+                let fast = got2[i * rows2 + j];
+                assert!(
+                    (fast - scalar).abs() < 1e-3,
+                    "even-block mismatch {i},{j}: {fast} vs {scalar}"
+                );
+            }
+        }
     }
 }

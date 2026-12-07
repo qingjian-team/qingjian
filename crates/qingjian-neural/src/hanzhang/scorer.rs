@@ -32,8 +32,9 @@ impl CharScorer {
         } else {
             path.to_owned()
         };
-        let device = default_device()?;
+        let device = select_device()?;
         let dtype = weight_dtype(&device);
+        let device_kind = if device.is_metal() { "metal" } else { "cpu" };
         let scorer = if source.is_dir() {
             Self::load_directory(&source, dtype, device)?
         } else {
@@ -42,6 +43,7 @@ impl CharScorer {
         tracing::info!(
             source = %source.display(),
             name = scorer.metadata.as_ref().map(|m| m.name.as_str()).unwrap_or_default(),
+            device = device_kind,
             layers = scorer.model.config().n_layer,
             hidden = scorer.model.config().n_embd,
             vocab = scorer.vocab.len(),
@@ -220,6 +222,25 @@ impl CharScorer {
     }
 }
 
+/// 含章推理设备选择：
+/// - 环境变量 `QINGJIAN_NEURAL_DEVICE=cpu` 强制 CPU，`metal` / `gpu` 走 [`default_device`]（开 `metal` feature 时用 Apple GPU）；
+/// - 缺省在 CPU 支持 Q8 向量微内核（ARM64 NEON / x86 AVX2+）时优先走 CPU：对 ~25M 自回归小模型，
+///   CPU Q8 + LCP 前缀复用 + `head` 行剪枝比 Metal FP16 更快、内存减半且无首次 shader 编译停顿；
+/// - 其余情况回退到 [`default_device`]。
+fn select_device() -> Result<Device, NeuralError> {
+    match std::env::var("QINGJIAN_NEURAL_DEVICE")
+        .ok()
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("cpu") => Ok(Device::Cpu),
+        Some("metal" | "gpu") => default_device(),
+        _ if Q8Matrix::supported() => Ok(Device::Cpu),
+        _ => default_device(),
+    }
+}
+
 /// 权重与中间量的精度：Metal 上缺省 f16（与 f32 打分一致，显存减一半、略快）；CPU 上中间量 f32
 /// （candle 的 CPU f16 矩阵乘慢），线性层另量化成 Q8_0（见 [`quantizes`]）。
 /// 环境变量 `QINGJIAN_NEURAL_DTYPE=f32|f16` 可强制，强制时不量化。
@@ -296,21 +317,21 @@ mod tests {
         assert!(scorer.score_p2c("a", &[]).unwrap().is_empty());
     }
 
-    /// 与训练脚本 `score.py` 对拍：同一模型、同一序列，log 概率要一致（数值差在 fp16 权重转 f32 的误差内）。
+    /// 与训练脚本 `score.py` 对拍：同一模型、同一序列，log 概率要一致（数值差在 fp16 / CPU Q8 量化误差内）。
     #[test]
     fn matches_the_python_scorer() {
         let Some(dir) = export_dir() else {
             eprintln!("没有导出的模型，跳过");
             return;
         };
-        let device = default_device().unwrap();
+        let device = select_device().unwrap();
         let scorer = CharScorer::load_directory(&dir, weight_dtype(&device), device).unwrap();
         let scores = scorer
             .score("我今天想去", &["上海", "伤害", "吃饭"])
             .unwrap();
-        assert!((scores[0] - -4.981).abs() < 0.05, "{scores:?}");
-        assert!((scores[1] - -13.113).abs() < 0.05, "{scores:?}");
-        assert!((scores[2] - -6.491).abs() < 0.05, "{scores:?}");
+        assert!((scores[0] - -4.981).abs() < 0.08, "{scores:?}");
+        assert!((scores[1] - -13.113).abs() < 0.08, "{scores:?}");
+        assert!((scores[2] - -6.491).abs() < 0.08, "{scores:?}");
         // 单独算与批量算一致
         let alone = scorer.score("我今天想去", &["伤害"]).unwrap();
         assert!(
@@ -349,8 +370,8 @@ mod tests {
         let meta = packed.metadata().unwrap();
         assert_eq!(meta.name, "测试模型");
         assert_eq!(meta.entries, parameters);
-        // 与 load 同一设备同一精度（workspace 一起测时 metal feature 会被统一打开）
-        let device = default_device().unwrap();
+        // 与 load 同一设备同一精度
+        let device = select_device().unwrap();
         let by_dir = CharScorer::load_directory(&dir, weight_dtype(&device), device).unwrap();
         let texts = ["上海", "伤害", "吃饭"];
         let a = packed.score("我今天想去", &texts).unwrap();
