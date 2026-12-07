@@ -9,12 +9,14 @@ use crate::engine::keys::is_raw;
 use crate::ranking::{self, Scored};
 use crate::{Candidate, CandidateKind, Engine, ParseError};
 
+mod abbreviating;
 mod aux_hint;
 mod code;
 mod converting;
 mod diagnosing;
 mod direct_aux;
 mod english_tail;
+mod fusing;
 mod generating;
 mod lookup;
 mod modes;

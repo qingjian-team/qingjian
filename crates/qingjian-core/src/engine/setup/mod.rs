@@ -2,6 +2,7 @@
 
 mod aux_code;
 mod learning;
+mod readings;
 
 use super::EMOJI_TOTAL;
 use super::{
@@ -443,29 +444,6 @@ impl Engine {
         self.cancel_prediction();
         self.panel_translations.clear();
         self.predictor = predictor;
-    }
-
-    /// 收集主词库与附加词库中的单字读音表（供 P2C 生成器构建端侧字音约束与 `head` 行剪枝索引）；
-    /// 跳过百万级通用词库以避免冷启动扫描开销（主词库已完整覆盖单字读音）。
-    fn extract_single_char_readings(&self) -> Vec<(char, Vec<String>)> {
-        let mut map: std::collections::HashMap<char, Vec<String>> =
-            std::collections::HashMap::with_capacity(8192);
-        for dict in std::iter::once(&self.dictionary).chain(&self.extra_dictionaries) {
-            for hit in dict.entries() {
-                let mut chars = hit.text.chars();
-                if let (Some(ch), None) = (chars.next(), chars.next())
-                    && !ch.is_ascii()
-                    && hit.syllable_count() == 1
-                    && let Some(syl) = hit.syllables().next()
-                {
-                    let entry = map.entry(ch).or_default();
-                    if !entry.iter().any(|s| s == syl) {
-                        entry.push(syl.to_owned());
-                    }
-                }
-            }
-        }
-        map.into_iter().collect()
     }
 
     /// 挂上同步的整句重打分器（字级 Transformer，查询里当场打分，评测用）。`weight` 是神经分的权重 λ，
