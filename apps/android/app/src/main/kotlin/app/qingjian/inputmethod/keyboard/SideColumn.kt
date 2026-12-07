@@ -77,7 +77,8 @@ class SideColumn(private val density: Float, private val onItem: (String) -> Uni
     }
 
     private companion object {
-        const val VISIBLE_ITEMS = 4.5f
+        /** 整格平分 4 项：静止时底部不把下一项的字母拦腰截断，超过 4 项仍可上下拖动查看。 */
+        const val VISIBLE_ITEMS = 4f
         const val DRAG_SLOP_DP = 8
     }
 }
