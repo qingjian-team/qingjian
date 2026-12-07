@@ -99,6 +99,11 @@ pub(crate) enum Message {
     /// 挪进 dicts\removed，不真删。
     RemoveUserDict(String),
     ImportDictionary,
+    /// 导入 / 移除用户自备的年号表。
+    ImportReigns,
+    RemoveReigns,
+    /// 打开年号数据来源页。
+    OpenReignsSource,
 
     // 辅码页
     /// 辅码总开关（`[aux_code] enabled`，缺省关）。
