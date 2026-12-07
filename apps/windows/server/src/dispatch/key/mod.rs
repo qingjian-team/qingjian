@@ -6,6 +6,7 @@ mod codes;
 mod effect;
 mod input;
 mod menu;
+mod navigation;
 mod panel;
 mod shortcut;
 mod vietnamese;
