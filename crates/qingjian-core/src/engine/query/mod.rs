@@ -121,6 +121,9 @@ impl Engine {
                     && !c.syllables.is_empty()
                     && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
+        // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
+        // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
+        self.place_english(&mut query.candidates.items);
         query.spelled = result::spelling_for(&query.segmentations, query.candidates.items.first());
         // 给输入日志留个摘要：上屏时才知道选了什么，这里才知道看到了什么
         // 九宫格没有切分，拼音取拼音行（首选读到的写法），云联想也用它问

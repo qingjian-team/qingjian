@@ -366,6 +366,43 @@ fn english_min_position_keeps_chinese_candidates_above() {
 }
 
 #[test]
+fn english_min_position_holds_after_first_page_single_char_shift() {
+    // 8 个双字词 + 1 个单字 + 3 个英文补全：单字首页保底会把前排词挪走，
+    // 设定从第 7 位排时，英文块仍须精准落在第 7 位且保持组内顺序。
+    const DICT: &str = "斯塔\tsi ta\t9000\n双塔\tshuang ta\t8000\n桑塔\tsang ta\t7000\n\
+        水塔\tshui ta\t6000\n石塔\tshi ta\t5000\n司塔\tsi ta\t4000\n\
+        四塔\tsi ta\t3000\n死塔\tsi ta\t2000\n是\tshi\t1000\n";
+    let words =
+        WordList::parse("static\tstatic\t5000\nstart\tstart\t4500\nstate\tstate\t4000\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap()).with_english(words);
+    engine.set_english_max_in_chinese(3);
+    engine.set_english_min_position(7);
+    engine.set_input("sta");
+    let all = texts_of(&engine);
+    assert_eq!(all[6], "static", "英文首位应精准在第 7 位: {all:?}");
+    assert_eq!(&all[6..9], ["static", "start", "state"], "{all:?}");
+    assert!(
+        all[..6].contains(&"是".to_owned()),
+        "单字应仍在第一页: {all:?}"
+    );
+}
+
+#[test]
+fn english_min_position_moves_attached_emoji_with_english_word() {
+    const DICT: &str = "吃\tchi\t5000\n拿\tna\t5000\n吃拿\tchi na\t6000\n迟纳\tchi na\t5500\n";
+    let words = WordList::parse("china\tchina\t5000\n").unwrap();
+    let emoji = crate::emoji::EmojiTable::parse("china\t🇨🇳\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_english(words)
+        .with_emoji(emoji);
+    engine.set_english_min_position(3);
+    engine.set_input("china");
+    let all = texts_of(&engine);
+    assert_eq!(all[2], "china", "{all:?}");
+    assert_eq!(all[3], "🇨🇳", "英文附属 emoji 应紧跟英文词一起挪位: {all:?}");
+}
+
+#[test]
 fn english_mode_suggests_from_the_word_list_and_keeps_the_typed_text() {
     let words = WordList::parse(
         "company\tcompany\t900\ncompare\tcompare\t500\nhello\thello\t1000\nhelp\thelp\t700\n",

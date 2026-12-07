@@ -44,7 +44,7 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | `[general] learning_language` | 候选 → 译文 (Candidates → Gloss) | `off` hides glosses |
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 (Candidates → English words while typing pinyin) | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 (Candidates → Maximum English candidates) | `1`–`4`, default `4` |
-| `[general] english_min_position` | 候选 → 英文词最高排到第几位 (Candidates → Highest position for English words) | `1`–`9`, default `1` (no limit) |
+| `[general] english_min_position` | 候选 → 英文词从第几位排 (Candidates → Start English words at position) | `1`–`9`, default `1` (no limit) |
 | `[general] candidate_diff_highlight` | 外观 → 候选差异字高亮 (Appearance → Highlight differing characters) | `true` (default) / `false`; colours differing characters in 4+ character choices; off shows every candidate in one colour (macOS, Windows, Qingjian renderer) |
 | `[model] enabled` | 候选 → 本地整句模型 (Candidates → Local sentence model) | `true` / `false` (default) |
 | `[model] name`, `zhiyi_model`, `zhiyi_tier` | 实验功能 (Experimental features) → which model, which Zhiyi version, Zhiyi's level | `name`: `tongbian` (default), `zhiyi`; if the chosen model isn't downloaded, no model is used (an old `zhiwei` reads as `tongbian`). `zhiyi_model`: `zhiyi` (default, 1.4V2-Long-L12), `zhiyi-feather` (zhen-feather-preview-1121). `zhiyi_tier`: `auto` (macOS: `accurate` on AC, `balanced` on battery, `saver` in Low Power Mode; falls back to `balanced` on other platforms), `saver`, `balanced` (default), `accurate` |
