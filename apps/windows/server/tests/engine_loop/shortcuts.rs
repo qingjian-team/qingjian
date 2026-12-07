@@ -4,7 +4,7 @@ use crate::support::*;
 
 #[test]
 fn alt_digit_commits_first_translation() {
-    let mut router = router();
+    let mut router = router_with(RouterConfig::default());
     let (_, _, frame) = type_letters(&mut router, "nihao");
     let slot = slot_of(&frame, "你好");
     // 缺省译词键（mac ⌥ / Windows Ctrl）+ 数字：上屏那个候选的第一个译词，组句结束。
@@ -18,7 +18,7 @@ fn alt_digit_commits_first_translation() {
 
 #[test]
 fn second_translation_key_without_second_sense_is_swallowed() {
-    let mut router = router();
+    let mut router = router_with(RouterConfig::default());
     let (_, _, frame) = type_letters(&mut router, "nihao");
     let slot = slot_of(&frame, "你好");
     // 样例释义表里「你好」只有一条译文：第二个译词键（Shift+译词键）+ 数字吞掉不动，组句还在。
@@ -41,4 +41,34 @@ fn unconfigured_modifier_digit_is_not_a_selection() {
     assert!(preedit(&frame).contains('$'), "{}", preedit(&frame));
     let (outcome, commit, _) = press(&mut router, digit_with(1, WIN));
     assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
+}
+/// v 模式下 `Ctrl + 数字` 选候选；同一套 Ctrl+数字 在普通组句里仍然是上屏译词，两者不冲突。
+#[test]
+fn ctrl_digit_selects_in_expression_mode_but_still_translates_otherwise() {
+    // 普通组句：Ctrl + 数字还是译词
+    let mut router = router_with(RouterConfig::default());
+    let (_, _, frame) = type_letters(&mut router, "nihao");
+    let slot = slot_of(&frame, "你好");
+    let (outcome, commit, _) = press(&mut router, digit_with(slot, TRANSLATE));
+    assert_eq!(
+        (outcome, commit.as_deref()),
+        (KeyOutcome::Consumed, Some("hello"))
+    );
+
+    // v 模式：同一个键选第 N 个候选
+    let mut router = router_with(RouterConfig::default());
+    type_letters(&mut router, "v1+2");
+    let (outcome, commit, _) = press(&mut router, digit_with(2, TRANSLATE));
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(commit.as_deref(), Some("1+2=3"));
+}
+
+/// v 模式下只认不带 Shift 的 Ctrl：`Ctrl + Shift + 数字` 不选候选，也不动算式，交给应用。
+#[test]
+fn shifted_ctrl_digit_does_not_select_in_expression_mode() {
+    let mut router = router_with(RouterConfig::default());
+    type_letters(&mut router, "v1+2");
+    let (outcome, commit, frame) = press(&mut router, digit_with(2, TRANSLATE_SECOND));
+    assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
+    assert_eq!(preedit(&frame), "v1+2");
 }

@@ -315,6 +315,7 @@ impl QingjianInputController {
         if control
             && !command
             && !option
+            && !shift
             && host::with(|h| h.engine.expression_mode()).unwrap_or(false)
             && let Some(slot) = digit_key(key)
             && let Some(index) = host::with(|h| h.session.index_on_page(slot - 1)).flatten()
