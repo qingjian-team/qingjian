@@ -139,7 +139,7 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
     if year == 0 || year.unsigned_abs() > 9999 {
         return None;
     }
-    // 门槛按段数分：单年份与年月都要四位（`v1632` 查崇祯五年，`v123` 仍按算式），
+    // 门槛按段数分：单年份与年月都要四位（`v123` 仍按算式），
     // 三段完整日期放到三位（`v755.4.1` 是天宝十四年）
     if !negative {
         // 单年份与年月都要四位（`v1632` 能查崇祯五年，`v123` 仍是纯数字）；
@@ -302,8 +302,8 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
         }
     }
     forms.dedup();
-    // 年号写法放最后：它最长、最不常用，不该抢第一格
-    forms.extend(era_forms);
+    // 年号写法紧跟中文日期：候选只显示一页十条，放末尾会翻到第二页去
+    forms.splice(1..1, era_forms);
     Some(forms)
 }
 /// 年份的读法：正数原样，负数写成「前221」。
@@ -388,11 +388,13 @@ fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<
     ];
     let mut seen = std::collections::HashSet::new();
     forms.retain(|form| seen.insert(form.clone()));
-    // 年号写法（用户导入的表）：`rq` 与 `vnow` 也带，公历在前后各显一次
+    // 年号写法（用户导入的表）：`rq` 与 `vnow` 也带，放在公历之后、算式之前
     if year > 0
         && let Some(table) = reigns
     {
-        forms.extend(table.forms(date));
+        let era = table.forms(date);
+        let at = forms.len().min(1);
+        forms.splice(at..at, era);
     }
     forms
 }

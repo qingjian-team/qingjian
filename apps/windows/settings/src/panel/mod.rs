@@ -21,7 +21,8 @@ use self::cloud_status::CloudStatus;
 pub(crate) use self::message::Message;
 use self::notice::Notice;
 use self::pages::{
-    about, advanced, aux_code, candidates, cloud, dictionaries, fuzzy, general, shortcut, usage,
+    about, advanced, aux_code, candidates, cloud, dictionaries, fuzzy, general, reigns, shortcut,
+    usage,
 };
 use self::recorder::Recorder;
 
@@ -58,6 +59,9 @@ pub(crate) struct Settings {
 
     /// 最近一次词库操作的结果，显示在词库页。
     dictionary_status: String,
+    /// 「年号」页的状态行与文件位置提示。
+    reign_status: String,
+    reign_path_hint: String,
 
     /// 系统里的字族名（DirectWrite），「字体」框的提示用。
     families: Vec<String>,
@@ -133,6 +137,7 @@ impl Settings {
         if let Ok(config) = Config::load(&self.path) {
             self.config = config;
         }
+        reigns::refresh(self);
     }
 
     fn page_content(&self, context: &mut ViewContext<Self>) -> View {
@@ -142,6 +147,7 @@ impl Settings {
             "cloud" => cloud::view(self, context),
             "fuzzy" => fuzzy::view(self, context),
             "dictionaries" => dictionaries::view(self, context),
+            "reigns" => reigns::view(self, context),
             "aux_code" => aux_code::view(self, context),
             "usage" => usage::view(self, context),
             "advanced" => advanced::view(self, context),

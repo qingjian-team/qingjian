@@ -37,6 +37,7 @@ mod privacy;
 mod raw;
 mod reading;
 mod retraction;
+mod reign;
 mod shuangpin;
 mod single_chars;
 mod spacing;

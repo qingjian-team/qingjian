@@ -43,6 +43,11 @@ impl Engine {
     }
 
     /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。
+    /// 设置年号表（用户导入的 `custom/reigns.tsv`）。空表等同没有。
+    pub fn set_reigns(&mut self, table: crate::shortcut::ReignTable) {
+        self.reigns = (!table.is_empty()).then_some(table);
+    }
+
     pub fn set_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
         self.extra_dictionaries = dictionaries;
         self.forget_span_cache();

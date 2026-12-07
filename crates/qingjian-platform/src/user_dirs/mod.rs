@@ -93,6 +93,12 @@ impl UserDirs {
         self.custom().join("codes")
     }
 
+    /// 用户导入的年号表 `custom/reigns.tsv`。不随包：成型的年号表多挂在
+    /// CC BY-NC-SA 一类与 GPL 不兼容的协议下，只能由用户自己准备。
+    pub fn reigns(&self) -> PathBuf {
+        self.custom().join("reigns.tsv")
+    }
+
     /// 自定义主题，一个主题一个子目录。
     pub fn themes(&self) -> PathBuf {
         self.custom().join("themes")
