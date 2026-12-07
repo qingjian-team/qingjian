@@ -32,6 +32,7 @@ impl Engine {
                     } else {
                         None
                     },
+                    self.reigns.as_ref(),
                 )
             }
         };

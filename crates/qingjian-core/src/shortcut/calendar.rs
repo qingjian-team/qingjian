@@ -16,20 +16,28 @@ use super::numeral::chinese_lower;
 ///
 /// **年份必须四位**，`v1-2-3` 这种才仍按算式算、不被当成 1 年 2 月 3 日；月日超出该月天数
 /// （`1998-2-30`）也不认，同样回落到算式。多于三段（`1998-3-8-1`）不是日期。
-pub fn input_date_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+pub fn input_date_forms(
+    body: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&super::reign::ReignTable>,
+) -> Option<Vec<String>> {
     // 先试 `now` 及其偏移（`vnow`、`vnow+4`、`vnow;-4`），再试「日期 ± 天数」，最后普通日期
-    now_forms(body, now)
-        .or_else(|| shift_by_days(body))
-        .or_else(|| date_forms_of(body))
+    now_forms(body, now, reigns)
+        .or_else(|| shift_by_days(body, reigns))
+        .or_else(|| date_forms_of(body, reigns))
 }
 
 /// `vnow`：今天；`vnow+4` / `vnow-4` / `vnow;-4` 是相对今天加减天数。
 ///
 /// 候选格式与 `rq` 一致。
-fn now_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+fn now_forms(
+    body: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&super::reign::ReignTable>,
+) -> Option<Vec<String>> {
     let days = parse_now_offset(body.strip_prefix("now")?)?;
     let moved = now.date().checked_add(jiff::Span::new().days(days)).ok()?;
-    Some(date_forms_for(moved))
+    Some(date_forms_for(moved, reigns))
 }
 
 /// `now` 后面的偏移：空（今天）、`+4`、`-4`，前面可以隔一个分号或冒号（`;4`、`;-4`、`：-4`）。
@@ -60,7 +68,7 @@ fn parse_now_offset(rest: &str) -> Option<i64> {
 ///
 /// 只认完整年月日（三段）—— 加减到天才有意义。年份要求正数：公元前那个负号
 /// 既像前缀又像减号，而且与我们用的天文纪年差一年，不在这里算。
-fn shift_by_days(body: &str) -> Option<Vec<String>> {
+fn shift_by_days(body: &str, reigns: Option<&super::reign::ReignTable>) -> Option<Vec<String>> {
     let (head, days) = split_day_offset(body)?;
     // 偏移的减号不能和日期的分隔符撞车：`1998-3-8-1` 到底是「四段日期」还是
     // 「1998-3-8 减一天」，分不开。按既有约定（多于三段不是日期）交给算式。
@@ -79,12 +87,10 @@ fn shift_by_days(body: &str) -> Option<Vec<String>> {
     let date = jiff::civil::Date::new(year, month, day).ok()?;
     let moved = date.checked_add(jiff::Span::new().days(days)).ok()?;
     // 归一化成点分隔再走普通日期解析，输出与 `v1998.3.8` 完全同一套写法
-    date_forms_of(&format!(
-        "{}.{}.{}",
-        moved.year(),
-        moved.month(),
-        moved.day()
-    ))
+    date_forms_of(
+        &format!("{}.{}.{}", moved.year(), moved.month(), moved.day()),
+        reigns,
+    )
 }
 
 /// 末尾的 `+N` / `-N`（天数）与它前面的日期部分。
@@ -103,7 +109,7 @@ fn split_day_offset(body: &str) -> Option<(&str, i64)> {
     Some((head, signed))
 }
 
-fn date_forms_of(body: &str) -> Option<Vec<String>> {
+fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Option<Vec<String>> {
     // 负号开头是公元前：`-221.6.1`、`-210`
     let (negative, rest) = match body.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -158,6 +164,12 @@ fn date_forms_of(body: &str) -> Option<Vec<String>> {
     let date = Date::new(year, month, day).ok()?;
     let has_month = parts.len() >= 2;
     let has_day = parts.len() >= 3;
+    // 年号表由用户导入（不随包，见 shortcut::reign 的说明）。只有到日才给
+    // 「崇祯十七年五月初八」这种写法：光有年份分不清同年改元，那正是当初否掉的口径。
+    let era_forms = match reigns {
+        Some(table) if has_day => table.forms(date),
+        _ => Vec::new(),
+    };
     // 中文明文：前二一〇年 / 二月 / 一日，按实际段数拼
     let middle = if has_day {
         format!(
@@ -290,6 +302,8 @@ fn date_forms_of(body: &str) -> Option<Vec<String>> {
         }
     }
     forms.dedup();
+    // 年号写法放最后：它最长、最不常用，不该抢第一格
+    forms.extend(era_forms);
     Some(forms)
 }
 /// 年份的读法：正数原样，负数写成「前221」。
@@ -324,10 +338,10 @@ fn chinese_year(year: i16) -> String {
 ///
 /// 打出「日期」时只有前三种跟在词后，独立输入 `rq` 时整组排在词库候选前面。
 pub fn date_forms(now: &ZonedDateTime) -> Vec<String> {
-    date_forms_for(now.date())
+    date_forms_for(now.date(), None)
 }
 
-fn date_forms_for(date: Date) -> Vec<String> {
+fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<String> {
     let (year, month, day) = (date.year(), date.month(), date.day());
     let weekday = weekday_name(date.weekday());
     let weekday_long = weekday_long_name(date.weekday());
@@ -374,6 +388,12 @@ fn date_forms_for(date: Date) -> Vec<String> {
     ];
     let mut seen = std::collections::HashSet::new();
     forms.retain(|form| seen.insert(form.clone()));
+    // 年号写法（用户导入的表）：`rq` 与 `vnow` 也带，公历在前后各显一次
+    if year > 0
+        && let Some(table) = reigns
+    {
+        forms.extend(table.forms(date));
+    }
     forms
 }
 
