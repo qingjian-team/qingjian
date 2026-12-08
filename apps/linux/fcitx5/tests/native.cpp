@@ -51,8 +51,48 @@ int main(int argc, char **argv) {
         assert(emit(input, fcitx::Key(FcitxKey_BackSpace)));
         assert(emit(input, fcitx::Key(FcitxKey_Escape)));
         assert(input.preedit().empty());
+    } else if (mode == "frontends") {
+        // GNOME Wayland（ibus）、KDE/Sway Wayland（wayland / wayland_v2，#1254）与 XIM
+        // 即使声明了 KeyEventOrderFix 也必须走同步 nativeKey，避免异步 forwardKey 丢键或丢修饰键。
+        for (const auto *backend : {"ibus", "wayland", "wayland_v2", "xim"}) {
+            Input ctx(instance.inputContextManager());
+            ctx.backend = backend;
+            ctx.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                   | fcitx::CapabilityFlag::KeyEventOrderFix);
+            ctx.focusIn();
+            for (const auto *description : {"Control_L", "Control+c", "Control+v", "Alt+x", "Return"}) {
+                const fcitx::Key key(description);
+                assert(key.sym() != FcitxKey_None);
+                assert(!emit(ctx, key));
+                emit(ctx, key, true);
+            }
+            for (auto character : std::string("ga "))
+                assert(emit(ctx, fcitx::Key(static_cast<fcitx::KeySym>(character))));
+            assert(ctx.committed == "开");
+            assert(ctx.forwarded.empty());
+        }
+        // D-Bus + KeyEventOrderFix（如 GTK3）的 Ctrl/Alt/Super 快捷键同样走同步 nativeKey，
+        // 不经 ForwardKey 合成无时间戳按键事件；前置异步打字按键会按 FIFO 先提交再放行快捷键。
+        Input gtk3(instance.inputContextManager());
+        gtk3.backend = "dbus";
+        gtk3.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                | fcitx::CapabilityFlag::KeyEventOrderFix);
+        gtk3.focusIn();
+        for (auto character : std::string("ga "))
+            assert(emit(gtk3, fcitx::Key(static_cast<fcitx::KeySym>(character))));
+        for (const auto *description : {"Control_L", "Control+a", "Control+c", "Control+v", "Alt+x", "Super+l"}) {
+            const fcitx::Key key(description);
+            assert(key.sym() != FcitxKey_None);
+            assert(!emit(gtk3, key));
+            emit(gtk3, key, true);
+        }
+        assert(gtk3.committed == "开");
+        assert(gtk3.forwarded.empty());
     } else if (mode == "queued" || mode == "async-reentry") {
         Input asynchronous(instance.inputContextManager());
+        asynchronous.backend = "dbus";
+        asynchronous.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                        | fcitx::CapabilityFlag::KeyEventOrderFix);
         asynchronous.focusIn();
         if (mode == "async-reentry") asynchronous.commitHook = [&] { type("ga "); };
         for (auto character : std::string("ga "))
@@ -79,7 +119,9 @@ int main(int argc, char **argv) {
     } else if (mode == "disconnect") {
         type("ga ");
         server.stop();
+        // 已连会话突遇断线：当前未确认按键吞掉不重放；随后服务不可达时新按键直接放行给应用。
         assert(emit(input, fcitx::Key(FcitxKey_1)));
+        assert(!emit(input, fcitx::Key(FcitxKey_a)));
         assert(input.committed == "开");
     } else if (mode == "stall") {
         assert(kill(server.pid, SIGSTOP) == 0);

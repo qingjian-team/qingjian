@@ -68,6 +68,9 @@ int main(int argc, char **argv) {
         Input context(instance.inputContextManager());
         auto begin = std::chrono::steady_clock::now();
         if (asynchronous) {
+            context.backend = "dbus";
+            context.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                       | fcitx::CapabilityFlag::KeyEventOrderFix);
             const fcitx::InputMethodEntry entry("qingjian", "Qingjian", "zh", "qingjian");
             fcitx::KeyEvent event(&context, fcitx::Key(FcitxKey_n));
             engine.keyEvent(entry, event);

@@ -26,11 +26,9 @@ int main(int argc, char **argv) {
     instance.initialize();
     auto engine = std::make_unique<fcitx::QingjianEngine>(&instance.addonManager());
     auto input = std::make_unique<Input>(instance.inputContextManager());
-    if (mode == "dbus") {
-        input->backend = "dbus";
-        input->setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
-                                  | fcitx::CapabilityFlag::KeyEventOrderFix);
-    }
+    input->backend = "dbus";
+    input->setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                              | fcitx::CapabilityFlag::KeyEventOrderFix);
     input->focusIn();
     const fcitx::InputMethodEntry entry("qingjian", "Qingjian", "zh", "qingjian");
     auto emit = [&](fcitx::Key key, bool release = false) {
@@ -70,7 +68,8 @@ int main(int argc, char **argv) {
                     input->focusIn();
                 } else {
                     input->setCapabilityFlags(fcitx::CapabilityFlag::Password);
-                    input->setCapabilityFlags(fcitx::CapabilityFlag::Preedit);
+                    input->setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                              | fcitx::CapabilityFlag::KeyEventOrderFix);
                 }
                 for (auto character : std::string("ga "))
                     emit(fcitx::Key(static_cast<fcitx::KeySym>(character)));

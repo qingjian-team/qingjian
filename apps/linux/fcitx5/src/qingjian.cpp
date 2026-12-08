@@ -397,10 +397,28 @@ void QingjianEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
         ++shared_->generation;
         async_ = std::make_unique<qingjian::AsyncConnection>(instance_->eventLoop());
     }
-    if (context->frontendName() == "dbus" && !caps.test(CapabilityFlag::KeyEventOrderFix)) {
-        if (nativeKey(context, event.rawKey(), event.isRelease(), event.time())) event.filterAndAccept();
+    const auto rawKey = event.rawKey();
+    const bool commandShortcut =
+        rawKey.states().testAny(
+            KeyStates{KeyState::Ctrl, KeyState::Alt, KeyState::Super, KeyState::Hyper})
+        || rawKey.sym() == FcitxKey_Control_L || rawKey.sym() == FcitxKey_Control_R
+        || rawKey.sym() == FcitxKey_Alt_L || rawKey.sym() == FcitxKey_Alt_R
+        || rawKey.sym() == FcitxKey_Super_L || rawKey.sym() == FcitxKey_Super_R
+        || rawKey.sym() == FcitxKey_Hyper_L || rawKey.sym() == FcitxKey_Hyper_R
+        || rawKey.sym() == FcitxKey_Meta_L || rawKey.sym() == FcitxKey_Meta_R;
+    // 仅对明确声明支持异步保序回送的 D-Bus 客户端（GTK3 / Qt5 / Qt6）的普通输入键走异步队列 + forwardKey；
+    // 1. GNOME Wayland（ibus）、KDE/Sway Wayland（wayland / wayland_v2，#1254）、GTK4（无该标志的 dbus）
+    //    与 XIM 等前端的异步 forwardKey 会丢键或丢修饰键；
+    // 2. Ctrl/Alt/Super/Hyper 快捷键在 GTK3（如 Debian 13 fcitx5-frontend-gtk3 5.1.3）经 D-Bus ForwardKey
+    //    回送时不带原事件时间戳，会导致剪贴板等依赖事件时间戳的快捷键（Ctrl+A / Ctrl+C）失效。
+    // 以上路径统一在原请求内经 nativeKey 同步返回消费结果（仍复用同一 FIFO 队列保序）。
+    const bool canAsyncForward =
+        context->frontendName() == "dbus" && caps.test(CapabilityFlag::KeyEventOrderFix)
+        && !commandShortcut;
+    if (!canAsyncForward) {
+        if (nativeKey(context, rawKey, event.isRelease(), event.time())) event.filterAndAccept();
     } else {
-        queueKey(context, event.rawKey(), event.isRelease(), event.time());
+        queueKey(context, rawKey, event.isRelease(), event.time());
         event.filterAndAccept();
     }
 }

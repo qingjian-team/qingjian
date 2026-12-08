@@ -101,7 +101,11 @@ void QingjianEngine::pump() {
                     if (connection.connected() && !connection.send(body)) return std::nullopt;
                     return nlohmann::json::object();
                 }
-                if (!connection.open()) return std::nullopt;
+                if (!connection.open()) {
+                    // 未建会话时根本连不上 Server（服务未启动或已退出），请求未发出，交还应用处理。
+                    if (opening) return nlohmann::json{{"unavailable", true}};
+                    return std::nullopt;
+                }
                 auto request = [&](const nlohmann::json &message) {
                     nlohmann::json response;
                     if (!connection.send(message, &response)) throw std::runtime_error("async IPC exchange");
@@ -144,7 +148,13 @@ void QingjianEngine::pump() {
                 auto *current = job.context.get();
                 if (generation == shared_->generation) {
                     if (!reply) disconnectAll("async-exchange");
-                    else if (!job.wire && current) {
+                    else if (reply->value("unavailable", false)) {
+                        if (current) current->propertyFor(&sessions_)->opening = false;
+                        if (job.nativeResult) *job.nativeResult = false;
+                        else if (job.key && current && current->propertyFor(&sessions_)->lifecycle == job.lifecycle
+                                 && current->hasFocus() == job.focused)
+                            current->forwardKey(*job.key, job.release, job.time);
+                    } else if (!job.wire && current) {
                         auto *state = current->propertyFor(&sessions_);
                         state->opening = false;
                         state->opened = true;
