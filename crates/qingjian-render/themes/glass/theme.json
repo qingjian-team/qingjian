@@ -35,6 +35,11 @@
   },
 
   "components": {
+    "glass-edge": {
+      "type": "frame", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 14,
+      "border": { "width": 1, "color": "@edge" }
+    },
+
     "glass-pager": {
       "type": "frame", "when": "page", "margin": [0, 2, 0, "auto"], "align_self": "center", "gap": 2,
       "children": [
@@ -107,5 +112,19 @@
   "status": {
     "radius": 14, "separator": "@divider",
     "effects": [{ "type": "drop-shadow", "y": 4, "blur": 14, "color": "#00000026" }]
+  },
+
+  // 符号面板与键位提示：圆角、细边与投影同胶囊候选窗，高亮格用胶囊式的大圆角
+  "panel": {
+    "radius": 14, "cell_radius": 11, "background": "@surface", "divider": "@divider",
+    "close_fill": "@edge",
+    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 14, "color": "#00000026" }],
+    "decorations": { "back": [{ "type": "use", "component": "glass-edge" }] }
+  },
+
+  "keyboard": {
+    "radius": 14, "key_radius": 9,
+    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 14, "color": "#00000026" }],
+    "decorations": { "back": [{ "type": "use", "component": "glass-edge" }] }
   }
 }

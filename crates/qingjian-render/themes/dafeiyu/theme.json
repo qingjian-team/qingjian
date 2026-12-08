@@ -44,6 +44,12 @@
       ]
     },
 
+    "whale-frame": {
+      "type": "frame", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 20,
+      "border": { "width": 2.5, "color": "@outline" },
+      "children": [{ "type": "use", "component": "whale-rings" }]
+    },
+
     "whale-waves": {
       "type": "frame", "position": "absolute", "inset": ["auto", 6, 5, 6], "height": 13, "opacity": 0.8,
       "fill": { "image": "images/waves.svg" }
@@ -270,5 +276,34 @@
         { "type": "repeat", "bind": "cells", "component": "whale-status-cell" }
       ]
     }
+  },
+
+  // 符号面板与键位提示：外框与两道内圈、高亮渐变同候选窗；鲸鱼在键盘第三排右边的空位上
+  "panel": {
+    "padding": 14, "radius": 20,
+    "background": { "linear": 170, "stops": ["#ffffff", "#e7f4ff"] },
+    "pill_fill": { "linear": 135, "stops": ["#d6ecff", "#b3dbff"] }, "pill_text": "@text",
+    "underline_color": "@outline", "divider": "@divider",
+    "highlight": { "linear": 135, "stops": ["#d6ecff", "#b3dbff"] },
+    "close_fill": "@button", "close_icon": "@index",
+    "effects": [{ "type": "drop-shadow", "y": 6, "blur": 14, "color": "#3a98f440" }],
+    "decorations": { "back": [{ "type": "use", "component": "whale-frame" }] }
+  },
+
+  "keyboard": {
+    "padding": 12, "radius": 20,
+    "background": { "linear": 170, "stops": ["#edf6ff", "#d8ebfd"] },
+    "key_fill": { "linear": 160, "stops": ["#ffffff", "#f5faff"] },
+    "next_fill": { "linear": 135, "stops": ["#d6ecff", "#b3dbff"] },
+    "pressed_fill": { "linear": 160, "stops": ["#5fb2ff", "#3086ec"] }, "pressed_text": "#ffffff",
+    "dimmed_fill": "#ffffff59",
+    "label": "@gloss", "initial": "@fresh",
+    "effects": [{ "type": "drop-shadow", "y": 6, "blur": 14, "color": "#3a98f440" }],
+    "decorations": { "back": [
+      { "type": "use", "component": "whale-frame" },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 22, 16, "auto"], "width": 42, "height": 30, "fill": { "image": "images/whale.svg" } },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 70, 38, "auto"], "width": 7, "height": 7, "fill": { "image": "images/bubble.svg" } },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 80, 50, "auto"], "width": 5, "height": 5, "fill": { "image": "images/bubble.svg" } }
+    ] }
   }
 }

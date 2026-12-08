@@ -240,5 +240,16 @@
     "highlight": { "linear": 100, "stops": ["#92e3e9", "#a9ebef"] },
     "close_fill": "@accent", "close_icon": "@icon",
     "effects": [{ "type": "drop-shadow", "y": 4, "blur": 10, "color": "#27c9da38" }]
+  },
+
+  "keyboard": {
+    "padding": 14, "radius": 0,
+    "background": { "image": "images/panel-vertical.svg", "slice": [20, 50, 16, 14] },
+    "key_fill": { "linear": 170, "stops": ["#edf9fb", "#dff3f6"] },
+    "next_fill": { "linear": 100, "stops": ["#92e3e9", "#a9ebef"] }, "next_text": "@text",
+    "pressed_fill": { "linear": 160, "stops": ["#3fd3e2", "#1fa8b8"] }, "pressed_text": "#ffffff",
+    "dimmed_fill": "#dff3f666",
+    "label": "@gloss", "initial": "@pink",
+    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 10, "color": "#27c9da38" }]
   }
 }

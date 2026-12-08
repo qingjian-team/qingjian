@@ -41,6 +41,12 @@
       ]
     },
 
+    "bocchi-frame": {
+      "type": "frame", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 20,
+      "border": { "width": 1.25, "color": "#754d56" },
+      "children": [{ "type": "use", "component": "bocchi-layers" }]
+    },
+
     "bocchi-note": {
       "type": "frame", "width": 15, "height": 15, "fill": { "image": "images/note.svg" },
       "animation": { "duration": 2600, "easing": "ease-in-out",
@@ -252,5 +258,38 @@
         { "type": "repeat", "bind": "cells", "component": "bocchi-status-cell" }
       ]
     }
+  },
+
+  // 符号面板与键位提示：粉框加奶油色内层同候选窗；角上的星星与拨片同候选窗的装饰
+  "panel": {
+    "padding": 15, "radius": 20,
+    "background": "#f5b8c5",
+    "pill_fill": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] }, "pill_text": "@text",
+    "underline_color": "@fresh", "divider": "@divider",
+    "highlight": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] },
+    "close_fill": "#fbdde3", "close_icon": "@index",
+    "effects": [{ "type": "drop-shadow", "y": 5, "blur": 12, "color": "#a0596c38" }],
+    "decorations": { "back": [{ "type": "use", "component": "bocchi-frame" }], "front": [
+      { "type": "frame", "position": "absolute", "inset": ["auto", -7, -7, "auto"], "width": 20, "height": 20,
+        "fill": { "image": "images/star.svg" } }
+    ] }
+  },
+
+  "keyboard": {
+    "padding": 13, "radius": 20,
+    "background": "#f5b8c5",
+    "key_fill": { "linear": 170, "stops": ["#fdeef0", "#f9e0e5"] },
+    "next_fill": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] }, "next_text": "@text",
+    "pressed_fill": { "linear": 160, "stops": ["#ec8aa5", "#d0607f"] }, "pressed_text": "#ffffff",
+    "dimmed_fill": "#f6dfe466",
+    "label": "@gloss", "initial": "@fresh",
+    "effects": [{ "type": "drop-shadow", "y": 5, "blur": 12, "color": "#a0596c38" }],
+    "decorations": { "back": [
+      { "type": "use", "component": "bocchi-frame" },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 28, 18, "auto"], "width": 30, "height": 34,
+        "fill": { "image": "images/pick.svg" } },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 66, 44, "auto"], "width": 14, "height": 14,
+        "fill": { "image": "images/star-pink.svg" } }
+    ] }
   }
 }

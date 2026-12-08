@@ -153,6 +153,11 @@
       ]
     },
 
+    "sakura-frame": {
+      "type": "frame", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 18,
+      "border": { "width": 1.5, "color": "@line" }
+    },
+
     "sakura-petal": {
       "type": "frame", "width": 18, "height": 11, "fill": { "image": "images/petal.svg" },
       "animation": { "duration": 3600, "easing": "ease-in-out",
@@ -289,5 +294,38 @@
         { "type": "repeat", "bind": "cells", "component": "sakura-status-cell" }
       ]
     }
+  },
+
+  // 符号面板与键位提示：底、边与高亮同候选窗的淡紫玻璃；角上的樱花与花瓣同候选窗的装饰
+  "panel": {
+    "padding": 14, "radius": 18,
+    "background": { "linear": 180, "stops": [["#f9eeff", 0], ["#fff6fc", 0.55], ["#f2e7fa", 1]] },
+    "pill_fill": { "linear": 170, "stops": ["#ffe9f7", "#f8cbe9"] }, "pill_text": "@text_hl",
+    "underline_color": "@fresh", "divider": "@divider",
+    "highlight": { "linear": 170, "stops": ["#ffe9f7", "#f8cbe9"] },
+    "close_fill": "@divider", "close_icon": "@ui",
+    "effects": [{ "type": "drop-shadow", "y": 6, "blur": 14, "color": "#b889b540" }],
+    "decorations": { "back": [{ "type": "use", "component": "sakura-frame" }], "front": [
+      { "type": "frame", "position": "absolute", "inset": ["auto", -8, -8, "auto"], "width": 26, "height": 26,
+        "fill": { "image": "images/blossom.png", "scale": 2 } },
+      { "type": "use", "component": "sakura-petal", "position": "absolute", "inset": [-6, 120, "auto", "auto"] }
+    ] }
+  },
+
+  "keyboard": {
+    "padding": 12, "radius": 18,
+    "background": { "linear": 180, "stops": [["#f6e8fd", 0], ["#fbeefa", 0.55], ["#eee0f8", 1]] },
+    "key_fill": { "linear": 170, "stops": ["#ffffff", "#fdf6fd"] },
+    "next_fill": { "linear": 170, "stops": ["#ffe9f7", "#f8cbe9"] }, "next_text": "@text",
+    "pressed_fill": { "linear": 170, "stops": ["#e690c4", "#c75a9f"] }, "pressed_text": "#ffffff",
+    "dimmed_fill": "#ffffff59",
+    "label": "@gloss", "initial": "@fresh",
+    "effects": [{ "type": "drop-shadow", "y": 6, "blur": 14, "color": "#b889b540" }],
+    "decorations": { "back": [
+      { "type": "use", "component": "sakura-frame" },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 26, 16, "auto"], "width": 34, "height": 34,
+        "fill": { "image": "images/blossom.png", "scale": 2 } },
+      { "type": "use", "component": "sakura-petal", "position": "absolute", "inset": ["auto", 70, 44, "auto"] }
+    ] }
   }
 }
