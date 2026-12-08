@@ -5,7 +5,7 @@
 
 ## 主题文件
 
-- 一个主题一个目录：`theme.json`，加上它引用的 `images/…`（PNG、SVG）与 `fonts/…`（TTF / OTF / TTC）。包内路径一律相对 `theme.json`，拒绝 `..` 与绝对路径。
+- 一个主题一个目录：`theme.json`，加上它引用的 `images/…`（PNG、JPG、WebP、SVG）与 `fonts/…`（TTF / OTF / TTC）。包内路径一律相对 `theme.json`，拒绝 `..` 与绝对路径。
 - 显示面可以分文件写：`theme.json` 是入口，放 `meta`、`variables`、`text`、`fonts`、`components`、`material`；同目录可选 `candidates.json`（`windows`）、`status.json`（`status`）、`panel.json`（`panel`）、`keyboard.json`（`keyboard`）、`menu.json`（`menu`），文件里直接写那一节的内容，合并到 `theme.json` 的同一节上，规则同 `extends`（对象逐键合并，数组与标量整个替换），合并完再展开 `extends`，所以子主题可以只放一个 `status.json`。
   语法错报文件名加行列号；结构错（类型不对、缺必填项）报文件名加键路径，按路径第一段找回所在文件（`theme/surface_files.rs`）。内置主题仍是单文件。
 - 内置主题十个，随 crate 编进来（`crates/qingjian-render/themes/<id>/theme.json`）：`qingjian` 青简绿（缺省）、`system-blue` 系统蓝、`wechat` 微信绿、`sujian` 素笺、`glass` 玻璃、`slate` 墨岩、`sakura` 樱花、`dafeiyu` 大肥鱼、`miku` 初音未来、`bocchi` 波奇酱；系统蓝、微信绿、素笺 `extends` 青简绿、只改颜色变量，玻璃 `extends` 青简绿、改了窗口与高亮组件并写了 `material`（照 macOS 26 自带简体拼音的胶囊条），墨岩 `extends` 青简绿、换掉整套颜色并把圆角与阴影改成方角，后四个整套重写了窗口、组件与状态条（只有浅色）。
@@ -91,7 +91,7 @@
 
 - **填充**：颜色（含条件颜色）；`{ "linear": 角度, "stops": [...] }`（CSS 角度）；`{ "radial": [cx, cy], "stops": [...] }`（圆心按比例、半径到最远角）；
   色标是颜色（均分）或 `[颜色, 位置]`；`{ "image": "images/x.png", "slice": [上, 右, 下, 左], "scale": 2 }`（slice 为图片像素的九宫格切边、不写就拉伸，scale 为一个点对几个图片像素）。
-  `border: { width, color }` 画在内侧。图片随主题目录加载（`Theme::from_dir`），PNG 边长 ≤ 4096。
+  `border: { width, color }` 画在内侧。图片随主题目录加载（`Theme::from_dir`），按扩展名认 PNG、JPG（`.jpg` / `.jpeg`）、WebP（其余扩展名按 PNG 读），边长 ≤ 4096；JPG 与 WebP 读完文件头先查边长再解码。
 - **SVG**：路径以 `.svg` 结尾的图片用 resvg 解析（`theme/svg_image.rs`），单位当作点、不管 `scale`，`slice` 也按 SVG 单位写。加载时解析一次（文件 ≤ 4 MB、原始尺寸 ≤ 4096），
   画的时候才栅格：拉伸按盒子的像素尺寸直接栅格，九宫格按原始尺寸 × 倍数栅格再切，每张最多缓存 8 种尺寸，之后与 PNG 同一条贴图路径（图片框的离屏缓存也一样）。
   不读外部文件（`<image href>` 的字符串解析器换成一律返回空，否则 usvg 会按路径读盘），不开 `raster-images`（内嵌位图不解码）、不开 `text`（`<text>` 不画、不带字体库）。
@@ -191,7 +191,7 @@ theme.json + Frame 数据
 ## 预览版的限制
 
 - 状态条的节点树画法不播动画；mac 没有悬浮状态条（菜单栏图标），主题的状态条只在 Windows 上显示。
-- 图片是 PNG 与 SVG；SVG 里的文字、内嵌位图不画；没有 APNG 帧动画。
+- 图片是 PNG、JPG、WebP 与 SVG（WebP 只取第一帧）；SVG 里的文字、内嵌位图不画；没有 APNG 帧动画。
 - 没有窗口出现 / 消失动画、混合模式、图层模糊、渐变字、变体覆盖（用 `when` 分支与条件颜色代替）。
 - 背景毛玻璃只有 macOS 与 Windows 11 有（`material`，壳垫系统材质）；Windows 10 与预览图照旧画 `fill`。
 - 主题只能以目录形式安装，`extends` 只能继承内置主题。

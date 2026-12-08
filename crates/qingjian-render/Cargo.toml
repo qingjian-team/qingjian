@@ -14,6 +14,9 @@ tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+# 主题图片的 JPG 与 WebP 解码（PNG 用 tiny-skia，SVG 用 bamboo-slip）
+zune-jpeg = "0.5.15"
+image-webp = "0.2.4"
 
 [dev-dependencies]
 clap.workspace = true
