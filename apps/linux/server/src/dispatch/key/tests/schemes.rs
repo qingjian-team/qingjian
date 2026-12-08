@@ -89,7 +89,10 @@ fn zhuyin_symbol_keys_and_tones_are_input_and_enter_selects() {
 #[test]
 fn zhuyin_numpad_digits_and_ctrl_punctuation_avoid_conflicts() {
     let mut engine = qingjian_core::Engine::new(
-        qingjian_dictionary::Dictionary::parse("你\tni\t100\n拟\tni\t90\n").unwrap(),
+        qingjian_dictionary::Dictionary::parse(
+            "你\tni\t100\n拟\tni\t90\n好\thao\t100\n你好\tni hao\t200\n",
+        )
+        .unwrap(),
     );
     engine.set_zhuyin_mode(true);
     let mut router = crate::dispatch::Router::new(
@@ -109,6 +112,13 @@ fn zhuyin_numpad_digits_and_ctrl_punctuation_avoid_conflicts() {
         ctrl: true,
         ..normal
     };
+
+    // Linux 前端传小写 ASCII 键符（c=0x63、l=0x6c 与小键盘 0x60..=0x6F 重叠），不得误判成小键盘
+    compose(&mut router, "su3cl3", normal);
+    assert_eq!(
+        key(&mut router, 13, None, normal).1.as_deref(),
+        Some("你好")
+    );
 
     // 小键盘数字 0–9 与运算符在注音下直接放行，不当注音音节键（#397）
     let numpad1 = key(&mut router, 0x61, Some('1'), normal);

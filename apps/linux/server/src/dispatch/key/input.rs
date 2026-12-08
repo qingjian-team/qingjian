@@ -241,7 +241,7 @@ impl Router {
     /// 没在组句时的其他字符走全角标点；组句中会转全角的标点先上屏高亮候选再补标点，其余符号仍进英文直输段（见 apply_printable）。
     fn apply_chinese(&mut self, c: char, event: &KeyEvent) -> Effect {
         // 注音模式下小键盘数字与运算符直接出数字 / 半角符号，不被大千键位吞掉（#397）。
-        if self.engine.is_zhuyin_mode() && codes::is_keypad(event.virtual_key) {
+        if self.engine.is_zhuyin_mode() && codes::is_keypad(event) {
             if !self.composing() {
                 return self.apply_punctuation(c, event);
             }
@@ -290,7 +290,7 @@ impl Router {
     /// 当前模式开着全角就让 Core 转（数字后的 `.` 与小键盘的键保持半角）；转不了的原样交给应用并告知 Core。
     fn apply_punctuation(&mut self, c: char, event: &KeyEvent) -> Effect {
         let english = event.modifiers.caps || event.modifiers.english_mode;
-        if !codes::is_keypad(event.virtual_key)
+        if !codes::is_keypad(event)
             && self.full_width_for(english)
             && let Some(text) = self.engine.punctuate(c)
         {
