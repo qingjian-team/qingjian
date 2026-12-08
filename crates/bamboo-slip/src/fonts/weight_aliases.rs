@@ -17,17 +17,22 @@ impl WeightAliases {
         for id in self.ids.drain(..) {
             db.remove_face(id);
         }
-        let mut groups: HashMap<(String, Style, Stretch), Vec<(u16, ID)>> = HashMap::new();
+        // 按字族在库里第一次出现的顺序补：补的面排在库尾，回退挑字体时按库里的顺序找，顺序要每次一样
+        let mut slots: HashMap<(String, Style, Stretch), usize> = HashMap::new();
+        let mut groups: Vec<Vec<(u16, ID)>> = Vec::new();
         for face in db.faces() {
             let Some((family, _)) = face.families.first() else {
                 continue;
             };
-            groups
+            let slot = *slots
                 .entry((family.clone(), face.style, face.stretch))
-                .or_default()
-                .push((face.weight.0, face.id));
+                .or_insert_with(|| {
+                    groups.push(Vec::new());
+                    groups.len() - 1
+                });
+            groups[slot].push((face.weight.0, face.id));
         }
-        for faces in groups.values() {
+        for faces in &groups {
             let weights: Vec<u16> = faces.iter().map(|&(weight, _)| weight).collect();
             for target in (100..=900).step_by(100) {
                 if weights.contains(&target) {

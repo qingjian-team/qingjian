@@ -25,6 +25,7 @@ ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] 
 winit = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
 arboard = { workspace = true, optional = true }
+unicode-script = "0.5.8"
 
 [features]
 host = [

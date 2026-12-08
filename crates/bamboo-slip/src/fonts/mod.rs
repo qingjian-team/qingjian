@@ -8,6 +8,7 @@ mod android;
 mod cjk_region;
 #[cfg(target_os = "windows")]
 pub mod directwrite;
+mod fallback;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -24,6 +25,8 @@ use cosmic_text::FontSystem;
 use cosmic_text::fontdb::{Database, Family, Source};
 
 use crate::error::RenderError;
+
+use self::fallback::LocaleFallback;
 
 pub use trak::Trak;
 pub use ui_font::UiFont;
@@ -154,12 +157,13 @@ impl FontLibrary {
         &self.locale
     }
 
-    /// 按 `locale` 交给 cosmic-text：库里保留各地区版本，这里拷一份清单（字体文件是共享的）只留 locale 那一版。
+    /// 按 `locale` 交给 cosmic-text：库里保留各地区版本，这里拷一份清单（字体文件是共享的）只留 locale 那一版，回退表跟着换。
     pub(crate) fn font_system(&self, locale: &str) -> FontSystem {
         let mut db = self.db.clone();
         cjk_region::keep_locale_region(&mut db, locale);
         db.set_sans_serif_family(self.ui_family.clone());
-        FontSystem::new_with_locale_and_db(locale.to_owned(), db)
+        let fallback = LocaleFallback::new(locale, &cjk_region::locale_families(&db));
+        FontSystem::new_with_locale_and_db_and_fallback(locale.to_owned(), db, fallback)
     }
 }
 

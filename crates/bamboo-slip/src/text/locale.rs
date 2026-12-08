@@ -45,13 +45,18 @@ mod tests {
 
     /// 只有全角标点的一段用哪张面（PostScript 名）。
     fn punctuation_face(painter: &mut TextPainter) -> String {
+        glyph_face(painter, "，。", 0)
+    }
+
+    /// `text` 里第 `glyph` 个字形用哪张面（PostScript 名）。
+    fn glyph_face(painter: &mut TextPainter, text: &str, glyph: usize) -> String {
         let system = &mut painter.font_system;
         let mut buffer = Buffer::new(system, Metrics::new(16.0, 20.0));
         let attrs = Attrs::new().family(Family::SansSerif);
-        buffer.set_text("，。", &attrs, Shaping::Advanced, None);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(system, false);
         let run = buffer.layout_runs().next().expect("排出一行");
-        let id = run.glyphs[0].font_id;
+        let id = run.glyphs[glyph].font_id;
         system
             .db()
             .face(id)
@@ -82,5 +87,18 @@ mod tests {
         assert_ne!(simplified, traditional);
         painter.set_locale("zh-CN");
         assert_eq!(punctuation_face(&mut painter), simplified);
+    }
+
+    /// 只有标点的一段与跟着汉字的标点落到同一张面，不按字体库的加载顺序随便挑。
+    #[test]
+    fn lone_punctuation_uses_the_han_face() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut painter = TextPainter::new(library);
+        assert_eq!(
+            punctuation_face(&mut painter),
+            glyph_face(&mut painter, "中，", 1)
+        );
     }
 }

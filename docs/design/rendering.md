@@ -132,7 +132,7 @@
 - **壳**：`apps/android/core/src/strip/` 把帧里的候选换成 `Row`（译文按 120 点宽截断，用渲染器量宽），`renderStrip` 出 JSON 说明、`copyStrip` 把预乘 RGBA 拷进 Kotlin 的直接缓冲区，
   `Bitmap.copyPixelsFromBuffer` 直接吃，不用换字节序；缓冲区与位图只增不减地复用。高亮过渡先不播（主题 `with_animations(false)`）。
 - **字体**：`bamboo-slip/src/fonts/android.rs` 按清单读 `/system/fonts` 的 Roboto、Noto CJK、Noto 彩色 emoji。踩到两个坑：
-  Noto CJK 是 CFF2 可变字体，轮廓检查原来只认 `glyf` / `CFF `，汉字全成方框；cosmic-text 在 Android 上没有按 locale 的回退表，汉字落到集合里第一张 JP 面，「骨」「直」画成日本字形，加载后只留 locale 那张面；macOS 的 PingFang.ttc 同样装着港、澳、繁、简四版，只有全角标点的一段会落到排第一的港版，标点画在字格正中，所以三个平台共用同一个过滤（`fonts/cjk_region.rs`）。
+  Noto CJK 是 CFF2 可变字体，轮廓检查原来只认 `glyf` / `CFF `，汉字全成方框；cosmic-text 在 Android 上没有按 locale 的回退表，汉字落到集合里第一张 JP 面，「骨」「直」画成日本字形，加载后只留 locale 那张面；macOS 的 PingFang.ttc 同样装着港、澳、繁、简四版，只有全角标点的一段会落到排第一的港版，标点画在字格正中，所以三个平台共用同一个过滤（`fonts/cjk_region.rs`），过滤后留下的字族再接进 cosmic-text 的通用回退表（`fonts/fallback.rs`），只有标点的一段不按加载顺序随便挑字体。
   用哪个地区的字形跟着用户正在打的文字走、不跟界面语言：候选窗这类显示面按简繁输出（以后日、韩输入法是 `ja` / `ko`），由壳经 `qingjian_platform::glyph_locale::TypedText` 填进帧数据；右键菜单与设置程序按界面语言（`ui_glyph_locale`）。简繁可以用快捷键随时切，所以字体库各地区版本都加载、按帧切换，不在建库时定死。
   厂商自带的界面字体没读，以后读 `/system/etc/fonts.xml` 再补。
 - **emoji**：Android 13 起系统 emoji 是 COLRv1（只有 `COLR` / `CPAL` / `glyf`，没有 CBDT），swash 画不出，渲染出来是空白。
