@@ -10,7 +10,7 @@ build="$stage/fcitx5-build"
 cmake -S /src/apps/linux/fcitx5 -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
 cmake --build "$build" --parallel >/dev/null
 install -Dm755 "$build/qingjian.so" "$root$libdir/fcitx5/qingjian.so"
-strip --strip-unneeded "$root$libdir/fcitx5/qingjian.so" "$root/usr/bin/qingjian-linux-server" "$root/usr/bin/qingjian-linux-ibus"
+strip --strip-unneeded "$root$libdir/fcitx5/qingjian.so" "$root/usr/bin/qingjian-linux-server" "$root/usr/bin/qingjian-linux-ibus" "$root/usr/bin/qingjian-settings"
 install -Dm644 /src/apps/linux/fcitx5/data/addon/qingjian.conf "$root/usr/share/fcitx5/addon/qingjian.conf"
 install -Dm644 /src/apps/linux/fcitx5/data/inputmethod/qingjian.conf "$root/usr/share/fcitx5/inputmethod/qingjian.conf"
 # 宿主机 umask 是 002 时拷出来的是 664 / 775

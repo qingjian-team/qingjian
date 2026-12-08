@@ -24,6 +24,11 @@ so=$(ls /usr/lib*/fcitx5/qingjian.so /usr/lib/*/fcitx5/qingjian.so 2>/dev/null |
 missing=$(ldd "$so" | grep -c 'not found' || true)
 echo "插件：$so，缺库：$missing"
 [ -n "$so" ] && [ "$missing" = 0 ] || fail "fcitx5 插件不在或缺库"
+settings=/usr/bin/qingjian-settings
+desktop=/usr/share/applications/qingjian-settings.desktop
+settings_missing=$(ldd "$settings" 2>/dev/null | grep -c 'not found' || true)
+echo "设置程序：$settings，桌面项：$([ -f $desktop ] && echo 在 || echo 没有)，缺库：$settings_missing"
+[ -x "$settings" ] && [ -f "$desktop" ] && [ "$settings_missing" = 0 ] || fail "设置程序或桌面入口缺失/缺库"
 export XDG_RUNTIME_DIR=/tmp/run HOME=/root; mkdir -p $XDG_RUNTIME_DIR
 # 本地整句模型缺省关，打开它才验得到随包的含章·通变能加载
 mkdir -p /root/.config/qingjian
@@ -40,6 +45,6 @@ model=$(grep -hs "本地整句模型" $logs/* | sed 's/\x1b\[[0-9;]*m//g' | grep
 echo "模型：${model:-没等到日志}"
 grep -qs "本地整句模型已加载并预热" $logs/* || fail "本地整句模型没加载上"
 case $1 in apt) apt-get remove -y -qq qingjian-fcitx5 qingjian >/dev/null 2>&1 ;; *) rpm -e qingjian-fcitx5 qingjian ;; esac
-echo "卸载后：自启登记$( [ -e $wants ] && echo 还在 || echo 已清)，IBus 组件$( [ -e $xml ] && echo 还在 || echo 已清)"
-[ ! -e $wants ] && [ ! -e $xml ] || fail "卸载没清干净"
+echo "卸载后：自启登记$( [ -e $wants ] && echo 还在 || echo 已清)，IBus 组件$( [ -e $xml ] && echo 还在 || echo 已清)，设置程序$( [ -e $settings ] || [ -e $desktop ] && echo 还在 || echo 已清)"
+[ ! -e $wants ] && [ ! -e $xml ] && [ ! -e $settings ] && [ ! -e $desktop ] || fail "卸载没清干净"
 echo "通过"

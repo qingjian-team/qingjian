@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 在 Debian 13 容器里跑（build.sh 调，仓库挂在 /src）：编 fcitx5 插件，从二进制推出依赖，拼两个 .deb：
-# - qingjian：Server、IBus 前端、词库、systemd 用户服务（build.sh 已摆好在 $stage/qingjian）
+# - qingjian：Server、IBus 前端、设置程序、词库、systemd 用户服务（build.sh 已摆好在 $stage/qingjian）
 # - qingjian-fcitx5：fcitx5 插件
 set -euo pipefail
 stage=/src/target/linux-pkg/deb
@@ -21,7 +21,7 @@ install -Dm644 /src/apps/linux/fcitx5/data/inputmethod/qingjian.conf "$fcitx/usr
 install -Dm644 /src/LICENSE "$fcitx/usr/share/doc/qingjian-fcitx5/copyright"
 
 core="$stage/qingjian"
-strip --strip-unneeded "$core/usr/bin/qingjian-linux-server" "$core/usr/bin/qingjian-linux-ibus"
+strip --strip-unneeded "$core/usr/bin/qingjian-linux-server" "$core/usr/bin/qingjian-linux-ibus" "$core/usr/bin/qingjian-settings"
 
 # 动态库依赖从二进制推（libc6 的最低版本、libfcitx5core7 这些），不手写；
 # dpkg-shlibdeps 只肯在带 debian/control 的目录里跑，给它一个最小的
@@ -59,10 +59,10 @@ CONTROL
 }
 
 normalize "$core"
-control "$core" qingjian "$(shlibs "$core/usr/bin/qingjian-linux-server" "$core/usr/bin/qingjian-linux-ibus")" \
+control "$core" qingjian "$(shlibs "$core/usr/bin/qingjian-linux-server" "$core/usr/bin/qingjian-linux-ibus" "$core/usr/bin/qingjian-settings")" \
   $'Recommends: ibus | qingjian-fcitx5\n' \
-  '青简输入法：Server、IBus 前端与词库' \
-  ' 跨平台拼音输入法。本包是引擎（Server，systemd 用户服务）、IBus 前端与随包词库；
+  '青简输入法：Server、IBus 前端、设置程序与词库' \
+  ' 跨平台拼音输入法。本包是引擎（Server，systemd 用户服务）、IBus 前端、设置程序与随包词库；
  用 fcitx5 的再装 qingjian-fcitx5。Server 装完就起；IBus 要重新登录一次（或 ibus restart）才看得到青简。'
 # Server 挂到每个用户的会话里自启。--global 只对之后起来的用户 systemd 实例生效，而注销再登录得快时
 # 实例根本不重起（Ubuntu 24.04 上踩过：装完重登，Server 一次都没起）；所以已经登录的用户直接在他们
