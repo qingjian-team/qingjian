@@ -182,6 +182,9 @@ impl<A: App> Runner<A> {
         // 布局挪动可能让指针换了元素，悬停状态变了要按新状态再建一次；再变也不追了，下次事件会改正
         let spotlight = self.app.spotlight();
         self.interaction.set_spotlight(spotlight);
+        if let Some(locale) = self.app.locale() {
+            self.stage.text().set_locale(locale);
+        }
         let mut attempts = 0;
         let (scene, root, content) = loop {
             let mut ui = Ui::new(&self.interaction);

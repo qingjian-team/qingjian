@@ -62,4 +62,9 @@ pub trait App {
     fn set_system_dark(&mut self, dark: bool) {
         let _ = dark;
     }
+
+    /// 文字画笔的 locale（汉字用哪个地区的字形，见 [`TextPainter::set_locale`]）；每次重建界面前按它设，`None` 保持开窗时的。
+    fn locale(&self) -> Option<&str> {
+        None
+    }
 }

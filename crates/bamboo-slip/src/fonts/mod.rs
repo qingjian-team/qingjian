@@ -1,10 +1,11 @@
-//! 字体库：不扫系统字体目录（fontdb 全扫几百毫秒、几十 MB），按平台清单只加载界面字体、中文、日文、emoji 几个文件。
+//! 字体库：不扫系统字体目录（fontdb 全扫几百毫秒、几十 MB），按平台清单只加载界面字体、中日韩、emoji 几个文件。
 //!
 //! 文件走 fontdb 的 mmap 加载，只解析名字表与 cmap，Apple Color Emoji 那种 190 MB 的文件也只在用到字形时才读页。
-//! 中日同形字按 locale 回退（cosmic-text 的平台回退表：zh-CN → PingFang SC，ja → Hiragino Sans）。
+//! 中日同形字按 locale 回退（cosmic-text 的平台回退表：zh-CN → PingFang SC，ja → Hiragino Sans）；一个文件装几个地区版本的汉字集合，交给 cosmic-text 时只留 locale 那一版（`cjk_region`）。
 
 #[cfg(target_os = "android")]
 mod android;
+mod cjk_region;
 #[cfg(target_os = "windows")]
 pub mod directwrite;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -44,12 +45,12 @@ pub struct FontLibrary {
     /// 界面字体的字族名（`SansSerif` 映射到它）。
     ui_family: String,
 
-    /// 中日同形字回退用的 locale，如 `zh-CN`。
+    /// 中日同形字回退用的 locale，如 `zh-CN`；画笔可以随时换（`TextPainter::set_locale`）。
     locale: String,
 }
 
 impl FontLibrary {
-    /// 按平台清单加载系统字体。`locale` 决定 Han 字形选哪家（`zh-CN` / `zh-TW` / `ja`）。
+    /// 按平台清单加载系统字体。`locale` 是起始的 Han 字形 locale（`zh-CN` / `zh-TW` / `ja`），画笔能随时换。
     pub fn system(locale: &str) -> Result<Self, RenderError> {
         Self::build(locale, None)
     }
@@ -79,7 +80,7 @@ impl FontLibrary {
                     family = font.family,
                     files = font.files.len(),
                     loaded,
-                    "指定的界面字体没找到，用系统字体"
+                    "custom ui font not found, using system font"
                 );
                 None
             }
@@ -94,24 +95,22 @@ impl FontLibrary {
                 .unwrap_or_else(|| "sans-serif".to_owned())
         });
         db.set_sans_serif_family(ui_family.clone());
-        for path in platform::script_fonts(locale) {
+        for path in platform::script_fonts() {
             if drawable(&path) {
                 load(&mut db, &path);
             } else {
-                tracing::debug!(path = %path.display(), "字体不存在，或没有 swash 能画的轮廓表，跳过");
+                tracing::debug!(path = %path.display(), "font missing or has no outline table swash can draw, skipped");
             }
         }
-        #[cfg(target_os = "android")]
-        platform::keep_locale_cjk(&mut db, locale);
         for path in platform::ui_weight_fonts()
             .into_iter()
             .chain(platform::emoji_fonts())
         {
             if !load(&mut db, &path) {
-                tracing::debug!(path = %path.display(), "字体文件不存在，跳过");
+                tracing::debug!(path = %path.display(), "font file missing, skipped");
             }
         }
-        tracing::debug!(faces = db.len(), ui_family, "字体库就绪");
+        tracing::debug!(faces = db.len(), ui_family, "font library ready");
         Ok(Self {
             db,
             ui_family,
@@ -151,11 +150,16 @@ impl FontLibrary {
         &self.ui_family
     }
 
-    /// 交给 cosmic-text。
-    pub fn into_font_system(self) -> FontSystem {
-        let mut db = self.db;
-        db.set_sans_serif_family(self.ui_family);
-        FontSystem::new_with_locale_and_db(self.locale, db)
+    pub(crate) fn locale(&self) -> &str {
+        &self.locale
+    }
+
+    /// 按 `locale` 交给 cosmic-text：库里保留各地区版本，这里拷一份清单（字体文件是共享的）只留 locale 那一版。
+    pub(crate) fn font_system(&self, locale: &str) -> FontSystem {
+        let mut db = self.db.clone();
+        cjk_region::keep_locale_region(&mut db, locale);
+        db.set_sans_serif_family(self.ui_family.clone());
+        FontSystem::new_with_locale_and_db(locale.to_owned(), db)
     }
 }
 

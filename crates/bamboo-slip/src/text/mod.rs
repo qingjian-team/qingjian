@@ -2,6 +2,7 @@
 
 mod decoration;
 pub mod font;
+mod locale;
 mod measure_key;
 mod shaped;
 mod size;
@@ -67,11 +68,21 @@ pub struct TextPainter {
 
     /// 给字族补的缺档字重，加载了新字体就重补。
     weight_aliases: WeightAliases,
+
+    /// 系统字体（各地区版本都在），换 locale 时从它重建 [`Self::font_system`]。
+    library: FontLibrary,
+
+    /// 当前的 locale，决定汉字用哪个地区的字形。
+    locale: String,
+
+    /// 光学字号（点），换 locale 重建字体系统后要重新设上。
+    optical_size: Option<f32>,
 }
 
 impl TextPainter {
     pub fn new(library: FontLibrary) -> Self {
-        let mut font_system = library.into_font_system();
+        let locale = library.locale().to_owned();
+        let mut font_system = library.font_system(&locale);
         let mut weight_aliases = WeightAliases::default();
         weight_aliases.refresh(font_system.db_mut());
         let buffer = Buffer::new(&mut font_system, Metrics::new(16.0, 19.0));
@@ -87,6 +98,9 @@ impl TextPainter {
             shaped: HashMap::new(),
             shaped_count: 0,
             weight_aliases,
+            library,
+            locale,
+            optical_size: None,
         }
     }
 
@@ -158,6 +172,7 @@ impl TextPainter {
     /// 光学字号（点）：SF 这类带 `opsz` 轴的字体在小字号用文本视觉尺寸，CoreText 对系统字体自动做，这里要显式给。
     /// 现在是整个画笔一个值（cosmic-text 的字体实例缓存没按它分键），界面里的小字号都在 20 pt 以下，落到同一档。
     pub fn set_optical_size(&mut self, points: Option<f32>) {
+        self.optical_size = points;
         self.font_system.set_optical_size(points);
         self.clear_shaped();
     }
