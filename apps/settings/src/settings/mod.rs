@@ -8,6 +8,7 @@ mod fields;
 mod library;
 mod navigation;
 mod phrases;
+mod reigns;
 mod search;
 mod shortcuts;
 mod themes;
@@ -27,6 +28,8 @@ use qingjian_download::Downloads;
 use qingjian_download::dicts::DictIndex;
 use qingjian_platform::{Appearance, Config};
 use qingjian_render::{TextSizes, Theme, ThemeLibrary};
+
+use reigns::ReignState;
 
 use crate::jobs::cloud_test::CloudTest;
 use crate::jobs::dict_index::Shelf;
@@ -161,6 +164,9 @@ pub struct Settings {
 
     /// Windows 的系统 Ctrl + Space 开着；别的平台总是 `false`。打开窗口时读一次，改了再读。
     pub ctrl_space: bool,
+
+    /// 「年号」页：导入的年号表在用户目录的哪里、现在能不能用。
+    pub reigns: ReignState,
 }
 
 #[cfg(windows)]
@@ -249,6 +255,11 @@ impl Settings {
             window: None,
             search: Search::default(),
             ctrl_space: system_ctrl_space(),
+            reigns: ReignState::new(
+                qingjian_platform::dirs::user_dirs()
+                    .map(|dirs| dirs.reigns())
+                    .unwrap_or_default(),
+            ),
         }
         .with_fields()
     }

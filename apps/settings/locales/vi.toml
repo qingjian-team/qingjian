@@ -44,6 +44,7 @@ vocabulary = "Sổ từ vựng"
 advanced = "Nâng cao"
 experimental = "Thử nghiệm"
 about = "Giới thiệu"
+reigns = "Bảng niên hiệu"
 
 [sidebar]
 search = "Tìm kiếm"
@@ -778,3 +779,24 @@ import_title = "Nhập cài đặt"
 cant_read = "Không đọc được tệp này: {error}"
 backup_failed = "Không sao lưu trước được cấu hình hiện tại nên chưa nhập: {error}"
 imported = "Đã nhập; cấu hình cũ được lưu thành {file} trong cùng thư mục"
+
+# 年号表
+
+[reigns]
+intro = "Khi gõ v kèm ngày đầy đủ, ngoài dạng dương lịch còn có dạng niên hiệu (v1632.6.24 → năm thứ năm Sùng Trinh)."
+not_bundled = "Bảng niên hiệu không được đóng gói kèm: các bảng có sẵn thường phát hành theo CC BY-NC-SA, không tương thích với giấy phép của chương trình này, nên bạn tự chuẩn bị và tự nhập."
+section_table = "Bảng niên hiệu"
+section_format = "Định dạng tệp"
+format = "TSV phân tách bằng tab, bảy cột: triều đại, niên hiệu, vua, năm bắt đầu, tháng bắt đầu, năm kết thúc, tháng kết thúc. Tháng là tháng dương lịch; ghi 1 và 12 nếu trị vì cả năm, 0 nếu không rõ. Dòng tiêu đề được bỏ qua."
+import = "Nhập bảng niên hiệu…"
+source = "Nguồn dữ liệu"
+remove = "Xoá"
+count = "Đã nhập {rows} niên hiệu. Thay đổi áp dụng tự động."
+none = "Chưa nhập bảng niên hiệu."
+bad = "Không đọc được bảng: "
+unreadable = "Không đọc được tệp: "
+write_failed = "Không ghi được: "
+rejected = "Bảng này không dùng được: "
+removed = "Đã xoá bảng niên hiệu; bộ gõ sẽ nạp lại."
+remove_failed = "Không xoá được: "
+path = "Tệp: {path}"

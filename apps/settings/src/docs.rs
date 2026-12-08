@@ -305,6 +305,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "personalize/dictionaries",
         "导入自己的词库",
     ),
+    (
+        PageId::Reigns,
+        "reigns.section_table",
+        "personalize/reigns",
+        "导入",
+    ),
     (PageId::Cloud, "cloud.enabled", "cloud/index", "开启"),
     (
         PageId::Cloud,
@@ -367,6 +373,7 @@ const PAGES: &[(PageId, &str, &str)] = &[
     (PageId::Shortcuts, "personalize/keys-settings", ""),
     (PageId::Phrases, "personalize/phrases", ""),
     (PageId::Dictionaries, "personalize/dictionaries", ""),
+    (PageId::Reigns, "personalize/reigns", ""),
     (PageId::Cloud, "cloud/index", ""),
     (PageId::Stats, "learning/statistics", ""),
     (PageId::Vocabulary, "learning/vocabulary", ""),
