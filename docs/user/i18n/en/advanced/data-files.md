@@ -106,6 +106,6 @@ On macOS and Windows, the local sentence model Hanzhang Tongbian is downloaded u
 - **Windows**: `%LOCALAPPDATA%\Qingjian\downloads\models\hanzhang-tongbian\`
 - **Linux**: `~/.local/share/qingjian/downloads/models/hanzhang-tongbian/`
 
-- Zhiyi is downloaded to `zhiyi/` next to it (`zhiyi-onnx/` on Windows). Hanzhang Zhiwei has been retired: `hanzhang-zhiwei/` is no longer read and can be deleted.
+- The three Zhiyi tiers are downloaded to `zhiyi-feather/`, `zhiyi-flash/` and `zhiyi-pumpkin/` next to it (legacy `zhiyi/` and Windows `zhiyi-onnx/` are deprecated and can be deleted after upgrading). Hanzhang Zhiwei has been retired: `hanzhang-zhiwei/` is no longer read and can be deleted.
 - Qingjian now bundles its self-trained Chinese trigram language model Hanzhang Zhangju (full edition on desktop, lite edition on Android) for offline sentence conversion and predictions out of the box. The Zhiyi language model (`zh.ngram`) that older versions read from `%LOCALAPPDATA%\Qingjian\downloads\models\zhiyi-ngram\` is no longer used; the Windows version deletes that folder on startup.
 - The three files exported directly, `model.safetensors`, `config.json` and `vocab.json`, are recognized too; if a folder has both kinds, `.qjm` is used first.

@@ -108,6 +108,6 @@ Windows 后台的启动、受控退出及 Rust panic 位置都写入现有 `serv
 - **Windows**：`%LOCALAPPDATA%\Qingjian\downloads\models\hanzhang-tongbian\`
 - **Linux**：`~/.local/share/qingjian/downloads/models/hanzhang-tongbian/`
 
-- 知意下载后在同一层的 `zhiyi/`（Windows 是 `zhiyi-onnx/`）。含章·知微已下线，`hanzhang-zhiwei/` 不再读取，可以删掉。
+- 知意三档下载后在同一层的 `zhiyi-feather/`、`zhiyi-flash/`、`zhiyi-pumpkin/`（旧版 `zhiyi/` 与 Windows 旧版 `zhiyi-onnx/` 已弃用，升级新版后可删）。含章·知微已下线，`hanzhang-zhiwei/` 不再读取，可以删掉。
 - 青简现已随包附带自训中文三元语言模型「含章·章句」（桌面端完整版、安卓端轻量版），开箱即用于整句转换与联想。以前放进 `%LOCALAPPDATA%\Qingjian\downloads\models\zhiyi-ngram\` 的知意词库模型（`zh.ngram`）不再读取，Windows 版启动时会自动删掉这个文件夹。
 - 直接导出的 `model.safetensors`、`config.json`、`vocab.json` 三个文件也能识别；同一文件夹里两种都有时优先用 `.qjm`。

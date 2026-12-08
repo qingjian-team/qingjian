@@ -48,24 +48,44 @@ There's no correction with double pinyin or Wubi: a wrong key in double pinyin c
 
 ## Local sentence model
 
-The local sentence model is off by default: sentences are built from the dictionary only, which is fastest and uses the least power. To use one, download one of two models under the experimental features below: Hanzhang Tongbian writes whole sentences straight from the pinyin you typed so that the first candidate for long sentences reads more naturally; Zhiyi reads the characters before the cursor and picks the best first candidate. Both run on your device: no network, nothing sent anywhere. The Linux version bundles Tongbian; turn on 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates) to use it.
+Qingjian bundles its own trigram language model, **Hanzhang Zhangju**, for whole-sentence typing out of the box — fastest, zero extra download, and no extra memory. For higher sentence and context accuracy, you can download an optional local neural model under the experimental features below: **Zhiyi** (Feather / Flash / Pumpkin) or **Hanzhang Tongbian**. All models run completely offline on your local CPU (no GPU or separate runtime required): no network, nothing sent anywhere. The Linux version bundles Tongbian; turn on 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates) to use it.
 
-- Pause briefly after typing (about a fifth of a second for long sentences) and the sentence candidate is replaced with the one the model finds more natural; until you pause, the sentence built from the dictionary is shown.
-- For long input (from about six characters), the sentence Tongbian writes comes first. For short input, when the last syllable isn't finished yet, or when a typo was corrected, the dictionary's sentence comes first and Tongbian's follows. It also fills in a sentence when you mix Chinese and English or the dictionary can't build a full one.
+- While typing or right after a brief pause, the sentence candidate is updated with the model's choice; while the model is still computing, the bundled dictionary sentence is shown immediately without blocking keystrokes.
+- For long input (from about six characters), the sentence Tongbian generates is ranked alongside dictionary sentences. For short input, when the last syllable isn't finished yet, or when a typo was corrected, the dictionary's sentence comes first and Tongbian's follows. It also fills in a sentence when you mix Chinese and English or the dictionary can't build a full one.
 - The model only adjusts sentence candidates; it doesn't change the order of word candidates. Once you've picked a word or short sentence of three or more characters (including alternate or generated sentences) for the same pinyin, it comes first next time (for example, pick 左上角 for `zuoshangjiao` or 未侵权 for `weiqinquan` once and 做上叫 / 为侵权 no longer comes first). Two-character dictionary words also come ahead of local sentence paths once picked at least twice under the same pinyin, while contextual choice reranking can still adjust them based on the text before the cursor.
 - Once you've paged further or moved the highlight with the arrow keys, the model's result no longer replaces the page you're looking at.
-- For the first few seconds after the input method starts, the model is still loading and sentences come from the dictionary.
-- On older Macs (for example, macOS 14 without the required graphics features), the model runs on the processor instead and ranking may be a little slower.
-- Hanzhang Tongbian looks only at the pinyin you typed; Zhiyi also reads the few dozen characters before the cursor. When an app doesn't share its text (some terminals and Electron apps), they use what you just typed in that text box instead: switching apps or text boxes starts over, and text older than a minute without typing no longer counts. That time is `context_memory_seconds` in the `[model]` section of the configuration file; 0 means always count it.
+- Right after the input method starts, the model is still loading and sentences come from the bundled dictionary.
+- Pure Wubi (excluding `z`-key temporary pinyin lookup) doesn't go through pinyin sentence reranking, so Wubi users don't need to download a local neural model.
+- Both Zhiyi and Hanzhang Tongbian read the characters before the cursor. When an app doesn't share its text (some terminals and Electron apps), they use what you just typed in that text box instead: switching apps or text boxes starts over, and text older than a minute without typing no longer counts. That time is `context_memory_seconds` in the `[model]` section of the configuration file; 0 means always count it.
 
-To stop using it, turn the model off under 设置 → 实验功能 (Settings → Experimental features), or turn off 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates); ranking goes back to the dictionary only. This doesn't affect AI services.
+To stop using it, turn the model off under 设置 → 实验功能 (Settings → Experimental features), or turn off 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates); ranking goes back to the bundled Hanzhang Zhangju model. This doesn't affect AI services.
 To use your own model, see [Data files and logs](../advanced/data-files.md#Using-your-own-local-sentence-model).
 
 ### Experimental features
 
-On macOS and Windows, 设置 → 实验功能 (Settings → Experimental features) lets you download two local sentence models. Both have to be downloaded by hand:
+On macOS and Windows, 设置 → 实验功能 (Settings → Experimental features) offers four downloadable local models across two distinct architectures, all running on the same native CPU inference engine:
 
-- **Zhiyi** (recommended): reads the characters before the cursor and the pinyin you typed, and picks the first candidate from the top few in the candidate window. It's trained and licensed by the author of [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime); about 154 MB on macOS and 70 MB on Windows. While it's on you can pick a performance mode: 省电 (Power saver), 均衡 (Balanced) or 准确 (Accurate) — on macOS, 自动 (Auto) is also available and switches automatically between Accurate on AC power, Balanced on battery, and Power saver in Low Power Mode. Higher levels compare more candidates and read more context, and use more power; pick Power saver on older computers or if typing feels slow or the machine gets hot.
-- **Hanzhang Tongbian**: trained by Qingjian; writes whole sentences straight from the pinyin you typed, including words the dictionary doesn't have, so the first candidate for long sentences reads more naturally. It doesn't read the characters before the cursor; about 43 MB.
+- **Zhiyi (Feather / Flash / Pumpkin) · Contextual reranking**: trained and licensed by the author of [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). Working on top of dictionary sentence candidates, it reads the preceding text to pick the best sentence — delivering the **highest everyday top-1 accuracy**, especially with context:
+  - **Zhiyi Feather** (~41 MB download): ultra-fast (~4.5 ms/key on Apple M5 Pro, ~15.9 ms/key on Ryzen AI 9) with only ~54–65 MB extra RAM — ideal for laptops, older machines, or battery-conscious setups.
+  - **Zhiyi Flash** (recommended, ~167 MB download): balanced speed and accuracy for everyday 16 GB+ machines.
+  - **Zhiyi Pumpkin** (~194 MB download): highest top-1 sentence accuracy with long context for well-spec'd machines.
+  - While Zhiyi is on you can also pick a performance mode: 省电 (Power saver), 均衡 (Balanced) or 准确 (Accurate) — on macOS, 自动 (Auto) switches automatically between Accurate on AC power, Balanced on battery, and Power saver in Low Power Mode.
+- **Hanzhang Tongbian (~40 MB download) · P2C direct generation**: trained by Qingjian as an end-to-end pinyin-to-Chinese (P2C) model. Its key difference from Zhiyi is that it **does not rely on dictionary word segmentation** — it generates whole sentences directly from pinyin and preceding context, then ranks them jointly with dictionary paths. This makes it particularly strong when dictionary segmentation breaks down (**out-of-vocabulary terms, mixed Chinese–English clauses, Shuangpin sentences, and typos**), while keeping a compact ~52–59 MB RAM footprint.
 
-Click 下载 (Download) to see a progress bar; you can cancel. Once downloaded, the model is turned on. Only one model is used at a time: turning one on turns the other off, and with both off no model is used and ranking uses the dictionary only. Models are fetched from both Gitee and GitHub, from whichever answers first, switching if one drops, and every part is checked against its checksum. Linux doesn't support these two models yet.
+#### Choosing between Zhiyi and Hanzhang Tongbian
+
+In short: **pick Zhiyi for the highest everyday top-1 accuracy (Feather / Flash / Pumpkin by hardware); pick Hanzhang Tongbian for lexicon-free P2C generation (new words, mixed CN/EN, Shuangpin) or a compact footprint.**
+
+Measured on a 5,000-sentence multi-domain blind benchmark (with context) and 300-sentence keystroke latency test (pure local CPU; Apple M5 Pro on macOS, AMD Ryzen AI 9 H 465 on Windows):
+
+| Tier | Approach | Download / Disk | Extra RAM (ΔRSS) | Full Pinyin (Top-1 / Top-3) | Xiaohe Shuangpin (Top-1 / Top-3) | Median Latency / Key (Mac / Win) | Best for |
+|---|---|---:|---:|---:|---:|---:|---|
+| Built-in Hanzhang Zhangju | Bundled trigram | Bundled | +0 MB | 57.7% / 63.5% | 55.7% / 61.2% | 0.8 ms / 3.3 ms | Lowest resource usage, older hardware, or pure Wubi |
+| Hanzhang Tongbian | P2C generation | ~40 / 44 MB | +52–59 MB | 64.2% / 79.1% | 63.5% / **79.2%** | 7.5 ms / 25.1 ms | Lexicon-free generation: OOV words, mixed CN/EN, Shuangpin, compact size |
+| Zhiyi Feather | Context rerank | ~41 / 46 MB | +54–65 MB | 68.5% / 79.5% | 65.9% / 76.4% | **4.5 ms / 15.9 ms** | Speed/RAM sweet spot for laptops & low-RAM machines |
+| Zhiyi Flash (recommended) | Context rerank | ~167 / 209 MB | +167–233 MB | 70.1% / 80.9% | 67.4% / 77.9% | 7.4 ms / 22.0 ms | Everyday 16 GB+ daily drivers |
+| Zhiyi Pumpkin | Context rerank | ~194 / 238 MB | +214–265 MB | **72.2% / 82.0%** | **69.5%** / 78.8% | 11.4 ms / 31.3 ms | Maximum top-1 direct-commit accuracy |
+
+> Note: "Top-1" commits directly with `Space`; "Top-3" appears within the first 3 candidates without paging (selectable with number keys or `;`/`'`).
+
+Click 下载 (Download) to see a progress bar; you can cancel. Once downloaded, the model is turned on. Only one model is used at a time: turning one on turns the others off, and with all off ranking uses the bundled Hanzhang Zhangju model. Models are fetched from both Gitee and GitHub, from whichever answers first, switching if one drops, and every part is checked against its checksum. When a newer version is available the button switches to 更新 (Update) and updates in place without restarting. Linux currently bundles Hanzhang Tongbian and does not yet include the online download list.
