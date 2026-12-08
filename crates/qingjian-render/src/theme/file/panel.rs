@@ -41,6 +41,10 @@ pub(crate) struct PanelSpec {
 
     pub(crate) pill_gap: f32,
 
+    /// 分组胶囊的圆角；不写是半高（两头全圆）。
+    #[serde(default)]
+    pub(crate) pill_radius: Option<f32>,
+
     /// 分类标签之间的间距与当前分类下划线的粗细。
     pub(crate) tab_gap: f32,
 
@@ -51,6 +55,10 @@ pub(crate) struct PanelSpec {
 
     /// 右上角关闭按钮的边长。
     pub(crate) close_size: f32,
+
+    /// 关闭按钮的圆角；不写是半边长（圆形）。
+    #[serde(default)]
+    pub(crate) close_radius: Option<f32>,
 
     pub(crate) background: FillSpec,
 

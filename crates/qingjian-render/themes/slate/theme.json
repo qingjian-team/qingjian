@@ -138,6 +138,8 @@
   },
   "panel": {
     "radius": 0,
-    "cell_radius": 0
+    "cell_radius": 0,
+    "pill_radius": 0,
+    "close_radius": 0
   }
 }

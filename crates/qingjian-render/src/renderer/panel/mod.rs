@@ -227,7 +227,8 @@ impl Renderer {
                 pill_height,
             );
             if active {
-                canvas.add(area, m.fill(&spec.pill_fill, pill_height / 2.0))?;
+                let radius = spec.pill_radius.map_or(pill_height / 2.0, |r| m.px(r));
+                canvas.add(area, m.fill(&spec.pill_fill, radius))?;
             }
             let style = if active {
                 m.style(label_font, &spec.pill_text)
@@ -258,7 +259,7 @@ impl Renderer {
             Visual::Box(BoxPaint {
                 fill: Some(bamboo_slip::Fill::Solid(theme.color(&spec.close_fill))),
                 border: None,
-                radius: close_size / 2.0,
+                radius: spec.close_radius.map_or(close_size / 2.0, |r| m.px(r)),
             }),
         )?;
         canvas.add(

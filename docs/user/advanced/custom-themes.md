@@ -291,7 +291,7 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 - 文字颜色：`text`（条目和当前分类）、`highlight_text`（选中格子里的条目，不写和 `text` 一样）、`label`（其余分组与分类、条目名字）、`hint`（按键提示和行号）、`pill_text`（当前分组的字）。
 - 其余颜色：`underline_color`（当前分类下划线）、`divider`（分类下面的分隔线）、`close_fill`、`close_icon`（右上角的关闭按钮）。
 - 字体：`label_font`、`hint_font`、`item_font`（一行十格时的条目）、`wide_item_font`（颜文字这类一行放不满十格的条目）。
-- 尺寸（点）：`padding`、`radius`、`cell`（格子高，也是一行十格时的格宽）、`cell_gap`、`cell_radius`、`pill_padding_x`、`pill_padding_y`、`pill_gap`、`tab_gap`、`underline`、`section_gap`、`close_size`。
+- 尺寸（点）：`padding`、`radius`、`cell`（格子高，也是一行十格时的格宽）、`cell_gap`、`cell_radius`、`pill_padding_x`、`pill_padding_y`、`pill_gap`、`tab_gap`、`underline`、`section_gap`、`close_size`；`pill_radius`（当前分组胶囊的圆角，不写两头全圆）、`close_radius`（关闭按钮的圆角，不写是圆形）。
 - 投影写在 `effects`，写法同「阴影」。
 - 面板不跟设置里的候选字号变大变小。
 - 还可以加装饰，见[面板和键盘的装饰](#面板和键盘的装饰)。
