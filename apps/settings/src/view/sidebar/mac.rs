@@ -194,7 +194,7 @@ fn tint(id: PageId) -> Color {
         PageId::Shortcuts | PageId::Advanced => Color::rgb(0x6E, 0x77, 0x87),
         PageId::Phrases => Color::rgb(0xF7, 0x6B, 0x15),
         PageId::Dictionaries => Color::rgb(0xA0, 0x52, 0x2D),
-        PageId::Reigns => Color::rgb(0x8A, 0x6D, 0x3B),
+        PageId::Expression => Color::rgb(0x8A, 0x6D, 0x3B),
         PageId::Cloud => Color::rgb(0x00, 0x91, 0xFF),
         PageId::Stats => Color::rgb(0xE5, 0x48, 0x4D),
         PageId::Vocabulary => Color::rgb(0x8E, 0x4E, 0xC6),
