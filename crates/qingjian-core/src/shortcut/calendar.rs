@@ -170,9 +170,9 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
         (true, false) => super::lunar::Precision::Month,
         (false, false) => super::lunar::Precision::Year,
     };
-    let mut era_forms = super::lunar::forms(date, precision);
+    let mut calendars = super::lunar::forms(date, precision);
     if let Some(table) = reigns {
-        era_forms.extend(table.forms_at(date, precision));
+        calendars.extend(table.forms_at(date, precision));
     }
     // 中文明文：前二一〇年 / 二月 / 一日，按实际段数拼
     let middle = if has_day {
@@ -307,7 +307,7 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
     }
     forms.dedup();
     // 年号写法紧跟中文日期：候选只显示一页十条，放末尾会翻到第二页去
-    forms.splice(1..1, era_forms);
+    forms.splice(1..1, calendars);
     Some(forms)
 }
 /// 年份的读法：正数原样，负数写成「前221」。
