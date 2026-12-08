@@ -34,11 +34,12 @@ pub fn candidate_scenes() -> Vec<(&'static str, Frame, Layout)> {
     ]
 }
 
-/// Windows 悬浮状态条的三格。
+/// Windows 悬浮状态条的四格，与 Server 的 `status_cells` 同序：模式、标点、符号面板、齿轮。
 pub fn status_cells() -> Vec<StatusCell> {
     vec![
         StatusCell::text("中 · 小鹤", true),
         StatusCell::text("，。", true),
+        StatusCell::text("符", false),
         StatusCell::Gear,
     ]
 }

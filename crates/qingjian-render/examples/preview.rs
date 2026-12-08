@@ -156,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Windows 的悬浮状态条：三格
+    // Windows 的悬浮状态条
     let cells = scenes::status_cells();
     for (theme_name, theme) in &themes {
         let status = renderer.render_status(&cells, &Mode::default(), theme, args.scale)?;
