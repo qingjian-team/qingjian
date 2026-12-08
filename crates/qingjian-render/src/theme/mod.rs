@@ -108,8 +108,8 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/sakura/images/petal.svg"),
             ),
             (
-                "images/moon.svg",
-                include_bytes!("../../themes/sakura/images/moon.svg"),
+                "images/settings.svg",
+                include_bytes!("../../themes/sakura/images/settings.svg"),
             ),
             (
                 "images/chevron-left.svg",

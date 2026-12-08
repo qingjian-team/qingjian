@@ -173,18 +173,22 @@
     },
 
     "sakura-status-cell": {
-      "type": "frame", "padding": [4, 6, 4, 6],
+      "type": "frame", "align_self": "center",
       "children": [
-        { "type": "frame", "when": "first", "children": [
-          { "type": "text", "text": "中", "when": "!mode.english", "font": "status", "color": "#705577" },
-          { "type": "text", "text": "英", "when": "mode.english", "font": "status", "color": "#705577" },
-          { "type": "frame", "width": 13, "height": 13, "margin": [3, 0, 0, 6], "fill": { "image": "images/moon.svg" } }
-        ] },
+        { "type": "frame", "when": "first", "height": 22, "padding": [2, 9, 2, 9], "margin": [0, 3, 0, 0], "radius": 11,
+          "fill": { "linear": 170, "stops": ["#ffe9f7", "#f8cbe9"] },
+          "border": { "width": 1.5, "color": "#ffffff" },
+          "effects": [{ "type": "drop-shadow", "y": 1, "blur": 3, "color": "#e994c640" }],
+          "children": [{ "type": "text", "bind": "text", "font": "status", "color": "@ink" }] },
         { "type": "frame", "when": "!first", "children": [
-          { "type": "text", "bind": "text", "when": "!gear", "font": "status",
-            "color": { "if": "emphasized", "then": "#705577", "else": "#b39abb" } }
-        ] },
-        { "type": "frame", "when": "gear", "width": 12, "height": 12, "margin": [3, 0, 0, 0], "fill": { "image": "images/chevron-right.svg" } }
+          { "type": "frame", "width": 1, "height": 14, "align_self": "center", "fill": "@divider" },
+          { "type": "frame", "when": "!gear", "height": 22, "padding": [2, 8, 2, 8], "children": [
+            { "type": "text", "bind": "text", "font": "status", "color": { "if": "emphasized", "then": "@ink", "else": "@gloss" } }
+          ] },
+          { "type": "frame", "when": "gear", "height": 22, "padding": [4, 6, 4, 7], "children": [
+            { "type": "frame", "width": 14, "height": 14, "fill": { "image": "images/settings.svg" } }
+          ] }
+        ] }
       ]
     }
   },
@@ -273,16 +277,16 @@
     }
   },
 
-  // 点击按格分区（见 docs/design/theme.md「状态条」），伸出去的樱花点到算第一格
+  // 点击按格分区（见 docs/design/theme.md「状态条」），伸出去的樱花算第一格
   "status": {
     "root": {
-      "type": "frame", "padding": [3, 8, 3, 18], "radius": 13,
-      "fill": { "linear": 170, "stops": ["#ffe9f7", "#f8cbe9"] },
-      "border": { "width": 1, "color": "#ffffff" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#b889b540" }],
+      "type": "frame", "padding": [4, 8, 4, 20], "radius": 15,
+      "fill": { "linear": 180, "stops": [["#f9eeff", 0], ["#fff6fc", 0.55], ["#f2e7fa", 1]] },
+      "border": { "width": 1.5, "color": "@line" },
+      "effects": [{ "type": "drop-shadow", "y": 2, "blur": 6, "color": "#b889b540" }],
       "children": [
-        { "type": "frame", "position": "absolute", "inset": [-6, "auto", "auto", -14], "width": 34, "height": 34,
-          "fill": { "image": "images/blossom.png", "scale": 2 } },
+        { "type": "frame", "position": "absolute", "inset": [-5, "auto", "auto", -10], "width": 26, "height": 26,
+          "fill": { "image": "images/blossom.png", "scale": 2.77 } },
         { "type": "repeat", "bind": "cells", "component": "sakura-status-cell" }
       ]
     }
