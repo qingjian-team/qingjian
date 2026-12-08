@@ -13,6 +13,7 @@ mod error;
 pub mod extra_dictionaries;
 pub mod glyph_locale;
 mod i18n;
+pub mod input_indicator;
 pub mod logs;
 #[cfg(windows)]
 pub mod pipe;

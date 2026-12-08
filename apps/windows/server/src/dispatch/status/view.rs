@@ -7,10 +7,7 @@ pub struct StatusView {
     /// 英文模式（`false` 中文）。
     pub english: bool,
 
-    /// 越南语第三输入法。
-    pub vietnamese: bool,
-
-    /// 是否啟用大千注音。
+    /// 开着大千注音：中文格缩写成「注」，代替「中 · 方案名」。
     pub zhuyin: bool,
 
     /// 开着双拼时的方案名，中文格里跟在「中」后面。

@@ -169,19 +169,12 @@ impl StatusBar {
         }
     }
 
-    /// 模式格的文字：中 / 英 / 越 / 注，开着双拼时跟方案名。
+    /// 模式格的文字：中 / 英 / 越；中文开着双拼等方案时跟方案名，大千注音格子放不下「中 · 大千注音」，缩写成「注」。
     fn mode_text(view: &StatusView) -> String {
-        if view.vietnamese {
-            "越".to_owned()
-        } else if view.english {
-            "英".to_owned()
-        } else if view.zhuyin {
-            "注".to_owned()
-        } else {
-            match &view.scheme {
-                Some(scheme) => format!("中 · {scheme}"),
-                None => "中".to_owned(),
-            }
+        match (view.mode.input.as_str(), &view.scheme) {
+            ("中", _) if view.zhuyin => "注".to_owned(),
+            ("中", Some(scheme)) => format!("中 · {scheme}"),
+            (input, _) => input.to_owned(),
         }
     }
 

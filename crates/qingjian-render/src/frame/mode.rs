@@ -6,6 +6,10 @@ pub struct Mode {
     /// 英文模式（`false` 为中文）。
     pub english: bool,
 
+    /// 当前在打哪种语言的指示字（中 / 英 / 越），壳按 `qingjian_platform::input_indicator` 给好；主题用 `"bind": "mode.input"` 显示，
+    /// 以后加了输入法不用改主题。注音、双拼这类打法看 [`Self::scheme`]。
+    pub input: String,
+
     /// 繁体输出。
     pub traditional: bool,
 

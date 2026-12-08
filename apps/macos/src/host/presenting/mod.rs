@@ -19,6 +19,7 @@ use qingjian_platform::candidate_menu::{
     self, CandidateAction, IndependentActionOutcome, IndependentInputContext,
 };
 use qingjian_platform::glyph_locale::TypedText;
+use qingjian_platform::input_indicator::input_indicator;
 
 /// 右键菜单一项做完：给用户看的一句话，以及「只上屏某个字」时要上屏的那个单字候选。
 pub struct CandidateActionDone {
@@ -355,6 +356,7 @@ impl Host {
         let english = self.english_mode();
         qingjian_render::Mode {
             english,
+            input: input_indicator(english, self.vietnamese_mode()).to_owned(),
             traditional: general.traditional() != TraditionalVariant::Off,
             full_width: !english && general.full_width_punctuation,
             scheme: self.scheme_slot.scheme_name(general.scheme()),

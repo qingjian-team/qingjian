@@ -56,7 +56,10 @@ pub fn nihao() -> Frame {
         next_page: true,
         sentence: None,
         status: None,
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,

@@ -183,16 +183,16 @@ themes/
 
 ## 显示输入状态
 
-候选窗口里可以显示当前是中文还是英文、简体还是繁体、标点全角还是半角，以及输入方案名。显示什么字由主题自己写：
-用 `when` 让两个文字只出现一个，方案名用 `"bind": "mode.scheme"`：
+候选窗口里可以显示当前在打哪种语言（中 / 英 / 越）、简体还是繁体、标点全角还是半角，以及输入方案名。
+当前语言用 `"bind": "mode.input"` 直接显示，以后新加的输入语言也会跟着显示；其余用 `when` 让两个文字只出现一个，方案名用 `"bind": "mode.scheme"`：
 
 ```json
-{ "type": "text", "text": "中", "when": "!mode.english", "font": "index", "color": "@gloss" },
-{ "type": "text", "text": "英", "when": "mode.english", "font": "index", "color": "@gloss" },
+{ "type": "text", "bind": "mode.input", "font": "index", "color": "@gloss" },
 { "type": "text", "text": "繁", "when": "mode.traditional", "font": "index", "color": "@gloss" },
 { "type": "text", "bind": "mode.scheme", "font": "index", "color": "@faint" }
 ```
 
+- `mode.input` 是当前语言的那个字：中、英、越（越南语）。注音、双拼这类打法看 `mode.scheme`。
 - `mode.english`：英文模式；`mode.traditional`：繁体输出；`mode.full_width`：标点是全角。前面加 `!` 表示「不是」。
 - `mode.scheme` 是方案名，如「全拼」「小鹤双拼」「五笔（86） + 全拼」；写在 `when` 里表示「有方案名」。
 - 这几个节点放在窗口的 `children` 里；`children` 要整组写出来（只写新加的会把原来的内容整个换掉），可以从内置主题的 `theme.json` 复制一份再改。

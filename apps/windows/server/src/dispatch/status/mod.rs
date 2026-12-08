@@ -188,7 +188,6 @@ impl Router {
             Some(english) if self.config.status_enabled => {
                 self.status.show_status(StatusView {
                     english,
-                    vietnamese: self.vietnamese_mode,
                     zhuyin: self.config.scheme == Scheme::Zhuyin,
                     scheme: Some(self.scheme_slot.scheme_label(self.config.scheme))
                         .filter(|label| !label.is_empty()),

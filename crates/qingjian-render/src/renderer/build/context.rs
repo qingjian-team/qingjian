@@ -132,6 +132,7 @@ impl<'a> Context<'a> {
             "mode.traditional" => frame.mode.traditional,
             "mode.full_width" => frame.mode.full_width,
             "mode.scheme" => !frame.mode.scheme.is_empty(),
+            "mode.input" => !frame.mode.input.is_empty(),
             _ => false,
         }
     }
@@ -158,6 +159,7 @@ impl<'a> Context<'a> {
             "page" => self.frame.footer.as_deref(),
             "trailing.text" => self.frame.trailing().map(|(text, _)| text),
             "mode.scheme" => Some(self.frame.mode.scheme.as_str()).filter(|s| !s.is_empty()),
+            "mode.input" => Some(self.frame.mode.input.as_str()).filter(|s| !s.is_empty()),
             _ => None,
         }
     }

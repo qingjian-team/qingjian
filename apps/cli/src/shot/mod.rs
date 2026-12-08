@@ -178,6 +178,7 @@ fn frame(engine: &mut Engine, options: &Options) -> (Frame, String, usize) {
         footer: (pages > 1).then(|| format!("1/{pages}")),
         next_page: pages > 1,
         mode: Mode {
+            input: "中".to_owned(),
             locale: TypedText::Chinese(engine.traditional())
                 .glyph_locale()
                 .to_owned(),

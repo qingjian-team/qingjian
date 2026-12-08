@@ -47,8 +47,7 @@
           { "type": "text", "bind": "mode.scheme", "font": "ui", "color": "@gloss" },
           { "type": "text", "text": " · ", "font": "ui", "color": "@faint" }
         ] },
-        { "type": "text", "text": "中", "when": "!mode.english", "font": "ui", "color": "@gloss" },
-        { "type": "text", "text": "英", "when": "mode.english", "font": "ui", "color": "@gloss" },
+        { "type": "text", "bind": "mode.input", "font": "ui", "color": "@gloss" },
         { "type": "text", "text": " · ", "font": "ui", "color": "@faint" },
         { "type": "text", "text": "简", "when": "!mode.traditional", "font": "ui", "color": "@gloss" },
         { "type": "text", "text": "繁", "when": "mode.traditional", "font": "ui", "color": "@gloss" }

@@ -261,7 +261,10 @@ pub fn corrected_japanese() -> Frame {
         next_page: false,
         sentence: None,
         status: Some("已删除「开放」".to_owned()),
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,
@@ -280,7 +283,10 @@ pub fn probe() -> Frame {
         next_page: false,
         sentence: None,
         status: None,
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,
@@ -329,7 +335,10 @@ pub fn aux_code() -> Frame {
         next_page: false,
         sentence: None,
         status: None,
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,
@@ -360,7 +369,10 @@ pub fn short() -> Frame {
         next_page: false,
         sentence: None,
         status: None,
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 0,
         column_ems: Vec::new(),
         reversed: false,
@@ -406,7 +418,10 @@ pub fn matrix() -> Frame {
         next_page: true,
         sentence: None,
         status: None,
-        mode: Mode::default(),
+        mode: Mode {
+            input: "中".to_owned(),
+            ..Mode::default()
+        },
         columns: 5,
         column_ems: vec![1.0; 5],
         reversed: false,
