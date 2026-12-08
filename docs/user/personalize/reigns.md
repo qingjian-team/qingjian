@@ -48,9 +48,11 @@ GPL 直接冲突。所以年号表不进安装包，由你准备、你导入。
 
 ## 导入
 
-设置 → 年号 → 「导入年号表…」。文件会被复制到
-`%APPDATA%\Qingjian\custom\reigns.tsv`，导入时当场校验，坏行会报行号与原因。
-「移除」会删掉这份副本。
+设置 → 年号 → 「导入年号表…」。文件会被复制进用户目录的 `custom/reigns.tsv`
+（Windows 是 `%APPDATA%\Qingjian\custom\reigns.tsv`，macOS 与 Linux 在各自的用户目录下），
+导入时当场校验，坏行会报行号与原因。「移除」会删掉这份副本。
+
+页面上也写了文件位置，想直接放文件不点「导入」也可以。
 
 数据来源可以在同一页点「查看数据来源」，那里是上海图书馆开放数据平台的历代年号：
 <https://data.library.sh.cn/dynasty/>。

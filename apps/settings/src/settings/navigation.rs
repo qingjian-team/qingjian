@@ -28,5 +28,8 @@ impl Settings {
         if page == PageId::Vocabulary {
             self.open_vocabulary();
         }
+        if page == PageId::Reigns {
+            self.reigns.refresh();
+        }
     }
 }
