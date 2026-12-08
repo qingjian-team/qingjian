@@ -143,26 +143,19 @@
     ] },
 
     "bocchi-status-cell": {
-      "type": "frame",
+      "type": "frame", "align_self": "center",
       "children": [
-        { "type": "frame", "when": "first", "height": 30, "padding": [6, 9, 6, 9], "margin": [0, 4, 0, 0], "radius": 10, "fill": "#f9c9d4",
-          "children": [
-            { "type": "text", "text": "中", "when": "!mode.english", "font": "status", "color": "@ink" },
-            { "type": "text", "text": "英", "when": "mode.english", "font": "status", "color": "@ink" }
-          ] },
+        { "type": "frame", "when": "first", "height": 22, "padding": [2, 9, 2, 9], "margin": [0, 3, 0, 0], "radius": 11,
+          "fill": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] },
+          "children": [{ "type": "text", "bind": "text", "font": "status", "color": "@ink" }] },
         { "type": "frame", "when": "!first", "children": [
-          { "type": "frame", "when": "!gear", "children": [
-            { "type": "frame", "height": 30, "padding": [6, 8, 6, 8], "margin": [0, 4, 0, 4], "children": [
-              { "type": "text", "bind": "text", "font": "status",
-                "color": { "if": "emphasized", "then": "@ink", "else": "#a8919b" } }
-            ] },
-            { "type": "frame", "height": 30, "padding": [5, 8, 5, 8], "margin": [0, 4, 0, 4], "children": [
-              { "type": "frame", "width": 20, "height": 20, "fill": { "image": "images/keyboard.svg" } }
-            ] }
+          { "type": "frame", "width": 1, "height": 14, "align_self": "center", "fill": "@divider" },
+          { "type": "frame", "when": "!gear", "height": 22, "padding": [2, 8, 2, 8], "children": [
+            { "type": "text", "bind": "text", "font": "status", "color": { "if": "emphasized", "then": "@ink", "else": "@gloss" } }
+          ] },
+          { "type": "frame", "when": "gear", "height": 22, "padding": [3, 6, 3, 7], "children": [
+            { "type": "frame", "width": 16, "height": 16, "fill": { "image": "images/settings.svg" } }
           ] }
-        ] },
-        { "type": "frame", "when": "gear", "height": 30, "padding": [5, 8, 5, 8], "margin": [0, 0, 0, 4], "children": [
-          { "type": "frame", "width": 20, "height": 20, "fill": { "image": "images/settings.svg" } }
         ] }
       ]
     }
@@ -244,21 +237,19 @@
     }
   },
 
-  // 点击按格分区，键盘算第二格；左边纸箱里的人物点到也算第一格
+  // 点击按格分区；左边纸箱里的人物算第一格
   "status": {
     "root": {
-      "type": "frame", "padding": [6, 14, 6, 14], "radius": 20,
+      "type": "frame", "padding": [4, 9, 4, 60], "radius": 16,
       "fill": "#f5b8c5",
       "border": { "width": 1.25, "color": "#754d56" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#a0596c38" }],
+      "effects": [{ "type": "drop-shadow", "y": 2, "blur": 6, "color": "#a0596c38" }],
       "children": [
-        { "type": "use", "component": "bocchi-layers", "radius": 17 },
-        { "type": "frame", "position": "absolute", "inset": ["auto", "auto", -6, -104], "width": 110, "height": 67,
-          "fill": { "image": "images/girl-box.png", "scale": 2 } },
-        { "type": "frame", "position": "absolute", "inset": [-10, -8, "auto", "auto"], "width": 22, "height": 25,
+        { "type": "use", "component": "bocchi-layers", "radius": 13 },
+        { "type": "frame", "position": "absolute", "inset": ["auto", "auto", -3, -4], "width": 57.78, "height": 35.33,
+          "fill": { "image": "images/girl-box.png", "scale": 4.5 } },
+        { "type": "frame", "position": "absolute", "inset": [-6, -5, "auto", "auto"], "width": 13, "height": 15,
           "fill": { "image": "images/pick.svg" } },
-        { "type": "frame", "position": "absolute", "inset": [-9, "auto", "auto", 90], "width": 14, "height": 14,
-          "fill": { "image": "images/star.svg" } },
         { "type": "repeat", "bind": "cells", "component": "bocchi-status-cell" }
       ]
     }

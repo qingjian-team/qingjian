@@ -254,10 +254,6 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/bocchi/images/chevron-right.svg"),
             ),
             (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/bocchi/images/keyboard.svg"),
-            ),
-            (
                 "images/note-gold.svg",
                 include_bytes!("../../themes/bocchi/images/note-gold.svg"),
             ),
