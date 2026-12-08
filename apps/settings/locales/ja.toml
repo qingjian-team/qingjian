@@ -44,7 +44,7 @@ vocabulary = "単語帳"
 advanced = "詳細"
 experimental = "実験的機能"
 about = "情報"
-reigns = "年号表"
+expression = "v モード"
 
 [sidebar]
 search = "検索"
@@ -783,10 +783,8 @@ imported = "読み込みました。元の設定は同じフォルダの {file} 
 # 年号表
 
 [reigns]
-intro = "v に完全な日付を続けると、西暦の書き方に加えて年号の書き方も出ます（v1632.6.24 → 崇禎五年五月初六）。"
 not_bundled = "年号表は同梱しません。既製の年号表は CC BY-NC-SA で公開されることが多く、本プログラムのライセンスと両立しないため、ご自身で用意して取り込んでください。"
 section_table = "年号表"
-section_format = "ファイル形式"
 format = "タブ区切り TSV の 7 列：朝代・年号・君主・開始年・開始月・終了年・終了月。月は改元と終了の西暦月です。年中ずっと在位なら 1 と 12、不明なら 0。先頭のヘッダ行は読み飛ばします。"
 import = "年号表を取り込む…"
 source = "データ出典を見る"
@@ -800,3 +798,8 @@ rejected = "この表は使えません："
 removed = "年号表を削除しました。入力方式が再読み込みします。"
 remove_failed = "削除できません："
 path = "ファイル：{path}"
+
+[expression]
+intro = "v モードで使うもの：入口キー、カレンダーのショートカット、`cb` でのクリップボード参照、年号表。"
+section_keys = "入口キーとショートカット"
+section_reigns = "年号表"

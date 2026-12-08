@@ -17,7 +17,7 @@ fn path_of(settings: &Settings) -> PathBuf {
 
 pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> View {
     let body = StackPanel::new().spacing(12.0).children([
-        note("输入 v 加日期时，除了公历写法再给一条年号写法（如 v1632.6.24 出「崇祯五年五月初六」）。"),
+        note("v 模式的入口键、日期农历与年号写法都在这一页。输入 v 加日期时，除了公历写法再按精度给农历与年号（如 v1632.6.24 出「崇祯五年五月初六」）。"),
         note(
             "年号表不随包：成型的年号表多按「署名-非商业性使用-相同方式共享」发布，与本程序的许可证不兼容，所以由你自己准备、自己导入。",
         ),
@@ -50,7 +50,7 @@ pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> 
         ),
         note("明\t崇祯\t思宗\t1628\t1\t1644\t3"),
     ]);
-    page("年号", body)
+    page("v 模式", body)
 }
 
 /// 页面上显示的状态与文件位置提示。

@@ -44,7 +44,7 @@ vocabulary = "Vocabulario"
 advanced = "Avanzado"
 experimental = "Experimental"
 about = "Acerca de"
-reigns = "Tabla de eras"
+expression = "Modo v"
 
 [sidebar]
 search = "Buscar"
@@ -783,10 +783,8 @@ imported = "Importado; la configuración anterior se guardó como {file} en la m
 # 年号表
 
 [reigns]
-intro = "Con una v y una fecha completa aparece además la forma de era (v1632.6.24 → quinto año de Chongzhen)."
 not_bundled = "La tabla no se distribuye: las tablas de eras listas suelen publicarse bajo CC BY-NC-SA, incompatible con la licencia de este programa, así que la preparas tú."
 section_table = "Tabla de eras"
-section_format = "Formato del archivo"
 format = "TSV separado por tabuladores, siete columnas: dinastía, era, monarca, año inicial, mes inicial, año final, mes final. Los meses son gregorianos; escribe 1 y 12 si gobernó todo el año, 0 si no lo sabes. Se omite la fila de cabecera."
 import = "Importar tabla de eras…"
 source = "Fuente de datos"
@@ -800,3 +798,8 @@ rejected = "Esa tabla no sirve: "
 removed = "Tabla de eras quitada; el método de entrada recargará."
 remove_failed = "No se puede quitar: "
 path = "Archivo: {path}"
+
+[expression]
+intro = "Lo que ofrece el modo v: tecla de entrada, atajos de calendario, `cb` para el portapapeles y la tabla de eras."
+section_keys = "Tecla de entrada y atajos"
+section_reigns = "Tabla de eras"

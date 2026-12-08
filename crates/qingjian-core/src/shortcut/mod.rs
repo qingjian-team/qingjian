@@ -632,10 +632,10 @@ mod tests {
     fn date_inputs_in_expression_mode() {
         let date = texts("v1998.3.8");
         assert_eq!(date[0], "一九九八年三月八日");
-        // 农历紧跟中文日期：一张候选最多十条，放末尾会翻到第二页
-        assert_eq!(date[1], "农历一九九八年二月初十");
-        assert_eq!(date[2], "1998年3月8日");
-        assert_eq!(date[3], "1998-03-08");
+        assert_eq!(date[1], "1998年3月8日");
+        assert_eq!(date[2], "1998-03-08");
+        // 农历排在三条公历写法之后：不抢第一格，也不会掉到第二页
+        assert_eq!(date[3], "农历一九九八年二月初十");
         // `-` 与 `/` 也是分隔符：日期在前，算式结果跟在后面，两者都保留
         let dashed = texts("v1998-3-8");
         assert_eq!(dashed[0], "一九九八年三月八日");

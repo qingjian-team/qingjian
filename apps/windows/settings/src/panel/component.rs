@@ -15,7 +15,7 @@ use windows_reactor::{
 use super::cloud_status::CloudStatus;
 use super::controls::{export_logs, log_dir, open_in_editor, open_with_explorer};
 use super::notice::Notice;
-use super::pages::{about, aux_code, cloud, dictionaries, general, reigns, shortcut};
+use super::pages::{about, aux_code, cloud, dictionaries, expression, general, shortcut};
 use super::recorder::Recorder;
 use super::{Message, Settings};
 
@@ -47,7 +47,7 @@ impl Component for Settings {
             font_query: None,
         };
         // 开窗时就把年号表的状态读一遍，进页面直接看到结果
-        reigns::refresh(&mut settings);
+        expression::refresh(&mut settings);
         settings
     }
 
@@ -318,14 +318,14 @@ impl Component for Settings {
                 self.reload();
             }
             Message::ImportReigns => {
-                reigns::import(self);
+                expression::import(self);
                 self.reload();
             }
             Message::RemoveReigns => {
-                reigns::remove(self);
+                expression::remove(self);
                 self.reload();
             }
-            Message::OpenReignsSource => reigns::open_source(),
+            Message::OpenReignsSource => expression::open_source(),
             Message::ImportDictionary => {
                 dictionaries::import(self);
                 self.reload();
@@ -451,7 +451,7 @@ impl Component for Settings {
             item("cloud", "云服务", Symbol::World),
             item("fuzzy", "模糊音", Symbol::Audio),
             item("dictionaries", "词库", Symbol::Library),
-            item("reigns", "年号", Symbol::Calendar),
+            item("expression", "v 模式", Symbol::Calendar),
             item("aux_code", "辅码", Symbol::Character),
             item("usage", "统计", Symbol::List),
             item("advanced", "高级", Symbol::Repair),

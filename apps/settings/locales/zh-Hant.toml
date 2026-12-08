@@ -52,7 +52,7 @@ vocabulary = "生詞本"
 advanced = "進階"
 experimental = "實驗功能"
 about = "關於"
-reigns = "年號"
+expression = "v 模式"
 
 [sidebar]
 search = "搜尋"
@@ -803,10 +803,8 @@ imported = "已匯入；原來的設定存成了同目錄的 {file}"
 # 年号表
 
 [reigns]
-intro = "輸入 v 加完整日期時，除了公曆寫法再給一條年號寫法（如 v1632.6.24 出「崇禎五年五月初六」）。"
 not_bundled = "年號表不隨包：成型的年號表多按「署名-非商業性使用-相同方式共享」發佈，與本程式的許可證不兼容，所以由你自己準備、自己匯入。"
 section_table = "年號表"
-section_format = "檔案格式"
 format = "製表符分隔的 TSV，七欄：朝代、年號、君主、起年、起月、止年、止月。起月與止月是改元與結束所在的公曆月份，整年在位寫 1 與 12，不清楚寫 0。首行寫表頭會被跳過。"
 import = "匯入年號表…"
 source = "檢視資料來源"
@@ -820,3 +818,8 @@ rejected = "這份表不能用："
 removed = "已移除年號表，輸入法將自動更新。"
 remove_failed = "移除失敗："
 path = "檔案位置：{path}"
+
+[expression]
+intro = "v 模式裡敲的這些東西：入口鍵、日曆快捷、`cb` 取剪貼板，還有年號表。"
+section_keys = "入口鍵與快捷"
+section_reigns = "年號表"

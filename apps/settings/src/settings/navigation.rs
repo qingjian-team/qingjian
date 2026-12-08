@@ -28,7 +28,7 @@ impl Settings {
         if page == PageId::Vocabulary {
             self.open_vocabulary();
         }
-        if page == PageId::Reigns {
+        if page == PageId::Expression {
             self.reigns.refresh();
         }
     }

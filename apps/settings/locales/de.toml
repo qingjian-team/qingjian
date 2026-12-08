@@ -44,7 +44,7 @@ vocabulary = "Vokabelheft"
 advanced = "Erweitert"
 experimental = "Experimentell"
 about = "Über"
-reigns = "Herrscherdaten"
+expression = "v-Modus"
 
 [sidebar]
 search = "Suchen"
@@ -783,10 +783,8 @@ imported = "Importiert; die bisherige Konfiguration liegt als {file} im selben O
 # 年号表
 
 [reigns]
-intro = "Mit einem v und einem vollen Datum erscheint zusätzlich die Ära-Schreibweise (v1632.6.24 → fünftes Jahr Chongzhen)."
 not_bundled = "Die Tabelle wird nicht mitgeliefert: fertige Ära-Tabellen stehen meist unter CC BY-NC-SA, was mit der Lizenz dieses Programms unvereinbar ist – Sie stellen sie selbst bereit."
 section_table = "Ära-Tabelle"
-section_format = "Dateiformat"
 format = "Tabulatorgetrennte TSV, sieben Spalten: Dynastie, Ära, Herrscher, Startjahr, Startmonat, Endjahr, Endmonat. Die Monate sind gregorianische Monate des Regierungsbeginns und -endes; 1 und 12 bei ganzjähriger Herrschaft, 0 wenn unklar. Eine Kopfzeile wird übersprungen."
 import = "Ära-Tabelle importieren…"
 source = "Datenquelle"
@@ -800,3 +798,8 @@ rejected = "Diese Tabelle ist nicht verwendbar: "
 removed = "Ära-Tabelle entfernt; die Eingabemethode lädt neu."
 remove_failed = "Entfernen fehlgeschlagen: "
 path = "Datei: {path}"
+
+[expression]
+intro = "Was der v-Modus bietet: Einstiegstaste, Kalender-Kürzel, `cb` für die Zwischenablage und die Ära-Tabelle."
+section_keys = "Einstiegstaste und Kürzel"
+section_reigns = "Ära-Tabelle"

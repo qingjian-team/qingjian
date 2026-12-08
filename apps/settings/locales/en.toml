@@ -52,7 +52,7 @@ vocabulary = "Vocabulary"
 advanced = "Advanced"
 experimental = "Experimental"
 about = "About"
-reigns = "Reign table"
+expression = "v mode"
 
 [sidebar]
 search = "Search"
@@ -805,10 +805,8 @@ imported = "Imported; the previous configuration was saved as {file} in the same
 # 年号表
 
 [reigns]
-intro = "With a full date after v you also get a reign-title form (v1632.6.24 gives the fifth year of Chongzhen)."
 not_bundled = "The table does not ship with the app: ready-made reign tables are published under CC BY-NC-SA, which is incompatible with this program's licence, so you supply it yourself."
 section_table = "Reign table"
-section_format = "File format"
 format = "Tab-separated TSV, seven columns: dynasty, reign, monarch, start year, start month, end year, end month. The months are Gregorian months in which the reign began and ended; write 1 and 12 when the ruler held the throne all year, 0 if unsure. A header row is skipped."
 import = "Import reign table…"
 source = "Data source"
@@ -822,3 +820,8 @@ rejected = "That table is not usable: "
 removed = "Reign table removed; the IME will reload."
 remove_failed = "Cannot remove: "
 path = "File: {path}"
+
+[expression]
+intro = "What v mode gives you: the entry key, calendar shortcuts, `cb` for the clipboard, and the reign table."
+section_keys = "Entry key and shortcuts"
+section_reigns = "Reign table"

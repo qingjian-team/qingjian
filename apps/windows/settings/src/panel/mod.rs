@@ -21,8 +21,8 @@ use self::cloud_status::CloudStatus;
 pub(crate) use self::message::Message;
 use self::notice::Notice;
 use self::pages::{
-    about, advanced, aux_code, candidates, cloud, dictionaries, fuzzy, general, reigns, shortcut,
-    usage,
+    about, advanced, aux_code, candidates, cloud, dictionaries, expression, fuzzy, general,
+    shortcut, usage,
 };
 use self::recorder::Recorder;
 
@@ -137,7 +137,7 @@ impl Settings {
         if let Ok(config) = Config::load(&self.path) {
             self.config = config;
         }
-        reigns::refresh(self);
+        expression::refresh(self);
     }
 
     fn page_content(&self, context: &mut ViewContext<Self>) -> View {
@@ -147,7 +147,7 @@ impl Settings {
             "cloud" => cloud::view(self, context),
             "fuzzy" => fuzzy::view(self, context),
             "dictionaries" => dictionaries::view(self, context),
-            "reigns" => reigns::view(self, context),
+            "expression" => expression::view(self, context),
             "aux_code" => aux_code::view(self, context),
             "usage" => usage::view(self, context),
             "advanced" => advanced::view(self, context),

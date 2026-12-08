@@ -105,11 +105,6 @@ pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> 
             ),
         ),
         field(
-            "表达式模式键",
-            "",
-            mode_key_combo(s.mode.expression, context.callback(Message::ModeExpression)),
-        ),
-        field(
             "问字模式键",
             "这两个字母开头进模式：v1+2 出 3，usangemu 问「三个木」（需要云服务）。两个键不能相同。",
             mode_key_combo(s.mode.question, context.callback(Message::ModeQuestion)),
