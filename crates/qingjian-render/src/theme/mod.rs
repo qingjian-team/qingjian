@@ -142,28 +142,12 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/dafeiyu/images/bubble.svg"),
             ),
             (
-                "images/chevron-down.svg",
-                include_bytes!("../../themes/dafeiyu/images/chevron-down.svg"),
-            ),
-            (
                 "images/chevron-left.svg",
                 include_bytes!("../../themes/dafeiyu/images/chevron-left.svg"),
             ),
             (
                 "images/chevron-right.svg",
                 include_bytes!("../../themes/dafeiyu/images/chevron-right.svg"),
-            ),
-            (
-                "images/heart.svg",
-                include_bytes!("../../themes/dafeiyu/images/heart.svg"),
-            ),
-            (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/dafeiyu/images/keyboard.svg"),
-            ),
-            (
-                "images/moon.svg",
-                include_bytes!("../../themes/dafeiyu/images/moon.svg"),
             ),
             (
                 "images/settings.svg",
