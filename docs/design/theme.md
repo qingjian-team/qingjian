@@ -38,7 +38,7 @@
 | `windows` | `vertical` / `horizontal` 两个根节点，按用户选的排布取一个 |
 | `material` | 窗口底下垫的系统材质：`{ "kind": "glass" \| "blur", "tint": 颜色, "appearance": "auto" \| "system" }`（`glass` 缺省 `auto`、`blur` 缺省 `system`）（见「填充与效果」） |
 | `status` | 悬浮状态条（只有 Windows 有）：字体、内边距、圆角、各处颜色、`effects`，排法固定；写了 `root` 就按节点树画（见「状态条」） |
-| `panel` | 符号面板：分组、分类、格子与信息行的字体、尺寸与颜色，底、当前分组胶囊与高亮格是填充写法（可渐变 / 图片），`effects`、`decorations`，排法固定、尺寸与内容无关；不跟设置的字号；点击区域随位图给出（`HitTarget::Panel`） |
+| `panel` | 符号面板：分组、分类、格子与信息行的字体、尺寸与颜色，底、当前分组胶囊与高亮格是填充写法（可渐变 / 图片），高亮格的字 `highlight_text`（缺省同 `text`），`effects`、`decorations`，排法固定、尺寸与内容无关；不跟设置的字号；点击区域随位图给出（`HitTarget::Panel`） |
 | `keyboard` | 双拼 / 五笔键位提示的键盘：键名与小字的字体、键的宽高与间距、圆角、各状态（平常 / 刚敲下 / 能接 / 拼不出）的填充与文字颜色（底与各状态的键面是填充写法，拼不出的 `dimmed_fill` 缺省同平常），`effects`、`decorations`，排法固定（三排错位）；整块跟着候选字比例缩放，透明度由壳设在窗口上 |
 | `menu` | 候选的右键菜单（Windows 与 macOS）：底、悬停项、字、分隔线颜色，`radius` 与 `border_width`。都是可选的，不写就用控件自己的浅色 / 深色；「墨岩」这类方角主题写 `"radius": 0` |
 

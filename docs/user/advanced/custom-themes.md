@@ -288,7 +288,7 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 ```
 
 - `background`（整块的底）、`pill_fill`（当前分组）、`highlight`（选中的格子）可以写纯色、渐变或图片，写法同「渐变与图片」。
-- 文字颜色：`text`（条目和当前分类）、`label`（其余分组与分类、条目名字）、`hint`（按键提示和行号）、`pill_text`（当前分组的字）。
+- 文字颜色：`text`（条目和当前分类）、`highlight_text`（选中格子里的条目，不写和 `text` 一样）、`label`（其余分组与分类、条目名字）、`hint`（按键提示和行号）、`pill_text`（当前分组的字）。
 - 其余颜色：`underline_color`（当前分类下划线）、`divider`（分类下面的分隔线）、`close_fill`、`close_icon`（右上角的关闭按钮）。
 - 字体：`label_font`、`hint_font`、`item_font`（一行十格时的条目）、`wide_item_font`（颜文字这类一行放不满十格的条目）。
 - 尺寸（点）：`padding`、`radius`、`cell`（格子高，也是一行十格时的格宽）、`cell_gap`、`cell_radius`、`pill_padding_x`、`pill_padding_y`、`pill_gap`、`tab_gap`、`underline`、`section_gap`、`close_size`。

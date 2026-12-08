@@ -72,7 +72,10 @@ pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
         &panel.divider,
         &panel.close_fill,
         &panel.close_icon,
-    ] {
+    ]
+    .into_iter()
+    .chain(&panel.highlight_text)
+    {
         check.color(color, "panel");
     }
     found

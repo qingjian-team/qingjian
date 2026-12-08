@@ -382,6 +382,10 @@ impl Renderer {
                 &spec.wide_item_font
             };
             let item = m.style(theme.font_ref(item_font), &spec.text);
+            let highlighted = spec
+                .highlight_text
+                .as_ref()
+                .map_or_else(|| item, |color| m.style(theme.font_ref(item_font), color));
             let inset = m.px(CELL_INSET);
             let cell_radius = m.px(spec.cell_radius);
             for (offset, entry) in frame.cells.iter().enumerate() {
@@ -402,13 +406,18 @@ impl Renderer {
                 if offset == frame.highlight {
                     canvas.add(area, m.fill(&spec.highlight, cell_radius))?;
                 }
-                let size = text.measure(&entry.text, &item);
+                let item = if offset == frame.highlight {
+                    &highlighted
+                } else {
+                    &item
+                };
+                let size = text.measure(&entry.text, item);
                 let width = size.width.min(area.width - inset * 2.0);
                 let at = (
                     area.x + (area.width - width) / 2.0,
                     area.y + (area.height - size.height) / 2.0,
                 );
-                canvas.text(&entry.text, &item, at, (width + 1.0, size.height))?;
+                canvas.text(&entry.text, item, at, (width + 1.0, size.height))?;
                 canvas
                     .hits
                     .push(area.hit(HitTarget::Panel(PanelHit::Cell(offset))));

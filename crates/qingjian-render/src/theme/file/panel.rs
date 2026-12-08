@@ -74,6 +74,10 @@ pub(crate) struct PanelSpec {
 
     pub(crate) highlight: FillSpec,
 
+    /// 高亮格里条目的颜色；不写同 `text`。
+    #[serde(default)]
+    pub(crate) highlight_text: Option<ColorRef>,
+
     /// 关闭按钮的圆底与叉。
     pub(crate) close_fill: ColorRef,
 

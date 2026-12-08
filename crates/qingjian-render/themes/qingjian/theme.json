@@ -188,7 +188,7 @@
     "background": "@surface", "key_fill": "@key", "key_text": "@text",
     "label": "@gloss", "initial": "@fresh",
     "pressed_fill": "@fresh", "pressed_text": "@surface",
-    "next_fill": "@accent", "next_text": "@text",
+    "next_fill": "@accent", "next_text": "@hl_text",
     "dimmed_text": "@dim",
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   },
@@ -203,7 +203,7 @@
     "tab_gap": 14, "underline": 2, "section_gap": 8, "close_size": 18,
     "background": "@surface", "text": "@text", "label": "@gloss", "hint": "@faint",
     "pill_fill": "@accent", "pill_text": "@hl_text", "underline_color": "@accent",
-    "divider": "@key", "highlight": "@accent", "close_fill": "@key", "close_icon": "@gloss",
+    "divider": "@key", "highlight": "@accent", "highlight_text": "@hl_text", "close_fill": "@key", "close_icon": "@gloss",
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   }
 }

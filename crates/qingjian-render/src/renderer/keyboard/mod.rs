@@ -211,7 +211,7 @@ pub(super) fn paint(state: &KeycapState, m: &Metrics) -> Paint {
         }
         KeycapState::Next(_) => Paint {
             fill: m.resolve(&spec.next_fill),
-            key: color(&spec.key_text),
+            key: color(&spec.next_text),
             corner: color(&spec.initial),
             lines: color(&spec.next_text),
         },
