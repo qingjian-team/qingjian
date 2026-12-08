@@ -200,14 +200,6 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/miku/images/equalizer.svg"),
             ),
             (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/miku/images/keyboard.svg"),
-            ),
-            (
-                "images/moon.svg",
-                include_bytes!("../../themes/miku/images/moon.svg"),
-            ),
-            (
                 "images/music-note.svg",
                 include_bytes!("../../themes/miku/images/music-note.svg"),
             ),
