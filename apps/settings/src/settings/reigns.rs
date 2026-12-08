@@ -35,7 +35,7 @@ impl ReignState {
     pub fn refresh(&mut self) {
         self.status = match std::fs::read_to_string(&self.path) {
             Ok(text) => match qingjian_core::shortcut::ReignTable::parse(&text) {
-                Ok(table) => tr_args_rows(table.len()),
+                Ok(table) => crate::i18n::tr_args("reigns.count", &[("rows", &table.len())]),
                 Err(error) => format!("{}{error}", tr("reigns.bad")),
             },
             Err(_) => tr("reigns.none").to_string(),
@@ -63,7 +63,7 @@ impl ReignState {
                     self.status = format!("{}{error}", tr("reigns.write_failed"));
                     return;
                 }
-                self.status = tr_args_rows(table.len());
+                self.status = crate::i18n::tr_args("reigns.count", &[("rows", &table.len())]);
             }
             Err(error) => {
                 self.status = format!("{}{error}", tr("reigns.rejected"));
@@ -81,8 +81,4 @@ impl ReignState {
             Err(error) => format!("{}{error}", tr("reigns.remove_failed")),
         };
     }
-}
-
-fn tr_args_rows(rows: usize) -> String {
-    crate::i18n::tr_args("reigns.count", &[("rows", &rows)])
 }
