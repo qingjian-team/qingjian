@@ -86,6 +86,6 @@ Measured on a 5,000-sentence multi-domain blind benchmark (with context) and 300
 | Zhiyi Flash (recommended) | Context rerank | ~167 / 209 MB | +167–233 MB | 70.1% / 80.9% | 67.4% / 77.9% | 7.4 ms / 22.0 ms | Everyday 16 GB+ daily drivers |
 | Zhiyi Pumpkin | Context rerank | ~194 / 238 MB | +214–265 MB | **72.2% / 82.0%** | **69.5%** / 78.8% | 11.4 ms / 31.3 ms | Maximum top-1 direct-commit accuracy |
 
-> Note: "Top-1" commits directly with `Space`; "Top-3" appears within the first 3 candidates without paging (selectable with number keys or `;`/`'`).
+> Note: "Top-1" commits directly with `Space`; "Top-3" appears within the first 3 candidates without paging (selectable with number keys or `;`/`'`). For full corpus cleaning, keystroke latency, and statistical verification details, see [Model benchmark methodology](model-benchmark.md).
 
 Click 下载 (Download) to see a progress bar; you can cancel. Once downloaded, the model is turned on. Only one model is used at a time: turning one on turns the others off, and with all off ranking uses the bundled Hanzhang Zhangju model. Models are fetched from both Gitee and GitHub, from whichever answers first, switching if one drops, and every part is checked against its checksum. When a newer version is available the button switches to 更新 (Update) and updates in place without restarting. Linux currently bundles Hanzhang Tongbian and does not yet include the online download list.
