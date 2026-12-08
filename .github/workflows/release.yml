@@ -272,63 +272,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: tools/release/upload-build.sh windows "$(powershell -NoProfile -Command '(Get-CimInstance Win32_OperatingSystem).Caption' | tr -d '\r')" target/installer/*.exe
 
-  linux:
-    needs: prepare
-    if: needs.prepare.outputs.linux == 'true'
-    # Fcitx5 插件链接的是构建机上的 Fcitx5，与已验证的 Ubuntu 26.04 一致
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: write
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: 1.100.0
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Install Fcitx5 build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake g++ pkg-config libssl-dev libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev nlohmann-json3-dev fcitx5
-
-      - name: Fetch product data
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tools/release/data-fetch.sh --platform linux
-          ls -la data/generated data/models/hanzhang-tongbian
-
-      - name: Build package
-        run: apps/linux/scripts/package.sh
-
-      # 装进临时目录再卸载：包里文件齐、校验过得去、两个二进制在这台机器上找得到全部动态库
-      - name: Smoke-test package
-        run: |
-          work="$RUNNER_TEMP/package-test"
-          mkdir -p "$work"
-          tar -xzf target/linux-package/*.tar.gz -C "$work"
-          cd "$work"/qingjian-*/
-          export XDG_DATA_HOME="$work/data"
-          ./install.sh --prefix "$work/prefix"
-          for binary in "$work/prefix/bin/qingjian-linux-server" "$work/prefix/lib/fcitx5/qingjian.so"; do
-            if ldd "$binary" | grep 'not found'; then exit 1; fi
-          done
-          ./uninstall.sh --prefix "$work/prefix"
-          test ! -e "$work/prefix/bin/qingjian-linux-server"
-
-      - name: Upload to draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: tools/release/upload-build.sh linux "$(. /etc/os-release && echo "$PRETTY_NAME"), Fcitx5 $(pkg-config --modversion Fcitx5Core)" target/linux-package/*.tar.gz
-
-  # deb / rpm：全在容器里编（Rust 部分 Ubuntu 22.04，fcitx5 插件对着 Debian 13 / Fedora 42 各编一份），见 docs/notes/linux-packaging.md。
-  # 只挂在 Release 上、不进 releases.json：每种格式两个包（qingjian 与 qingjian-fcitx5），检查更新与官网下载页仍按 tar.gz 认 Linux。
+  # deb / rpm：全在容器里编（Rust 部分 Ubuntu 22.04，含设置程序；fcitx5 插件对着 Debian 13 / Fedora 42 各编一份），见 docs/notes/linux-packaging.md。
+  # 只挂在 Release 上、不进 releases.json：每种格式两个包（qingjian 与 qingjian-fcitx5），检查更新与官网下载页按 AppImage 认 Linux。
   linux-packages:
     needs: prepare
     if: needs.prepare.outputs.linux == 'true'
@@ -365,11 +310,10 @@ jobs:
         run: tools/release/upload-build.sh linux-packages "deb：Debian 13 容器；rpm：Fedora 42 容器；Rust 部分：Ubuntu 22.04 容器" target/linux-pkg/out/*.deb target/linux-pkg/out/*.rpm
 
   # AppImage：在 Debian 13 容器里编（Fcitx5 ≥ 5.1.8 里 glibc 最老的），见 docs/notes/linux-appimage.md。
-  # 进 releases.json，官网 Linux 的主按钮给它，tar.gz 作小字链接。
+  # 进 releases.json，官网 Linux 的下载按钮直接给它。
   linux-appimage:
     needs: prepare
-    # 暂停发布：Debian 13 冒烟里组句按回车不上屏拼音字母，修好后去掉 false
-    if: false && needs.prepare.outputs.linux == 'true'
+    if: needs.prepare.outputs.linux == 'true'
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -477,7 +421,7 @@ jobs:
         run: tools/release/upload-build.sh android "$(. /etc/os-release && echo "$PRETTY_NAME"), NDK $NDK_VERSION" target/android-package/*.apk
 
   publish:
-    needs: [prepare, macos, windows, linux, linux-packages, linux-appimage, android]
+    needs: [prepare, macos, windows, linux-packages, linux-appimage, android]
     # 没选中的平台是 skipped，照样发；有平台失败就停在草稿
     if: ${{ !cancelled() && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-26.04

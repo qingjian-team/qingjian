@@ -1,45 +1,22 @@
 ---
 title: Linux
 order: 2
-description: "Installing Qingjian on Linux (and FreeBSD): the Fcitx5 prebuilt package, installing Fcitx5 and Fcitx4 from source, your first input, updating and uninstalling, and how it differs from the desktop versions."
+description: "Installing Qingjian on Linux (and FreeBSD): deb / rpm system packages, AppImage, installing Fcitx5 / IBus / Fcitx4 from source, your first input, updating and uninstalling, and how it differs from the desktop versions."
 ---
 
-The Linux version of Qingjian runs as an input method in Fcitx5 or Fcitx4, and candidates use Fcitx's own candidate panel. For now it's installed from a terminal, and the background service has to be started by hand after each login.
+The Linux version of Qingjian runs as an input method in Fcitx5, IBus or Fcitx4, and candidates use the input method framework's own candidate panel. Pick the option that matches your distribution:
 
-With Fcitx5, keys remain in order; unconfirmed codes are not emitted as literal letters on timeout. Pending input from an old window is not delivered to a new window or password field. If the background service crashes or becomes unresponsive, unconfirmed input may be discarded and need to be typed again.
-
-In GTK4 applications such as GNOME Text Editor, digits, spaces, Enter, navigation keys and editing shortcuts not used by the input method are handled normally by the application. For compatibility, Qingjian waits within the original key request, with a total waiting budget of 200 ms including any queued events. On timeout it disconnects and discards unconfirmed input instead of waiting for the background service's longer timeout. You can type again once the service recovers.
-
-- On Debian, Ubuntu and Fedora you can install the deb / rpm packages, which start automatically at login; see "deb / rpm packages" below.
-- Newer distributions (Debian 13, Ubuntu 25.04, Fedora 42, Arch and later) can also use the AppImage: a single file, no administrator rights, starts automatically at login; see "AppImage" below.
-- For Fcitx5 there's a prebuilt package for Ubuntu 26.04; other distributions install from source. Verified with GTK4 and Qt6 apps and Firefox on the GNOME desktop (Wayland) of Ubuntu 26.04.
-- For Fcitx4 there's a source install for Ubuntu 22.04, verified with GTK3 text fields.
-- On FreeBSD 15.1, a Fcitx5 source install has been verified in XFCE and KDE Plasma X11 sessions and with Wayland apps under sway.
+- **deb / rpm packages (recommended for Debian, Ubuntu and Fedora)**: installed via `apt` / `dnf`, bundling the background service, IBus front end, Fcitx5 add-on, Qingjian Settings app and dictionaries, with automatic startup at login; see "deb / rpm packages" below.
+- **AppImage (recommended for Arch and other recent distributions, or without administrator rights)**: a single file with the background service, Fcitx5 add-on, Qingjian Settings app and dictionaries, suitable for Debian 13, Ubuntu 25.04, Fedora 42, Arch and later, with automatic startup at login; see "AppImage" below.
+- **Source install**: for older distributions with Fcitx5 older than 5.1.8 (such as Ubuntu 24.04), Fcitx4 users, and FreeBSD 15.1; see the source-install sections below.
 
 Local candidates, learning, the local sentence model and the optional AI services are supported, and the Qingjian settings app is included. For differences from macOS / Windows, see [Platform differences](differences.md).
 
-## Fcitx5 prebuilt package (Ubuntu 26.04)
-
-The prebuilt package is built on Ubuntu 26.04 (x86_64) and tied to the system's Fcitx5 version; on other distributions, use the source install in the next section. First install Fcitx5 and input support for applications:
-
-```sh
-sudo apt install python3 fcitx5 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
-```
-
-Download the package whose name ends in `linux-x86_64.tar.gz` from the [download page](https://qingjian.app/en/download), unpack it, and run in the unpacked folder:
-
-```sh
-./install.sh
-
-# Start Qingjian and keep this terminal open
-~/.local/bin/qingjian-linux-server
-```
-
-Then add the input method as described in [Your first input](#Your-first-input) below.
+With Fcitx5, keys remain in order; unconfirmed codes are not emitted as literal letters on timeout. Pending input from an old window is not delivered to a new window or password field. On GNOME Wayland (IBus front end), KDE / Sway Wayland, GTK4 and other clients without asynchronous forward-key ordering, shortcuts and editing keys not used by the input method are returned synchronously within the original key request (total waiting budget 200 ms). If the background service is not running, new keys pass straight through to the application, and typing resumes automatically once the service recovers.
 
 ## deb / rpm packages (Debian, Ubuntu, Fedora)
 
-The [GitHub Release](https://github.com/qingjian-team/qingjian/releases/latest) also has deb and rpm packages, two of each: `qingjian` is Qingjian itself (background service, IBus front end and dictionaries), and `qingjian-fcitx5` is the Fcitx5 add-on. With IBus install only the first; with Fcitx5 install both. Qingjian then starts automatically when you log in, no terminal needed.
+Download the two packages for your distribution from [GitHub Release](https://github.com/qingjian-team/qingjian/releases/latest): `qingjian` is Qingjian itself (background service, IBus front end, Qingjian Settings app and bundled dictionaries), and `qingjian-fcitx5` is the Fcitx5 add-on. With IBus install only the first; with Fcitx5 install both. Qingjian then starts automatically when you log in, no terminal needed.
 
 ```sh
 # Debian / Ubuntu
@@ -49,8 +26,9 @@ sudo apt install ./qingjian-<version>-linux-x86_64.deb ./qingjian-fcitx5-<versio
 sudo dnf install ./qingjian-<version>-linux-x86_64.rpm ./qingjian-fcitx5-<version>-linux-x86_64.rpm
 ```
 
-- `qingjian` installs on Debian 12 and Ubuntu 22.04 or later; `qingjian-fcitx5` needs a recent Fcitx5 and only installs on Debian 13, Ubuntu 25.04, Fedora 42 or later. On older systems use IBus or the source install.
+- `qingjian` installs on Debian 12 and Ubuntu 22.04 or later; `qingjian-fcitx5` needs Fcitx5 5.1.8 or newer and installs on Debian 13, Ubuntu 25.04, Fedora 42 or later. On older systems use IBus or the source install.
 - With IBus, log out and back in once before Qingjian shows up.
+- To update: download the new packages and run the `apt install` / `dnf install` command above again.
 - To uninstall: `sudo apt remove qingjian qingjian-fcitx5` or `sudo dnf remove qingjian qingjian-fcitx5`. Settings and learned data are kept.
 
 ## AppImage
@@ -161,7 +139,7 @@ Closing the terminal you started Qingjian from stops Qingjian; after your next l
 
 ## Wubi and custom schemes
 
-Open Qingjian Settings from the application menu or run `~/.local/bin/qingjian-settings`. In the Fcitx5 configuration tool, you can also select Qingjian and click the configure icon to open Qingjian Settings directly. Choose 五笔（86） under 输入 → 形码 (Input → Shape-based); turn 拼音 (Pinyin) off for pure Wubi, or keep it on for mixed input. No server restart is needed. Fcitx5, Fcitx4 and IBus share this support.
+Open Qingjian Settings from the application menu or run `qingjian-settings` (`~/.local/bin/qingjian-settings` for source installs). In the Fcitx5 configuration tool, you can also select Qingjian and click the configure icon to open Qingjian Settings directly. Choose 五笔（86） under 输入 → 形码 (Input → Shape-based); turn 拼音 (Pinyin) off for pure Wubi, or keep it on for mixed input. No server restart is needed. Fcitx5, Fcitx4 and IBus share this support.
 
 Older configuration tools, including `fcitx5-config-qt 5.1.4` shipped with Ubuntu 24.04, show an intermediate window with another configure button. Click that button to open Qingjian Settings. Skipping this window requires a newer configuration tool with direct external-settings launch support; restarting Fcitx5 alone does not change this behavior.
 
@@ -183,10 +161,11 @@ Test again and note the approximate time of the problem. Qingjian's new diagnost
 
 ## Updating and uninstalling
 
-To update: close the terminal running Qingjian, run the matching install command again (for the prebuilt package, download the new package and run `./install.sh`), then restart Fcitx and start Qingjian again.
-The installer checks files and keeps installed files you've modified, telling you so; back them up first.
+- **deb / rpm packages**: download the new packages and re-run `apt install` / `dnf install` to update; uninstall with `sudo apt remove qingjian qingjian-fcitx5` or `sudo dnf remove qingjian qingjian-fcitx5`.
+- **AppImage**: replace the old file with the new one and re-run `install` (see "AppImage" above); uninstall with `uninstall` and restart Fcitx5.
+- **Source install**: re-run the matching install command (close any terminal running Qingjian manually first, then restart Fcitx). The installer checks files and keeps installed files you've modified, telling you so; back them up first.
 
-To uninstall:
+To uninstall a source install:
 
 ```sh
 apps/linux/scripts/uninstall.sh
@@ -194,4 +173,4 @@ apps/linux/scripts/uninstall.sh
 apps/linux/scripts/uninstall.sh --prefix /absolute/path/used/when/installing
 ```
 
-For the prebuilt package, use the package's `./uninstall.sh`. After uninstalling, close the terminal running Qingjian yourself and restart Fcitx. Uninstalling keeps your settings, personal dictionaries, learning data and other input methods.
+Uninstalling stops the login-autostarted Qingjian service; if you started it manually, close that terminal yourself. Then restart Fcitx (or log out and back in for IBus). Uninstalling keeps your settings, personal dictionaries, learning data and other input methods.
