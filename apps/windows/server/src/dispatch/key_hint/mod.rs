@@ -44,6 +44,7 @@ impl Router {
             content,
             opacity: f32::from(opacity) / 100.0,
             zoom: f32::from(size) / 100.0,
+            locale: self.glyph_locale(),
         })
     }
 

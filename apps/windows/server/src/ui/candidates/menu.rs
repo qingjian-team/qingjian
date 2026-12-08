@@ -168,16 +168,17 @@ impl Menu {
             .get_or_insert_with(|| match FontLibrary::system("zh-CN") {
                 Ok(library) => Some(Renderer::new(library)),
                 Err(error) => {
-                    tracing::warn!(%error, "右键菜单的字体库加载失败");
+                    tracing::warn!(%error, "candidate menu font library failed to load");
                     None
                 }
             })
             .as_mut()?;
+        renderer.set_locale(qingjian_platform::glyph_locale::ui_glyph_locale());
         let scale = self.dpi.max(96) as f32 / 96.0;
         match renderer.render_menu(&titles, self.hovered, &style, scale) {
             Ok(rendered) => self.rendered = Some(rendered),
             Err(error) => {
-                tracing::warn!(%error, "右键菜单渲染失败");
+                tracing::warn!(%error, "candidate menu render failed");
                 return None;
             }
         }

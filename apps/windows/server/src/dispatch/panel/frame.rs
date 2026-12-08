@@ -34,4 +34,7 @@ pub struct PanelFrame {
 
     /// 翻译组的翻译框；有它时 UI 不画格子。
     pub translate: Option<PanelTranslate>,
+
+    /// 汉字用哪个地区的字形，同候选窗的 `Mode::locale`。
+    pub locale: String,
 }

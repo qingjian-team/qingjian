@@ -14,4 +14,7 @@ pub struct Mode {
 
     /// 输入方案的显示名，如「全拼」「小鹤双拼」「五笔（86） + 全拼」。
     pub scheme: String,
+
+    /// 汉字用哪个地区的字形（`zh-CN`、`zh-TW`、`ja`…），见 [`crate::Renderer::set_locale`]；空的不换。
+    pub locale: String,
 }

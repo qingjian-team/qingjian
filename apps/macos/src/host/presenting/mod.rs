@@ -18,6 +18,7 @@ use qingjian_core::candidate::arrows::Focus;
 use qingjian_platform::candidate_menu::{
     self, CandidateAction, IndependentActionOutcome, IndependentInputContext,
 };
+use qingjian_platform::glyph_locale::TypedText;
 
 /// 右键菜单一项做完：给用户看的一句话，以及「只上屏某个字」时要上屏的那个单字候选。
 pub struct CandidateActionDone {
@@ -357,6 +358,14 @@ impl Host {
             traditional: general.traditional() != TraditionalVariant::Off,
             full_width: !english && general.full_width_punctuation,
             scheme: self.scheme_slot.scheme_name(general.scheme()),
+            locale: self.glyph_locale(),
         }
+    }
+
+    /// 显示面上汉字的地区字形，跟简繁输出走（英文、越南语也是：画的汉字只有状态字与中文译文）。
+    pub(super) fn glyph_locale(&self) -> String {
+        TypedText::Chinese(self.settings.config().general.traditional())
+            .glyph_locale()
+            .to_owned()
     }
 }

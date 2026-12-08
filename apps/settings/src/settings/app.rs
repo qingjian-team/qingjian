@@ -396,6 +396,11 @@ impl App for Settings {
         true
     }
 
+    /// 界面语言在侧栏里换了，汉字的地区字形跟着换（繁体中文界面用台湾字形）。
+    fn locale(&self) -> Option<&str> {
+        Some(qingjian_platform::glyph_locale::ui_glyph_locale())
+    }
+
     fn setup(&mut self, text: &mut TextPainter) {
         let mut table = FamilyTable::new(FamilyList::system());
         self.serif = table.intern(&FamilyList(vec![

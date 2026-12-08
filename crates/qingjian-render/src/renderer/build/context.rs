@@ -197,6 +197,7 @@ mod tests {
                 traditional: false,
                 full_width: true,
                 scheme: "小鹤双拼".to_owned(),
+                ..Mode::default()
             },
             ..Frame::default()
         };

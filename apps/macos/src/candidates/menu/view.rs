@@ -206,18 +206,19 @@ impl MenuView {
         let renderer = renderer.get_or_insert_with(|| match FontLibrary::system("zh-CN") {
             Ok(library) => Some(Renderer::new(library)),
             Err(error) => {
-                tracing::warn!(%error, "右键菜单的字体库加载失败");
+                tracing::warn!(%error, "candidate menu font library failed to load");
                 None
             }
         });
         let Some(renderer) = renderer.as_mut() else {
             return;
         };
+        renderer.set_locale(qingjian_platform::glyph_locale::ui_glyph_locale());
         let titles: Vec<&str> = items.iter().map(|(_, title)| *title).collect();
         let rendered = match renderer.render_menu(&titles, *hovered, style, *scale) {
             Ok(rendered) => rendered,
             Err(error) => {
-                tracing::warn!(%error, "右键菜单渲染失败");
+                tracing::warn!(%error, "candidate menu render failed");
                 return;
             }
         };

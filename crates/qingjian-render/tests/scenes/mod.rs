@@ -160,7 +160,10 @@ fn wubi() -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }
 
 fn xiaohe(next: Option<&[(char, &str)]>) -> Keyboard {
@@ -189,7 +192,10 @@ fn xiaohe(next: Option<&[(char, &str)]>) -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }
 
 /// 带云联想的一页：整句补全与云端词各带云朵。

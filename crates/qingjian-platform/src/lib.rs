@@ -11,6 +11,7 @@ mod config;
 pub mod dirs;
 mod error;
 pub mod extra_dictionaries;
+pub mod glyph_locale;
 mod i18n;
 pub mod logs;
 #[cfg(windows)]

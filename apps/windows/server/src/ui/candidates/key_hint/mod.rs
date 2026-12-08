@@ -95,6 +95,10 @@ impl KeyHintWindow {
                 .get_or_insert_with(|| keyboard::roots(chart))
                 .clone(),
         };
+        let keyboard = Keyboard {
+            locale: view.locale.clone(),
+            ..keyboard
+        };
         let scale = dpi.max(96) as f32 / 96.0;
         let rendered = {
             let mut renderer = self.renderer.borrow_mut();

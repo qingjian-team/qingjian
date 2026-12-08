@@ -12,6 +12,7 @@ mod window;
 use std::path::{Path, PathBuf};
 
 use qingjian_core::{Engine, MarkedKind};
+use qingjian_platform::glyph_locale::TypedText;
 use qingjian_render::{
     FontLibrary, Frame, Mode, Preedit, PreeditSegment, PreeditStyle, Renderer, Theme,
 };
@@ -176,7 +177,12 @@ fn frame(engine: &mut Engine, options: &Options) -> (Frame, String, usize) {
         highlighted: (total > 0).then_some(0),
         footer: (pages > 1).then(|| format!("1/{pages}")),
         next_page: pages > 1,
-        mode: Mode::default(),
+        mode: Mode {
+            locale: TypedText::Chinese(engine.traditional())
+                .glyph_locale()
+                .to_owned(),
+            ..Mode::default()
+        },
         ..Frame::default()
     };
     (frame, query.marked_text(), query.marked_cursor())

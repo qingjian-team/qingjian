@@ -76,6 +76,7 @@ impl Renderer {
         let screen_scale = scale;
         let scale = scale * theme.candidate_scale() * BASE_ZOOM * zoom;
         let theme = &theme.with_text_sizes(TextSizes::default());
+        self.follow_locale(&keyboard.locale);
         self.stage.text().use_families(theme.families());
         let spec = &theme.file().keyboard;
         let m = Metrics {

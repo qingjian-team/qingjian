@@ -23,6 +23,7 @@ fn frame(sections: usize, cells: usize, columns: usize) -> PanelFrame {
         footer: Some("1/3".into()),
         hint: "Tab 换组".into(),
         translate: None,
+        locale: String::new(),
     }
 }
 

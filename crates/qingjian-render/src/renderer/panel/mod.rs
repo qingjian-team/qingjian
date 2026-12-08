@@ -178,6 +178,7 @@ impl Renderer {
         scale: f32,
     ) -> Result<Rendered, RenderError> {
         let theme = &theme.with_text_sizes(TextSizes::default());
+        self.follow_locale(&frame.locale);
         self.stage.text().use_families(theme.families());
         let spec = &theme.file().panel;
         let m = Metrics { theme, scale };

@@ -42,7 +42,7 @@ impl Host {
         if !show {
             return None;
         }
-        match (chart, hint) {
+        let keyboard = match (chart, hint) {
             (Some(chart), _) => Some(
                 self.root_keyboard
                     .get_or_insert_with(|| root_keyboard(chart))
@@ -50,7 +50,11 @@ impl Host {
             ),
             (None, Some(hint)) => Some(keyboard(&hint)),
             (None, None) => None,
-        }
+        };
+        keyboard.map(|keyboard| Keyboard {
+            locale: self.glyph_locale(),
+            ..keyboard
+        })
     }
 
     /// 停顿计时到点：还在组句就弹出键盘。
@@ -84,7 +88,10 @@ fn keyboard(hint: &KeyHint) -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }
 
 /// 字根图换成键盘：每键底下一行键名与区位号，Z 是万能键。字形解析一次，Host 留着复用。
@@ -112,5 +119,8 @@ fn root_keyboard(chart: &RootChart) -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }
