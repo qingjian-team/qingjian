@@ -48,6 +48,7 @@ themes/
 | `faint` | 序号、词性、页码 |
 | `fresh` | 生词的译词 |
 | `cloud` | 云端候选与云朵 |
+| `status_accent` | Windows 悬浮状态条上的当前模式与生效的全角标点 |
 | `hl_text`、`hl_gloss`、`hl_faint`、`hl_fresh`、`hl_cloud` | 高亮那一行里对应的颜色 |
 | `kb_board`、`kb_function`、`kb_brand` | 手机键盘的底板、功能键、回车键（不写就按 `surface` 与 `accent` 自动配） |
 
@@ -237,7 +238,7 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 "components": {
   "status-cell": { "type": "frame", "padding": [4, 8], "children": [
     { "type": "text", "bind": "text", "font": "candidate",
-      "color": { "if": "emphasized", "then": "@cloud", "else": "@gloss" } },
+      "color": { "if": "emphasized", "then": "@status_accent", "else": "@gloss" } },
     { "type": "icon", "icon": "gear", "when": "gear", "size": 15, "color": "@gloss" }
   ] }
 },

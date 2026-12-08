@@ -13,6 +13,7 @@
     "edge": { "light": "#00000024", "dark": "#ffffff26" },
     "divider": { "light": "#0000001f", "dark": "#ffffff26" },
     "accent": { "light": "#2f7cf6", "dark": "#2f7cf6" },
+    "status_accent": { "light": "#2f7cf6", "dark": "#4a90ff" },
 
     "hl_text": "#ffffff",
     "hl_gloss": "#ffffffd9",
@@ -101,5 +102,10 @@
           "margin": [2, 11, 2, 11] }
       ]
     }
+  },
+
+  "status": {
+    "radius": 14, "separator": "@divider",
+    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 14, "color": "#00000026" }]
   }
 }

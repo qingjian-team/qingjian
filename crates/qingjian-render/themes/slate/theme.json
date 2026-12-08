@@ -14,6 +14,7 @@
     "faint": { "light": "#1e3a4673", "dark": "#6f8d99" },
     "fresh": { "light": "#c1660a", "dark": "#f0a24a" },
     "cloud": { "light": "#1d7d8c", "dark": "#58c9d8" },
+    "status_accent": { "light": "#1d7d8c", "dark": "#58c9d8" },
     "diff":  { "light": "#c62f3a", "dark": "#ff8a80" },
 
     "surface": { "light": "#ffffff", "dark": "#16242b" },

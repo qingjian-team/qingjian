@@ -8,6 +8,7 @@
     "faint": { "light": "#00000073", "dark": "#ffffff73" },
     "fresh": { "light": "#ff8d28", "dark": "#ff9230" },
     "cloud": { "light": "#00c3d0", "dark": "#00d2e0" },
+    "status_accent": { "light": "#00c3d0", "dark": "#00d2e0" },
     "diff": { "light": "#e5484d", "dark": "#ff6b6b" },
     "surface": { "light": "#ffffff", "dark": "#1e1e1e" },
     "accent": { "light": "#94be527f", "dark": "#336f33" },
@@ -174,8 +175,8 @@
 
   "status": {
     "font": "candidate", "padding": 8, "radius": 8,
-    "background": "@surface", "separator": "@faint", "separator_width": 1,
-    "normal": "@gloss", "emphasized": "@cloud", "gear": "@gloss", "gear_size": 15,
+    "background": "@surface", "separator": "@dim", "separator_width": 1,
+    "normal": "@gloss", "emphasized": "@status_accent", "gear": "@gloss", "gear_size": 15,
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   },
 
