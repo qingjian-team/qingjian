@@ -1,5 +1,5 @@
 //! 状态条的节点树画法：主题写了 `status.root` 时走这里，与候选窗口同一套模板、数据与绘制。
-//! 格子由 `repeat` 绑定 `cells` 展开；点击区域按各格盒子的右边界分，格子之间夹着的装饰算前一格。
+//! 格子由 `repeat` 绑定 `cells` 展开；点击区域从第一格左边界起、按各格盒子的右边界分，格子之间夹着的装饰算前一格，第一格左边的装饰不算哪一格。
 
 use super::{RenderedStatus, StatusCell};
 use crate::frame::{Frame, Mode};
@@ -30,10 +30,12 @@ impl Renderer {
         let (content_width, content_height) = scene.layout(root, self.stage.text())?;
         // 没画出来的格右边界同前一格（点不到它）；最后一格延到内容右边
         let mut edges = Vec::with_capacity(cell_nodes.len());
+        let mut start = None;
         let mut previous = 0.0_f32;
         for node in cell_nodes {
             if let Some(node) = node {
                 let (x, _, width, _) = scene.rect_in(node, root)?;
+                start.get_or_insert(x);
                 previous = previous.max(x + width);
             }
             edges.push(previous);
@@ -47,6 +49,7 @@ impl Renderer {
                 self.stage.rasterize(&scene, root, content, scale)?,
                 Vec::new(),
             ),
+            cell_start: start.unwrap_or(0.0),
             cell_edges: edges,
         })
     }

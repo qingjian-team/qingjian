@@ -77,7 +77,7 @@
   状态条不跟设置的字号：`render_status` 去掉设置的字号按主题原样画，大小由壳按 `[status_bar] size` 乘进整条的倍数（文字、图标、边距、点击边界一起缩放）。
 - **状态条**：`status.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，开着双拼时跟方案名，主题直接绑定 `text`，不要按 `mode.english` 自己写）。
   格子里的条件 `emphasized`（当前模式、生效的全角标点）、`gear`、`first`、`last`，文字绑定 `text`；整条能用 `mode.*`（`Renderer::render_status` 收一份 `Mode`，Windows 的 `StatusView` 带着，与候选窗口同一个 `Router::input_mode`）。
-  点击按格：每格第一个产出的节点的右边界（根坐标），没画出来的格同前一格，最后一格延到内容右边；格子之间的装饰算前一格（`renderer/status/tree.rs`）。
+  点击按格：从第一格第一个产出的节点的左边界起，每格到它第一个产出的节点的右边界（根坐标），没画出来的格同前一格，最后一格延到内容右边；格子之间的装饰算前一格，第一格左边的装饰（人物等）点了不响应（`renderer/status/tree.rs`）。
   没写 `root` 走原来的固定排法（内置主题都是），Windows 的状态条快照不变。
 - **点击**：候选与各条译词由渲染器自动出点击区域（`Rendered::hits`）；写了 `action` 的节点连同子树取外接矩形，出 `HitTarget::Page(-1 / 1)`，
   四周各放 4 点免得小箭头难点，与候选重叠处候选先命中（`renderer/mod.rs` 的 `hit_regions`）。壳把它当翻页键处理（mac `turn_page`、Windows `Router::page`）；

@@ -253,6 +253,9 @@ impl StatusBar {
                 }
                 let offset = (bitmap.content_x as i32, bitmap.content_y as i32);
                 let size = (bitmap.pixmap.width() as i32, bitmap.pixmap.height() as i32);
+                self.placement
+                    .cells_start
+                    .set(rendered.cell_start.round() as i32);
                 *self.placement.cells.borrow_mut() = rendered
                     .cell_edges
                     .iter()
@@ -320,6 +323,7 @@ impl StatusBar {
                 (right, cell.action)
             })
             .collect();
+        self.placement.cells_start.set(0);
         *self.placement.cells.borrow_mut() = bounds;
         let win_size = (content.0 + margin * 2, content.1 + margin * 2);
         let anchor = self.anchor((margin, margin), win_size, content);

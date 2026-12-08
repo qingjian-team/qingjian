@@ -281,7 +281,7 @@
     }
   },
 
-  // 点击按格分区（见 docs/design/theme.md「状态条」），伸出去的樱花算第一格
+  // 点击按格分区（见 docs/design/theme.md「状态条」），伸出去的樱花不接点击
   "status": {
     "root": {
       "type": "frame", "padding": [4, 8, 4, 20], "radius": 15,

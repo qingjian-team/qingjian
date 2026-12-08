@@ -132,6 +132,7 @@ impl Renderer {
                     .rasterize(&scene, root, (content_width, content_height), scale)?,
                 Vec::new(),
             ),
+            cell_start: 0.0,
             cell_edges: edges,
         })
     }
