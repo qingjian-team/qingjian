@@ -10,6 +10,7 @@ pub mod experimental;
 pub mod input;
 pub mod language;
 pub mod phrases;
+pub mod reigns;
 pub mod shortcuts;
 pub mod stats;
 pub mod vocabulary;

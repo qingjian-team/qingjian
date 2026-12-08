@@ -19,6 +19,7 @@ pub enum Glyph {
     Advanced,
     Experimental,
     About,
+    Calendar,
     Search,
     Translate,
     Back,
@@ -35,6 +36,13 @@ impl Icon for Glyph {
             fills: Vec::new(),
         };
         match self {
+            // 年号：一页日历（框 + 两个挂环 + 一条横线）
+            Glyph::Calendar => {
+                pen.round_rect(1.75, 3.5, 12.5, 11.0, 1.75, false);
+                pen.line(&[(5.0, 1.75), (5.0, 4.25)]);
+                pen.line(&[(11.0, 1.75), (11.0, 4.25)]);
+                pen.line(&[(1.75, 7.0), (14.25, 7.0)]);
+            }
             // 工具栏的前后箭头
             Glyph::Back => pen.line(&[(10.0, 3.0), (5.0, 8.0), (10.0, 13.0)]),
             Glyph::Forward => pen.line(&[(6.0, 3.0), (11.0, 8.0), (6.0, 13.0)]),

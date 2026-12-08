@@ -6,7 +6,8 @@ use crate::shortcut::ReignTable;
 
 const TABLE: &str = "朝代\t年号\t君主\t起年\t起月\t止年\t止月\n\
                      明\t崇祯\t思宗\t1628\t1\t1644\t3\n\
-                     清\t顺治\t世祖\t1644\t4\t1661\t1";
+                     清\t顺治\t世祖\t1644\t4\t1661\t1\n\
+                     民国\t民国\t—\t1912\t1\t1949\t9";
 
 fn dictionary() -> Dictionary {
     Dictionary::parse("你好\tni hao\t100\n").expect("词库能读")
@@ -76,12 +77,78 @@ fn no_table_means_no_reign_form() {
 }
 
 #[test]
-fn a_bare_year_does_not_claim_a_reign() {
-    // 只有年份时分不清同年改元，所以只给公历
+fn a_year_outside_the_table_gets_only_the_lunar_year() {
+    // 表里没有的年份：农历照给，年号不出
     let mut engine = engine_with_table();
-    let texts = texts(&mut engine, "v1632");
+    let texts = texts(&mut engine, "v1500");
+    assert!(
+        texts.iter().any(|text| text == "农历一五〇〇年"),
+        "{texts:?}"
+    );
     assert!(
         !texts.iter().any(|text| text.starts_with("崇祯")),
         "{texts:?}"
+    );
+}
+#[test]
+fn a_year_only_gets_the_era_and_the_lunar_year() {
+    let mut engine = engine_with_table();
+    let texts = texts(&mut engine, "v1949");
+    assert!(
+        texts.iter().any(|text| text == "民国三十八年"),
+        "只给年份要出年号：{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "农历一九四九年"),
+        "只给年份也要出农历：{texts:?}"
+    );
+}
+
+#[test]
+fn a_month_lists_every_lunar_month_it_touches() {
+    let mut engine = engine_with_table();
+    let texts = texts(&mut engine, "v1949.2");
+    // 1949 年 2 月横跨农历正月与二月
+    assert!(
+        texts.iter().any(|text| text == "民国三十八年正月"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "民国三十八年二月"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "农历一九四九年正月"),
+        "{texts:?}"
+    );
+    // 与到日那条一致：先给年份
+    assert!(texts.iter().any(|text| text == "民国三十八年"), "{texts:?}");
+}
+
+#[test]
+fn a_full_date_gets_the_era_and_the_lunar_day() {
+    let mut engine = engine_with_table();
+    let texts = texts(&mut engine, "v1949.2.8");
+    assert!(
+        texts.iter().any(|text| text == "民国三十八年正月十一"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "农历一九四九年正月十一"),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn lunar_forms_do_not_need_a_table() {
+    let mut engine = Engine::new(dictionary());
+    let texts = texts(&mut engine, "v1949.2.8");
+    assert!(
+        texts.iter().any(|text| text == "农历一九四九年正月十一"),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|text| text.starts_with("民国")),
+        "没有表就不该出年号：{texts:?}"
     );
 }

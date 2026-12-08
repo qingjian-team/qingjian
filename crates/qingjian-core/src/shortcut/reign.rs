@@ -128,6 +128,45 @@ impl ReignTable {
         self.rows.len()
     }
 
+    /// 按精度给年号写法，精度必须与输入对应：
+    ///
+    /// - 只有年份：`民国三十八年`（同年可能有两朝，都列）
+    /// - 到月：`民国三十八年正月`、`民国三十八年二月`（公历那个月横跨两个农历月就都给）
+    /// - 到日：`民国三十八年正月十一`
+    ///
+    /// 改元前后的边界按 `起月` / `止月` 判，用的是该农历月第一天落在的公历年月。
+    pub fn forms_at(&self, date: Date, precision: super::lunar::Precision) -> Vec<String> {
+        match precision {
+            super::lunar::Precision::Year => self.year_forms(date.year()),
+            super::lunar::Precision::Month => {
+                let month_number = u8::try_from(date.month()).unwrap_or(1);
+                // 与到日那条一致：先给年份，再给精确到月的那几条
+                let mut forms = self.year_forms(date.year());
+                for month in super::lunar::months_in(date.year(), month_number) {
+                    let Some(first) = super::lunar::first_day(&month) else {
+                        continue;
+                    };
+                    let Some(month_of_first) = u8::try_from(first.month()).ok() else {
+                        continue;
+                    };
+                    for row in &self.rows {
+                        if !row.covers(first.year(), month_of_first) {
+                            continue;
+                        }
+                        forms.push(format!(
+                            "{}{}{}",
+                            row.title,
+                            row.ordinal(first.year()),
+                            month.get_name()
+                        ));
+                    }
+                }
+                forms
+            }
+            super::lunar::Precision::Day => self.forms(date),
+        }
+    }
+
     /// 某个公历日期对应的年号写法：先「崇祯十七年」，再「崇祯十七年五月初八」。
     ///
     /// 改元前后的边界按 `起月` / `止月` 判；同一年有多个政权时按时间顺序全给。

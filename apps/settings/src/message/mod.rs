@@ -63,6 +63,12 @@ pub enum Message {
     ClosePhrase,
     /// 列表里直接开关第 i 条。
     TogglePhrase(usize),
+    /// 选文件导入年号表（复制进用户目录并校验）。
+    ImportReigns,
+    /// 删掉用户目录里的年号表。
+    RemoveReigns,
+    /// 打开年号数据来源页。
+    OpenReignsSource,
     /// 选文件导入短语，与已有的合并。
     ImportPhrases,
     /// 把短语存成一个文件。

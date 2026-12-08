@@ -164,12 +164,16 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
     let date = Date::new(year, month, day).ok()?;
     let has_month = parts.len() >= 2;
     let has_day = parts.len() >= 3;
-    // 年号表由用户导入（不随包，见 shortcut::reign 的说明）。只有到日才给
-    // 「崇祯十七年五月初八」这种写法：光有年份分不清同年改元，那正是当初否掉的口径。
-    let era_forms = match reigns {
-        Some(table) if has_day => table.forms(date),
-        _ => Vec::new(),
+    // 农历与年号：精度与输入一一对应。农历总给（不需要表），年号要用户导入的表。
+    let precision = match (has_month, has_day) {
+        (_, true) => super::lunar::Precision::Day,
+        (true, false) => super::lunar::Precision::Month,
+        (false, false) => super::lunar::Precision::Year,
     };
+    let mut era_forms = super::lunar::forms(date, precision);
+    if let Some(table) = reigns {
+        era_forms.extend(table.forms_at(date, precision));
+    }
     // 中文明文：前二一〇年 / 二月 / 一日，按实际段数拼
     let middle = if has_day {
         format!(
@@ -321,7 +325,7 @@ fn era_prefix(year: i16) -> &'static str {
 }
 
 /// 年份逐位读：`1998` → 一九九八，`2006` → 二〇〇六（年份里的零按日期惯例写「〇」）。
-fn chinese_year(year: i16) -> String {
+pub(super) fn chinese_year(year: i16) -> String {
     const DIGITS: [&str; 10] = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
     // 公元前：负号不进逐位读法，写成「前二二一」
     if year < 0 {

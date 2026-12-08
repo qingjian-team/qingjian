@@ -192,6 +192,7 @@ fn page_children(
         PageId::Shortcuts => pages::shortcuts::shortcuts(ui, page)?,
         PageId::Phrases => pages::phrases::phrases(ui, page)?,
         PageId::Dictionaries => pages::dictionaries::dictionaries(ui, page)?,
+        PageId::Reigns => pages::reigns::reigns(ui, page)?,
         PageId::Cloud => pages::cloud::cloud(ui, page)?,
         PageId::Stats => pages::stats::stats(ui, page)?,
         PageId::Vocabulary => pages::vocabulary::vocabulary(ui, page)?,

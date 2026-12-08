@@ -117,6 +117,20 @@ impl App for Settings {
                     });
                 }
             }
+            Message::ImportReigns => {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("TSV", &["tsv", "txt"])
+                    .pick_file();
+                if let Some(source) = picked {
+                    self.reigns.import(&source);
+                }
+            }
+            Message::RemoveReigns => self.reigns.remove(),
+            Message::OpenReignsSource => {
+                if let Err(error) = action::open("https://data.library.sh.cn/dynasty/") {
+                    tracing::warn!(%error, "打不开年号数据来源页");
+                }
+            }
             Message::ImportPhrases => self.import_phrases(),
             Message::ExportPhrases => self.export_phrases(),
             Message::ImportTheme => self.import_theme(),

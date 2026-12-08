@@ -5,16 +5,19 @@ order: 8
 
 # Reign table
 
-Once you import a reign table, a `v` date also gets a Chinese reign-title form:
+A date after `v` also gets **lunar-calendar** and **reign-title** forms, at the precision
+you typed:
 
-```
-v1632.6.24    →   1632-06-24 … 崇祯五年五月初六
-v1644.2.8     →   … 崇祯十七年
-v1644.5.1     →   … 顺治元年
-```
+| Input | Reign form | Lunar form |
+|---|---|---|
+| `v1632` (year) | 崇祯五年 | 农历一六三二年 |
+| `v1632.6` (month) | 崇祯五年五月 | 农历一六三二年五月 |
+| `v1632.6.24` (day) | 崇祯五年五月初六 | 农历一六三二年五月初六 |
 
-The year a dynasty changes is split by month: before March 1644 it is still Chongzhen,
-from April it is Shunzhi.
+- A Gregorian month can span two lunar months; both are listed (`v1949.2` → 正月 and 二月)
+- Lunar forms need no table; reign forms need one (see below)
+- The year a dynasty changes is split by month: before March 1644 it is still Chongzhen,
+  from April it is Shunzhi
 
 ## Why you supply the table
 
