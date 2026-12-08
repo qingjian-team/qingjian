@@ -6,7 +6,7 @@ use super::ShotError;
 
 #[derive(Debug)]
 pub struct Shot {
-    /// 文件名：`vertical.png` / `horizontal.png` / `vertical-dark.png`。
+    /// 文件名，如 `vertical.png`、`panel-dark.png`。
     pub file: &'static str,
 
     /// 写出的路径，或这张为什么没画出来。

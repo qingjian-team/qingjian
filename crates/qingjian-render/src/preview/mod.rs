@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 pub use error::{PreviewError, ShotError};
 pub use shot::Shot;
 
-use crate::sample::{nihao, nihao_with_sentence};
-use crate::{FontLibrary, Frame, Layout, Renderer, Theme};
+use crate::sample::{nihao, nihao_with_sentence, panel, status_cells, xiaohe_after_zh};
+use crate::{FontLibrary, Layout, Mode, Renderer, Theme};
 
 /// 2 倍图：与 Retina 截屏一样清楚，单张在主题仓库的 500 KB 上限以内。
 const SCALE: f32 = 2.0;
@@ -47,7 +47,8 @@ pub fn run(theme_dir: &Path, family_files: impl FnMut(&str) -> Vec<PathBuf>) -> 
     0
 }
 
-/// 画 `theme_dir` 的竖排、横排截图（主题没锁定外观时再加一张深色竖排），写到 `out_dir`，同名文件覆盖。
+/// 画 `theme_dir` 五个显示面的截图写到 `out_dir`，同名文件覆盖：竖排、横排候选窗，符号面板，键位提示（小鹤双拼敲了 zh 之后），状态条。
+/// 主题没锁定外观时每个显示面再加一张 `-dark`。
 /// 某一张画坏了记在它的 [`Shot`] 里、其余照画；主题读不进来或字体库建不起来才整体失败。
 /// `family_files` 是壳按字族名找系统字体文件的函数，与候选窗加载主题字体时同一个。
 pub fn write_previews(
@@ -62,49 +63,84 @@ pub fn write_previews(
         path: out_dir.to_owned(),
         source,
     })?;
-    let mut shots = vec![
-        ("vertical.png", nihao(), Layout::Vertical, false),
-        (
-            "horizontal.png",
-            nihao_with_sentence(),
-            Layout::Horizontal,
-            false,
-        ),
-    ];
-    if theme.locked_dark().is_none() {
-        shots.push(("vertical-dark.png", nihao(), Layout::Vertical, true));
+    let appearances: &[bool] = if theme.locked_dark().is_none() {
+        &[false, true]
+    } else {
+        &[false]
+    };
+    let mut shots = Vec::new();
+    for &dark in appearances {
+        let theme = theme.with_dark(dark);
+        for surface in Surface::ALL {
+            let file = surface.file(dark);
+            let result = draw(&mut renderer, &theme, surface, &out_dir.join(file));
+            shots.push(Shot { file, result });
+        }
     }
-    Ok(shots
-        .into_iter()
-        .map(|(file, frame, layout, dark)| Shot {
-            file,
-            result: draw(
-                &mut renderer,
-                &theme.with_dark(dark),
-                &frame,
-                layout,
-                &out_dir.join(file),
-            ),
-        })
-        .collect())
+    Ok(shots)
+}
+
+/// 预览图里的一个显示面。
+#[derive(Clone, Copy)]
+enum Surface {
+    Vertical,
+    Horizontal,
+    Panel,
+    Keyboard,
+    Status,
+}
+
+impl Surface {
+    const ALL: [Self; 5] = [
+        Self::Vertical,
+        Self::Horizontal,
+        Self::Panel,
+        Self::Keyboard,
+        Self::Status,
+    ];
+
+    /// 文件名，主题仓库按它认图，改了要同步主题仓库的 `check.py` 与官网。
+    fn file(self, dark: bool) -> &'static str {
+        match (self, dark) {
+            (Self::Vertical, false) => "vertical.png",
+            (Self::Vertical, true) => "vertical-dark.png",
+            (Self::Horizontal, false) => "horizontal.png",
+            (Self::Horizontal, true) => "horizontal-dark.png",
+            (Self::Panel, false) => "panel.png",
+            (Self::Panel, true) => "panel-dark.png",
+            (Self::Keyboard, false) => "keyboard.png",
+            (Self::Keyboard, true) => "keyboard-dark.png",
+            (Self::Status, false) => "status.png",
+            (Self::Status, true) => "status-dark.png",
+        }
+    }
 }
 
 fn draw(
     renderer: &mut Renderer,
     theme: &Theme,
-    frame: &Frame,
-    layout: Layout,
+    surface: Surface,
     path: &Path,
 ) -> Result<PathBuf, ShotError> {
     // 每张独立，不和上一张配对播过渡
     renderer.forget();
-    let rendered = renderer.render(frame, layout, theme, SCALE)?;
-    rendered
-        .pixmap
-        .save_png(path)
-        .map_err(|source| ShotError::Save {
-            path: path.to_owned(),
-            message: source.to_string(),
-        })?;
+    let pixmap = match surface {
+        Surface::Vertical => renderer.render(&nihao(), Layout::Vertical, theme, SCALE)?,
+        Surface::Horizontal => {
+            renderer.render(&nihao_with_sentence(), Layout::Horizontal, theme, SCALE)?
+        }
+        Surface::Panel => renderer.render_panel(&panel(), theme, SCALE)?,
+        Surface::Keyboard => renderer.render_keyboard(&xiaohe_after_zh(), theme, SCALE, 1.0)?,
+        Surface::Status => {
+            renderer
+                .render_status(&status_cells(), &Mode::default(), theme, SCALE)?
+                .rendered
+        }
+    }
+    .pixmap;
+    pixmap.save_png(path).map_err(|source| ShotError::Save {
+        path: path.to_owned(),
+        message: source.to_string(),
+    })?;
     Ok(path.to_owned())
 }

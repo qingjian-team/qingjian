@@ -1,7 +1,14 @@
 //! 样例帧：主题预览图（[`crate::preview`]）、离线预览（`examples/preview.rs`）与快照测试共用。
+//! 候选窗在这里；符号面板、键位提示各一个子模块。
 //! 与真机上敲同样拼音看到的候选窗对照，内容要和引擎当时给的一致（人工从截图抄）。
 
-use crate::{Frame, Mode, Preedit, Row, Tone};
+mod keyboard;
+mod panel;
+
+pub use keyboard::{xiaohe_after_zh, xiaohe_idle};
+pub use panel::panel;
+
+use crate::{Frame, Mode, Preedit, Row, StatusCell, Tone};
 
 /// 真机敲「nihao」看到的第一页（2026-09-13 从截图抄），拼音行带光标、译文、生词橙色、页码。
 pub fn nihao() -> Frame {
@@ -87,4 +94,14 @@ pub fn annotated(index: usize, text: &str, annotation: &[(&str, Tone)], cloud: b
         cloud,
         code: None,
     }
+}
+
+/// Windows 悬浮状态条的四格，与 Server 的 `status_cells` 同序：模式、标点、符号面板、齿轮。
+pub fn status_cells() -> Vec<StatusCell> {
+    vec![
+        StatusCell::text("中 · 小鹤", true),
+        StatusCell::text("，。", true),
+        StatusCell::text("符", false),
+        StatusCell::Gear,
+    ]
 }

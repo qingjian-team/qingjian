@@ -1,12 +1,13 @@
 //! 样例帧：离线预览（`examples/preview.rs`）与快照测试（`tests/snapshots.rs`）共用。
 //! 前几个与真机上敲同样拼音看到的候选窗对照，内容要和引擎当时给的一致（人工从截图抄）。
 
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
-pub use qingjian_render::sample::{annotated, nihao, nihao_with_sentence};
+pub use qingjian_render::sample::{
+    annotated, nihao, nihao_with_sentence, panel, status_cells, xiaohe_after_zh, xiaohe_idle,
+};
 use qingjian_render::{
-    Frame, Keyboard, Keycap, KeycapState, Layout, Mode, PanelCell, PanelFrame, Preedit,
-    PreeditSegment, PreeditStyle, Root, Row, StatusCell, Tone,
+    Frame, Keyboard, Keycap, Layout, Mode, Preedit, PreeditSegment, PreeditStyle, Root, Row, Tone,
 };
 
 /// 候选窗样例：名字、帧、排布。
@@ -34,84 +35,11 @@ pub fn candidate_scenes() -> Vec<(&'static str, Frame, Layout)> {
     ]
 }
 
-/// Windows 悬浮状态条的四格，与 Server 的 `status_cells` 同序：模式、标点、符号面板、齿轮。
-pub fn status_cells() -> Vec<StatusCell> {
-    vec![
-        StatusCell::text("中 · 小鹤", true),
-        StatusCell::text("，。", true),
-        StatusCell::text("符", false),
-        StatusCell::Gear,
-    ]
-}
-
-/// 键、翘舌声母、韵母。
-type XiaoheKey = (char, Option<&'static str>, &'static [&'static str]);
-
-/// 小鹤双拼的键位：键、翘舌声母、韵母（从 `qingjian_core::shuangpin::KeyHint` 抄）。
-const XIAOHE: [&[XiaoheKey]; 3] = [
-    &[
-        ('q', None, &["iu"]),
-        ('w', None, &["ei"]),
-        ('e', None, &["e"]),
-        ('r', None, &["uan"]),
-        ('t', None, &["üe", "ue"]),
-        ('y', None, &["un"]),
-        ('u', Some("sh"), &["u"]),
-        ('i', Some("ch"), &["i"]),
-        ('o', None, &["uo", "o"]),
-        ('p', None, &["ie"]),
-    ],
-    &[
-        ('a', None, &["a"]),
-        ('s', None, &["iong", "ong"]),
-        ('d', None, &["ai"]),
-        ('f', None, &["en"]),
-        ('g', None, &["eng"]),
-        ('h', None, &["ang"]),
-        ('j', None, &["an"]),
-        ('k', None, &["ing", "uai"]),
-        ('l', None, &["iang", "uang"]),
-    ],
-    &[
-        ('z', None, &["ou"]),
-        ('x', None, &["ia", "ua"]),
-        ('c', None, &["ao"]),
-        ('v', Some("zh"), &["ui", "ü"]),
-        ('b', None, &["in"]),
-        ('n', None, &["iao"]),
-        ('m', None, &["ian"]),
-    ],
-];
-
-/// 小鹤敲了 `v`（zh）之后各键拼成的音节；不在表里的键拼不出。
-const XIAOHE_AFTER_V: [(char, &str); 20] = [
-    ('w', "zhei"),
-    ('e', "zhe"),
-    ('r', "zhuan"),
-    ('y', "zhun"),
-    ('u', "zhu"),
-    ('i', "zhi"),
-    ('o', "zhuo"),
-    ('a', "zha"),
-    ('s', "zhong"),
-    ('d', "zhai"),
-    ('f', "zhen"),
-    ('g', "zheng"),
-    ('h', "zhang"),
-    ('j', "zhan"),
-    ('k', "zhuai"),
-    ('l', "zhuang"),
-    ('z', "zhou"),
-    ('x', "zhua"),
-    ('c', "zhao"),
-    ('v', "zhui"),
-];
-
 /// 键位提示样例：空闲的整张表，与敲了 zh 之后。
 pub fn keyboard_scenes() -> Vec<(&'static str, Keyboard)> {
     vec![
-        ("keyboard-idle", xiaohe(None)),
-        ("keyboard-zh", xiaohe(Some(&XIAOHE_AFTER_V))),
+        ("keyboard-idle", xiaohe_idle()),
+        ("keyboard-zh", xiaohe_after_zh()),
         ("keyboard-wubi", wubi()),
     ]
 }
@@ -156,38 +84,6 @@ fn wubi() -> Keyboard {
                         lines: vec!["万能键".to_owned()],
                         ..Keycap::default()
                     },
-                })
-                .collect()
-        })
-        .collect();
-    Keyboard {
-        rows,
-        locale: String::new(),
-    }
-}
-
-fn xiaohe(next: Option<&[(char, &str)]>) -> Keyboard {
-    let rows = XIAOHE
-        .iter()
-        .map(|row| {
-            row.iter()
-                .map(|(key, corner, finals)| {
-                    let state = match next {
-                        None => KeycapState::Normal,
-                        Some(next) => next
-                            .iter()
-                            .find(|(k, _)| k == key)
-                            .map_or(KeycapState::Dimmed, |(_, syllable)| {
-                                KeycapState::Next((*syllable).to_owned())
-                            }),
-                    };
-                    Keycap {
-                        label: key.to_ascii_uppercase().to_string(),
-                        corner: corner.map(str::to_owned),
-                        lines: finals.iter().map(|f| (*f).to_owned()).collect(),
-                        state,
-                        roots: Vec::new(),
-                    }
                 })
                 .collect()
         })
@@ -426,34 +322,5 @@ pub fn matrix() -> Frame {
         column_ems: vec![1.0; 5],
         reversed: false,
         keep_annotation_line: false,
-    }
-}
-
-/// 符号面板：「符号」组的标点分类，第一格高亮。
-pub fn panel() -> PanelFrame {
-    let symbols = "，。、；：？！…—·「」『』（）《》〈〉【】〔〕“”‘’～￥％＃＆＊＠";
-    PanelFrame {
-        groups: vec!["搜索".into(), "符号".into(), "表情".into(), "颜文字".into()],
-        group: 1,
-        sections: ["标点", "数学", "箭头", "单位", "序号", "希腊"]
-            .map(String::from)
-            .to_vec(),
-        section: 0,
-        cells: symbols
-            .chars()
-            .map(|c| {
-                Some(PanelCell {
-                    text: c.to_string(),
-                    name: None,
-                })
-            })
-            .collect(),
-        columns: 10,
-        rows: 4,
-        highlight: 0,
-        footer: Some("1/2".into()),
-        hint: "Tab 换组  ↑↓←→ 选择  Esc 关闭".into(),
-        translate: None,
-        locale: "zh-CN".into(),
     }
 }
