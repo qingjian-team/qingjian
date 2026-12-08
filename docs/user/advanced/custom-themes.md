@@ -33,6 +33,7 @@ themes/
 ```
 
 - `theme.json` 里可以写注释（`//` 到行尾，或 `/* … */`），对象和列表的最后一项后面多一个逗号也没关系。
+- 主题写得多了，可以把各部分拆到单独的文件里，见[分文件写](#分文件写)。
 - `extends` 写底子主题：`qingjian`（青简绿）、`system-blue`（系统蓝）、`wechat`（微信绿）、`sujian`（素笺）、`glass`（玻璃）、`slate`（墨岩）、`sakura`（樱花）、`dafeiyu`（大肥鱼）、`miku`（初音未来）或 `bocchi`（波奇酱）。没写的部分都沿用底子主题；底子主题的图片不用拷进自己的文件夹。不写 `extends` 就以青简绿为底。
 - `meta.id` 必须与文件夹名相同，且不能与内置主题重名，也不能是 `system`、`light`、`dark`；`meta.name` 是主题列表里显示的名字。
 - 颜色写作 `#rrggbb` 或带不透明度的 `#rrggbbaa`；写成 `{ "light": …, "dark": … }` 时浅色与深色外观各用一个。
@@ -51,6 +52,23 @@ themes/
 | `status_accent` | Windows 悬浮状态条上的当前模式与生效的全角标点 |
 | `hl_text`、`hl_gloss`、`hl_faint`、`hl_fresh`、`hl_cloud` | 高亮那一行里对应的颜色 |
 | `kb_board`、`kb_function`、`kb_brand` | 手机键盘的底板、功能键、回车键（不写就按 `surface` 与 `accent` 自动配） |
+
+## 分文件写
+
+`theme.json` 放名字、颜色、字体和共用组件；候选窗口、状态条这些部分可以各放一个文件，和 `theme.json` 放在同一个文件夹：
+
+| 文件 | 写的是 |
+| --- | --- |
+| `candidates.json` | 候选窗口（`theme.json` 里的 `windows`） |
+| `status.json` | 悬浮状态条（`status`） |
+| `panel.json` | 符号面板（`panel`） |
+| `keyboard.json` | 键位提示键盘（`keyboard`） |
+| `menu.json` | 右键菜单（`menu`） |
+
+- 文件里直接写那一部分的内容，不用再包一层。例如 `status.json` 写 `{ "radius": 12 }`，不写 `{ "status": { "radius": 12 } }`。
+- 规则和 `extends` 一样：没写的沿用 `theme.json` 和底子主题的，`children` 这类列表写了就整组换掉。
+- 只写一个 `theme.json` 也完全可以，这些文件都是可选的。
+- 写错时，运行日志里会写出是哪个文件、第几行或哪一项。
 
 ## 渐变与图片
 
@@ -315,5 +333,5 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 ## 生效方式
 
 - 新放入的主题：重新打开设置后出现在主题卡片中。
-- 修改正在使用的主题：保存 `theme.json` 后，在输入状态下约一秒内生效，可以边改边看（Linux 上改的是设置程序自身的观感与预览，候选面板跟随 Fcitx）。
+- 修改正在使用的主题：保存 `theme.json` 或分出去的文件后，在输入状态下约一秒内生效，可以边改边看（Linux 上改的是设置程序自身的观感与预览，候选面板跟随 Fcitx）。
 - 主题文件写错时，该主题不出现在列表中；正在使用的主题读不进来时，候选窗口改用青简绿。原因记录在运行日志中（见[运行日志](data-files.md#运行日志)）。

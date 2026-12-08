@@ -13,6 +13,7 @@ mod font;
 mod jsonc;
 mod keyboard;
 mod library;
+mod surface_files;
 mod text_sizes;
 mod validate;
 
@@ -345,18 +346,40 @@ impl Theme {
     /// 从 `theme.json` 的内容读主题。可以 `extends` 内置主题；引用不到的名字只记警告。
     /// 没写 `extends` 时以青简绿为底（青简绿自己除外）。
     pub fn from_json(json: &str, dark: bool) -> Result<Self, ThemeError> {
-        let value = extends::resolve(json, &builtin_source, ROOT_THEME)?;
-        let file: ThemeFile = serde_json::from_value(value)?;
+        let value = jsonc::parse(json).map_err(|source| ThemeError::Syntax {
+            file: surface_files::THEME_FILE.to_owned(),
+            source,
+        })?;
+        Self::from_value(value, &[], dark)
+    }
+
+    /// 读主题目录：`dir/theme.json`、同目录的显示面文件（见 `surface_files.rs`），加它们用到的图片与字体（路径相对 `dir`）。
+    pub fn from_dir(dir: &Path, dark: bool) -> Result<Self, ThemeError> {
+        let source = surface_files::read_dir(dir)?;
+        let inherited = extends::base_id(&source.value).map_or(&[][..], |id| builtin_files(&id));
+        let mut theme = Self::from_value(source.value, &source.surfaces, dark)?;
+        theme.assets = Arc::new(OnceLock::from(Assets::load(&theme.file, dir, inherited)));
+        Ok(theme)
+    }
+
+    /// `surfaces` 是写了内容的显示面文件，结构报错时用来指出文件。
+    fn from_value(
+        value: serde_json::Value,
+        surfaces: &[&str],
+        dark: bool,
+    ) -> Result<Self, ThemeError> {
+        let value = extends::resolve(value, &builtin_source, ROOT_THEME)?;
+        let file: ThemeFile = surface_files::deserialize(value, surfaces)?;
         if file.schema > SCHEMA {
             tracing::warn!(
                 id = file.meta.id,
                 schema = file.schema,
                 supported = SCHEMA,
-                "主题格式比当前版本新，只按认得的部分画"
+                "theme schema is newer than supported; drawing only the parts it knows"
             );
         }
         for problem in validate::problems(&file) {
-            tracing::warn!(id = file.meta.id, "主题引用有误：{problem}");
+            tracing::warn!(id = file.meta.id, "theme reference problem: {problem}");
         }
         let theme = Self {
             families: Arc::new(FontFamilies::new(&file.text, false)),
@@ -370,15 +393,6 @@ impl Theme {
             embedded: &[],
         };
         Ok(theme.with_dark(dark))
-    }
-
-    /// 读主题目录：`dir/theme.json` 加它用到的图片与字体（路径相对 `dir`）。
-    pub fn from_dir(dir: &Path, dark: bool) -> Result<Self, ThemeError> {
-        let json = std::fs::read_to_string(dir.join("theme.json"))?;
-        let mut theme = Self::from_json(&json, dark)?;
-        let inherited = extends::base_id(&json).map_or(&[][..], |id| builtin_files(&id));
-        theme.assets = Arc::new(OnceLock::from(Assets::load(&theme.file, dir, inherited)));
-        Ok(theme)
     }
 
     /// 同一主题换外观；主题锁定了外观（`meta.appearance`）时不换。

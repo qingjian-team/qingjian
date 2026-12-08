@@ -4,16 +4,14 @@
 //! 不能与内置主题重名（想改内置主题就 `extends` 它、换个 id），外观词 `system` / `light` / `dark` 也不能当 id。
 //! 读不进来的主题跳过并记警告，不影响其他主题。
 //!
-//! 热加载：壳在已有的每秒检查里调 [`ThemeLibrary::refresh`]，目录里 `theme.json` 的增删改（按修改时间与大小）会重读。
+//! 热加载：壳在已有的每秒检查里调 [`ThemeLibrary::refresh`]，目录里 `theme.json` 与显示面文件的增删改（按修改时间与大小）会重读。
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use super::Theme;
-
-/// 用户主题的描述文件名。
-const THEME_FILE: &str = "theme.json";
+use super::surface_files::{SURFACE_FILES, THEME_FILE};
 
 /// 外观的写法，不能当主题 id（旧配置里 `theme` 写的是它们）。
 const RESERVED_IDS: [&str; 3] = ["system", "light", "dark"];
@@ -79,9 +77,13 @@ impl ThemeLibrary {
         let mut hasher = DefaultHasher::new();
         for (name, path) in theme_dirs(dir) {
             name.hash(&mut hasher);
-            if let Ok(meta) = std::fs::metadata(path.join(THEME_FILE)) {
-                meta.len().hash(&mut hasher);
-                meta.modified().ok().hash(&mut hasher);
+            let surfaces = SURFACE_FILES.iter().map(|(file, _)| *file);
+            for file in std::iter::once(THEME_FILE).chain(surfaces) {
+                if let Ok(meta) = std::fs::metadata(path.join(file)) {
+                    file.hash(&mut hasher);
+                    meta.len().hash(&mut hasher);
+                    meta.modified().ok().hash(&mut hasher);
+                }
             }
         }
         hasher.finish()
@@ -169,6 +171,9 @@ mod tests {
         assert_eq!(library.resolve("peach", true).id(), "peach");
         assert_eq!(library.resolve("nope", false).id(), "qingjian");
         assert!(!library.refresh());
+
+        std::fs::write(dir.join("peach").join("status.json"), r#"{ "radius": 2 }"#).unwrap();
+        assert!(library.refresh());
 
         write_theme(&dir, "maple", "maple");
         assert!(library.refresh());

@@ -12,11 +12,10 @@ const MAX_DEPTH: usize = 4;
 /// 没写 `extends` 的一律以 `root`（青简绿）为底，内置主题与继承链上的每一层都一样，只写几个颜色也能用；
 /// `root` 自己是最底层，不再往下找（不然自己继承自己）。
 pub(super) fn resolve(
-    json: &str,
+    value: Value,
     base: &dyn Fn(&str) -> Option<&'static str>,
     root: &str,
 ) -> Result<Value, ThemeError> {
-    let value: Value = serde_json::from_str(&jsonc::strip(json))?;
     let own = value
         .pointer("/meta/id")
         .and_then(Value::as_str)
@@ -24,9 +23,8 @@ pub(super) fn resolve(
     resolve_value(value, own.as_deref(), base, root, 0)
 }
 
-/// 主题文件顶层 `extends` 写的 id（只看这一层）；没写或读不出来为 `None`。
-pub(super) fn base_id(json: &str) -> Option<String> {
-    let value: Value = serde_json::from_str(&jsonc::strip(json)).ok()?;
+/// 主题顶层 `extends` 写的 id（只看这一层）；没写为 `None`。
+pub(super) fn base_id(value: &Value) -> Option<String> {
     value.get("extends")?.as_str().map(str::to_owned)
 }
 
@@ -53,19 +51,17 @@ fn resolve_value(
         return Err(ThemeError::TooDeep { id });
     }
     let source = base(&id).ok_or_else(|| ThemeError::UnknownBase { id: id.clone() })?;
-    let mut merged = resolve_value(
-        serde_json::from_str(&jsonc::strip(source))?,
-        Some(&id),
-        base,
-        root,
-        depth + 1,
-    )?;
+    let parsed = jsonc::parse(source).map_err(|source| ThemeError::Syntax {
+        file: format!("{id}/theme.json"),
+        source,
+    })?;
+    let mut merged = resolve_value(parsed, Some(&id), base, root, depth + 1)?;
     merge(&mut merged, value);
     Ok(merged)
 }
 
 /// 把 `over` 合并进 `base`：两边都是对象就逐键递归，否则整个替换。
-fn merge(base: &mut Value, over: Value) {
+pub(super) fn merge(base: &mut Value, over: Value) {
     match (base, over) {
         (Value::Object(base), Value::Object(over)) => merge_objects(base, over),
         (base, over) => *base = over,
@@ -98,14 +94,13 @@ mod tests {
         }
     }
 
+    fn run(json: &str) -> Result<Value, ThemeError> {
+        resolve(jsonc::parse(json).unwrap(), &base, "base")
+    }
+
     #[test]
     fn merges_objects_and_replaces_arrays() {
-        let merged = resolve(
-            r#"{ "extends": "base", "a": { "y": [3] }, "c": 1 }"#,
-            &base,
-            "base",
-        )
-        .unwrap();
+        let merged = run(r#"{ "extends": "base", "a": { "y": [3] }, "c": 1 }"#).unwrap();
         assert_eq!(
             merged,
             serde_json::json!({ "a": { "x": 1, "y": [3] }, "b": "keep", "c": 1 })
@@ -115,11 +110,11 @@ mod tests {
     #[test]
     fn rejects_unknown_and_cyclic_bases() {
         assert!(matches!(
-            resolve(r#"{ "extends": "nope" }"#, &base, "base"),
+            run(r#"{ "extends": "nope" }"#),
             Err(ThemeError::UnknownBase { .. })
         ));
         assert!(matches!(
-            resolve(r#"{ "extends": "loop" }"#, &base, "base"),
+            run(r#"{ "extends": "loop" }"#),
             Err(ThemeError::TooDeep { .. })
         ));
     }
@@ -127,16 +122,16 @@ mod tests {
     #[test]
     fn missing_extends_falls_back_to_root_at_every_level() {
         // 顶层没写
-        let top = resolve(r#"{ "c": 1 }"#, &base, "base").unwrap();
+        let top = run(r#"{ "c": 1 }"#).unwrap();
         assert_eq!(top["b"], "keep");
         // 中间一层没写（内置主题忘了写）也接到最底层
-        let middle = resolve(r#"{ "extends": "middle" }"#, &base, "base").unwrap();
+        let middle = run(r#"{ "extends": "middle" }"#).unwrap();
         assert_eq!(
             (&middle["m"], &middle["b"]),
             (&serde_json::json!(1), &serde_json::json!("keep"))
         );
         // 最底层自己不再往下找
-        let root = resolve(r#"{ "meta": { "id": "base" }, "z": 0 }"#, &base, "base").unwrap();
+        let root = run(r#"{ "meta": { "id": "base" }, "z": 0 }"#).unwrap();
         assert!(root.get("b").is_none());
     }
 }
