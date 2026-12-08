@@ -15,6 +15,12 @@ pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
     }
     check.node(&file.windows.vertical, "windows.vertical");
     check.node(&file.windows.horizontal, "windows.horizontal");
+    for node in file.panel.decorations.nodes() {
+        check.node(node, "panel.decorations");
+    }
+    for node in file.keyboard.decorations.nodes() {
+        check.node(node, "keyboard.decorations");
+    }
     let status = &file.status;
     if let Some(root) = &status.root {
         check.node(root, "status.root");
@@ -41,6 +47,20 @@ pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
     for fill in [&panel.background, &panel.pill_fill, &panel.highlight] {
         for color in fill.colors() {
             check.spec(color, "panel");
+        }
+    }
+    let keyboard = &file.keyboard;
+    for fill in [
+        &keyboard.background,
+        &keyboard.key_fill,
+        &keyboard.pressed_fill,
+        &keyboard.next_fill,
+    ]
+    .into_iter()
+    .chain(&keyboard.dimmed_fill)
+    {
+        for color in fill.colors() {
+            check.spec(color, "keyboard");
         }
     }
     for color in [

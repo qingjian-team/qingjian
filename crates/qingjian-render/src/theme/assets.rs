@@ -196,8 +196,23 @@ pub(super) fn image_paths(file: &ThemeFile) -> Vec<String> {
     if let Some(root) = &file.status.root {
         collect(root, &mut paths);
     }
+    let decorations = file.panel.decorations.nodes();
+    for node in decorations.chain(file.keyboard.decorations.nodes()) {
+        collect(node, &mut paths);
+    }
     let panel = &file.panel;
-    for fill in [&panel.background, &panel.pill_fill, &panel.highlight] {
+    let keyboard = &file.keyboard;
+    let fills = [
+        &panel.background,
+        &panel.pill_fill,
+        &panel.highlight,
+        &keyboard.background,
+        &keyboard.key_fill,
+        &keyboard.pressed_fill,
+        &keyboard.next_fill,
+    ];
+    let fills = fills.into_iter().chain(&keyboard.dimmed_fill);
+    for fill in fills {
         if let FillSpec::Image { image, .. } = fill {
             paths.push(image.clone());
         }

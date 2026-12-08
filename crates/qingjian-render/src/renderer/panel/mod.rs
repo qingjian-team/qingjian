@@ -9,6 +9,7 @@ use bamboo_slip::taffy::{Dimension, LengthPercentageAuto, NodeId, Position, Rect
 use bamboo_slip::{BoxPaint, Color, FontSpec, RenderError, Scene, TextStyle, Visual};
 
 use super::build::resolve_fill;
+use super::decorations::with_decorations;
 use super::{HitRegion, HitTarget, PanelHit, Rendered, Renderer};
 use crate::icon::Icon;
 use crate::panel::PanelFrame;
@@ -450,6 +451,14 @@ impl Renderer {
             nodes,
             mut hits,
         } = canvas;
+        let nodes = with_decorations(
+            &mut scene,
+            theme,
+            scale,
+            self.stage.text(),
+            &spec.decorations,
+            nodes,
+        )?;
         let root_style = Style {
             size: Size {
                 width: Dimension::length(content.0),

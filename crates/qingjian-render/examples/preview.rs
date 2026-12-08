@@ -173,6 +173,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    let panel = scenes::panel();
+    for (theme_name, theme) in &themes {
+        let rendered = renderer.render_panel(&panel, theme, args.scale)?;
+        let path = args.out.join(format!("panel-{theme_name}.png"));
+        rendered.pixmap.save_png(&path)?;
+        let (w, h) = rendered.content_size_points();
+        println!(
+            "{:<28} {:>4.0}×{:<4.0}pt  {}",
+            format!("panel-{theme_name}"),
+            w,
+            h,
+            path.display()
+        );
+    }
+
     // 双拼键位提示；`-60` 是壳把窗口设成 60% 透明度时的样子
     for (scene, keyboard) in scenes::keyboard_scenes() {
         for (theme_name, theme) in &themes {

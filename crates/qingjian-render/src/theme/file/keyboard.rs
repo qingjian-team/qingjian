@@ -1,10 +1,11 @@
-//! 键位提示键盘的样式（双拼、五笔字根）：三排字母键，排法固定（错位与真键盘一致），这里只给尺寸与颜色。
+//! 键位提示键盘的样式（双拼、五笔字根）：三排字母键，排法固定（错位与真键盘一致），这里只给尺寸与颜色；
+//! 底与键面是填充（纯色、渐变或图片，写法同节点的 `fill`）。
 
 use serde::Deserialize;
 
 use super::ColorRef;
-use super::FontRef;
-use super::node::EffectSpec;
+use super::node::{EffectSpec, FillSpec};
+use super::{DecorationsSpec, FontRef};
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct KeyboardSpec {
@@ -45,9 +46,9 @@ pub(crate) struct KeyboardSpec {
     #[serde(default)]
     pub(crate) touch_key_radius: Option<f32>,
 
-    pub(crate) background: ColorRef,
+    pub(crate) background: FillSpec,
 
-    pub(crate) key_fill: ColorRef,
+    pub(crate) key_fill: FillSpec,
 
     pub(crate) key_text: ColorRef,
 
@@ -58,14 +59,18 @@ pub(crate) struct KeyboardSpec {
     pub(crate) initial: ColorRef,
 
     /// 刚敲下、等着配第二键的那个键。
-    pub(crate) pressed_fill: ColorRef,
+    pub(crate) pressed_fill: FillSpec,
 
     pub(crate) pressed_text: ColorRef,
 
     /// 能拼成音节的第二键。
-    pub(crate) next_fill: ColorRef,
+    pub(crate) next_fill: FillSpec,
 
     pub(crate) next_text: ColorRef,
+
+    /// 拼不出音节的键的填充；不写同 `key_fill`。
+    #[serde(default)]
+    pub(crate) dimmed_fill: Option<FillSpec>,
 
     /// 拼不出音节的键的文字。
     pub(crate) dimmed_text: ColorRef,
@@ -73,4 +78,8 @@ pub(crate) struct KeyboardSpec {
     /// 整块的投影。
     #[serde(default)]
     pub(crate) effects: Vec<EffectSpec>,
+
+    /// 另加的装饰节点。
+    #[serde(default)]
+    pub(crate) decorations: DecorationsSpec,
 }

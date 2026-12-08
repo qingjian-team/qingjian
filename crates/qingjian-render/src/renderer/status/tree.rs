@@ -24,20 +24,7 @@ impl Renderer {
             ..Frame::default()
         };
         let mut scene = Scene::new();
-        let mut builder = Builder {
-            scene: &mut scene,
-            theme,
-            scale,
-            text: self.stage.text(),
-            cell_nodes: Vec::new(),
-            candidate_nodes: Vec::new(),
-            sense_nodes: Vec::new(),
-            action_nodes: Vec::new(),
-            preedit_node: None,
-            material_root: None,
-            material_corner: None,
-            root_radius: 0.0,
-        };
+        let mut builder = Builder::plain(&mut scene, theme, scale, self.stage.text());
         let root = builder.status(spec, &frame, cells)?;
         let cell_nodes = std::mem::take(&mut builder.cell_nodes);
         let (content_width, content_height) = scene.layout(root, self.stage.text())?;

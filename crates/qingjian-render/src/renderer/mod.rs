@@ -4,6 +4,7 @@
 //! 内部全用像素：主题里的点数进来先乘缩放倍数。
 
 mod build;
+mod decorations;
 mod hit;
 mod keyboard;
 mod menu;

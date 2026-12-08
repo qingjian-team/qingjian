@@ -4,15 +4,17 @@
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::taffy::{Dimension, LengthPercentageAuto, Position, Rect, Size, Style};
-use bamboo_slip::{Color, Effect, FontSpec, RenderError, Scene, TextStyle, Visual};
+use bamboo_slip::{BoxPaint, Color, Effect, Fill, FontSpec, RenderError, Scene, TextStyle, Visual};
 
 mod roots;
 mod syllables;
 
+use super::build::resolve_fill;
+use super::decorations::with_decorations;
 use super::{Rendered, Renderer};
 use crate::keyboard::{Keyboard, KeycapState};
-use crate::theme::file::ColorSpec;
-use crate::theme::file::node::EffectSpec;
+use crate::theme::file::node::{EffectSpec, FillSpec};
+use crate::theme::file::{ColorRef, ColorSpec};
 use crate::theme::{TextSizes, Theme};
 
 /// 第二、三排相对第一排右移几个键宽，与常见键盘的错位一致。
@@ -42,6 +44,21 @@ impl Metrics<'_> {
         points * self.scale
     }
 
+    /// 键盘没有数据条件，条件颜色取 `else` 分支。
+    pub(super) fn fill(&self, fill: &FillSpec, radius: f32) -> Visual {
+        Visual::Box(BoxPaint {
+            fill: self.resolve(fill),
+            border: None,
+            radius,
+        })
+    }
+
+    fn resolve(&self, fill: &FillSpec) -> Option<Fill> {
+        resolve_fill(self.theme, self.scale, fill, |spec| {
+            self.theme.color(otherwise(spec))
+        })
+    }
+
     pub(super) fn style(&self, font: FontSpec, color: Color) -> TextStyle {
         TextStyle::new(
             font.scaled(self.scale),
@@ -52,9 +69,9 @@ impl Metrics<'_> {
     }
 }
 
-/// 一个键各部分的颜色。
+/// 一个键的填充与各部分的文字颜色。
 pub(super) struct Paint {
-    pub(super) fill: Color,
+    pub(super) fill: Option<Fill>,
 
     pub(super) key: Color,
 
@@ -125,6 +142,14 @@ impl Renderer {
         let content_width = (width + padding).ceil();
         let rows = keyboard.rows.len() as f32;
         let content_height = (padding * 2.0 + rows * key_h + (rows - 1.0).max(0.0) * gap).ceil();
+        let keys = with_decorations(
+            &mut scene,
+            theme,
+            m.scale,
+            self.stage.text(),
+            &spec.decorations,
+            keys,
+        )?;
         let root = scene.node(
             Style {
                 size: Size {
@@ -133,7 +158,7 @@ impl Renderer {
                 },
                 ..Style::default()
             },
-            Visual::solid(theme.color(&spec.background), m.px(spec.radius)),
+            m.fill(&spec.background, m.px(spec.radius)),
             &keys,
         )?;
         let effects = spec
@@ -153,13 +178,16 @@ impl Renderer {
 
 /// 键盘没有数据条件，条件颜色取 `else` 分支。
 fn effect_of(spec: &EffectSpec, m: &Metrics) -> Effect {
-    let color = match &spec.shadow().color {
+    spec.to_effect(m.scale, m.theme.color(otherwise(&spec.shadow().color)))
+}
+
+fn otherwise(spec: &ColorSpec) -> &ColorRef {
+    match spec {
         ColorSpec::Fixed(color)
         | ColorSpec::Switch {
             otherwise: color, ..
         } => color,
-    };
-    spec.to_effect(m.scale, m.theme.color(color))
+    }
 }
 
 pub(super) fn paint(state: &KeycapState, m: &Metrics) -> Paint {
@@ -167,7 +195,7 @@ pub(super) fn paint(state: &KeycapState, m: &Metrics) -> Paint {
     let color = |c| m.theme.color(c);
     match state {
         KeycapState::Normal => Paint {
-            fill: color(&spec.key_fill),
+            fill: m.resolve(&spec.key_fill),
             key: color(&spec.key_text),
             corner: color(&spec.initial),
             lines: color(&spec.label),
@@ -175,14 +203,14 @@ pub(super) fn paint(state: &KeycapState, m: &Metrics) -> Paint {
         KeycapState::Pressed => {
             let text = color(&spec.pressed_text);
             Paint {
-                fill: color(&spec.pressed_fill),
+                fill: m.resolve(&spec.pressed_fill),
                 key: text,
                 corner: text,
                 lines: text,
             }
         }
         KeycapState::Next(_) => Paint {
-            fill: color(&spec.next_fill),
+            fill: m.resolve(&spec.next_fill),
             key: color(&spec.key_text),
             corner: color(&spec.initial),
             lines: color(&spec.next_text),
@@ -190,7 +218,7 @@ pub(super) fn paint(state: &KeycapState, m: &Metrics) -> Paint {
         KeycapState::Dimmed => {
             let text = color(&spec.dimmed_text);
             Paint {
-                fill: color(&spec.key_fill),
+                fill: m.resolve(spec.dimmed_fill.as_ref().unwrap_or(&spec.key_fill)),
                 key: text,
                 corner: text,
                 lines: text,

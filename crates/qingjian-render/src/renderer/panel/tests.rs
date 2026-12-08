@@ -161,3 +161,33 @@ fn a_selection_in_the_translate_box_keeps_its_click_targets() {
         .collect();
     assert!((0..=6).all(|i| carets.contains(&i)));
 }
+
+#[test]
+fn decorations_add_no_hits_and_keep_the_size() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let plain = renderer
+        .render_panel(&frame(6, 30, 10), &Theme::light(), 2.0)
+        .unwrap();
+    let decorated = Theme::from_json(
+        r##"{ "meta": { "id": "deco", "name": "装饰" },
+            "panel": { "decorations": {
+                "back": [{ "type": "frame", "position": "absolute", "inset": [0, 0, 0, 0], "fill": "#ff000040" }],
+                "front": [{ "type": "frame", "position": "absolute", "inset": [4, 4, "auto", "auto"],
+                    "width": 10, "height": 10, "fill": "#0000ff", "action": "next_page" }]
+            } } }"##,
+        false,
+    )
+    .unwrap();
+    let rendered = renderer
+        .render_panel(&frame(6, 30, 10), &decorated, 2.0)
+        .unwrap();
+    assert_eq!(rendered.hits.len(), plain.hits.len());
+    assert_eq!(
+        (rendered.content_width, rendered.content_height),
+        (plain.content_width, plain.content_height)
+    );
+    assert_ne!(rendered.pixmap.data(), plain.pixmap.data());
+}

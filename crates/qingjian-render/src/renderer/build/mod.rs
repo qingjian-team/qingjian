@@ -62,6 +62,44 @@ pub(super) struct Builder<'a> {
     pub(super) root_radius: f32,
 }
 
+impl<'a> Builder<'a> {
+    /// 只建普通节点（状态条、面板与键位提示的装饰）用的实例化器：不垫材质，各类登记从空开始。
+    pub(super) fn plain(
+        scene: &'a mut Scene,
+        theme: &'a Theme,
+        scale: f32,
+        text: &'a mut TextPainter,
+    ) -> Self {
+        Self {
+            scene,
+            theme,
+            scale,
+            text,
+            cell_nodes: Vec::new(),
+            candidate_nodes: Vec::new(),
+            sense_nodes: Vec::new(),
+            action_nodes: Vec::new(),
+            preedit_node: None,
+            material_root: None,
+            material_corner: None,
+            root_radius: 0.0,
+        }
+    }
+
+    /// 装饰节点：没有数据（条件按空帧算），写了 `action` 也不当点击区域。
+    pub(super) fn decorations<'s>(
+        &mut self,
+        specs: impl Iterator<Item = &'s NodeSpec>,
+    ) -> Result<Vec<NodeId>, RenderError> {
+        let frame = Frame::default();
+        let mut out = Vec::new();
+        for spec in specs {
+            self.instantiate(spec, Context::new(&frame), &BoxSpec::default(), &mut out)?;
+        }
+        Ok(out)
+    }
+}
+
 impl Builder<'_> {
     /// 候选窗口的根节点。
     pub(super) fn window(&mut self, frame: &Frame, layout: Layout) -> Result<NodeId, RenderError> {

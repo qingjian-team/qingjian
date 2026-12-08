@@ -4,8 +4,8 @@
 use serde::Deserialize;
 
 use super::ColorRef;
-use super::FontRef;
 use super::node::{EffectSpec, FillSpec};
+use super::{DecorationsSpec, FontRef};
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct PanelSpec {
@@ -82,4 +82,8 @@ pub(crate) struct PanelSpec {
     /// 整块的投影。
     #[serde(default)]
     pub(crate) effects: Vec<EffectSpec>,
+
+    /// 另加的装饰节点。
+    #[serde(default)]
+    pub(crate) decorations: DecorationsSpec,
 }

@@ -294,6 +294,36 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 - 尺寸（点）：`padding`、`radius`、`cell`（格子高，也是一行十格时的格宽）、`cell_gap`、`cell_radius`、`pill_padding_x`、`pill_padding_y`、`pill_gap`、`tab_gap`、`underline`、`section_gap`、`close_size`。
 - 投影写在 `effects`，写法同「阴影」。
 - 面板不跟设置里的候选字号变大变小。
+- 还可以加装饰，见[面板和键盘的装饰](#面板和键盘的装饰)。
+
+## 键位提示键盘
+
+双拼、五笔的键位提示键盘排法也是固定的，写在 `keyboard` 下面：
+
+- `background`（整块的底）和各状态的键面可以写纯色、渐变或图片：`key_fill`（平常）、`pressed_fill`（刚敲下的键）、`next_fill`（能接着敲的键）、`dimmed_fill`（拼不出音节的键，不写和 `key_fill` 一样）。
+- 文字颜色：`key_text`、`label`（韵母等小字）、`initial`（右上角的 zh / ch / sh）、`pressed_text`、`next_text`、`dimmed_text`。
+- 尺寸（点）：`key_width`、`key_height`、`root_key_width`、`root_key_height`（五笔键）、`gap`、`padding`、`radius`、`key_radius`。
+- 投影写在 `effects`。
+
+## 面板和键盘的装饰
+
+符号面板和键位提示的格子、按键是固定的，但可以在上面另加装饰：边框、图片、小挂件。写在 `decorations` 下面，`back` 里的画在格子和按键后面，`front` 里的画在最前面：
+
+```json
+"keyboard": {
+  "decorations": {
+    "back": [
+      { "type": "use", "component": "my-frame" },
+      { "type": "frame", "position": "absolute", "inset": ["auto", 22, 16, "auto"],
+        "width": 42, "height": 30, "fill": { "image": "images/whale.svg" } }
+    ]
+  }
+}
+```
+
+- 写法和候选窗口里的节点一样，可以用 `use` 引用组件，候选窗口的边框组件可以直接拿来用。
+- 用 `"position": "absolute"` 和 `inset` 摆位置，相对整块的外框；`inset` 写负数可以伸出去一点。
+- 装饰不会挤开格子和按键，也点不中。
 
 ## 过渡动画
 
