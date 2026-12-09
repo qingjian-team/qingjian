@@ -19,12 +19,12 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
 
-/// 单个分块最多这么大：线上的分块都在几 MB 以内，留十几倍余量。
+/// 单个分块最多这么大：模型仓库 `pack.sh` 按 95 MB 切块（Gitee 附件上限 100 MB），留足余量。
 /// 清单写的尺寸要是没上限，`Vec::with_capacity` 会先于任何校验把进程带走。
-const MAX_PART_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_PART_BYTES: u64 = 256 * 1024 * 1024;
 
-/// 整包最多这么大：现在最大的模型包 42 MB，词库最大 7.9 MB。
-const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+/// 整包最多这么大：知意高精等模型包已超过 200 MB，留足后续增长空间。
+const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 pub(crate) fn run(target: &Target, downloads: &Path, shared: &Shared) -> Result<(), DownloadError> {
     // 拼路径之前就把清单里的落点校验掉：下面第一件事就是删这个工作目录
@@ -370,7 +370,8 @@ mod tests {
         ));
 
         // 每块都合法，加起来超过整包上限
-        let text = manifest_with_parts(9, MAX_PART_BYTES);
+        let over_archive_parts = (MAX_ARCHIVE_BYTES / MAX_PART_BYTES + 1) as usize;
+        let text = manifest_with_parts(over_archive_parts, MAX_PART_BYTES);
         assert!(matches!(
             check_manifest(text.as_bytes(), "x-v1"),
             Err(DownloadError::BadManifest(_))
@@ -379,6 +380,22 @@ mod tests {
         // 尺寸对得上就放行
         let text = manifest_with_parts(2, 1024);
         assert!(check_manifest(text.as_bytes(), "x-v1").is_ok());
+
+        // 模型仓库 pack.sh 按 95 MB 切块的实际分片尺寸（如 zhiyi-flash / zhiyi-pumpkin）必须放行
+        let text = r#"{
+  "model": "zhiyi/pumpkin",
+  "version": "2026-12-02",
+  "tag": "zhiyi-pumpkin-2026-12-02",
+  "archive": {"bytes": 203813436, "sha256": "aa"},
+  "parts": [
+    {"name": "zhiyi-pumpkin-2026-12-02.tar.gz.part1", "bytes": 95000000, "sha256": "bb"},
+    {"name": "zhiyi-pumpkin-2026-12-02.tar.gz.part2", "bytes": 95000000, "sha256": "cc"},
+    {"name": "zhiyi-pumpkin-2026-12-02.tar.gz.part3", "bytes": 13813436, "sha256": "dd"}
+  ]
+}"#;
+        let manifest = check_manifest(text.as_bytes(), "zhiyi-pumpkin-2026-12-02").unwrap();
+        assert_eq!(manifest.archive.bytes, 203_813_436);
+        assert_eq!(manifest.parts.len(), 3);
     }
 
     #[test]
