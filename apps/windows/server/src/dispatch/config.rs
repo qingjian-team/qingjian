@@ -252,7 +252,7 @@ impl From<&Config> for RouterConfig {
             grid_page_keys: config.general.grid_page_keys,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,
-            font: config.general.font.trim().to_owned(),
+            font: config.active_font().to_owned(),
             theme: config.general.theme_id().to_owned(),
             font_sizes: (
                 config.general.candidate_font_size,

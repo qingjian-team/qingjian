@@ -91,3 +91,38 @@ fn blocked_words_keep_entries_added_outside_the_settings_page() {
     );
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+/// 切主题时把旧版 `[general] font` 迁到原主题名下，新主题回到「跟随主题」，切回原主题仍记住原字体。
+#[test]
+fn per_theme_font_migrates_legacy_and_remembers_each_theme() {
+    use crate::message::Message;
+    use bamboo_slip::App;
+
+    let path = temp_config(
+        "per-theme-font",
+        "[general]\ntheme = \"qingjian\"\nfont = \"Maple Mono NF CN\"\n",
+    );
+    let mut settings = Settings::load(path.clone());
+    assert_eq!(settings.config.active_font(), "Maple Mono NF CN");
+
+    // 切去像素主题：旧全局 font 迁到 qingjian，像素主题回到「跟随主题」
+    settings.update(Message::set("general", "theme", "retro-pixel"));
+    assert_eq!(settings.config.general.font, "");
+    assert_eq!(settings.config.active_font(), "");
+    assert_eq!(
+        settings.config.font_for_theme("qingjian"),
+        "Maple Mono NF CN"
+    );
+
+    // 像素主题单独选一款字体，再切回 qingjian 与樱花各自独立记忆
+    settings.update(Message::SetThemeFont("Helvetica".to_owned()));
+    assert_eq!(settings.config.active_font(), "Helvetica");
+
+    settings.update(Message::set("general", "theme", "qingjian"));
+    assert_eq!(settings.config.active_font(), "Maple Mono NF CN");
+
+    settings.update(Message::set("general", "theme", "sakura"));
+    assert_eq!(settings.config.active_font(), "");
+
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}

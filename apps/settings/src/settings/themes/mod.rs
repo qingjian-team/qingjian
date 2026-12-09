@@ -61,6 +61,7 @@ impl Settings {
                 tracing::info!(id = imported.id, "theme imported");
                 self.themes = ThemeLibrary::load(Some(&themes_dir));
                 self.previews.borrow_mut().clear_theme(&imported.id);
+                self.migrate_legacy_font();
                 self.write("general", "theme", imported.id.clone());
                 self.notice = Some((
                     SLOT,

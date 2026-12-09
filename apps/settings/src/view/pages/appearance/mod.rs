@@ -110,10 +110,11 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .build(ui, theme)?;
     // 字体与字号只对青简渲染器生效
     let own = general.renderer == CandidateRenderer::Qingjian;
-    let font_name = if general.font.is_empty() {
-        tr("common.system_font")
+    let active_font = page.settings.config.active_font();
+    let font_name = if active_font.is_empty() {
+        tr("common.follow_theme")
     } else {
-        general.font.as_str()
+        active_font
     };
     let font = select(ui, page, Popup::Font, (font_name, &[]), 180.0, !own)?;
     let font = SettingRow::new(tr("appearance.font"))

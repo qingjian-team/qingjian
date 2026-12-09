@@ -15,6 +15,27 @@ impl Settings {
         self.reload();
     }
 
+    /// 兼容旧配置：如果 `[general] font` 还有非空全局字体，把它迁到当前主题名下并清空全局项，
+    /// 避免切去新主题或导入带字体主题时把旧全局字体串过去。
+    pub(super) fn migrate_legacy_font(&mut self) {
+        let legacy = self.config.general.font.trim().to_owned();
+        if legacy.is_empty() {
+            return;
+        }
+        let theme_id = self.config.general.theme_id().to_owned();
+        if !self.config.theme_fonts.contains_key(&theme_id) {
+            self.write("theme_fonts", &theme_id, legacy);
+        }
+        self.write("general", "font", "");
+    }
+
+    /// 记住当前主题的自定义字体（空串为「跟随主题」）。
+    pub(super) fn set_theme_font(&mut self, font: String) {
+        self.migrate_legacy_font();
+        let theme_id = self.config.general.theme_id().to_owned();
+        self.write("theme_fonts", &theme_id, font);
+    }
+
     /// 开清单里的一个模型（写 `name`，知意再写用哪一版，最后打开 `enabled`），`None` 是关掉、不用模型（选的留着）。
     pub(super) fn use_model(&mut self, entry: Option<&ModelEntry>) {
         let model = entry.and_then(|entry| Some((entry, entry.engine.local_model()?)));

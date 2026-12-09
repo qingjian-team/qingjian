@@ -303,6 +303,9 @@ impl App for Settings {
             }
             Message::Set(section, key, value) => {
                 self.menu = None;
+                if section == "general" && key == "theme" {
+                    self.migrate_legacy_font();
+                }
                 self.write(section, key, value);
             }
             Message::SetList(section, key, values) => self.write_list(section, key, &values),
@@ -310,6 +313,10 @@ impl App for Settings {
                 if let Some(id) = self.config.general.code() {
                     self.write(&format!("code.{id}"), key, value);
                 }
+            }
+            Message::SetThemeFont(font) => {
+                self.menu = None;
+                self.set_theme_font(font);
             }
             Message::OpenMenu(popup) => {
                 if popup == Popup::Font && self.fonts.is_none() {

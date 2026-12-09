@@ -30,6 +30,8 @@ pub enum Message {
     SetList(&'static str, &'static str, Vec<String>),
     /// 改当前形码方案的一条按键规则（`[code.<id>] 键 = 值`，id 是 `[general] code` 选的那套）。
     SetCodeRule(&'static str, bool),
+    /// 改当前主题的自定义字体（`[theme_fonts] <theme_id> = "<font>"`，空串为「跟随主题」）。
+    SetThemeFont(String),
     OpenMenu(Popup),
     /// 关掉弹出菜单（点了菜单外面、按了 Esc）。
     CloseMenu,

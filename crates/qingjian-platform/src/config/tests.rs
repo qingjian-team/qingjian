@@ -423,3 +423,30 @@ fn base_dictionary_switch_is_separate_from_disabled_files() {
     let config: Config = toml::from_str("[dictionaries]\nbase = false\n").unwrap();
     assert!(!config.dictionaries.base);
 }
+
+#[test]
+fn theme_fonts_remember_per_theme_and_fallback_to_legacy_font() {
+    let legacy: Config =
+        toml::from_str("[general]\ntheme = \"qingjian\"\nfont = \"Maple Mono NF CN\"\n").unwrap();
+    assert_eq!(legacy.active_font(), "Maple Mono NF CN");
+
+    let per_theme: Config = toml::from_str(
+        "[general]\ntheme = \"retro-pixel\"\nfont = \"Legacy Font\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\nretro-pixel = \"\"\n",
+    )
+    .unwrap();
+    // 显式空串表示「跟随主题」，不再回退到旧全局 font
+    assert_eq!(per_theme.active_font(), "");
+    assert_eq!(per_theme.font_for_theme("qingjian"), "Maple Mono NF CN");
+    assert_eq!(per_theme.font_for_theme("sakura"), "Legacy Font");
+
+    let clean: Config = toml::from_str(
+        "[general]\ntheme = \"retro-pixel\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\n",
+    )
+    .unwrap();
+    assert_eq!(clean.active_font(), "");
+    assert_eq!(clean.font_for_theme("qingjian"), "Maple Mono NF CN");
+    assert_eq!(
+        toml::from_str::<Config>(&toml::to_string(&clean).unwrap()).unwrap(),
+        clean
+    );
+}

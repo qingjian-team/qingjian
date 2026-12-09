@@ -67,6 +67,7 @@ impl Harness {
                 message,
                 Message::Set(..)
                     | Message::SetList(..)
+                    | Message::SetThemeFont(..)
                     | Message::Size(..)
                     | Message::ResetSizes
                     | Message::ModeKey(..)

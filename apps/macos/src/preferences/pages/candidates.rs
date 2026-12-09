@@ -194,7 +194,7 @@ impl CandidatesPage {
                 .iter()
                 .position(|r| *r == general.renderer),
         );
-        self.font.sync(&general.font);
+        self.font.sync(config.active_font());
         let theme = themes.resolve(general.theme_id(), false);
         set_size(
             &self.candidate_size,
