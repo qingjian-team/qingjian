@@ -63,3 +63,46 @@ fn english_head_plus_pinyin_tail_works_for_full_and_shuangpin() {
     assert_eq!(sp.commit(&top), "GitHub账号");
     assert!(sp.composition().is_empty());
 }
+
+/// 句首英文混输对称保护：
+/// 1. 高频个人词「我在」不会把完整尾段 `woai` 静默纠成 `GitHub我在`；
+/// 2. 4+ 字母英文头（`rustkaifa`）胜过靠简拼硬凑的 `如上图开发`。
+#[test]
+fn mixed_head_keeps_credible_typed_tail_and_beats_abbreviated_plain() {
+    struct Model;
+
+    impl LanguageModel for Model {
+        fn log_prob(&self, _previous: Option<&str>, word: &str) -> Option<f64> {
+            match word {
+                "我爱" => Some(-10.1),
+                "我在" => Some(-6.5),
+                "开发" => Some(-8.5),
+                "如上图" => Some(-13.5),
+                _ => None,
+            }
+        }
+    }
+
+    const DICT: &str = "我\two\t900000\n爱\tai\t50000\n在\tzai\t500000\n我爱\two ai\t50000\n我在\two zai\t500000\n\
+        开发\tkai fa\t200000\n如上图\tru shang tu\t80000\n如\tru\t20000\n上\tshang\t20000\n图\ttu\t20000\n";
+    let words = WordList::parse("GitHub\tgithub\t4800\nrust\trust\t3740\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(Model))
+        .with_english(words)
+        .with_learner(Box::new(WordLearner::default()));
+
+    for _ in 0..20 {
+        engine.set_input("wozai");
+        let wozai = engine.query().unwrap().candidates.items[0].clone();
+        assert_eq!(wozai.text, "我在");
+        engine.commit(&wozai);
+    }
+
+    engine.set_input("githubwoai");
+    assert_eq!(texts_of(&engine)[0], "GitHub我爱");
+
+    engine.set_input("rustkaifa");
+    let items = texts_of(&engine);
+    assert_eq!(items[0], "rust开发");
+    assert_eq!(items[1], "如上图开发");
+}

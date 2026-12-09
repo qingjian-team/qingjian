@@ -583,6 +583,39 @@ impl Engine {
             .next()
     }
 
+    /// 同 [`Self::convert_sentence_with`]，但敲的每个音节都完整（[`reads_as_typed`]）且敲错边改写过结果时，
+    /// 若原样读出的路径本身可信（多音节按 [`Self::credible`]，单音节在主词库 / 语言模型里认识），退回原样读法。
+    /// 供中英混输的中文段转换、比分与上屏拆词共用，与 [`Self::plain_sentence`] 保持同一道护栏，
+    /// 避免高频个人词把完整拼音静默改写（如 `woai` + `rust` 在高频「我在」下被纠成 `我在rust`）。
+    pub(in crate::engine) fn convert_sentence_guarded(
+        &self,
+        segmentation: &Segmentation,
+        typos: bool,
+        whole: bool,
+    ) -> Option<Conversion> {
+        let patterns = segmentation.patterns();
+        let raw = self.convert_sentence_with(&patterns, typos, whole)?;
+        if !typos || !raw.altered() || !reads_as_typed(segmentation) {
+            return Some(raw);
+        }
+        let Some(as_typed) = self.convert_sentence_with(&patterns, false, whole) else {
+            return Some(raw);
+        };
+        let ok = if patterns.len() >= 2 {
+            self.credible(&as_typed, Some(&raw))
+        } else {
+            !as_typed.has_placeholder()
+                && as_typed.words.iter().all(|word| {
+                    if self.language_model.is_empty() {
+                        self.in_primary_dictionary(&word.text, &word.syllables)
+                    } else {
+                        self.language_model.log_prob(None, &word.text).is_some()
+                    }
+                })
+        };
+        Some(if ok { as_typed } else { raw })
+    }
+
     /// 注音每个音节敲的声调：`patterns` 就是当前输入解出来的那串音节（或其开头一段）时才给，
     /// 纠错、英文尾段等换过切分的给空，免得声调错位到别的音节上。
     fn sentence_tones(

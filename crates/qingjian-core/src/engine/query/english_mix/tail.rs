@@ -1,6 +1,6 @@
 //! 「拼音头 + 英文尾」的中英混输：`woxiangxuehaorust` → 我想学好rust，切分、与整段拼音读法比分、拼出整句。
 
-use crate::engine::query::english_mix::english_log_prob;
+use crate::engine::query::english_mix::{english_log_prob, plain_abbreviation_penalty};
 use crate::engine::{
     ENGLISH_SWITCH_PENALTY, Learner, MIN_COMPLETION_LETTERS, MIN_ENGLISH_TAIL_HEAD_LETTERS,
     MIN_ENGLISH_TAIL_LETTERS, MIN_PINYIN_LIKE_TAIL_LETTERS,
@@ -178,24 +178,30 @@ impl Engine {
         if self.has_chosen_plain_word(scope, &plain_segmentations) {
             return false;
         }
+        let english_len = scope.len() - tail.head_len;
         // 按整句同一个规则挑切分：切分器打平时贪心取的那种（`zhengcenanti` 的 zheng cen an ti）会让拼音读法白白输掉
         let convert_from = |segmentations: &[Segmentation], whole: bool| {
             let (best, precomputed) = self.sentence_segmentation_with_best(segmentations, true)?;
+            let abbr_penalty = plain_abbreviation_penalty(best, english_len);
             let same_as_default = !whole
                 || best
                     .syllables
                     .last()
                     .is_none_or(|syllable| syllable.complete);
-            if same_as_default && let Some(conversion) = precomputed {
-                return conversion;
+            if same_as_default
+                && let Some(Some(conversion)) = precomputed
+                && !conversion.altered()
+            {
+                return Some((conversion, abbr_penalty));
             }
-            self.convert_sentence_with(&best.patterns(), true, whole)
+            let conversion = self.convert_sentence_guarded(best, true, whole)?;
+            Some((conversion, abbr_penalty))
         };
         let Some(head_segmentations) = self.segment_for_english_tail(&scope[..tail.head_len])
         else {
             return false;
         };
-        let (Some(head), Some(plain)) = (
+        let (Some((head, _)), Some((plain, abbr_penalty))) = (
             convert_from(&head_segmentations, false),
             convert_from(&plain_segmentations, true),
         ) else {
@@ -206,11 +212,11 @@ impl Engine {
         }
         let comparable = |c: &Conversion| c.static_score - c.penalty;
         let mixed = comparable(&head) + tail.log_prob - ENGLISH_SWITCH_PENALTY;
-        let plain_score = comparable(&plain);
+        let plain_score = comparable(&plain) - abbr_penalty;
         tracing::debug!(
             word = %tail.word,
             head = %head.text, head = comparable(&head),
-            plain = %plain.text, plain = plain_score,
+            plain = %plain.text, plain = plain_score, abbr_penalty,
             tail_log_prob = tail.log_prob, mixed,
             wins = mixed > plain_score,
             "mixed vs plain score"
@@ -255,7 +261,7 @@ impl Engine {
         tail: &EnglishTail,
         typos: bool,
     ) -> Option<Candidate> {
-        let conversion = self.convert_sentence(&head.patterns(), typos)?;
+        let conversion = self.convert_sentence_guarded(head, typos, false)?;
         if conversion.has_placeholder() {
             return None;
         }

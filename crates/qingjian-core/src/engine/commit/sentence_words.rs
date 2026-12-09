@@ -190,7 +190,7 @@ impl Engine {
     ) -> Option<Vec<sentence::SentenceWord>> {
         let segmentations = self.segment_for_english_tail(&scope[..tail.head_len])?;
         let best = self.sentence_segmentation(&segmentations, true)?;
-        let mut conversion = self.convert_sentence(&best.patterns(), true)?;
+        let mut conversion = self.convert_sentence_guarded(best, true, false)?;
         conversion.text.push_str(&tail.word);
         if conversion.text != text {
             return None;
@@ -212,7 +212,7 @@ impl Engine {
     ) -> Option<Vec<sentence::SentenceWord>> {
         let segmentations = self.segment_for_english_tail(&scope[head.head_len..])?;
         let best = self.sentence_segmentation(&segmentations, true)?;
-        let conversion = self.convert_sentence(&best.patterns(), true)?;
+        let conversion = self.convert_sentence_guarded(best, true, false)?;
         if format!("{}{}", head.word, conversion.text) != text {
             return None;
         }

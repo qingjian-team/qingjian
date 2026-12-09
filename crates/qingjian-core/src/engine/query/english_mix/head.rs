@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::engine::query::english_mix::english_log_prob;
+use crate::engine::query::english_mix::{english_log_prob, plain_abbreviation_penalty};
 use crate::engine::{
     ENGLISH_SWITCH_PENALTY, Learner, MIN_COMPLETION_LETTERS, MIN_ENGLISH_TAIL_HEAD_LETTERS,
     MIN_ENGLISH_TAIL_LETTERS, MIN_PINYIN_LIKE_TAIL_LETTERS,
@@ -155,13 +155,15 @@ impl Engine {
         }
         let convert_from = |segmentations: &[Segmentation], whole: bool| {
             let best = self.sentence_segmentation(segmentations, true)?;
-            self.convert_sentence_with(&best.patterns(), true, whole)
+            let abbr_penalty = plain_abbreviation_penalty(best, head.head_len);
+            let conversion = self.convert_sentence_guarded(best, true, whole)?;
+            Some((conversion, abbr_penalty))
         };
         let Some(tail_segmentations) = self.segment_for_english_tail(&scope[head.head_len..])
         else {
             return false;
         };
-        let (Some(tail), Some(plain)) = (
+        let (Some((tail, _)), Some((plain, abbr_penalty))) = (
             convert_from(&tail_segmentations, false),
             convert_from(&plain_segmentations, true),
         ) else {
@@ -172,11 +174,11 @@ impl Engine {
         }
         let comparable = |c: &Conversion| c.static_score - c.penalty;
         let mixed = head.log_prob + comparable(&tail) - ENGLISH_SWITCH_PENALTY;
-        let plain_score = comparable(&plain);
+        let plain_score = comparable(&plain) - abbr_penalty;
         tracing::debug!(
             word = %head.word,
             tail = %tail.text, tail = comparable(&tail),
-            plain = %plain.text, plain = plain_score,
+            plain = %plain.text, plain = plain_score, abbr_penalty,
             head_log_prob = head.log_prob, mixed,
             wins = mixed > plain_score,
             "mixed head vs plain score"
@@ -191,7 +193,7 @@ impl Engine {
         tail_seg: &Segmentation,
         typos: bool,
     ) -> Option<Candidate> {
-        let conversion = self.convert_sentence(&tail_seg.patterns(), typos)?;
+        let conversion = self.convert_sentence_guarded(tail_seg, typos, false)?;
         if conversion.has_placeholder() {
             return None;
         }
