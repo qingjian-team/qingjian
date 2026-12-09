@@ -53,7 +53,7 @@ class KeyboardView(
         fun onKey(key: Key, repeat: Boolean = false)
 
         /** 长按气泡里选了一项（字母、数字或符号）。 */
-        fun onKeyChoice(text: String, verbatim: Boolean = false)
+        fun onKeyChoice(text: String)
 
         /** 长按中英键选了第 [index] 种语言（[languageChoices] 的下标）。 */
         fun onLanguageChoice(index: Int)
@@ -65,7 +65,6 @@ class KeyboardView(
          * 长按空格左右滑时手指当前在视图里的横向位置：组句中没有真光标可挪，
          * 交给壳按这个位置在拼音行的字缝之间挪（与按住拼音行拖同一套，见 `CandidateBarView.dragCaret`）。
          */
-        fun onCursorDrag(x: Float)
 
         /** 九宫格拼音列里点了一项。 */
         fun onSideItem(item: String)
@@ -570,7 +569,7 @@ class KeyboardView(
             Key.Flick.DeleteLine -> listener.onDeleteLine()
             Key.Flick.DeleteWord -> listener.onDeleteWord()
             is Key.Flick.Press -> listener.onKey(flick.key)
-            is Key.Flick.Insert -> listener.onKeyChoice(flick.text, verbatim = true)
+            is Key.Flick.Insert -> listener.onKeyChoice(flick.text)
         }
     }
 
@@ -661,8 +660,6 @@ class KeyboardView(
         val dy = event.getY(at) - spaceAnchorY
         if (!cursorMode && settings.spaceCursor && abs(dx) > step && abs(dx) > abs(dy)) enterCursorMode()
         if (!cursorMode) return
-        // 组句中没有真光标：壳按手指的横向位置挪拼音行（空格与候选条都是整宽，x 对得上）
-        listener.onCursorDrag(event.getX(at))
         val steps = horizontalSteps(dx, step)
         if (steps == 0) return
         spaceAnchorX += steps * step
