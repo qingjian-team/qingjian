@@ -22,11 +22,13 @@ fn zhuyin_decodes_keys_before_lookup_and_shows_zhuyin_symbols() {
     assert_eq!(engine.take_raw(), "ㄅㄨˋ");
 }
 
-/// 词频故意按 吗 > 马 > 妈 排：注音敲了声调时要按声调排，全拼照旧按词频
+/// 词频故意按 吗 > 马 > 妈、泥 > 妮 排：注音敲了声调时要按声调排，全拼照旧按词频
 fn tone_engine() -> Engine {
     Engine::new(
-        Dictionary::parse("吗\tma\t9000\n马\tma\t5000\n妈\tma\t1000\n你\tni\t9000\n呢\tni\t8000\n")
-            .unwrap(),
+        Dictionary::parse(
+            "吗\tma\t9000\n马\tma\t5000\n妈\tma\t1000\n你\tni\t9000\n呢\tni\t8000\n泥\tni\t6000\n妮\tni\t1000\n",
+        )
+        .unwrap(),
     )
 }
 
@@ -39,10 +41,12 @@ fn first_candidate(engine: &mut Engine, keys: &str) -> String {
 fn zhuyin_ranks_candidates_by_typed_tone() {
     let mut engine = tone_engine();
     engine.set_zhuyin_mode(true);
-    // a: ㄇ, 8: ㄚ, 空格：一声，3: ˇ，7: ˙；s: ㄋ, u: ㄧ
+    // a: ㄇ, 8: ㄚ, 空格：一声，6: ˊ，3: ˇ，7: ˙；s: ㄋ, u: ㄧ
     assert_eq!(first_candidate(&mut engine, "a8 "), "妈");
     assert_eq!(first_candidate(&mut engine, "a83"), "马");
     assert_eq!(first_candidate(&mut engine, "a87"), "吗");
+    assert_eq!(first_candidate(&mut engine, "su "), "妮");
+    assert_eq!(first_candidate(&mut engine, "su6"), "泥");
     assert_eq!(first_candidate(&mut engine, "su3"), "你");
     // 没敲声调不限
     assert_eq!(first_candidate(&mut engine, "a8"), "吗");

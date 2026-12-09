@@ -123,6 +123,10 @@ mod tests {
         assert_eq!(cost_of("马", "ma", &[Some(3)]), 0);
         assert_eq!(cost_of("妈", "ma", &[Some(3)]), MISMATCH);
         assert_eq!(cost_of("吗", "ma", &[Some(5)]), 0);
+        // 泥 的常见读音是 ni2（及古音/动词 ni4），不是 ni1；敲 ㄋㄧ 一声时 妮 应压过 泥
+        assert_eq!(cost_of("妮", "ni", &[Some(1)]), 0);
+        assert_eq!(cost_of("泥", "ni", &[Some(1)]), MISMATCH);
+        assert_eq!(cost_of("泥", "ni", &[Some(2)]), 0);
     }
 
     #[test]
