@@ -13,7 +13,7 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
-## 0.4.1 · 未发布 · stable
+## 0.4.1 · 2026-12-09 · stable
 
 网盘：[夸克网盘](https://pan.quark.cn/s/15f19820712d)
 
