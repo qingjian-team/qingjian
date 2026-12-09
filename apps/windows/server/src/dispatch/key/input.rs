@@ -292,6 +292,11 @@ impl Router {
                 Backspace::Released => {
                     // 删的是应用里刚上屏的字：自动空格据此知道光标前还是不是那个字
                     self.engine.note_backspace();
+                    if !event.repeat
+                        && let Some((opener, closer)) = self.engine.pair_backspace()
+                    {
+                        self.pending_caret = Some(CaretEdit::DeletePair { opener, closer });
+                    }
                     Effect::Passthrough
                 }
                 Backspace::Deleted | Backspace::Held => Effect::Changed(None),

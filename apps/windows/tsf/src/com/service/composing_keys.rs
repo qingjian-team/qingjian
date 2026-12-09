@@ -41,7 +41,10 @@ impl TextService_Impl {
             next_word: self.next_word_preserved.get(),
             syllable_jump_mask: self.syllable_jump_preserved.get(),
         };
-        if desired == current {
+        let want_pair_backspace = !self.shared.composing()
+            && !self.shared.translating()
+            && self.shared.pair_backspace_armed();
+        if desired == current && want_pair_backspace == self.pair_backspace_preserved.get() {
             return;
         }
         let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
@@ -50,6 +53,20 @@ impl TextService_Impl {
         let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>() else {
             return;
         };
+
+        if self.pair_backspace_preserved.get() != want_pair_backspace {
+            if want_pair_backspace {
+                match preserved::register_pair_backspace(&keystroke, self.client_id.get()) {
+                    Ok(()) => self.pair_backspace_preserved.set(true),
+                    Err(error) => log(&format!(
+                        "pair_backspace preserved key registration failed: {error}"
+                    )),
+                }
+            } else {
+                preserved::unregister_pair_backspace(&keystroke);
+                self.pair_backspace_preserved.set(false);
+            }
+        }
 
         // 先撤旧键再登新键，避免组合互换时因同键冲突被 TSF 拒绝。
         if current.single_chars != desired.single_chars
@@ -128,6 +145,9 @@ impl TextService_Impl {
 
     /// 停用或重登常驻保留键前撤掉全部组句期保留键。
     pub(super) fn drop_composing_preserved_keys(&self, keystroke: &ITfKeystrokeMgr) {
+        if self.pair_backspace_preserved.replace(false) {
+            preserved::unregister_pair_backspace(keystroke);
+        }
         if let Some(combo) = self.single_chars_preserved.take() {
             preserved::unregister(keystroke, &preserved::GUID_SINGLE_CHARS, combo);
         }

@@ -108,6 +108,16 @@ pub(crate) struct Shared {
     /// 快速连敲 `（）` 时宿主尚未把左移后的选区同步回 TSF，凭此直接按跳过右半边处理，避免落出 `（））`。
     recent_injected_lefts: RefCell<RecentLefts>,
 
+    /// 最近一次补全成对符号的时间，供读不到后文的宿主在短窗口内退格双删判断。
+    last_pair_insert: Cell<Option<Instant>>,
+
+    /// 刚补完一对空成对符号、尚未按下其他键：驱动 `GUID_PAIR_BACKSPACE` 瞬态保留键登记，
+    /// 让系统自带的记事本、Chromium 系应用这类组句外不转发 `VK_BACK` 的宿主也能触发空对退格双删。
+    pair_backspace_armed: Cell<bool>,
+
+    /// 刚经 `SendInput` 回灌的 `VK_BACK` 还没经过 `OnTestKeyDown`：避免 `preflight_passthrough` 重复报给 Server。
+    injected_backspace: Cell<bool>,
+
     /// 与 `TextService` 共用的引擎客户端；DLL 侧结束组句时要通知 Server 收候选窗口（它无从知晓）。
     client: SharedClient,
 
@@ -149,6 +159,9 @@ impl Shared {
             foreground: Cell::new(false),
             injected_shift: Cell::new(0),
             recent_injected_lefts: RefCell::new(RecentLefts::default()),
+            last_pair_insert: Cell::new(None),
+            pair_backspace_armed: Cell::new(false),
+            injected_backspace: Cell::new(false),
             client,
             candidate_list: CandidateList::default(),
             candidate_window: RefCell::new(None),
@@ -367,17 +380,27 @@ impl Shared {
         }
     }
 
-    pub(super) fn ignore_shift_events(&self, count: u32) {
+    pub(crate) fn ignore_shift_events(&self, count: u32) {
         self.injected_shift.set(self.injected_shift.get() + count);
     }
 
     /// 失焦时清掉：模拟的 Shift 没回到本线程（焦点刚好切走），留着会吞掉用户之后真按的一次。
     pub(crate) fn clear_injected_shift(&self) {
         self.injected_shift.set(0);
+        self.injected_backspace.set(false);
         self.recent_injected_lefts.borrow_mut().clear();
+        self.clear_pair_insert();
     }
 
-    /// 记下刚经 `SendInput` 发出的左方向键次数，供随后紧跟的右半边跳过防竞态。
+    pub(crate) fn note_injected_backspace(&self) {
+        self.injected_backspace.set(true);
+    }
+
+    pub(crate) fn take_injected_backspace(&self) -> bool {
+        self.injected_backspace.replace(false)
+    }
+
+    /// 记下刚经 `SendInput` 发出的左方向键次数，供随后紧跟的右半边跳过与空对退格双删防竞态。
     pub(super) fn note_injected_left(&self, count: u32) {
         self.recent_injected_lefts
             .borrow_mut()
@@ -385,8 +408,41 @@ impl Shared {
     }
 
     /// 刚刚（[`RECENT_INJECTED_LEFT_TTL`] 内）发过左方向键：消费一次记录并返回 `true`。
-    pub(super) fn take_recent_injected_left(&self) -> bool {
+    pub(crate) fn take_recent_injected_left(&self) -> bool {
         self.recent_injected_lefts.borrow_mut().take(Instant::now())
+    }
+
+    /// 记下刚补全了一对成对符号的时间，并挂起瞬态退格保留键（所有宿主都走它）。
+    pub(super) fn note_pair_insert(&self) {
+        self.last_pair_insert.set(Some(Instant::now()));
+        if !self.pair_backspace_armed.replace(true) {
+            crate::com::service::on_composing_keys_changed();
+        }
+    }
+
+    /// 是否需要保持瞬态退格保留键（刚补完空对且尚未按下别的键）。
+    pub(crate) fn pair_backspace_armed(&self) -> bool {
+        self.pair_backspace_armed.get()
+    }
+
+    /// 撤掉瞬态退格保留键（保留 `last_pair_insert` 给紧随的异步编辑会话判 2s 短窗口）。
+    pub(crate) fn disarm_pair_backspace(&self) {
+        if self.pair_backspace_armed.replace(false) {
+            crate::com::service::on_composing_keys_changed();
+        }
+    }
+
+    /// 清除最近一次补全成对符号的时间记录并撤掉瞬态退格保留键。
+    pub(crate) fn clear_pair_insert(&self) {
+        self.last_pair_insert.set(None);
+        self.disarm_pair_backspace();
+    }
+
+    /// 消费最近一次补全成对符号的时间记录，返回是否仍在 `window` 短窗口内。
+    pub(super) fn take_recent_pair_insert_within(&self, window: Duration) -> bool {
+        self.last_pair_insert
+            .take()
+            .is_some_and(|at| at.elapsed() <= window)
     }
 
     /// 这个 Shift 事件是模拟的：消耗一个计数并返回 `true`。
@@ -456,6 +512,7 @@ impl Shared {
         self.set_last_context(None);
         self.clear_recent_commits();
         self.recent_injected_lefts.borrow_mut().clear();
+        self.clear_pair_insert();
         self.end_composing();
     }
 

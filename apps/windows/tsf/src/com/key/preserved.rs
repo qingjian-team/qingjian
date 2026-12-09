@@ -4,7 +4,7 @@
 //! `[shortcut] translate_selection`，激活时读一次配置（AppContainer 读不到用户目录时用缺省 Ctrl+Alt+T）；
 //! 切换键来自 `[shortcut] switch_mode`，那个值由 Server 经协议下发（DLL 不读配置文件），变了就地重登记。
 
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_SPACE};
 use windows::Win32::UI::TextServices::{
     ITfKeystrokeMgr, TF_MOD_ALT, TF_MOD_CONTROL, TF_MOD_SHIFT, TF_PRESERVEDKEY,
 };
@@ -41,6 +41,11 @@ pub(crate) const GUID_SINGLE_CHARS: GUID = GUID::from_u128(0x3a74c910_6d2b_4f81_
 
 /// 组句中按词跳快捷键的动态保留键标识（只在组句中登记，结束组句立即撤掉）。
 pub(crate) const GUID_NEXT_WORD: GUID = GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d202);
+
+/// 刚补完一对空成对符号时的瞬态退格保留键标识（仅在刚补完一对空括号时登记，下一键或退格命中立即撤掉）：
+/// 系统自带的记事本这类宿主在没组句时不把 `VK_BACK` 送到 `OnTestKeyDown`，靠瞬态保留键在放行退格前顺带删掉补上的右半边。
+pub(crate) const GUID_PAIR_BACKSPACE: GUID =
+    GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d203);
 
 /// 组句中按音节首字母跳光标的 26 个动态保留键基址（`+ 0` = `'a'` .. `+ 25` = `'z'`）。
 const SYLLABLE_JUMP_GUID_BASE: u128 = 0x74d1_9b30_4e6a_4c82_9f10_52a8_6c3e_0100;
@@ -188,6 +193,29 @@ pub(crate) fn register_punctuation(
 
 pub(crate) fn unregister_punctuation(keystroke: &ITfKeystrokeMgr, combo: KeyCombo) {
     let _ = unsafe { keystroke.UnpreserveKey(&GUID_PUNCTUATION, &preserved_key(combo)) };
+}
+
+fn pair_backspace_key() -> TF_PRESERVEDKEY {
+    TF_PRESERVEDKEY {
+        uVKey: u32::from(VK_BACK.0),
+        uModifiers: 0,
+    }
+}
+
+pub(crate) fn register_pair_backspace(keystroke: &ITfKeystrokeMgr, tid: u32) -> Result<()> {
+    let description: Vec<u16> = "空对成对符号退格双删（青简）".encode_utf16().collect();
+    unsafe {
+        keystroke.PreserveKey(
+            tid,
+            &GUID_PAIR_BACKSPACE,
+            &pair_backspace_key(),
+            &description,
+        )
+    }
+}
+
+pub(crate) fn unregister_pair_backspace(keystroke: &ITfKeystrokeMgr) {
+    let _ = unsafe { keystroke.UnpreserveKey(&GUID_PAIR_BACKSPACE, &pair_backspace_key()) };
 }
 
 fn virtual_key(combo: KeyCombo) -> u32 {

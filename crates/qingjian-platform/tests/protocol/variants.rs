@@ -144,6 +144,17 @@ fn server_messages() -> Vec<ServerMessage> {
             english: Some(true),
             caret: Some(CaretEdit::Back(1)),
         },
+        ServerMessage::KeyResult {
+            session,
+            outcome: KeyOutcome::Passthrough,
+            commit: None,
+            frame: Frame::default(),
+            english: None,
+            caret: Some(CaretEdit::DeletePair {
+                opener: '（',
+                closer: '）',
+            }),
+        },
         ServerMessage::Committed {
             session,
             text: Some("缓冲原样交出".to_owned()),

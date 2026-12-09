@@ -117,6 +117,9 @@ pub struct TextService {
     /// 组句期间动态登记的按音节首字母跳光标保留键位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
     syllable_jump_preserved: Cell<u32>,
 
+    /// 刚补完一对空成对符号时瞬态登记的 `VK_BACK` 保留键；下一键 / 退格命中 / 失焦立即撤掉。
+    pair_backspace_preserved: Cell<bool>,
+
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: Cell<Option<InputSettings>>,
@@ -247,6 +250,7 @@ impl TextService {
             single_chars_preserved: Cell::new(None),
             next_word_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
+            pair_backspace_preserved: Cell::new(false),
             input_settings: Cell::new(None),
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),

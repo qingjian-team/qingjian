@@ -120,9 +120,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **成对符号**（#928，`punctuation::Pairs`，`Engine::set_pair_punctuation`，中文开关是总开关）
 
-- 光标后是什么只有壳读得到，Core 给的是有条件的指令：Windows 经 `KeyResult.caret`（`CaretEdit::Back` / `Skip`），Android 经 JNI 回 `insert:` / `skip:`，macOS 用合成按键。
-- Windows：Chromium 系应用与系统代管的老输入框改选区不生效，这两类改成模拟方向键（`com/key/inject.rs`）；只限这两类，因为方向键在别处不一定挪光标（Excel 会跳格）。
-  Windows 不做退格删一对：Win11 记事本没组句时不把退格交给 TIP，`OnTestKeyDown` 收不到（2026-11 实测）。
+- 光标后是什么只有壳读得到，Core 给的是有条件的指令：Windows 经 `KeyResult.caret`（`CaretEdit::Back` / `Skip` / `DeletePair`），Android 经 JNI 回 `insert:` / `skip:`，macOS 用合成按键。
+- Windows：Chromium 系应用与系统代管的老输入框改选区不生效，这两类改成模拟方向键（`com/key/inject.rs`）；只限这两类，因为方向键在别处不一定挪光标（表格软件里会跳格）。
+  退格删一对：系统自带的记事本这类应用没组句时不把退格交给 TIP（`OnTestKeyDown` 收不到），所以刚补完时临时登记一个退格保留键（`GUID_PAIR_BACKSPACE`），按下别的键就撤掉。
+- 两个桌面平台挪光标都是异步的：发出的左移 250 ms 内敲右半边直接当跳过，免得读到旧光标又插一个；读不到光标后文时退格只在补完 2 秒内删两边，防光标已被鼠标挪走。
 - macOS（`imk/controller/pairing.rs`、`imk/synthetic.rs`）要「辅助功能」权限，缺省关、用户打开时才申请，未授权时不补右半边。
 
 **越南语**（`vietnamese/`，Simple Telex）

@@ -139,3 +139,48 @@ fn startup_config_applies_both_pair_switches() {
         )
     );
 }
+
+#[test]
+fn single_backspace_right_after_pair_requests_delete_pair_once() {
+    let mut router = router();
+    let chinese = KeyModifiers::default();
+    assert_eq!(
+        press(&mut router, typed('(', chinese)),
+        (
+            KeyOutcome::Consumed,
+            Some("（）".to_owned()),
+            Some(CaretEdit::Back(1))
+        )
+    );
+    // 自动重复退格不触发双删
+    let repeat_back = KeyEvent::new(0x08, None, chinese).with_repeat(true);
+    assert_eq!(
+        press(&mut router, repeat_back),
+        (KeyOutcome::Passthrough, None, None)
+    );
+    // 单次退格：放行退格本身，同时让 DLL 核对/短窗口删掉补上的右半边
+    let back = KeyEvent::new(0x08, None, chinese);
+    assert_eq!(
+        press(&mut router, back),
+        (
+            KeyOutcome::Passthrough,
+            None,
+            Some(CaretEdit::DeletePair {
+                opener: '（',
+                closer: '）',
+            })
+        )
+    );
+    // 再按一次退格不再双删
+    assert_eq!(
+        press(&mut router, back),
+        (KeyOutcome::Passthrough, None, None)
+    );
+    // 中间打过字后退格不再双删
+    press(&mut router, typed('(', chinese));
+    press(&mut router, typed('1', chinese));
+    assert_eq!(
+        press(&mut router, back),
+        (KeyOutcome::Passthrough, None, None)
+    );
+}

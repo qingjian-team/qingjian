@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{FALSE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{FALSE, LPARAM, TRUE, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_SPACE,
 };
@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::{BOOL, GUID, Ref, Result};
 
 use qingjian_platform::KeyCombo;
-use qingjian_platform::protocol::{KeyEvent, KeyOutcome};
+use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyOutcome};
 
 use super::TextService_Impl;
 use super::next::Next;
@@ -23,6 +23,9 @@ use crate::client::KeyReply;
 use crate::com::composition::preedit_string;
 use crate::com::key::event::{
     digit_key, is_edit, is_letter, is_mode_letter, is_nav, to_key_event_with_modes,
+};
+use crate::com::key::inject::{
+    caret_by_keys, press_backspace, press_backspace_and_delete, press_delete,
 };
 use crate::com::key::preserved;
 use crate::com::log::{key_label, log};
@@ -39,6 +42,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
         self.note_key_down(vk, lparam);
+        if vk != VK_BACK.0 as u32 && !is_shift(vk) {
+            self.shared.disarm_pair_backspace();
+        }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
         }
@@ -109,6 +115,55 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         if guid == preserved::GUID_SWITCH_MODE {
             self.set_english_mode(!self.mode_state.english());
             return Ok(true.into());
+        }
+        if guid == preserved::GUID_PAIR_BACKSPACE {
+            self.shared.disarm_pair_backspace();
+            let mut pair = None;
+            if !self.shared.composing() && !self.shared.translating() && self.ensure_connected() {
+                let event = self.key_event(VK_BACK.0 as u32, false);
+                if let Some(Next::Document {
+                    consumed: false,
+                    commit: None,
+                    preedit,
+                    caret: Some(CaretEdit::DeletePair { opener, closer }),
+                }) = self.query_key(&pic, event)
+                    && preedit.is_empty()
+                {
+                    self.shared.note_passthrough_backspace();
+                    pair = Some((opener, closer));
+                }
+            }
+            let Some(pair) = pair else {
+                self.shared.clear_pair_insert();
+                self.shared.note_injected_backspace();
+                self.shared.ignore_shift_events(press_backspace());
+                return Ok(TRUE);
+            };
+            if let Ok(context) = pic.ok() {
+                if caret_by_keys(context) && self.shared.take_recent_injected_left() {
+                    self.shared.clear_pair_insert();
+                    self.shared.note_injected_backspace();
+                    self.shared
+                        .ignore_shift_events(press_backspace_and_delete());
+                    return Ok(TRUE);
+                }
+                if let Err(error) = crate::com::edit::request_pair_backspace(
+                    context,
+                    self.client_id.get(),
+                    self.shared.clone(),
+                    pair,
+                ) {
+                    log(&format!("request_pair_backspace failed: {error}"));
+                    self.shared.clear_pair_insert();
+                    self.shared.note_injected_backspace();
+                    self.shared.ignore_shift_events(press_backspace());
+                }
+            } else {
+                self.shared.clear_pair_insert();
+                self.shared.note_injected_backspace();
+                self.shared.ignore_shift_events(press_backspace());
+            }
+            return Ok(TRUE);
         }
         let composing_active =
             self.shared.composing() && !self.shared.translating() && !self.shared.text_box();
@@ -319,6 +374,9 @@ impl TextService_Impl {
         {
             return None;
         }
+        if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {
+            return Some(false);
+        }
         let stamp = (event.virtual_key, lparam.0, unsafe { GetMessageTime() });
         if self.last_passthrough_key.get() == Some(stamp) {
             return Some(false);
@@ -336,12 +394,43 @@ impl TextService_Impl {
         } else {
             self.shared.clear_recent_commits();
         }
+        if let Next::Document {
+            consumed: false,
+            commit: None,
+            preedit,
+            caret: Some(CaretEdit::DeletePair { opener, closer }),
+        } = &next
+            && preedit.is_empty()
+        {
+            self.shared.set_emptied_backspace(false);
+            self.handle_pair_backspace(pic, *opener, *closer);
+            return Some(false);
+        }
         if digit_passthrough_native(&next) {
             self.shared.set_emptied_backspace(false);
             return Some(false);
         }
         *self.pending_preflight.borrow_mut() = Some(next);
         Some(true)
+    }
+
+    /// 没在组句时按单次退格且刚补完一对空括号：放行原生退格删左半边，同时在防竞态窗口内直接补发 `VK_DELETE`，
+    /// 或经异步编辑会话核对光标后正是 `closer`（或读不到后文且在 2s 短窗口内）再删右半边。
+    fn handle_pair_backspace(&self, pic: &Ref<ITfContext>, opener: char, closer: char) {
+        if let Ok(context) = pic.ok()
+            && caret_by_keys(context)
+            && self.shared.take_recent_injected_left()
+        {
+            self.shared.clear_pair_insert();
+            self.shared.ignore_shift_events(press_delete());
+            return;
+        }
+        self.update_document(
+            pic,
+            None,
+            String::new(),
+            Some(CaretEdit::DeletePair { opener, closer }),
+        );
     }
 
     /// 组句中的纯 `Ctrl + 字母`（按音节首字母跳光标）：在 `OnTestKeyDown` 里先问 Server。
@@ -529,7 +618,7 @@ impl TextService_Impl {
                 }
                 let mut text = commit.unwrap_or_default();
                 text.push(c);
-                self.update_document(pic, Some(text), String::new(), None);
+                self.update_document(&pic, Some(text), String::new(), None);
                 true
             }
             // 放行的功能键：Server 没动缓冲区，交还应用（应用处理这个键时光标可能会移）。
@@ -548,7 +637,7 @@ impl TextService_Impl {
                 },
                 _,
             ) => {
-                self.update_document(pic, commit, preedit, caret);
+                self.update_document(&pic, commit, preedit, caret);
                 true
             }
             // 读选区是异步的：先吃掉这个键，选区文本在回调里发给 Server。

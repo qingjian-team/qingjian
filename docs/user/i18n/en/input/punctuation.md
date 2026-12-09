@@ -21,11 +21,11 @@ When you're not typing pinyin, typing `, . ? ! : ; ( ) [ ] { } < > \ ^ _ $ ~` in
 Typing an opening bracket, quote or title mark also adds the closing one, with the cursor in between: `(` gives （|）, `<` gives 《|》, `"` gives “|”.
 
 - When you finish typing inside and type the closing mark right away, it steps over the one that was added instead of adding another.
-- On macOS and Android, pressing Backspace right after the pair is added, before typing anything inside, deletes both; on Windows Backspace only deletes the opening mark as usual (Windows doesn't pass Backspace to the input method when you're not typing pinyin).
+- Pressing Backspace right after the pair is added, before typing anything inside, deletes both; in apps that don't expose the text around the cursor, this only happens within 2 seconds of the pair being added.
 - Once you move the cursor yourself or click elsewhere, closing marks are inserted as usual.
 - This covers brackets （） 【】 〔〕 ［］ ｛｝ 〖〗, corner quotes 「」 『』, title marks 《》 〈〉 ＜＞ and curly quotes “” ‘’ 〝〞; 「」 『』 in Japanese mode are closed too. On Android, tapping a paired mark in the symbol panel auto-closes it as well.
 - 成对符号自动补全 (Auto-close paired punctuation) in 设置 → 输入法切换 (Settings → Input Method Switching) is the master switch covering Chinese and Japanese modes; it's on by default on Windows and Android and off on macOS. 英文模式也补全 (Also in English mode) covers half-width ( ) [ ] { } and " in English mode and is off by default (disabled when the master switch is off): code editors and browser address bars already do this, and doing it twice leaves an extra mark. The single quote ' and < aren't paired (apostrophes in don't, comparison signs).
-- Available on macOS, Windows and Android for now (on macOS, Accessibility permission is required to move the cursor between the pair; turning the switch on in Settings brings up the permission prompt, and until access is granted only the opening mark is inserted; in apps that don't expose the text around the cursor, Backspace right after the pair only deletes the opening mark).
+- Available on macOS, Windows and Android for now (on macOS, Accessibility permission is required to move the cursor between the pair; turning the switch on in Settings brings up the permission prompt, and until access is granted only the opening mark is inserted).
 
 ## Typing punctuation while typing pinyin
 

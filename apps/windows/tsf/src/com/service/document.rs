@@ -95,7 +95,7 @@ impl TextService_Impl {
     /// 经异步编辑会话把上屏文本 + 组句拼音行写进文档；`caret` 是成对符号要做的光标编辑。
     pub(super) fn update_document(
         &self,
-        pic: Ref<ITfContext>,
+        pic: &Ref<ITfContext>,
         commit: Option<String>,
         preedit: String,
         caret: Option<CaretEdit>,
