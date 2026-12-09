@@ -12,6 +12,7 @@ use crate::i18n::tr;
 use crate::message::{Message, Popup, SizeKind};
 use crate::support::Feature;
 use crate::view::Page;
+use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, check_row, nested};
 use crate::view::parts::controls::{choice, select, toggle, toggle_info};
 
@@ -33,10 +34,21 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(appearance)
         .build(ui, theme)?;
     let cards = themes::cards(ui, page)?;
-    let themes = SettingRow::new(tr("appearance.theme"))
-        .control(cards)
-        .stacked()
-        .build(ui, theme)?;
+    let import_theme = Button::new(tr("appearance.import_theme")).build(
+        ui,
+        theme,
+        "import-theme",
+        Message::ImportTheme,
+    )?;
+    let themes = with_notice(
+        ui,
+        page,
+        SettingRow::new(tr("appearance.theme"))
+            .control(cards)
+            .accessory(import_theme)
+            .stacked(),
+        "themes",
+    )?;
     out.push(section_title(ui, theme, tr("appearance.appearance"))?);
     out.push(group(ui, theme, &[appearance, themes])?);
 

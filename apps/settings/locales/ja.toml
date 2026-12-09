@@ -23,6 +23,12 @@ grid_page_keys = "横並びのときページ送りキーでも複数行に展�
 candidate_weight_info = "400 標準、700 太字。変更するまではテーマに従います"
 diff_highlight = "候補の差分文字を強調"
 diff_highlight_info = "4 文字以上の候補で第 1 候補と異なる文字を色分けします"
+import_theme = "テーマを読み込む…"
+import_theme_title = "青簡テーマを読み込む"
+theme_filter = "青簡テーマパッケージ (.qjt / .zip)"
+theme_imported = "テーマ「{name}」を読み込んで適用しました"
+theme_import_failed = "テーマの読み込みに失敗しました：{error}"
+theme_dir_unavailable = "テーマディレクトリを特定できません"
 
 [page]
 input = "入力"

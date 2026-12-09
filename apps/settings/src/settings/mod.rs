@@ -10,6 +10,7 @@ mod navigation;
 mod phrases;
 mod search;
 mod shortcuts;
+mod themes;
 mod transfer;
 mod vocabulary;
 

@@ -9,7 +9,7 @@ For choosing a built-in theme, see [Appearance and themes](../personalize/appear
 
 ## Where to put it
 
-Custom themes go in the `themes` folder of the [data folder](data-files.md#Data-files), one folder per theme, each containing a `theme.json`:
+Custom themes go in the `themes` folder of the [data folder](data-files.md#Data-files), one folder per theme, each containing a `theme.json` (packaged `.qjt` / `.zip` themes can also be imported directly via Settings → Appearance → Import theme…):
 
 ```text
 themes/

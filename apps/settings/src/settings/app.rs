@@ -40,6 +40,7 @@ impl App for Settings {
         if !matches!(
             message,
             Message::Run(_)
+                | Message::ImportTheme
                 | Message::ImportConfig
                 | Message::ExportConfig
                 | Message::TestCloud
@@ -118,6 +119,7 @@ impl App for Settings {
             }
             Message::ImportPhrases => self.import_phrases(),
             Message::ExportPhrases => self.export_phrases(),
+            Message::ImportTheme => self.import_theme(),
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
             Message::Import(kind) => {

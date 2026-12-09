@@ -30,6 +30,11 @@ impl Previews {
         }
     }
 
+    /// 清掉某个主题的缩略图缓存（重新导入同名用户主题后立刻重画）。
+    pub fn clear_theme(&mut self, id: &str) {
+        self.cache.retain(|key, _| key.0 != id);
+    }
+
     /// `theme` 已换好外观与字号；`dark` 只用来区分缓存。画不出来时为 `None`。
     pub fn get(
         &mut self,

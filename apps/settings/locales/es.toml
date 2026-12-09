@@ -23,6 +23,12 @@ grid_page_keys = "Con disposición horizontal, las teclas de página también de
 candidate_weight_info = "400 normal, 700 negrita; sigue al tema hasta que lo cambies"
 diff_highlight = "Resaltar caracteres distintos"
 diff_highlight_info = "Colorea en candidatos largos (4 o más caracteres) los caracteres que difieren del primero"
+import_theme = "Importar tema…"
+import_theme_title = "Importar tema de Qingjian"
+theme_filter = "Tema de Qingjian (.qjt / .zip)"
+theme_imported = "Tema «{name}» importado y aplicado"
+theme_import_failed = "Error al importar el tema: {error}"
+theme_dir_unavailable = "No se pudo localizar la carpeta de temas"
 
 [page]
 input = "Entrada"

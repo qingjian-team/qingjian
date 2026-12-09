@@ -23,6 +23,12 @@ grid_page_keys = "Khi xếp ngang, phím lật trang cũng mở rộng thành nh
 candidate_weight_info = "400 thường, 700 đậm; theo chủ đề cho tới khi bạn đổi"
 diff_highlight = "Tô màu chữ khác biệt"
 diff_highlight_info = "Đổi màu các chữ khác với gợi ý đầu tiên trong gợi ý dài (từ 4 chữ trở lên)"
+import_theme = "Nhập chủ đề…"
+import_theme_title = "Nhập chủ đề Qingjian"
+theme_filter = "Gói chủ đề Qingjian (.qjt / .zip)"
+theme_imported = "Đã nhập và áp dụng chủ đề “{name}”"
+theme_import_failed = "Nhập chủ đề thất bại: {error}"
+theme_dir_unavailable = "Không thể xác định thư mục chủ đề"
 
 [page]
 input = "Nhập liệu"

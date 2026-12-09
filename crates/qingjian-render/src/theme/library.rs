@@ -71,6 +71,25 @@ impl ThemeLibrary {
         true
     }
 
+    /// 校验用户主题 id 是否合法：非空、仅含小写字母/数字/连字符/下划线、不与外观词或内置主题冲突。
+    pub fn validate_user_id(id: &str) -> Result<(), &'static str> {
+        if id.is_empty()
+            || id.len() > 64
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        {
+            return Err("主题 id 只能包含小写字母、数字、连字符或下划线");
+        }
+        if RESERVED_IDS.contains(&id) {
+            return Err("外观词不能当主题 id");
+        }
+        if Theme::builtin(id, false).is_some() {
+            return Err("与内置主题重名");
+        }
+        Ok(())
+    }
+
     /// 目录戳：各主题子目录名与 `theme.json` 的修改时间、大小合成一个数，任何一个变了它就变。
     /// 只 `stat` 不读内容，每秒查一次的开销可以忽略。
     pub fn stamp(dir: &Path) -> u64 {
@@ -121,12 +140,8 @@ fn read_user_themes(dir: &Path) -> Vec<Theme> {
         };
         let problem = if theme.id() != name {
             Some("meta.id 与目录名不一致")
-        } else if RESERVED_IDS.contains(&theme.id()) {
-            Some("外观词不能当主题 id")
-        } else if Theme::builtin(theme.id(), false).is_some() {
-            Some("与内置主题重名")
         } else {
-            None
+            ThemeLibrary::validate_user_id(theme.id()).err()
         };
         match problem {
             Some(problem) => {

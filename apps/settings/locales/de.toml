@@ -23,6 +23,12 @@ grid_page_keys = "Bei horizontaler Anordnung erweitern auch die Blättertasten a
 candidate_weight_info = "400 normal, 700 fett; folgt dem Design, bis du es änderst"
 diff_highlight = "Abweichende Zeichen hervorheben"
 diff_highlight_info = "Hebt in längeren Kandidaten (ab 4 Zeichen) Zeichen farblich hervor, die vom ersten abweichen"
+import_theme = "Design importieren…"
+import_theme_title = "Qingjian-Design importieren"
+theme_filter = "Qingjian-Design (.qjt / .zip)"
+theme_imported = "Design „{name}“ importiert und aktiviert"
+theme_import_failed = "Design konnte nicht importiert werden: {error}"
+theme_dir_unavailable = "Design-Verzeichnis nicht gefunden"
 
 [page]
 input = "Eingabe"
