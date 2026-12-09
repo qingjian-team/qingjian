@@ -3,11 +3,14 @@
 mod action;
 
 use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
 pub(super) use self::action::StatusAction;
+use super::foreground::ForegroundWatch;
 use crate::dispatch::StatusEvent;
 use crate::ui::StatusEvents;
 
@@ -35,12 +38,20 @@ pub(super) struct Placement {
     /// 前台全屏、暂时收起了（见 [`super::fullscreen`]）。
     pub(super) fullscreen_hidden: Cell<bool>,
 
-    /// 点格 / 拖动结束回给 Router。
+    /// 前台切窗后的宽限确认（见 [`super::foreground`]）。
+    pub(super) foreground: ForegroundWatch,
+
+    /// 点格 / 拖动结束 / 前台失活回给 Router。
     events: StatusEvents,
 }
 
 impl Placement {
-    pub(super) fn new(hwnd: HWND, margin: i32, events: StatusEvents) -> Self {
+    pub(super) fn new(
+        hwnd: HWND,
+        margin: i32,
+        events: StatusEvents,
+        ime_activity: Arc<AtomicU64>,
+    ) -> Self {
         Self {
             hwnd,
             offset: Cell::new((margin, margin)),
@@ -49,8 +60,13 @@ impl Placement {
             cells_start: Cell::new(0),
             cells: RefCell::new(Vec::new()),
             fullscreen_hidden: Cell::new(false),
+            foreground: ForegroundWatch::new(hwnd, ime_activity),
             events,
         }
+    }
+
+    pub(super) fn on_grace_timer(&self) -> bool {
+        self.foreground.on_grace_timer(&self.events)
     }
 
     /// 拖动中：把系统算出的窗口矩形挪到内容区夹进工作区的位置，拖到任务栏、屏幕边就停住。

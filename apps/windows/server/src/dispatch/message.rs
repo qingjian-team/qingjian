@@ -53,8 +53,14 @@ impl Router {
                     input: self.input_settings(session),
                 })
             }
-            ClientMessage::Key { session, event } => Some(self.handle_key(session, event)),
-            ClientMessage::Poll { session } => Some(self.handle_poll(session)),
+            ClientMessage::Key { session, event } => {
+                self.note_ime_activity();
+                Some(self.handle_key(session, event))
+            }
+            ClientMessage::Poll { session } => {
+                self.note_ime_activity();
+                Some(self.handle_poll(session))
+            }
             ClientMessage::Commit { session } => {
                 let text = self.commit_raw_for(session);
                 tracing::debug!(?session, ?text, "焦点离开，结束组句");
@@ -75,7 +81,10 @@ impl Router {
                 request,
                 text,
                 rect,
-            } => Some(self.handle_selection(session, request, text, rect)),
+            } => {
+                self.note_ime_activity();
+                Some(self.handle_selection(session, request, text, rect))
+            }
             ClientMessage::PositionCandidates { session, rect } => {
                 self.position_candidates(session, rect);
                 None

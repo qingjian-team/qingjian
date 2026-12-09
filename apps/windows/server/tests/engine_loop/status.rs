@@ -276,3 +276,69 @@ fn synced_mode(router: &mut Router, session: SessionId) -> Option<bool> {
         other => panic!("SyncMode 应回 ModeSync，实际 {other:?}"),
     }
 }
+
+#[test]
+fn foreground_inactive_hides_status_unless_new_activity_arrived() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[derive(Clone, Default)]
+    struct ActivityStatus {
+        inner: RecordingStatus,
+        seq: Arc<AtomicU64>,
+    }
+
+    impl StatusSink for ActivityStatus {
+        fn show_status(&self, view: StatusView) {
+            self.inner.show_status(view);
+        }
+
+        fn hide_status(&self) {
+            self.inner.hide_status();
+        }
+
+        fn note_ime_activity(&self, seq: u64) {
+            self.seq.store(seq, Ordering::Release);
+        }
+    }
+
+    let config = RouterConfig {
+        status_enabled: true,
+        ..RouterConfig::default()
+    };
+    let mut router = router_with(config);
+    let recorder = ActivityStatus::default();
+    router.set_status_sink(Box::new(recorder.clone()));
+
+    // 应用 A 激活青简后退出：CloseSession 不推进活跃序号
+    router.handle(ClientMessage::ModeChanged {
+        session: SESSION,
+        english: false,
+        vietnamese: false,
+    });
+    let seq_after_mode = recorder.seq.load(Ordering::Acquire);
+    assert!(seq_after_mode > 0);
+    router.handle(ClientMessage::CloseSession { session: SESSION });
+    assert_eq!(recorder.seq.load(Ordering::Acquire), seq_after_mode);
+
+    // 切到应用 B（也有青简）并收到 SyncMode：活跃序号推进，旧快照的 ForegroundInactive 不应误收
+    assert_eq!(synced_mode(&mut router, SessionId(2)), Some(false));
+    let seq_after_sync = recorder.seq.load(Ordering::Acquire);
+    assert!(seq_after_sync > seq_after_mode);
+    router.handle_status_event(StatusEvent::ForegroundInactive {
+        observed_activity: seq_after_mode,
+    });
+    assert_eq!(recorder.inner.calls(), vec![Some("中".to_owned())]);
+
+    // 切到未加载青简的窗口（或退出全屏游戏落到桌面）：宽限期无新活跃，序号匹配即收起状态条
+    router.handle_status_event(StatusEvent::ForegroundInactive {
+        observed_activity: seq_after_sync,
+    });
+    assert_eq!(recorder.inner.calls(), vec![Some("中".to_owned()), None]);
+
+    // 之后再次切回青简窗口，SyncMode 立即恢复显示
+    assert_eq!(synced_mode(&mut router, SessionId(3)), Some(false));
+    assert_eq!(
+        recorder.inner.calls(),
+        vec![Some("中".to_owned()), None, Some("中".to_owned())]
+    );
+}

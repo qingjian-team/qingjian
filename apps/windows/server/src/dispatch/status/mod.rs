@@ -1,6 +1,7 @@
 //! 中英模式与悬浮状态条：模式由 Server 统一管理，DLL 切了用 `ModeChanged` 报来，激活 / 获焦 / 轮询时用
-//! `SyncMode` 取走（取的同时说明青简是当前输入法，状态条显示）；切成别的输入法时 DLL 发 `ImeSwitched` 收起。
-//! 会话关闭（应用退出）不收——状态条常驻桌面。状态条上的点击经 [`StatusEvent`] 回到这里：
+//! `SyncMode` 取走（取的同时说明青简是当前输入法，状态条显示）；切成别的输入法时 DLL 发 `ImeSwitched` 收起，
+//! 前台切到未加载青简的窗口或全屏应用退出落回非青简窗口时，UI 线程宽限确认后发 `ForegroundInactive` 收起。
+//! 状态条上的点击经 [`StatusEvent`] 回到这里：
 //! 切模式改当前应用或全局模式，各 DLL 下一拍取走；切标点 / 拖动写回配置文件（热加载会再读回来）。
 
 mod event;
@@ -19,6 +20,12 @@ pub use self::view::StatusView;
 use super::Router;
 
 impl Router {
+    /// 记录一次来自前台青简 DLL 的活跃消息，递增序号并同步给 UI 线程。
+    pub(super) fn note_ime_activity(&mut self) {
+        self.ime_activity_seq = self.ime_activity_seq.wrapping_add(1);
+        self.status.note_ime_activity(self.ime_activity_seq);
+    }
+
     /// DLL 那边用户切了模式：记入当前应用或全局模式。内置英文模式关着时不收英文。
     pub(super) fn handle_mode_changed(
         &mut self,
@@ -30,12 +37,14 @@ impl Router {
         self.english = english && self.config.english_mode;
         self.vietnamese_mode = vietnamese && !self.english;
         self.remember_mode();
+        self.note_ime_activity();
         self.ime_active = true;
         self.reconcile_status();
     }
 
     /// 有 DLL 来取模式：青简是当前输入法。
     pub(super) fn handle_ime_active(&mut self) {
+        self.note_ime_activity();
         if !self.config.english_mode {
             self.english = false;
         }
@@ -114,6 +123,17 @@ impl Router {
                 self.config.status_pos = Some((x, y));
                 self.persist("status_bar", "x", i64::from(x));
                 self.persist("status_bar", "y", i64::from(y));
+            }
+            StatusEvent::ForegroundInactive { observed_activity } => {
+                if self.ime_active && self.ime_activity_seq == observed_activity {
+                    tracing::debug!(
+                        observed_activity,
+                        "no IME activity after foreground change, hiding status bar"
+                    );
+                    self.ime_active = false;
+                    self.reconcile_status();
+                }
+                return;
             }
         }
         self.reconcile_status();

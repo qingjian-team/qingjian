@@ -6,12 +6,15 @@
 //! 一格的规格在 [`cell`]，摆放与点击在 [`placement`]。
 
 mod cell;
+mod foreground;
 mod fullscreen;
 mod placement;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use windows::Win32::Foundation::{
     COLORREF, E_INVALIDARG, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
@@ -31,6 +34,7 @@ use qingjian_platform::Appearance;
 use qingjian_render::StatusCell;
 
 use self::cell::CellSpec;
+use self::foreground::ForegroundHook;
 use self::placement::{Placement, StatusAction};
 use super::StatusEvents;
 use super::candidates::resolve_dark;
@@ -72,6 +76,9 @@ pub(super) struct StatusBar {
     /// 摆放状态，与窗口过程共享。
     placement: Rc<Placement>,
 
+    /// 前台窗口变化钩子（RAII）。
+    _foreground_hook: ForegroundHook,
+
     /// 青简渲染器；`None` 走 GDI。
     painter: SharedPainter,
 }
@@ -89,7 +96,11 @@ const PANEL_TEXT: &str = "符";
 
 impl StatusBar {
     /// 建一个隐藏的状态条窗口。
-    pub(super) fn new(events: StatusEvents, painter: SharedPainter) -> Result<Self> {
+    pub(super) fn new(
+        events: StatusEvents,
+        painter: SharedPainter,
+        ime_activity: Arc<AtomicU64>,
+    ) -> Result<Self> {
         CLASS.ensure(|| WNDCLASSEXW {
             lpfnWndProc: Some(wndproc),
             hInstance: super::module_handle(),
@@ -116,8 +127,14 @@ impl StatusBar {
                 None,
             )?
         };
-        let placement = Rc::new(Placement::new(hwnd, layered::shadow_margin(dpi), events));
+        let placement = Rc::new(Placement::new(
+            hwnd,
+            layered::shadow_margin(dpi),
+            events,
+            ime_activity,
+        ));
         PLACEMENTS.with(|map| map.borrow_mut().insert(hwnd.0 as isize, placement.clone()));
+        let foreground_hook = ForegroundHook::install();
         Ok(Self {
             hwnd,
             data: RefCell::new(None),
@@ -125,6 +142,7 @@ impl StatusBar {
             dpi: Cell::new(dpi),
             dark: Cell::new(dark),
             placement,
+            _foreground_hook: foreground_hook,
             painter,
         })
     }
@@ -140,6 +158,7 @@ impl StatusBar {
     }
 
     pub(super) fn hide(&self) {
+        self.placement.foreground.on_hide();
         fullscreen::hide(self.hwnd, &self.placement.fullscreen_hidden);
     }
 
@@ -272,6 +291,7 @@ impl StatusBar {
             None => self.render_gdi(),
         };
         if updated.is_ok() {
+            self.placement.foreground.on_show();
             fullscreen::show(self.hwnd, &self.placement.fullscreen_hidden);
         } else {
             self.hide();
@@ -418,6 +438,14 @@ fn placement_of(hwnd: HWND) -> Option<Rc<Placement>> {
     PLACEMENTS.with(|map| map.borrow().get(&(hwnd.0 as isize)).cloned())
 }
 
+pub(super) fn notify_foreground_changed(new_fg: HWND) {
+    let placements: Vec<Rc<Placement>> =
+        PLACEMENTS.with(|map| map.borrow().values().cloned().collect());
+    for placement in placements {
+        placement.foreground.on_foreground_changed(new_fg);
+    }
+}
+
 /// 按下：拖动交给系统移动循环，没拖就是点击；点击不激活；拖动结束报位置。
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
@@ -444,7 +472,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_TIMER if wparam.0 == fullscreen::TIMER_ID => {
             if let Some(placement) = placement_of(hwnd) {
-                fullscreen::on_timer(hwnd, &placement.fullscreen_hidden);
+                placement.foreground.poll_foreground_fallback();
+                fullscreen::on_timer(
+                    hwnd,
+                    &placement.fullscreen_hidden,
+                    placement.foreground.awaiting_confirm(),
+                );
+            }
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == foreground::GRACE_TIMER_ID => {
+            if let Some(placement) = placement_of(hwnd)
+                && placement.on_grace_timer()
+                && placement.fullscreen_hidden.get()
+            {
+                fullscreen::on_timer(hwnd, &placement.fullscreen_hidden, false);
             }
             LRESULT(0)
         }

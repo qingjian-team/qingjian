@@ -6,6 +6,9 @@ pub trait StatusSink: Send {
 
     fn hide_status(&self);
 
+    /// 记录一次来自前台青简 DLL 的活跃信号（单调递增序号）；UI 线程据此判断切窗后新前台是否仍在用青简。
+    fn note_ime_activity(&self, _seq: u64) {}
+
     /// 弹出任务栏「中 / 英」图标右键菜单（在 Server 进程的独立线程里跑，不阻塞工人线程与主 UI 线程）。
     fn show_indicator_menu(&self, _menu: IndicatorMenu) {}
 

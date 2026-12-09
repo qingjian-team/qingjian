@@ -27,4 +27,7 @@ pub enum StatusEvent {
 
     /// 拖动结束，内容左上角的新位置（物理像素）。
     Moved(i32, i32),
+
+    /// 前台窗口切换后宽限期内未收到任何青简 DLL 活跃信号，携带观察到的活跃序号防竞态。
+    ForegroundInactive { observed_activity: u64 },
 }

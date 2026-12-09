@@ -20,7 +20,7 @@ mod window_class;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
@@ -69,6 +69,9 @@ pub struct UiHandle {
     /// 候选窗口当前是否在光标上方倒着排（UI 线程写、Router 线程读）。
     reversed: Arc<AtomicBool>,
 
+    /// 来自前台青简 DLL 的活跃消息单调序号（Router 线程写、UI 线程读）。
+    ime_activity: Arc<AtomicU64>,
+
     /// 任务栏右键菜单线程选完后回传给 Router 工人线程的回调。
     on_status: StatusEvents,
 }
@@ -84,7 +87,9 @@ impl UiHandle {
         let (ready_tx, ready_rx) = mpsc::channel::<Option<u32>>();
         let (command_tx, command_rx) = mpsc::channel::<UiCommand>();
         let reversed = Arc::new(AtomicBool::new(false));
+        let ime_activity = Arc::new(AtomicU64::new(0));
         let ui_reversed = Arc::clone(&reversed);
+        let ui_activity = Arc::clone(&ime_activity);
         let ui_status = Arc::clone(&on_status);
         thread::Builder::new()
             .name("qingjian-candidates".to_owned())
@@ -96,6 +101,7 @@ impl UiHandle {
                     on_click,
                     on_panel,
                     ui_reversed,
+                    ui_activity,
                 )
             })
             .map_err(|_| Error::from(E_FAIL))?;
@@ -104,6 +110,7 @@ impl UiHandle {
                 sender: command_tx,
                 thread_id,
                 reversed,
+                ime_activity,
                 on_status,
             }),
             _ => Err(Error::from(E_FAIL)),
@@ -165,6 +172,10 @@ impl StatusSink for UiHandle {
         self.post(UiCommand::StatusHide);
     }
 
+    fn note_ime_activity(&self, seq: u64) {
+        self.ime_activity.store(seq, Ordering::Release);
+    }
+
     fn show_indicator_menu(&self, menu: IndicatorMenu) {
         indicator_menu::show(menu, Arc::clone(&self.on_status));
     }
@@ -217,6 +228,7 @@ fn run(
     on_click: CandidateClicks,
     on_panel: PanelEvents,
     reversed: Arc<AtomicBool>,
+    ime_activity: Arc<AtomicU64>,
 ) {
     // 按物理像素定位，与应用报来的组句屏幕矩形对齐；已设过会失败，忽略。
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -239,7 +251,7 @@ fn run(
             None
         }
     };
-    let status = match StatusBar::new(on_status, painter.clone()) {
+    let status = match StatusBar::new(on_status, painter.clone(), ime_activity) {
         Ok(status) => Some(status),
         Err(error) => {
             tracing::error!(%error, "建悬浮状态条失败，将不显示状态条");
