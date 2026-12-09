@@ -458,7 +458,7 @@ class QingjianInputMethodService :
 
     override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat)
 
-    override fun onKeyChoice(text: String, verbatim: Boolean) = composer.onKeyChoice(text, verbatim)
+    override fun onKeyChoice(text: String) = composer.onKeyChoice(text)
 
     override fun onLanguageChoice(index: Int) = composer.chooseLanguage(Language.entries[index])
 
@@ -474,11 +474,6 @@ class QingjianInputMethodService :
     }
 
     override fun onCursorMove(steps: Int) = composer.moveCursor(steps)
-
-    // 组句里没有真光标可挪：空格横滑改成按手指位置挪拼音行（未上屏的那段也能挪）
-    override fun onCursorDrag(x: Float) {
-        if (composer.composingNow) panel?.bar?.dragCaret(x)
-    }
 
     override fun onSideItem(item: String) = composer.onSideItem(item)
 
