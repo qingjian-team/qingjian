@@ -33,10 +33,15 @@ impl QingjianInputController {
                 true
             }
             PairEdit::Skip { closer } => {
-                let matches = client
-                    .surrounding_text(0, closer.len_utf16())
-                    .is_some_and(|surrounding| surrounding.after.starts_with(closer));
-                if matches {
+                let recent_left = synthetic::take_recent_left();
+                let after = (!recent_left)
+                    .then(|| client.surrounding_text(0, closer.len_utf16()))
+                    .flatten();
+                if should_skip_closer(
+                    recent_left,
+                    after.as_ref().map(|s| s.after.as_str()),
+                    closer,
+                ) {
                     synthetic::post_key(synthetic::KEY_RIGHT);
                 } else {
                     let mut buf = [0u8; 4];
@@ -63,5 +68,25 @@ impl QingjianInputController {
             return;
         }
         synthetic::post_key(synthetic::KEY_FORWARD_DELETE);
+    }
+}
+
+/// 右半边跳过判定：刚发出尚未落地的 `KEY_LEFT` 直接按跳过抵消；否则有后文就核对是否正是 `closer`，
+/// 读不到后文的应用（不支持 `surrounding_text`，如终端）也信任 Core 记着的右半边而跳过，否则手敲 `（）` 总会多出一个右半边。
+fn should_skip_closer(recent_left: bool, after: Option<&str>, closer: char) -> bool {
+    recent_left || after.is_none_or(|text| text.starts_with(closer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_skip_closer;
+
+    #[test]
+    fn skips_when_recent_left_is_in_flight_or_surrounding_unavailable() {
+        assert!(should_skip_closer(true, Some(""), '）'));
+        assert!(should_skip_closer(false, None, '）'));
+        assert!(should_skip_closer(false, Some("）"), '）'));
+        assert!(!should_skip_closer(false, Some("abc"), '）'));
+        assert!(!should_skip_closer(false, Some(""), '）'));
     }
 }

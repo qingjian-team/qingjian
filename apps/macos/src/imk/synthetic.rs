@@ -74,12 +74,19 @@ unsafe extern "C" {
 #[derive(Default)]
 struct PendingKeys {
     entries: VecDeque<(u16, Instant)>,
+    /// 近期投递过的 `KEY_LEFT` 过期时间；即使回流已被 `take` 消费，宿主应用异步处理完光标退回仍可能需要几十毫秒，
+    /// 快速连敲 `（）` 时用它避免 `surrounding_text` 还没看到光标左移而误重插右半边。
+    recent_lefts: VecDeque<Instant>,
 }
 
 impl PendingKeys {
     fn record(&mut self, key_code: u16, now: Instant) {
         self.prune(now);
-        self.entries.push_back((key_code, now + PENDING_TTL));
+        let deadline = now + PENDING_TTL;
+        self.entries.push_back((key_code, deadline));
+        if key_code == KEY_LEFT {
+            self.recent_lefts.push_back(deadline);
+        }
     }
 
     fn take(&mut self, key_code: u16, now: Instant) -> bool {
@@ -91,6 +98,11 @@ impl PendingKeys {
         true
     }
 
+    fn take_recent_left(&mut self, now: Instant) -> bool {
+        self.prune(now);
+        self.recent_lefts.pop_front().is_some()
+    }
+
     fn prune(&mut self, now: Instant) {
         while self
             .entries
@@ -98,6 +110,13 @@ impl PendingKeys {
             .is_some_and(|(_, deadline)| now > *deadline)
         {
             self.entries.pop_front();
+        }
+        while self
+            .recent_lefts
+            .front()
+            .is_some_and(|deadline| now > *deadline)
+        {
+            self.recent_lefts.pop_front();
         }
     }
 }
@@ -188,6 +207,11 @@ pub fn take_pending_key(key_code: u16) -> bool {
     PENDING.with(|pending| pending.borrow_mut().take(key_code, Instant::now()))
 }
 
+/// 刚刚（[`PENDING_TTL`] 内）是否投递过回退光标的 `KEY_LEFT`；命中时消费一次记录，供快速连敲右半边跳过用。
+pub fn take_recent_left() -> bool {
+    PENDING.with(|pending| pending.borrow_mut().take_recent_left(Instant::now()))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -214,5 +238,20 @@ mod tests {
         pending.record(KEY_LEFT, start);
 
         assert!(!pending.take(KEY_LEFT, start + PENDING_TTL + Duration::from_millis(1)));
+        assert!(!pending.take_recent_left(start + PENDING_TTL + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn recent_left_survives_passthrough_take_until_consumed_or_expired() {
+        let mut pending = PendingKeys::default();
+        let start = Instant::now();
+        pending.record(KEY_LEFT, start);
+        pending.record(KEY_LEFT, start + Duration::from_millis(5));
+
+        // 即使合成左键已被 IMK 放行消费，短窗口内仍保留计数以抵消快速连敲右半边
+        assert!(pending.take(KEY_LEFT, start + Duration::from_millis(10)));
+        assert!(pending.take_recent_left(start + Duration::from_millis(20)));
+        assert!(pending.take_recent_left(start + Duration::from_millis(25)));
+        assert!(!pending.take_recent_left(start + Duration::from_millis(30)));
     }
 }

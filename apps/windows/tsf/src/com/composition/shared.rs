@@ -1,5 +1,7 @@
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
@@ -11,6 +13,43 @@ use crate::com::candidate_list::CandidateList;
 use crate::com::candidates::{CandidateWindow, Style};
 use crate::com::log::log;
 use crate::com::service::SharedClient;
+
+/// 方向键挪光标（`SendInput`）落到应用并回传 TSF 选区前的防竞态窗口；快速连敲 `（）` 时用它抵消左移，避免误重插右半边。
+const RECENT_INJECTED_LEFT_TTL: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+struct RecentLefts {
+    deadlines: VecDeque<Instant>,
+}
+
+impl RecentLefts {
+    fn record(&mut self, count: u32, now: Instant) {
+        self.prune(now);
+        let deadline = now + RECENT_INJECTED_LEFT_TTL;
+        for _ in 0..count {
+            self.deadlines.push_back(deadline);
+        }
+    }
+
+    fn take(&mut self, now: Instant) -> bool {
+        self.prune(now);
+        self.deadlines.pop_front().is_some()
+    }
+
+    fn clear(&mut self) {
+        self.deadlines.clear();
+    }
+
+    fn prune(&mut self, now: Instant) {
+        while self
+            .deadlines
+            .front()
+            .is_some_and(|deadline| now > *deadline)
+        {
+            self.deadlines.pop_front();
+        }
+    }
+}
 
 /// `TextService`、编辑会话、组句 sink、轮询定时器之间共享的组句状态（STA 单线程，`Rc` 传递）。
 pub(crate) struct Shared {
@@ -65,6 +104,10 @@ pub(crate) struct Shared {
     /// 给 Chromium 系应用挪光标时模拟的 Shift 事件还有几个没经过击键 sink；它们不算用户按的，单击 Shift 的判定要跳过。
     injected_shift: Cell<u32>,
 
+    /// 刚刚经 `SendInput` 发出的左方向键过期时间（[`RECENT_INJECTED_LEFT_TTL`] 内）；
+    /// 快速连敲 `（）` 时宿主尚未把左移后的选区同步回 TSF，凭此直接按跳过右半边处理，避免落出 `（））`。
+    recent_injected_lefts: RefCell<RecentLefts>,
+
     /// 与 `TextService` 共用的引擎客户端；DLL 侧结束组句时要通知 Server 收候选窗口（它无从知晓）。
     client: SharedClient,
 
@@ -105,6 +148,7 @@ impl Shared {
             server_stale: Cell::new(false),
             foreground: Cell::new(false),
             injected_shift: Cell::new(0),
+            recent_injected_lefts: RefCell::new(RecentLefts::default()),
             client,
             candidate_list: CandidateList::default(),
             candidate_window: RefCell::new(None),
@@ -330,6 +374,19 @@ impl Shared {
     /// 失焦时清掉：模拟的 Shift 没回到本线程（焦点刚好切走），留着会吞掉用户之后真按的一次。
     pub(crate) fn clear_injected_shift(&self) {
         self.injected_shift.set(0);
+        self.recent_injected_lefts.borrow_mut().clear();
+    }
+
+    /// 记下刚经 `SendInput` 发出的左方向键次数，供随后紧跟的右半边跳过防竞态。
+    pub(super) fn note_injected_left(&self, count: u32) {
+        self.recent_injected_lefts
+            .borrow_mut()
+            .record(count, Instant::now());
+    }
+
+    /// 刚刚（[`RECENT_INJECTED_LEFT_TTL`] 内）发过左方向键：消费一次记录并返回 `true`。
+    pub(super) fn take_recent_injected_left(&self) -> bool {
+        self.recent_injected_lefts.borrow_mut().take(Instant::now())
     }
 
     /// 这个 Shift 事件是模拟的：消耗一个计数并返回 `true`。
@@ -398,6 +455,7 @@ impl Shared {
         self.set_preedit("");
         self.set_last_context(None);
         self.clear_recent_commits();
+        self.recent_injected_lefts.borrow_mut().clear();
         self.end_composing();
     }
 
@@ -415,5 +473,26 @@ fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
         top: anchor.top,
         right: anchor.right,
         bottom: anchor.bottom,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts};
+
+    #[test]
+    fn recent_injected_lefts_consume_in_order_and_expire() {
+        let mut recent = RecentLefts::default();
+        let start = Instant::now();
+        recent.record(2, start);
+
+        assert!(recent.take(start + Duration::from_millis(20)));
+        assert!(recent.take(start + Duration::from_millis(40)));
+        assert!(!recent.take(start + Duration::from_millis(60)));
+
+        recent.record(1, start);
+        assert!(!recent.take(start + RECENT_INJECTED_LEFT_TTL + Duration::from_millis(1)));
     }
 }

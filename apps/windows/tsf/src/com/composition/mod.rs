@@ -53,7 +53,9 @@ pub(crate) fn apply(
             if !head.is_empty() || shared.has_composition() {
                 commit_text(shared, context, ec, head)?;
             }
-            if caret::next_is(context, ec, closer)
+            let recent_left = caret_by_keys(context) && shared.take_recent_injected_left();
+            if recent_left
+                || caret::next_is(context, ec, closer)
                 || (transitory(context) && control::next_char() == Some(closer))
             {
                 move_caret(shared, context, ec, 1)?;
@@ -103,6 +105,9 @@ pub(crate) fn apply(
 fn move_caret(shared: &Shared, context: &ITfContext, ec: u32, delta: i32) -> Result<()> {
     if !caret_by_keys(context) {
         return caret::move_caret(context, ec, delta);
+    }
+    if delta < 0 {
+        shared.note_injected_left(delta.unsigned_abs());
     }
     shared.ignore_shift_events(press_arrow(delta > 0, delta.unsigned_abs()));
     Ok(())
