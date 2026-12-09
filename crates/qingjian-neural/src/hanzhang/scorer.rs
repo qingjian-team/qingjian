@@ -404,7 +404,7 @@ fn weight_dtype(device: &Device) -> DType {
 }
 
 /// CPU 上有 AVX2 + FMA 时缺省把线性层量化成 int8：f32 权重是文件（f16）的两倍大，量化后约为文件的一半，
-/// 还更快；对比见 `docs/notes/crate-notes.md` 的 qingjian-neural 一节。
+/// 还更快。
 fn quantizes(device: &Device) -> bool {
     device.is_cpu() && Q8Matrix::supported() && std::env::var("QINGJIAN_NEURAL_DTYPE").is_err()
 }

@@ -1,6 +1,5 @@
 //! 模型推理专用的线程池：Q8 矩阵乘与 candle 的 CPU 算子都走 rayon，缺省的全局池有几个逻辑核开几个线程，
 //! 一次只算一两百毫秒的小模型摊到二十个线程上并不更快，多出来的 CPU 几乎全是线程空转等活。
-//! 数字见 `docs/notes/crate-notes.md` 的 qingjian-neural 一节。
 
 use std::sync::OnceLock;
 
