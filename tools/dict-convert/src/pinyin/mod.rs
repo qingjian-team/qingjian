@@ -21,6 +21,25 @@ pub use crate::pinyin::options::PinyinOptions;
 
 use crate::error::ConvertError;
 
+/// 带调元音折成不带调的 ASCII（`ā` → `a`，`ǖ` → `u`）。
+///
+/// 数据源里 `阿` 的读音是 `ā`：直接拿首字符判 ASCII 会被整批丢掉（阿、爱、安、二、欧 这些
+/// 零声母字全是这样），所以先折再取。
+fn without_tone(c: char) -> Option<char> {
+    Some(match c {
+        'ā' | 'á' | 'ǎ' | 'à' => 'a',
+        'ē' | 'é' | 'ě' | 'è' | 'ê' | 'ế' | 'ề' => 'e',
+        'ī' | 'í' | 'ǐ' | 'ì' => 'i',
+        'ō' | 'ó' | 'ǒ' | 'ò' => 'o',
+        'ū' | 'ú' | 'ǔ' | 'ù' => 'u',
+        'ǖ' | 'ǘ' | 'ǚ' | 'ǜ' | 'ü' => 'v',
+        'ń' | 'ň' | 'ǹ' => 'n',
+        'ḿ' => 'm',
+        c if c.is_ascii_alphabetic() => c,
+        _ => return None,
+    })
+}
+
 /// 一条拼音数据：字 → 首字母。
 pub struct PinyinTable {
     initials: HashMap<char, char>,
@@ -59,13 +78,10 @@ impl PinyinTable {
             if parts.next().is_some() {
                 polyphonic += 1;
             }
-            let Some(initial) = first.chars().next() else {
+            let Some(initial) = first.chars().find_map(without_tone) else {
                 continue;
             };
-            let initial = initial.to_ascii_lowercase();
-            if initial.is_ascii_alphabetic() {
-                initials.insert(ch, initial);
-            }
+            initials.insert(ch, initial.to_ascii_lowercase());
         }
         Self {
             initials,

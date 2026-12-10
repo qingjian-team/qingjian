@@ -32,7 +32,7 @@ pub struct CodePaths<'a> {
     /// 码表来源表（笔画 / 拼音 / 部首三套之一，`字\t码` 格式）。
     pub stroke: Option<&'a Path>,
 
-    /// 码表方案：`stroke`（缺省）/ `pinyin` / `radical`，决定缺省文件名与元数据。
+    /// 码表方案：`stroke`（缺省）/ `radical`，决定缺省文件名与元数据。
     pub scheme: Option<&'a str>,
 
     /// 取码用的词库。
@@ -205,11 +205,6 @@ fn aux_scheme_toml(scheme: &str) -> Option<String> {
             "OFL-1.1",
             "单字前 4 笔 + 末笔；词组每字首笔。数据来自 CNS11643 筆順資料与大陆序覆盖表。",
         ),
-        "pinyin" => (
-            "拼音",
-            "MIT",
-            "单字取拼音首字母（多音字取常用读音）；词组每字首字母。数据来自 mozillazg/pinyin-data。",
-        ),
         "radical" => (
             "部首",
             "CC BY 3.0",
@@ -242,24 +237,18 @@ fn write_aux_scheme_dir(table_qj: &Path, scheme: &str) -> Result<(), ConvertErro
     std::fs::create_dir_all(&root)?;
     std::fs::write(root.join("scheme.toml"), toml)?;
     std::fs::copy(table_qj, root.join("table.qj"))?;
-    tracing::info!(dir = %root.display(), "已写方案目录");
+    tracing::info!(dir = %root.display(), "aux scheme directory written");
     Ok(())
 }
 
 /// 按方案取元数据的缺省值：名称 / 许可 / 署名 / 来源都是随包数据的决定。
 fn codes_metadata_for(mut metadata: Metadata, table: &Path, scheme: &str) -> Metadata {
     let (name, license, attribution, source) = match scheme {
-        "pinyin" => (
-            "拼音",
-            "MIT",
-            "mozillazg/pinyin-data",
-            "https://github.com/mozillazg/pinyin-data",
-        ),
         "radical" => (
             "部首",
             "CC BY 3.0",
             "開放詞典網拆字字典",
-            "https://github.com/rime/rime-essay",
+            "https://github.com/rime/rime-essay?tab=readme-ov-file#拆字字典",
         ),
         _ => (CODES_NAME, CODES_LICENSE, CODES_ATTRIBUTION, CODES_SOURCE),
     };
@@ -350,7 +339,7 @@ mod tests {
     /// `type`、`name`、`table`、`[words]` 的三条公式。
     #[test]
     fn generated_scheme_toml_is_well_formed() {
-        for scheme in ["stroke", "pinyin", "radical"] {
+        for scheme in ["stroke", "radical"] {
             let text = aux_scheme_toml(scheme).expect("内置方案应当有模板");
             let value: toml::Value = toml::from_str(&text).expect("生成的 scheme.toml 应当能解析");
             assert_eq!(value.get("type").and_then(|v| v.as_str()), Some("aux"));
