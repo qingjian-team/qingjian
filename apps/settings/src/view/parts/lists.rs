@@ -67,21 +67,28 @@ pub fn entry_row(
         }
         None => checkbox,
     };
-    let source = if entry.bundled {
-        tr("lists.bundled")
+    // 「随包 / 导入」只对码表有意义：词库页里随包领域词库单独一节，
+    // 在线下载的词库也不该被标成「导入」。
+    let source = if kind == Kind::CodeTable {
+        Some(if entry.bundled {
+            tr("lists.bundled")
+        } else {
+            tr("lists.imported")
+        })
     } else {
-        tr("lists.imported")
+        None
     };
     let detail = if entry.broken {
         tr("lists.broken").to_owned()
-    } else if entry.license.is_empty() {
-        format!("{} · {source}", count(entry.entries))
     } else {
-        format!(
-            "{} · {} · {source}",
-            count(entry.entries),
-            license_label(&entry.license)
-        )
+        let mut parts = vec![count(entry.entries)];
+        if !entry.license.is_empty() {
+            parts.push(license_label(&entry.license));
+        }
+        if let Some(source) = source {
+            parts.push(source.to_owned());
+        }
+        parts.join(" · ")
     };
     let detail = text(ui, page, &detail)?;
     let mut trailing = vec![detail];
