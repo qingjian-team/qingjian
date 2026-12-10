@@ -382,6 +382,9 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 显示属性枚举的 COM 输出槽可能未初始化，必须 `ptr::write` 写入，不能用 Rust 赋值（会释放一个野指针）；有原生 vtable 单测。
 - 数字 / OEM 标点 / 空格按当前布局用 `ToUnicodeEx` 解析（flag bit 2 免得改键盘状态）。没在组句的数字在 `OnTestKeyDown` 先问 Server：放行就不吃，免得 `InsertTextAtSelection` 在数字密码框里倒序。
 - 光标矩形统一报物理像素：`GetTextExt` 不可用时用 `GetGUIThreadInfo` 兜底，逻辑坐标经 `LogicalToPhysicalPointForPerMonitorDPI` 换算，否则非 PerMonitorV2 宿主在缩放屏上候选窗漂移（#167）。
+- 量到的矩形先看形状再用（`anchor::has_layout`：高为正、宽高不全小于 2 像素）：AutoCAD 对折叠 / 空范围返回屏幕角的高 0 矩形，中心点在屏内、宽度为 1，空矩形与屏幕外两道判据都拦不住，补行高后会变成 1 像素宽的竖条，更分不出真假（#167）。
+- 组句文字写进文档之前先量一次插入点作段首种子：Firefox 在组句刚建立的那一拍对 `GetTextExt` 返回 `TS_E_NOLAYOUT`，此时插入点还没进改动区，能量到（#167）。
+- 报位置时量不到可信矩形：本拍不报（Server 没有矩形就不画窗），由轮询定时器每拍开只读会话补量，每键最多 6 拍（约 480 ms），用尽才报鼠标位置。首键因此晚约 80 ms 出现，换来不先闪在鼠标处再跳回光标（#167）。
 - 任务栏「中 / 英」图标右键菜单：DLL 转发 `ShowMenu` 并让出前台权，Server 在独立线程的助手窗口上弹；在宿主（`explorer.exe` / `InputHost.dll`）UI 线程跑 Win32 模态菜单会让 explorer 崩溃（#1232 / #1219 / #1261）。
 
 **候选窗**
