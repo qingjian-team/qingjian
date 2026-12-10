@@ -395,6 +395,11 @@ impl Theme {
         Ok(theme.with_dark(dark))
     }
 
+    /// 现在用的是不是深色外观（锁定外观时是锁定的那种）。
+    pub(crate) fn is_dark(&self) -> bool {
+        self.dark
+    }
+
     /// 同一主题换外观；主题锁定了外观（`meta.appearance`）时不换。
     pub fn with_dark(&self, dark: bool) -> Self {
         Self {

@@ -64,10 +64,12 @@ Besides solid colours, parts such as the window and the highlight can be filled 
 
 - `slice` is the width of the image's four edges (top, right, bottom, left) that aren't stretched, in image pixels: when the window grows, the corners keep their shape and only the middle stretches. Without it, the whole image stretches.
 - `scale` says what resolution the image is; write 2 for an image drawn at 2× size.
+- With `"repeat": "round"`, the edges and middle are tiled with whole copies instead of stretched: the count is rounded to the nearest whole number and each copy is scaled slightly to fill the length exactly. Use it for repeating patterns such as airmail stripes, film sprocket holes or stitching, which then keep their shape along the edge without half copies at the ends. Without `slice`, the whole image is tiled, which suits fabric or paper textures. The default is `"stretch"`.
 - SVG images are sharp at any scale and need no `scale`. Their width and height are the displayed size (in points), and `slice` uses the same unit; draw them at their actual size, since oversized drawings use more memory.
 - Text in SVG isn't displayed, so convert it to outlines before exporting; bitmaps embedded in an SVG and external files it references aren't displayed either, so use separate PNGs for bitmaps.
 - Gradients are written as `{ "linear": 90, "stops": ["#ffb7d5", "#ffffff"] }` (an angle of 90 runs left to right).
-- If the background is a light image, text becomes hard to read in the dark appearance; add `"appearance": "light"` to `meta` to keep the theme light at all times.
+- A fill can differ by appearance: `{ "light": { "image": "images/day.svg" }, "dark": { "image": "images/night.svg" } }`, with any of the fills above (color, gradient or image) on each side.
+- If the background is a light image, text becomes hard to read in the dark appearance: give the dark appearance its own image as above, or add `"appearance": "light"` to `meta` to keep the theme light at all times.
 
 ## Shadows
 

@@ -28,7 +28,7 @@ pub(crate) use box_spec::BoxSpec;
 pub(crate) use direction::Direction;
 pub(crate) use edges::Edges;
 pub(crate) use effect::EffectSpec;
-pub(crate) use fill::{FillSpec, StopSpec};
+pub(crate) use fill::{FillSpec, RepeatSpec, StopSpec};
 pub(crate) use kind::NodeKind;
 pub(crate) use length::Length;
 pub(crate) use position::Position;

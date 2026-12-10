@@ -1,5 +1,6 @@
 //! 主题继承：`"extends": "qingjian"` 以那个内置主题为底，本文件写的覆盖上去。在 JSON 层合并：
-//! 对象逐键合并（`variables` 只写要改的几个颜色即可），数组与标量整个替换（`children` 写了就是整组换掉）。
+//! 对象逐键合并（`variables` 只写要改的几个颜色即可），数组与标量整个替换（`children` 写了就是整组换掉）；
+//! 两边是不同种的填充或颜色（见 [`fill_kind`]）时也整个替换，不然两种写法的键混在一起会读成底主题那种。
 
 use serde_json::{Map, Value};
 
@@ -60,12 +61,30 @@ fn resolve_value(
     Ok(merged)
 }
 
-/// 把 `over` 合并进 `base`：两边都是对象就逐键递归，否则整个替换。
+/// 把 `over` 合并进 `base`：两边都是对象、又不是两种不同的填充时逐键递归，否则整个替换。
 pub(super) fn merge(base: &mut Value, over: Value) {
     match (base, over) {
-        (Value::Object(base), Value::Object(over)) => merge_objects(base, over),
+        (Value::Object(base), Value::Object(over)) if fill_kind(base) == fill_kind(&over) => {
+            merge_objects(base, over)
+        }
         (base, over) => *base = over,
     }
+}
+
+/// 对象是哪种填充或颜色：线性 / 径向渐变、图片、按外观分开、条件颜色；都不是为 `None`。
+/// 同一种（比如两边都按外观分开）仍逐键合并，只写 `light` 就只改浅色。
+fn fill_kind(object: &Map<String, Value>) -> Option<&'static str> {
+    [
+        ("linear", "linear"),
+        ("radial", "radial"),
+        ("image", "image"),
+        ("light", "appearance"),
+        ("dark", "appearance"),
+        ("if", "switch"),
+    ]
+    .into_iter()
+    .find(|(key, _)| object.contains_key(*key))
+    .map(|(_, kind)| kind)
 }
 
 fn merge_objects(base: &mut Map<String, Value>, over: Map<String, Value>) {
@@ -104,6 +123,25 @@ mod tests {
         assert_eq!(
             merged,
             serde_json::json!({ "a": { "x": 1, "y": [3] }, "b": "keep", "c": 1 })
+        );
+    }
+
+    #[test]
+    fn a_different_kind_of_fill_replaces_the_base_one() {
+        let base = |_: &str| {
+            Some(
+                r##"{ "f": { "image": "bg.png", "slice": [8, 8, 8, 8] }, "v": { "light": "#fff", "dark": "#000" } }"##,
+            )
+        };
+        let json = r##"{ "extends": "b", "f": { "light": { "image": "day.svg" }, "dark": "@x" }, "v": { "light": "#eee" } }"##;
+        let merged = resolve(jsonc::parse(json).unwrap(), &base, "root").unwrap();
+        assert_eq!(
+            merged["f"],
+            serde_json::json!({ "light": { "image": "day.svg" }, "dark": "@x" })
+        );
+        assert_eq!(
+            merged["v"],
+            serde_json::json!({ "light": "#eee", "dark": "#000" })
         );
     }
 

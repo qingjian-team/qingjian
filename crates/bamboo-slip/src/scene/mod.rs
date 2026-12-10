@@ -38,7 +38,7 @@ use tiny_skia::Pixmap;
 
 pub use box_paint::BoxPaint;
 pub use effect::{Effect, EffectKind};
-pub use fill::Fill;
+pub use fill::{Fill, NineSlice, SliceRepeat};
 pub use icon::Icon;
 pub use keyed::Keyed;
 pub use layer_place::LayerPlace;

@@ -20,7 +20,7 @@ use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
 use super::file::ThemeFile;
-use super::file::node::{FillSpec, NodeKind, NodeSpec};
+use super::file::node::{NodeKind, NodeSpec};
 
 /// 图片边长上限（像素）。
 const MAX_SIDE: u32 = 4096;
@@ -289,9 +289,7 @@ pub(super) fn image_paths(file: &ThemeFile) -> Vec<String> {
     ];
     let fills = fills.into_iter().chain(&keyboard.dimmed_fill);
     for fill in fills {
-        if let FillSpec::Image { image, .. } = fill {
-            paths.push(image.clone());
-        }
+        paths.extend(fill.images().into_iter().map(str::to_owned));
     }
     paths
 }
@@ -299,8 +297,8 @@ pub(super) fn image_paths(file: &ThemeFile) -> Vec<String> {
 /// 收集节点树里的图片路径。
 fn collect(node: &NodeSpec, out: &mut Vec<String>) {
     if let NodeKind::Frame { fill, children, .. } = &node.kind {
-        if let Some(FillSpec::Image { image, .. }) = fill {
-            out.push(image.clone());
+        if let Some(fill) = fill {
+            out.extend(fill.images().into_iter().map(str::to_owned));
         }
         for child in children {
             collect(child, out);

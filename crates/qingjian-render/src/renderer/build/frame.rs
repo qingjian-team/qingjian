@@ -13,10 +13,10 @@ use super::layout_style;
 use super::{Builder, Context};
 use crate::theme::Theme;
 use crate::theme::file::ColorSpec;
-use crate::theme::file::node::{BoxSpec, FillSpec, NodeKind, NodeSpec, Span, StopSpec};
+use crate::theme::file::node::{BoxSpec, FillSpec, NodeKind, NodeSpec, RepeatSpec, Span, StopSpec};
 use bamboo_slip::Color;
 use bamboo_slip::RenderError;
-use bamboo_slip::{BoxPaint, Fill, Visual};
+use bamboo_slip::{BoxPaint, Fill, NineSlice, SliceRepeat, Visual};
 
 impl Builder<'_> {
     pub(super) fn frame(
@@ -202,7 +202,7 @@ pub(in crate::renderer) fn resolve_fill(
             })
             .collect()
     };
-    Some(match fill {
+    Some(match fill.for_appearance(theme.is_dark()) {
         FillSpec::Color(spec) => Fill::Solid(color(spec)),
         FillSpec::Linear { linear, stops: s } => Fill::Linear {
             angle: *linear,
@@ -216,17 +216,40 @@ pub(in crate::renderer) fn resolve_fill(
             image,
             slice,
             scale: image_scale,
-        } => match theme.svg(image) {
-            Some(svg) => Fill::Svg {
-                image: svg,
-                slice: *slice,
-                px_per_unit: scale,
-            },
-            None => Fill::Image {
-                pixmap: theme.image(image)?,
-                slice: *slice,
-                pixels_per_px: image_scale / scale,
-            },
-        },
+            repeat,
+        } => {
+            // 平铺不写切边时整张图当中间那块铺
+            let slice = match (slice, repeat) {
+                (Some(edges), _) => Some(NineSlice {
+                    edges: *edges,
+                    repeat: slice_repeat(*repeat),
+                }),
+                (None, RepeatSpec::Round) => Some(NineSlice {
+                    edges: [0.0; 4],
+                    repeat: SliceRepeat::Round,
+                }),
+                (None, RepeatSpec::Stretch) => None,
+            };
+            match theme.svg(image) {
+                Some(svg) => Fill::Svg {
+                    image: svg,
+                    slice,
+                    px_per_unit: scale,
+                },
+                None => Fill::Image {
+                    pixmap: theme.image(image)?,
+                    slice,
+                    pixels_per_px: image_scale / scale,
+                },
+            }
+        }
+        FillSpec::Adaptive { .. } => unreachable!("for_appearance resolves adaptive fills"),
     })
+}
+
+fn slice_repeat(repeat: RepeatSpec) -> SliceRepeat {
+    match repeat {
+        RepeatSpec::Stretch => SliceRepeat::Stretch,
+        RepeatSpec::Round => SliceRepeat::Round,
+    }
 }
