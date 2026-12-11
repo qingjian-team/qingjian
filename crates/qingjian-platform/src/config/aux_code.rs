@@ -26,7 +26,7 @@ impl AuxCodeConfig {
         !self.disabled.iter().any(|d| d == stem)
     }
 
-    /// 没选方案时先试哪一套：随包三套里笔画排第一（与历史行为一致，也是取码最不需要学的一套）。
+    /// 没选方案时先试哪一套：随包两套里笔画排第一（与历史行为一致，也是取码最不需要学的一套）。
     pub const DEFAULT_SCHEME: &str = "aux-stroke";
 
     /// 从可用的几套里挑当前用的。
@@ -63,13 +63,14 @@ mod tests {
     /// 选了的优先，其次随包笔画，最后第一套没被关掉的。
     #[test]
     fn picks_the_chosen_then_stroke_then_any() {
-        let ids = ["aux-radical", "aux-pinyin", "aux-stroke"];
-        assert_eq!(cfg("aux-pinyin", &[]).pick(ids), Some("aux-pinyin"));
+        // 随包的只剩笔画、部首两套；my-table 是用户自己导入的一张
+        let ids = ["aux-radical", "aux-stroke", "my-table"];
+        assert_eq!(cfg("aux-radical", &[]).pick(ids), Some("aux-radical"));
         assert_eq!(cfg("", &[]).pick(ids), Some("aux-stroke"));
         assert_eq!(cfg("", &["aux-stroke"]).pick(ids), Some("aux-radical"));
         assert_eq!(cfg("gone", &[]).pick(ids), Some("aux-stroke"));
         assert_eq!(
-            cfg("", &["aux-stroke", "aux-radical", "aux-pinyin"]).pick(ids),
+            cfg("", &["aux-stroke", "aux-radical", "my-table"]).pick(ids),
             None
         );
         // 用户自己导的码表（不带 aux- 前缀）也一样按「选了就用」走

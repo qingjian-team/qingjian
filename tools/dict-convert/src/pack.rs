@@ -29,7 +29,7 @@ const CODES_SOURCE: &str = "https://data.gov.tw/dataset/5961";
 /// `pack codes` 的三个路径（`model`、`wordlist`、`pronunciations`、`codetable` 只用 `output`）。都不给时都从 `out_dir` 里找。
 #[derive(Debug, Default)]
 pub struct CodePaths<'a> {
-    /// 码表来源表（笔画 / 拼音 / 部首三套之一，`字\t码` 格式）。
+    /// 码表来源表（笔画 / 部首两套之一，`字\t码` 格式）。
     pub stroke: Option<&'a Path>,
 
     /// 码表方案：`stroke`（缺省）/ `radical`，决定缺省文件名与元数据。
@@ -167,7 +167,7 @@ pub fn pack(
             report(&out, total, started);
         }
         PackKind::Codes => {
-            // 三套原生码表：笔画 / 拼音 / 部首，统一 `字\t码` 表 → `.qj`
+            // 两套原生码表：笔画 / 部首，统一 `字\t码` 表 → `.qj`
             let scheme = paths.scheme.unwrap_or("stroke");
             let table = paths
                 .stroke
@@ -195,9 +195,9 @@ pub fn pack(
 
 /// `pack codes` 的元数据缺省值：名称、许可、署名、来源都是这份产品数据的决定
 /// （许可依据见 `docs/design/aux-code.md` 的「许可」一节），调用方不用重复给，给了的以给的为准。
-/// 三套辅码方案的 `scheme.toml` 内容：名字、码表文件名、词码公式。
+/// 两套辅码方案的 `scheme.toml` 内容：名字、码表文件名、词码公式。
 ///
-/// 词码规则三套一样——**每字取首码**：二字 2 码、三字 3 码、四字及以上取前三字与末字。
+/// 词码规则两套一样——**每字取首码**：二字 2 码、三字 3 码、四字及以上取前三字与末字。
 fn aux_scheme_toml(scheme: &str) -> Option<String> {
     let (name, license, description) = match scheme {
         "stroke" => (
