@@ -23,6 +23,7 @@ mod fourteen_key;
 mod fuzzy;
 mod general;
 mod generated;
+mod gestures;
 mod held;
 mod learning;
 mod lookup;

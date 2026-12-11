@@ -238,7 +238,7 @@ internal object Native {
     external fun panelCommon(userDir: String, group: String): String?
 
     /**
-     * 光标前那个「词」有多长（按字符算），删一词手势按它定边界。
+     * 光标前那个「词」有多长（按 UTF-16 单位算，与 `deleteSurroundingText` 一致），删一词手势按它定边界。
      *
      * 实现在 `qingjian_core::text::word_tail_length`，各平台共用一份，别在壳里再写一遍。
      */
