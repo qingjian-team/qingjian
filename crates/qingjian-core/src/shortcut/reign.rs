@@ -21,7 +21,6 @@ use jiff::civil::Date;
 use tyme4rs::tyme::Culture;
 
 use super::lunar::{self, Precision};
-use tyme4rs::tyme::solar::SolarDay;
 
 /// 一条年号记录。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,12 +174,11 @@ impl ReignTable {
     /// 只有年是 [`Self::year_forms`]，年月日是 [`Self::forms_at`]。
     pub fn forms(&self, date: Date) -> Vec<String> {
         let (year, month) = (date.year(), u8::try_from(date.month()).unwrap_or(1));
-        let lunar = SolarDay::from_ymd(
-            isize::from(year),
-            usize::from(month),
-            usize::try_from(date.day()).unwrap_or(1),
-        )
-        .get_lunar_day();
+        // 农历换算不出来（公元前、1582-10-05..14）就不出年号：这两类日期传给
+        // tyme4rs 的 `SolarDay::from_ymd` 会直接 panic，输入法不能跟着崩
+        let Some(lunar) = lunar::day_of(date) else {
+            return Vec::new();
+        };
         let lunar_month = lunar.get_lunar_month().get_name();
         let lunar_day = lunar.get_name();
 
