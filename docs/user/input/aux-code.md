@@ -43,13 +43,12 @@ description: 在拼音之后补几个字母，把候选缩小到想要的词：�
 
 ## 码表
 
-随包三套，都在「辅码方案」里选，不用另找码表：
+两套方案，取码与用途如下：
 
-| 方案 | 单字怎么取码 | 词怎么取码 |
-|---|---|---|
-| **笔画** | 前四笔加最后一笔：横 `h`、竖 `s`、撇 `p`、点与捺 `n`、折 `z` | 每个字的第一笔；四字及更长的词取前三个字与最后一个字 |
-| **拼音** | 拼音的第一个字母（多音字取常用读音） | 每个字的第一个字母 |
-| **部首** | 部首读音的第一个字母，部首按拆字的第一块算（你 → 人 → `r`） | 每个字部首的第一个字母 |
+| 方案 | 单字怎么取码 | 词怎么取码 | 适合 |
+|---|---|---|---|
+| **笔画**（缺省，已随包） | 前四笔加最后一笔：横 `h`、竖 `s`、撇 `p`、点与捺 `n`、折 `z` | 每个字的第一笔；四字及更长的词取前三个字与最后一个字 | 分不清同音词时最有效 |
+| **部首**（还没随包，见下） | 部首读音的第一个字母，部首按拆字的第一块算（你 → 人 → `r`） | 每个字部首的第一个字母 | 记得住字形、想要一个字母定一字 |
 
 自己造的词、导入词库里的词也按所选方案的同一条规则算码。没选过方案时用笔画。
 
@@ -63,22 +62,18 @@ description: 在拼音之后补几个字母，把候选缩小到想要的词：�
 打开「设置 → 输入 → 辅码 → 候选上显示码」后，码用方括号紧跟在候选词后面显示，例如 `鹤[rbm] crane`。
 不进辅码也能看：纯拼音打字时候选就带着每个词的码，方便边打边记；进了辅码显示的则是对上当前输入的那条码。
 
-## 随包的三套方案
+## 自己生成随包方案
 
-| 方案 | 码怎么取 | 适合 |
-|---|---|---|
-| 笔画（缺省） | 单字前四笔 + 末笔，横 `h` 竖 `s` 撇 `p` 点与捺 `n` 折 `z`；词每字首笔，四字以上取前三字与末字 | 分不清同音词时最有效 |
-| 部首 | 单字取拆字表里第一块部件的读音首字母；词每字部首首字母 | 记得住字形、想要一个字母定一字 |
-| 拼音 | 单字取读音首字母（多音字取常用读音）；词每字首字母 | 按读音补码（简拼、双拼直接辅码）；同音词码相同，筛不掉同音词 |
-
-三套都由 `tools/dict-convert` 生成，写在 `schemes/aux-<方案>/` 下（`scheme.toml` + `table.qj`），
-打包时随安装包一起发；自己导入的码表与它们并存，互不影响。
-
-生成命令：
+两套都由 `tools/dict-convert` 生成：先从源数据算一张 `字\t码` 表，再用 `pack codes` 打成 `.qj`，并在**输出目录**下写出 `schemes/aux-<方案>/`（`scheme.toml` + `table.qj`）：
 
 ```bash
-dict-convert stroke                 # 笔画
-dict-convert radical                # 部首（读拆字表第 4 列的拆法读音）
-dict-convert pinyin                 # 拼音（读音先去声调再取首字母）
-dict-convert pack codes --scheme stroke|pinyin|radical --input codes/<方案>.tsv --out codes/<方案>.qj
+dict-convert stroke                      # 笔画 → codes/stroke.tsv
+dict-convert radical                     # 部首（读拆字表第 4 列的拆法读音）→ codes/radical.tsv
+dict-convert pack codes --scheme stroke   # → codes/stroke.qj 与 schemes/aux-stroke/
+dict-convert pack codes --scheme radical  # → codes/radical.qj 与 schemes/aux-radical/
 ```
+
+`pack codes` 缺省从输出目录读 `codes/<方案>.tsv`、写到 `codes/<方案>.qj`；要换输入、输出用 `--stroke`、`--output`。
+
+**各平台的安装包目前还没把这两套方案完整打进去**：打包清单 `tools/release/dicts.lock` 里只有笔画码表 `codes/stroke.qj`，部首码表与两套的 `schemes/aux-<方案>/` 都还没有。
+所以现在开箱可用的是笔画；要用部首，按上面的命令生成后，把整个 `schemes/aux-radical/` 文件夹放进[数据文件夹](../advanced/data-files.md)的 `custom/schemes/`，或者直接按前面「导入码表」导入 `codes/radical.qj`。
