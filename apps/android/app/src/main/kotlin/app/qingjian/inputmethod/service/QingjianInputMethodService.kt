@@ -3,10 +3,8 @@ package app.qingjian.inputmethod.service
 import app.qingjian.inputmethod.service.input.deleteLine
 import app.qingjian.inputmethod.service.input.deleteWord
 import app.qingjian.inputmethod.service.input.endDeleteDrag
-import app.qingjian.inputmethod.service.input.onBackspaceUp
 import app.qingjian.inputmethod.service.input.moveDeletePointer
 import app.qingjian.inputmethod.service.input.beginDeleteDrag
-import app.qingjian.inputmethod.service.input.restoreWord
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -220,6 +218,9 @@ class QingjianInputMethodService :
             if (gameSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }
         composer.englishCandidates = settings.englishCandidates
+        // 删除键手势的两个「逐字」开关：拖删、左划删词都按它决定一步删多少（见 ComposerDrag）
+        composer.deleteByCharChinese = settings.flickDeleteByCharChinese
+        composer.deleteByCharEnglish = settings.flickDeleteByCharEnglish
         engine.setAppearance(settings.theme, settings.textSize.scale)
         cloud.sync(settings)
         // 布局没变时 layout 的 setter 不会重设方案，双拼方案、混输这些改了也得补上
@@ -754,16 +755,12 @@ class QingjianInputMethodService :
     override fun onDeleteLine() = composer.deleteLine()
 
     override fun onDeleteWord() = composer.deleteWord()
-    override fun onMoveDeletePointer(steps: Int, byCharChinese: Boolean, byCharEnglish: Boolean) {
-        composer.moveDeletePointer(steps, byCharChinese, byCharEnglish)
-    }
+
+    override fun onMoveDeletePointer(steps: Int) = composer.moveDeletePointer(steps)
+
     override fun onEndDeleteDrag() = composer.endDeleteDrag()
-    override fun onBackspaceUp() = composer.onBackspaceUp()
-    override fun preeditActive() = composer.composingNow
 
     override fun onBeginDeleteDrag() = composer.beginDeleteDrag()
-
-    override fun onRestoreWord() = composer.restoreWord()
 
     // 回车键写的字（发送、搜索…）照搬到面板右边的键上；多行框没有动作，写「完成」
     override fun openVoicePanel(actions: VoicePanel.Actions): VoicePanel? =

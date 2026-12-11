@@ -25,20 +25,6 @@ import kotlin.math.hypot
  * 顶排的按键气泡要画到候选条上，父容器得关 clipChildren。
  */
 @SuppressLint("ViewConstructor")
-/**
- * 横拖换步数：只跟「离按下点的总位移」和「一格多宽」有关，与这一笔收到多少个 MOVE 事件无关。
- *
- * 单独拎出来是为了能直接单测：同一个总位移，拆成 1 次 MOVE 和拆成 4 次 MOVE 必须算出同一个步数
- * —— 这正是「慢划多吃字符」那个缺陷的判据（旧实现每跨一格就把锚点挪到手指处，于是事件越密删得越多）。
- */
-internal object DragSteps {
-    /** 整数格截断，向零取整；右移为负。 */
-    fun of(dx: Float, step: Float): Int {
-        if (step <= 0f) return 0
-        return (dx / step).toInt()
-    }
-}
-
 class KeyboardView(
     context: Context,
     palette: Palette,
@@ -88,28 +74,19 @@ class KeyboardView(
         /** 左拖删词：手势开始，清掉上一笔的账。 */
         fun onBeginDeleteDrag()
 
-        /** 左拖删词时往回滑：把这一笔刚删掉的那一段放回光标前；没有可放回的了返回 false。 */
-        fun onRestoreWord(): Boolean
-
         /** 删除键上往左划：删掉光标前的一个词。 */
         fun onDeleteWord(): Boolean
 
-    /**
-     * 拖删时滑过了 [steps] 格：负数是往左删，正数是往右放回。
-     *
-     * 仿 HeliBoard 的 `onMoveDeletePointer`：键盘只报格数，删/放回与记账都在壳里，
-     * [byCharChinese] / [byCharEnglish] 是「逐字」开关。
-     */
-    fun onMoveDeletePointer(steps: Int, byCharChinese: Boolean, byCharEnglish: Boolean)
+        /**
+         * 拖删时滑过了 [steps] 格：正数是往左删，负数是往右放回。
+         *
+         * 仿 HeliBoard 的 `onMoveDeletePointer`：键盘只报格数，删/放回与记账都在壳里
+         * （「中文逐字」「英文逐字」两个开关也在壳上，键盘不必知道「词还是字」）。
+         */
+        fun onMoveDeletePointer(steps: Int)
 
-    /** 一笔拖删结束（松手）：壳把这一笔净删掉的上屏文字记成一条「撤销」。 */
-    fun onEndDeleteDrag()
-
-    /** 删除键松手（没进拖删）：长按连删也要能「撤销」。 */
-    fun onBackspaceUp()
-
-    /** 当前是不是在组句（预编辑还没上屏）：拖删的步数上限要对两种情况分开算。 */
-    fun preeditActive(): Boolean
+        /** 一笔拖删结束（松手）：壳把这一笔净删掉的上屏文字记成一条「撤销」。 */
+        fun onEndDeleteDrag()
     }
 
     private val metrics = KeyboardMetrics(
@@ -178,9 +155,9 @@ class KeyboardView(
     private var deleteAnchorY = 0f
     private var deleteWords = false
 
-    /** 这一笔已经执行过的步数。起点固定不动，步数只由「离起点的总位移」算，
-     *  所以手指抖动不会像「锚点前进」那样一点点累积成多删。 */
-    private var deleteApplied = 0
+    /** 这一笔的步数记账：起点固定不动，目标步数只由「离起点的总位移」算，
+     *  所以手指抖动不会像「锚点前进」那样一点点累积成多删。见 [DragLedger]。 */
+    private val deleteLedger = DragLedger()
 
     /**
      * 可能是划键的那根手指与它落下的键（[Key.flick]，开着「上滑输入」时）；-1 是没在看。
@@ -411,9 +388,10 @@ class KeyboardView(
                 }
                 val choosing = pointer == longPressPointer && choicePopup.showing
                 val movedCursor = pointer == spacePointer && cursorMode
-                val deletedWords = pointer == deletePointer && deleteWords
-                if (pointer == deletePointer || slot?.key == Key.Backspace) {
-                    if (deletedWords) listener.onEndDeleteDrag() else listener.onBackspaceUp()
+                // 一笔拖删到此结束：把净删掉的上屏文字记成一条「撤销」。单点、长按连删不记 ——
+                // 那是原来的退格体验，「撤销」只留给手势删除（上划、下滑、左拖）
+                if (wasDragging) listener.onEndDeleteDrag()
+                if (pointer == deletePointer) {
                     deletePointer = -1
                     deleteWords = false
                 }
@@ -436,7 +414,7 @@ class KeyboardView(
                     spoke -> listener.onVoiceRelease(cancel = false)
                     movedCursor -> Unit
                     // 左拖已经边滑边删过了，抬手不再按点按删一个字
-                    deletedWords -> Unit
+                    wasDragging -> Unit
                     slot != null -> listener.onKey(slot.key)
                 }
             }
@@ -668,8 +646,9 @@ class KeyboardView(
      * 与空格横滑挪光标是同一套换算：滑过的距离换成步数，一步一下、一步一轻震。
      * 一进这个模式就把这一笔记成划键作废（[flickBroken]）、并撤掉连删 —— 抬手不再按点按或划键删一次。
      *
-     * 还在按着的时候往回（右）滑够一格就把刚删掉的那段**放回去**，一段一步；都放完了再往右滑
-     * 就什么也不做，抬手也不删。手指一松开，这一笔删掉的就定下了。
+     * 还在按着的时候往回（右）滑就把刚删掉的**一格**放回去，一格一步；滑回起点附近（总位移不到一格）
+     * 目标步数回到 0，最后一步照样放得回。都放完了再往右滑就什么也不做，抬手也不删。
+     * 手指一松开，这一笔删掉的就定下了。
      */
     private fun trackDelete(event: MotionEvent) {
         if (deletePointer < 0) return
@@ -683,28 +662,19 @@ class KeyboardView(
             if (!settings.flickDeleteWord) return
             if (abs(dx) <= step || abs(dx) <= abs(dy)) return
             deleteWords = true
-            deleteApplied = 0
+            deleteLedger.reset()
             flickBroken = true
             flickArmed = false
             timer.removeCallbacks(repeatBackspace)
             Haptics.hold(context)
             listener.onBeginDeleteDrag()
         }
-        // 进模式之后每滑过一格做一件事：往左删一段、往右放回一段；锚点按做过的步数推进，
-        // 所以「做多少」只由滑过的距离决定，与 MOVE 采样密度、按住多久都无关。
-        val steps = horizontalSteps(dx, step)
-        if (steps == 0) return
-        Haptics.tap(context)
-        // 起点固定：目标步数直接由总位移算出，和已执行的差值才是这次要做的量
-        val wanted = -steps
-        val delta = wanted - deleteApplied
+        // 进模式之后每滑过一格做一件事：往左删一格、往右放回一格。步数只由「离起点的总位移」算，
+        // 与 MOVE 采样密度、按住多久都无关
+        val delta = deleteLedger.delta(horizontalSteps(dx, step))
         if (delta == 0) return
-        deleteApplied = wanted
-        listener.onMoveDeletePointer(
-            delta,
-            settings.flickDeleteByCharChinese,
-            settings.flickDeleteByCharEnglish,
-        )
+        Haptics.tap(context)
+        listener.onMoveDeletePointer(delta)
     }
 
     /**
