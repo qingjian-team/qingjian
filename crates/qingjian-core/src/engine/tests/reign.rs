@@ -108,7 +108,7 @@ fn a_year_only_gets_the_era_and_the_lunar_year() {
 fn a_month_lists_every_lunar_month_it_touches() {
     let mut engine = engine_with_table();
     let texts = texts(&mut engine, "v1949.2");
-    // 1949 年 2 月横跨农历正月与二月
+    // 1949 年 2 月横跨农历正月与二月，两个农历月都属农历一九四九年
     assert!(
         texts.iter().any(|text| text == "民国三十八年正月"),
         "{texts:?}"
@@ -121,8 +121,38 @@ fn a_month_lists_every_lunar_month_it_touches() {
         texts.iter().any(|text| text == "农历一九四九年正月"),
         "{texts:?}"
     );
-    // 与到日那条一致：先给年份
-    assert!(texts.iter().any(|text| text == "民国三十八年"), "{texts:?}");
+    // 到月不再单给一条只有年份的写法：那一条按公历年算，会和农历年对不上
+    assert!(
+        !texts.iter().any(|text| text == "民国三十八年"),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_january_day_uses_the_lunar_year() {
+    let mut engine = engine_with_table();
+    // 1949-01-15 是农历戊子年腊月十七：农历年还是 1948，年号该算民国三十七年
+    let day = texts(&mut engine, "v1949.1.15");
+    assert!(
+        day.iter().any(|text| text == "民国三十七年腊月十七"),
+        "{day:?}"
+    );
+    assert!(
+        !day.iter().any(|text| text.starts_with("民国三十八年")),
+        "{day:?}"
+    );
+    // 同一个日期的到月精度也要是三十七年，两种精度不能互相矛盾
+    let month = texts(&mut engine, "v1949.1");
+    assert!(
+        month.iter().any(|text| text == "民国三十七年腊月"),
+        "{month:?}"
+    );
+    assert!(
+        !month
+            .iter()
+            .any(|text| text.starts_with("民国三十八年腊月")),
+        "{month:?}"
+    );
 }
 
 #[test]

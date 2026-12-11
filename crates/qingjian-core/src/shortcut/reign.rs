@@ -19,6 +19,7 @@
 
 use jiff::civil::Date;
 use tyme4rs::tyme::Culture;
+use tyme4rs::tyme::lunar::LunarMonth;
 
 use super::lunar::{self, Precision};
 
@@ -132,17 +133,19 @@ impl ReignTable {
     /// 按精度给年号写法，精度必须与输入对应：
     ///
     /// - 只有年份：`民国三十八年`（同年可能有两朝，都列）
-    /// - 到月：`民国三十八年正月`、`民国三十八年二月`（公历那个月横跨两个农历月就都给）
-    /// - 到日：`民国三十八年正月十一`
+    /// - 到月：`民国三十七年腊月`、`民国三十八年正月`（公历那个月横跨两个农历月就都给，
+    ///   各自的年份按农历年算）
+    /// - 到日：`民国三十七年腊月十七`
     ///
-    /// 改元前后的边界按 `起月` / `止月` 判，用的是该农历月第一天落在的公历年月。
+    /// 改元前后的边界按 `起月` / `止月` 判，用的是该农历月第一天落在的公历年月；
+    /// 「第几年」按农历年算（见 [`Reign::ordinal`]），免得公历年初、春节之前的日期
+    /// 把年份说大一年。
     pub fn forms_at(&self, date: Date, precision: Precision) -> Vec<String> {
         match precision {
             Precision::Year => self.year_forms(date.year()),
             Precision::Month => {
                 let month_number = u8::try_from(date.month()).unwrap_or(1);
-                // 与到日那条一致：先给年份，再给精确到月的那几条
-                let mut forms = self.year_forms(date.year());
+                let mut forms = Vec::new();
                 for month in lunar::months_in(date.year(), month_number) {
                     let Some(first) = lunar::first_day(&month) else {
                         continue;
@@ -150,16 +153,17 @@ impl ReignTable {
                     let Some(month_of_first) = u8::try_from(first.month()).ok() else {
                         continue;
                     };
+                    let Some(lunar_year) = lunar_year_of(&month) else {
+                        continue;
+                    };
                     for row in &self.rows {
                         if !row.covers(first.year(), month_of_first) {
                             continue;
                         }
-                        forms.push(format!(
-                            "{}{}{}",
-                            row.title,
-                            row.ordinal(first.year()),
-                            month.get_name()
-                        ));
+                        let Some(year_form) = row.ordinal(lunar_year) else {
+                            continue;
+                        };
+                        forms.push(format!("{}{}{}", row.title, year_form, month.get_name()));
                     }
                 }
                 forms
@@ -179,19 +183,24 @@ impl ReignTable {
         let Some(lunar) = lunar::day_of(date) else {
             return Vec::new();
         };
-        let lunar_month = lunar.get_lunar_month().get_name();
-        let lunar_day = lunar.get_name();
+        let lunar_month = lunar.get_lunar_month();
+        // 第几年按农历年算：公历 1–2 月春节之前，农历年还停在上一年
+        let Some(lunar_year) = i16::try_from(lunar_month.get_lunar_year().get_year()).ok() else {
+            return Vec::new();
+        };
+        let month_name = lunar_month.get_name();
+        let day_name = lunar.get_name();
 
         let mut forms = Vec::new();
         for row in &self.rows {
             if !row.covers(year, month) {
                 continue;
             }
-            let ordinal = row.ordinal(year);
-            let year_form = format!("{}{}", row.title, ordinal);
-            let day_form = format!("{year_form}{lunar_month}{lunar_day}");
-            forms.push(year_form);
-            forms.push(day_form);
+            let Some(year_form) = row.ordinal(lunar_year) else {
+                continue;
+            };
+            forms.push(format!("{}{}", row.title, year_form));
+            forms.push(format!("{}{year_form}{month_name}{day_name}", row.title));
         }
         forms
     }
@@ -203,16 +212,27 @@ impl ReignTable {
             if year < row.start_year || year > row.end_year {
                 continue;
             }
-            forms.push(format!("{}{}", row.title, row.ordinal(year)));
+            if let Some(year_form) = row.ordinal(year) {
+                forms.push(format!("{}{}", row.title, year_form));
+            }
         }
         forms
     }
 }
 
+/// 某个农历月属于哪个农历年。
+fn lunar_year_of(month: &LunarMonth) -> Option<i16> {
+    i16::try_from(month.get_lunar_year().get_year()).ok()
+}
+
 impl Reign {
-    /// 第几年：改元当年是元年。
-    fn ordinal(&self, year: i16) -> String {
-        ordinal_name(year - self.start_year + 1)
+    /// 第几年：改元当年是元年。传进来的必须是**农历年**。
+    ///
+    /// 农历年还停在改元之前（比如公历年初、春节还没到）时返回 `None`：那时候这位
+    /// 年号还没开始，不能把「第 0 年」当成元年写出去。
+    fn ordinal(&self, lunar_year: i16) -> Option<String> {
+        let ordinal = lunar_year.checked_sub(self.start_year)?.checked_add(1)?;
+        (ordinal >= 1).then(|| ordinal_name(ordinal))
     }
 
     /// 这个公历月份是否还在这位年号治下。
@@ -308,6 +328,55 @@ mod tests {
         assert_eq!(forms.len(), 2, "年份与到日各一条：{forms:?}");
         assert!(forms[0].starts_with("崇祯五年"), "{forms:?}");
         assert_ne!(forms[0], forms[1], "到日那条要带月日：{forms:?}");
+    }
+
+    /// 带民国那一行的小表：年号到日要按农历年算第几年。
+    fn modern_table() -> ReignTable {
+        let text = [HEADER, "民国\t民国\t—\t1912\t1\t1949\t9"].join("\n");
+        ReignTable::parse(&text).expect("表能读")
+    }
+
+    #[test]
+    fn day_form_counts_the_ordinal_in_the_lunar_year() {
+        // 1949-01-15 是戊子年腊月十七：农历年还是 1948，民国该是三十七年，
+        // 不能再拿公历 1949 算成三十八年
+        let forms = modern_table().forms(date(1949, 1, 15));
+        assert_eq!(
+            forms,
+            vec![
+                "民国三十七年".to_string(),
+                "民国三十七年腊月十七".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn month_and_day_forms_agree_on_the_lunar_year() {
+        // 同一日期只差精度：到日说民国三十七年腊月十七，到月也说三十七年腊月
+        let table = modern_table();
+        let day = table.forms_at(date(1949, 1, 15), Precision::Day);
+        let month = table.forms_at(date(1949, 1, 15), Precision::Month);
+        assert!(
+            day.iter().any(|form| form == "民国三十七年腊月十七"),
+            "{day:?}"
+        );
+        assert!(
+            month.iter().any(|form| form == "民国三十七年腊月"),
+            "{month:?}"
+        );
+        assert!(
+            !month
+                .iter()
+                .any(|form| form.starts_with("民国三十八年腊月")),
+            "到月不能把春节前算成下一年：{month:?}"
+        );
+    }
+
+    #[test]
+    fn out_of_calendar_dates_give_no_reign_form() {
+        // 公元前与 1582-10-05..14 算不出农历，也不该出年号（更不能 panic）
+        assert!(modern_table().forms(date(-221, 6, 1)).is_empty());
+        assert!(modern_table().forms(date(1582, 10, 5)).is_empty());
     }
 
     #[test]
