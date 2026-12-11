@@ -21,6 +21,15 @@ impl Router {
         {
             return effect;
         }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
+        // 选候选改用 Ctrl + 数字，与 Windows 同一形状；平时 Ctrl+数字 仍是上屏译词。
+        // 这一下必须放在中英文分派之前：中文模式的数字走 `apply_chinese`，
+        // 落到英文模式那段里就永远轮不到。
+        if let Some(digit) = codes::digit_key(event.virtual_key)
+            && let Some(effect) = self.apply_expression_digit_select(digit, event.modifiers.chord())
+        {
+            return effect;
+        }
         // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
         let ctrl_only = event.modifiers.ctrl
             && !event.modifiers.alt
@@ -321,13 +330,6 @@ impl Router {
             && let Some(index) = self.slot_index(digit)
         {
             return Effect::Changed(self.commit_index(index));
-        }
-        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
-        // 选候选改用 Ctrl + 数字，与 Windows 同一形状；平时 Ctrl+数字 仍是上屏译词。
-        if let Some(digit) = codes::digit_key(event.virtual_key)
-            && let Some(effect) = self.apply_expression_digit_select(digit, event.modifiers.chord())
-        {
-            return effect;
         }
         if c.is_ascii_alphabetic()
             || (composing && (c.is_ascii_digit() || matches!(c, '_' | '\'' | '-')))

@@ -97,24 +97,9 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     // 附加词库：随包的领域词库 + 用户导入的、设置里下载的
     let user_dicts = user_dict_dirs();
     let user_dicts: Vec<&std::path::Path> = user_dicts.iter().map(PathBuf::as_path).collect();
-    // 用户导入的年号表：读不出、格式坏只在日志里记一句，不影响启动
+    // 用户导入的年号表：路径交给引擎按 mtime 热加载，设置页导入 / 移除之后不必重启
     if let Some(dirs) = paths::user_dirs() {
-        let path = dirs.reigns();
-        match std::fs::read_to_string(&path) {
-            Ok(text) => match qingjian_core::shortcut::ReignTable::parse(&text) {
-                Ok(table) => {
-                    tracing::info!(path = %path.display(), rows = table.len(), "reign table loaded");
-                    engine.set_reigns(table);
-                }
-                Err(error) => {
-                    tracing::warn!(path = %path.display(), %error, "reign table rejected");
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(path = %path.display(), %error, "reign table unreadable");
-            }
-        }
+        engine.watch_reigns(dirs.reigns());
     }
     engine.set_extra_dictionaries(extra_dictionaries::load(
         paths::bundled_dicts_dir().as_deref(),

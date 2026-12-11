@@ -310,18 +310,6 @@ impl QingjianInputController {
             self.commit_vietnamese(client);
             self.commit_raw(client);
         }
-        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
-        // 选候选改用 ⌃ + 数字，与 Windows / Linux 一致
-        if control
-            && !command
-            && !option
-            && !shift
-            && host::with(|h| h.engine.expression_mode()).unwrap_or(false)
-            && let Some(slot) = digit_key(key)
-            && let Some(index) = host::with(|h| h.session.index_on_page(slot - 1)).flatten()
-        {
-            return self.commit_index(index, client);
-        }
         // 独立输入法也复用候选译词快捷键。必须放在语言专用分派之前，否则越南语看到 Command / Control
         // 会先结束整段并把事件交给应用，Command+1 永远到不了共同快捷键。
         let independent_composing = host::with(|h| {
@@ -462,6 +450,19 @@ impl QingjianInputController {
                 tracing::info!(digit, sense = 1, "译词快捷键命中");
                 return self.handle_translation_key(digit, 1, client);
             }
+        }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
+        // 选候选改用 ⌃ + 数字，与 Windows / Linux 一致。放在组句分派这里：越南语模式、
+        // 提示收起与候选右键菜单都在它前面处理完，不会被这组快捷键抢先吞掉。
+        if expression
+            && control
+            && !command
+            && !option
+            && !shift
+            && let Some(slot) = digit_key(key)
+            && let Some(index) = host::with(|h| h.session.index_on_page(slot - 1)).flatten()
+        {
+            return self.commit_index(index, client);
         }
         let navigation = host::with(|h| {
             navigation::shortcut(

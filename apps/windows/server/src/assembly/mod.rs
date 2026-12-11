@@ -65,24 +65,9 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         &user_dicts,
         &spec.dictionaries,
     ));
-    // 用户导入的年号表：读不出来就日志里报一句、功能关掉，不影响启动
+    // 用户导入的年号表：路径交给引擎按 mtime 热加载，设置页导入 / 移除之后不必重启
     if let Some(user) = &spec.user {
-        let path = user.reigns();
-        match std::fs::read_to_string(&path) {
-            Ok(text) => match qingjian_core::shortcut::ReignTable::parse(&text) {
-                Ok(table) => {
-                    tracing::info!(path = %path.display(), rows = table.len(), "reign table loaded");
-                    engine.set_reigns(table);
-                }
-                Err(error) => {
-                    tracing::warn!(path = %path.display(), %error, "reign table rejected");
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(path = %path.display(), %error, "reign table unreadable");
-            }
-        }
+        engine.watch_reigns(user.reigns());
     }
     engine.set_blocked_words(spec.dictionaries.blocked.clone());
     engine.set_base_words(spec.dictionaries.base);

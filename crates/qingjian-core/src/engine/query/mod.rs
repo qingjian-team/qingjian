@@ -39,6 +39,8 @@ impl Engine {
     /// 光标停在拼音中间时只按光标前的那段算候选（`ni|hao` 出 你），光标后的拼音留着，
     /// 上屏之后接着组句；见 [`crate::Composition::scope`]。
     pub fn query(&self) -> Result<Query, ParseError> {
+        // 年号表按 mtime 热加载：设置页导入 / 移除之后，下一次查询就生效
+        self.refresh_reigns();
         self.last_rescored.set(false);
         self.last_choice.set(None);
         self.last_choice_scores.borrow_mut().clear();

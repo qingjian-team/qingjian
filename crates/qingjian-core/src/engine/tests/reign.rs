@@ -198,3 +198,50 @@ fn lunar_forms_do_not_need_a_table() {
         "没有表就不该出年号：{texts:?}"
     );
 }
+
+#[test]
+fn reign_table_reloads_when_the_file_changes() {
+    use std::time::{Duration, SystemTime};
+
+    let dir = std::env::temp_dir().join(format!("qingjian-reigns-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("reigns.tsv");
+    std::fs::write(&path, TABLE).unwrap();
+
+    let mut engine = Engine::new(dictionary());
+    engine.watch_reigns(path.as_path());
+    let first = texts(&mut engine, "v1632.6.24");
+    assert!(
+        first.iter().any(|text| text.starts_with("崇祯五年")),
+        "{first:?}"
+    );
+
+    // 设置页换了一张表：不必重启，下一次查询就用新的
+    std::fs::write(
+        &path,
+        "朝代\t年号\t君主\t起年\t起月\t止年\t止月\n明\t天启\t熹宗\t1621\t1\t1627\t12\n",
+    )
+    .unwrap();
+    // 同一时钟刻内连写两次，mtime 可能一样；显式往后推一点，测的是「按 mtime 重读」这件事
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(SystemTime::now() + Duration::from_secs(5))
+        .unwrap();
+    let second = texts(&mut engine, "v1632.6.24");
+    assert!(
+        second.iter().any(|text| text.starts_with("天启")),
+        "{second:?}"
+    );
+    assert!(
+        !second.iter().any(|text| text.starts_with("崇祯")),
+        "旧表不该还留着：{second:?}"
+    );
+
+    // 设置页移除表：文件没了，年号也跟着关掉
+    std::fs::remove_file(&path).unwrap();
+    let third = texts(&mut engine, "v1632.6.24");
+    assert!(
+        !third.iter().any(|text| text.starts_with("天启")),
+        "移除之后不该再出年号：{third:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
