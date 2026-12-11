@@ -45,16 +45,18 @@ impl Session {
         frame
     }
 
-    /// 用一段完整拼音替换缓冲区：拖删右拖放回时用它把输入法与候选整段恢复到拖之前。
-    pub fn set_input(&mut self, input: &str) -> Frame {
+    /// 删掉组句里光标前的一个音节（拖删「中文逐字」开着时的一步）：全拼按最优切分，
+    /// 双拼两键一音节，注音、九宫格各按自己的切法；没在组句或已经删空时不动。
+    pub fn delete_syllable(&mut self) -> Frame {
         if let Some(kana) = &mut self.kana {
-            kana.clear();
-            for c in input.chars() {
-                kana.push(c);
-            }
+            kana.backspace();
             return self.refresh(String::new());
         }
-        self.engine.set_input(input);
+        // 同退格：光标被点到组句开头时从末尾删（屏幕键盘没有方向键挪回去，不能卡住）
+        if self.engine.composition().cursor() == 0 {
+            self.engine.move_cursor_end();
+        }
+        self.engine.delete_syllable_backward();
         self.refresh(String::new())
     }
 

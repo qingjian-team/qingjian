@@ -16,18 +16,12 @@ import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.settings.Settings
 import kotlin.math.abs
 
+internal const val SEPARATOR = '\''
+
 /**
  * 输入逻辑：把键盘的键翻成 Engine 操作，把帧落到输入框（组句文本）上，再让 [Host] 重画。
  * 不碰视图，也不管服务的生命周期。
  */
-/**
- * 拖删一步该退「一个字」还是「一个词」。
- *
- * 中文和英文各配一个开关：汉字（含扩展区、兼容区）看 [byCharChinese]，其余（英文字母、数字、
- * 下划线串）看 [byCharEnglish]；两个都关就是按段删 —— 这与原来的行为一致。
- */
-internal const val SEPARATOR = '\''
-
 class Composer(internal val engine: Engine, internal val host: Host) {
     private val handler = Handler(Looper.getMainLooper())
 
@@ -62,24 +56,23 @@ class Composer(internal val engine: Engine, internal val host: Host) {
     /** 上一帧的 preedit，非空即在组句。 */
     internal var preedit = ""
 
-        /** 左拖删词这一笔已经删掉的段，往回滑时按它一段一段放回去（见 [restoreWord]）。 */
-    /** 左拖删掉的一段；[composing] 记的是它当初是不是组句里的拼音，放回时照原样还回去。 */
+    /**
+     * 左划/左拖删词时中文、英文各退多少（见 [Settings.flickDeleteByCharChinese]、
+     * [Settings.flickDeleteByCharEnglish]），键盘建起来时由服务灌进来。
+     */
+    var deleteByCharChinese = false
+    var deleteByCharEnglish = false
 
+    /** 这一笔拖删已经删掉的格；往回滑时按它一格一格放回去（见 [restoreWord]）。 */
     internal val dragDeleted = ArrayDeque<Deleted>()
 
     /** 拖删按下那一刻光标前的全文；松手时拿它和现状做差，差出来的就是这一笔删掉的上屏文字。 */
     internal var dragBefore: String? = null
 
-    /** 拖删按下那一刻的预编辑拼音（没在组句时为 null）；松手时同样做差，组句也要给撤销。 */
+    /** 拖删按下那一刻的预编辑拼音（没在组句时为 null）；松手时同样做差，非空也说明这一笔从组句里起手。 */
     internal var dragPreeditBefore: String? = null
 
-    /** 组句拖删的基线（按下时的预编辑）：放回时按它取「下一个该回来的字母」，不靠栈。 */
-    internal var dragPreeditBase: String? = null
-
-    /** 这一笔拖删是从组句里起手的：预编辑删空之后不能再往下吃已上屏的文字。 */
-    internal var dragFromPreedit = false
-
-    /** 删除键按下那一刻的预编辑（组句里才有）：拖删的基线与放回都从它算，才不会被按下那一下吃掉一个字母。 */
+    /** 删除键按下那一刻的预编辑（组句里才有）：进拖删模式时拿它当基线，才不会被按下那一下吃掉一个字母。 */
     internal var preeditAtPress: String? = null
 
     /** 这段组句里最近交给输入框的几版 preedit（新的在后），重启输入后认输入框里停在哪一版，见 [resume]。 */
@@ -475,9 +468,6 @@ class Composer(internal val engine: Engine, internal val host: Host) {
         val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         repeat(abs(steps)) { host.sendKey(code) }
     }
-
-    /** 组句中：空格横滑挪的是拼音行上的光标，跟着手指的横向位置走。 */
-    val composingNow: Boolean get() = composing
 
     /**
      * 光标停下（上屏、删字、挪光标之后）且不在组句：按光标前的文字问 Core 有没有补全（「用户名@」后的邮箱后缀），

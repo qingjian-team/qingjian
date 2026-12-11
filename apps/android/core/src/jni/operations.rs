@@ -104,18 +104,14 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_commitRaw<'loca
     frame(env, handle, Session::commit_raw)
 }
 
-/// 用一段完整拼音替换当前缓冲区：拖删右拖放回时用它把输入法状态整段恢复。
+/// 删掉组句里光标前的一个音节（拖删「中文逐字」开着时的一步）。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setInput<'local>(
-    mut env: JNIEnv<'local>,
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_deleteSyllable<'local>(
+    env: JNIEnv<'local>,
     _this: JObject<'local>,
     handle: jlong,
-    text: JString<'local>,
 ) -> jstring {
-    let Ok(text) = env.get_string(&text).map(String::from) else {
-        return std::ptr::null_mut();
-    };
-    frame(env, handle, |session| session.set_input(&text))
+    frame(env, handle, Session::delete_syllable)
 }
 
 /// 删除键上划清掉了光标前的 `text`（壳已经删了）：帧里放一个「撤销」。

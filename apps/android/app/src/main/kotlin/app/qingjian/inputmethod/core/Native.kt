@@ -48,8 +48,8 @@ internal object Native {
 
     external fun clear(handle: Long): String?
 
-    /** 用一段完整拼音替换当前缓冲区（拖删放回用）。 */
-    external fun setInput(handle: Long, text: String): String?
+    /** 删掉组句里光标前的一个音节（拖删「中文逐字」开着时的一步）。 */
+    external fun deleteSyllable(handle: Long): String?
 
     /** 删除键上划清掉了光标前的 [text]（壳已经删了）：帧里放一个「撤销」，选它原样放回。 */
     external fun cleared(handle: Long, text: String): String?

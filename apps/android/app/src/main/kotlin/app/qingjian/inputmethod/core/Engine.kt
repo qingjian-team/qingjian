@@ -103,8 +103,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun clear(): Frame = Frame.parse(Native.clear(handle))
 
-    /** 用一段完整拼音替换当前缓冲区：拖删放回时把输入法与候选整段恢复到拖之前。 */
-    fun setInput(text: String): Frame = Frame.parse(Native.setInput(handle, text))
+    /** 删掉组句里光标前的一个音节：拖删「中文逐字」开着时的一步，边界由 Core 的切分定。 */
+    fun deleteSyllable(): Frame = Frame.parse(Native.deleteSyllable(handle))
 
     fun cleared(text: String): Frame = Frame.parse(Native.cleared(handle, text))
 

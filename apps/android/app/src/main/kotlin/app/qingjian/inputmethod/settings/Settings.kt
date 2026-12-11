@@ -45,13 +45,15 @@ data class Settings(
     val flickClear: Boolean,
     /** 在删除键上往下划删掉光标前的整行（缺省关）；与上划清空并存，方向不同。 */
     val flickDeleteLine: Boolean,
-    /** 在删除键上往左划删掉光标前的一个词（缺省关）；英文数字按整词，汉字按一个字。 */
+    /** 在删除键上往左划删掉光标前的一个词（缺省关）；英文数字按整词，汉字按一个字，组句里看 [flickDeleteByCharChinese]。 */
     val flickDeleteWord: Boolean,
 
     /**
-     * 拖删时对**中文**逐字（缺省关 = 按一个汉字/一个音节）。
+     * 左划/左拖删词时，组句里的中文一步退多少：**开 = 按音节，关（缺省）= 按字**。
      *
-     * 中文这一侧本来就以「一个字」为一段，逐字模式只是让组句里的拼音也一个字母一个字母退。
+     * 正文里的中文本来就以「一个字」为一段（见 `DeleteStep`），这个开关只管还没上屏的拼音：
+     * 关着时和按一下删除键一样，一个字母算一格（按字 = 按拼音里的字走）；
+     * 开着时按音节，一下退掉一个汉字的拼音（`ni'hao` 一步退掉 `hao`），改错音节时少点几下。
      * 暂不在设置界面露出，先按 key 生效（`flick_delete_by_char_chinese`）。
      */
     val flickDeleteByCharChinese: Boolean,
