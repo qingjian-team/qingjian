@@ -187,7 +187,7 @@ pub fn pack(
                 &out,
                 &codes_metadata_for(metadata, &table, scheme),
             )?;
-            write_aux_scheme_dir(&out, scheme)?;
+            write_aux_scheme_dir(&out, scheme, out_dir)?;
         }
     }
     Ok(())
@@ -223,17 +223,16 @@ fn aux_scheme_toml(scheme: &str) -> Option<String> {
     Some(out)
 }
 
-/// 在 `.qj` 旁边写 `schemes/aux-<scheme>/`（`scheme.toml` + `table.qj`），打包时直接可用。
-fn write_aux_scheme_dir(table_qj: &Path, scheme: &str) -> Result<(), ConvertError> {
+/// 在**输出目录**下写 `schemes/aux-<scheme>/`（`scheme.toml` + `table.qj`），打包时直接可用。
+///
+/// 落在 `--out-dir` 的 `schemes/` 里、而不是码表文件旁边：缺省码表是 `<out-dir>/codes/<方案>.qj`，
+/// 按码表位置算会写成 `codes/schemes/…`，输入法找的却是随包根的 `schemes/`。
+fn write_aux_scheme_dir(table_qj: &Path, scheme: &str, out_dir: &Path) -> Result<(), ConvertError> {
     let Some(toml) = aux_scheme_toml(scheme) else {
         // 非内置方案（用户自己导的表）不生成方案目录
         return Ok(());
     };
-    let root = table_qj
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join("schemes")
-        .join(format!("aux-{scheme}"));
+    let root = out_dir.join("schemes").join(format!("aux-{scheme}"));
     std::fs::create_dir_all(&root)?;
     std::fs::write(root.join("scheme.toml"), toml)?;
     std::fs::copy(table_qj, root.join("table.qj"))?;
@@ -247,8 +246,8 @@ fn codes_metadata_for(mut metadata: Metadata, table: &Path, scheme: &str) -> Met
         "radical" => (
             "部首",
             "CC BY 3.0",
-            "開放詞典網拆字字典",
-            "https://github.com/rime/rime-essay?tab=readme-ov-file#拆字字典",
+            "開放詞典網漢語拆字字典（CC BY 3.0）",
+            "https://kaifangcidian.com/",
         ),
         _ => (CODES_NAME, CODES_LICENSE, CODES_ATTRIBUTION, CODES_SOURCE),
     };
