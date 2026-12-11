@@ -36,7 +36,7 @@ Start with `v`:
 
 - A date is recognized as **a four-digit year + month + day**; if the year isn't four digits (`v98-3-8`) or the month and day aren't valid (`v1998-2-30`), it's treated as a calculation. A bare year and a year-month also need four digits (`v123` stays a calculation), while a full three-part date drops to three (`v755.4.1`). Once you import a reign table, a full date also gets a reign-title form (see “Personalize → Reign table”).
 - `-` and `/` can be either date separators or minus: `v1998-3-8` gives both the date forms and the calculation result, date first. Forms that can't be read (`v1-2-3`) are treated as a calculation.
-- After a `v`, digits and operators all go into the expression and are no longer used to pick or page; press `Ctrl + digit` (macOS `⌃ + digit`; it only counts without Shift / Alt / Win, and outside v mode the same chord still commits translations) to pick the Nth candidate on the current page. `↑` / `↓` with `Space` still steps through candidates, and `Enter` outputs what you typed as is.
+- After a `v`, digits and operators all go into the expression and are no longer used to pick or page; press `Ctrl + digit` (macOS `⌃ + digit`; it only counts without Shift / Alt / Win, and it takes precedence over the gloss shortcut) to pick the Nth candidate on the current page. `↑` / `↓` with `Space` still steps through candidates, and `Enter` outputs what you typed as is.
 - English words starting with `v` (`very`) aren't affected and still get English candidates.
 
 ## Timestamps
