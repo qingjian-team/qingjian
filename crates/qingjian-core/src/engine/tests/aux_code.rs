@@ -17,19 +17,15 @@ fn codes() -> Arc<dyn AuxCodeLookup> {
     )
 }
 
-/// 三套原生码表（笔画 / 拼音 / 部首）在 Core 里走同一条路：
+/// 两套原生码表（笔画 / 部首）在 Core 里走同一条路：
 /// 同一批词、同一套触发与筛选，只是码表换了。这里每套各给一份表，断言筛出来的词一致。
 #[test]
-fn the_three_builtin_schemes_filter_the_same_way() {
-    // 同一个词库的三套码：笔画（kh / kf / kfz）、拼音（k / kf / kfz）、部首（k / k / k）
+fn the_builtin_schemes_filter_the_same_way() {
+    // 同一个词库的两套码：笔画（kh / kf / kfz）、部首（k / kk / kkk）
     let schemes: Vec<(&str, Vec<(&str, &str)>)> = vec![
         (
             "stroke",
             vec![("开发", "kf"), ("开发者", "kfz"), ("开", "kh")],
-        ),
-        (
-            "pinyin",
-            vec![("开发", "kf"), ("开发者", "kfz"), ("开", "k")],
         ),
         (
             "radical",

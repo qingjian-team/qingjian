@@ -4,7 +4,6 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::chaizi::ChaiziOptions;
 use crate::mmh::MmhReferenceOptions;
-use crate::pinyin::PinyinOptions;
 use crate::radical::RadicalOptions;
 use crate::stroke::StrokeOptions;
 
@@ -274,10 +273,6 @@ pub enum Command {
     /// 参数的 clap 定义在 `radical::RadicalOptions`
     Radical(RadicalOptions),
 
-    /// 拼音码表：mozillazg/pinyin-data → `codes/pinyin.tsv`（随包拼音辅码表的源数据，见模块文档）。
-    /// 参数的 clap 定义在 `pinyin::PinyinOptions`
-    Pinyin(PinyinOptions),
-
     /// 笔画表：CNS11643 全字庫「筆順資料」+ 大陆序覆盖表 → `codes/stroke.tsv`（随包笔画码表的源数据，见模块文档）。
     /// 参数的 clap 定义在 `stroke::StrokeOptions`，加参数只动那一处
     Stroke(StrokeOptions),
@@ -296,7 +291,7 @@ pub enum Command {
     /// 把 TSV 打包成 `.qj` 容器（mmap 直接用，启动近零耗时）：`dict` 读 dict.tsv 写 dict.qj，
     /// `glossary --language en` 读 glossary-en.tsv 写 glossary-en.qj，`wordlist --input english.tsv` 写 english.qj，`pronunciations --input english-ipa.tsv` 写 english-ipa.qj，`codetable --input table.tsv` 写 table.qj；`model` 把导出的三件套目录（缺省 data/models/hanzhang-zhiwei）
     /// 打成一个 .qjm（`--out-dir data/models/hanzhang-zhiwei` 就写回原目录，随包只带这一个文件）；`trigram` 把 `ZYNGRAM1`（`.ngram`）封装成带元数据的 `.qjm`；
-    /// `codes` 是唯一不「原样落盘」的一种：读笔画表与词库，按取码规则算成本地码表 codes/stroke.qj（见 codes 模块）
+    /// `codes` 是唯一不「原样落盘」的一种：读方案的码表（笔画 / 部首）与词库，按取码规则算成本地码表（见 codes 模块）
     Pack {
         /// 打包哪种数据
         kind: PackKind,
@@ -309,7 +304,7 @@ pub enum Command {
         #[arg(long)]
         stroke: Option<PathBuf>,
 
-        /// 码表方案：`stroke`（缺省）/ `pinyin` / `radical`，决定缺省文件名与元数据
+        /// 码表方案：`stroke`（缺省）/ `radical`，决定缺省文件名与元数据
         #[arg(long)]
         scheme: Option<String>,
 
