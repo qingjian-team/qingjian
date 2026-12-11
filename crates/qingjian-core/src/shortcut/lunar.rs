@@ -89,6 +89,15 @@ pub fn first_day(month: &LunarMonth) -> Option<Date> {
     to_date(month.get_first_day().get_solar_day())
 }
 
+/// 农历月名：`十一月` / `十二月` 按习惯写「冬月」「腊月」，闰月照原样。
+pub fn month_name(month: &LunarMonth) -> String {
+    match month.get_name().as_str() {
+        "十一月" => "冬月".to_owned(),
+        "十二月" => "腊月".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
 /// 纯农历写法（不涉及年号）：按精度给一条或几条。
 pub fn forms(date: Date, precision: Precision) -> Vec<String> {
     match precision {
@@ -106,7 +115,7 @@ pub fn forms(date: Date, precision: Precision) -> Vec<String> {
             .iter()
             .map(|month| {
                 let year = month.get_lunar_year().get_year();
-                format!("农历{}年{}", year_name(year), month.get_name())
+                format!("农历{}年{}", year_name(year), month_name(month))
             })
             .collect(),
         Precision::Day => day_of(date)
@@ -116,7 +125,7 @@ pub fn forms(date: Date, precision: Precision) -> Vec<String> {
                 vec![format!(
                     "农历{}年{}{}",
                     year_name(year),
-                    month.get_name(),
+                    month_name(&month),
                     lunar.get_name()
                 )]
             })
