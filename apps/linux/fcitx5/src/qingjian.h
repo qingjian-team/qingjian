@@ -5,7 +5,9 @@
 #include "ipc/async.h"
 #include "key/pending.h"
 #include <deque>
+#include <fcitx/addoninstance.h>
 #include <fcitx/addonfactory.h>
+#include <fcitx/addonmanager.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/inputcontextproperty.h>
@@ -20,7 +22,13 @@ public:
     void reset(const InputMethodEntry &, InputContextEvent &) override;
     void deactivate(const InputMethodEntry &, InputContextEvent &) override;
     bool process(InputContext *context, const Key &key, bool release = false);
+    /// 声明青简这个输入法；基类默认返回空表，框架会据此报 Found 0 input method(s) 并卸载 addon。
+    std::vector<InputMethodEntry> listInputMethods() override;
+    /// 依赖 loader：让框架在加载本 addon 前确保其依赖（这里是 addon 管理器本身）已就绪。
+    FCITX_ADDON_DEPENDENCY_LOADER(loader, *addonManager_)
 private:
+    AddonManager *addonManager_ = nullptr;
+
     void clear(InputContext *context);
     void disconnect(InputContext *context);
     void disconnectAll(const char *reason);

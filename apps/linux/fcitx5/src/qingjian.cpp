@@ -40,8 +40,17 @@ void clearPanel(InputPanel &panel) {
     panel.setAuxDown(Text());
 }
 }
+std::vector<InputMethodEntry> QingjianEngine::listInputMethods() {
+    std::vector<InputMethodEntry> methods;
+    // InputMethodEntry 不可拷贝，只能 emplace_back 后取引用再配置。
+    methods.emplace_back("qingjian", "青简", "zh_CN", "qingjian");
+    auto &entry = methods.back();
+    entry.setNativeName("青简").setIcon("qingjian").setLabel("青").setConfigurable(true);
+    return methods;
+}
+
 QingjianEngine::QingjianEngine(AddonManager *manager)
-    : instance_(manager->instance()), shared_(std::make_shared<qingjian::SharedConnection>()),
+    : addonManager_(manager), instance_(manager->instance()), shared_(std::make_shared<qingjian::SharedConnection>()),
       sessions_([this](InputContext &context) {
           const auto id = shared_->nextSession++;
           shared_->contexts.emplace(id, context.watch());
