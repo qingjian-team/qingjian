@@ -800,6 +800,6 @@ remove_failed = "削除できません："
 path = "ファイル：{path}"
 
 [expression]
-intro = "v モードで使うもの：入口キー、カレンダーのショートカット、`cb` でのクリップボード参照、年号表。"
+intro = "v モードで使うもの：入口キー、`cb` でのクリップボード参照、年号表。"
 section_keys = "入口キーとショートカット"
 section_reigns = "年号表"

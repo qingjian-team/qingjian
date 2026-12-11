@@ -128,7 +128,7 @@ impl App for Settings {
             Message::RemoveReigns => self.reigns.remove(),
             Message::OpenReignsSource => {
                 if let Err(error) = action::open("https://data.library.sh.cn/dynasty/") {
-                    tracing::warn!(%error, "打不开年号数据来源页");
+                    tracing::warn!(%error, "failed to open reign source page");
                 }
             }
             Message::ImportPhrases => self.import_phrases(),

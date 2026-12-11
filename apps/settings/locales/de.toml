@@ -800,6 +800,6 @@ remove_failed = "Entfernen fehlgeschlagen: "
 path = "Datei: {path}"
 
 [expression]
-intro = "Was der v-Modus bietet: Einstiegstaste, Kalender-Kürzel, `cb` für die Zwischenablage und die Ära-Tabelle."
+intro = "Was der v-Modus bietet: Einstiegstaste, `cb` für die Zwischenablage und die Ära-Tabelle."
 section_keys = "Einstiegstaste und Kürzel"
 section_reigns = "Ära-Tabelle"

@@ -6,7 +6,6 @@ pub(super) mod aux_code;
 pub(super) mod candidates;
 pub(super) mod cloud;
 pub(super) mod dictionaries;
-pub(super) mod expression;
 pub(super) mod fuzzy;
 pub(super) mod general;
 pub(super) mod shortcut;

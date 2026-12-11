@@ -103,7 +103,8 @@ impl Engine {
         if self.calendar_group_first
             && phonetic_only
             && self.composition.rest().is_empty()
-            && let Some(forms) = shortcut::calendar_forms(scope, &now)
+            && let Some(forms) =
+                shortcut::calendar_forms(scope, &now, self.reigns.borrow().as_ref())
         {
             items.splice(..0, shortcut::as_candidates(forms));
             return;

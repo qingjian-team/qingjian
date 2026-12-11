@@ -130,7 +130,7 @@ pub fn candidates_with_modes_and_clipboard(
     clipboard: Option<&dyn clipboard::Source>,
     reigns: Option<&ReignTable>,
 ) -> Vec<Candidate> {
-    let texts = calendar_forms(input, now)
+    let texts = calendar_forms(input, now, reigns)
         .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
         .unwrap_or_else(|| {
             input
@@ -143,15 +143,19 @@ pub fn candidates_with_modes_and_clipboard(
 }
 
 /// 一条日历快捷：写的键（缩写在全拼下也当拼音用，所以靠 `calendar_forms` 先拦）与生成函数。
-type CalendarForm = (&'static str, fn(&ZonedDateTime) -> Vec<String>);
+/// 第二个参数是用户导入的年号表：只有 `rq` 用得上，其余忽略。
+type CalendarForm = (
+    &'static str,
+    fn(&ZonedDateTime, Option<&ReignTable>) -> Vec<String>,
+);
 
 /// 独立的日历缩写 → 各自的生成函数。加一条缩写只改这张表，不再往 `match` 里塞分支。
 const CALENDAR_FORMS: &[CalendarForm] = &[
     ("rq", date_forms),
-    ("sj", time_forms),
-    ("xq", weekday_forms),
-    ("jq", solar_term_forms),
-    ("jr", festival_forms),
+    ("sj", |now, _| time_forms(now)),
+    ("xq", |now, _| weekday_forms(now)),
+    ("jq", |now, _| solar_term_forms(now)),
+    ("jr", |now, _| festival_forms(now)),
 ];
 
 /// 节气：从今天起接下来 24 个，按距今天数排。
@@ -165,12 +169,16 @@ fn festival_forms(now: &ZonedDateTime) -> Vec<String> {
 }
 
 /// 独立的日历缩写。末尾的分隔符不影响快捷候选，允许重查此刻时间。
-pub(crate) fn calendar_forms(input: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+pub(crate) fn calendar_forms(
+    input: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&ReignTable>,
+) -> Option<Vec<String>> {
     let key = input.trim_end_matches('\'');
     CALENDAR_FORMS
         .iter()
         .find(|(name, _)| *name == key)
-        .map(|(_, forms)| forms(now))
+        .map(|(_, forms)| forms(now, reigns))
 }
 
 /// 快捷写法包成候选。
@@ -197,8 +205,8 @@ pub(crate) fn as_candidates_with(texts: Vec<(String, Option<String>)>) -> Vec<Ca
 /// 打全拼打出来的词 → 对应的快捷写法（`日期` 出 `rq` 那一串）。同样是查表，加一条只改表。
 const KEYWORD_FORMS: &[CalendarForm] = &[
     ("日期", date_forms),
-    ("时间", time_forms),
-    ("星期", weekday_forms),
+    ("时间", |now, _| time_forms(now)),
+    ("星期", |now, _| weekday_forms(now)),
 ];
 
 /// 打全拼出的词是「日期 / 时间 / 星期」时对应的快捷写法，同 `rq` / `sj` / `xq`；别的词为空。
@@ -206,7 +214,7 @@ pub fn keyword_forms(word: &str, now: &ZonedDateTime) -> Vec<String> {
     KEYWORD_FORMS
         .iter()
         .find(|(name, _)| *name == word)
-        .map(|(_, forms)| forms(now))
+        .map(|(_, forms)| forms(now, None))
         .unwrap_or_default()
 }
 

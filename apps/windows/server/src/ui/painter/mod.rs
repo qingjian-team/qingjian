@@ -147,7 +147,7 @@ impl Painter {
                 pixmap_width = rendered.pixmap.width(),
                 pixmap_height = rendered.pixmap.height(),
                 scale = rendered.scale,
-                "候选窗色块"
+                "candidate swatch drawn"
             );
             stamp_swatch(&mut rendered, color, self.theme.panel_radius());
         }

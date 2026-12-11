@@ -800,6 +800,6 @@ remove_failed = "Không xoá được: "
 path = "Tệp: {path}"
 
 [expression]
-intro = "Chế độ v gồm: phím vào, phím tắt lịch, `cb` lấy bộ nhớ tạm và bảng niên hiệu."
+intro = "Chế độ v gồm: phím vào, `cb` lấy bộ nhớ tạm và bảng niên hiệu."
 section_keys = "Phím vào và phím tắt"
 section_reigns = "Bảng niên hiệu"

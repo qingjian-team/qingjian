@@ -822,6 +822,6 @@ remove_failed = "移除失败："
 path = "文件位置：{path}"
 
 [expression]
-intro = "v 模式里敲的这些东西：入口键、日历快捷、`cb` 取剪贴板，还有年号表。"
+intro = "v 模式里敲的这些东西：入口键、`cb` 取剪贴板，还有年号表。"
 section_keys = "入口键与快捷"
 section_reigns = "年号表"

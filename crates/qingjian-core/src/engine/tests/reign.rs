@@ -186,6 +186,16 @@ fn a_full_date_gets_the_era_and_the_lunar_day() {
 }
 
 #[test]
+fn rq_and_vnow_share_the_same_lunar_forms() {
+    // `rq` 与 `vnow` 走同一个生成函数：农历（有表时还有年号）都从第四条起
+    let mut engine = engine_with_table();
+    let rq = texts(&mut engine, "rq");
+    let vnow = texts(&mut engine, "vnow");
+    assert_eq!(rq, vnow, "rq 与 vnow 应给同一套写法");
+    assert!(rq.iter().any(|text| text.starts_with("农历")), "{rq:?}");
+}
+
+#[test]
 fn lunar_forms_do_not_need_a_table() {
     let mut engine = Engine::new(dictionary());
     let texts = texts(&mut engine, "v1949.2.8");

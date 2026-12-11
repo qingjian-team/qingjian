@@ -345,8 +345,8 @@ pub(super) fn chinese_year(year: i16) -> String {
 /// 点分、口语「号」、公文补零、欧式与美式、两位年、ISO 周、中文逐位。
 ///
 /// 打出「日期」时只有前三种跟在词后，独立输入 `rq` 时整组排在词库候选前面。
-pub fn date_forms(now: &ZonedDateTime) -> Vec<String> {
-    date_forms_for(now.date(), None)
+pub fn date_forms(now: &ZonedDateTime, reigns: Option<&super::reign::ReignTable>) -> Vec<String> {
+    date_forms_for(now.date(), reigns)
 }
 
 fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<String> {
@@ -396,14 +396,14 @@ fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<
     ];
     let mut seen = std::collections::HashSet::new();
     forms.retain(|form| seen.insert(form.clone()));
-    // 年号写法（用户导入的表）：`rq` 与 `vnow` 也带，放在公历之后、算式之前
-    if year > 0
-        && let Some(table) = reigns
-    {
-        let era = table.forms(date);
-        let at = forms.len().min(1);
-        forms.splice(at..at, era);
+    // 农历与年号跟 `v` 模式的日期同一套：位置也在前几条公历写法之后
+    // （`MIDDLE_FORM_INDEX`），年号同样按农历年算，不再只插一条不带农历的写法
+    let mut calendars = super::lunar::forms(date, super::lunar::Precision::Day);
+    if let Some(table) = reigns {
+        calendars.extend(table.forms_at(date, super::lunar::Precision::Day));
     }
+    let at = forms.len().min(MIDDLE_FORM_INDEX);
+    forms.splice(at..at, calendars);
     forms
 }
 
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn date_covers_common_layouts() {
-        let forms = date_forms(&fixed());
+        let forms = date_forms(&fixed(), None);
         assert_eq!(forms[0], "2026年11月1日");
         assert_eq!(forms[1], "2026-11-01");
         assert_eq!(forms[2], "11月1日");
@@ -645,6 +645,20 @@ mod tests {
                 .any(|f| matches!(f.len(), 10 | 13) && f.bytes().all(|b| b.is_ascii_digit())),
             "`sj` 不该再给 Unix 时间戳：{forms:?}"
         );
+    }
+
+    /// `rq` / `vnow` 与 `v1949.1.15` 同一套：农历与年号从第四条起，年号按农历年算。
+    #[test]
+    fn the_shortcut_date_lists_lunar_and_reign_like_the_expression() {
+        let table = super::super::reign::ReignTable::parse(
+            "朝代\t年号\t君主\t起年\t起月\t止年\t止月\n民国\t民国\t—\t1912\t1\t1949\t9\n",
+        )
+        .expect("表能读");
+        let forms = date_forms_for(jiff::civil::date(1949, 1, 15), Some(&table));
+        assert_eq!(forms[0], "1949年1月15日");
+        assert_eq!(forms[MIDDLE_FORM_INDEX], "农历一九四八年腊月十七");
+        assert_eq!(forms[MIDDLE_FORM_INDEX + 1], "民国三十七年");
+        assert_eq!(forms[MIDDLE_FORM_INDEX + 2], "民国三十七年腊月十七");
     }
 
     #[test]

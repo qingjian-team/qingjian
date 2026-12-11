@@ -800,6 +800,6 @@ remove_failed = "No se puede quitar: "
 path = "Archivo: {path}"
 
 [expression]
-intro = "Lo que ofrece el modo v: tecla de entrada, atajos de calendario, `cb` para el portapapeles y la tabla de eras."
+intro = "Lo que ofrece el modo v: tecla de entrada, `cb` para el portapapeles y la tabla de eras."
 section_keys = "Tecla de entrada y atajos"
 section_reigns = "Tabla de eras"

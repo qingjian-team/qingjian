@@ -822,6 +822,6 @@ remove_failed = "Cannot remove: "
 path = "File: {path}"
 
 [expression]
-intro = "What v mode gives you: the entry key, calendar shortcuts, `cb` for the clipboard, and the reign table."
+intro = "What v mode gives you: the entry key, `cb` for the clipboard, and the reign table."
 section_keys = "Entry key and shortcuts"
 section_reigns = "Reign table"

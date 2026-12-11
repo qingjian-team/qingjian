@@ -820,6 +820,6 @@ remove_failed = "移除失敗："
 path = "檔案位置：{path}"
 
 [expression]
-intro = "v 模式裡敲的這些東西：入口鍵、日曆快捷、`cb` 取剪貼板，還有年號表。"
+intro = "v 模式裡敲的這些東西：入口鍵、`cb` 取剪貼板，還有年號表。"
 section_keys = "入口鍵與快捷"
 section_reigns = "年號表"
