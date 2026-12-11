@@ -1,7 +1,7 @@
 ---
 title: Changing keys
 order: 2
-description: "The 快捷键 (Shortcuts) page in Settings: paging keys, extra paging keys, the keys that commit the candidate or the letters, highlight keys, the shortcuts for full-width/half-width punctuation and for Simplified/Traditional, prefix letters for calculations and asking about characters, modifiers for glosses, shortcuts for translation and AI suggestions."
+description: "The 快捷键 (Shortcuts) page in Settings: paging keys, extra paging keys, the keys that commit the candidate or the letters, highlight keys, the shortcuts for full-width/half-width punctuation and for Simplified/Traditional, prefix letters for asking about characters (the calculation prefix lives on the v mode page), modifiers for glosses, shortcuts for translation and AI suggestions."
 ---
 
 All changeable keys are in 设置 → 快捷键 (Settings → Shortcuts), and changes take effect immediately. 恢复默认 (Restore defaults) at the bottom of the page resets the keys on this page, and below it are the keys that are fixed while typing pinyin and can't be changed. The full table of default keys is in the [Key reference](../getting-started/keys.md).
@@ -67,7 +67,7 @@ It's off by default: while it's on, Qingjian takes this combination in every app
 
 ## Prefixes for calculations and asking about characters
 
-表达式 (Expression) and 问字 (Ask about a character) are the prefix letters for calculations and asking about characters; only v, u and i are allowed, and picking a letter that's already in use swaps the two. See [Dates, calculations and special characters](../input/shortcuts.md#Changing-the-prefix-letters).
+问字 (Ask about a character) is on this page; 表达式 (Expression) has moved to the 设置 → v 模式 (Settings → v mode) page. Both are the prefix letters for calculations and asking about characters; only v, u and i are allowed, and picking a letter that's already in use swaps the two. See [Dates, calculations and special characters](../input/shortcuts.md#Changing-the-prefix-letters).
 
 With ? 也进问字 (? also asks about a character) on, typing `?` when you're not typing pinyin, followed by pinyin, also asks about a character; see [Asking about a character](../cloud/question-and-translate.md#Asking-about-a-character).
 

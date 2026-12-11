@@ -36,7 +36,7 @@ Start with `v`:
 
 - A date is recognized as **a four-digit year + month + day**; if the year isn't four digits (`v98-3-8`) or the month and day aren't valid (`v1998-2-30`), it's treated as a calculation. A bare year and a year-month also need four digits (`v123` stays a calculation), while a full three-part date drops to three (`v755.4.1`). Once you import a reign table, a full date also gets a reign-title form (see “Personalize → Reign table”).
 - `-` and `/` can be either date separators or minus: `v1998-3-8` gives both the date forms and the calculation result, date first. Forms that can't be read (`v1-2-3`) are treated as a calculation.
-- After a `v`, digits and operators all go into the expression and are no longer used to pick or page; to pick the second item, use `↑` / `↓` and `Space`. `Enter` outputs what you typed as is.
+- After a `v`, digits and operators all go into the expression and are no longer used to pick or page; press `Ctrl + digit` (macOS `⌃ + digit`; it only counts without Shift / Alt / Win, and outside v mode the same chord still commits translations) to pick the Nth candidate on the current page. `↑` / `↓` with `Space` still steps through candidates, and `Enter` outputs what you typed as is.
 - English words starting with `v` (`very`) aren't affected and still get English candidates.
 
 ## Timestamps
@@ -140,7 +140,7 @@ For a character you can't read, type `u` followed by the pinyin of each componen
 
 ## Changing the prefix letters
 
-`v` and `u` can be changed under 表达式 (Expression) and 问字 (Ask about a character) in 设置 → 快捷键 (Settings → Shortcuts). Only v, u and i are allowed (no pinyin syllable starts with them); picking a letter that's already in use swaps the two.
+`v` is changed under 表达式 (Expression) on the 设置 → v 模式 (Settings → v mode) page, and `u` under 问字 (Ask about a character) in 设置 → 快捷键 (Settings → Shortcuts). Only v, u and i are allowed (no pinyin syllable starts with them); picking a letter that's already in use swaps the two.
 
 With double pinyin and Wubi–pinyin mixed input, v / u / i are all code keys, so hold `Shift` instead: `Shift + V` followed by a calculation (`V1+2`), `Shift + U` followed by pinyin or a code point (`U4e00`), as in Sogou and Microsoft double pinyin. This only works before you've started typing pinyin; if you've changed the prefix letters, use the new letter with `Shift`.
 Wubi on its own has none of these prefixes.

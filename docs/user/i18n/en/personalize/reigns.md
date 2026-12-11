@@ -42,7 +42,7 @@ dynasty	reign	monarch	start_year	start_month	end_year	end_month
 
 ## Importing
 
-Settings → Reign → “导入年号表…”. The file is copied to
+Settings → v mode → “导入年号表…”. The file is copied to
 `%APPDATA%\Qingjian\custom\reigns.tsv`; it is validated on import and a bad row
 reports its line number and reason. “移除” deletes that copy.
 
