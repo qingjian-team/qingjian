@@ -10,25 +10,34 @@ fn takes_the_first_letter_of_the_first_reading() {
 你\tni\t人尔 亻尔 女尔\tren'er ren'er nv'er\tjt jt ft
 ";
     let table = super::RadicalTable::parse(text);
-    assert_eq!(table.radical_of('的'), Some('b'));
-    assert_eq!(table.radical_of('我'), Some('s'));
-    assert_eq!(table.radical_of('你'), Some('r'));
+    assert_eq!(table.initial_of('的'), Some('b'));
+    assert_eq!(table.initial_of('我'), Some('s'));
+    assert_eq!(table.initial_of('你'), Some('r'));
     assert_eq!(table.len(), 3);
 }
 
-/// 第 4 列空着时退到第 3 列：取第一种拆法的第一块部件当字。
+/// 第 4 列（拆法读音）缺项的字不出码：不能拿第 3 列的部件**字符**顶上，
+/// 码表只认单个小写字母，汉字会让 `pack codes` 直接报错。
 #[test]
-fn falls_back_to_the_component_when_the_reading_is_missing() {
+fn characters_without_a_reading_get_no_code() {
     let text = "了\tle\t乛亅\t\tya'jue\tjt\n";
     let table = super::RadicalTable::parse(text);
-    assert_eq!(table.radical_of('了'), Some('乛'));
+    assert_eq!(table.initial_of('了'), None);
+    assert_eq!(table.len(), 0);
+}
+
+/// 第 4 列有值、但首字母不是 ASCII 字母的（部件仍写作汉字）同样不出码。
+#[test]
+fn characters_whose_reading_is_not_ascii_get_no_code() {
+    let table = super::RadicalTable::parse("一\tyi\t一\t一\tjt\n");
+    assert_eq!(table.initial_of('一'), None);
 }
 
 /// 没拆法的字没有部首码，不猜。
 #[test]
 fn characters_without_a_split_have_no_radical() {
     let table = super::RadicalTable::parse("一\tyi\t一\tyi\tjt\n");
-    assert_eq!(table.radical_of('龍'), None);
+    assert_eq!(table.initial_of('龍'), None);
 }
 
 /// 坏行（缺列、空字段）跳过，不 panic。
@@ -41,6 +50,6 @@ fn skips_malformed_rows() {
 了\tle\t乛亅\t\tya'jue\tjt
 ";
     let table = super::RadicalTable::parse(text);
-    assert_eq!(table.radical_of('的'), None);
-    assert_eq!(table.radical_of('了'), Some('乛'));
+    assert_eq!(table.initial_of('的'), None);
+    assert_eq!(table.initial_of('了'), None);
 }
