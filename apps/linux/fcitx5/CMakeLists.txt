@@ -88,6 +88,7 @@ if(BUILD_TESTING)
     add_test(NAME panel-rescore COMMAND test-rescore)
     # 框架的「输入法信息」提示不能被插件的清屏带走（#311）。
     add_test(NAME panel-info COMMAND test-panelinfo)
+    add_test(NAME input-method-registration COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/input_method_registration.py)
     foreach(case unchanged changed-text changed-position commit-reentry)
         add_test(NAME selection-${case} COMMAND test-selection ${case})
         set_tests_properties(selection-${case} PROPERTIES TIMEOUT 10)
