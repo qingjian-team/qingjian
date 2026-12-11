@@ -36,7 +36,7 @@ sealed class Key(val label: String, val weight: Float = 1f) {
         /** 不能划：抬手出键本身。 */
         data object None : Flick()
 
-        /** 上屏一段文字（字母键是角标，九宫格是数字，标点键是另一种宽度）。 */
+        /** 上屏一段文字（字母键是角标，九宫格是数字）。 */
         data class Insert(val text: String) : Flick()
 
         /** 当成按了另一个键（双拼占位键上滑出 Shift）。 */
@@ -119,14 +119,7 @@ sealed class Key(val label: String, val weight: Float = 1f) {
      * 直接上屏的标点、数字、符号。[punct] 不为空的是中文键盘的标点键：上屏前交 Core 按设置转全角或保持半角
      * （键上印的 [text] 只是样子，见 [KeyboardLayout.punct]）。
      */
-    class Text(val text: String, weight: Float = 1f, val punct: Char? = null) : Key(text, weight) {
-        /**
-         * 标点键上滑出它**另一种宽度**的写法：中文标点键上滑出半角 `,`，英文键盘上滑出全角 `，`。
-         * 和字母键上滑出角标是同一套规则，逗号句号不必长按也能打另一半。
-         */
-        override val flick: Flick
-            get() = KeyboardLayout.otherWidth(text)?.let(Flick::Insert) ?: Flick.None
-    }
+    class Text(val text: String, weight: Float = 1f, val punct: Char? = null) : Key(text, weight)
 
     data object Shift : Key("", 1.5f)
 
