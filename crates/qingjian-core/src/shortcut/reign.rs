@@ -163,7 +163,7 @@ impl ReignTable {
                         let Some(year_form) = row.ordinal(lunar_year) else {
                             continue;
                         };
-                        forms.push(format!("{}{}{}", row.title, year_form, month.get_name()));
+                        forms.push(format!("{}{}{}", row.title, year_form, lunar::month_name(&month)));
                     }
                 }
                 forms
@@ -188,7 +188,7 @@ impl ReignTable {
         let Some(lunar_year) = i16::try_from(lunar_month.get_lunar_year().get_year()).ok() else {
             return Vec::new();
         };
-        let month_name = lunar_month.get_name();
+        let month_name = lunar::month_name(&lunar_month);
         let day_name = lunar.get_name();
 
         let mut forms = Vec::new();
