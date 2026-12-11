@@ -133,7 +133,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         if (ready) Native.pairPunctuation(handle, text, english) else null
 
     /**
-     * 光标前那个「词」有多长（按字符算）：删一词手势按它定边界。
+     * 光标前那个「词」有多长（按 UTF-16 单位算，与 `deleteSurroundingText` 一致）：删一词手势按它定边界。
      *
      * 规则在 `qingjian_core::text::word_tail_length`，各平台共用一份；引擎没装好回 0（不删）。
      */

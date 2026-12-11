@@ -7,7 +7,7 @@ use ::jni::JNIEnv;
 use ::jni::objects::{JObject, JString};
 use ::jni::sys::{jboolean, jchar, jint};
 
-/// 光标前那个「词」有多长（按字符算）；读不出字符串时回 0。
+/// 光标前那个「词」有多长（按 UTF-16 单位算，与 `deleteSurroundingText` 一致）；读不出字符串时回 0。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_wordTailLength<'local>(
     mut env: JNIEnv<'local>,
