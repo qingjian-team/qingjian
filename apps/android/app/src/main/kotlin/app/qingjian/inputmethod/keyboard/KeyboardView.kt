@@ -61,11 +61,6 @@ class KeyboardView(
         /** 长按空格左右滑：光标挪 [steps] 格，负数往左。 */
         fun onCursorMove(steps: Int)
 
-        /**
-         * 长按空格左右滑时手指当前在视图里的横向位置：组句中没有真光标可挪，
-         * 交给壳按这个位置在拼音行的字缝之间挪（与按住拼音行拖同一套，见 `CandidateBarView.dragCaret`）。
-         */
-
         /** 九宫格拼音列里点了一项。 */
         fun onSideItem(item: String)
 
