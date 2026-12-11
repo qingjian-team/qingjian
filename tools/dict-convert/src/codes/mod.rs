@@ -1,15 +1,16 @@
-//! 笔画码表：笔画表（`stroke` 子命令的产物）+ 词库 → `codes/stroke.qj`（随包原生码表）。
+//! 码表来源 → `codes/<方案>.qj`（`pack codes` 用）：两套原生辅码方案的「字 → 码」表。
 //!
-//! 取码规则照 `docs/design/aux-code.md` 的「原生表：只带笔画」：
+//! 笔画表是 1-5/n 的序列（`stroke` 子命令的产物），部首表是单个字母（`radical` 的产物），
+//! 两种解析都认；取码规则照 `docs/design/aux-code.md` 的「原生表：笔画 / 部首」：
 //!
-//! - 键位：CNS 的 1 → `h` 横、2 → `s` 竖、3 → `p` 撇、5 → `z` 折，点与捺（4 / `n`）→ `n`；
+//! - 键位（笔画）：CNS 的 1 → `h` 横、2 → `s` 竖、3 → `p` 撇、5 → `z` 折，点与捺（4 / `n`）→ `n`；
 //! - 单字：前 4 笔 + 末笔（不足 5 笔按实际取，1 画的字就是 1 码）；
-//! - 词组：每字首笔——二字 2 码、三字 3 码、四字及以上 = 前三字首笔 + 末字首笔（4 码）；
-//! - 词里有一个字不在笔画表里，整词没有码、跳过并计入统计：宁可不出，也不用缺字的词凑半条码
+//! - 词组：每字首码——二字 2 码、三字 3 码、四字及以上 = 前三字首码 + 末字首码（4 码）；
+//! - 词里有一个字不在表里，整词没有码、跳过并计入统计：宁可不出，也不用缺字的词凑半条码
 //!   （四字以上按规则用不到中间的字，同样要求整词都在表里）。
 //!
 //! 产物是 `AuxCodeTable` 的 `.qj`（辅码态两段式查询用的 `Kind::AuxCodeTable` 容器）；元数据的缺省值
-//! （名称「笔画」、OFL-1.1、CNS11643 署名）在 `pack` 里，许可依据见设计文档「许可」一节。
+//! （按方案给名称 / 许可 / 署名）在 `pack` 里，许可依据见设计文档「许可」一节。
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -26,14 +27,15 @@ use crate::stroke::{malformed, single_char};
 #[cfg(test)]
 mod tests;
 
-/// 笔画表：字 → 键序列（`h` 横 / `s` 竖 / `p` 撇 / `n` 点捺 / `z` 折）。
+/// 码表来源：字 → 码（笔画是 `h/s/p/n/z` 序列，部首是单个小写字母）。
 pub struct StrokeTable {
-    /// 字 → 键序列，序列非空。
+    /// 字 → 码，非空。
     sequences: HashMap<char, String>,
 }
 
 impl StrokeTable {
-    /// 读 `stroke` 子命令的产物：每行 `字\t序列`，序列是 `[1235n]+`，`#` 开头为注释。
+    /// 读方案码表的产物：每行 `字\t码`，`#` 开头为注释。笔画是 `[1235n]+` 的序列，
+    /// 部首这类字母码表是单个 `a-z`。
     pub fn from_path(path: &Path) -> Result<Self, ConvertError> {
         Self::parse(path, BufReader::new(File::open(path)?))
     }
@@ -58,12 +60,12 @@ impl StrokeTable {
             let Some(ch) = single_char(ch) else {
                 return Err(malformed(path, number, "expected one character"));
             };
-            // 笔画表是 1-5/n 的序列，拼音 / 部首表是单个字母：两种都认
+            // 笔画表是 1-5/n 的序列，部首这类码表是单个字母：两种都认
             let Some(sequence) = key_sequence(sequence).or_else(|| letter_code(sequence)) else {
                 return Err(malformed(
                     path,
                     number,
-                    "expected a code of 1 2 3 4 5 n (笔画) or a-z (拼音 / 部首)",
+                    "expected a code of 1 2 3 4 5 n (笔画) or a-z (部首等字母码表)",
                 ));
             };
             if sequences.insert(ch, sequence).is_some() {
@@ -109,7 +111,7 @@ pub struct CodeStats {
     pub skipped: usize,
 }
 
-/// 生成码表：读笔画表与词库，按取码规则算码，写 `.qj`（词里缺字的词跳过）。
+/// 生成码表：读码表来源与词库，按取码规则算码，写 `.qj`（词里缺字的词跳过）。
 pub fn build(
     stroke: &Path,
     dict: &Path,
@@ -118,14 +120,20 @@ pub fn build(
 ) -> Result<CodeStats, ConvertError> {
     let started = Instant::now();
     let strokes = StrokeTable::from_path(stroke)?;
-    tracing::info!(path = %stroke.display(), chars = strokes.len(), "已读码表来源");
+    tracing::info!(path = %stroke.display(), chars = strokes.len(), "code table source read");
     if strokes.is_empty() {
-        tracing::warn!(path = %stroke.display(), "笔画表是空的：不会有任何词有码");
+        tracing::warn!(
+            path = %stroke.display(),
+            "the code table source is empty: no word will get a code"
+        );
     }
     let dictionary = Dictionary::from_path(dict)?;
     let (pairs, stats) = collect(&dictionary, &strokes);
     if stats.words == 0 {
-        tracing::warn!(path = %dict.display(), "词库是空的：码表不会有条目");
+        tracing::warn!(
+            path = %dict.display(),
+            "the dictionary is empty: the code table will have no entries"
+        );
     }
     let table = AuxCodeTable::from_pairs(pairs)?;
     if let Some(parent) = out.parent() {
@@ -145,7 +153,7 @@ pub fn build(
         table_words = table.word_count(),
         size_kb = size / 1_000,
         elapsed_ms = started.elapsed().as_millis(),
-        "已生成码表"
+        "code table written"
     );
     Ok(stats)
 }
@@ -220,7 +228,7 @@ fn key_sequence(sequence: &str) -> Option<String> {
     sequence.chars().map(key).collect()
 }
 
-/// 拼音 / 部首表的码本身就是一个字母（`字\ty`）：原样过，交给 `AuxCodeTable` 校验键位。
+/// 部首这类表的码本身就是一个字母（`字\ty`）：原样过，交给 `AuxCodeTable` 校验键位。
 fn letter_code(code: &str) -> Option<String> {
     if code.chars().count() == 1 && code.chars().all(|c| c.is_ascii_lowercase()) {
         Some(code.to_owned())
