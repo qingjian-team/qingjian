@@ -32,14 +32,35 @@ pub fn to_date(day: SolarDay) -> Option<Date> {
     .ok()
 }
 
-/// 公历日期对应的农历日。
-pub fn day_of(date: Date) -> Option<LunarDay> {
-    let solar = SolarDay::from_ymd(
+/// tyme4rs 认的公历年下限：`SolarYear::validate` 只收 `1..=9999`。
+const MIN_SOLAR_YEAR: i16 = 1;
+/// tyme4rs 认的公历年上限：`SolarYear::validate` 只收 `1..=9999`。
+const MAX_SOLAR_YEAR: i16 = 9999;
+
+/// 公历日期 → tyme 的太阳日。超出 tyme4rs 支持范围时返回 `None`，绝不 panic：
+///
+/// - 公元 1 年以前（`v-221`）：`SolarDay::from_ymd` 走到 `SolarYear::validate` 的
+///   `unwrap`，负年份直接 panic；
+/// - 1582 年 10 月 5 到 14 日：格里高利历跳过的那十天，`SolarDay::validate` 判非法，
+///   `from_ymd` 同样 panic。
+///
+/// 所以这里先按 `1..=9999` 挡一道，再走 `SolarDay::new` 的 `Result`：算不出来就不出
+/// 农历与年号，输入法照常给公历写法。
+pub fn solar_day(date: Date) -> Option<SolarDay> {
+    if !(MIN_SOLAR_YEAR..=MAX_SOLAR_YEAR).contains(&date.year()) {
+        return None;
+    }
+    SolarDay::new(
         isize::from(date.year()),
         usize::try_from(date.month()).ok()?,
         usize::try_from(date.day()).ok()?,
-    );
-    Some(solar.get_lunar_day())
+    )
+    .ok()
+}
+
+/// 公历日期对应的农历日。历法算不出来（见 [`solar_day`]）时为 `None`。
+pub fn day_of(date: Date) -> Option<LunarDay> {
+    Some(solar_day(date)?.get_lunar_day())
 }
 
 /// 一个公历月覆盖到的农历月，按时间排：最多两个（农历月最短 29 天）。
@@ -159,6 +180,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dates_outside_the_supported_calendar_have_no_lunar_form() {
+        // 公元前：tyme4rs 的公历年只认 1..=9999，负年份传给 from_ymd 会 panic
+        assert!(day_of(date(-221, 6, 1)).is_none());
+        assert_eq!(
+            forms(date(-221, 6, 1), Precision::Day),
+            Vec::<String>::new()
+        );
+        assert!(months_in(-221, 6).is_empty());
+        // 1582 年 10 月 5..14 日：格里高利历跳过的那十天，tyme4rs 也判非法
+        assert!(day_of(date(1582, 10, 5)).is_none());
+        assert_eq!(
+            forms(date(1582, 10, 5), Precision::Day),
+            Vec::<String>::new()
+        );
+        // 跳空前后两天照常换算，别把整个 1582 年 10 月都挡掉
+        assert!(day_of(date(1582, 10, 4)).is_some());
+        assert!(day_of(date(1582, 10, 15)).is_some());
     }
 
     #[test]
