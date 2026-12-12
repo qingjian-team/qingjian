@@ -25,7 +25,7 @@ use qingjian_platform::protocol::Frame;
 
 use self::context::PollContext;
 use super::composition::{Shared, preedit_string};
-use super::edit::request_update;
+use super::edit::{mouse_screen_rect, request_anchor_retry, request_update};
 use super::log::log;
 use super::service::SharedClient;
 use super::window_class::WindowClass;
@@ -132,6 +132,8 @@ fn poll_once(context: &PollContext) {
         }
         return;
     }
+    // 上一拍没量到可信光标：本拍补量一次（Firefox 首键的 TS_E_NOLAYOUT、AutoCAD 的屏幕角残片，见 #167）。
+    retry_anchor(context);
     let Ok(mut guard) = context.engine.try_borrow_mut() else {
         return;
     };
@@ -172,6 +174,48 @@ fn poll_once(context: &PollContext) {
             *guard = None;
             context.shared.end_composing();
         }
+    }
+}
+
+/// 补报候选窗位置：上一拍报位置时没量到可信矩形，这一拍开只读会话重测。
+/// 一拍最多一次，每键上限由 `Shared::count_anchor_retry` 限制，避免对始终不给光标的宿主空转。
+fn retry_anchor(context: &PollContext) {
+    if !context.shared.anchor_retry() {
+        return;
+    }
+    let Some(document) = context.shared.last_context() else {
+        context.shared.set_anchor_retry(false);
+        return;
+    };
+    if !context.shared.count_anchor_retry() {
+        // 补报用尽仍没量到：报一次鼠标位置兜最后一次，避免这一段始终没有候选窗。
+        context.shared.set_anchor_retry(false);
+        report_mouse_anchor(context);
+        return;
+    }
+    if let Err(error) = request_anchor_retry(
+        &document,
+        context.client_id,
+        context.engine.clone(),
+        context.shared.clone(),
+    ) {
+        log(&format!("补报候选位置被拒: {error}"));
+        context.shared.set_anchor_retry(false);
+    }
+}
+
+/// 补报用尽仍量不到可信矩形：报一次鼠标位置，至少让候选窗出现在最近一次鼠标处
+/// （只有这类宿主才走这条路）。
+fn report_mouse_anchor(context: &PollContext) {
+    let Ok(mut guard) = context.engine.try_borrow_mut() else {
+        return;
+    };
+    let Some(client) = guard.as_mut() else {
+        return;
+    };
+    log("候选锚点 来源=鼠标回退（补报用尽）");
+    if let Err(error) = client.position_candidates(mouse_screen_rect()) {
+        log(&format!("上报候选窗口位置失败: {error}"));
     }
 }
 

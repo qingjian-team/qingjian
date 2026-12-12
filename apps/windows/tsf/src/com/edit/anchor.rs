@@ -2,6 +2,11 @@
 //! （`GetGUIThreadInfo`），仍拿不到再退到鼠标位置。
 //! 组句期间拿不到时不再逐键追着鼠标走，由调用方沿用这一段先前的锚点（见 `composition::report_caret`）。
 //!
+//! 两种来源都会给出「量到但不是文字」的结果：AutoCAD 对折叠 / 空范围不看布局是否算完，直接回
+//! 屏幕角的高 0 矩形（首键实测 `(2559,1399,2560,1399)`）；Firefox 在组句刚建立的那一拍返回
+//! `TS_E_NOLAYOUT`。因此 `GetTextExt` 的结果要先过 [`has_layout`]，通过不了就交给调用方沿用
+//! 本段先前的锚点并置补报标记，由轮询定时器隔一拍重测（#167）。
+//!
 //! Server 以 PerMonitorV2（物理像素）画候选窗，而本 DLL 跑在各宿主进程自己的 DPI 上下文里；
 //! DPI-unaware / System-DPI-aware 宿主的 `GetTextExt` 与 `ClientToScreen` 返回的是虚拟化逻辑坐标，
 //! 上报前统一经 `LogicalToPhysicalPointForPerMonitorDPI` 转为物理像素（PerMonitor 宿主原样直通）。
@@ -41,13 +46,60 @@ pub(crate) fn anchor_rect(context: &ITfContext, ec: u32, range: &ITfRange) -> Sc
 /// `range` 的屏幕矩形，拿不到（有些应用给全零 / 空矩形）为 `None`；残片矩形补回整行。
 /// 每次量都留一行日志：候选框「上下乱跳」的排查全靠它（微信首键矩形坏掉一类的应用怪癖要有数据才能定）。
 pub(crate) fn measured_rect(context: &ITfContext, ec: u32, range: &ITfRange) -> Option<ScreenRect> {
+    // 先过形状判据，再补行高：AutoCAD 首键的 `(2559,1399,2560,1399)` 宽 1、高 0，绕过下面
+    // `is_empty_rect` 的「宽高都不为正」；若先补行高，它会被补成 1 像素宽、一行高的竖条，
+    // 之后无法与真光标区分（#167）。
     let (mut rect, source) = collapsed_rect(context, ec, range)
+        .filter(|rect| has_layout(*rect))
         .map(|rect| (rect, "起点"))
-        .or_else(|| range_rect(context, ec, range).map(|rect| (rect, "整段")))
+        .or_else(|| {
+            range_rect(context, ec, range)
+                .filter(|rect| has_layout(*rect))
+                .map(|rect| (rect, "整段"))
+        })
         .or_else(|| gui_caret_rect(context).map(|rect| (rect, "光标")))?;
     let repaired = repair_degenerate(&mut rect);
     log_anchor(source, rect, repaired);
     Some(to_screen(rect))
+}
+
+/// 这个矩形是否像一行文字：高必须为正，且宽高不能都不足 2 像素。
+///
+/// `GetTextExt` 对「布局还没算完的范围」有两种坏返回值：高 0 的矩形（AutoCAD 首键给
+/// `(2559,1399,2560,1399)`）和 1×1 的点，两者都不可能是光标所在的行。零宽、整行高的竖线光标
+/// 与微信那种 1 像素高的残片都能通过，后者仍由 [`repair_degenerate`] 补回整行。
+pub(crate) fn has_layout(rect: RECT) -> bool {
+    rect.bottom > rect.top && (rect.right - rect.left > 1 || rect.bottom - rect.top > 1)
+}
+
+/// [`has_layout`] 的屏幕矩形版本，供调用方在选锚点前再筛一次（`gui_caret_rect` 不经过
+/// `GetTextExt` 的形状判据）。
+pub(crate) fn plausible(rect: ScreenRect) -> bool {
+    has_layout(to_rect(rect))
+}
+
+/// 锚点来源。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AnchorSource {
+    /// 本拍量到且形状可信。
+    Measured,
+    /// 本段先前的锚点（含组句写前量到的段首种子）。
+    Remembered,
+    /// 最后兜底：鼠标处一个零宽、一行高的矩形。
+    Mouse,
+}
+
+/// 候选锚点的取用顺序：本拍量到 → 本段先前 → 鼠标。纯函数形式便于单测覆盖顺序本身。
+pub(crate) fn pick_anchor(
+    measured: Option<ScreenRect>,
+    remembered: Option<ScreenRect>,
+    mouse: impl FnOnce() -> ScreenRect,
+) -> (ScreenRect, AnchorSource) {
+    match (measured, remembered) {
+        (Some(rect), _) => (rect, AnchorSource::Measured),
+        (None, Some(rect)) => (rect, AnchorSource::Remembered),
+        (None, None) => (mouse(), AnchorSource::Mouse),
+    }
 }
 
 /// 组句**起点**的矩形：克隆范围折叠到起点再量。组句期间起点不动，锚点逐键稳定；
@@ -115,6 +167,9 @@ static LAST_LINE_HEIGHT: AtomicI32 = AtomicI32::new(0);
 const MIN_LINE_HEIGHT: i32 = 8;
 const MAX_LINE_HEIGHT: i32 = 200;
 
+/// `TS_E_NOLAYOUT`：应用声明这段文字的布局尚未算完。
+const TS_E_NOLAYOUT: i32 = 0x8004_0206u32 as i32;
+
 /// 残片矩形按「顶边＝行顶、行高＝上次的正常行高」补回整行：同一行内摆放不再翻转，
 /// 残片底边也不会把窗口顶进输入行。返回是否补过。
 fn repair_degenerate(rect: &mut RECT) -> bool {
@@ -134,11 +189,23 @@ fn repair_degenerate(rect: &mut RECT) -> bool {
 fn range_rect(context: &ITfContext, ec: u32, range: &ITfRange) -> Option<RECT> {
     let mut rect = RECT::default();
     let mut clipped = BOOL(0);
-    let hwnd = unsafe {
-        let view = context.GetActiveView().ok()?;
-        view.GetTextExt(ec, range, &mut rect, &mut clipped).ok()?;
-        view.GetWnd().ok().filter(|hwnd| !hwnd.is_invalid())
-    };
+    let view = unsafe { context.GetActiveView() }.ok()?;
+    match unsafe { view.GetTextExt(ec, range, &mut rect, &mut clipped) } {
+        Ok(()) => {}
+        // 布局未算完不等于应用不支持 GetTextExt：Firefox 在组句刚建立的那一拍对改动起点及其
+        // 右侧的范围都返回它，几十毫秒后恢复。调用方会先沿用本段锚点，再由轮询定时器补量（#167）。
+        Err(error) if error.code().0 == TS_E_NOLAYOUT => {
+            crate::com::log::log("GetTextExt 返回 TS_E_NOLAYOUT，布局未算完");
+            return None;
+        }
+        Err(error) => {
+            crate::com::log::log(&format!("GetTextExt 失败: {error}"));
+            return None;
+        }
+    }
+    let hwnd = unsafe { view.GetWnd() }
+        .ok()
+        .filter(|hwnd| !hwnd.is_invalid());
     if is_empty_rect(&rect) {
         return None;
     }
@@ -279,6 +346,15 @@ fn to_screen(rect: RECT) -> ScreenRect {
     }
 }
 
+fn to_rect(rect: ScreenRect) -> RECT {
+    RECT {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Mutex, MutexGuard};
@@ -372,5 +448,64 @@ mod tests {
         );
         let failed = map_rect_corners(logical, |_| false);
         assert_eq!(failed, None);
+    }
+
+    fn screen(left: i32, top: i32, width: i32, height: i32) -> ScreenRect {
+        ScreenRect {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        }
+    }
+
+    // AutoCAD 首键：屏幕右下角的 1×0 矩形（2560×1440 屏）。高 0 说明应用没有给出排版。
+    #[test]
+    fn corner_rect_without_height_is_not_a_caret() {
+        assert!(!has_layout(RECT {
+            left: 2559,
+            top: 1399,
+            right: 2560,
+            bottom: 1399,
+        }));
+        assert!(!plausible(screen(2559, 1399, 1, 0)));
+    }
+
+    // 应用回的 1×1 点同样不是光标所在的行。
+    #[test]
+    fn one_pixel_point_is_not_a_caret() {
+        assert!(!has_layout(RECT {
+            left: 2559,
+            top: 1399,
+            right: 2560,
+            bottom: 1400,
+        }));
+    }
+
+    // 正常的一行字、零宽竖线光标、微信那种 1 像素高的残片都要放行：后者交给 `repair_degenerate`
+    // 补回整行，误判会让候选窗退到鼠标位置。
+    #[test]
+    fn line_shaped_rects_pass() {
+        assert!(plausible(screen(946, 821, 17, 17)));
+        assert!(plausible(screen(50, 1359, 0, 19)));
+        assert!(plausible(screen(100, 1063, 3, 1)));
+    }
+
+    #[test]
+    fn anchor_prefers_measurement_then_memory_then_mouse() {
+        let measured = screen(1, 2, 30, 20);
+        let remembered = screen(5, 6, 17, 17);
+        assert_eq!(
+            pick_anchor(Some(measured), Some(remembered), || screen(9, 10, 0, 16)).1,
+            AnchorSource::Measured
+        );
+        assert_eq!(
+            pick_anchor(None, Some(remembered), || screen(9, 10, 0, 16)).1,
+            AnchorSource::Remembered
+        );
+        assert_eq!(
+            pick_anchor(None, None, || screen(9, 10, 0, 16)).1,
+            AnchorSource::Mouse
+        );
     }
 }
