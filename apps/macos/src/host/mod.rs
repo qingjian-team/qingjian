@@ -17,6 +17,8 @@ mod model;
 mod presenting;
 mod session;
 mod settings;
+#[cfg(qingjian_native_translate)]
+mod translation;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -38,7 +40,7 @@ use qingjian_platform::{
     Appearance, AppsConfig, AuxCodeConfig, CandidateRenderer, DEFAULT_ENGLISH_CANDIDATES_ON,
     DictionariesConfig, GeneralConfig, HighlightKeys, KeyCombo, KeyHintMode, LEARNING_LANGUAGE_OFF,
     LayoutMode, LocalModelConfig, LogLevel, Modifiers, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
-    QuickSelectKeys, Scheme, ShortcutConfig, UpdateChannel,
+    QuickSelectKeys, Scheme, ShortcutConfig, TranslateHighlightTrigger, UpdateChannel,
 };
 use qingjian_predict::{
     API_USAGE_FILE, CloudGlossFiller, CloudPredictor, ConnectionTest, PredictConfig, PredictError,
@@ -60,8 +62,9 @@ pub use dictionaries::DictionaryInfo;
 pub use init::init;
 use mode::{ModeOsd, ModeSwitch};
 use model::{PowerObserver, RescoreMonitor};
+use std::sync::{Arc, Mutex};
 pub use presenting::TranslationJob;
-use presenting::{CandidateTranslation, KeyHintState, Notice};
+use presenting::{CandidateTranslation, HighlightTranslationJob, KeyHintState, Notice};
 pub use session::Session;
 
 pub struct Host {
@@ -119,6 +122,11 @@ pub struct Host {
     /// 当前 Predictor 是按哪份 `[predict]` 建的；配置没变就不重建（重建会起新线程、丢缓存）。
     applied_predict: PredictConfig,
 
+    /// 本机翻译（Apple Translation）上次是否挂了 provider；开关或系统能力变了才重装。
+    /// 只在打包时启用 Swift 桥的构建里有意义（cfg gated）。
+    #[cfg(qingjian_native_translate)]
+    applied_native_translation: Option<bool>,
+
     /// 附加词库是按哪份 `[dictionaries]` 装的；开关变了才重新加载。
     applied_dictionaries: DictionariesConfig,
 
@@ -146,8 +154,11 @@ pub struct Host {
     /// 偏好设置「词库」页显示的列表，勾选框 / 移除按钮的下标对着它。
     dictionary_list: Vec<DictionaryInfo>,
 
-    /// 当前学习语言；`None` 为关（不显示译文）。
+    /// 当前学习语言；`None` 为关（不显示译文）。受释义表列表约束。
     learning_language: Option<Language>,
+
+    /// 本机翻译的目标语言：直接取配置，不受释义表列表约束（Apple 支持 de 等无释义表语言）。
+    pub(crate) translation_target: Language,
 
     /// 打进包里的释义表语言，设置窗口按这个顺序列。
     languages: Vec<Language>,
@@ -206,6 +217,12 @@ pub struct Host {
     /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
     pub quick_select: QuickSelectKeys,
 
+    /// 组句中翻译高亮候选的触发方式（`[shortcut] translate_highlight`）。
+    pub translate_highlight: TranslateHighlightTrigger,
+
+    /// 触发修饰键按下待抬起：(keyCode, 按下时刻)。抬起时无其它键插入则算一次单击。
+    trigger_pending: Option<(u16, std::time::Instant)>,
+
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,
 
@@ -215,8 +232,14 @@ pub struct Host {
     /// 进行中的「翻译选中文字」；有它时候选窗口显示的是译文（或「翻译中…」），按键先归它处理。
     pub translation: Option<TranslationJob>,
 
+    /// 组句中翻译高亮候选：译文回来后作为候选插入，原文保留。
+    highlight_translation: Option<HighlightTranslationJob>,
+
     /// 正在显示的提示（候选窗口里一行字，几秒后自动收）。
     pub notice: Option<Notice>,
+
+    /// 本机翻译失败的错误文案：provider 写入，轮询无结果时转成候选窗提示。
+    translation_error: Arc<Mutex<Option<String>>>,
 
     /// 双拼键位提示什么时候弹出（配置 `[general] key_hint`）。
     pub key_hint_mode: KeyHintMode,
