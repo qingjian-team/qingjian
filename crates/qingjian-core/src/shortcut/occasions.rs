@@ -1,17 +1,38 @@
 //! 节气与节日快捷候选，按距今天的天数排序。
 
 use jiff::civil::{Date, Weekday};
-use tyme4rs::tyme::lunar::LunarDay;
-use tyme4rs::tyme::solar::{SolarDay, SolarTerm};
-use tyme4rs::tyme::{Culture, Tyme};
+use lunar_lite::{LunarDate, SolarDate, SolarTerm, current_solar_term, solar_term_datetime};
 
-fn solar_date(day: SolarDay) -> Date {
-    Date::new(
-        day.get_year() as i16,
-        day.get_month() as i8,
-        day.get_day() as i8,
+fn solar_date(day: SolarDate) -> Date {
+    Date::new(day.year as i16, day.month as i8, day.day as i8).expect("现代历法日期合法")
+}
+
+fn lunar_lite_date(date: Date) -> SolarDate {
+    SolarDate {
+        year: date.year().into(),
+        month: date.month() as u8,
+        day: date.day() as u8,
+    }
+}
+
+/// 农历日期对应的公历日期。
+fn lunar_day(year: i16, month: u8, day: u8) -> Date {
+    let lunar = LunarDate {
+        year: year.into(),
+        month,
+        day,
+        is_leap_month: false,
+    };
+    solar_date(lunar_lite::lunar_to_solar(lunar).expect("1901–2100 的农历日期合法"))
+}
+
+/// `year` 年 `term` 节气所在的公历日期。
+fn term_day(year: i32, term: SolarTerm) -> Date {
+    solar_date(
+        solar_term_datetime(year, term)
+            .expect("1901–2100 在支持范围内")
+            .date,
     )
-    .expect("现代历法日期合法")
 }
 
 fn label(name: &str, date: Date, today: Date) -> String {
@@ -30,19 +51,22 @@ pub(super) fn solar_terms(today: Date) -> Vec<String> {
     if !(1901..2100).contains(&today.year()) {
         return Vec::new();
     }
-    let solar = SolarDay::from_ymd(
-        today.year().into(),
-        today.month() as usize,
-        today.day() as usize,
-    );
-    let mut term = solar.get_term();
-    if solar_date(term.get_solar_day()) < today {
-        term = term.next(1);
+    let (mut term, starts) = current_solar_term(lunar_lite_date(today)).expect("日期合法");
+    let mut year = starts.date.year;
+    if solar_date(starts.date) < today {
+        if term == SolarTerm::DongZhi {
+            year += 1;
+        }
+        term = term.next();
     }
     (0..24)
-        .map(|i| {
-            let term = term.next(i);
-            label(&term.get_name(), solar_date(term.get_solar_day()), today)
+        .map(|_| {
+            let line = label(term.chinese_name(), term_day(year, term), today);
+            if term == SolarTerm::DongZhi {
+                year += 1;
+            }
+            term = term.next();
+            line
         })
         .collect()
 }
@@ -53,7 +77,6 @@ pub(super) fn festivals(today: Date) -> Vec<String> {
     }
     let mut events = Vec::new();
     for year in today.year() - 1..=today.year() + 1 {
-        let y = isize::from(year);
         for (name, m, d) in [
             ("元旦", 1, 1),
             ("情人节", 2, 14),
@@ -86,17 +109,11 @@ pub(super) fn festivals(today: Date) -> Vec<String> {
             ("重阳节", 9, 9),
             ("腊八节", 12, 8),
         ] {
-            events.push((
-                solar_date(LunarDay::from_ymd(y, m, d).get_solar_day()),
-                name,
-            ));
+            events.push((lunar_day(year, m, d), name));
         }
-        let new_year = LunarDay::from_ymd(y, 1, 1).get_solar_day();
-        events.push((solar_date(new_year.next(-1)), "除夕"));
-        events.push((
-            solar_date(SolarTerm::from_name(y, "清明").get_solar_day()),
-            "清明节",
-        ));
+        let new_year = lunar_day(year, 1, 1);
+        events.push((new_year.yesterday().expect("日期合法"), "除夕"));
+        events.push((term_day(year.into(), SolarTerm::QingMing), "清明节"));
     }
     events.sort_by_key(|&(date, _)| date);
     let mut seen = std::collections::HashSet::new();
