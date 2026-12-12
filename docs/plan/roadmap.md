@@ -183,6 +183,7 @@
     - [ ] 尺寸与排版：`keyboard/layout/KeyboardMetrics.kt`（行高、按宽度分键、九宫格列宽）
     - [ ] 游戏键盘（横屏悬浮）的尺寸档与拖动：`settings/GameKeyboard.kt` 的 `Size`（占屏宽比例、行高）、`service/GameFrame.kt`（位置按可挪范围的比例记）
     - [ ] 滑行起判阈值：`keyboard/SwipeTrail.kt` 的 `START_KEYS`；上滑判定：`keyboard/KeyboardView.kt` 的 `FLICK_DP`（往上多远、不偏出本列）；Shift 双击锁定的间隔：`service/input/Composer.kt` 的 `DOUBLE_TAP_MS`；面板左滑删除：`panel/base/PanelView.kt` 的 `FLING_DP`、`ClipboardPanel` 的 `SWIPE_DELETE_SHARE`
+- [ ] 删除键拖删：进拖删的门槛（横向滑开一格且比竖向多）、一格宽度 `DELETE_STEP_DP`（14dp）在 `keyboard/KeyboardView.kt`，步数换算与记账在 `keyboard/DragSteps.kt`（`DragSteps` / `DragLedger`），逐格删/放的规则在 `service/input/ComposerDrag.kt`；逐字/按段的汉字判定与「删一词」的长度在 `crates/qingjian-core/src/text.rs`（`is_han`、`word_tail_length`，按 UTF-16 计）
     - [ ] 键位排法：`settings/Settings.kt` 的 `Arrangement`（左手便捷：符号面板分类列在左、返回在左下）
     - [ ] 写死的颜色并进主题推导：`ClipboardPanel` 代码高亮的数字色与左滑删除的红、`AppColors` 的生词标签色与危险操作红、`HomePage` 入口图标块的九种颜色、`TranslateBar` / `ProcessTextActivity` 的失败红
   - 平板与 iPad 有两种形态：接实体键盘时只剩候选窗，按 PC 方式工作（翻页键、Shift 切换等手机上不搬的项要用上）；

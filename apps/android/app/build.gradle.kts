@@ -52,6 +52,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // 拖删步数这类纯函数用 JVM 单测覆盖，不调 Android API；让 android.jar 的桩返回默认值即可
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         debug {
             // 手机上装着发版签名的包时并排装调试版（-PsideBySide），不用卸载、不丢数据；改叫「青简测试」，桌面与输入法列表里分得清

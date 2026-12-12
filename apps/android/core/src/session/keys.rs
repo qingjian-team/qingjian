@@ -45,6 +45,21 @@ impl Session {
         frame
     }
 
+    /// 删掉组句里光标前的一个音节（拖删「中文逐字」开着时的一步）：全拼按最优切分，
+    /// 双拼两键一音节，注音、九宫格各按自己的切法；没在组句或已经删空时不动。
+    pub fn delete_syllable(&mut self) -> Frame {
+        if let Some(kana) = &mut self.kana {
+            kana.backspace();
+            return self.refresh(String::new());
+        }
+        // 同退格：光标被点到组句开头时从末尾删（屏幕键盘没有方向键挪回去，不能卡住）
+        if self.engine.composition().cursor() == 0 {
+            self.engine.move_cursor_end();
+        }
+        self.engine.delete_syllable_backward();
+        self.refresh(String::new())
+    }
+
     pub fn push(&mut self, c: char) -> Frame {
         if let Some(kana) = &mut self.kana {
             kana.push(c);
@@ -199,7 +214,10 @@ impl Session {
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {
-        frame.candidates.push(FrameCandidate::plain(UNDO_LABEL));
+        // 「撤销」放第一个：清空/拖删之后最想点的就是它，排在候选末尾要点好几次才够得着
+        frame
+            .candidates
+            .insert(0, FrameCandidate::plain(UNDO_LABEL));
         self.completions.push((0, text.clone()));
         self.cleared = Some(text);
     }

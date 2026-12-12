@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.core.InputOptions
+import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.frame.Frame
 import app.qingjian.inputmethod.keyboard.ShiftState
@@ -15,11 +16,13 @@ import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.settings.Settings
 import kotlin.math.abs
 
+internal const val SEPARATOR = '\''
+
 /**
  * 输入逻辑：把键盘的键翻成 Engine 操作，把帧落到输入框（组句文本）上，再让 [Host] 重画。
  * 不碰视图，也不管服务的生命周期。
  */
-class Composer(private val engine: Engine, private val host: Host) {
+class Composer(internal val engine: Engine, internal val host: Host) {
     private val handler = Handler(Looper.getMainLooper())
 
     interface Host {
@@ -51,7 +54,26 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     /** 上一帧的 preedit，非空即在组句。 */
-    private var preedit = ""
+    internal var preedit = ""
+
+    /**
+     * 左划/左拖删词时中文、英文各退多少（见 [Settings.flickDeleteByCharChinese]、
+     * [Settings.flickDeleteByCharEnglish]），键盘建起来时由服务灌进来。
+     */
+    var deleteByCharChinese = false
+    var deleteByCharEnglish = false
+
+    /** 这一笔拖删已经删掉的格；往回滑时按它一格一格放回去（见 [restoreWord]）。 */
+    internal val dragDeleted = ArrayDeque<Deleted>()
+
+    /** 拖删按下那一刻光标前的全文；松手时拿它和现状做差，差出来的就是这一笔删掉的上屏文字。 */
+    internal var dragBefore: String? = null
+
+    /** 拖删按下那一刻的预编辑拼音（没在组句时为 null）；松手时同样做差，非空也说明这一笔从组句里起手。 */
+    internal var dragPreeditBefore: String? = null
+
+    /** 删除键按下那一刻的预编辑（组句里才有）：进拖删模式时拿它当基线，才不会被按下那一下吃掉一个字母。 */
+    internal var preeditAtPress: String? = null
 
     /** 这段组句里最近交给输入框的几版 preedit（新的在后），重启输入后认输入框里停在哪一版，见 [resume]。 */
     private val sentPreedits = ArrayDeque<String>()
@@ -68,7 +90,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     private var backspaceComposing = false
 
     /** 删除键按下时光标前的文字，上划清空的撤销用；组句中为 null。 */
-    private var beforeBackspace: String? = null
+    internal var beforeBackspace: String? = null
 
     /** 这个输入框不过引擎，见 [wantsDirectInput]。 */
     var directInput = false
@@ -159,7 +181,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 敲的字母进组句：中文、日语总是进，英文看 [englishCandidates]。 */
     private val composesLetters: Boolean get() = !directInput && (chinese || japanese || englishCandidates)
 
-    private val composing: Boolean get() = preedit.isNotEmpty()
+    internal val composing: Boolean get() = preedit.isNotEmpty()
 
     /** 组句处在算式（`v1+2`）或码点里，见 [Frame.expression]。 */
     private var expression = false
@@ -439,7 +461,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 按住空格左右滑：不在组句时按方向键挪光标。 */
+    /** 按住空格左右滑：不在组句时按方向键挪光标；组句里交给壳按手指位置挪拼音行（见 [moveCaret]）。 */
     fun moveCursor(steps: Int) {
         // 组句中不响应：落下拼音再挪会把没选的字母上屏；拼音里的光标靠点拼音行挪（[moveCaret]）
         if (steps == 0 || composing) return
@@ -466,6 +488,7 @@ class Composer(private val engine: Engine, private val host: Host) {
      */
     fun onBackspaceDown() {
         backspaceComposing = composing
+        preeditAtPress = if (composing) preedit else null
         beforeBackspace = if (composing) null else host.connection?.getTextBeforeCursor(MAX_CLEAR, 0)?.toString()
     }
 
@@ -565,7 +588,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     /**
      * 回车、挪光标时把组句落下：拼音原样落下敲的字母；注音缓冲区里是大千键位的 ASCII，落下没意义，上屏首选（与桌面端回车一致）。
      */
-    private fun settle() = if (zhuyin) selectFirst() else apply(engine.commitRaw())
+    internal fun settle() = if (zhuyin) selectFirst() else apply(engine.commitRaw())
 
     /** 点 Shift：灭 → 单次；单次时紧接着再点 → 锁定，隔久了再点 → 灭；锁定时点 → 灭。 */
     private fun toggleShift() {
@@ -590,7 +613,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         apply(frame)
     }
 
-    private fun apply(frame: Frame) {
+    internal fun apply(frame: Frame) {
         val connection = host.connection ?: return
         // 一段组句开头：组合文字放进去之前读光标前后文，给云联想
         val surrounding = if (engine.predicting && preedit.isEmpty() && frame.preedit.isNotEmpty()) {
@@ -645,7 +668,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         if (engine.predicting) handler.postDelayed(pollPrediction, PREDICTION_POLL_MS)
     }
 
-    private fun commit(text: String) {
+    internal fun commit(text: String) {
         host.connection?.commitText(text, 1)
     }
 
@@ -722,7 +745,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val SEPARATOR_DIGIT = '1'
 
         /** 两次点 Shift 间隔在这以内算双击（锁定大写）。 */
@@ -743,6 +766,11 @@ class Composer(private val engine: Engine, private val host: Host) {
 
         /** 上划清空最多删光标前几个字（UTF-16 单位）：再长的文档一次删不完，再划一次。 */
         const val MAX_CLEAR = 5000
+
+        /** 删整行时往回看多少字：够覆盖一行很长的正文，又不至于把整篇读进来。 */
+        internal const val MAX_LINE = 4000
+    /** 删一词时往回看多少字：一个词不会有这么长，够用来找到边界就行。 */
+        internal const val MAX_WORD = 200
 
         /** 日语里当长音敲的键。 */
         val LONG_VOWEL = setOf("-", "ー")
