@@ -16,6 +16,7 @@ csscolorparser.workspace = true
 ferrous-opencc.workspace = true
 foldhash.workspace = true
 jiff.workspace = true
+lunar-lite.workspace = true
 palette.workspace = true
 qingjian-code.workspace = true
 qingjian-dictionary.workspace = true
@@ -23,7 +24,6 @@ regex.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-tyme4rs.workspace = true
 uuid.workspace = true
 vi.workspace = true
 
