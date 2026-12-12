@@ -115,7 +115,7 @@ jobs:
             printf '\n> Windows：这一版没有代码签名：安装时 SmartScreen 拦截请点「更多信息 → 仍要运行」；任务栏搜索、「设置」等系统应用里候选窗口可能被遮挡。\n' >> "$NOTES"
           fi
           if [[ "$LINUX" == "true" ]]; then
-            printf '\n> Linux：预编译包在 Ubuntu 26.04 上构建，其他发行版请用源码安装；解开后运行 install.sh，说明见官网文档「Linux」。\n' >> "$NOTES"
+            printf '\n> Linux：Debian / Ubuntu 装 deb、Fedora 装 rpm（用 Fcitx5 再加装 qingjian-fcitx5 包）；Arch 等较新的发行版可用 AppImage；Ubuntu 24.04 等 Fcitx5 较老的系统与 Fcitx4 请用源码安装，说明见官网文档「Linux」。\n' >> "$NOTES"
           fi
           if [[ "$ANDROID" == "true" ]]; then
             printf '\n> Android：预览版，功能比桌面版少；APK 只支持 arm64、Android 8.0 及以上，下载后在手机上安装，系统可能要你允许「安装未知应用」。\n' >> "$NOTES"
