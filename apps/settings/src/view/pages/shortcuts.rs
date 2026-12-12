@@ -305,6 +305,42 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
     } else {
         Branch::leaf(third_head)
     });
+    // 组句中翻译高亮候选的触发：Option / Control / 符号键（反引号），三选一。只在 macOS 显示（本机翻译是其用途）。
+    if cfg!(target_os = "macos") {
+        let trigger = config.shortcut.translate_highlight;
+        let current = match trigger {
+            qingjian_platform::TranslateHighlightTrigger::Option => 0u8,
+            qingjian_platform::TranslateHighlightTrigger::Control => 1,
+            qingjian_platform::TranslateHighlightTrigger::Symbol(_) => 2,
+            qingjian_platform::TranslateHighlightTrigger::Off => 0,
+        };
+        let widget = choice(
+            ui,
+            page,
+            "translate-highlight",
+            &[0u8, 1, 2],
+            current,
+            |v| match v {
+                0 => tr("shortcuts.translate_highlight_option"),
+                1 => tr("shortcuts.translate_highlight_control"),
+                _ => tr("shortcuts.translate_highlight_symbol"),
+            },
+            |v| {
+                let value = match v {
+                    0 => "option",
+                    1 => "control",
+                    _ => "`",
+                };
+                Message::set("shortcut", "translate_highlight", value.to_owned())
+            },
+        )?;
+        rows.push(Branch::leaf(
+            SettingRow::new(tr("shortcuts.translate_highlight"))
+                .info(tr("shortcuts.translate_highlight_info"))
+                .control(widget)
+                .build(ui, theme)?,
+        ));
+    }
     out.push(section_title(
         ui,
         theme,

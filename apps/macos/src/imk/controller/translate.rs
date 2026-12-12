@@ -1,14 +1,16 @@
 //! 翻译选中文字与译词键。
 
+use qingjian_core::Language;
+
 use super::*;
 
 impl QingjianInputController {
     /// Option+数字：上屏当前页第几个候选的译文（学习和拼音消耗与选那个候选一样）。
     /// 不在组句中时不管；候选没有译文就吞掉按键不动，免得 ¡™£ 进应用。
-    /// 翻译应用里选中的文字：云服务关着、密码框、没有选区都不动（键交回应用）。
+    /// 翻译应用里选中的文字：没有任何翻译提供方（云关着且本机翻译没开）、密码框、没有选区都不动（键交回应用）。
     pub(super) fn translate_selection(&self, client: TextClient<'_>) -> bool {
-        if !host::with(|h| h.engine.prediction_enabled()).unwrap_or(false) {
-            tracing::info!("云服务没开，翻译快捷键不生效");
+        if !host::with(|h| h.engine.translation_enabled()).unwrap_or(false) {
+            tracing::info!("没有可用的翻译提供方，翻译快捷键不生效");
             return false;
         }
         if secure_input::enabled() {
@@ -39,6 +41,53 @@ impl QingjianInputController {
         }
         tracing::debug!(chars = text.chars().count(), "翻译选中文字");
         host::with(|h| h.begin_translation(range));
+        true
+    }
+
+    /// 组句中翻译当前高亮候选：译文作为一条候选插到首位，原文保留。
+    /// 由触发键（单按 Option / Control / 符号）调用；不在组句、没有翻译提供方或缺语言包时不做事。
+    pub(super) fn translate_highlighted(&self) -> bool {
+        let Some(candidate) = host::with(|h| {
+            if h.engine.composition().is_empty()
+                || h.engine.symbol_panel().is_some()
+                || !h.engine.translation_enabled()
+            {
+                return None;
+            }
+            h.session.candidate(h.session.highlighted)
+        })
+        .flatten()
+        else {
+            return false;
+        };
+        let text = candidate.text.trim();
+        if text.is_empty() || text.chars().count() > 500 {
+            return false;
+        }
+        // 方向：中文原文 → 配置里的目标语言（不受释义表约束，de 等也能翻）；外文原文 → 中文。
+        // 用 translation_target 而非 engine.learning_language()：后者绑定释义表翻译器，de 无释义表会回落 en。
+        let learning = host::with(|h| h.translation_target).unwrap_or(Language::English);
+        let han = |c: char| {
+            let v = c as u32;
+            (0x4E00..=0x9FFF).contains(&v)
+                || (0x3400..=0x4DBF).contains(&v)
+                || (0xF900..=0xFAFF).contains(&v)
+        };
+        let (source, target) = if text.chars().any(han) {
+            if learning == Language::Chinese {
+                return false;
+            }
+            (Language::Chinese, learning)
+        } else {
+            (Language::English, Language::Chinese)
+        };
+        let Some(Some(sequence)) =
+            host::with(|h| h.engine.request_translation_between(text, source, target))
+        else {
+            return false;
+        };
+        host::with(|h| h.begin_highlight_translation(sequence, candidate.text.clone()));
+        tracing::debug!(%text, target = target.code(), "翻译高亮候选");
         true
     }
 

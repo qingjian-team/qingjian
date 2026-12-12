@@ -31,6 +31,8 @@ mod shortcut;
 mod status_bar;
 mod switch_key;
 mod third_input_method;
+mod translate;
+mod translate_highlight;
 mod transfer;
 mod update;
 
@@ -84,6 +86,8 @@ pub use shortcut::ShortcutConfig;
 pub use status_bar::StatusBarConfig;
 pub use switch_key::{SwitchKey, SwitchKeys};
 pub use third_input_method::ThirdInputMethod;
+pub use translate::TranslateConfig;
+pub use translate_highlight::TranslateHighlightTrigger;
 pub use transfer::{export_settings, import_settings};
 pub use update::{UpdateChannel, UpdateConfig};
 
@@ -122,6 +126,9 @@ pub struct Config {
 
     /// 悬浮状态条（桌面上常驻、可拖动的中 / 英浮窗）。
     pub status_bar: StatusBarConfig,
+
+    /// 本机翻译（Apple Translation，macOS）。
+    pub translate: TranslateConfig,
 
     /// 本地整句模型。
     pub model: LocalModelConfig,
@@ -450,6 +457,8 @@ commit_raw = "enter"
 # 组句时直接选当前页第 2 / 第 3 个候选的符号键（常见 ";" 与 "'"，也可用 "," 等单符号），空串关闭（缺省）
 select_second = ""
 select_third = ""
+# 组句中翻译高亮候选的触发：control（缺省，单按 Control）/ option（单按 Option，部分应用不生效）/ 单个符号（如 `）/ 空串关闭
+translate_highlight = "control"
 "#,
     template_shortcut_keys!(),
     r#"
@@ -488,6 +497,11 @@ enabled = false
 # 辅码码表：放在配置同目录 codes/ 下的 .qj 文件都会加载，这里列出要关掉的（文件名，不含扩展名）
 # 随包的笔画表也可以在这里关掉；码表由「辅码」设置页导入，或放好文件后在这里管
 disabled = []
+
+[translate]
+# macOS 本机翻译：不开云服务也能翻译选中的文字与符号面板里的文字，用系统自带模型、全程离线。
+# 需 macOS 15+ 且已在系统设置里下载对应语言包；缺包时静默不可用并提示。缺省关。
+native_macos = false
 
 [model]
 # 本地模型：在本机给整句候选重新排序或直接造句，全程离线；停顿后几十毫秒生效。缺省关，只用词库统计

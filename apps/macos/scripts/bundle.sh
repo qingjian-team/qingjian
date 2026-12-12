@@ -69,7 +69,10 @@ if [[ -n "$TARGET" ]]; then
   BUILD_ARGS+=(--target "$TARGET")
   BIN_DIR="target/$TARGET/$PROFILE"
 fi
-cargo build "${BUILD_ARGS[@]}"
+# 本机翻译（Apple Translation）只在打包 macOS 输入法时编进来：build.rs 见这个变量才编 Swift 桥；
+# 普通 cargo build/check（开发、CI 的非打包步骤）不设，完全不碰 Swift、不链 Translation 框架。
+# Swift 桥本身再用 #available(macOS 15, *) 门控，低版本系统上运行行为不变。
+QINGJIAN_NATIVE_TRANSLATE=1 cargo build "${BUILD_ARGS[@]}"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

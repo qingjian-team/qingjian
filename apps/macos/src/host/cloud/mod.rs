@@ -117,6 +117,16 @@ impl Host {
         let prediction = self.engine.poll_prediction();
         let translated = self.engine.tick_panel_translation(Instant::now());
         let waiting = self.engine.panel_translation_pending();
+        // 本机翻译失败：provider 把错误写进槽（无论面板还是组句路径都会经过这里），转成提示。
+        // 面板路径下空 Prediction 已被 answer_panel_translation 消费成 Failed，这里只负责提示文案。
+        let failure = self.translation_error.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(message) = failure {
+            tracing::info!(%message, "翻译失败提示已显示");
+            self.status = Some(message);
+            self.monitor.stop();
+            self.render();
+            return translated;
+        }
         let Some(prediction) = prediction else {
             if self.monitor.expired() {
                 if let Some(job) = self.candidate_translation.take() {
@@ -200,6 +210,26 @@ impl Host {
                 }
             }
             self.render();
+            return;
+        }
+        // 组句中翻译高亮候选：译文作为一条 Cloud 候选置顶，原文候选保留。
+        // 序号与作用域都对得上才插；用户又输入/翻页导致 scope 变了就丢掉这次迟到结果。
+        if let Some(job) = self.highlight_translation.take() {
+            self.monitor.stop();
+            if job.sequence == prediction.sequence
+                && job.scope == self.engine.composition().scope()
+                && self.engine.symbol_panel().is_none()
+            {
+                if let Some(text) = prediction.sentence.filter(|t| !t.trim().is_empty()) {
+                    let word = cloud_candidate(text);
+                    self.session.page = 0;
+                    self.session.highlighted = 0;
+                    self.session.navigated = false;
+                    self.session.layout.set_cloud_first(vec![word]);
+                    tracing::debug!(source = %job.source_text, "高亮候选译文已置顶");
+                }
+                self.render();
+            }
             return;
         }
         // 翻译选中文字：译文作为唯一候选摆进窗口，等用户回车替换或 Esc 放弃

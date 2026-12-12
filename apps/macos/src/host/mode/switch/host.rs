@@ -1,11 +1,38 @@
 //! `Host` 上与中英 / 越南语切换、按应用记忆及模式提示（OSD）相关的胶水方法。
 
+use std::time::{Duration, Instant};
+
+use qingjian_platform::TranslateHighlightTrigger;
+
 use crate::host::Host;
 use crate::imk::modifiers;
 
 use super::is_shift_key;
 
 impl Host {
+    /// 组句中翻译高亮候选的触发修饰键单击判定。返回 true 表示一次完整单击。
+    /// 只处理 Option / Control（符号触发走 text.rs），低版本/关闭时恒 false。
+    pub fn trigger_modifier_event(&mut self, key_code: u16, down: bool) -> bool {
+        let is_target = match self.translate_highlight {
+            TranslateHighlightTrigger::Option => matches!(key_code, 49 | 61),
+            TranslateHighlightTrigger::Control => matches!(key_code, 59 | 62),
+            _ => return false,
+        };
+        if !is_target {
+            self.trigger_pending = None;
+            return false;
+        }
+        if down {
+            self.trigger_pending = Some((key_code, Instant::now()));
+            return false;
+        }
+        // 抬起：pending 必须是同一个键、时长在 300ms 内（与 Shift 单击同口径）。
+        match self.trigger_pending.take() {
+            Some((down_key, at)) if down_key == key_code && at.elapsed() <= Duration::from_millis(300) => true,
+            _ => false,
+        }
+    }
+
     /// 键码是否为左右 Shift（56 / 60）。
     pub fn is_shift_key(key_code: u16) -> bool {
         is_shift_key(key_code)
@@ -147,6 +174,8 @@ impl Host {
     /// 任一按键按下：除 Shift 自己以外的任何键（含别的修饰键）都作废待定的单击 Shift
     /// （Shift + 字母 / Shift + Cmd 组合都不该被当成单击）。
     pub fn note_key(&mut self, key_code: u16) -> bool {
+        // 触发修饰键的按下走 FlagsChanged 单独分支；任何 KeyDown 都说明这不是单按，作废待定。
+        self.trigger_pending = None;
         if !is_shift_key(key_code) {
             // 用户不等双击窗口就开始打字：勾了单击 Shift 才先切模式，再处理这个键。
             let switched = if self.mode_switch.has_pending_tap() && self.mode_switch.enabled() {

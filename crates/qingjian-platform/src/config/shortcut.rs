@@ -8,6 +8,7 @@ use super::key_combo::KeyCombo;
 use super::modifiers::Modifiers;
 use super::quick_select::QuickSelectKeys;
 use super::switch_key::SwitchKeys;
+use super::translate_highlight::TranslateHighlightTrigger;
 
 /// 配置文件 `[shortcut]` 分节：前缀模式键（Core 的 [`ModeKeys`]）加壳层的修饰键组合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +96,11 @@ pub struct ShortcutConfig {
     /// 组句时直接上屏当前页第 3 个候选的符号键（如 `'`），空串关闭（缺省）。
     #[serde(with = "super::quick_select::serde_key")]
     pub select_third: Option<char>,
+
+    /// 组句中翻译高亮候选的触发方式：`control`（缺省）/ `option`（部分应用不生效）/ 单个符号 / 空串关闭。
+    /// 解析容错：写错的旧配置只让这一项回缺省，不让整份配置解析失败。
+    #[serde(with = "super::translate_highlight::serde_trigger")]
+    pub translate_highlight: TranslateHighlightTrigger,
 }
 
 impl Default for ShortcutConfig {
@@ -139,6 +145,7 @@ impl Default for ShortcutConfig {
             commit_raw: CommitKey::ENTER,
             select_second: None,
             select_third: None,
+            translate_highlight: TranslateHighlightTrigger::Control,
         }
     }
 }

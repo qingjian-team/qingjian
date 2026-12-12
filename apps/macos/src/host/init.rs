@@ -33,6 +33,15 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             .filter(|language| languages.contains(language))
             .or_else(|| languages.first().copied())
     };
+    // 本机翻译目标语言独立于释义表：配置写了 de 就用 de（Apple 支持，即使没有释义表）。
+    let translation_target = if general.learning_language_off() {
+        Language::Chinese // 关：中文原文遇 target=Chinese 会跳过翻译，与原 off 语义一致
+    } else {
+        general
+            .learning_language
+            .parse::<Language>()
+            .unwrap_or(Language::English)
+    };
     let glossary = learning_language.map(load_glossary).transpose()?;
     let learner = match paths::user_dirs() {
         Some(dirs) => load_learner(&dirs.learning()),
@@ -169,6 +178,8 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             themes: qingjian_render::ThemeLibrary::load(paths::themes_dir().as_deref()),
             last_flush: std::time::Instant::now(),
             applied_predict: PredictConfig::default(),
+            #[cfg(qingjian_native_translate)]
+            applied_native_translation: None,
             applied_dictionaries: DictionariesConfig::default(),
             applied_aux_code: None,
             applied_pair_punctuation: None,
@@ -179,6 +190,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             aux_code_show: false,
             dictionary_list: Vec::new(),
             learning_language,
+            translation_target,
             languages,
             version: version.to_owned(),
             build: info.build.clone(),
@@ -198,10 +210,14 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             next_word_keys: Some(KeyCombo::NEXT_WORD_DEFAULT),
             syllable_jump: true,
             quick_select: QuickSelectKeys::default(),
+            translate_highlight: TranslateHighlightTrigger::default(),
+            trigger_pending: None,
             manual_prediction: None,
             candidate_translation: None,
+            highlight_translation: None,
             translation: None,
             notice: None,
+            translation_error: Arc::new(Mutex::new(None)),
             key_hint_mode: KeyHintMode::default(),
             key_hint: KeyHintState::default(),
             root_keyboard: None,
