@@ -75,6 +75,17 @@ Qingjian kết nối mạng để làm gì và lưu gì trên máy, xem [Quyền
 
 Qingjian được cung cấp miễn phí qua [kênh chính thức](https://qingjian.app/download). Mã nguồn được cấp phép theo [GPL-3.0-or-later](../../LICENSE); tên dự án và logo không nằm trong giấy phép mã nguồn. Dữ liệu đi kèm có nguồn gốc và giấy phép riêng, xem [danh sách nguồn dữ liệu](../design/landscape.md).
 
+## Dự án cộng đồng
+
+Các công cụ và tài nguyên do nhà phát triển trong cộng đồng làm cho Qingjian. Tác giả tự duy trì; đội ngũ Qingjian không kiểm duyệt nội dung.
+
+| Dự án | Mô tả |
+| --- | --- |
+| [Kỹ năng làm từ điển Qingjian](https://skillhub.cn/skills/user_7ce48f6f/qingjian-dict-skillhub) (SkillHub) | Cho AI agent xây dựng, mở rộng và kiểm tra từ điển pinyin và Ngũ Bút cho Qingjian. |
+| [Bộ sưu tập từ điển Qingjian](https://gitee.com/seaworld/qingjian-vocabulary-bank) | Các từ điển chuyên ngành tạo bằng kỹ năng trên (toán, vật lý, cơ khí, vật liệu, tiếng lóng mạng…); nhập trực tiếp qua «Từ điển → Nhập từ điển» trong phần cài đặt. |
+
+Bạn đã làm dự án dựa trên Qingjian? [Mở issue](https://github.com/qingjian-team/qingjian/issues/new/choose) để cho chúng tôi biết.
+
 ## Star History
 
 <p align="center">

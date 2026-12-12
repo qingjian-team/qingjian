@@ -75,6 +75,17 @@ https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
 青简在[官方渠道](https://qingjian.app/download)免费提供。代码采用 [GPL-3.0-or-later](LICENSE) 许可；项目名称与 logo 不包含在代码授权中。随包数据有各自的来源与许可，见[数据来源清单](docs/design/landscape.md)。
 
+## 社区项目
+
+以下是社区开发者为青简做的工具与资源，由作者独立维护，青简团队不审核其内容。
+
+| 项目 | 简介 |
+| --- | --- |
+| [青简词库制作技能包](https://skillhub.cn/skills/user_7ce48f6f/qingjian-dict-skillhub)（SkillHub） | 让 AI Agent 构建、扩充和校验青简的拼音与五笔词库。 |
+| [青简词库案例库](https://gitee.com/seaworld/qingjian-vocabulary-bank) | 用上面的技能包生成的专业领域词库（数学、物理、机械、材料、网络流行语等），在「设置 → 词库 → 导入词库」中直接导入。 |
+
+做了基于青简的项目，欢迎[提 issue](https://github.com/qingjian-team/qingjian/issues/new/choose) 告诉我们。
+
 ## Star History
 
 <p align="center">
