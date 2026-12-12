@@ -134,6 +134,7 @@ impl Router {
             panel_text_box: false,
             syllable_jump_mask: 0,
             differs: Vec::new(),
+            swatch: None,
         }
     }
 }

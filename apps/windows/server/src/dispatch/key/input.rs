@@ -115,6 +115,14 @@ impl Router {
         {
             return effect;
         }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
+        // 选候选改用 Ctrl + 数字。与上面那段译词快捷键同一形状，只是只在 v 模式下生效，
+        // 平时 Ctrl+数字 仍然是「上屏第 N 个的译词」。
+        if let Some(digit) = codes::digit_key(event.virtual_key)
+            && let Some(effect) = self.apply_expression_digit_select(digit, event.modifiers.chord())
+        {
+            return effect;
+        }
         // 组句中按住 Ctrl 敲辅码触发键，与直接敲它同义：有些键盘布局里 `;` 只有带着 Ctrl 才送得到，
         // 也有人本来就习惯按住。判定用 `KeyModifiers` 与别的快捷键一致，引擎那边仍只有
         // 「一个字符进辅码态」这一个入口（`enter_aux`），不再为 Ctrl 另开一条路。

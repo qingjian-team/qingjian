@@ -15,11 +15,16 @@ mod base;
 mod bitwise;
 mod calendar;
 pub mod clipboard;
-mod color;
+pub(crate) mod color;
+
+/// 一个颜色字面量（`#rrggbb` / `0xrrggbb`）的 sRGB 分量，给壳画色块用。
+pub use self::color::swatch;
 mod evaluator;
+mod lunar;
 pub mod modes;
 mod numeral;
 mod occasions;
+mod reign;
 mod stat;
 mod transform;
 mod uuid_forms;
@@ -36,6 +41,7 @@ pub use numeral::{
     amount_lower, amount_upper, chinese_decimal_lower, chinese_decimal_upper, chinese_lower,
     chinese_upper,
 };
+pub use reign::ReignTable;
 pub use uuid_forms::{UUID_KEYWORD, uuid_forms};
 
 /// 「生成型」候选的词与它的参数：`ts`、`ts;`、`ts;2026-11-05`。
@@ -122,29 +128,34 @@ pub fn candidates_with_modes_and_clipboard(
     now: &ZonedDateTime,
     sub_modes: bool,
     clipboard: Option<&dyn clipboard::Source>,
+    reigns: Option<&ReignTable>,
 ) -> Vec<Candidate> {
-    let texts = calendar_forms(input, now)
+    let texts = calendar_forms(input, now, reigns)
         .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
         .unwrap_or_else(|| {
             input
                 .strip_prefix(expression)
                 .map_or_else(Vec::new, |body| {
-                    expression_forms(body, now, sub_modes, clipboard)
+                    expression_forms(body, now, sub_modes, clipboard, reigns)
                 })
         });
     as_candidates_with(texts)
 }
 
 /// 一条日历快捷：写的键（缩写在全拼下也当拼音用，所以靠 `calendar_forms` 先拦）与生成函数。
-type CalendarForm = (&'static str, fn(&ZonedDateTime) -> Vec<String>);
+/// 第二个参数是用户导入的年号表：只有 `rq` 用得上，其余忽略。
+type CalendarForm = (
+    &'static str,
+    fn(&ZonedDateTime, Option<&ReignTable>) -> Vec<String>,
+);
 
 /// 独立的日历缩写 → 各自的生成函数。加一条缩写只改这张表，不再往 `match` 里塞分支。
 const CALENDAR_FORMS: &[CalendarForm] = &[
     ("rq", date_forms),
-    ("sj", time_forms),
-    ("xq", weekday_forms),
-    ("jq", solar_term_forms),
-    ("jr", festival_forms),
+    ("sj", |now, _| time_forms(now)),
+    ("xq", |now, _| weekday_forms(now)),
+    ("jq", |now, _| solar_term_forms(now)),
+    ("jr", |now, _| festival_forms(now)),
 ];
 
 /// 节气：从今天起接下来 24 个，按距今天数排。
@@ -158,12 +169,16 @@ fn festival_forms(now: &ZonedDateTime) -> Vec<String> {
 }
 
 /// 独立的日历缩写。末尾的分隔符不影响快捷候选，允许重查此刻时间。
-pub(crate) fn calendar_forms(input: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+pub(crate) fn calendar_forms(
+    input: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&ReignTable>,
+) -> Option<Vec<String>> {
     let key = input.trim_end_matches('\'');
     CALENDAR_FORMS
         .iter()
         .find(|(name, _)| *name == key)
-        .map(|(_, forms)| forms(now))
+        .map(|(_, forms)| forms(now, reigns))
 }
 
 /// 快捷写法包成候选。
@@ -190,8 +205,8 @@ pub(crate) fn as_candidates_with(texts: Vec<(String, Option<String>)>) -> Vec<Ca
 /// 打全拼打出来的词 → 对应的快捷写法（`日期` 出 `rq` 那一串）。同样是查表，加一条只改表。
 const KEYWORD_FORMS: &[CalendarForm] = &[
     ("日期", date_forms),
-    ("时间", time_forms),
-    ("星期", weekday_forms),
+    ("时间", |now, _| time_forms(now)),
+    ("星期", |now, _| weekday_forms(now)),
 ];
 
 /// 打全拼出的词是「日期 / 时间 / 星期」时对应的快捷写法，同 `rq` / `sj` / `xq`；别的词为空。
@@ -199,7 +214,7 @@ pub fn keyword_forms(word: &str, now: &ZonedDateTime) -> Vec<String> {
     KEYWORD_FORMS
         .iter()
         .find(|(name, _)| *name == word)
-        .map(|(_, forms)| forms(now))
+        .map(|(_, forms)| forms(now, None))
         .unwrap_or_default()
 }
 
@@ -213,6 +228,7 @@ fn expression_forms(
     now: &ZonedDateTime,
     sub_modes: bool,
     clipboard: Option<&dyn clipboard::Source>,
+    reigns: Option<&ReignTable>,
 ) -> Vec<(String, Option<String>)> {
     // 参数位置上打了 `cb`：先换成剪贴板内容，再按原来的路子解析
     let resolved = clipboard.and_then(|source| clipboard::substitute(body, source));
@@ -229,7 +245,7 @@ fn expression_forms(
     // 日期与数字可以并存：`v1234.5` 既是一千二百三十四点五，也可以是 1234 年 5 月，
     // 后者排在后面，不抢前面的常用读法
     let mut dated = false;
-    if let Some(date_forms) = input_date_forms(body, now) {
+    if let Some(date_forms) = input_date_forms(body, now, reigns) {
         forms.extend(date_forms.into_iter().map(|text| (text, None)));
         dated = true;
     }
@@ -349,7 +365,7 @@ mod tests {
     }
 
     fn texts(input: &str) -> Vec<String> {
-        candidates_with_modes_and_clipboard(input, EXPRESSION_PREFIX, &now(), true, None)
+        candidates_with_modes_and_clipboard(input, EXPRESSION_PREFIX, &now(), true, None, None)
             .into_iter()
             .map(|c| c.text)
             .collect()
@@ -369,7 +385,7 @@ mod tests {
         let now = jiff::ZonedDateTime::now();
         let source = Fixed("1\n2\n2\n4");
         let stat: Vec<String> =
-            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source), None)
                 .into_iter()
                 .map(|candidate| candidate.text)
                 .collect();
@@ -380,7 +396,7 @@ mod tests {
 
         // 与手打的参数混用：`vstat;1;cb` = `1;1;2;2;4`
         let mixed: Vec<String> =
-            candidates_with_modes_and_clipboard("vstat;1;cb", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;1;cb", 'v', &now, true, Some(&source), None)
                 .into_iter()
                 .map(|candidate| candidate.text)
                 .collect();
@@ -393,12 +409,13 @@ mod tests {
                 'v',
                 &now,
                 true,
-                Some(&clipboard::NoClipboard)
+                Some(&clipboard::NoClipboard),
+                None,
             )
             .is_empty()
         );
         assert!(
-            candidates_with_modes_and_clipboard("vstat;1;2", 'v', &now, true, Some(&source))
+            candidates_with_modes_and_clipboard("vstat;1;2", 'v', &now, true, Some(&source), None)
                 .iter()
                 .any(|c| c.text == "1.5")
         );
@@ -575,7 +592,7 @@ mod tests {
     #[test]
     fn sub_mode_candidates_keep_their_labels() {
         let now = now();
-        let stat = candidates_with_modes_and_clipboard("vstat;1;2;3", 'v', &now, true, None);
+        let stat = candidates_with_modes_and_clipboard("vstat;1;2;3", 'v', &now, true, None, None);
         let labels: Vec<&str> = stat.iter().filter_map(|c| c.reading.as_deref()).collect();
         assert!(!labels.is_empty(), "{stat:#?}");
         assert!(
@@ -587,7 +604,8 @@ mod tests {
 
         // 参数从剪贴板来时也一样带着说明
         let source = StubSource("1;2;3");
-        let stat = candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source));
+        let stat =
+            candidates_with_modes_and_clipboard("vstat;cb", 'v', &now, true, Some(&source), None);
         assert!(stat.iter().any(|c| c.reading.is_some()), "{stat:#?}");
     }
 
@@ -598,13 +616,17 @@ mod tests {
         let now = now();
         let source = StubSource("8");
         for clipboard in [None, Some(&source as &dyn clipboard::Source)] {
-            let on = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, true, clipboard);
-            let off = candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, false, clipboard);
+            let on =
+                candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, true, clipboard, None);
+            let off =
+                candidates_with_modes_and_clipboard("vbit;cb", 'v', &now, false, clipboard, None);
             if clipboard.is_some() {
                 assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
             }
-            let on = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, clipboard);
-            let off = candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, clipboard);
+            let on =
+                candidates_with_modes_and_clipboard("vbit;8", 'v', &now, true, clipboard, None);
+            let off =
+                candidates_with_modes_and_clipboard("vbit;8", 'v', &now, false, clipboard, None);
             assert_ne!(on.len(), off.len(), "on={on:#?} off={off:#?}");
         }
     }
@@ -623,6 +645,8 @@ mod tests {
         assert_eq!(date[0], "一九九八年三月八日");
         assert_eq!(date[1], "1998年3月8日");
         assert_eq!(date[2], "1998-03-08");
+        // 农历排在三条公历写法之后：不抢第一格，也不会掉到第二页
+        assert_eq!(date[3], "农历一九九八年二月初十");
         // `-` 与 `/` 也是分隔符：日期在前，算式结果跟在后面，两者都保留
         let dashed = texts("v1998-3-8");
         assert_eq!(dashed[0], "一九九八年三月八日");

@@ -451,6 +451,19 @@ impl QingjianInputController {
                 return self.handle_translation_key(digit, 1, client);
             }
         }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
+        // 选候选改用 ⌃ + 数字，与 Windows / Linux 一致。放在组句分派这里：越南语模式、
+        // 提示收起与候选右键菜单都在它前面处理完，不会被这组快捷键抢先吞掉。
+        if expression
+            && control
+            && !command
+            && !option
+            && !shift
+            && let Some(slot) = digit_key(key)
+            && let Some(index) = host::with(|h| h.session.index_on_page(slot - 1)).flatten()
+        {
+            return self.commit_index(index, client);
+        }
         let navigation = host::with(|h| {
             navigation::shortcut(
                 h.extra_candidate_navigation,

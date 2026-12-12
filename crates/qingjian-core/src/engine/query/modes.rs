@@ -16,6 +16,7 @@ impl Engine {
     ) -> Query {
         let body = scope.strip_prefix(self.modes().expression).unwrap_or(scope);
         // `vts;` 与 `vts` 等价，`vts;2026-11-05` 按指定日期算：分号后面是参数
+        let reigns = self.reigns.borrow();
         let mut items = match shortcut::generated_call(body) {
             Some((keyword, args)) => self.generated_candidates(keyword, args),
             None => {
@@ -32,6 +33,7 @@ impl Engine {
                     } else {
                         None
                     },
+                    reigns.as_ref(),
                 )
             }
         };

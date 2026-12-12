@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
+  <defs>
+  <linearGradient id="fc-cl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E9C46A" /><stop offset="1" stop-color="#B98A2F" /></linearGradient>
+  <linearGradient id="fc-cl-pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFBF0" /><stop offset="1" stop-color="#F1E4C6" /></linearGradient>
+  </defs>
+  <rect x="2.6" y="3.4" width="14.8" height="13.6" rx="2.2" fill="url(#fc-cl)" />
+  <rect x="4.2" y="6.6" width="11.6" height="9" rx="1.2" fill="url(#fc-cl-pg)" />
+  <rect x="2.6" y="3.4" width="14.8" height="3.2" rx="2.2" fill="#8A6D3B" opacity=".55" />
+  <path d="M6.4 2.2v2.6M13.6 2.2v2.6" stroke="#8A6D3B" stroke-width="1.4" stroke-linecap="round" />
+  <path d="M6.6 9.4h2.4M11 9.4h2.4M6.6 12.4h2.4M11 12.4h2.4" stroke="#B98A2F" stroke-width="1.2" stroke-linecap="round" />
+</svg>

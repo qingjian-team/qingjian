@@ -44,6 +44,7 @@ vocabulary = "単語帳"
 advanced = "詳細"
 experimental = "実験的機能"
 about = "情報"
+expression = "v モード"
 
 [sidebar]
 search = "検索"
@@ -778,3 +779,27 @@ import_title = "設定を読み込む"
 cant_read = "このファイルを読み込めません：{error}"
 backup_failed = "現在の設定を先にバックアップできなかったため、読み込みませんでした：{error}"
 imported = "読み込みました。元の設定は同じフォルダの {file} に保存しました"
+
+# 年号表
+
+[reigns]
+not_bundled = "年号表は同梱しません。既製の年号表は CC BY-NC-SA で公開されることが多く、本プログラムのライセンスと両立しないため、ご自身で用意して取り込んでください。"
+section_table = "年号表"
+format = "タブ区切り TSV の 7 列：朝代・年号・君主・開始年・開始月・終了年・終了月。月は改元と終了の西暦月です。年中ずっと在位なら 1 と 12、不明なら 0。先頭のヘッダ行は読み飛ばします。"
+import = "年号表を取り込む…"
+source = "データ出典を見る"
+remove = "削除"
+count = "{rows} 件の年号を取り込みました。変更は自動で反映されます。"
+none = "年号表はまだ取り込まれていません。"
+bad = "表を読めません："
+unreadable = "ファイルを読めません："
+write_failed = "書き込みに失敗："
+rejected = "この表は使えません："
+removed = "年号表を削除しました。入力方式が再読み込みします。"
+remove_failed = "削除できません："
+path = "ファイル：{path}"
+
+[expression]
+intro = "v モードで使うもの：入口キー、`cb` でのクリップボード参照、年号表。"
+section_keys = "入口キーとショートカット"
+section_reigns = "年号表"

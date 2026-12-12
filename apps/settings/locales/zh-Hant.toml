@@ -52,6 +52,7 @@ vocabulary = "生詞本"
 advanced = "進階"
 experimental = "實驗功能"
 about = "關於"
+expression = "v 模式"
 
 [sidebar]
 search = "搜尋"
@@ -798,3 +799,27 @@ import_title = "匯入設定"
 cant_read = "讀不了這個檔案：{error}"
 backup_failed = "沒能先備份現在的設定，沒有匯入：{error}"
 imported = "已匯入；原來的設定存成了同目錄的 {file}"
+
+# 年号表
+
+[reigns]
+not_bundled = "年號表不隨包：成型的年號表多按「署名-非商業性使用-相同方式共享」發佈，與本程式的許可證不兼容，所以由你自己準備、自己匯入。"
+section_table = "年號表"
+format = "製表符分隔的 TSV，七欄：朝代、年號、君主、起年、起月、止年、止月。起月與止月是改元與結束所在的公曆月份，整年在位寫 1 與 12，不清楚寫 0。首行寫表頭會被跳過。"
+import = "匯入年號表…"
+source = "檢視資料來源"
+remove = "移除"
+count = "已匯入 {rows} 條年號。改完自動生效。"
+none = "還沒有匯入年號表。"
+bad = "表讀不了："
+unreadable = "讀不了這個檔案："
+write_failed = "寫入失敗："
+rejected = "這份表不能用："
+removed = "已移除年號表，輸入法將自動更新。"
+remove_failed = "移除失敗："
+path = "檔案位置：{path}"
+
+[expression]
+intro = "v 模式裡敲的這些東西：入口鍵、`cb` 取剪貼板，還有年號表。"
+section_keys = "入口鍵與快捷"
+section_reigns = "年號表"

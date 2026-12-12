@@ -6,12 +6,7 @@ use tyme4rs::tyme::solar::{SolarDay, SolarTerm};
 use tyme4rs::tyme::{Culture, Tyme};
 
 fn solar_date(day: SolarDay) -> Date {
-    Date::new(
-        day.get_year() as i16,
-        day.get_month() as i8,
-        day.get_day() as i8,
-    )
-    .expect("现代历法日期合法")
+    super::lunar::to_date(day).expect("现代历法日期合法")
 }
 
 fn label(name: &str, date: Date, today: Date) -> String {

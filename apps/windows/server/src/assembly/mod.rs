@@ -65,6 +65,10 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         &user_dicts,
         &spec.dictionaries,
     ));
+    // 用户导入的年号表：路径交给引擎按 mtime 热加载，设置页导入 / 移除之后不必重启
+    if let Some(user) = &spec.user {
+        engine.watch_reigns(user.reigns());
+    }
     engine.set_blocked_words(spec.dictionaries.blocked.clone());
     engine.set_base_words(spec.dictionaries.base);
     let aux_sources = AuxCodeSources {

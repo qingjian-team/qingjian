@@ -255,6 +255,7 @@ impl Router {
                 panel_text_box: false,
                 syllable_jump_mask: 0,
                 differs: Vec::new(),
+                swatch: None,
             },
             Some(Composed::Candidates {
                 preedit,
@@ -314,6 +315,7 @@ impl Router {
                     panel_text_box: false,
                     syllable_jump_mask: 0,
                     differs: Vec::new(),
+                    swatch: None,
                 }
             }
         }

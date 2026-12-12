@@ -21,6 +21,15 @@ impl Router {
         {
             return effect;
         }
+        // v 模式（算式与它的子模式）里数字属于输入内容（`v1+2`、`vts;2026-11-05`）：
+        // 选候选改用 Ctrl + 数字，与 Windows 同一形状；平时 Ctrl+数字 仍是上屏译词。
+        // 这一下必须放在中英文分派之前：中文模式的数字走 `apply_chinese`，
+        // 落到英文模式那段里就永远轮不到。
+        if let Some(digit) = codes::digit_key(event.virtual_key)
+            && let Some(effect) = self.apply_expression_digit_select(digit, event.modifiers.chord())
+        {
+            return effect;
+        }
         // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
         let ctrl_only = event.modifiers.ctrl
             && !event.modifiers.alt
@@ -431,7 +440,7 @@ impl Router {
 
     /// 数字键在当前页对应的格子下标；这一页没有这一格（`gpt6` 只有三个候选）返回 `None`，数字当内容进缓冲区。
     /// 云端词还没到的占位格算有：按了不算，免得结果一到就选错。
-    fn slot_index(&self, digit: usize) -> Option<usize> {
+    pub(super) fn slot_index(&self, digit: usize) -> Option<usize> {
         let page_size = self.config.page_size;
         let index = self.highlight / page_size * page_size + digit - 1;
         (digit <= page_size && index < self.candidate_count()).then_some(index)
@@ -449,7 +458,7 @@ impl Router {
         }
     }
 
-    fn composing(&self) -> bool {
+    pub(super) fn composing(&self) -> bool {
         !self.engine.composition().is_empty()
     }
 }

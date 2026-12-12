@@ -32,10 +32,19 @@ fn key(
     code: u32,
     character: Option<char>,
 ) -> (KeyOutcome, Option<String>, Frame) {
+    key_with(router, id, code, character, KeyModifiers::default())
+}
+fn key_with(
+    router: &mut Router,
+    id: u64,
+    code: u32,
+    character: Option<char>,
+    modifiers: KeyModifiers,
+) -> (KeyOutcome, Option<String>, Frame) {
     match router
         .handle(ClientMessage::Key {
             session: SessionId(id),
-            event: KeyEvent::new(code, character, KeyModifiers::default()),
+            event: KeyEvent::new(code, character, modifiers),
         })
         .unwrap()
     {
@@ -176,4 +185,47 @@ fn heavier_custom_phrase_takes_the_first_slot() {
         key(&mut router, 1, b'2' as u32, Some('2')).1.as_deref(),
         Some("轻")
     );
+}
+
+/// v 模式里数字属于输入内容，选候选走 Ctrl + 数字；这条分派在中英文分派之前，
+/// 中文模式才走得到，平时（不在 v 模式）的 Ctrl + 数字仍交还应用。
+#[test]
+fn ctrl_digit_selects_candidates_only_in_expression_mode() {
+    // 译词键按 Linux 缺省（Alt）配死：在别的宿主上跑也走同一条路
+    let alt = KeyModifiers {
+        alt: true,
+        ..KeyModifiers::default()
+    };
+    let config = RouterConfig {
+        translation_keys: (alt, KeyModifiers { shift: true, ..alt }),
+        ..RouterConfig::default()
+    };
+    let mut router = Router::new(
+        Engine::new(Dictionary::parse("你好\tni hao\t100\n").unwrap()),
+        config,
+    );
+    open(&mut router, 1, false);
+    let ctrl = KeyModifiers {
+        ctrl: true,
+        ..KeyModifiers::default()
+    };
+
+    // 中文模式下的 v 模式：Ctrl + 2 选第 2 个候选（`1+2=3`）
+    let frame = type_text(&mut router, 1, "v1+2");
+    assert_eq!(frame.candidates.items[0].text, "3");
+    let (outcome, commit, _) = key_with(&mut router, 1, b'2' as u32, Some('2'), ctrl);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(commit.as_deref(), Some("1+2=3"));
+
+    // 不按 Ctrl 的数字仍是算式的一部分
+    type_text(&mut router, 1, "v1+2");
+    let frame = type_text(&mut router, 1, "3");
+    assert_eq!(preedit(&frame), "v1+23");
+    key(&mut router, 1, 0x1b, None);
+
+    // 不在 v 模式：Ctrl + 数字不是选词，交给应用（Linux 的译词键是 Alt）
+    type_text(&mut router, 1, "ni");
+    let (outcome, commit, _) = key_with(&mut router, 1, b'2' as u32, Some('2'), ctrl);
+    assert_eq!(outcome, KeyOutcome::Passthrough);
+    assert!(commit.is_none());
 }

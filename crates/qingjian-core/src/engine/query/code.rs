@@ -44,12 +44,14 @@ impl Engine {
         }
         let (mut query, exact) = self.query_code_counted(keys, rest, start);
         let items = &mut query.candidates.items;
+        let reigns = self.reigns.borrow();
         let shortcuts = shortcut::candidates_with_modes_and_clipboard(
             keys,
             '\0',
             &jiff::ZonedDateTime::now(),
             true,
             None,
+            reigns.as_ref(),
         );
         let position = exact.min(items.len());
         items.splice(position..position, shortcuts);

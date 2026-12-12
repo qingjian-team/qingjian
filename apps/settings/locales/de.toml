@@ -44,6 +44,7 @@ vocabulary = "Vokabelheft"
 advanced = "Erweitert"
 experimental = "Experimentell"
 about = "Über"
+expression = "v-Modus"
 
 [sidebar]
 search = "Suchen"
@@ -778,3 +779,27 @@ import_title = "Einstellungen importieren"
 cant_read = "Diese Datei ist nicht lesbar: {error}"
 backup_failed = "Die aktuelle Konfiguration ließ sich nicht vorher sichern, daher wurde nichts importiert: {error}"
 imported = "Importiert; die bisherige Konfiguration liegt als {file} im selben Ordner"
+
+# 年号表
+
+[reigns]
+not_bundled = "Die Tabelle wird nicht mitgeliefert: fertige Ära-Tabellen stehen meist unter CC BY-NC-SA, was mit der Lizenz dieses Programms unvereinbar ist – Sie stellen sie selbst bereit."
+section_table = "Ära-Tabelle"
+format = "Tabulatorgetrennte TSV, sieben Spalten: Dynastie, Ära, Herrscher, Startjahr, Startmonat, Endjahr, Endmonat. Die Monate sind gregorianische Monate des Regierungsbeginns und -endes; 1 und 12 bei ganzjähriger Herrschaft, 0 wenn unklar. Eine Kopfzeile wird übersprungen."
+import = "Ära-Tabelle importieren…"
+source = "Datenquelle"
+remove = "Entfernen"
+count = "{rows} Ären importiert. Änderungen wirken sofort."
+none = "Noch keine Ära-Tabelle importiert."
+bad = "Tabelle nicht lesbar: "
+unreadable = "Datei nicht lesbar: "
+write_failed = "Schreiben fehlgeschlagen: "
+rejected = "Diese Tabelle ist nicht verwendbar: "
+removed = "Ära-Tabelle entfernt; die Eingabemethode lädt neu."
+remove_failed = "Entfernen fehlgeschlagen: "
+path = "Datei: {path}"
+
+[expression]
+intro = "Was der v-Modus bietet: Einstiegstaste, `cb` für die Zwischenablage und die Ära-Tabelle."
+section_keys = "Einstiegstaste und Kürzel"
+section_reigns = "Ära-Tabelle"

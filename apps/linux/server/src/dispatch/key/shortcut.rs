@@ -27,6 +27,27 @@ impl Router {
         Some(effect)
     }
 
+    /// v 模式里用 `Ctrl + 数字` 选当前页第 `digit` 个候选：v 模式下数字进算式，
+    /// 不能拿数字选词。只认不带 Shift/Alt/Win 的 Ctrl，平时的 `Ctrl + 数字` 仍是上屏译词。
+    pub(super) fn apply_expression_digit_select(
+        &mut self,
+        digit: usize,
+        chord: KeyModifiers,
+    ) -> Option<Effect> {
+        if !self.composing() || !self.engine.expression_mode() {
+            return None;
+        }
+        let plain_ctrl = KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        };
+        if chord != plain_ctrl {
+            return None;
+        }
+        let index = self.slot_index(digit)?;
+        Some(Effect::Changed(self.commit_index(index)))
+    }
+
     /// 上屏第 `digit` 个候选的第 `sense` 条译文；没有那条译文就吞掉按键不动。
     fn commit_translation_on_page(&mut self, digit: usize, sense: usize) -> Effect {
         let Some(candidate) = self.annotated_candidate_on_page(digit) else {

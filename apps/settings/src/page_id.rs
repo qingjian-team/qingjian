@@ -13,6 +13,7 @@ pub enum PageId {
     Shortcuts,
     Phrases,
     Dictionaries,
+    Expression,
     Cloud,
     Stats,
     Vocabulary,
@@ -22,7 +23,7 @@ pub enum PageId {
 }
 
 impl PageId {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Input,
         Self::Candidates,
         Self::Language,
@@ -30,6 +31,7 @@ impl PageId {
         Self::Shortcuts,
         Self::Phrases,
         Self::Dictionaries,
+        Self::Expression,
         Self::Cloud,
         Self::Stats,
         Self::Vocabulary,
@@ -54,6 +56,7 @@ impl PageId {
             Self::Shortcuts => tr("page.shortcuts"),
             Self::Phrases => tr("page.phrases"),
             Self::Dictionaries => tr("page.dictionaries"),
+            Self::Expression => tr("page.expression"),
             Self::Cloud => tr("page.cloud"),
             Self::Stats => tr("page.stats"),
             Self::Vocabulary => tr("page.vocabulary"),
@@ -72,6 +75,7 @@ impl PageId {
             Self::Shortcuts => Glyph::Command,
             Self::Phrases => Glyph::Phrases,
             Self::Dictionaries => Glyph::Dictionary,
+            Self::Expression => Glyph::Calendar,
             Self::Cloud => Glyph::Cloud,
             Self::Stats => Glyph::Stats,
             Self::Vocabulary => Glyph::Vocabulary,
