@@ -136,9 +136,23 @@ pub fn view(
     scale: f32,
     size: (u32, u32),
 ) -> Result<NodeId, RenderError> {
-    let palette = Palette::new(app.dark, app.accent, app.acrylic);
+    // 传了 --theme-id 就跟青简主题走（配色与圆角都按主题），没传还是 Fluent 自己那套
+    let loaded = app
+        .theme_id
+        .as_deref()
+        .and_then(|id| qingjian_render::Theme::builtin(id, app.dark));
+    let palette = match &loaded {
+        Some(theme) => Palette::from_theme(theme, app.dark, app.acrylic),
+        None => Palette::new(app.dark, app.accent, app.acrylic),
+    };
     let window = palette.window;
     let mut theme = WidgetTheme::fluent(palette.widgets, scale);
+    if let Some(theme_file) = &loaded {
+        // 方角主题（墨岩）这里就是 0：窗口、卡片、弹菜单一起跟着变
+        let radius = theme_file.window_radius();
+        theme.radius = radius;
+        theme.popup_radius = radius;
+    }
     theme.font.family = app.ui_font;
     let context = Context {
         app,

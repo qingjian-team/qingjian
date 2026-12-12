@@ -4111,6 +4111,7 @@ dependencies = [
  "qingjian-clipboard",
  "qingjian-clipboard-sync",
  "qingjian-code",
+ "qingjian-render",
  "resvg",
  "tracing",
  "windows",
