@@ -12,10 +12,11 @@
 //! - `mine`：语料里分词落成连续单字的段 → `oov-candidates.tsv`（词库没收的高频词，标音后用 `lexicon --extra-words` 并入）
 //! - `phrases`：bigram 表的相邻两词 + 语料的相邻三词 → `phrases.tsv`（我的 / 不知道 这类短语层，读音由成分词拼出，同样用 `lexicon --extra-words` 并入）
 //! - `stroke`：CNS11643 全字庫「筆順資料」+ 大陆序覆盖表（`../qingjian-dicts/official/upstream/stroke/prc-rules.tsv`）→ `codes/stroke.tsv`（随包笔画码表的源数据，`--verify` 抽样对照大陆笔画数）
+//! - `radical`：Core 的拆字表 `chaizi.tsv` 第 4 列（拆法读音）→ `codes/radical.tsv`（随包部首码表的源数据；没有拆法读音的字不出码）
 //! - `mmh-reference`：hanzi-writer-data（Make Me a Hanzi；Arphic 许可，不进仓库）→ `data/mmh/` 的两张开发期对照表
 //!   （笔画数、首笔几何类别），`stroke --verify` 找不到哪张就跳过哪张对照
-//! - `pack codes`：笔画表（`stroke` 的产物，`字\t序列`）+ 词库 → `codes/stroke.qj`（随包原生辅码表：单字前 4 笔 + 末笔、
-//!   词组每字首笔；缺字的词跳过并计入统计，见 `codes` 模块）
+//! - `pack codes`：方案的码表（`stroke` 或 `radical` 的产物，`字\t码`）+ 词库 → `codes/<方案>.qj`，
+//!   并在输出目录写出 `schemes/aux-<方案>/`（随包原生辅码表：每字取首码；缺字的词跳过并计入统计，见 `codes` 模块）
 //! - `pack dict|glossary|wordlist|model|trigram`：TSV → `.qj` 容器（`dict.qj` / `english.qj`），带名称 / 许可证 / 署名元数据，输入法与 CLI 优先加载它；
 //!   `model` 把本地整句模型的三件套目录打成一个 `.qjm` 文件，`trigram` 把三元语言模型 `.ngram` 封装成带元数据的 `.qjm` 文件
 //!
@@ -35,6 +36,7 @@ mod mmh;
 mod oov_filter;
 mod pack;
 mod phrases;
+mod radical;
 mod stroke;
 mod wubi;
 mod wubi_roots;
@@ -228,12 +230,14 @@ fn run() -> Result<(), ConvertError> {
             &args.out_dir,
         ),
         Command::Stroke(options) => stroke::convert(&options, &args.out_dir),
+        Command::Radical(options) => radical::convert(&options, &args.out_dir),
         Command::MmhReference(options) => mmh::generate(&options),
         Command::Qjz { inputs } => pack::qjz(&inputs, &args.out_dir),
         Command::Pack {
             kind,
             input,
             stroke,
+            scheme,
             dict,
             output,
             name,
@@ -250,6 +254,7 @@ fn run() -> Result<(), ConvertError> {
                 stroke: stroke.as_deref(),
                 dict: dict.as_deref(),
                 output: output.as_deref(),
+                scheme: scheme.as_deref(),
             },
             &language,
             qingjian_format::Metadata {

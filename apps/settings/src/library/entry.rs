@@ -16,4 +16,7 @@ pub struct Entry {
 
     /// 打不开的坏文件：照样列出来好让人移除。
     pub broken: bool,
+
+    /// 随包的数据（安装目录带进来的），不是用户导入的；设置里据此标「随包」。
+    pub bundled: bool,
 }

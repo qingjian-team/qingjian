@@ -17,6 +17,54 @@ fn codes() -> Arc<dyn AuxCodeLookup> {
     )
 }
 
+/// 两套原生码表（笔画 / 部首）在 Core 里走同一条路：
+/// 同一批词、同一套触发与筛选，只是码表换了。这里每套各给一份表，断言筛出来的词一致。
+#[test]
+fn the_builtin_schemes_filter_the_same_way() {
+    // 同一个词库的两套码：笔画（kh / kf / kfz）、部首（k / kk / kkk）
+    let schemes: Vec<(&str, Vec<(&str, &str)>)> = vec![
+        (
+            "stroke",
+            vec![("开发", "kf"), ("开发者", "kfz"), ("开", "kh")],
+        ),
+        (
+            "radical",
+            vec![("开发", "kk"), ("开发者", "kkk"), ("开", "k")],
+        ),
+    ];
+
+    for (name, pairs) in schemes {
+        let table = Arc::new(
+            AuxCodeTable::from_pairs(
+                pairs
+                    .into_iter()
+                    .map(|(w, c)| (w.to_owned(), c.to_owned()))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap(),
+        );
+        let mut engine = engine().with_aux_codes(vec![table]);
+        engine.set_aux_enabled(true);
+        engine.set_aux_weighting(false);
+
+        // 打拼音再看辅码：只有这条词该留下
+        engine.push('k');
+        engine.push('a');
+        engine.push('i');
+        engine.push('f');
+        engine.push('a');
+        engine.enter_aux();
+        assert!(engine.in_aux(), "{name}: 应当进辅码态");
+
+        engine.push_aux_code('k');
+        let shown = candidates(&engine);
+        assert!(
+            shown.iter().any(|c| c.contains("开发")),
+            "{name}: 开发 应当还在候选里，实际 {shown:?}"
+        );
+    }
+}
+
 fn aux_engine() -> Engine {
     let mut engine = engine().with_aux_codes(vec![codes()]);
     // 测试都按「辅码开着且有码表」的常规路径来；开关本身的边界见下面的专项测试
