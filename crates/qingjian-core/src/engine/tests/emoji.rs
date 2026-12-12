@@ -183,3 +183,81 @@ fn the_degree_sign_follows_its_single_character() {
     assert_eq!(items[du + 1].text, "°");
     assert_eq!(items[du + 1].kind, CandidateKind::Symbol);
 }
+
+/// 整段输入就是符号表的英文键时直接出符号：中文模式下 `pi` 会被解成简拼（偏导 / 平方），
+/// 按词匹配轮不到它，所以按原样输入再查一遍。这里把希腊字母整批过一遍。
+#[test]
+fn typed_greek_letter_names_bring_their_symbols() {
+    let dictionary = Dictionary::parse("偏导\tpian dao\t100\n平方\tping fang\t100\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    for (typed, symbol) in [
+        ("pi", "π"),
+        ("alpha", "α"),
+        ("beta", "β"),
+        ("gamma", "γ"),
+        ("delta", "δ"),
+        ("epsilon", "ε"),
+        ("zeta", "ζ"),
+        ("eta", "η"),
+        ("theta", "θ"),
+        ("iota", "ι"),
+        ("kappa", "κ"),
+        ("lambda", "λ"),
+        ("mu", "μ"),
+        ("nu", "ν"),
+        ("xi", "ξ"),
+        ("omicron", "ο"),
+        ("rho", "ρ"),
+        ("sigma", "σ"),
+        ("tau", "τ"),
+        ("upsilon", "υ"),
+        ("phi", "φ"),
+        ("chi", "χ"),
+        ("psi", "ψ"),
+        ("omega", "ω"),
+    ] {
+        engine.set_input(typed);
+        let items = engine.query().unwrap().candidates.items;
+        let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
+        assert!(
+            texts.contains(&symbol),
+            "{typed} 应当带出 {symbol}，实际 {texts:?}"
+        );
+    }
+}
+
+/// 大小写不敏感：`shift_letter = compose` 时大写字母进缓冲区（按小写参与匹配），
+/// 打成 `PI` / `AlPhA` / `OMEGA` 也要出对应的希腊字母。
+#[test]
+fn typed_symbol_lookup_ignores_case() {
+    let dictionary = Dictionary::parse("偏导\tpian dao\t100\n平方\tping fang\t100\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    engine.set_shift_letter_compose(true);
+    for (typed, symbol) in [("PI", "π"), ("Pi", "π"), ("AlPhA", "α"), ("OMEGA", "ω")] {
+        engine.set_input(typed);
+        let items = engine
+            .query()
+            .map(|query| query.candidates.items)
+            .unwrap_or_default();
+        let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
+        assert!(
+            texts.contains(&symbol),
+            "{typed} 应当带出 {symbol}，实际 {texts:?}"
+        );
+    }
+}
+
+/// 不是符号表键的输入不该凭空多出符号；非纯字母（`pi1`、`pi'`）也不查。
+#[test]
+fn typed_symbol_lookup_needs_the_whole_input() {
+    let dictionary = Dictionary::parse("偏导\tpian dao\t100\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    for typed in ["piz", "pi1"] {
+        engine.set_input(typed);
+        let items = engine
+            .query()
+            .map(|query| query.candidates.items)
+            .unwrap_or_default();
+        assert!(items.iter().all(|c| c.text != "π"), "{typed} 不该出 π");
+    }
+}

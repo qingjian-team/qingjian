@@ -113,3 +113,22 @@ fn panel_commits_are_recorded_and_lead_the_common_section() {
     engine.commit(&star);
     assert_eq!(*recorded.lock().unwrap(), ["★"]);
 }
+
+/// 输入本身就是符号表的键时直接出：中文模式下 `pi` 先解成简拼（偏导 / 平方），
+/// 按词匹配永远轮不到符号表，所以面板里按「原样输入」再查一遍。
+#[test]
+fn typed_symbol_names_are_searched_verbatim() {
+    let dictionary = Dictionary::parse("偏导\tpian dao\t100\n平方\tping fang\t100\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    engine.set_input("pi");
+    assert!(engine.open_symbol_panel());
+    let panel = engine.symbol_panel().unwrap();
+    assert_eq!(panel.group(), PanelGroup::Search);
+    let texts: Vec<&str> = panel
+        .section()
+        .items
+        .iter()
+        .map(|c| c.text.as_str())
+        .collect();
+    assert!(texts.contains(&"π"), "{texts:?}");
+}

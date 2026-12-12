@@ -359,6 +359,73 @@ impl Engine {
                 self.symbol_limit,
             );
         }
+        self.insert_typed_symbol(items);
+    }
+
+    /// 整段输入本身就是符号表的键时直接出（`pi` → π、`alpha` → α），忽略大小写。
+    ///
+    /// 中文模式下 `pi` 会先解成简拼（偏导 / 平方），符号表按「候选词」匹配永远轮不到这条英文键；
+    /// 这里按原样输入再查一遍，插在第一条候选之后 —— 放在最前面会顶掉拼音候选，放在队尾又翻不到。
+    /// 整段输入就是符号表的键时给一条符号候选（大小写不敏感）；不是就 `None`。
+    ///
+    /// 与 [`Self::insert_typed_symbol`] 同一套判定，区别只在这里不往候选列表里插：拼不出拼音
+    /// （`alpha`、`upsilon`）时 `query_inner` 直接报错，`query` 用这条兜底，别让用户看不到符号。
+    pub(super) fn typed_symbol_candidate(&self) -> Option<Candidate> {
+        let table = self.symbols?;
+        if self.symbol_limit == 0 {
+            return None;
+        }
+        let scope = self.composition.scope();
+        if scope.is_empty() || !scope.chars().all(|c| c.is_ascii_alphabetic()) {
+            return None;
+        }
+        let key = scope.to_ascii_lowercase();
+        let text = table.lookup(&key).next()?.to_owned();
+        Some(Candidate {
+            text,
+            kind: CandidateKind::Symbol,
+            syllables: Vec::new(),
+            reading: Some(key),
+            translation: None,
+            aux_code: None,
+        })
+    }
+
+    fn insert_typed_symbol(&self, items: &mut Vec<Candidate>) {
+        let Some(table) = self.symbols else {
+            return;
+        };
+        if self.symbol_limit == 0 {
+            return;
+        }
+        let scope = self.composition.scope();
+        if scope.is_empty() || !scope.chars().all(|c| c.is_ascii_alphabetic()) {
+            return;
+        }
+        let key = scope.to_ascii_lowercase();
+        let fresh: Vec<String> = table
+            .lookup(&key)
+            .filter(|entry| !items.iter().any(|c| c.text == *entry))
+            .take(self.symbol_limit)
+            .map(str::to_owned)
+            .collect();
+        if fresh.is_empty() {
+            return;
+        }
+        let position = items.len().min(1);
+        for (offset, entry) in fresh.into_iter().enumerate() {
+            items.insert(
+                position + offset,
+                Candidate {
+                    text: entry,
+                    kind: CandidateKind::Symbol,
+                    syllables: Vec::new(),
+                    reading: Some(key.clone()),
+                    translation: None,
+                    aux_code: None,
+                },
+            );
+        }
     }
 }
 
