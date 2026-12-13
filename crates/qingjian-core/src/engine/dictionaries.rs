@@ -42,12 +42,61 @@ impl Engine {
         self.blocked.len() != before
     }
 
-    /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。
     /// 设置年号表（用户导入的 `custom/reigns.tsv`）。空表等同没有。
     pub fn set_reigns(&mut self, table: crate::shortcut::ReignTable) {
-        self.reigns = (!table.is_empty()).then_some(table);
+        *self.reigns.get_mut() = (!table.is_empty()).then_some(table);
+        self.invalidate_choice_snapshot();
     }
 
+    /// 接上用户导入的 `custom/reigns.tsv`：先读一次，之后每次 [`Engine::query`] 前按 mtime 重读。
+    ///
+    /// 设置页导入或移除之后不必重启 —— 与页面文案「改完自动生效」一致。
+    pub fn watch_reigns(&mut self, path: impl Into<std::path::PathBuf>) {
+        self.reign_source = Some(super::ReignSource {
+            path: path.into(),
+            mtime: std::cell::Cell::new(None),
+        });
+        self.refresh_reigns();
+    }
+
+    /// 年号表文件变了就重读，没变（或没接文件）什么都不做。
+    ///
+    /// 读不出来、格式坏只在日志里记一句：文件刚被写坏时保留上一条能用的表，
+    /// 别让「存了个半截」把年号功能整个关掉。文件被删掉（设置页移除）才算关掉。
+    pub fn refresh_reigns(&self) {
+        let Some(source) = &self.reign_source else {
+            return;
+        };
+        let mtime = std::fs::metadata(&source.path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        if mtime == source.mtime.get() {
+            return;
+        }
+        source.mtime.set(mtime);
+        match std::fs::read_to_string(&source.path) {
+            Ok(text) => match crate::shortcut::ReignTable::parse(&text) {
+                Ok(table) => {
+                    tracing::info!(path = %source.path.display(), rows = table.len(), "reign table loaded");
+                    *self.reigns.borrow_mut() = (!table.is_empty()).then_some(table);
+                    self.invalidate_choice_snapshot();
+                }
+                Err(error) => {
+                    tracing::warn!(path = %source.path.display(), %error, "reign table rejected");
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // 设置页把表移除了：功能跟着关掉
+                *self.reigns.borrow_mut() = None;
+                self.invalidate_choice_snapshot();
+            }
+            Err(error) => {
+                tracing::warn!(path = %source.path.display(), %error, "reign table unreadable");
+            }
+        }
+    }
+
+    /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。
     pub fn set_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
         self.extra_dictionaries = dictionaries;
         self.forget_span_cache();

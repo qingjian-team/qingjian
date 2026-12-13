@@ -115,6 +115,7 @@ impl Engine {
                 self.modes().expression
             };
         self.insert_interjection(items, scope);
+        let reigns = self.reigns.borrow();
         let shortcuts = shortcut::candidates_with_modes_and_clipboard(
             scope,
             expression_char,
@@ -125,7 +126,7 @@ impl Engine {
             } else {
                 None
             },
-            self.reigns.as_ref(),
+            reigns.as_ref(),
         );
         if shortcuts.is_empty() {
             return;
