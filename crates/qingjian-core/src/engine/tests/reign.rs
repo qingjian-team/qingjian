@@ -157,7 +157,7 @@ fn a_january_day_uses_the_lunar_year() {
 
 #[test]
 fn dates_outside_the_calendar_do_not_panic() {
-    // 公元前与 1582 年 10 月 5..14 日会踩 tyme4rs 内部的 unwrap。现在公历写法照给，
+    // 公元前与 1582 年 10 月 5..14 日按历法算不出农历。现在公历写法照给，
     // 农历与年号一律不出，整条输入不能把输入法带崩。
     let mut engine = engine_with_table();
     for input in ["v-221", "v-221.6.1", "v1582.10.5"] {

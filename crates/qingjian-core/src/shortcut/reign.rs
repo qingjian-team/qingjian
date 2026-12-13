@@ -15,11 +15,10 @@
 //! 不知道也写 0（按整年在位处理）。月份是「不接受年粒度」的关键：`v1644-1`
 //! 属于崇祯十七年，`v1644-5` 已经入清，没有月份就分不清。
 //!
-//! 农历月日由 `tyme4rs` 算（MIT），这里只负责「公历日期 → 落在哪个年号的第几年」。
+//! 农历月日由 `lunar-lite` 算（依赖见 `occasions.rs`），这里只负责「公历日期 → 落在哪个年号的第几年」。
 
 use jiff::civil::Date;
-use tyme4rs::tyme::Culture;
-use tyme4rs::tyme::lunar::LunarMonth;
+use lunar_lite::LunarDate;
 
 use super::lunar::{self, Precision};
 
@@ -163,7 +162,12 @@ impl ReignTable {
                         let Some(year_form) = row.ordinal(lunar_year) else {
                             continue;
                         };
-                        forms.push(format!("{}{}{}", row.title, year_form, lunar::month_name(&month)));
+                        forms.push(format!(
+                            "{}{}{}",
+                            row.title,
+                            year_form,
+                            lunar::month_name(&month)
+                        ));
                     }
                 }
                 forms
@@ -178,18 +182,17 @@ impl ReignTable {
     /// 只有年是 [`Self::year_forms`]，年月日是 [`Self::forms_at`]。
     pub fn forms(&self, date: Date) -> Vec<String> {
         let (year, month) = (date.year(), u8::try_from(date.month()).unwrap_or(1));
-        // 农历换算不出来（公元前、1582-10-05..14）就不出年号：这两类日期传给
-        // tyme4rs 的 `SolarDay::from_ymd` 会直接 panic，输入法不能跟着崩
+        // 农历换算不出来（公元前、1582-10-05..14）就不出年号：`lunar-lite`
+        // 对这两类日期返回错误，输入法照常给公历写法，不能跟着崩
         let Some(lunar) = lunar::day_of(date) else {
             return Vec::new();
         };
-        let lunar_month = lunar.get_lunar_month();
         // 第几年按农历年算：公历 1–2 月春节之前，农历年还停在上一年
-        let Some(lunar_year) = i16::try_from(lunar_month.get_lunar_year().get_year()).ok() else {
+        let Some(lunar_year) = i16::try_from(lunar.year).ok() else {
             return Vec::new();
         };
-        let month_name = lunar::month_name(&lunar_month);
-        let day_name = lunar.get_name();
+        let month_name = lunar::month_name(&lunar);
+        let day_name = lunar.chinese_day_name();
 
         let mut forms = Vec::new();
         for row in &self.rows {
@@ -221,8 +224,8 @@ impl ReignTable {
 }
 
 /// 某个农历月属于哪个农历年。
-fn lunar_year_of(month: &LunarMonth) -> Option<i16> {
-    i16::try_from(month.get_lunar_year().get_year()).ok()
+fn lunar_year_of(month: &LunarDate) -> Option<i16> {
+    i16::try_from(month.year).ok()
 }
 
 impl Reign {
