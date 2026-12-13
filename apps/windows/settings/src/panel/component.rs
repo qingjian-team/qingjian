@@ -15,7 +15,7 @@ use windows_reactor::{
 use super::cloud_status::CloudStatus;
 use super::controls::{export_logs, log_dir, open_in_editor, open_with_explorer};
 use super::notice::Notice;
-use super::pages::{about, aux_code, cloud, dictionaries, expression, general, shortcut};
+use super::pages::{about, aux_code, cloud, dictionaries, general, shortcut};
 use super::recorder::Recorder;
 use super::{Message, Settings};
 
@@ -27,7 +27,7 @@ impl Component for Settings {
         let path = Self::config_path();
         Self::ensure_config_file(&path);
         let config = Config::load(&path).unwrap_or_default();
-        let mut settings = Self {
+        Self {
             config,
             path,
             page: "general".to_string(),
@@ -41,14 +41,9 @@ impl Component for Settings {
             update_checking: false,
             update_error: None,
             dictionary_status: String::new(),
-            reign_status: String::new(),
-            reign_path_hint: String::new(),
             families: qingjian_render::system_fonts::families(),
             font_query: None,
-        };
-        // 开窗时就把年号表的状态读一遍，进页面直接看到结果
-        expression::refresh(&mut settings);
-        settings
+        }
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
@@ -317,15 +312,6 @@ impl Component for Settings {
                 dictionaries::remove_user_dict(self, &name);
                 self.reload();
             }
-            Message::ImportReigns => {
-                expression::import(self);
-                self.reload();
-            }
-            Message::RemoveReigns => {
-                expression::remove(self);
-                self.reload();
-            }
-            Message::OpenReignsSource => expression::open_source(),
             Message::ImportDictionary => {
                 dictionaries::import(self);
                 self.reload();
@@ -451,7 +437,6 @@ impl Component for Settings {
             item("cloud", "云服务", Symbol::World),
             item("fuzzy", "模糊音", Symbol::Audio),
             item("dictionaries", "词库", Symbol::Library),
-            item("expression", "v 模式", Symbol::Calendar),
             item("aux_code", "辅码", Symbol::Character),
             item("usage", "统计", Symbol::List),
             item("advanced", "高级", Symbol::Repair),
