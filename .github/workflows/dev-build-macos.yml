@@ -1,14 +1,15 @@
-# 手动验证用：只构建 macOS 双架构安装包（含 Apple 本机翻译桥），不签名、不上传 Release。
-# 仅 workflow_dispatch 触发：不响应 push / pull_request，不参与 PR 状态检查、不影响合并。
-# 与原 release.yml 完全独立，不为它准备任何 secrets；产物作为 Actions artifact 供下载。
-# 验证目的：确认 bundle.sh 里的 QINGJIAN_NATIVE_TRANSLATE=1 在 macOS runner 上能编进 Swift 桥。
+# 手动触发的 macOS 开发版构建：产出独立 bundle id（app.qingjian.inputmethod.dev）的双架构 pkg，
+# 与正式版共存、不覆盖；自动上传到一个固定的 draft release（dev-latest），每次触发覆盖更新。
+# 仅 workflow_dispatch：不响应 push / pull_request，不参与 PR 检查、不影响合并；不依赖任何 secrets。
+# dev 化与打包逻辑全部 inline 在本文件里，不新增脚本文件、不碰原 release.yml / bundle.sh。
+# 验证目的：确认 bundle.sh 里的 QINGJIAN_NATIVE_TRANSLATE=1 在 macOS runner 上编进 Swift 翻译桥。
 name: dev-build-macos
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,6 +17,11 @@ env:
 jobs:
   macos:
     runs-on: macos-26
+    env:
+      VERSION: 0.4.2-dev
+      TAG: dev-latest
+      BUNDLE_ID: app.qingjian.inputmethod.dev
+      SOURCE_ID: app.qingjian.inputmethod.dev.Hans
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,22 +41,164 @@ jobs:
           tools/release/data-fetch.sh --platform macos
           ls -la data/generated
 
-      - name: Build pkg (arm64)
-        run: QINGJIAN_TARGET=aarch64-apple-darwin apps/macos/scripts/bundle.sh --pkg
-
-      - name: Build pkg (x86_64)
-        run: QINGJIAN_TARGET=x86_64-apple-darwin apps/macos/scripts/bundle.sh --pkg
-
-      - name: Verify translation bridge linked
+      # bundle.sh 默认模式（不带 --pkg）只产出 target/Qingjian.app 且不清理；
+      # 它内部用 QINGJIAN_NATIVE_TRANSLATE=1 编 Swift 桥；数据已备好，跳过重复拉取。
+      - name: Build app (arm64) and verify translation bridge
         run: |
-          # bundle.sh 用 QINGJIAN_NATIVE_TRANSLATE=1 编 Swift 桥；确认成品二进制里有桥的符号。
+          QINGJIAN_SKIP_DATA_FETCH=1 QINGJIAN_TARGET=aarch64-apple-darwin apps/macos/scripts/bundle.sh
           BIN=target/aarch64-apple-darwin/release/qingjian-macos
           nm "$BIN" 2>/dev/null | grep -q qj_tr_translate \
             && echo "translation bridge symbols found" \
             || { echo "translation bridge MISSING" >&2; exit 1; }
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: qingjian-macos-dev-pkgs
-          path: target/pkg/*.pkg
-          if-no-files-found: error
+      # 双架构共用一个函数：dev 化 app（独立 id / 可执行名 / 显示名）→ 自写 postinstall →
+      # pkgbuild 独立 identifier → productbuild 出 pkg。全部针对 dev，不碰正式 id。
+      - name: Devize and build pkgs (arm64 + x86_64)
+        run: |
+          set -euo pipefail
+          build_dev_pkg() {
+            local TARGET="$1" ARCH="$2"
+            echo "=== $ARCH: bundle.sh ==="
+            QINGJIAN_SKIP_DATA_FETCH=1 QINGJIAN_TARGET="$TARGET" apps/macos/scripts/bundle.sh
+
+            local APP="target/Qingjian.app" DEV="target/QingjianDev.app"
+            rm -rf "$DEV"
+            cp -R "$APP" "$DEV"
+            mv "$DEV/Contents/MacOS/qingjian-macos" "$DEV/Contents/MacOS/qingjian-macos-dev"
+
+            python3 - "$DEV/Contents/Info.plist" "$BUNDLE_ID" "$SOURCE_ID" <<'PY'
+          import plistlib, sys
+          path, bundle_id, source_id = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(path, "rb") as f: p = plistlib.load(f)
+          p["CFBundleIdentifier"] = bundle_id
+          p["CFBundleExecutable"] = "qingjian-macos-dev"
+          p["InputMethodConnectionName"] = bundle_id + "_Connection"
+          p["TISInputSourceID"] = bundle_id
+          comp = p["ComponentInputModeDict"]
+          modes = comp["tsInputModeListKey"]
+          old = "app.qingjian.inputmethod.Hans"
+          if old in modes:
+              modes[source_id] = modes.pop(old)
+              modes[source_id]["TISInputSourceID"] = source_id
+          comp["tsVisibleInputModeOrderedArrayKey"] = [
+              source_id if x == old else x for x in comp["tsVisibleInputModeOrderedArrayKey"]
+          ]
+          with open(path, "wb") as f: plistlib.dump(p, f)
+          PY
+
+            python3 - "$DEV/Contents/Resources" "$SOURCE_ID" <<'PY'
+          import pathlib, sys
+          resources, source_id = pathlib.Path(sys.argv[1]), sys.argv[2]
+          for path in resources.glob("*.lproj/InfoPlist.strings"):
+              text = path.read_text(encoding="utf-8")
+              text = (text.replace("app.qingjian.inputmethod.Hans", source_id)
+                          .replace('"青简";', '"青简开发版";')
+                          .replace('"Qingjian";', '"Qingjian Dev";'))
+              path.write_text(text, encoding="utf-8")
+          PY
+
+            xattr -cr "$DEV"
+            codesign --force --sign - "$DEV/Contents/Applications/QingjianSettings.app"
+            codesign --force --sign - "$DEV/Contents/Applications/QingjianClipboard.app"
+            codesign --force --sign - "$DEV"
+
+            mkdir -p pkg-work/root pkg-work/scripts pkg-work/resources target/pkg
+            ditto --noextattr --norsrc --noacl "$DEV" "pkg-work/root/QingjianDev.app"
+            cat > pkg-work/scripts/postinstall <<'SH'
+          #!/bin/sh
+          set -u
+          APP="/Library/Input Methods/QingjianDev.app"
+          BIN="$APP/Contents/MacOS/qingjian-macos-dev"
+          pkill -x qingjian-macos-dev 2>/dev/null || true
+          user="$(stat -f%Su /dev/console 2>/dev/null || true)"
+          if [ -n "$user" ] && [ "$user" != "root" ]; then
+              uid="$(id -u "$user")"
+              prefs="launchctl asuser $uid sudo -u $user defaults"
+              if ! $prefs read com.apple.inputsources AppleEnabledThirdPartyInputSources 2>/dev/null | grep -q 'app.qingjian.inputmethod.dev'; then
+                  $prefs write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add \
+                      '<dict><key>Bundle ID</key><string>app.qingjian.inputmethod.dev</string><key>Input Mode</key><string>app.qingjian.inputmethod.dev.Hans</string><key>InputSourceKind</key><string>Input Mode</string></dict>' \
+                      '<dict><key>Bundle ID</key><string>app.qingjian.inputmethod.dev</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
+              fi
+              launchctl asuser "$uid" sudo -u "$user" "$BIN" --register || true
+          fi
+          exit 0
+          SH
+            chmod +x pkg-work/scripts/postinstall
+
+            pkgbuild --analyze --root pkg-work/root pkg-work/component.plist >/dev/null
+            /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" pkg-work/component.plist 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :0:BundleIsRelocatable bool false" pkg-work/component.plist
+            pkgbuild --root pkg-work/root --component-plist pkg-work/component.plist \
+              --install-location "/Library/Input Methods" --scripts pkg-work/scripts \
+              --identifier "$BUNDLE_ID" --version "$VERSION" pkg-work/component.pkg >/dev/null
+
+            python3 - "$VERSION" "$ARCH" <<'PY'
+          import pathlib, sys
+          version, arch = sys.argv[1], sys.argv[2]
+          pkg_version = version.split("-")[0]
+          s = pathlib.Path("apps/macos/pkg/distribution.xml").read_text()
+          s = (s.replace("@VERSION@", version)
+                 .replace("@PKG_VERSION@", pkg_version)
+                 .replace("@ARCH@", arch)
+                 .replace("app.qingjian.inputmethod", "app.qingjian.inputmethod.dev")
+                 .replace("Qingjian-component.pkg", "component.pkg"))
+          pathlib.Path("pkg-work/distribution.xml").write_text(s)
+          PY
+            cp apps/macos/pkg/resources/*.html pkg-work/resources/
+            cp LICENSE pkg-work/resources/license.txt
+            local PKG="target/pkg/qingjian-dev-$VERSION-macos-$ARCH.pkg"
+            productbuild --distribution pkg-work/distribution.xml --package-path pkg-work \
+              --resources pkg-work/resources "$PKG" >/dev/null
+            echo "$ARCH dev pkg: $PKG"
+            shasum -a 256 "$PKG"
+            rm -rf "$DEV" pkg-work
+          }
+          build_dev_pkg aarch64-apple-darwin arm64
+          build_dev_pkg x86_64-apple-darwin x86_64
+
+      - name: Generate release notes
+        run: |
+          python3 - "$GITHUB_SHA" release-notes.md <<'PY'
+          import subprocess, sys, datetime, pathlib
+          sha, out = sys.argv[1], sys.argv[2]
+          log = subprocess.run(["git", "log", "--oneline", "main..HEAD"],
+                               capture_output=True, text=True).stdout.strip() or "(无)"
+          stat = subprocess.run(["git", "diff", "--shortstat", "main..HEAD"],
+                                capture_output=True, text=True).stdout.strip()
+          built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          notes = f"""# 青简 macOS 开发版（本机翻译）
+
+          本次构建：{built} · commit `{sha}`
+
+          ## 本次相对 main 的改动
+
+          ```
+          {log}
+          ```
+
+          改动统计：{stat}
+
+          ## 使用说明
+
+          - 这是**独立输入法**（bundle id `app.qingjian.inputmethod.dev`，显示名「青简开发版」），与正式版共存，不会替换正式版。
+          - pkg 装到 `/Library/Input Methods`（需管理员密码）；装完在「系统设置 → 键盘 → 输入法 → + → 简体中文」里添加「青简开发版」。
+          - **架构要对**：Apple Silicon 用 arm64 包，Intel 用 x86_64 包。
+          - **未签名**：首次安装被 Gatekeeper 拦时，到「系统设置 → 隐私与安全性」底部点「仍要打开」再装。
+          - 打开「设置 → 云服务 → 用 macOS 本机翻译」（需 macOS 15+ 且已下载对应语言包）；组句中单按 Control 或反引号 ` 翻译高亮候选。
+          - 配置与学习数据和正式版共用同一目录；开发版不收正式版自动更新，需手动换包。
+          """
+          pathlib.Path(out).write_text(notes)
+          print(notes)
+          PY
+
+      - name: Publish to draft release (dev-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "青简 macOS 开发版（dev-latest）" --notes-file release-notes.md --draft
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "青简 macOS 开发版（dev-latest）" --notes-file release-notes.md --draft
+          fi
+          gh release upload "$TAG" target/pkg/qingjian-dev-*.pkg --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,url,assets --jq '{tag: .tagName, url: .url, assets: [.assets[].name]}'
