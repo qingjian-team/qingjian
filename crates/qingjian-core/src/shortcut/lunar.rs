@@ -50,6 +50,9 @@ pub fn day_of(date: Date) -> Option<LunarDate> {
 }
 
 /// 一个公历月覆盖到的农历月（各取该农历月的第一天），按时间排：最多两个。
+///
+/// 公历月首日与末日各落在哪个农历月就是那两个（农历月 29/30 天、公历月 28..31 天，
+/// 所以最多两个），不必自己推「下一个月」。
 pub fn months_in(year: i16, month: u8) -> Vec<LunarDate> {
     let Ok(first) = Date::new(year, month as i8, 1) else {
         return Vec::new();
@@ -60,52 +63,11 @@ pub fn months_in(year: i16, month: u8) -> Vec<LunarDate> {
     let (Some(start), Some(end)) = (day_of(first), day_of(last_day)) else {
         return Vec::new();
     };
-    if start.year == end.year
-        && start.month == end.month
-        && start.is_leap_month == end.is_leap_month
-    {
-        return vec![first_of_month(start)];
+    let mut months = vec![start];
+    if (start.year, start.month, start.is_leap_month) != (end.year, end.month, end.is_leap_month) {
+        months.push(end);
     }
-    // 公历月跨月时，第二个农历月就是下一个月（闰月照 `lunar-lite` 的月份事实推）
-    let mut months = vec![first_of_month(start)];
-    if let Some(next) = next_month(start) {
-        months.push(next);
-    }
-    months
-}
-
-/// 某个农历月的第一天（当作「这个月」的代表，月名与农历年都取自它）。
-fn first_of_month(lunar: LunarDate) -> LunarDate {
-    LunarDate { day: 1, ..lunar }
-}
-
-/// 农历月的下一个月；闰月之后是下一序号的正月，腊月之后是来年正月。
-fn next_month(lunar: LunarDate) -> Option<LunarDate> {
-    let leap = lunar_lite::leap_month(lunar.year).ok().flatten();
-    let (year, month, is_leap) = if lunar.is_leap_month {
-        (lunar.year, lunar.month + 1, false)
-    } else if leap == Some(lunar.month) {
-        (lunar.year, lunar.month, true)
-    } else if lunar.month == 12 {
-        (lunar.year + 1, 1, false)
-    } else {
-        (lunar.year, lunar.month + 1, false)
-    };
-    if month > 12 {
-        // 闰腊月之后直接进来年正月
-        return Some(LunarDate {
-            year: year + 1,
-            month: 1,
-            day: 1,
-            is_leap_month: false,
-        });
-    }
-    Some(LunarDate {
-        year,
-        month,
-        day: 1,
-        is_leap_month: is_leap,
-    })
+    months.iter().map(|m| LunarDate { day: 1, ..*m }).collect()
 }
 
 /// 某个农历月在公历里的第一天。
