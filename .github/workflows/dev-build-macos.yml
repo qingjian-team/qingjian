@@ -161,9 +161,12 @@ jobs:
           python3 - "$GITHUB_SHA" release-notes.md <<'PY'
           import subprocess, sys, datetime, pathlib
           sha, out = sys.argv[1], sys.argv[2]
-          log = subprocess.run(["git", "log", "--oneline", "main..HEAD"],
+          if subprocess.run(["git", "rev-parse", "--verify", "origin/main"],
+                            capture_output=True).returncode != 0:
+              subprocess.run(["git", "fetch", "origin", "main"], check=False)
+          log = subprocess.run(["git", "log", "--oneline", "origin/main..HEAD"],
                                capture_output=True, text=True).stdout.strip() or "(无)"
-          stat = subprocess.run(["git", "diff", "--shortstat", "main..HEAD"],
+          stat = subprocess.run(["git", "diff", "--shortstat", "origin/main..HEAD"],
                                 capture_output=True, text=True).stdout.strip()
           built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           notes = f"""# 青简 macOS 开发版（本机翻译）
