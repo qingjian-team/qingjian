@@ -1,0 +1,56 @@
+# 手动验证用：只构建 macOS 双架构安装包（含 Apple 本机翻译桥），不签名、不上传 Release。
+# 仅 workflow_dispatch 触发：不响应 push / pull_request，不参与 PR 状态检查、不影响合并。
+# 与原 release.yml 完全独立，不为它准备任何 secrets；产物作为 Actions artifact 供下载。
+# 验证目的：确认 bundle.sh 里的 QINGJIAN_NATIVE_TRANSLATE=1 在 macOS runner 上能编进 Swift 桥。
+name: dev-build-macos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Fetch product data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release/data-fetch.sh --platform macos
+          ls -la data/generated
+
+      - name: Build pkg (arm64)
+        run: QINGJIAN_TARGET=aarch64-apple-darwin apps/macos/scripts/bundle.sh --pkg
+
+      - name: Build pkg (x86_64)
+        run: QINGJIAN_TARGET=x86_64-apple-darwin apps/macos/scripts/bundle.sh --pkg
+
+      - name: Verify translation bridge linked
+        run: |
+          # bundle.sh 用 QINGJIAN_NATIVE_TRANSLATE=1 编 Swift 桥；确认成品二进制里有桥的符号。
+          BIN=target/aarch64-apple-darwin/release/qingjian-macos
+          nm "$BIN" 2>/dev/null | grep -q qj_tr_translate \
+            && echo "translation bridge symbols found" \
+            || { echo "translation bridge MISSING" >&2; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qingjian-macos-dev-pkgs
+          path: target/pkg/*.pkg
+          if-no-files-found: error
