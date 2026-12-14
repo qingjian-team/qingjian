@@ -3,6 +3,8 @@
 
 mod sink;
 
+use qingjian_platform::glyph_locale::TypedText;
+use qingjian_platform::input_indicator::input_indicator;
 use qingjian_platform::protocol::{Frame, ScreenRect, SessionId};
 use qingjian_render::Mode;
 
@@ -42,10 +44,19 @@ impl Router {
     pub(super) fn input_mode(&self) -> Mode {
         Mode {
             english: self.english,
+            input: input_indicator(self.english, self.vietnamese_mode).to_owned(),
             traditional: self.config.traditional,
             full_width: self.full_width_for(self.english),
             scheme: self.scheme_name(),
+            locale: self.glyph_locale(),
         }
+    }
+
+    /// 显示面上汉字的地区字形，跟简繁输出走（英文、越南语也是：画的汉字只有状态字与中文译文）。
+    pub(super) fn glyph_locale(&self) -> String {
+        TypedText::Chinese(self.engine.traditional())
+            .glyph_locale()
+            .to_owned()
     }
 
     pub(super) fn hide_candidate_window(&mut self) {

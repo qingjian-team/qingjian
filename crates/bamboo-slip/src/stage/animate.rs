@@ -28,24 +28,32 @@ impl Stage {
         self.clock = None;
     }
 
-    /// 有过渡在播时，按 `now` 重画一帧（不重建树、不排版）；没有在播的返回 `None`。
+    /// 有过渡或循环动画在播、或后台栅格好了先前顶着的图时，按 `now` 重画一帧（不重建树、不排版）；
+    /// 都没有时返回 `None`。后台还没画好时把上一帧原样再给一次，使用方照 `next_frame` 接着来要。
     pub fn tick_at(&mut self, now: Instant) -> Result<Option<Painted>, RenderError> {
         let Some(mut retained) = self.last.take() else {
             return Ok(None);
         };
-        if retained.transitions.is_empty() && !self.loops_running(&retained, now) {
+        let carried = Self::refreshes(&retained);
+        let settled = Self::settled(&mut retained);
+        if settled.is_none()
+            && retained.transitions.is_empty()
+            && !self.loops_running(&retained, now)
+        {
+            let waiting = Self::waiting(&retained);
             self.last = Some(retained);
-            return Ok(None);
+            return Ok(waiting);
         }
-        let rendered = match self.paint_partial(&mut retained, now) {
-            Ok(Some(rendered)) => Ok(rendered),
-            Ok(None) => match self.paint_transition_patch(&mut retained, now) {
-                Ok(Some(rendered)) => Ok(rendered),
-                Ok(None) => self.paint_retained(&mut retained, now),
-                Err(error) => Err(error),
-            },
-            Err(error) => Err(error),
-        };
+        let refreshes = settled.unwrap_or(carried);
+        let rendered = self.paint_tracked(&mut retained, now, refreshes, |stage, retained, now| {
+            if let Some(rendered) = stage.paint_partial(retained, now)? {
+                return Ok(rendered);
+            }
+            match stage.paint_transition_patch(retained, now)? {
+                Some(rendered) => Ok(rendered),
+                None => stage.paint_retained(retained, now),
+            }
+        });
         self.last = Some(retained);
         rendered.map(Some)
     }

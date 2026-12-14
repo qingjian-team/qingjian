@@ -76,6 +76,7 @@ impl Renderer {
         scale: f32,
     ) -> Result<RenderedStatus, RenderError> {
         let theme = &theme.with_text_sizes(TextSizes::default());
+        self.follow_locale(&mode.locale);
         self.stage.text().use_families(theme.families());
         let spec = &theme.file().status;
         if let Some(root) = &spec.root {
@@ -131,6 +132,7 @@ impl Renderer {
                     .rasterize(&scene, root, (content_width, content_height), scale)?,
                 Vec::new(),
             ),
+            cell_start: 0.0,
             cell_edges: edges,
         })
     }

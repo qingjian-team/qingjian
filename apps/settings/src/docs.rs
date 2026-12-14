@@ -54,6 +54,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     (PageId::Input, "input.aux_enabled", "input/aux-code", "开启"),
     (
         PageId::Input,
+        "input.aux_mode",
+        "input/aux-code",
+        "直接辅码",
+    ),
+    (
+        PageId::Input,
         "shortcut.aux_code_key",
         "input/aux-code",
         "触发键",
@@ -226,6 +232,18 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "shortcuts.syllable_jump",
         "personalize/keys-settings",
         "按音节首字母跳光标（macOS、Windows）",
+    ),
+    (
+        PageId::Shortcuts,
+        "shortcuts.select_second",
+        "personalize/keys-settings",
+        "二三候选快捷键",
+    ),
+    (
+        PageId::Shortcuts,
+        "shortcuts.select_third",
+        "personalize/keys-settings",
+        "二三候选快捷键",
     ),
     (
         PageId::Shortcuts,

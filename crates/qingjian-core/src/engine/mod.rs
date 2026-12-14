@@ -52,9 +52,9 @@ use qingjian_dictionary::{AuxCodeLookup, Dictionary, WordList};
 
 pub use alignment::Alignment;
 pub use annotation::AnnotationReport;
-pub use aux_code::is_valid_aux_code_key;
+pub use aux_code::{AuxCodeMode, is_valid_aux_code_key};
 pub use backspace::Backspace;
-pub use choice::{CharTable, ChoiceModel, ChoiceScore, ChoiceTier};
+pub use choice::{CharTable, ChoiceModel, ChoiceProfile, ChoiceScore, ChoiceTier};
 pub use commit::{LastCommit, Transition};
 pub use gloss::{FilledGloss, GlossFiller, NoGlossFiller};
 pub use input_log::{
@@ -367,6 +367,9 @@ pub struct Engine {
     /// 模糊音开关，缺省全关。
     fuzzy: FuzzyRules,
 
+    /// 模糊音规则补全出的补充音节表，随 [`Self::fuzzy`] 更新；未开任何规则时为 `None`。
+    fuzzy_trie: Option<crate::parser::SyllableTrie>,
+
     /// 双拼方案，`None` 为全拼。开着时缓冲区里是双拼键，查词前先解成全拼（见 [`crate::shuangpin`]）。
     shuangpin: Option<Arc<Layout>>,
 
@@ -387,6 +390,12 @@ pub struct Engine {
 
     /// 开着 `nine_key` 时是哪种键盘。
     keypad: Keypad,
+
+    /// 九宫格 / 十四键含模糊音补充音节的码表；未开模糊音或无补充音节时为 `None`（复用静态码表）。
+    nine_key_fuzzy_table: Option<crate::nine_key::CodeTable>,
+
+    /// 九宫格 / 十四键英文词表键码索引（惰性构建，换键盘或换英文词表时失效）。
+    nine_key_english_index: std::cell::RefCell<Option<(Keypad, query::KeypadWordIndex)>>,
 
     /// 九宫格要保住的读法：(当时的缓冲区, 各音节在缓冲区里的起点与写法)。退格把选定的音节退回成数字、
     /// 点拼音行把光标挪进中间时记下；之后只删键或挪光标时候选与拼音行仍按这些写法排
@@ -451,6 +460,16 @@ pub struct Engine {
 
     /// 进辅码态的触发键，配置项 `[general] aux_code_key`，缺省 [`DEFAULT_AUX_CODE_KEY`]。
     aux_code_key: char,
+
+    /// 辅码输入模式（配置项 `[general] aux_code_mode`，缺省 [`AuxCodeMode::Trigger`]）。
+    aux_mode: AuxCodeMode,
+
+    /// 双拼直接辅码下将前 4 码锁定为「2 码双拼 + 2 码辅码」单字的聚拢键
+    /// （配置项 `[general] aux_code_gather_key`，缺省 [`DEFAULT_AUX_GATHER_KEY`]）。
+    aux_gather_key: char,
+
+    /// 最近一次直接辅码查询里每个候选对应的作用域字节消费量，供上屏精确消耗缓冲区。
+    direct_aux_consumptions: std::cell::RefCell<query::DirectAuxSnapshot>,
 
     /// 码段删空后是否留在辅码态（配置项 `[general] aux_code_keep_empty`，缺省开）：开 = 删空停在
     /// 辅码态（`;` 仍在、候选全回），空码段再按一次退格才退出；关 = 删空即回拼音态。
@@ -553,6 +572,9 @@ const MIN_PREDICTION_LETTERS: usize = 2;
 /// 辅码触发键的缺省值（`[general] aux_code_key`）。
 pub const DEFAULT_AUX_CODE_KEY: char = ';';
 
+/// 双拼直接辅码聚拢键的缺省值（`[general] aux_code_gather_key`）。
+pub const DEFAULT_AUX_GATHER_KEY: char = '/';
+
 /// 随联想请求附带的本地候选条数。
 const PREDICTION_CANDIDATE_HINTS: usize = 5;
 
@@ -579,7 +601,7 @@ const ALTERNATE_MIN_SYLLABLES: usize = 4;
 const MIN_GENERATED_LETTERS: usize = 6;
 
 /// 接了生成器时，拼音干净且至少这么多音节，生成的整句才排在词图前面；更短的词图在前（带着个人习惯），生成的排第二。
-/// 短输入上生成器不懂个人习惯，会盖掉用户常打的词；门槛怎么定的见 `docs/notes/crate-notes.md`（qingjian-core「生成器」）。
+/// 短输入上生成器不懂个人习惯，会盖掉用户常打的词；门槛怎么定的见 `docs/notes/crate-notes.md`（qingjian-neural「生成器」）。
 const GENERATED_LEAD_MIN_SYLLABLES: usize = 6;
 
 /// 神经重打分的缺省权重 λ（见 `Engine::neural_weight`）：整句评测集上 0.5 到 1.0 一样好、0.75 最高（见 docs/notes/neural-rescoring.md），
@@ -690,6 +712,7 @@ impl Engine {
             auto_phrase: true,
             auto_phrase_max_chars: 4,
             fuzzy: FuzzyRules::default(),
+            fuzzy_trie: None,
             shuangpin: None,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
@@ -697,6 +720,8 @@ impl Engine {
             zhuyin: false,
             nine_key: false,
             keypad: Keypad::Nine,
+            nine_key_fuzzy_table: None,
+            nine_key_english_index: std::cell::RefCell::new(None),
             nine_key_unpinned: None,
             code: None,
             phonetic: true,
@@ -716,6 +741,9 @@ impl Engine {
             aux_show: false,
             show_tones: false,
             aux_code_key: DEFAULT_AUX_CODE_KEY,
+            aux_mode: AuxCodeMode::default(),
+            aux_gather_key: DEFAULT_AUX_GATHER_KEY,
+            direct_aux_consumptions: std::cell::RefCell::default(),
             aux_keep_empty: true,
             aux_codes: Vec::new(),
             traditional: Traditional::default(),

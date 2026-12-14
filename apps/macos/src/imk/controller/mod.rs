@@ -26,6 +26,7 @@ mod digits;
 mod display;
 mod enter_translation;
 mod navigation;
+mod pairing;
 mod panel;
 mod text;
 mod trace;
@@ -293,6 +294,10 @@ impl QingjianInputController {
             flags.contains(NSEventModifierFlags::Shift),
         );
         let key = event.keyCode();
+        // 自发投递的合成键（成对符号回退光标 / 跳过 / 双删）直接放行给宿主，不触发 break_chain 或 Shift 状态。
+        if crate::imk::synthetic::take_pending_key(key) {
+            return false;
+        }
         let pressed = Modifiers {
             option,
             shift,
@@ -347,14 +352,18 @@ impl QingjianInputController {
         {
             return consumed;
         }
-        // 高亮还在第一个时按 ↑ 打开符号面板；长按连发的不算，免得往回翻过头弹出来。
-        // 方向键分两区时（arrows::route）候选里的 ↑ 是回拼音行，要在拼音行里再按一次 ↑
-        if key == 126
-            && pressed.is_empty()
+        // 高亮还在第一个时按背离候选方向的方向键打开符号面板（正排按 ↑，光标上方倒排时 1 在最底改按 ↓）；
+        // 长按连发的不算，免得往回翻过头弹出来。方向键分两区时（arrows::route）候选里的 ↑ 是回拼音行，要在拼音行里再按一次 ↑。
+        if pressed.is_empty()
             && !event.isARepeat()
             && host::with(|h| {
                 !h.engine.composition().is_empty()
-                    && (!h.two_area_arrows() || h.session.focus == Focus::Pinyin)
+                    && is_panel_trigger_key(
+                        key,
+                        h.candidates_reversed(),
+                        h.two_area_arrows(),
+                        h.session.focus,
+                    )
             })
             .unwrap_or(false)
             && self.open_panel(client)
@@ -476,6 +485,18 @@ impl QingjianInputController {
         if self.try_enter_translation(key, pressed, client) {
             return true;
         }
+        // 注音模式 Shift+Return 上屏原始注音符号（`ㄋㄧˇ`），普通 Return 上屏高亮候选（对齐 Windows / Linux）。
+        if composing
+            && shift
+            && !command
+            && !control
+            && !option
+            && matches!(key, 36 | 76)
+            && host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false)
+        {
+            self.commit_raw(client);
+            return true;
+        }
         let selector = match key {
             36 | 76 => Some(sel!(insertNewline:)),
             48 if shift => Some(sel!(insertBacktab:)),
@@ -516,12 +537,89 @@ impl QingjianInputController {
             self.refresh(client);
             return true;
         }
+        // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
+        if pressed == Modifiers::CONTROL
+            && let Some(ch) = typed.as_deref().and_then(|t| t.chars().next())
+            && let Some(mark) = host::with(|h| {
+                (!h.english_mode() && h.engine.is_zhuyin_mode())
+                    .then(|| {
+                        qingjian_core::zhuyin::punctuation_for(
+                            ch,
+                            h.engine.full_width_punctuation(),
+                        )
+                    })
+                    .flatten()
+            })
+            .flatten()
+        {
+            if composing {
+                self.commit_highlighted_then(client);
+            }
+            client.insert_text(mark);
+            host::with(|h| {
+                if let Some(first) = mark.chars().next() {
+                    h.engine.note_passthrough(first);
+                }
+            });
+            return true;
+        }
         if command || control {
             return false;
         }
+        let keypad = is_keypad_key(key);
         match event.characters() {
-            Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), client),
+            Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), keypad, client),
             _ => false,
         }
+    }
+}
+
+/// macOS 小键盘键码（数字 `0`–`9` 与 `. * + / - =`）：注音模式下不吃成音节键（#397）。
+fn is_keypad_key(key: u16) -> bool {
+    matches!(key, 65 | 67 | 69 | 75 | 78 | 81 | 82..=89 | 91 | 92)
+}
+
+/// 组句中高亮还在第一个时，哪一个方向键拿来打开符号面板（126 为 ↑，125 为 ↓）。
+fn is_panel_trigger_key(
+    key: u16,
+    candidates_reversed: bool,
+    two_area_arrows: bool,
+    focus: Focus,
+) -> bool {
+    if candidates_reversed {
+        key == 125
+    } else {
+        key == 126 && (!two_area_arrows || focus == Focus::Pinyin)
+    }
+}
+
+/// 竖排候选窗里 `↓` / `↑` 对应的逻辑步长：光标上方倒着排时（1 在最底）方向翻转。
+pub(super) fn vertical_arrow_step(down: bool, candidates_reversed: bool) -> isize {
+    match (down, candidates_reversed) {
+        (true, false) | (false, true) => 1,
+        (true, true) | (false, false) => -1,
+    }
+}
+
+#[cfg(test)]
+mod reversed_arrow_tests {
+    use super::{Focus, is_panel_trigger_key, vertical_arrow_step};
+
+    #[test]
+    fn normal_order_opens_panel_on_up_and_steps_down_forward() {
+        assert!(is_panel_trigger_key(126, false, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(125, false, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(126, false, true, Focus::Candidates));
+        assert!(is_panel_trigger_key(126, false, true, Focus::Pinyin));
+        assert_eq!(vertical_arrow_step(true, false), 1);
+        assert_eq!(vertical_arrow_step(false, false), -1);
+    }
+
+    #[test]
+    fn reversed_order_opens_panel_on_down_and_flips_arrow_steps() {
+        assert!(is_panel_trigger_key(125, true, false, Focus::Candidates));
+        assert!(!is_panel_trigger_key(126, true, false, Focus::Candidates));
+        assert_eq!(vertical_arrow_step(true, true), -1);
+        assert_eq!(vertical_arrow_step(false, true), 1);
     }
 }

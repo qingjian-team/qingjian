@@ -208,6 +208,7 @@ class QingjianInputMethodService :
         composer.shuangpinScheme = settings.shuangpinScheme
         composer.shuangpinRawPreedit = settings.shuangpinRawPreedit
         composer.wubiMixed = settings.wubiMixed
+        composer.wubiClearOnEmpty = settings.wubiClearOnEmpty
         composer.options = settings.inputOptions.let { options ->
             if (gameSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }

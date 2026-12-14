@@ -76,27 +76,31 @@ fn compute_variants(syllable: &str) -> Vec<(String, TypoKind)> {
     let bytes = syllable.as_bytes();
     let n = bytes.len();
     let mut found: Vec<(String, TypoKind)> = Vec::new();
-    if n < 2 {
+    if !(2..=7).contains(&n) {
         return found;
     }
-    let mut push = |text: String, kind: TypoKind| {
-        if text == syllable || !parser::is_syllable(&text) {
+    let mut push = |candidate: &[u8], kind: TypoKind| {
+        let Ok(text) = std::str::from_utf8(candidate) else {
+            return;
+        };
+        if text == syllable || !parser::is_syllable(text) {
             return;
         }
-        match found.iter_mut().find(|(t, _)| *t == text) {
+        match found.iter_mut().find(|(t, _)| t == text) {
             Some(existing) => {
                 if kind.cost() < existing.1.cost() {
                     existing.1 = kind;
                 }
             }
-            None => found.push((text, kind)),
+            None => found.push((text.to_owned(), kind)),
         }
     };
+    let mut buf = [0u8; 8];
     for i in 0..n - 1 {
         if bytes[i] != bytes[i + 1] {
-            let mut v = bytes.to_vec();
-            v.swap(i, i + 1);
-            push(String::from_utf8(v).expect("ascii"), TypoKind::Transpose);
+            buf[..n].copy_from_slice(bytes);
+            buf.swap(i, i + 1);
+            push(&buf[..n], TypoKind::Transpose);
         }
     }
     for i in 0..n {
@@ -104,21 +108,22 @@ fn compute_variants(syllable: &str) -> Vec<(String, TypoKind)> {
             if letter == bytes[i] || !adjacent(bytes[i] as char, letter as char) {
                 continue;
             }
-            let mut v = bytes.to_vec();
-            v[i] = letter;
-            push(String::from_utf8(v).expect("ascii"), TypoKind::Substitute);
+            buf[..n].copy_from_slice(bytes);
+            buf[i] = letter;
+            push(&buf[..n], TypoKind::Substitute);
         }
     }
     for i in 0..n {
-        let mut v = bytes.to_vec();
-        v.remove(i);
-        push(String::from_utf8(v).expect("ascii"), TypoKind::Extra);
+        buf[..i].copy_from_slice(&bytes[..i]);
+        buf[i..n - 1].copy_from_slice(&bytes[i + 1..n]);
+        push(&buf[..n - 1], TypoKind::Extra);
     }
     for i in 0..=n {
+        buf[..i].copy_from_slice(&bytes[..i]);
+        buf[i + 1..n + 1].copy_from_slice(&bytes[i..n]);
         for letter in b'a'..=b'z' {
-            let mut v = bytes.to_vec();
-            v.insert(i, letter);
-            push(String::from_utf8(v).expect("ascii"), TypoKind::Missing);
+            buf[i] = letter;
+            push(&buf[..n + 1], TypoKind::Missing);
         }
     }
     found

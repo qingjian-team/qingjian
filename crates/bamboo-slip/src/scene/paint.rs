@@ -1,14 +1,18 @@
 //! 按树序画：先画节点自己（投影垫底、内阴影压在填充上；自己不画的容器取子节点当阴影形状），再画子节点；坐标是父节点位置加布局给的相对位置。
 //! 不透明度小于 1 的节点连同子树先画到离屏图层，再按不透明度合成；带循环动画姿态的节点连同子树画进一块缓存的小图，按姿态变换后贴上。
 
+use std::sync::Arc;
+
 use taffy::NodeId;
 
 use super::cache_key::{CacheKey, Slot};
 use super::draw::{ShadowCache, draw_shape, draw_visual, effect_mask, opaque_interior};
+use super::image_memo::{ImageKey, MemoImage};
 use super::{CachedVisual, Fill, LayerPlace};
 use super::{EffectKind, Scene, SceneNode, Visual};
 use crate::canvas::Canvas;
 use crate::error::RenderError;
+use crate::svg_image;
 use crate::text::TextPainter;
 
 /// 当前画布相对整张输出画布的整数偏移与整张画布的像素宽高。
@@ -55,6 +59,95 @@ impl Scene {
     ) -> Result<(), RenderError> {
         let viewport = Viewport::full(canvas);
         self.paint_in(root, canvas, text, Some(shadows), x, y, viewport)
+    }
+
+    /// 同 [`Self::paint`]，阴影缓存可有可无（分段画时用）。
+    pub(super) fn paint_with(
+        &self,
+        root: NodeId,
+        canvas: &mut Canvas,
+        text: &mut TextPainter,
+        shadows: Option<&mut ShadowCache>,
+        x: f32,
+        y: f32,
+    ) -> Result<(), RenderError> {
+        let viewport = Viewport::full(canvas);
+        self.paint_in(root, canvas, text, shadows, x, y, viewport)
+    }
+
+    /// 把单个节点连同子树画到一块偏移在整张画布 `offset` 处的局部小画布上；`parent` 是它父节点左上角在整张画布里的位置。
+    /// 局部重画时画过渡中的节点用。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_node_region(
+        &self,
+        node: NodeId,
+        canvas: &mut Canvas,
+        text: &mut TextPainter,
+        shadows: Option<&mut ShadowCache>,
+        parent: (f32, f32),
+        offset: (i32, i32),
+        full_size: (u32, u32),
+    ) -> Result<(), RenderError> {
+        let viewport = Viewport { offset, full_size };
+        self.paint_in(
+            node,
+            canvas,
+            text,
+            shadows,
+            parent.0 - offset.0 as f32,
+            parent.1 - offset.1 as f32,
+            viewport,
+        )
+    }
+
+    /// 节点连同子树按当前位置（过渡中取插值位置）画出来占的整像素矩形（整张画布坐标，含两像素抗锯齿余量）；
+    /// `parent` 是父节点左上角在整张画布里的位置。尺寸在过渡中变大时往右下放宽。
+    pub(crate) fn placed_bounds(
+        &self,
+        node: NodeId,
+        parent: (f32, f32),
+    ) -> Result<(i32, i32, i32, i32), RenderError> {
+        let layout = self.tree.layout(node)?;
+        let extent = self.subtree_extent(node, parent.0, parent.1)?;
+        let (dx, dy, grow_x, grow_y) = match self
+            .tree
+            .get_node_context(node)
+            .and_then(|context| context.placed)
+        {
+            Some(placed) => (
+                placed.x - (parent.0 + layout.location.x),
+                placed.y - (parent.1 + layout.location.y),
+                (placed.width - layout.size.width).max(0.0),
+                (placed.height - layout.size.height).max(0.0),
+            ),
+            None => (0.0, 0.0, 0.0, 0.0),
+        };
+        Ok((
+            (extent.left + dx).floor() as i32 - 2,
+            (extent.top + dy).floor() as i32 - 2,
+            (extent.right + dx + grow_x).ceil() as i32 + 2,
+            (extent.bottom + dy + grow_y).ceil() as i32 + 2,
+        ))
+    }
+
+    /// 带姿态的节点原样画出来是不是全透明（透明填充的装饰层）：全透明的不用跟着动画重画。
+    pub(crate) fn posed_blank(
+        &self,
+        node: NodeId,
+        text: &mut TextPainter,
+        place: LayerPlace,
+    ) -> Result<bool, RenderError> {
+        if self.posed_layer(node, text, place)?.is_none() {
+            return Ok(true);
+        }
+        let key = self.layer_key(node, place)?;
+        Ok(self.visual_cache.borrow().get(&key).is_none_or(|cached| {
+            cached
+                .pixmap
+                .pixels()
+                .iter()
+                .all(|pixel| pixel.alpha() == 0)
+        }))
     }
 
     /// 把 `root` 画到一块偏移在整张画布 `offset` 处的局部小画布上，供过渡动画脏矩形局部重画。
@@ -245,7 +338,7 @@ impl Scene {
             CachedVisual {
                 left: left as i32,
                 top: top as i32,
-                pixmap: layer.into_pixmap(),
+                pixmap: Arc::new(layer.into_pixmap()),
             },
         );
         Ok(Some((left as i32, top as i32)))
@@ -480,20 +573,42 @@ impl Scene {
         }
         let key = CacheKey::with_size(node, Slot::Visual, full_rect, viewport.full_size);
         if !self.visual_cache.borrow().contains_key(&key) {
-            let (x, y, width, height) = full_rect;
-            let (left, top) = (x.floor(), y.floor());
-            let size = (
-                ((x + width).ceil() - left).max(1.0) as u32,
-                ((y + height).ceil() - top).max(1.0) as u32,
-            );
-            let mut layer = Canvas::new(size.0, size.1)?;
-            draw_visual(&mut layer, text, visual, (x - left, y - top, width, height));
+            let memo_key = ImageKey::of(visual, full_rect, viewport.full_size);
+            let remembered = memo_key
+                .as_ref()
+                .and_then(|memo_key| self.memo.borrow_mut().get(memo_key));
+            let image = match remembered {
+                Some(image) => image,
+                None => {
+                    let (x, y, width, height) = full_rect;
+                    let (left, top) = (x.floor(), y.floor());
+                    let size = (
+                        ((x + width).ceil() - left).max(1.0) as u32,
+                        ((y + height).ceil() - top).max(1.0) as u32,
+                    );
+                    let mut layer = Canvas::new(size.0, size.1)?;
+                    let interim = svg_image::interim_draws();
+                    draw_visual(&mut layer, text, visual, (x - left, y - top, width, height));
+                    let image = MemoImage {
+                        left: left as i32,
+                        top: top as i32,
+                        pixmap: Arc::new(layer.into_pixmap()),
+                    };
+                    // 先拿别的尺寸顶着画的不跨场景留：准确的画好后下一棵树要重新画
+                    if let Some(memo_key) = memo_key
+                        && svg_image::interim_draws() == interim
+                    {
+                        self.memo.borrow_mut().put(memo_key, image.clone());
+                    }
+                    image
+                }
+            };
             self.visual_cache.borrow_mut().insert(
                 key,
                 CachedVisual {
-                    left: left as i32,
-                    top: top as i32,
-                    pixmap: layer.into_pixmap(),
+                    left: image.left,
+                    top: image.top,
+                    pixmap: image.pixmap,
                 },
             );
         }

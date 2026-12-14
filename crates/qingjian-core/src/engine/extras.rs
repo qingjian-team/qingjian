@@ -260,27 +260,53 @@ impl Engine {
         }
     }
 
-    /// 有中文候选时把英文块挪到第 `english_min_position` 位（配置 `[general] english_min_position`，
-    /// 缺省 1 即不限制）。等整句也插进来之后再调：整句本身是中文，`cargo` 这类只有整句能读通时也得让位。
-    /// 没有中文候选（`github`）时英文照旧在最前。
+    /// 有中文候选时保证英文块不早于第 `english_min_position` 位（配置 `[general] english_min_position`，
+    /// 缺省 1 即不限制）。在整句、截断备选整句、单字首页保底等改变前排候选数的步骤之后再调一次，
+    /// 防止前排删词把英文块往前顺移；只把早于目标位的英文段（连同紧随其后的 emoji / 颜文字 / 符号）
+    /// 按原序往后挪，已被降权到目标位之后的英文不动。没有中文候选（`github`）时英文照旧在最前。
     pub(super) fn place_english(&self, items: &mut Vec<Candidate>) {
-        if self.english_min_position <= 1 || !items.iter().any(|c| c.kind == CandidateKind::Chinese)
+        if self.english_min_position <= 1
+            || !items
+                .iter()
+                .any(|c| matches!(c.kind, CandidateKind::Chinese | CandidateKind::Sentence))
         {
             return;
         }
-        let mut english = Vec::new();
-        items.retain(|c| {
-            if c.kind != CandidateKind::English {
-                return true;
-            }
-            english.push(c.clone());
-            false
-        });
-        if english.is_empty() {
+        let target = self.english_min_position - 1;
+        let scan_end = target.min(items.len());
+        if !items[..scan_end]
+            .iter()
+            .any(|c| c.kind == CandidateKind::English)
+        {
             return;
         }
-        let position = (self.english_min_position - 1).min(items.len());
-        items.splice(position..position, english);
+        let mut kept = Vec::with_capacity(items.len());
+        let mut moved = Vec::new();
+        let mut in_moved_run = false;
+        let mut iter = items.drain(..).enumerate().peekable();
+        while let Some((index, candidate)) = iter.next() {
+            if candidate.kind == CandidateKind::English && (index < target || in_moved_run) {
+                moved.push(candidate);
+                in_moved_run = true;
+                while iter.peek().is_some_and(|(_, next)| {
+                    matches!(
+                        next.kind,
+                        CandidateKind::Emoji | CandidateKind::Kaomoji | CandidateKind::Symbol
+                    )
+                }) {
+                    if let Some((_, attached)) = iter.next() {
+                        moved.push(attached);
+                    }
+                }
+            } else {
+                in_moved_run = false;
+                kept.push(candidate);
+            }
+        }
+        drop(iter);
+        let position = target.min(kept.len());
+        kept.splice(position..position, moved);
+        *items = kept;
     }
 
     /// 给英文候选用的词表，个人的在前、随包的在后；一张都没有就是空。

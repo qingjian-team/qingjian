@@ -8,6 +8,7 @@
     "faint": { "light": "#00000073", "dark": "#ffffff73" },
     "fresh": { "light": "#ff8d28", "dark": "#ff9230" },
     "cloud": { "light": "#00c3d0", "dark": "#00d2e0" },
+    "status_accent": { "light": "#00c3d0", "dark": "#00d2e0" },
     "diff": { "light": "#e5484d", "dark": "#ff6b6b" },
     "surface": { "light": "#ffffff", "dark": "#1e1e1e" },
     "accent": { "light": "#94be527f", "dark": "#336f33" },
@@ -157,7 +158,7 @@
               { "type": "use", "component": "pager", "margin": [8, 0, 0, 0] }
             ] }
           ] },
-        { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation",
+        { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation|annotation_slot",
           "font": "annotation", "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint",
           "margin": [2, -5, 0, 5], "padding": [0, 0, 2, 0] }
       ]
@@ -174,8 +175,8 @@
 
   "status": {
     "font": "candidate", "padding": 8, "radius": 8,
-    "background": "@surface", "separator": "@faint", "separator_width": 1,
-    "normal": "@gloss", "emphasized": "@cloud", "gear": "@gloss", "gear_size": 15,
+    "background": "@surface", "separator": "@dim", "separator_width": 1,
+    "normal": "@gloss", "emphasized": "@status_accent", "gear": "@gloss", "gear_size": 15,
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   },
 
@@ -187,7 +188,7 @@
     "background": "@surface", "key_fill": "@key", "key_text": "@text",
     "label": "@gloss", "initial": "@fresh",
     "pressed_fill": "@fresh", "pressed_text": "@surface",
-    "next_fill": "@accent", "next_text": "@text",
+    "next_fill": "@accent", "next_text": "@hl_text",
     "dimmed_text": "@dim",
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   },
@@ -202,7 +203,7 @@
     "tab_gap": 14, "underline": 2, "section_gap": 8, "close_size": 18,
     "background": "@surface", "text": "@text", "label": "@gloss", "hint": "@faint",
     "pill_fill": "@accent", "pill_text": "@hl_text", "underline_color": "@accent",
-    "divider": "@key", "highlight": "@accent", "close_fill": "@key", "close_icon": "@gloss",
+    "divider": "@key", "highlight": "@accent", "highlight_text": "@hl_text", "close_fill": "@key", "close_icon": "@gloss",
     "effects": [{ "type": "drop-shadow", "y": 6, "blur": 12, "color": "#0000005a" }]
   }
 }

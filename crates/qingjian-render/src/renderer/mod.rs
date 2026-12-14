@@ -4,6 +4,7 @@
 //! 内部全用像素：主题里的点数进来先乘缩放倍数。
 
 mod build;
+mod decorations;
 mod hit;
 mod keyboard;
 mod menu;
@@ -88,6 +89,19 @@ impl Renderer {
         self.stage.text()
     }
 
+    /// 汉字用哪个地区的字形：`zh-CN`、`zh-TW`、`zh-HK`、`ja`、`ko`…，跟着用户正在打的文字走，不跟界面语言。
+    /// 各个 `render_*` 按帧数据里的 `locale`（[`crate::Mode::locale`]、[`crate::PanelFrame::locale`]、[`crate::Keyboard::locale`]）自动设；换了才重建字体系统。
+    pub fn set_locale(&mut self, locale: &str) {
+        self.text().set_locale(locale);
+    }
+
+    /// 帧里写了 locale 才换；空的保持现状。
+    fn follow_locale(&mut self, locale: &str) {
+        if !locale.is_empty() {
+            self.set_locale(locale);
+        }
+    }
+
     /// 加载主题要的字体：随主题带的文件，加上样式里写到、字体库里还没有的系统字族（`family_files` 由壳按平台的字体登记查文件）。
     /// 换主题时调；同一个文件只加载一次。字体没装的样式按回退链往后找，最后用界面字体。
     pub fn load_theme_fonts(
@@ -124,6 +138,7 @@ impl Renderer {
         scale: f32,
         now: Instant,
     ) -> Result<Rendered, RenderError> {
+        self.follow_locale(&frame.mode.locale);
         self.text().use_families(theme.families());
         self.stage.set_animations(theme.animations());
         let material = theme
@@ -187,6 +202,11 @@ impl Renderer {
     /// 跟随系统的「减少动态效果」：开着时过渡直接跳到终点。
     pub fn set_reduce_motion(&mut self, reduce: bool) {
         self.stage.set_reduce_motion(reduce);
+    }
+
+    /// 主题里拉伸的 SVG 换了尺寸时先顶着、准确的后台画（缺省开）；逐像素比对的测试关掉。
+    pub fn set_background_raster(&mut self, on: bool) {
+        self.stage.set_background_raster(on);
     }
 
     /// 忘掉上一帧（窗口隐藏时调）：下次显示不从旧位置过渡，循环动画从头播。

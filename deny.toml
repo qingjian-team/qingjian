@@ -85,7 +85,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # 的不可变托管约束，供应链上是个需要显式决定的事项。
 # 注意 `allow-git` 与 `unknown-git` 要配对：只留 `unknown-git = "deny"` 而把这里清空，
 # 仍然会报（实测过）；反过来只清 `unknown-git` 则回到「都允许」，门禁就没了。
-allow-git = ["https://github.com/qingjian-team/cosmic-text"]
+allow-git = ["https://gitlab.com/qingjian-team/cosmic-text"]
 unknown-git = "deny"
 unknown-registry = "deny"
 # git 依赖必须钉到不可变的 rev：分支名 / tag 可以被强推改写，那等于让上游作者

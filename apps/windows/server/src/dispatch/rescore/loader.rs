@@ -49,12 +49,13 @@ impl ModelLoader {
                 let started = std::time::Instant::now();
                 let loaded = match &files {
                     ModelFiles::Sentence(path) => load_sentence(path),
-                    ModelFiles::Zhiyi { dir, runtime } => load_zhiyi(dir, runtime),
+                    ModelFiles::Zhiyi { dir } => load_zhiyi_safetensors(dir),
+                    ModelFiles::ZhiyiOnnx { dir, runtime } => load_zhiyi_onnx(dir, runtime),
                 };
                 if let Ok((_, kind)) = &loaded {
                     let path = match &files {
                         ModelFiles::Sentence(path) => path,
-                        ModelFiles::Zhiyi { dir, .. } => dir,
+                        ModelFiles::Zhiyi { dir } | ModelFiles::ZhiyiOnnx { dir, .. } => dir,
                     };
                     tracing::info!(
                         path = %path.display(),
@@ -96,13 +97,23 @@ fn load_sentence(path: &std::path::Path) -> Result<(LoadedModel, &'static str), 
     }
 }
 
-/// 预热一次：第一次前向要做图优化。
-fn load_zhiyi(
+/// 纯 Rust SIMD safetensors 版知意：加载并预热一次。
+fn load_zhiyi_safetensors(
+    dir: &std::path::Path,
+) -> Result<(LoadedModel, &'static str), NeuralError> {
+    let scorer = ChoiceScorer::load(dir)?;
+    let typed = scorer.letter_units("ni");
+    scorer.score("", &typed, &["ni", "nin"])?;
+    Ok((LoadedModel::Choice(Arc::new(scorer)), "知意"))
+}
+
+/// 旧版 ONNX 知意：加载并预热一次（第一次前向要做图优化）。
+fn load_zhiyi_onnx(
     dir: &std::path::Path,
     runtime: &std::path::Path,
 ) -> Result<(LoadedModel, &'static str), NeuralError> {
     let scorer = ChoiceScorer::load_onnx(dir, runtime, ZHIYI_THREADS)?;
     let typed = scorer.letter_units("ni");
     scorer.score("", &typed, &["ni", "nin"])?;
-    Ok((LoadedModel::Choice(Arc::new(scorer)), "知意"))
+    Ok((LoadedModel::Choice(Arc::new(scorer)), "知意 (ONNX)"))
 }

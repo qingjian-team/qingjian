@@ -253,6 +253,7 @@ impl Router {
                 notice: self.notice.clone(),
                 symbol_panel: false,
                 panel_text_box: false,
+                syllable_jump_mask: 0,
                 differs: Vec::new(),
             },
             Some(Composed::Candidates {
@@ -311,6 +312,7 @@ impl Router {
                     notice: self.notice.clone(),
                     symbol_panel: false,
                     panel_text_box: false,
+                    syllable_jump_mask: 0,
                     differs: Vec::new(),
                 }
             }

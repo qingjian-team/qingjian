@@ -30,6 +30,8 @@ pub enum Message {
     SetList(&'static str, &'static str, Vec<String>),
     /// 改当前形码方案的一条按键规则（`[code.<id>] 键 = 值`，id 是 `[general] code` 选的那套）。
     SetCodeRule(&'static str, bool),
+    /// 改当前主题的自定义字体（`[theme_fonts] <theme_id> = "<font>"`，空串为「跟随主题」）。
+    SetThemeFont(String),
     OpenMenu(Popup),
     /// 关掉弹出菜单（点了菜单外面、按了 Esc）。
     CloseMenu,
@@ -65,6 +67,8 @@ pub enum Message {
     ImportPhrases,
     /// 把短语存成一个文件。
     ExportPhrases,
+    /// 选文件导入 `.qjt` / `.zip` 主题包。
+    ImportTheme,
     /// 选文件导入设置（短语、密钥、状态条位置不动）。
     ImportConfig,
     /// 把设置存成一个文件（不含短语、密钥与状态条位置）。
@@ -84,6 +88,8 @@ pub enum Message {
     CheckUpdate,
     /// 实验功能里下载这个模型（模型清单里的 id；失败后的「重试」也是它）。
     DownloadModel(String),
+    /// 「实验功能」页手动刷新模型清单。
+    FetchModelIndex,
     /// 「词库」页从词库仓库取可下载的词库清单（失败后的「重试」也是它）。
     FetchDictIndex,
     /// 「词库」页下载清单里的这一本（id；更新与重试也是它）。

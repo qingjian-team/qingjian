@@ -4,7 +4,7 @@
 //! 每条候选是「值 + 名字」：上屏的是变换后那串数，名字只画在候选旁边。
 //!
 
-use super::modes::split_args;
+use super::modes::{parse_finite_slice, split_args};
 use super::stat::fmt;
 
 /// 一条候选：上屏的值，与只在界面上显示的名字（空串表示不带名字）。
@@ -43,44 +43,39 @@ pub fn forms(args: &str) -> Vec<Measure> {
     };
     // 不写算子（`vtrans;2;3;4;5;3`）就全给：把能算的都算一遍，与 `vstat;` 一个意思
     let Some(op) = canonical(op) else {
-        let mut numbers = Vec::with_capacity(texts.len());
-        for text in &texts {
-            match text.parse() {
-                Ok(value) => numbers.push(value),
-                Err(_) => return Vec::new(),
-            }
-        }
-        if numbers.is_empty() {
+        let Some(numbers) = parse_finite_slice(&texts) else {
             return Vec::new();
-        }
+        };
         let mut forms: Vec<Measure> = Vec::new();
         for op in ["sort", "minmax", "z", "diff", "smooth", "median", "bin"] {
-            if let Some((values, label)) = apply(op, &numbers) {
+            if let Some((values, label)) = apply_finite(op, &numbers) {
                 forms.push((join(&values), label.to_owned()));
             }
         }
         // 对数与开方只在取值范围内有意义：负数、零不上，别给 NaN
         for op in ["log", "log10", "sqrt"] {
-            if let Some((values, label)) = apply(op, &numbers) {
+            if let Some((values, label)) = apply_finite(op, &numbers) {
                 forms.push((join(&values), label.to_owned()));
             }
         }
         return forms;
     };
-    let mut numbers = Vec::with_capacity(rest.len());
-    for text in rest {
-        match text.parse() {
-            Ok(value) => numbers.push(value),
-            Err(_) => return Vec::new(),
-        }
-    }
-    if numbers.is_empty() {
+    let Some(numbers) = parse_finite_slice(rest) else {
         return Vec::new();
-    }
-    match apply(op, &numbers) {
+    };
+    match apply_finite(op, &numbers) {
         Some((values, label)) => vec![(join(&values), label.to_owned())],
         None => Vec::new(),
     }
+}
+
+/// 执行算子并过滤掉中间计算溢出成 `NaN` / `inf` 的结果。
+fn apply_finite(op: &str, numbers: &[f64]) -> Option<(Vec<f64>, &'static str)> {
+    let (values, label) = apply(op, numbers)?;
+    values
+        .iter()
+        .all(|v| v.is_finite())
+        .then_some((values, label))
 }
 
 /// 算一个算子；算不出来（有负数取对数、样本太少）时 `None`。
@@ -326,5 +321,31 @@ mod tests {
         assert!(forms("log;1;x").is_empty(), "`x` 不该被丢掉");
         assert!(forms("log").is_empty());
         assert!(forms("").is_empty());
+    }
+
+    #[test]
+    fn non_finite_arguments_and_overflow_produce_no_nan_or_inf() {
+        for bad in [
+            "nan;1;2",
+            "inf;1;2",
+            "-inf;1;2",
+            "infinity;1;2",
+            "1e400;1;2",
+            "sort;nan;1",
+            "sort;inf;1",
+            "sort;1e400;1",
+            "minmax;inf;1;2",
+            "z;nan;1;2",
+        ] {
+            assert!(forms(bad).is_empty(), "{bad} 不该出候选");
+        }
+        let huge = forms("-1e308;1e308");
+        assert!(!huge.is_empty());
+        assert!(
+            huge.iter()
+                .all(|(text, _)| !text.contains("NaN") && !text.contains("inf")),
+            "候选里不能出现 NaN / inf：{huge:?}"
+        );
+        assert!(forms("diff;-1e308;1e308").is_empty(), "溢出的差分不出");
     }
 }

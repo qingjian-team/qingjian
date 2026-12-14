@@ -6,7 +6,7 @@ pub mod tone;
 
 pub(crate) use decoded::decode_at;
 pub use decoded::{Decoded, decode};
-pub use layout::{Component, map_key};
+pub use layout::{Component, map_key, punctuation_for};
 pub use syllable::ZhuyinSyllable;
 
 #[cfg(test)]
@@ -48,5 +48,22 @@ mod tests {
         let d2 = decode("5"); // 只有聲母
         assert_eq!(d2.pinyin(), "zh"); // 未完成時作為前綴
         assert!(!d2.is_complete());
+    }
+
+    #[test]
+    fn test_zhuyin_ctrl_punctuation_mapping() {
+        assert_eq!(punctuation_for(',', true), Some("，"));
+        assert_eq!(punctuation_for('.', true), Some("。"));
+        assert_eq!(punctuation_for(';', true), Some("；"));
+        assert_eq!(punctuation_for('/', true), Some("、"));
+        assert_eq!(punctuation_for('\'', true), Some("、"));
+        assert_eq!(punctuation_for('-', true), Some("——"));
+        assert_eq!(punctuation_for(',', false), Some(","));
+        assert_eq!(punctuation_for('.', false), Some("."));
+        assert_eq!(punctuation_for(';', false), Some(";"));
+        assert_eq!(punctuation_for('/', false), Some("/"));
+        assert_eq!(punctuation_for('\'', false), Some("'"));
+        assert_eq!(punctuation_for('-', false), Some("-"));
+        assert_eq!(punctuation_for('a', true), None);
     }
 }

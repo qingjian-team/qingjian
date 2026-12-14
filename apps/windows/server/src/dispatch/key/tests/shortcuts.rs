@@ -129,3 +129,25 @@ fn pronounce_shortcut_passes_through_without_a_composition_or_candidates() {
         KeyOutcome::Passthrough
     );
 }
+
+/// 二三候选直选键只在普通拼音组句里生效：辅码态里按它不选第 2 个候选。
+#[test]
+fn quick_select_keys_skip_aux_state() {
+    let mut router = router(5);
+    router.config.quick_select = qingjian_platform::QuickSelectKeys {
+        second: Some(','),
+        third: Some('\''),
+    };
+    let normal = KeyModifiers::default();
+    compose(&mut router, "qq", normal);
+    assert_eq!(
+        key(&mut router, 0xBC, Some(','), normal).1.as_deref(),
+        Some("第2项")
+    );
+    compose(&mut router, "qq", normal);
+    router.engine.enter_aux();
+    assert_ne!(
+        key(&mut router, 0xBC, Some(','), normal).1.as_deref(),
+        Some("第2项")
+    );
+}

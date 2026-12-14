@@ -41,4 +41,7 @@ pub struct PanelFrame {
 
     /// 翻译组：有它时格子区换成翻译框，`cells` 与 `footer` 不画。
     pub translate: Option<PanelTranslate>,
+
+    /// 汉字用哪个地区的字形，同 [`crate::Mode::locale`]；空的不换。
+    pub locale: String,
 }

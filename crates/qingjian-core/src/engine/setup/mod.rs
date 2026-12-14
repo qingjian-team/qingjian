@@ -1,13 +1,15 @@
 //! 注入与开关（词库的在 `dictionaries.rs`）：模糊音、双拼、翻译 / 学习 / 联想等 trait 实现的挂接，以及相应的只读访问。
 
+mod aux_code;
+mod keypad;
 mod learning;
+mod readings;
 
 use super::EMOJI_TOTAL;
-use super::aux_code::is_valid_aux_code_key;
 use super::{
-    DEFAULT_AUX_CODE_KEY, ENGLISH_CANDIDATES_MAX, Engine, GlossFiller, InputLogger, ModeKeys,
-    NEURAL_MARGIN, NEURAL_WEIGHT, Predictor, RESCORE_CONTEXT_CHARS, Translator, UsageMeter,
-    UsageSummary, VocabularyTracker,
+    ENGLISH_CANDIDATES_MAX, Engine, GlossFiller, InputLogger, ModeKeys, NEURAL_MARGIN,
+    NEURAL_WEIGHT, Predictor, RESCORE_CONTEXT_CHARS, Translator, UsageMeter, UsageSummary,
+    VocabularyTracker,
 };
 use crate::candidate::Language;
 use crate::correction::TypoCosts;
@@ -16,12 +18,11 @@ use crate::engine::Learner;
 use crate::engine::decoded::EngineDecoded;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
-use crate::nine_key::Keypad;
 use crate::panel::PanelHistory;
 use crate::sentence::{Interpolation, LanguageModel, Personal, SearchLimits, SentenceScorer};
 use crate::shuangpin::{Layout, Scheme};
 use crate::traditional::{Traditional, TraditionalVariant};
-use qingjian_dictionary::{AuxCodeLookup, CodeTable, WordList};
+use qingjian_dictionary::{CodeTable, WordList};
 
 use crate::code_scheme::CodeScheme;
 use crate::engine::keys::marked_rest;
@@ -31,6 +32,11 @@ impl Engine {
     /// 设置中文模式的标点转换。
     pub fn set_full_width_punctuation(&mut self, enabled: bool) {
         self.full_width_punctuation = enabled;
+    }
+
+    /// 中文模式是否开启全角标点转换。
+    pub fn full_width_punctuation(&self) -> bool {
+        self.full_width_punctuation
     }
 
     /// 中文标点开着也保持半角的符号（写代码常用的 `` ` `` 之类），只认会转全角的标点（[`crate::punctuation::converts`]）。
@@ -45,6 +51,7 @@ impl Engine {
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;
         self.custom_phrases = phrases;
+        self.invalidate_choice_snapshot();
         Ok(())
     }
 
@@ -57,6 +64,7 @@ impl Engine {
     pub fn set_shuangpin_layout(&mut self, layout: Option<Arc<Layout>>) {
         if self.shuangpin != layout {
             self.chain.clear_code_words();
+            self.invalidate_choice_snapshot();
         }
         self.shuangpin = layout;
         *self.correction_cache.borrow_mut() = None;
@@ -92,43 +100,6 @@ impl Engine {
 
     pub fn shuangpin_full_pinyin(&self) -> bool {
         self.shuangpin_full_pinyin
-    }
-
-    /// 挂上辅码码表（用户导入的与随包的笔画表）。照 [`Self::set_extra_dictionaries`] 的模式：壳按目录与配置装配。
-    pub fn with_aux_codes(mut self, tables: Vec<Arc<dyn AuxCodeLookup>>) -> Self {
-        self.aux_codes = tables;
-        self
-    }
-
-    /// 运行时换码表（导入 / 移除 / 开关之后）；顺带退出辅码态，免得筛的是一张已经不在的表。
-    pub fn set_aux_codes(&mut self, tables: Vec<Arc<dyn AuxCodeLookup>>) {
-        self.aux_codes = tables;
-        self.aux_code = None;
-    }
-
-    pub fn aux_codes(&self) -> &[Arc<dyn AuxCodeLookup>] {
-        &self.aux_codes
-    }
-
-    /// 换辅码触发键（配置项 `[general] aux_code_key`）。非法的键（含当前翻页键 `page_keys`，
-    /// 配置项 `[general] page_keys`）退回缺省 `;`。
-    pub fn set_aux_code_key(&mut self, key: char, page_keys: (char, char)) {
-        self.aux_code_key = if is_valid_aux_code_key(key, page_keys) {
-            key
-        } else {
-            DEFAULT_AUX_CODE_KEY
-        };
-    }
-
-    /// 换「码删空后留在辅码态」开关（配置项 `[general] aux_code_keep_empty`，缺省开）。
-    pub fn set_aux_keep_empty(&mut self, keep: bool) {
-        self.aux_keep_empty = keep;
-    }
-
-    /// 换辅码总开关（配置项 `[aux_code] enabled`，缺省关）。关掉时辅码整线关：触发键不进辅码态，
-    /// 纯拼音态也不逐候查首条码；开着但没有码表（`aux_codes` 为空）同样不进辅码态。
-    pub fn set_aux_enabled(&mut self, enabled: bool) {
-        self.aux_enabled = enabled;
     }
 
     /// `u` 模式候选旁要不要那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省要）。
@@ -190,33 +161,6 @@ impl Engine {
         self.zhuyin
     }
 
-    /// 九宫格方案开关（手机 9 键或 14 键，见 [`Self::set_keypad`]）。与双拼、注音一样是输入方案，不是模式。
-    pub fn set_nine_key(&mut self, on: bool) {
-        if self.nine_key != on {
-            self.chain.clear_code_words();
-        }
-        self.nine_key = on;
-        self.forget_span_cache();
-    }
-
-    pub fn is_nine_key(&self) -> bool {
-        self.nine_key
-    }
-
-    /// 九宫格方案用哪种并键键盘：九键的数字键，或十四键（全键盘两两并键）。只在 [`Self::set_nine_key`] 开着时起作用；
-    /// 换键盘时缓冲区里的码对不上，壳先清掉组句再换。
-    pub fn set_keypad(&mut self, keypad: Keypad) {
-        if self.keypad != keypad {
-            self.chain.clear_code_words();
-        }
-        self.keypad = keypad;
-        self.forget_span_cache();
-    }
-
-    pub fn keypad(&self) -> Keypad {
-        self.keypad
-    }
-
     /// 设繁体输出：候选与上屏文本在出 Core 时换成繁体，词库与学习数据仍是简体（见 [`crate::traditional`]）。
     /// 变体没变就不重建，建一次要把 OpenCC 的字典装起来。
     pub fn set_traditional(&mut self, variant: TraditionalVariant) {
@@ -251,6 +195,20 @@ impl Engine {
         if let Some(code) = &mut self.code {
             code.mixed_auto_commit = auto_commit;
             code.mixed_top = top;
+        }
+    }
+
+    /// 候选旁是否显示形码编码（纯形码与形码混输均生效）。
+    pub fn set_code_show(&mut self, show: bool) {
+        if let Some(code) = &mut self.code {
+            code.show_code = show;
+        }
+    }
+
+    /// 纯形码满码空码后再敲字母是否自动清空错码重起。
+    pub fn set_code_clear_on_empty(&mut self, clear: bool) {
+        if let Some(code) = &mut self.code {
+            code.clear_on_empty = clear;
         }
     }
 
@@ -381,8 +339,8 @@ impl Engine {
         }
     }
 
-    /// 一段键的全部读法：纯双拼（或注音）一条，开了混输时还有全拼与两种打法交替的读法。
-    /// 第一条是主读法，拼音行、尾巴与上屏消耗都按它算；其余读法只参与候选与整句比分数。
+    /// 一段键的全部读法：纯双拼（含自定义双拼一键多韵展开）或注音，开了混输时还有全拼与两种打法交替的读法。
+    /// 第一条是主读法，拼音行、尾巴与上屏消耗都按它算；其余读法参与候选与整句比分数。
     pub(super) fn decode_readings(&self, keys: &str) -> Vec<EngineDecoded> {
         match (
             self.zhuyin,
@@ -391,6 +349,11 @@ impl Engine {
         ) {
             (false, Some(layout), true) => layout
                 .decode_mixed(keys, &self.fuzzy)
+                .into_iter()
+                .map(EngineDecoded::Shuangpin)
+                .collect(),
+            (false, Some(layout), false) => layout
+                .decode_all_fuzzy(keys, &self.fuzzy)
                 .into_iter()
                 .map(EngineDecoded::Shuangpin)
                 .collect(),
@@ -409,7 +372,7 @@ impl Engine {
         }
         match self.decode(rest) {
             Some(decoded) => decoded.marked(),
-            None => marked_rest(rest),
+            None => marked_rest(rest, self.fuzzy_trie.as_ref()),
         }
     }
 
@@ -442,16 +405,23 @@ impl Engine {
     }
 
     pub fn with_fuzzy(mut self, rules: FuzzyRules) -> Self {
+        self.fuzzy_trie = Self::build_fuzzy_trie(&rules);
         self.fuzzy = rules;
         self
     }
 
-    /// 换模糊音规则：格子缓存里的代价随写法变，一起作废。
+    /// 换模糊音规则：格子缓存、拼写纠正缓存与补充音节表随规则一起更新。
     pub fn set_fuzzy(&mut self, rules: FuzzyRules) {
-        if self.fuzzy != rules {
+        let changed = self.fuzzy != rules;
+        if changed {
             self.forget_span_cache();
+            self.correction_cache.borrow_mut().take();
+            self.fuzzy_trie = Self::build_fuzzy_trie(&rules);
         }
         self.fuzzy = rules;
+        if changed {
+            self.rebuild_nine_key_fuzzy_table();
+        }
     }
 
     pub fn fuzzy(&self) -> &FuzzyRules {
@@ -482,12 +452,16 @@ impl Engine {
     /// `None` 用缺省 [`NEURAL_WEIGHT`] / [`NEURAL_MARGIN`] / [`RESCORE_CONTEXT_CHARS`]。
     pub fn with_sentence_scorer(
         mut self,
-        scorer: Box<dyn SentenceScorer>,
+        mut scorer: Box<dyn SentenceScorer>,
         weight: Option<f64>,
         margin: Option<f64>,
         context: Option<usize>,
     ) -> Self {
         self.generative = scorer.generates();
+        if self.generative {
+            let readings = self.extract_single_char_readings();
+            scorer.attach_readings(&readings);
+        }
         self.sentence_scorer = Some(scorer);
         self.rescorer = None;
         self.set_neural_parameters(weight, margin, context);
@@ -515,9 +489,15 @@ impl Engine {
     }
 
     /// 运行时换 / 卸异步重打分器（壳里模型在后台加载完才接上，配置关掉就卸）。
-    pub fn set_async_sentence_scorer(&mut self, scorer: Option<Box<dyn SentenceScorer>>) {
+    pub fn set_async_sentence_scorer(&mut self, mut scorer: Option<Box<dyn SentenceScorer>>) {
         self.sentence_scorer = None;
         self.generative = scorer.as_ref().is_some_and(|s| s.generates());
+        if self.generative
+            && let Some(ref mut s) = scorer
+        {
+            let readings = self.extract_single_char_readings();
+            s.attach_readings(&readings);
+        }
         let wake = self.wake.clone();
         self.rescorer = scorer.map(|scorer| super::rescoring::RescoreWorker::spawn(scorer, wake));
         *self.neural_cache.borrow_mut() = super::rescoring::NeuralCache::default();
@@ -616,6 +596,7 @@ impl Engine {
 
     pub fn with_english(mut self, words: WordList) -> Self {
         self.english = Some(words);
+        *self.nine_key_english_index.borrow_mut() = None;
         self
     }
 

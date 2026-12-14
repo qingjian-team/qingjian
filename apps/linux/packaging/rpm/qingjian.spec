@@ -1,4 +1,4 @@
-# 青简的 RPM spec，出两个包：qingjian（Server、IBus 前端、词库、systemd 用户服务）与 qingjian-fcitx5（插件）。
+# 青简的 RPM spec，出两个包：qingjian（Server、IBus 前端、设置程序、词库、systemd 用户服务）与 qingjian-fcitx5（插件）。
 #
 # **装的是预编译好的文件**：rpm/assemble.sh 先把所有东西摆进 %%{qj_root}，这里只拷进 buildroot，所以没有 %%build。
 # 从源码构建要把整棵 cargo 依赖树弄进来，自建分发不值得；真要进发行版官方仓库时再写 %%build 与 cargo 打包宏。
@@ -15,13 +15,13 @@
 Name:           qingjian
 Version:        %{qj_version}
 Release:        %{qj_release}%{?dist}
-Summary:        青简输入法：Server、IBus 前端与词库
+Summary:        青简输入法：Server、IBus 前端、设置程序与词库
 License:        GPL-3.0-or-later
 URL:            https://qingjian.app
 Recommends:     (ibus or qingjian-fcitx5)
 
 %description
-跨平台拼音输入法。本包是引擎（Server，systemd 用户服务）、IBus 前端与随包词库；
+跨平台拼音输入法。本包是引擎（Server，systemd 用户服务）、IBus 前端、设置程序与随包词库；
 用 fcitx5 的再装 qingjian-fcitx5。Server 装完就起；IBus 要重新登录一次（或 ibus restart）才看得到青简。
 
 %package fcitx5
@@ -69,6 +69,8 @@ fi
 %license /usr/share/licenses/qingjian/LICENSE
 /usr/bin/qingjian-linux-server
 /usr/bin/qingjian-linux-ibus
+/usr/bin/qingjian-settings
+/usr/share/applications/qingjian-settings.desktop
 /usr/share/qingjian
 /usr/share/ibus/component/qingjian.xml
 /usr/lib/systemd/user/qingjian-server.service

@@ -3,8 +3,7 @@
 use super::super::query::EnglishTail;
 use super::super::{CHOICE_SENTENCE_CANDIDATES, Engine, SENTENCE_CANDIDATES};
 use crate::candidate::{Candidate, CandidateKind};
-use crate::engine::keys::segment_longest_prefix;
-use crate::{Segmentation, parser, sentence};
+use crate::{Segmentation, sentence};
 
 impl Engine {
     /// 整句或纯汉字生成整句对应的词序列，用于上屏时写入个人 n-gram。
@@ -26,17 +25,35 @@ impl Engine {
     }
 
     fn lattice_sentence_words(&self, candidate: &Candidate) -> Option<Vec<sentence::SentenceWord>> {
-        let scope = self.composition.scope();
+        let raw_scope = self.composition.scope();
+        let scope = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
         if self.nine_key {
             return self.nine_key_sentence_words(candidate);
         }
-        if self.decode(scope).is_none()
+        if self.direct_aux_active()
+            && let Some(words) = self.direct_aux_sentence_words(scope, &candidate.text)
+        {
+            return Some(words);
+        }
+        if !self.zhuyin
             && let Some(tail) = self.split_english_tail(scope)
             && let Some(words) = self.mixed_words(scope, &tail, &candidate.text)
         {
             return Some(words);
         }
+        if !self.zhuyin
+            && let Some(head) = self.split_english_head(scope)
+            && let Some(words) = self.mixed_head_words(scope, &head, &candidate.text)
+        {
+            return Some(words);
+        }
         let wanted = CHOICE_SENTENCE_CANDIDATES.max(SENTENCE_CANDIDATES);
+        if let Some(c) = self.active_correction(scope)
+            && let Some(words) =
+                self.matching_sentence_words(&c.segmentation, false, wanted, &candidate.text)
+        {
+            return Some(words);
+        }
         // 混输：候选的文本可能来自任意一条读法的整句转换，逐条对上就取那条的词序列
         let readings = self.decode_readings(scope);
         if !readings.is_empty() {
@@ -57,7 +74,7 @@ impl Engine {
                 self.matching_sentence_words(&c.segmentation, false, wanted, &candidate.text)
             }
             None => {
-                let (segmentations, _) = segment_longest_prefix(scope).ok()?;
+                let (segmentations, _) = self.segment_longest_prefix(scope).ok()?;
                 let best = self.sentence_segmentation(&segmentations, true)?;
                 self.matching_sentence_words(best, true, wanted, &candidate.text)
             }
@@ -72,11 +89,24 @@ impl Engine {
         if candidate.text.is_empty() || !candidate.text.chars().all(sentence::is_han) {
             return None;
         }
-        let scope = self.composition.scope();
-        let best = match self.active_correction(scope) {
-            Some(c) => c.segmentation,
-            None => {
-                let (segmentations, _) = segment_longest_prefix(scope).ok()?;
+        let raw_scope = self.composition.scope();
+        let scope = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
+        let char_count = candidate.text.chars().count();
+        let best = if let Some(c) = self.active_correction(scope) {
+            c.segmentation
+        } else {
+            let readings = self.decode_readings(scope);
+            if !readings.is_empty() {
+                let segs: Vec<Segmentation> = readings
+                    .iter()
+                    .filter_map(|reading| reading.segmentation())
+                    .collect();
+                segs.iter()
+                    .find(|seg| seg.syllables.len() == char_count)
+                    .cloned()
+                    .or_else(|| self.sentence_segmentation(&segs, true).cloned())?
+            } else {
+                let (segmentations, _) = self.segment_longest_prefix(scope).ok()?;
                 self.sentence_segmentation(&segmentations, true)?.clone()
             }
         };
@@ -158,8 +188,9 @@ impl Engine {
         tail: &EnglishTail,
         text: &str,
     ) -> Option<Vec<sentence::SentenceWord>> {
-        let segmentations = parser::segment(&scope[..tail.head_len]).ok()?;
-        let mut conversion = self.convert_sentence(&segmentations.first()?.patterns(), true)?;
+        let segmentations = self.segment_for_english_tail(&scope[..tail.head_len])?;
+        let best = self.sentence_segmentation(&segmentations, true)?;
+        let mut conversion = self.convert_sentence_guarded(best, true, false)?;
         conversion.text.push_str(&tail.word);
         if conversion.text != text {
             return None;
@@ -170,5 +201,28 @@ impl Engine {
             placeholder: false,
         });
         Some(conversion.words)
+    }
+
+    /// 英文头加上尾段拼音转换，与 `text` 对得上时的词序列。
+    fn mixed_head_words(
+        &self,
+        scope: &str,
+        head: &super::super::query::EnglishHead,
+        text: &str,
+    ) -> Option<Vec<sentence::SentenceWord>> {
+        let segmentations = self.segment_for_english_tail(&scope[head.head_len..])?;
+        let best = self.sentence_segmentation(&segmentations, true)?;
+        let conversion = self.convert_sentence_guarded(best, true, false)?;
+        if format!("{}{}", head.word, conversion.text) != text {
+            return None;
+        }
+        let mut words = Vec::with_capacity(1 + conversion.words.len());
+        words.push(sentence::SentenceWord {
+            text: head.word.clone(),
+            syllables: vec![scope[..head.head_len].to_owned()],
+            placeholder: false,
+        });
+        words.extend(conversion.words);
+        Some(words)
     }
 }
