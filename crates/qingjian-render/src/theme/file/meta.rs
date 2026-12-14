@@ -17,6 +17,11 @@ pub(crate) struct Meta {
     #[serde(default)]
     pub(crate) license: String,
 
+    /// 能正确显示这个主题的最低青简版本，如 `"0.4.2"`；用到某一版才有的写法时要写。
+    /// 不认识这个键的旧版青简照常读主题，所以它只能在导入时拦住版本太旧的青简。
+    #[serde(default)]
+    pub(crate) min_qingjian: Option<String>,
+
     /// 只有一种外观时写 `"light"` / `"dark"`，不再跟随外观设置切换（背景是浅色图片的主题配深色文字就看不清）。
     pub(crate) appearance: Option<LockedAppearance>,
 }

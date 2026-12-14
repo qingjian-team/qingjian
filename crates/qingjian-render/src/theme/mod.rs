@@ -13,6 +13,7 @@ mod font;
 mod jsonc;
 mod keyboard;
 mod library;
+mod min_qingjian;
 mod surface_files;
 mod text_sizes;
 mod validate;

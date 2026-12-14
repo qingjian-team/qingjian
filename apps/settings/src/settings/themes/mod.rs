@@ -13,12 +13,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use qingjian_render::{Theme, ThemeLibrary};
+use qingjian_update::Version;
 
 use self::archive::{extract_entry, open, read_bounded, resolve_layout};
 use self::error::ImportError;
 use self::staging::Staging;
 use super::Settings;
 use crate::i18n::{tr, tr_args};
+use crate::jobs::update_check::VERSION;
 use crate::system::paths;
 
 /// 消息挂在主题行下面。
@@ -105,6 +107,9 @@ fn import_theme_archive(archive: &Path, themes_dir: &Path) -> Result<ImportedThe
         fs::write(&target, content).map_err(ImportError::Write)?;
     }
 
+    if let Some(required) = Theme::min_qingjian_in_dir(staging.path()) {
+        check_min_qingjian(&required, VERSION)?;
+    }
     let theme = Theme::from_dir(staging.path(), false)
         .map_err(|error| ImportError::ThemeJson(error.to_string()))?;
     if ThemeLibrary::validate_user_id(theme.id()).is_err() {
@@ -116,6 +121,21 @@ fn import_theme_archive(archive: &Path, themes_dir: &Path) -> Result<ImportedThe
     install_dir(staging.path(), &themes_dir.join(&id), &nonce)?;
     staging.disarm();
     Ok(ImportedTheme { id, name })
+}
+
+/// 主题写的最低版本（`meta.min_qingjian`）高于正在运行的青简时拒绝导入。
+/// 只比主、次、补丁三段：`0.4.2-dev` 是 0.4.2 的开发版，已经有 0.4.2 的写法，算满足 `0.4.2`。
+fn check_min_qingjian(required: &str, running: &str) -> Result<(), ImportError> {
+    let wanted = Version::parse(required).ok_or_else(|| {
+        ImportError::ThemeJson(format!(
+            "meta.min_qingjian {required:?} is not a version like 0.4.2"
+        ))
+    })?;
+    let release = running.split(['-', '+']).next().unwrap_or(running);
+    match Version::parse(release) {
+        Some(current) if current < wanted => Err(ImportError::NeedsNewer(required.to_owned())),
+        _ => Ok(()),
+    }
 }
 
 /// 换上新主题目录：已有同名用户主题时先挪到临时备份，换不上就挪回去。

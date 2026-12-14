@@ -30,7 +30,7 @@
 |---|---|
 | `extends` | 以某个内置主题为底：对象逐键合并，数组与标量整个替换，两边是不同种的填充或颜色（渐变 / 图片 / 按外观分开 / 条件颜色）时也整个替换；目前只能继承内置主题。不写就以青简绿为底，继承链上每一层都一样（内置主题也是），只有青简绿自己是最底层 |
 | `schema` | 格式版本，整数，只在不兼容改动时加一；比渲染器认得的新时记警告、按认得的部分画 |
-| `meta` | `id`、`name`、`author`、`license`；`appearance: "light" \| "dark"` 锁定外观（见下） |
+| `meta` | `id`、`name`、`author`、`license`；`appearance: "light" \| "dark"` 锁定外观（见下）；`min_qingjian` 最低青简版本（见下） |
 | `variables` | 颜色变量，`"#rrggbb[aa]"` 或 `{ "light", "dark" }`，节点里用 `@名字` 引用 |
 | `text` | `gamma`（可分深浅）、`family`（缺省字族）、`styles`（命名样式：`size`、`line_height`、`weight`、`family`、`style`） |
 | `fonts` | 随主题带的字体文件 `[{ "file": "fonts/x.ttf" }]` |
@@ -115,6 +115,7 @@
   探测靠设 `DWMWA_WINDOW_CORNER_PREFERENCE` 成不成功：Windows 10 不认，垫上会是直角模糊块，所以不垫；用户关了「透明效果」（`EnableTransparency`）也不垫。
   亚克力跟不了背后内容的深浅，文字跟系统外观（或主题锁定的外观），着色按深浅取壳里的近白 / 深灰。
 - **锁定外观**：`meta.appearance` 写了就不跟随外观设置切换；用浅色图片做底的主题要锁浅色。
+- **最低版本**：`meta.min_qingjian` 写能正确显示这个主题的最低青简版本。新写法（新的填充种类、新键）一般会让旧版解析失败、整个主题读不进来，而 `schema` 只在不兼容改动时加，管不到这种向后加的写法，所以靠它在导入时拦：设置程序导入 `.qjt` 前先单独读这个键（`Theme::min_qingjian_in_dir`，不依赖整份能解析），只比主、次、补丁三段，`-dev` 开发包算满足同号正式版。旧版不认识这个键，照常尝试读。主题仓库的 `tools/check.py` 按用到的写法核对它，官网主题页按它标出适用版本。
 
 ### 文字
 

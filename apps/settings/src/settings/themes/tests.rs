@@ -138,3 +138,63 @@ fn rejects_unsafe_reserved_and_corrupt_packages() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// 主题要求的版本比正在用的高时报「需要新版青简」，即使主题里有这一版还读不懂的写法也不报 theme.json 有误；
+/// 要求不高于当前版本的照常导入，主题目录里不留下临时目录。
+#[test]
+fn rejects_themes_that_need_a_newer_qingjian() {
+    let root = test_root("min-version");
+    let themes_dir = root.join("themes");
+    let import = |file: &str, json: &str| {
+        let path = root.join(file);
+        fs::write(&path, build_zip(&[("theme.json", json.as_bytes(), true)])).unwrap();
+        import_theme_archive(&path, &themes_dir)
+    };
+
+    let future = import(
+        "future.qjt",
+        r#"{ "meta": { "id": "future", "name": "未来", "min_qingjian": "99.0.0" },
+             "windows": { "vertical": { "background": { "unknown": "fill" } } } }"#,
+    );
+    assert!(matches!(&future, Err(ImportError::NeedsNewer(v)) if v == "99.0.0"));
+
+    let current = import(
+        "current.qjt",
+        r#"{ "extends": "qingjian", "meta": { "id": "current", "name": "现在", "min_qingjian": "0.1.0" } }"#,
+    );
+    assert_eq!(current.unwrap().id, "current");
+
+    let garbled = import(
+        "garbled.qjt",
+        r#"{ "extends": "qingjian", "meta": { "id": "garbled", "name": "乱写", "min_qingjian": "soon" } }"#,
+    );
+    assert!(matches!(garbled, Err(ImportError::ThemeJson(_))));
+
+    let leftovers: Vec<_> = fs::read_dir(&themes_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 只比主、次、补丁三段：同一版的开发包算满足，旧一版不满足。
+#[test]
+fn compares_min_qingjian_by_release_numbers() {
+    use super::check_min_qingjian;
+
+    assert!(check_min_qingjian("0.4.2", "0.4.2").is_ok());
+    assert!(check_min_qingjian("0.4.2", "0.4.2-dev").is_ok());
+    assert!(check_min_qingjian("0.4.2", "0.5.0-dev+1a2b3c4").is_ok());
+    assert!(matches!(
+        check_min_qingjian("0.4.2", "0.4.1"),
+        Err(ImportError::NeedsNewer(_))
+    ));
+    assert!(matches!(
+        check_min_qingjian("0.4", "0.4.1"),
+        Err(ImportError::ThemeJson(_))
+    ));
+}

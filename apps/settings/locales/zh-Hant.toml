@@ -35,6 +35,7 @@ theme_error_invalid = "不是有效的主題包，可能已損壞"
 theme_error_unsafe_path = "主題包裡有不安全的路徑：{path}"
 theme_error_no_theme_json = "主題包裡找不到 theme.json"
 theme_error_theme_json = "theme.json 有誤：{error}"
+theme_error_needs_newer = "這個主題需要青簡 {version} 或更新版本，請先更新青簡再匯入"
 theme_error_id = "主題 id「{id}」不能用：只能有小寫字母、數字、- 和 _，也不能與內建主題或 light、dark 重名"
 theme_error_write = "寫入主題資料夾失敗：{error}"
 

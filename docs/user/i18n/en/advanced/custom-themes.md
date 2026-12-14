@@ -34,6 +34,7 @@ The simplest approach is to start from a built-in theme and change a few colours
 - `theme.json` can contain comments (`//` to the end of the line, or `/* … */`), and a trailing comma after the last item of an object or list is fine.
 - `extends` names the base theme: `qingjian` (青简绿), `system-blue` (系统蓝), `wechat` (微信绿), `sujian` (素笺), `glass` (玻璃), `slate` (墨岩), `sakura` (樱花), `dafeiyu` (大肥鱼), `miku` (初音未来) or `bocchi` (波奇酱). Anything you don't write is taken from the base theme, and the base theme's images don't need to be copied into your folder. Without `extends`, 青简绿 is the base.
 - `meta.id` must be the same as the folder name, can't be the same as a built-in theme, and can't be `system`, `light` or `dark`; `meta.name` is the name shown in the theme list.
+- If the theme uses something that only a later Qingjian supports (such as `"repeat": "round"` for image fills below), add the lowest version to `meta`, like `"min_qingjian": "0.4.2"`. From 0.4.2 on, Qingjian checks it when you import a theme package and asks you to update first if your version is too old; earlier versions don't know this key and may not be able to show the theme.
 - Colours are written as `#rrggbb`, or `#rrggbbaa` with opacity; written as `{ "light": …, "dark": … }`, the light and dark appearances each use one.
 
 Colours you can change:

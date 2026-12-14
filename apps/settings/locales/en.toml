@@ -35,6 +35,7 @@ theme_error_invalid = "Not a valid theme file; it may be damaged"
 theme_error_unsafe_path = "The theme file contains an unsafe path: {path}"
 theme_error_no_theme_json = "No theme.json found in the theme file"
 theme_error_theme_json = "Problem in theme.json: {error}"
+theme_error_needs_newer = "This theme needs Qingjian {version} or later. Update Qingjian, then import it again"
 theme_error_id = "Theme id “{id}” can't be used: only lowercase letters, digits, - and _ are allowed, and it can't match a built-in theme or light / dark"
 theme_error_write = "Couldn't write to the themes folder: {error}"
 

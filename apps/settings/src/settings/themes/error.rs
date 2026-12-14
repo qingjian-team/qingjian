@@ -25,6 +25,9 @@ pub(super) enum ImportError {
     /// `theme.json` 解析或校验不过，参数是解析器给的原因。
     ThemeJson(String),
 
+    /// 主题要求的最低青简版本（`meta.min_qingjian`）比正在用的高，参数是要求的版本。
+    NeedsNewer(String),
+
     /// `meta.id` 不能当用户主题 id（字符不合规，或与外观词 / 内置主题重名）。
     Id(String),
 
@@ -42,6 +45,7 @@ impl ImportError {
             Self::UnsafePath(_) => "unsafe path",
             Self::NoThemeJson => "no theme.json",
             Self::ThemeJson(_) => "theme.json rejected",
+            Self::NeedsNewer(_) => "theme needs a newer qingjian",
             Self::Id(_) => "theme id not allowed",
             Self::Write(_) => "write",
         }
@@ -61,6 +65,10 @@ impl fmt::Display for ImportError {
             Self::ThemeJson(error) => {
                 tr_args("appearance.theme_error_theme_json", &[("error", error)])
             }
+            Self::NeedsNewer(version) => tr_args(
+                "appearance.theme_error_needs_newer",
+                &[("version", version)],
+            ),
             Self::Id(id) => tr_args("appearance.theme_error_id", &[("id", id)]),
             Self::Write(error) => tr_args("appearance.theme_error_write", &[("error", error)]),
         };
