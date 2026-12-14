@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use taffy::{Dimension, LengthPercentageAuto, NodeId, Position, Rect, Size, Style};
 
-use super::merge;
+use super::{drawn_bounds, merge};
 use crate::animation::{Easing, Keyframe, Keyframes};
 use crate::color::Color;
 use crate::fonts::FontLibrary;
@@ -240,4 +240,46 @@ fn overlapping_damage_merges_into_one() {
 fn chained_overlaps_collapse() {
     let rects = merge(vec![(0, 0, 10, 10), (20, 0, 30, 10), (8, 0, 22, 10)]);
     assert_eq!(rects, vec![(0, 0, 30, 10)]);
+}
+
+/// 逐像素扫一遍的外接矩形，作对照。
+fn bounds_by_every_pixel(pixmap: &tiny_skia::Pixmap) -> Option<(usize, usize, usize, usize)> {
+    let width = pixmap.width() as usize;
+    let mut found: Option<(usize, usize, usize, usize)> = None;
+    for (index, pixel) in pixmap.pixels().iter().enumerate() {
+        if pixel.alpha() == 0 {
+            continue;
+        }
+        let (x, y) = (index % width, index / width);
+        found = Some(match found {
+            None => (x, y, x + 1, y + 1),
+            Some((l, t, r, b)) => (l.min(x), t.min(y), r.max(x + 1), b.max(y + 1)),
+        });
+    }
+    found
+}
+
+#[test]
+fn drawn_bounds_match_a_full_scan() {
+    // 奇数宽度（两个一组读时最后剩一个）、只有一个点、散落的点、零透明度但颜色不为 0 的像素不算
+    let mut seed = 7_u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        seed >> 8
+    };
+    for (width, height, dots) in [(1, 1, 1), (7, 5, 1), (33, 17, 3), (64, 40, 0), (101, 63, 9)] {
+        let mut pixmap = tiny_skia::Pixmap::new(width, height).unwrap();
+        let data = pixmap.data_mut();
+        // 不透明度为 0 的杂色：不该算作画到
+        data[0] = 9;
+        for _ in 0..dots {
+            let index = (next() as usize % (width * height) as usize) * 4;
+            data[index + 3] = 1 + (next() % 255) as u8;
+        }
+        assert_eq!(
+            drawn_bounds(&pixmap),
+            bounds_by_every_pixel(&pixmap),
+            "{width}x{height}"
+        );
+    }
 }

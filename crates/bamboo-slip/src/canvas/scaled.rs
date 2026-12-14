@@ -5,7 +5,7 @@
 
 use tiny_skia::{Mask, PixmapRef};
 
-use super::{Canvas, clip_mask};
+use super::{Canvas, bands, clip_mask};
 
 /// 一列（或一行）的采样：两个相邻源像素、后一个的权重（0–256）、这一列落在矩形里的覆盖率（0–255）。
 #[derive(Clone, Copy)]
@@ -117,62 +117,74 @@ impl Canvas {
         let source = image.data();
         let source_width = image.width() as usize;
         let canvas_width = self.pixmap.width() as usize;
-        let pixels = self.pixmap.data_mut();
-        // 两行横向缩好的源像素（源行号、像素），相邻的画布行多半用同一对源行
-        let mut upper: (usize, Vec<u32>) = (usize::MAX, vec![0; columns.len()]);
-        let mut lower: (usize, Vec<u32>) = (usize::MAX, vec![0; columns.len()]);
-        for py in y0..y1 {
-            let row = tap(
-                py,
-                (y, y + height),
-                scale_by.1,
-                offset.1,
-                image.height(),
-                repeat,
-            );
-            if row.coverage == 0 {
-                continue;
-            }
-            if upper.0 != row.near {
-                if lower.0 == row.near {
-                    std::mem::swap(&mut upper, &mut lower);
-                } else {
-                    resample_row(&mut upper, row.near, source, source_width, &columns);
-                }
-            }
-            if lower.0 != row.far {
-                resample_row(&mut lower, row.far, source, source_width, &columns);
-            }
-            let start = py as usize * canvas_width + x0 as usize;
-            let dst_row = &mut pixels[start * 4..(start + columns.len()) * 4];
-            let mask_row = mask
-                .as_deref()
-                .map(|mask| &mask.data()[start..start + columns.len()]);
-            if mask_row.is_none() && row.coverage == 255 {
-                blend_row(dst_row, &columns, &upper.1, &lower.1, row.weight);
-                continue;
-            }
-            let blended = dst_row
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(columns.iter())
-                .zip(upper.1.iter().zip(&lower.1));
-            for (index, ((dst, column), (&up, &down))) in blended.enumerate() {
-                let mut coverage = column.coverage * row.coverage;
-                if let Some(mask_row) = mask_row {
-                    coverage = coverage * u32::from(mask_row[index]) / 255;
-                }
-                let coverage = (coverage + 127) / 255;
-                let src = scale(lerp(up, down, row.weight), coverage);
-                if src == 0 {
+        let mask = mask.as_deref();
+        let rows = y0 as usize..y1 as usize;
+        // 各条自己留两行横向缩好的源像素（源行号、像素），相邻的画布行多半用同一对源行
+        let paint = |range: std::ops::Range<usize>, band: &mut [u8]| {
+            let mut upper: (usize, Vec<u32>) = (usize::MAX, vec![0; columns.len()]);
+            let mut lower: (usize, Vec<u32>) = (usize::MAX, vec![0; columns.len()]);
+            for (line_index, line) in band.chunks_mut(canvas_width * 4).enumerate() {
+                let py = range.start + line_index;
+                let row = tap(
+                    py as i32,
+                    (y, y + height),
+                    scale_by.1,
+                    offset.1,
+                    image.height(),
+                    repeat,
+                );
+                if row.coverage == 0 {
                     continue;
                 }
-                let old = u32::from_le_bytes(*dst);
-                let out = src + scale(old, 255 - (src >> 24));
-                *dst = out.to_le_bytes();
+                if upper.0 != row.near {
+                    if lower.0 == row.near {
+                        std::mem::swap(&mut upper, &mut lower);
+                    } else {
+                        resample_row(&mut upper, row.near, source, source_width, &columns);
+                    }
+                }
+                if lower.0 != row.far {
+                    resample_row(&mut lower, row.far, source, source_width, &columns);
+                }
+                let left = x0 as usize;
+                let dst_row = &mut line[left * 4..(left + columns.len()) * 4];
+                let mask_row = mask.map(|mask| {
+                    let start = py * canvas_width + left;
+                    &mask.data()[start..start + columns.len()]
+                });
+                if mask_row.is_none() && row.coverage == 255 {
+                    blend_row(dst_row, &columns, &upper.1, &lower.1, row.weight);
+                    continue;
+                }
+                let blended = dst_row
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(columns.iter())
+                    .zip(upper.1.iter().zip(&lower.1));
+                for (index, ((dst, column), (&up, &down))) in blended.enumerate() {
+                    let mut coverage = column.coverage * row.coverage;
+                    if let Some(mask_row) = mask_row {
+                        coverage = coverage * u32::from(mask_row[index]) / 255;
+                    }
+                    let coverage = (coverage + 127) / 255;
+                    let src = scale(lerp(up, down, row.weight), coverage);
+                    if src == 0 {
+                        continue;
+                    }
+                    let old = u32::from_le_bytes(*dst);
+                    let out = src + scale(old, 255 - (src >> 24));
+                    *dst = out.to_le_bytes();
+                }
             }
-        }
+        };
+        bands::split_rows(
+            self.pixmap.data_mut(),
+            canvas_width * 4,
+            rows,
+            columns.len(),
+            paint,
+        );
     }
 }
 
@@ -341,5 +353,42 @@ mod tests {
         assert_eq!(lerp(a, b, 256), b);
         assert_eq!(scale(a, 255), a);
         assert_eq!(scale(a, 0), 0);
+    }
+
+    /// 整窗大的填充会切条并行；与按 100 行一条（不切）逐条画出来的逐字节相同，含圆角遮罩与半透明叠加。
+    #[test]
+    fn banded_fill_matches_strip_by_strip() {
+        let image = checker(37, 23);
+        let (width, height) = (1300, 900);
+        let rect = (3.5, 2.25, 1290.0, 893.0);
+        let scale_by = (1290.0 / 37.0, 893.0 / 23.0);
+        let paint = |canvas: &mut Canvas| {
+            canvas.fill_rect(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+                crate::color::Color::rgba(30, 60, 90, 120),
+            );
+            let mask = crate::canvas::round_rect(rect.0, rect.1, rect.2, rect.3, 40.0)
+                .and_then(|path| canvas.mask(&path));
+            canvas.fill_image(
+                rect,
+                image.as_ref(),
+                scale_by,
+                (rect.0, rect.1),
+                false,
+                mask.as_ref(),
+            );
+        };
+        let mut whole = Canvas::new(width, height).unwrap();
+        paint(&mut whole);
+        let mut strips = Canvas::new(width, height).unwrap();
+        for top in (0..height).step_by(100) {
+            strips.push_clip(0.0, top as f32, width as f32, 100.0, 0.0);
+            paint(&mut strips);
+            strips.pop_clip();
+        }
+        assert!(whole.into_pixmap() == strips.into_pixmap());
     }
 }

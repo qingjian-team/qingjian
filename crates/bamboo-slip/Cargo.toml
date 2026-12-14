@@ -26,6 +26,7 @@ winit = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
 arboard = { workspace = true, optional = true }
 unicode-script = "0.5.8"
+rayon = "1.12"
 
 [features]
 host = [

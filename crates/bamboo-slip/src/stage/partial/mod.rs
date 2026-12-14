@@ -303,25 +303,7 @@ impl Stage {
 /// 裁掉四周全透明的部分；整张全透明时为 `None`。
 fn crop(pixmap: Pixmap) -> Option<Segment> {
     let (width, height) = (pixmap.width() as usize, pixmap.height() as usize);
-    let pixels = pixmap.pixels();
-    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
-    for row in 0..height {
-        let line = &pixels[row * width..(row + 1) * width];
-        let Some(first) = line.iter().position(|pixel| pixel.alpha() != 0) else {
-            continue;
-        };
-        let last = line
-            .iter()
-            .rposition(|pixel| pixel.alpha() != 0)
-            .unwrap_or(first);
-        left = left.min(first);
-        right = right.max(last + 1);
-        top = top.min(row);
-        bottom = row + 1;
-    }
-    if right <= left || bottom <= top {
-        return None;
-    }
+    let (left, top, right, bottom) = drawn_bounds(&pixmap)?;
     if (left, top, right, bottom) == (0, 0, width, height) {
         return Some(Segment {
             left: 0,
@@ -340,6 +322,40 @@ fn crop(pixmap: Pixmap) -> Option<Segment> {
         top: top as i32,
         pixmap: pixmap.clone_rect(rect)?,
     })
+}
+
+/// 画到的范围 `(left, top, right, bottom)`（右下不含），即不透明度不为 0 的像素的外接矩形；整张全透明时为 `None`。
+///
+/// 先从上、下两头找第一行有内容的，再在两行之间逐行只看还没算进范围的左右两截：大片透明的段不用每个像素都看。
+fn drawn_bounds(pixmap: &Pixmap) -> Option<(usize, usize, usize, usize)> {
+    // 两个像素一组读成 u64，只看两个不透明度字节
+    const ALPHAS: u64 = 0xff00_0000_ff00_0000;
+    let width = pixmap.width() as usize;
+    let bytes = pixmap.data();
+    let blank = |row: usize| {
+        let (pairs, rest) = bytes[row * width * 4..(row + 1) * width * 4].as_chunks::<8>();
+        pairs
+            .iter()
+            .all(|pair| u64::from_le_bytes(*pair) & ALPHAS == 0)
+            && rest.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0)
+    };
+    let height = pixmap.height() as usize;
+    let top = (0..height).find(|&row| !blank(row))?;
+    let bottom = (top..height).rev().find(|&row| !blank(row))? + 1;
+    let pixels = pixmap.pixels();
+    let drawn = |pixel: &tiny_skia::PremultipliedColorU8| pixel.alpha() != 0;
+    let (mut left, mut right) = (width, 0);
+    for row in top..bottom {
+        let line = &pixels[row * width..(row + 1) * width];
+        if let Some(first) = line[..left].iter().position(drawn) {
+            left = first;
+        }
+        let from = right.max(left);
+        if let Some(last) = line[from..].iter().rposition(drawn) {
+            right = from + last + 1;
+        }
+    }
+    Some((left, top, right, bottom))
 }
 
 fn clamp((left, top, right, bottom): Rect, (width, height): (u32, u32)) -> Option<Rect> {
