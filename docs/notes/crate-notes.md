@@ -190,6 +190,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   云端词逐字对齐汉字拼音，连续 ASCII 字母数字须整段对齐（忽略大小写），不占拼音容错额度；混合词上屏记选择与转移，不把英文段带入拼音造词。
   简拼过半时只求整句补全（`mostly_abbreviated`），九宫格发拼音行而不是数字，所以要先 `query` 再 `request_prediction`。
 - 请求控制：防抖 300 ms、最短起始间隔 3000 ms；`request_manual_prediction` 跳过防抖、遵守间隔；401/402/403 暂停 10 分钟；SDK 隐式重试关闭。
+  worker 同时等待请求、网络任务与发送时刻：清空或新的组句 / 问字会撤销在途组句 / 问字，过期结果不投递、不缓存，已发出的两类翻译照常完成。
   输入清空时 Windows `Router::recompose` 调 `cancel_prediction` 撤销待发请求，只作废序号的话 worker 仍会发出去、占用请求间隔。翻译请求出错时 worker 回空 `Prediction`，壳当场报失败、不干等超时。
 - 参数兼容（测试连接、联想、释义、翻译共用一条路径，能力按客户端记住）：400 / 422 明确拒绝可选参数时省略 `temperature` / `reasoning_effort` / `thinking`；`max_tokens` 被拒改用 `max_completion_tokens` 并预留 4096 token 给推理，替代字段也被拒就报错，不去掉生成上限。
   每次重试都要实际改变请求，认证、限流、服务端错误与含糊的校验失败不降级。回复格式按 `json_object` → `json_schema` → 不约束逐级降，`json_schema` 用各调用方的 `ReplySchema`，**改了提示词的输出格式要同步改它**。
