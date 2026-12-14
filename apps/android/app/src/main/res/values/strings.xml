@@ -70,6 +70,8 @@
     <string name="shuangpin_hints_note">关掉键面和拼音全键盘一样</string>
     <string name="wubi_mixed_title">五笔拼音混输</string>
     <string name="wubi_mixed_note">五笔里也能直接打拼音，打全码的字词排在前面</string>
+    <string name="wubi_clear_on_empty_title">空码续输自动清码</string>
+    <string name="wubi_clear_on_empty_note">单用五笔敲满 4 码没有候选时，再敲字母就清掉错码重起</string>
     <string name="section_clipboard">剪贴板</string>
     <string name="page_clipboard_sync">局域网同步</string>
     <string name="sync_enabled_title">局域网同步</string>
@@ -153,7 +155,7 @@
     <string name="fuzzy_title">模糊音</string>
     <string name="fuzzy_off">不用</string>
     <string name="fuzzy_on">开了 %d 条</string>
-    <string name="fuzzy_note">z = zh 时打 zi 也出「知」；九宫格、14 键不支持</string>
+    <string name="fuzzy_note">z = zh 时打 zi 也出「知」</string>
     <string name="full_width_title">中文用全角标点</string>
     <string name="full_width_note">关掉中文键盘打半角标点</string>
     <string name="pair_punctuation_title">成对符号自动补全</string>
@@ -164,7 +166,7 @@
     <string name="english_in_chinese_note">打 compa 也出 company</string>
     <string name="english_max_title">英文候选最多几个</string>
     <string name="english_max_note">1 时只留最靠前的一条</string>
-    <string name="english_position_title">英文词最高排到第几位</string>
+    <string name="english_position_title">英文词从第几位排</string>
     <string name="english_position_note">有中文候选时生效；1 为不限</string>
     <string name="hold_selections_title">整段确认后上屏</string>
     <string name="hold_selections_note">分次选词时先留在输入框里，选完一起上屏；选错了按删除键撤回</string>

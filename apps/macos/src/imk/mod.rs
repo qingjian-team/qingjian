@@ -7,6 +7,7 @@ mod client;
 mod controller;
 pub mod modifiers;
 pub mod secure_input;
+pub mod synthetic;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

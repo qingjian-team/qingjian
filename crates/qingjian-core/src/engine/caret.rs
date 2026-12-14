@@ -4,7 +4,7 @@
 //! 双拼按音节对（落到最近的音节边界）；九宫格读出的拼音一个字母对一个键，也按字母数对；
 //! 纠错、辅码、注音对不上，不挪。
 
-use super::composing::unit_len_after;
+use super::keys::unit_len_after;
 use super::{Engine, Query};
 
 impl Engine {
@@ -98,7 +98,7 @@ fn syllable_cursor(text: &str, typed: &[char], at: usize) -> usize {
     }
     let mut cursor = 0;
     for _ in 0..syllables {
-        let step = unit_len_after(&text[cursor..], true, false);
+        let step = unit_len_after(&text[cursor..], true, false, None);
         if step == 0 {
             break;
         }

@@ -52,14 +52,19 @@ impl Router {
         }
     }
 
-    /// 热加载时 `[model]` 变了：开就后台加载，关就卸掉。
-    pub(super) fn apply_model_config(&mut self, config: &LocalModelConfig) {
+    /// 热加载时 `[model]` 或模型目录文件变了：先卸掉旧模型，再按新配置和最新路径加载。
+    pub(super) fn apply_model_config(
+        &mut self,
+        config: &LocalModelConfig,
+        model_path: Option<PathBuf>,
+    ) {
+        self.model_path = model_path;
+        self.model_loader = None;
+        self.engine.set_async_sentence_scorer(None);
+        self.rescore.stop();
         if config.enabled {
             self.load_local_model();
         } else {
-            self.model_loader = None;
-            self.engine.set_async_sentence_scorer(None);
-            self.rescore.stop();
             tracing::info!("本地整句模型已卸载（[model] enabled = false）");
         }
     }

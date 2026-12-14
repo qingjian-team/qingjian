@@ -2,7 +2,7 @@
 
 use crate::parser::MAX_SYLLABLE_LEN;
 
-use super::{Keypad, LatticeEdge, Position, Shape};
+use super::{CodeTable, Keypad, LatticeEdge, Position, Shape};
 
 /// 九宫格 / 十四键输入的字节偏移音节 DAG。
 ///
@@ -25,7 +25,11 @@ pub struct Lattice {
 impl Lattice {
     /// 从输入串构造音节 DAG，返回 `(lattice, tail)`；第一个字符都切不动时 `lattice.is_empty()`。
     pub fn build(input: &str, keypad: Keypad) -> (Self, &str) {
-        let table = keypad.table();
+        Self::build_with_table(input, keypad.table())
+    }
+
+    /// 按指定码表（含模糊音补充音节时用）构造音节 DAG。
+    pub(crate) fn build_with_table<'a>(input: &'a str, table: &CodeTable) -> (Self, &'a str) {
         let bytes = input.as_bytes();
         let n = bytes.len();
         if n == 0 {

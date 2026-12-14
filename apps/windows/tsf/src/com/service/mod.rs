@@ -2,6 +2,7 @@
 //! `ITfKeyEventSink`（收键，[`key_sink`]）与显示属性提供者（[`display`]）。
 //! 连 Server 在 [`connection`]，中英模式在 [`mode`]，往文档写字在 [`document`]，符号面板的开关状态在 [`panel`]。
 
+mod composing_keys;
 mod connection;
 mod display;
 mod document;
@@ -107,12 +108,21 @@ pub struct TextService {
     /// 已登记的带 Alt 发音保留键；只在组句时接管。
     pronounce_combo: Cell<Option<KeyCombo>>,
 
+    /// 组句期间动态登记的单字模式保留键；退出组句立即撤掉。
+    single_chars_preserved: Cell<Option<KeyCombo>>,
+
+    /// 组句期间动态登记的按词跳保留键；退出组句立即撤掉。
+    next_word_preserved: Cell<Option<KeyCombo>>,
+
+    /// 组句期间动态登记的按音节首字母跳光标保留键位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    syllable_jump_preserved: Cell<u32>,
+
+    /// 刚补完一对空成对符号时瞬态登记的 `VK_BACK` 保留键；下一键 / 退格命中 / 失焦立即撤掉。
+    pair_backspace_preserved: Cell<bool>,
+
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: Cell<Option<InputSettings>>,
-
-    /// 右键菜单打勾用的开关状态，Server 随 `SyncMode` 每一拍带下来。
-    indicator_state: Cell<IndicatorState>,
 
     /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
     conversion_guard_until: Cell<Option<Instant>>,
@@ -126,8 +136,12 @@ pub struct TextService {
 
     /// `OnTestKeyDown` 已问过 Server 的数字键结果；`OnKeyDown` 取走应用，避免再送一次。
     /// 仅注音等会 Consumed 的数字会进这里；Passthrough 的数字在 Test 里直接放行、不缓存。
-    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通与按音节首字母跳光标共用）。
+    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通、组句外直通与按音节首字母跳光标共用）。
     pending_preflight: RefCell<Option<next::Next>>,
+
+    /// 组句外直通键最近一次已通知 Server 的消息指纹 `(vk, lparam, GetMessageTime)`：
+    /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
+    last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
 }
 
 thread_local! {
@@ -203,6 +217,11 @@ pub(super) fn on_indicator_state(state: IndicatorState) {
     with_active(|service| service.apply_indicator_state(state));
 }
 
+/// 组句状态或可跳转首字母集合变了：按当前状态同步组句期动态保留键。
+pub(super) fn on_composing_keys_changed() {
+    with_active(TextService_Impl::sync_composing_preserved_keys);
+}
+
 impl TextService {
     #[allow(clippy::new_without_default)] // 有 lock_module 副作用
     pub fn new() -> Self {
@@ -228,12 +247,16 @@ impl TextService {
             punctuation_combo: Cell::new(None),
             predict_combo: Cell::new(None),
             pronounce_combo: Cell::new(None),
+            single_chars_preserved: Cell::new(None),
+            next_word_preserved: Cell::new(None),
+            syllable_jump_preserved: Cell::new(0),
+            pair_backspace_preserved: Cell::new(false),
             input_settings: Cell::new(None),
-            indicator_state: Cell::new(IndicatorState::default()),
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),
+            last_passthrough_key: Cell::new(None),
         }
     }
 }

@@ -3,12 +3,7 @@
 
 use std::path::PathBuf;
 
-use cosmic_text::fontdb::Database;
-
 const SYSTEM_FONTS: &str = "/system/fonts";
-
-/// Noto CJK 集合里各地区那张面的字族名前缀。
-const NOTO_CJK: &str = "Noto Sans CJK ";
 
 fn system(names: &[&str]) -> Vec<PathBuf> {
     names
@@ -31,34 +26,9 @@ pub(super) fn ui_weight_fonts() -> Vec<PathBuf> {
     system(&["Roboto-Bold.ttf", "RobotoStatic-Bold.ttf"])
 }
 
-/// 汉字：Noto Sans CJK 一个集合里含简繁日韩，加载后由 [`keep_locale_cjk`] 只留 locale 那一张。
-pub(super) fn script_fonts(_locale: &str) -> Vec<PathBuf> {
+/// 汉字：Noto Sans CJK 一个集合里含简繁日韩，加载后只留 locale 那一张（见 `cjk_region`）。
+pub(super) fn script_fonts() -> Vec<PathBuf> {
     system(&["NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.otf"])
-}
-
-/// 只留 locale 那一张 Noto CJK 面。cosmic-text 在 Android 上没有按 locale 的回退表，
-/// 汉字会落到集合里排第一的 JP 面，「骨」「直」画成日本字形。
-pub(super) fn keep_locale_cjk(db: &mut Database, locale: &str) {
-    let region = match locale {
-        l if l.starts_with("ja") => "JP",
-        l if l.starts_with("ko") => "KR",
-        "zh-HK" => "HK",
-        "zh-TW" => "TC",
-        _ => "SC",
-    };
-    let others: Vec<_> = db
-        .faces()
-        .filter(|face| {
-            face.families.iter().any(|(name, _)| {
-                name.strip_prefix(NOTO_CJK)
-                    .is_some_and(|rest| !rest.starts_with(region))
-            })
-        })
-        .map(|face| face.id)
-        .collect();
-    for id in others {
-        db.remove_face(id);
-    }
 }
 
 /// 彩色 emoji：Android 13 起是 COLRv1，旧机型是 CBDT 位图。

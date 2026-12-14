@@ -66,8 +66,8 @@ internal object Native {
     /** 双拼方案（空串为全拼）与 preedit 是否显示敲的键。 */
     external fun setShuangpin(handle: Long, scheme: String, rawPreedit: Boolean): String?
 
-    /** 五笔开关；[mixed] 时拼音也开着（混输）。 */
-    external fun setWubi(handle: Long, on: Boolean, mixed: Boolean): String?
+    /** 五笔开关；[mixed] 时拼音也开着（混输）；[clearOnEmpty] 单用五笔时满码空码再敲字母清掉错码。 */
+    external fun setWubi(handle: Long, on: Boolean, mixed: Boolean, clearOnEmpty: Boolean): String?
 
     external fun setOptions(handle: Long, options: String): String?
 
@@ -165,6 +165,9 @@ internal object Native {
 
     /** 剪贴板卡片的代码显示 JSON（{code, spans: [[起, 止, 种类]]}，UTF-16 偏移），不要句柄。 */
     external fun codeView(text: String): String?
+
+    /** Core 验证码识别 JSON（{code, contextual}）；没有匹配时返回 null。 */
+    external fun detectOtp(text: String): String?
 
     /** 拆词：一段文字切成可点选的小块（JSON 字符串数组）。 */
     external fun textPieces(handle: Long, text: String): String?

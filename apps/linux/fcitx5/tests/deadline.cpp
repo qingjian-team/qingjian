@@ -20,6 +20,9 @@ int main(int argc, char **argv) {
     input.backend = "dbus";
     input.focusIn();
     Input asynchronous(instance.inputContextManager());
+    asynchronous.backend = "dbus";
+    asynchronous.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                    | fcitx::CapabilityFlag::KeyEventOrderFix);
     asynchronous.focusIn();
     const fcitx::InputMethodEntry entry("qingjian", "Qingjian", "zh", "qingjian");
     auto emit = [&](Input &context, fcitx::KeySym symbol) {

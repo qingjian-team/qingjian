@@ -77,6 +77,8 @@ pub struct GeneralConfig {
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字。缺省看：笔画打错位时那里给标准笔顺，
     /// 用户照着就能看出自己哪一笔敲错了。
     pub u_mode_stroke_hint: bool,
+    /// v 模式的参数位置上打 `cb` 时换成剪贴板内容，只有用户自己打了 `cb` 才读。缺省关：关着时 `cb` 只是普通参数。
+    pub v_mode_clipboard_cb: bool,
 
     /// 候选窗口竖排 / 横排。
     pub layout: LayoutMode,
@@ -180,7 +182,8 @@ pub struct GeneralConfig {
     /// 英文模式下的同一件事，中英各记一份；缺省半角。只有 Windows 用（macOS 英文模式一律半角）。
     pub english_full_width_punctuation: bool,
 
-    /// 中文与日文模式下敲左括号、左引号、左书名号时连右半边一起补上，光标停在中间（#928）；缺省开。
+    /// 中文与日文模式下敲左括号、左引号、左书名号时连右半边一起补上，光标停在中间（#928）。
+    /// macOS 缺省关：补全要系统「辅助功能」权限，用户自己打开时才弹授权框、看得懂为什么；其他平台缺省开。
     pub pair_punctuation: bool,
 
     /// 英文模式下的同一件事（半角括号与双引号）；缺省关：代码编辑器、浏览器地址栏自己会补，两边一起补会多出一个。
@@ -194,9 +197,17 @@ pub struct GeneralConfig {
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
     pub punct_commits: bool,
 
-    /// 辅码触发键：拼音打完之后敲它进辅码态，缺省 `;`。校验 = 单字符、ASCII 可打印、
+    /// 辅码输入模式：`trigger`（引导键，缺省）或 `direct`（双拼下免引导键直接辅码，全拼自动回退引导键）。
+    /// 用字符串不用枚举：退回旧版本或写错时仅该项回缺省，不让整份配置解析失败。
+    pub aux_code_mode: String,
+
+    /// 辅码触发键：引导键模式下拼音打完之后敲它进辅码态，缺省 `;`。校验 = 单字符、ASCII 可打印、
     /// 非字母数字、非翻页键（见 [`qingjian_core::is_valid_aux_code_key`]）。
     pub aux_code_key: String,
+
+    /// 双拼直接辅码聚拢键：4 码后敲它将前 4 码锁定为「2 码双拼 + 2 码辅码」单字，缺省 `/`。
+    /// 校验规则同 [`Self::aux_code_key`]。
+    pub aux_code_gather_key: String,
 
     /// 候选上是否显示码（与译文拼成一条注记）。缺省关：竖排会挤、横排更难放下。
     pub aux_code_show: bool,
@@ -306,6 +317,7 @@ impl Default for GeneralConfig {
             theme: DEFAULT_THEME.to_owned(),
             calendar_shortcuts_first: false,
             u_mode_stroke_hint: true,
+            v_mode_clipboard_cb: false,
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,
@@ -337,11 +349,13 @@ impl Default for GeneralConfig {
             double_shift_input: ThirdInputMethod::default(),
             full_width_punctuation: true,
             english_full_width_punctuation: false,
-            pair_punctuation: true,
+            pair_punctuation: !cfg!(target_os = "macos"),
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
             punct_commits: false,
+            aux_code_mode: "trigger".to_owned(),
             aux_code_key: qingjian_core::DEFAULT_AUX_CODE_KEY.to_string(),
+            aux_code_gather_key: qingjian_core::DEFAULT_AUX_GATHER_KEY.to_string(),
             aux_code_show: false,
             aux_code_weighting: false,
             aux_code_keep_empty: true,
@@ -516,12 +530,36 @@ impl GeneralConfig {
         self.scheme().is_on() && self.code().is_some()
     }
 
+    /// 辅码输入模式：`"direct"` 为双拼直接辅码，其余（含空串与 `"trigger"`）为引导键模式。
+    pub fn aux_code_mode(&self) -> qingjian_core::AuxCodeMode {
+        match self.aux_code_mode.trim() {
+            "direct" => qingjian_core::AuxCodeMode::Direct,
+            "" | "trigger" => qingjian_core::AuxCodeMode::Trigger,
+            other => {
+                tracing::warn!(
+                    mode = other,
+                    "unknown aux_code_mode, falling back to trigger"
+                );
+                qingjian_core::AuxCodeMode::Trigger
+            }
+        }
+    }
+
     /// 辅码触发键；写得不对（不是单个合法字符，或撞上当前翻页键 / 拼音隔音符 `'`）时退回缺省 `;`。
     pub fn aux_code_key(&self) -> char {
         let mut chars = self.aux_code_key.chars();
         match (chars.next(), chars.next()) {
             (Some(key), None) if qingjian_core::is_valid_aux_code_key(key, self.page_keys()) => key,
             _ => qingjian_core::DEFAULT_AUX_CODE_KEY,
+        }
+    }
+
+    /// 双拼直接辅码聚拢键；写得不对时退回缺省 `/`。
+    pub fn aux_code_gather_key(&self) -> char {
+        let mut chars = self.aux_code_gather_key.chars();
+        match (chars.next(), chars.next()) {
+            (Some(key), None) if qingjian_core::is_valid_aux_code_key(key, self.page_keys()) => key,
+            _ => qingjian_core::DEFAULT_AUX_GATHER_KEY,
         }
     }
 

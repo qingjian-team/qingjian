@@ -240,13 +240,23 @@ fn main() -> ExitCode {
     engine.set_learning(config.general.learning);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_mode_keys(config.shortcut.mode);
+    engine.set_aux_mode(config.general.aux_code_mode());
     engine.set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+    engine.set_aux_gather_key(
+        config.general.aux_code_gather_key(),
+        config.general.page_keys(),
+    );
     engine.set_aux_keep_empty(config.general.aux_code_keep_empty);
     engine.set_aux_enabled(config.aux_code.enabled);
     engine.set_aux_show(config.general.aux_code_show);
     engine.set_aux_weighting(config.general.aux_code_weighting);
     engine.set_show_tones(config.general.show_tones);
     engine.set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
+    // v 模式的 `cb` 读系统剪贴板；读不到文本时 `cb` 原样当普通参数
+    engine.set_clipboard_source(std::sync::Arc::new(
+        crate::dispatch::clipboard_source::SystemClipboard::system(),
+    ));
+    engine.set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
     engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);
@@ -405,7 +415,7 @@ fn serve(mut router: Router) -> ExitCode {
     // 工人循环的活：各连接的消息 + 状态条、候选窗、符号面板上的操作（UI 线程投进来）。
     let (work_tx, work_rx) = std::sync::mpsc::channel::<Work>();
     let status_events = work_tx.clone();
-    let on_status = Box::new(move |event| {
+    let on_status = std::sync::Arc::new(move |event| {
         let _ = status_events.send(Work::Status(event));
     });
     let clicks = work_tx.clone();

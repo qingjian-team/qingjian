@@ -1,5 +1,5 @@
 //! 一行设置：左边标题（可带小标签、一行说明、再一层小字、一个悬停说明的 ⓘ），右边控件，控件下面还能挂附加项（勾选框、链接）。
-//! 控件很宽的（主题卡片）用 [`SettingRow::stacked`] 放到标题下面。
+//! 控件很宽的（卡片网格）用 [`SettingRow::stacked`] 放到标题下面。
 //! [`Look::Fluent`] 下使用方用 [`Ui::row_icons`] 给了图标的行，标题左边再画一个。
 
 use std::sync::Arc;
@@ -42,6 +42,9 @@ pub struct SettingRow<'a> {
 
     control: Option<NodeId>,
 
+    /// 竖排时与标题同一行、靠右的小控件；横排时不显示。
+    accessory: Option<NodeId>,
+
     below: Vec<NodeId>,
 
     /// 横跨整行、排在标题与控件下面的一块（下载进度）；与这一行是一体，中间不分隔。
@@ -66,6 +69,7 @@ impl<'a> SettingRow<'a> {
             highlight: None,
             info: None,
             control: None,
+            accessory: None,
             below: Vec::new(),
             footer: None,
             stacked: false,
@@ -139,6 +143,15 @@ impl<'a> SettingRow<'a> {
     }
 
     /// 挂在控件下面、右对齐。
+    /// 竖排（[`SettingRow::stacked`]）时与标题同一行、靠右的小控件（按钮、链接）：控件本身在标题下面占满宽度，
+    /// 针对整行的操作放这里，列表再长也不用滚到底。横排时不显示，那里标题右边就是 [`SettingRow::control`]。
+    pub fn accessory(self, node: NodeId) -> Self {
+        Self {
+            accessory: Some(node),
+            ..self
+        }
+    }
+
     pub fn below(mut self, node: NodeId) -> Self {
         self.below.push(node);
         self
@@ -171,6 +184,7 @@ impl<'a> SettingRow<'a> {
             .control
             .iter()
             .chain(&self.caption)
+            .chain(&self.accessory)
             .chain(&self.below)
             .chain(&self.footer)
             .copied()
@@ -279,6 +293,17 @@ impl<'a> SettingRow<'a> {
             heading = leading_icon(ui, theme, icon, heading)?;
         }
         let node = if self.stacked {
+            if let Some(accessory) = self.accessory {
+                heading = ui.scene().node(
+                    Style {
+                        justify_content: JustifyContent::SPACE_BETWEEN,
+                        align_items: AlignItems::CENTER,
+                        ..row(theme, 12.0)
+                    },
+                    Visual::Group,
+                    &[heading, accessory],
+                )?;
+            }
             let mut children = vec![spot, heading];
             children.extend(self.control);
             children.extend(self.below);

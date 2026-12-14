@@ -1,6 +1,8 @@
-//! 整句转换一次搜索里不变的输入：词库、语言模型、个人数据、打分函数、声调、出字分与搜索规模。
+//! 整句转换一次搜索里不变的输入：词库、语言模型、个人数据、打分函数、声调、辅码表、出字分与搜索规模。
 
-use qingjian_dictionary::Dictionary;
+use std::sync::Arc;
+
+use qingjian_dictionary::{AuxCodeLookup, Dictionary};
 
 use super::{LanguageModel, Personal, SearchLimits};
 
@@ -27,6 +29,9 @@ pub struct SearchInput<'a, W, C> {
     /// 注音每个位置敲的声调（与音节位置对齐，可以更短；全拼 / 双拼为空）。
     pub tones: &'a [Option<u8>],
 
+    /// 辅码表（双拼直接辅码 DAG 词图逐字校验辅码前缀用；空表示不做辅码校验）。
+    pub aux_codes: &'a [Arc<dyn AuxCodeLookup>],
+
     /// 选词模型按音节出的字分布给词的分，加在路径上，也决定格子名额外多收哪几个词；没有模型时恒 0。
     pub emission: Emission<'a>,
 
@@ -38,7 +43,7 @@ where
     W: Fn(&str) -> u32,
     C: Fn(usize, &str) -> f64,
 {
-    /// 没有声调、没有出字分、搜索规模用缺省的输入。
+    /// 没有声调、没有辅码表、没有出字分、搜索规模用缺省的输入。
     pub fn new(
         dictionaries: &'a [&'a Dictionary],
         model: &'a dyn LanguageModel,
@@ -53,6 +58,7 @@ where
             weight,
             cost,
             tones: &[],
+            aux_codes: &[],
             emission: NO_EMISSION,
             limits: SearchLimits::DEFAULT,
         }
@@ -60,6 +66,10 @@ where
 
     pub fn with_tones(self, tones: &'a [Option<u8>]) -> Self {
         Self { tones, ..self }
+    }
+
+    pub fn with_aux_codes(self, aux_codes: &'a [Arc<dyn AuxCodeLookup>]) -> Self {
+        Self { aux_codes, ..self }
     }
 
     pub fn with_emission(self, emission: Emission<'a>) -> Self {

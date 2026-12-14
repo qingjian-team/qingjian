@@ -90,6 +90,41 @@ fn empty_take_raw_is_not_logged() {
 }
 
 #[test]
+fn clipboard_commits_do_not_reach_the_input_log() {
+    struct Fixed(&'static str);
+
+    impl crate::shortcut::clipboard::Source for Fixed {
+        fn text(&self) -> Option<String> {
+            Some(self.0.to_owned())
+        }
+    }
+
+    let (mut engine, entries) = logged_engine();
+    engine.set_v_mode_clipboard_cb(true);
+    engine.set_clipboard_source(Arc::new(Fixed("1\n2\n3")));
+
+    // 不带 cb 的快捷照旧记一条
+    engine.set_input("vstat;1;2;3");
+    let query = engine.query().unwrap();
+    engine.commit(&query.candidates.items[0].clone());
+    {
+        let entries = entries.lock().unwrap();
+        assert_eq!(entries.len(), 1);
+        let InputLogEntry::Commit(commit) = &entries[0] else {
+            panic!("expected a commit");
+        };
+        assert_eq!(commit.source, InputSource::Shortcut);
+    }
+
+    // 带 cb 的不记：内容是剪贴板的，不能抄进日志
+    engine.set_input("vstat;cb");
+    let query = engine.query().unwrap();
+    assert!(!query.candidates.items.is_empty());
+    engine.commit(&query.candidates.items[0].clone());
+    assert_eq!(entries.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn input_log_records_a_retype_when_keys_change_after_backspace_in_composition() {
     let (mut engine, entries) = logged_engine();
     for c in "kaifs".chars() {

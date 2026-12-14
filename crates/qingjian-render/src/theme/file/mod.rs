@@ -2,6 +2,7 @@
 
 mod adaptive;
 mod color;
+mod decorations;
 mod font;
 mod keyboard;
 mod material;
@@ -19,6 +20,7 @@ use serde::Deserialize;
 
 pub(crate) use adaptive::Adaptive;
 pub(crate) use color::{ColorRef, ColorSpec, ColorValue};
+pub(crate) use decorations::DecorationsSpec;
 pub(crate) use font::{BundledFont, FontRef, FontStyle};
 pub(crate) use keyboard::KeyboardSpec;
 pub(crate) use material::{MaterialAppearance, MaterialSpec};

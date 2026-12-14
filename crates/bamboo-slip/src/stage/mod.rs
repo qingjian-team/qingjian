@@ -6,6 +6,7 @@
 mod animate;
 mod painted;
 mod partial;
+mod provisional;
 mod retained;
 
 use std::time::Instant;
@@ -39,6 +40,13 @@ pub struct Stage {
 
     /// 循环动画的时钟起点：窗口出现后的第一帧；之后的帧不重置，[`Self::forget`] 归零。
     clock: Option<Instant>,
+
+    /// 拉伸的 SVG 没栅格过这个尺寸时，先拿别的尺寸顶着、准确的放后台画。
+    background_raster: bool,
+
+    /// 测试里关掉局部重画，拿整张重画当对照。
+    #[cfg(test)]
+    full_only: bool,
 }
 
 impl Stage {
@@ -50,6 +58,9 @@ impl Stage {
             reduce_motion: false,
             animations_off: false,
             clock: None,
+            background_raster: true,
+            #[cfg(test)]
+            full_only: false,
         }
     }
 
@@ -61,6 +72,12 @@ impl Stage {
     /// 关掉动画：过渡直接跳到终点，循环动画停在第一帧。
     pub fn set_animations(&mut self, on: bool) {
         self.animations_off = !on;
+    }
+
+    /// 拉伸的 SVG 换了尺寸时，是先拿缓存里最接近的一张顶着、准确的在后台画好再重画一帧（缺省），
+    /// 还是每帧都当场画准。逐像素比对的测试要关掉，结果才与后台的快慢无关。
+    pub fn set_background_raster(&mut self, on: bool) {
+        self.background_raster = on;
     }
 
     /// 画一帧。`root` 的布局已算好，`content` 是它的宽高（像素）；`scale` 是点 → 像素的倍数，原样记进结果。
@@ -75,6 +92,9 @@ impl Stage {
         now: Instant,
     ) -> Result<Painted, RenderError> {
         let keyed = scene.keyed(root)?;
+        if let Some(last) = &self.last {
+            scene.adopt_memo(last.scene.take_memo());
+        }
         let transitions = self.transitions(&keyed, compat, scale, now);
         let animated = scene.animated(root)?;
         // 画出范围按起止两头的并算，循环动画按一轮里能到的最远处算：动画中途位图不变大小
@@ -133,11 +153,18 @@ impl Stage {
             partial: None,
             transition_frame: None,
             transition_bounds: Vec::new(),
+            provisional: None,
         };
         if self.clock.is_none() {
             self.clock = Some(now);
         }
-        let painted = self.paint_retained(&mut retained, now);
+        // 有循环动画时第一帧就切好段：之后的动画帧与高亮过渡只重画动的那几块
+        let painted = self.paint_tracked(&mut retained, now, 0, |stage, retained, now| {
+            if let Some(painted) = stage.paint_partial(retained, now)? {
+                return Ok(painted);
+            }
+            stage.paint_retained(retained, now)
+        });
         self.last = Some(retained);
         painted
     }

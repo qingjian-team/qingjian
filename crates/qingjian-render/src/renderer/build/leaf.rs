@@ -128,6 +128,13 @@ impl Builder<'_> {
                     }
                     children.push(child);
                 }
+                // 横排等场景保留译文槽位但当前候选无译文时，按字体实际行高占住一行，避免高度跳动（并随用户译文字号缩放）
+                if children.is_empty() && layout.height.is_none() {
+                    let line_height = self.theme.font_ref(font).line_height * self.scale;
+                    let mut strut = Style::default();
+                    strut.size.height = Dimension::length(line_height);
+                    children.push(self.scene.node(strut, Visual::Group, &[])?);
+                }
                 self.scene.node(
                     layout_style::flex(style, Direction::Row),
                     Visual::Group,

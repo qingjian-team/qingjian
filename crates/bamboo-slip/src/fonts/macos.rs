@@ -17,19 +17,18 @@ pub(super) fn ui_weight_fonts() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// 按 locale 要的汉字字体，加日文作为日语译文的回退。
-pub(super) fn script_fonts(locale: &str) -> Vec<PathBuf> {
-    let mut fonts = Vec::new();
-    if !locale.starts_with("ja") {
-        fonts.extend(pingfang_paths());
-        // PingFang 找不到或画不出（见 `drawable`）时的简体兜底，依次往后
-        for fallback in ["Hiragino Sans GB.ttc", "Supplemental/Songti.ttc"] {
-            fonts.push(PathBuf::from(format!("{SYSTEM_FONTS}/{fallback}")));
-        }
+/// 中、日、韩字体全部加载，运行中能随时换 locale；按 locale 用哪一版在 `cjk_region` 里挑，挑剩的照常当回退。
+pub(super) fn script_fonts() -> Vec<PathBuf> {
+    let mut fonts = pingfang_paths();
+    // 前两个是 PingFang 找不到或画不出（见 `drawable`）时的简体兜底，后两个是日文、韩文
+    for file in [
+        "Hiragino Sans GB.ttc",
+        "Supplemental/Songti.ttc",
+        "ヒラギノ角ゴシック W4.ttc",
+        "AppleSDGothicNeo.ttc",
+    ] {
+        fonts.push(PathBuf::from(format!("{SYSTEM_FONTS}/{file}")));
     }
-    fonts.push(PathBuf::from(format!(
-        "{SYSTEM_FONTS}/ヒラギノ角ゴシック W4.ttc"
-    )));
     fonts
 }
 

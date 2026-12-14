@@ -70,7 +70,9 @@ impl CandidateView {
         let offset = match self.ivars().layout.get() {
             LayoutMode::Vertical => {
                 let row_height = self.columns(&frame.rows).row_height;
-                (row_height > 0.0).then(|| ((point.y - body_y) / row_height) as usize)?
+                let visual =
+                    (row_height > 0.0).then(|| ((point.y - body_y) / row_height) as usize)?;
+                vertical_row_index(visual, frame.rows.len(), frame.reversed)?
             }
             LayoutMode::Horizontal if frame.columns > 0 => {
                 let cells = self.matrix_cells(&frame);
@@ -144,5 +146,30 @@ impl CandidateView {
         if let Some(handler) = &*self.ivars().on_panel_mouse.borrow() {
             handler(PanelMouse::Scroll(rows));
         }
+    }
+}
+
+/// 竖排第 `visual` 行（从顶往下数）对应的候选下标；倒着排时最底一行才是 0 号候选。
+fn vertical_row_index(visual: usize, count: usize, reversed: bool) -> Option<usize> {
+    if visual >= count {
+        return None;
+    }
+    Some(if reversed { count - 1 - visual } else { visual })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vertical_row_index;
+
+    #[test]
+    fn maps_visual_row_in_normal_and_reversed_order() {
+        assert_eq!(vertical_row_index(0, 5, false), Some(0));
+        assert_eq!(vertical_row_index(4, 5, false), Some(4));
+        assert_eq!(vertical_row_index(5, 5, false), None);
+
+        assert_eq!(vertical_row_index(0, 5, true), Some(4));
+        assert_eq!(vertical_row_index(4, 5, true), Some(0));
+        assert_eq!(vertical_row_index(5, 5, true), None);
+        assert_eq!(vertical_row_index(0, 0, true), None);
     }
 }

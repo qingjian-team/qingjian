@@ -215,6 +215,8 @@ fn per_scheme_code_rules_go_into_nested_sections() {
     Config::set_value(&path, "code.wubi86", "auto_commit", true).unwrap();
     Config::set_value(&path, "code.wubi86", "mixed_auto_commit", true).unwrap();
     Config::set_value(&path, "code.wubi86", "mixed_top", false).unwrap();
+    Config::set_value(&path, "code.wubi86", "show_code", true).unwrap();
+    Config::set_value(&path, "code.wubi86", "clear_on_empty", true).unwrap();
     Config::set_value(&path, "code.huma", "top", true).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("[code.wubi86]") && !text.contains("[code]\n"));
@@ -226,6 +228,8 @@ fn per_scheme_code_rules_go_into_nested_sections() {
             top: Some(false),
             mixed_auto_commit: Some(true),
             mixed_top: Some(false),
+            show_code: Some(true),
+            clear_on_empty: Some(true),
         }
     );
     assert_eq!(config.code_rules("huma").top, Some(true));
@@ -418,4 +422,31 @@ fn base_dictionary_switch_is_separate_from_disabled_files() {
     assert!(!config.dictionaries.is_enabled("base"));
     let config: Config = toml::from_str("[dictionaries]\nbase = false\n").unwrap();
     assert!(!config.dictionaries.base);
+}
+
+#[test]
+fn theme_fonts_remember_per_theme_and_fallback_to_legacy_font() {
+    let legacy: Config =
+        toml::from_str("[general]\ntheme = \"qingjian\"\nfont = \"Maple Mono NF CN\"\n").unwrap();
+    assert_eq!(legacy.active_font(), "Maple Mono NF CN");
+
+    let per_theme: Config = toml::from_str(
+        "[general]\ntheme = \"retro-pixel\"\nfont = \"Legacy Font\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\nretro-pixel = \"\"\n",
+    )
+    .unwrap();
+    // 显式空串表示「跟随主题」，不再回退到旧全局 font
+    assert_eq!(per_theme.active_font(), "");
+    assert_eq!(per_theme.font_for_theme("qingjian"), "Maple Mono NF CN");
+    assert_eq!(per_theme.font_for_theme("sakura"), "Legacy Font");
+
+    let clean: Config = toml::from_str(
+        "[general]\ntheme = \"retro-pixel\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\n",
+    )
+    .unwrap();
+    assert_eq!(clean.active_font(), "");
+    assert_eq!(clean.font_for_theme("qingjian"), "Maple Mono NF CN");
+    assert_eq!(
+        toml::from_str::<Config>(&toml::to_string(&clean).unwrap()).unwrap(),
+        clean
+    );
 }

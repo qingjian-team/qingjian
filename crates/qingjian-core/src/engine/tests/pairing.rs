@@ -53,6 +53,9 @@ fn a_stale_quote_toggle_still_opens_a_pair() {
 fn english_pairs_only_when_switched_on() {
     let mut engine = engine();
     assert_eq!(engine.pair_punctuation("(", true), None);
+    // 总开关关着时，单独打开英文模式也不补全
+    engine.set_pair_punctuation(false, true);
+    assert_eq!(engine.pair_punctuation("(", true), None);
     engine.set_pair_punctuation(true, true);
     assert_eq!(
         engine.pair_punctuation("(", true),

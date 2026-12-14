@@ -75,6 +75,17 @@ Was über das Netzwerk geht und was auf diesem Rechner gespeichert wird, steht u
 
 Qingjian ist über den [offiziellen Kanal](https://qingjian.app/download) kostenlos erhältlich. Der Code steht unter der Lizenz [GPL-3.0-or-later](../../LICENSE); Projektname und Logo sind nicht von der Code-Lizenz umfasst. Mitgelieferte Daten haben eigene Quellen und Lizenzen – siehe die [Liste der Datenquellen](../design/landscape.md).
 
+## Community-Projekte
+
+Werkzeuge und Ressourcen, die Entwickler aus der Community für Qingjian gebaut haben. Sie werden von ihren Autoren unabhängig gepflegt; das Qingjian-Team prüft ihre Inhalte nicht.
+
+| Projekt | Beschreibung |
+| --- | --- |
+| [Qingjian-Wörterbuch-Skill](https://skillhub.cn/skills/user_7ce48f6f/qingjian-dict-skillhub) (SkillHub) | Lässt einen KI-Agenten Pinyin- und Wubi-Wörterbücher für Qingjian erstellen, erweitern und prüfen. |
+| [Qingjian-Wörterbuchsammlung](https://gitee.com/seaworld/qingjian-vocabulary-bank) | Fachwörterbücher, die mit dem Skill oben erzeugt wurden (Mathematik, Physik, Maschinenbau, Werkstoffe, Internetslang und mehr); direkt über „Wörterbücher → Wörterbuch importieren“ in den Einstellungen importierbar. |
+
+Du hast etwas auf Basis von Qingjian gebaut? [Eröffne ein Issue](https://github.com/qingjian-team/qingjian/issues/new/choose) und erzähl uns davon.
+
 ## Star History
 
 <p align="center">

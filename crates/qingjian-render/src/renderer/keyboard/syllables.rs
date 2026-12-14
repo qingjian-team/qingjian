@@ -1,7 +1,7 @@
 //! 双拼键：左上键名，右上角标（翘舌声母），下方几行小字（韵母，或敲了声母后能拼成的音节）。
 
 use bamboo_slip::taffy::NodeId;
-use bamboo_slip::{RenderError, Scene, Visual};
+use bamboo_slip::{BoxPaint, RenderError, Scene, Visual};
 
 use super::{INSET, Metrics, absolute, paint, text};
 use crate::keyboard::{Keycap, KeycapState};
@@ -53,7 +53,11 @@ pub(super) fn key(
     let style = absolute((Some(left), None), Some(top), Some((width, height)));
     scene.node(
         style,
-        Visual::solid(paint.fill, m.px(spec.key_radius)),
+        Visual::Box(BoxPaint {
+            fill: paint.fill.clone(),
+            border: None,
+            radius: m.px(spec.key_radius),
+        }),
         &children,
     )
 }

@@ -7,9 +7,8 @@ use super::TextService_Impl;
 use crate::com::log::log;
 
 impl TextService_Impl {
-    /// 记下右键菜单的开关状态；面板开着而本地没在组句就进组句态。
+    /// 面板开着而本地没在组句就进组句态，把后续按键交由 Server 处理。
     pub(super) fn apply_indicator_state(&self, state: IndicatorState) {
-        self.indicator_state.set(state);
         if !state.symbol_panel || self.shared.composing() {
             return;
         }
@@ -21,7 +20,7 @@ impl TextService_Impl {
         if let Some(context) = context {
             self.shared.set_last_context(Some(context));
         }
-        log("符号面板已打开，按键交给 Server");
+        log("symbol panel opened, forwarding keys to server");
         self.shared.set_composing(true);
     }
 }
