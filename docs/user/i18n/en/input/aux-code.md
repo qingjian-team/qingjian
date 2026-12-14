@@ -16,7 +16,7 @@ If it's on but no code table is available, the trigger key does nothing and `;` 
 Type pinyin as usual, then press the trigger key (`;` by default) to enter auxiliary code: the candidates don't change yet, and a `;` appears at the end of the pinyin line.
 Then type the code; with each letter the candidates narrow immediately, leaving only words whose code starts with the letters you typed.
 
-For example, if 开发's code in the table is `kf`, typing `kaifa`, then `;`, then `kf` leaves only 开发.
+For example, with the bundled stroke table, 开发's code is `hz` (horizontal, turning); typing `kaifa`, then `;`, then `hz` narrows the candidates to 开发.
 
 - The code only filters words; it doesn't change how pinyin is typed and doesn't affect sentences.
 - Words not in the code table aren't shown while in auxiliary code.
