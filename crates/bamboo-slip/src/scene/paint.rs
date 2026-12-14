@@ -12,6 +12,7 @@ use super::{CachedVisual, Fill, LayerPlace};
 use super::{EffectKind, Scene, SceneNode, Visual};
 use crate::canvas::Canvas;
 use crate::error::RenderError;
+use crate::svg_image;
 use crate::text::TextPainter;
 
 /// 当前画布相对整张输出画布的整数偏移与整张画布的像素宽高。
@@ -586,13 +587,17 @@ impl Scene {
                         ((y + height).ceil() - top).max(1.0) as u32,
                     );
                     let mut layer = Canvas::new(size.0, size.1)?;
+                    let interim = svg_image::interim_draws();
                     draw_visual(&mut layer, text, visual, (x - left, y - top, width, height));
                     let image = MemoImage {
                         left: left as i32,
                         top: top as i32,
                         pixmap: Arc::new(layer.into_pixmap()),
                     };
-                    if let Some(memo_key) = memo_key {
+                    // 先拿别的尺寸顶着画的不跨场景留：准确的画好后下一棵树要重新画
+                    if let Some(memo_key) = memo_key
+                        && svg_image::interim_draws() == interim
+                    {
                         self.memo.borrow_mut().put(memo_key, image.clone());
                     }
                     image

@@ -118,6 +118,11 @@ impl Scene {
         self.memo.take()
     }
 
+    /// 丢掉这棵树里画好的图层（后台栅格好了准确尺寸，先前顶着画的那些要重画）。
+    pub(crate) fn forget_painted(&self) {
+        self.visual_cache.borrow_mut().clear();
+    }
+
     /// 加一个节点，`children` 按画的先后排。
     ///
     /// 节点一律是定位容器：绝对定位的子节点按直接父节点摆，控件与主题都按这条写。taffy 0.15 起缺省是

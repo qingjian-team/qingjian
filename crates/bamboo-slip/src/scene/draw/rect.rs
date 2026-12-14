@@ -1,8 +1,8 @@
 //! 画一个盒子：填充（纯色 / 渐变 / 图片 / SVG）再画内侧边框。
 
 use tiny_skia::{
-    BlendMode, FilterQuality, GradientStop, IntRect, LinearGradient, Mask, Pattern, Point,
-    RadialGradient, Rect, Shader, SpreadMode, Transform,
+    BlendMode, GradientStop, IntRect, LinearGradient, Mask, Point, RadialGradient, Rect, Shader,
+    SpreadMode, Transform,
 };
 
 use crate::canvas::{Canvas, round_rect};
@@ -79,9 +79,10 @@ pub(in crate::scene) fn draw_box(
                         nine_slice(canvas, rect, &pixmap, slice, 1.0, mask.as_ref());
                     }
                 }
-                // 拉伸直接按盒子的像素尺寸栅格，不经过位图缩放
+                // 拉伸按盒子尺寸往上取档栅格再缩到盒子：窗口宽高随候选变时多半落在同一档；
+                // 没栅格过的档先拿最接近的一张顶着，准确的在后台画
                 None => {
-                    if let Some(pixmap) = image.raster(width.round() as u32, height.round() as u32)
+                    if let Some(pixmap) = image.raster_soon(raster_step(width), raster_step(height))
                     {
                         stretch(canvas, rect, &pixmap, mask.as_ref());
                     }
@@ -102,6 +103,13 @@ pub(in crate::scene) fn draw_box(
     {
         canvas.stroke_path(&path, line, color);
     }
+}
+
+/// 拉伸用的 SVG 栅格边长：盒子边长取整后往上取档，每个二倍区间分 16 档，最多比盒子大约八分之一。
+fn raster_step(length: f32) -> u32 {
+    let length = length.round().max(1.0) as u32;
+    let step = (length.next_power_of_two() / 16).max(1);
+    length.div_ceil(step) * step
 }
 
 fn gradient_stops(stops: &[(Color, f32)]) -> Vec<GradientStop> {
@@ -178,8 +186,14 @@ fn stretch(
 ) {
     let (x, y, width, height) = rect;
     let (image_width, image_height) = (pixmap.width() as f32, pixmap.height() as f32);
-    let transform = Transform::from_row(width / image_width, 0.0, 0.0, height / image_height, x, y);
-    fill_cell(canvas, (x, y, width, height), pixmap, transform, mask);
+    canvas.fill_image(
+        rect,
+        pixmap.as_ref(),
+        (width / image_width, height / image_height),
+        (x, y),
+        false,
+        mask,
+    );
 }
 
 /// 九宫格：四角原样（按倍数缩放），四边沿一个方向、中间两个方向铺满（拉伸或按整块平铺）。
@@ -260,19 +274,12 @@ fn nine_slice(
             }
             let scale_x = (tx1 - tx0) / (sx1 - sx0);
             let scale_y = (ty1 - ty0) / (sy1 - sy0);
-            let transform = Transform::from_row(
-                scale_x,
-                0.0,
-                0.0,
-                scale_y,
-                tx0 - sx0 * scale_x,
-                ty0 - sy0 * scale_y,
-            );
-            fill_cell(
-                canvas,
+            canvas.fill_image(
                 (tx0, ty0, tx1 - tx0, ty1 - ty0),
-                pixmap,
-                transform,
+                pixmap.as_ref(),
+                (scale_x, scale_y),
+                (tx0 - sx0 * scale_x, ty0 - sy0 * scale_y),
+                false,
                 mask,
             );
         }
@@ -308,9 +315,9 @@ fn tile_cell(
     ) else {
         return false;
     };
-    let Some(rect) = Rect::from_xywh(cell.0, cell.1, cell.2, cell.3) else {
+    if cell.2 <= 0.0 || cell.3 <= 0.0 {
         return true;
-    };
+    }
     // 整张图都是这一块（不写切边的平铺）时直接用原图，省掉每次重画的整图复制
     let whole = (x0, y0, x1, y1) == (0, 0, pixmap.width(), pixmap.height());
     let cropped;
@@ -325,22 +332,17 @@ fn tile_cell(
         cropped = crop;
         cropped.as_ref()
     };
-    let transform = Transform::from_row(
-        tile_width / tile.width() as f32,
-        0.0,
-        0.0,
-        tile_height / tile.height() as f32,
-        cell.0,
-        cell.1,
-    );
-    let shader = Pattern::new(
+    canvas.fill_image(
+        cell,
         tile,
-        SpreadMode::Repeat,
-        FilterQuality::Bilinear,
-        1.0,
-        transform,
+        (
+            tile_width / tile.width() as f32,
+            tile_height / tile.height() as f32,
+        ),
+        (cell.0, cell.1),
+        true,
+        mask,
     );
-    canvas.fill_path_with(&tiny_skia::PathBuilder::from_rect(rect), shader, mask);
     true
 }
 
@@ -371,31 +373,24 @@ fn uniform_color(
     })
 }
 
-/// 用图片图案填一块矩形。
-fn fill_cell(
-    canvas: &mut Canvas,
-    cell: (f32, f32, f32, f32),
-    pixmap: &tiny_skia::Pixmap,
-    transform: Transform,
-    mask: Option<&Mask>,
-) {
-    let (x, y, width, height) = cell;
-    let Some(rect) = Rect::from_xywh(x, y, width, height) else {
-        return;
-    };
-    let shader = Pattern::new(
-        pixmap.as_ref(),
-        SpreadMode::Pad,
-        FilterQuality::Bilinear,
-        1.0,
-        transform,
-    );
-    canvas.fill_path_with(&tiny_skia::PathBuilder::from_rect(rect), shader, mask);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raster_steps_cover_the_box_within_an_eighth() {
+        assert_eq!(raster_step(12.4), 12);
+        assert_eq!(raster_step(100.0), 104);
+        assert_eq!(raster_step(1025.0), 1152);
+        for length in 1..4000 {
+            let step = raster_step(length as f32);
+            assert!(
+                step >= length && step * 8 <= length * 9,
+                "{length} -> {step}"
+            );
+        }
+        assert_eq!(raster_step(1390.0), raster_step(1400.0));
+    }
 
     #[test]
     fn cutout_replaces_what_is_below_instead_of_blending() {

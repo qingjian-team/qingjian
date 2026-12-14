@@ -4,10 +4,11 @@
 //! - 空闲：只有循环动画在播时每帧的平均耗时；
 //! - 打字：每 120 ms 换一帧候选，量重画加随后第一个动画帧；
 //! - 移高亮：每 150 ms 把高亮挪一格，量重画加高亮过渡期间（按 16 ms 一帧）各帧的总和；
-//! - 帧峰值：上面两项里最慢的一帧，超过 33 ms 就会看到掉帧。
+//! - 翻页：每 300 ms 换一整页没画过的字，量重画加随后 12 帧的总和；
+//! - 帧峰值：上面几项里最慢的一帧，超过 33 ms 就会看到掉帧。
 //!
-//! 输出是 Markdown 表格，改画法或动画前后各跑一次比数；`IDLE_FRAMES` 可改空闲帧数（剖析时调大），
-//! `PNG_DIR` 给了就把各场景的首帧存成 PNG（看展开矩阵时装饰摆得对不对）。
+//! 输出是 Markdown 表格，改画法或动画前后各跑一次比数；`IDLE_FRAMES`、`MOVES` 与 `PAGES` 可改空闲帧数、
+//! 移高亮步数与翻页次数（剖析时调大），`PNG_DIR` 给了就把各场景的首帧存成 PNG（看展开矩阵时装饰摆得对不对）。
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ struct Measure {
     idle: Duration,
     typing: Duration,
     moving: Duration,
+    paging: Duration,
     peak: Duration,
 }
 
@@ -43,6 +45,26 @@ fn with_highlight(frame: &Frame, index: usize) -> Frame {
     let mut frame = frame.clone();
     let count = frame.rows.len().max(1);
     frame.highlighted = Some(index % count);
+    frame
+}
+
+/// 第 `page` 页：每行换成新词，字从 CJK 统一汉字区按页号往后取。
+///
+/// 每页都是没画过的字、窗口尺寸也不同，字形、排版与按尺寸缓存的图都不命中，是真实翻页的最坏情况。
+fn paged(frame: &Frame, page: usize) -> Frame {
+    let mut frame = frame.clone();
+    let count = frame.rows.len();
+    for (i, row) in frame.rows.iter_mut().enumerate() {
+        let start = 0x4e00 + ((page * count + i) * 3) as u32 % 0x5000;
+        // 首个词的长度轮换 11 种，窗口尺寸跟着变，多过各种按尺寸缓存的容量
+        let len = if i == 0 {
+            1 + page as u32 % 11
+        } else {
+            2 + (page + i) as u32 % 2
+        };
+        row.text = (start..start + len).filter_map(char::from_u32).collect();
+        row.diff.clear();
+    }
     frame
 }
 
@@ -101,8 +123,12 @@ fn measure(
     }
     typing /= 16;
 
+    let moves: u32 = std::env::var("MOVES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
     let mut moving = Duration::ZERO;
-    for step in 1..=16 {
+    for step in 1..=moves as usize {
         now += Duration::from_millis(150);
         let moved = with_highlight(frame, step);
         let started = Instant::now();
@@ -119,11 +145,36 @@ fn measure(
         }
         moving += total;
     }
-    moving /= 16;
+    moving /= moves.max(1);
+
+    let pages: u32 = std::env::var("PAGES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
+    let mut paging = Duration::ZERO;
+    for page in 1..=pages as usize {
+        now += Duration::from_millis(300);
+        let flipped = paged(frame, page);
+        let started = Instant::now();
+        renderer.render_at(&flipped, layout, theme, scale, now)?;
+        let render = started.elapsed();
+        peak = peak.max(render);
+        let mut total = render;
+        for k in 1..=12u32 {
+            let started = Instant::now();
+            renderer.tick_at(now + Duration::from_millis(16) * k)?;
+            let tick = started.elapsed();
+            peak = peak.max(tick);
+            total += tick;
+        }
+        paging += total;
+    }
+    paging /= pages.max(1);
     Ok(Measure {
         idle,
         typing,
         moving,
+        paging,
         peak,
     })
 }
@@ -147,8 +198,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("竖", &vertical, Layout::Vertical),
         ("展开", &grid, Layout::Horizontal),
     ];
-    println!("| 主题 | 外观 | 排布 | 空闲每帧 | 打字每键 | 移高亮每步 | 帧峰值 |");
-    println!("|---|---|---|---|---|---|---|");
+    println!("| 主题 | 外观 | 排布 | 空闲每帧 | 打字每键 | 移高亮每步 | 翻页每次 | 帧峰值 |");
+    println!("|---|---|---|---|---|---|---|---|");
     for dir in &dirs {
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("?");
         for dark in [false, true] {
@@ -162,11 +213,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 let m = measure(&mut renderer, frame, *layout, &theme, scale, png)?;
                 println!(
-                    "| {name} | {} | {label} | {} | {} | {} | {} |",
+                    "| {name} | {} | {label} | {} | {} | {} | {} | {} |",
                     if dark { "深" } else { "浅" },
                     ms(m.idle),
                     ms(m.typing),
                     ms(m.moving),
+                    ms(m.paging),
                     ms(m.peak)
                 );
             }

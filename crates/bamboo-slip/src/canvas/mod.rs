@@ -3,6 +3,7 @@
 
 mod clip;
 mod mask;
+mod scaled;
 
 use std::borrow::Cow;
 

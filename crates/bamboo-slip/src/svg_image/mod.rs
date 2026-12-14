@@ -3,25 +3,22 @@
 //! SVG 的单位当作点。不读任何外部文件（`<image href="…">` 的路径一律不解析），内嵌位图不解码，`<text>` 不画：
 //! 位图另用 PNG，文字导出前转成轮廓。也能当 [`Icon`] 画成单色图标（只取形状、按给的颜色上色）。
 
-use std::sync::{Arc, Mutex};
+mod rasterizer;
+
+use std::sync::Arc;
 
 use resvg::usvg;
-use tiny_skia::{Pixmap, Transform};
+use tiny_skia::Pixmap;
 
 use crate::canvas::Canvas;
 use crate::color::Color;
 use crate::scene::Icon;
 
-/// 栅格结果最多留几种尺寸：动画中途尺寸会变，旧的按先进先出丢掉。
-const RASTER_CACHE: usize = 8;
-
-/// 栅格过的尺寸（像素宽高）与位图，新的在后。
-type Rasters = Vec<((u32, u32), Arc<Pixmap>)>;
+use rasterizer::Rasterizer;
+pub(crate) use rasterizer::{interim_draws, provisional, ready};
 
 pub struct SvgImage {
-    tree: usvg::Tree,
-
-    rasters: Mutex<Rasters>,
+    rasterizer: Arc<Rasterizer>,
 }
 
 impl SvgImage {
@@ -33,37 +30,26 @@ impl SvgImage {
             },
             ..usvg::Options::default()
         };
+        let tree = usvg::Tree::from_data(data, &options)?;
         Ok(Self {
-            tree: usvg::Tree::from_data(data, &options)?,
-            rasters: Mutex::new(Vec::new()),
+            rasterizer: Arc::new(Rasterizer::new(tree)),
         })
     }
 
     /// 原始尺寸（SVG 的宽高，当作点）。
     pub fn size(&self) -> (f32, f32) {
-        let size = self.tree.size();
+        let size = self.rasterizer.tree().size();
         (size.width(), size.height())
     }
 
-    /// 整张拉伸到 `width` × `height` 像素的位图；尺寸为 0 时为 `None`。
+    /// 整张拉伸到 `width` × `height` 像素的位图，当场画；尺寸为 0 时为 `None`。
     pub fn raster(&self, width: u32, height: u32) -> Option<Arc<Pixmap>> {
-        let mut rasters = self
-            .rasters
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if let Some((_, pixmap)) = rasters.iter().find(|(size, _)| *size == (width, height)) {
-            return Some(Arc::clone(pixmap));
-        }
-        let mut pixmap = Pixmap::new(width, height)?;
-        let (svg_width, svg_height) = self.size();
-        let transform = Transform::from_scale(width as f32 / svg_width, height as f32 / svg_height);
-        resvg::render(&self.tree, transform, &mut pixmap.as_mut());
-        let pixmap = Arc::new(pixmap);
-        if rasters.len() >= RASTER_CACHE {
-            rasters.remove(0);
-        }
-        rasters.push(((width, height), Arc::clone(&pixmap)));
-        Some(pixmap)
+        self.rasterizer.now((width, height))
+    }
+
+    /// 同 [`Self::raster`]，但在 [`provisional`] 里画时，缓存没有这个尺寸就先给最接近的一张、准确的放到后台画。
+    pub(crate) fn raster_soon(&self, width: u32, height: u32) -> Option<Arc<Pixmap>> {
+        self.rasterizer.soon((width, height))
     }
 }
 

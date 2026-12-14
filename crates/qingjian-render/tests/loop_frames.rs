@@ -13,6 +13,7 @@ fn loop_frame_matches_full_paint_at_the_same_moment() {
         return;
     };
     let mut renderer = Renderer::new(library);
+    renderer.set_background_raster(false);
     let frame = scenes::nihao();
     for theme in Theme::builtins() {
         for layout in [Layout::Vertical, Layout::Horizontal] {

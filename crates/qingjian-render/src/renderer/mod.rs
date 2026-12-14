@@ -204,6 +204,11 @@ impl Renderer {
         self.stage.set_reduce_motion(reduce);
     }
 
+    /// 主题里拉伸的 SVG 换了尺寸时先顶着、准确的后台画（缺省开）；逐像素比对的测试关掉。
+    pub fn set_background_raster(&mut self, on: bool) {
+        self.stage.set_background_raster(on);
+    }
+
     /// 忘掉上一帧（窗口隐藏时调）：下次显示不从旧位置过渡，循环动画从头播。
     pub fn forget(&mut self) {
         self.stage.forget();
