@@ -6,6 +6,7 @@ use super::commit_key::{CommitKey, CommitKeys};
 use super::highlight_keys::HighlightKeys;
 use super::key_combo::KeyCombo;
 use super::modifiers::Modifiers;
+use super::quick_select::QuickSelectKeys;
 use super::switch_key::SwitchKeys;
 
 /// 配置文件 `[shortcut]` 分节：前缀模式键（Core 的 [`ModeKeys`]）加壳层的修饰键组合。
@@ -86,6 +87,14 @@ pub struct ShortcutConfig {
 
     /// 组句时原样上屏敲的字母的键（Windows、Linux 用），缺省不带 Shift 的回车。
     pub commit_raw: CommitKey,
+
+    /// 组句时直接上屏当前页第 2 个候选的符号键（如 `;`），空串关闭（缺省）。
+    #[serde(with = "super::quick_select::serde_key")]
+    pub select_second: Option<char>,
+
+    /// 组句时直接上屏当前页第 3 个候选的符号键（如 `'`），空串关闭（缺省）。
+    #[serde(with = "super::quick_select::serde_key")]
+    pub select_third: Option<char>,
 }
 
 impl Default for ShortcutConfig {
@@ -128,6 +137,8 @@ impl Default for ShortcutConfig {
             pick_char: None,
             commit_candidate: CommitKey::SPACE,
             commit_raw: CommitKey::ENTER,
+            select_second: None,
+            select_third: None,
         }
     }
 }
@@ -141,6 +152,18 @@ impl ShortcutConfig {
             CommitKeys {
                 candidate: self.commit_candidate,
                 raw: self.commit_raw,
+            }
+        }
+    }
+
+    /// 组句时快速选第 2 / 第 3 个候选的符号键；两项配成同一个键时一并失效，避免歧义。
+    pub fn quick_select_keys(&self) -> QuickSelectKeys {
+        if self.select_second.is_some() && self.select_second == self.select_third {
+            QuickSelectKeys::default()
+        } else {
+            QuickSelectKeys {
+                second: self.select_second,
+                third: self.select_third,
             }
         }
     }
@@ -309,5 +332,37 @@ mod tests {
         // 老配置没有这一项，行为保持以前：↑ / ↓ 移高亮
         let missing: ShortcutConfig = toml::from_str("").unwrap();
         assert_eq!(missing.highlight_keys, HighlightKeys::UpDown);
+    }
+
+    #[test]
+    fn quick_select_keys_default_off_round_trip_and_reject_conflicts() {
+        let default: ShortcutConfig = toml::from_str("").unwrap();
+        assert_eq!(default.select_second, None);
+        assert_eq!(default.select_third, None);
+        assert_eq!(default.quick_select_keys(), QuickSelectKeys::default());
+
+        let config: ShortcutConfig =
+            toml::from_str("select_second = \";\"\nselect_third = \"'\"\n").unwrap();
+        let keys = config.quick_select_keys();
+        assert_eq!(keys.slot(';'), Some(2));
+        assert_eq!(keys.slot('\''), Some(3));
+        assert_eq!(keys.offset(';'), Some(1));
+        assert_eq!(keys.offset('\''), Some(2));
+        assert_eq!(keys.slot(','), None);
+        let restored: ShortcutConfig = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(restored.select_second, Some(';'));
+        assert_eq!(restored.select_third, Some('\''));
+
+        let clash: ShortcutConfig =
+            toml::from_str("select_second = \";\"\nselect_third = \";\"\n").unwrap();
+        assert_eq!(clash.quick_select_keys(), QuickSelectKeys::default());
+
+        for bad in [
+            "select_second = \"a\"",
+            "select_second = \"2\"",
+            "select_third = \";'\"",
+        ] {
+            assert!(toml::from_str::<ShortcutConfig>(bad).is_err(), "{bad}");
+        }
     }
 }

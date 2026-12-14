@@ -55,24 +55,57 @@ impl Engine {
             };
             last_word(&context, model)
         };
-        let keys: String = scope.chars().filter(|&c| c != '\'').collect();
-        if previous.is_none() && !self.recent_picks.has(&keys) {
+        let keys = self.choice_input_key(scope);
+        let has_recent = if self.nine_key {
+            slots.iter().any(|&index| {
+                items[index]
+                    .syllables
+                    .first()
+                    .is_some_and(|s| self.recent_picks.has(s))
+            })
+        } else {
+            self.recent_picks.has(&keys)
+        };
+        if previous.is_none() && !has_recent {
             return;
         }
         let ngram = self.learner.user_ngram();
+        let prev_unigram = previous
+            .as_deref()
+            .filter(|prev| prev.chars().count() == 1)
+            .and_then(|prev| model.log_prob(None, prev));
         let mut scored: Vec<(f64, Candidate)> = slots
             .iter()
             .enumerate()
             .map(|(rank, &index)| {
                 let candidate = &items[index];
                 let context = previous.as_deref().map_or(0.0, |previous| {
-                    let lm = model
+                    let mut lm = model
                         .log_prob(Some(previous), &candidate.text)
                         .unwrap_or(UNKNOWN_LOG_PROB);
+                    // 「好 + 吧」这类高频双字词在语料分词时合为一个词，拆开后的二元分 (好, 吧) 反而偏低；
+                    // 用 P(prev+c) / P(prev) 补回被合词切分遮蔽的接续概率。
+                    if let Some(prev_lp) = prev_unigram {
+                        let mut joined =
+                            String::with_capacity(previous.len() + candidate.text.len());
+                        joined.push_str(previous);
+                        joined.push_str(&candidate.text);
+                        if let Some(joined_lp) = model.log_prob(None, &joined) {
+                            lm = lm.max((joined_lp - prev_lp).min(0.0));
+                        }
+                    }
                     let pair = ngram.map_or(0, |n| n.pair(Some(previous), &candidate.text));
                     CONTEXT_LM_WEIGHT * lm + USER_PAIR_WEIGHT * f64::from(pair).ln_1p()
                 });
-                let recent = self.recent_picks.count(&keys, &candidate.text) as f64;
+                let recent_key = if self.nine_key {
+                    candidate
+                        .syllables
+                        .first()
+                        .map_or(keys.as_str(), String::as_str)
+                } else {
+                    keys.as_str()
+                };
+                let recent = self.recent_picks.count(recent_key, &candidate.text) as f64;
                 let score = context + CHINESE_RANK_LOG_PROB[rank] + RECENT_PICK_WEIGHT * recent;
                 (score, candidate.clone())
             })

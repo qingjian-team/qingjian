@@ -1,5 +1,7 @@
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
@@ -11,6 +13,43 @@ use crate::com::candidate_list::CandidateList;
 use crate::com::candidates::{CandidateWindow, Style};
 use crate::com::log::log;
 use crate::com::service::SharedClient;
+
+/// 方向键挪光标（`SendInput`）落到应用并回传 TSF 选区前的防竞态窗口；快速连敲 `（）` 时用它抵消左移，避免误重插右半边。
+const RECENT_INJECTED_LEFT_TTL: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+struct RecentLefts {
+    deadlines: VecDeque<Instant>,
+}
+
+impl RecentLefts {
+    fn record(&mut self, count: u32, now: Instant) {
+        self.prune(now);
+        let deadline = now + RECENT_INJECTED_LEFT_TTL;
+        for _ in 0..count {
+            self.deadlines.push_back(deadline);
+        }
+    }
+
+    fn take(&mut self, now: Instant) -> bool {
+        self.prune(now);
+        self.deadlines.pop_front().is_some()
+    }
+
+    fn clear(&mut self) {
+        self.deadlines.clear();
+    }
+
+    fn prune(&mut self, now: Instant) {
+        while self
+            .deadlines
+            .front()
+            .is_some_and(|deadline| now > *deadline)
+        {
+            self.deadlines.pop_front();
+        }
+    }
+}
 
 /// `TextService`、编辑会话、组句 sink、轮询定时器之间共享的组句状态（STA 单线程，`Rc` 传递）。
 pub(crate) struct Shared {
@@ -43,11 +82,18 @@ pub(crate) struct Shared {
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
 
+    /// 当前组句中可被 `Ctrl + 字母` 命中的音节首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    syllable_jump_mask: Cell<u32>,
+
     /// 「翻译选中文字」评审进行中：所有键交给 Server 定接受 / 取消，轮询定时器照常拉云端译文。
     translating: Cell<bool>,
 
     /// 最近一次收键的文档上下文；失焦 / 停用回调不带上下文，落定拼音要用它。
     last_context: RefCell<Option<ITfContext>>,
+
+    /// 本会话最近已上屏、尚未被组句外退格或直通分隔键清完的字符数上限（截断到 64）。
+    /// 大于 0 时，组句外的空格 / 回车 / 退格 / Shift 大写会先通知 Server 同步上下文，再把键放行给应用。
+    recent_commit_chars: Cell<usize>,
 
     /// 组句被应用强行终止过：拼音已成普通文本，但 Server 的缓冲还在，下次说话前先让它清空。
     server_stale: Cell<bool>,
@@ -57,6 +103,20 @@ pub(crate) struct Shared {
 
     /// 给 Chromium 系应用挪光标时模拟的 Shift 事件还有几个没经过击键 sink；它们不算用户按的，单击 Shift 的判定要跳过。
     injected_shift: Cell<u32>,
+
+    /// 刚刚经 `SendInput` 发出的左方向键过期时间（[`RECENT_INJECTED_LEFT_TTL`] 内）；
+    /// 快速连敲 `（）` 时宿主尚未把左移后的选区同步回 TSF，凭此直接按跳过右半边处理，避免落出 `（））`。
+    recent_injected_lefts: RefCell<RecentLefts>,
+
+    /// 最近一次补全成对符号的时间，供读不到后文的宿主在短窗口内退格双删判断。
+    last_pair_insert: Cell<Option<Instant>>,
+
+    /// 刚补完一对空成对符号、尚未按下其他键：驱动 `GUID_PAIR_BACKSPACE` 瞬态保留键登记，
+    /// 让系统自带的记事本、Chromium 系应用这类组句外不转发 `VK_BACK` 的宿主也能触发空对退格双删。
+    pair_backspace_armed: Cell<bool>,
+
+    /// 刚经 `SendInput` 回灌的 `VK_BACK` 还没经过 `OnTestKeyDown`：避免 `preflight_passthrough` 重复报给 Server。
+    injected_backspace: Cell<bool>,
 
     /// 与 `TextService` 共用的引擎客户端；DLL 侧结束组句时要通知 Server 收候选窗口（它无从知晓）。
     client: SharedClient,
@@ -91,11 +151,17 @@ impl Shared {
             context_reported: Cell::new(false),
             private: Cell::new(false),
             text_box: Cell::new(false),
+            syllable_jump_mask: Cell::new(0),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
+            recent_commit_chars: Cell::new(0),
             server_stale: Cell::new(false),
             foreground: Cell::new(false),
             injected_shift: Cell::new(0),
+            recent_injected_lefts: RefCell::new(RecentLefts::default()),
+            last_pair_insert: Cell::new(None),
+            pair_backspace_armed: Cell::new(false),
+            injected_backspace: Cell::new(false),
             client,
             candidate_list: CandidateList::default(),
             candidate_window: RefCell::new(None),
@@ -174,12 +240,14 @@ impl Shared {
         if value {
             self.emptied_backspace.set(false);
         }
-        // 组句结束：下一段重新报输入框状态、重新定锚点；进程内候选窗一并收起。
+        // 组句结束：下一段重新报输入框状态、重新定锚点；进程内候选窗与组句期保留键一并收起。
         if !value {
             self.text_box.set(false);
+            self.syllable_jump_mask.set(0);
             self.context_reported.set(false);
             self.anchor.set(None);
             self.hide_remote_candidates();
+            crate::com::service::on_composing_keys_changed();
         }
     }
 
@@ -202,8 +270,14 @@ impl Shared {
     /// 按 Server 回的帧记下在不在组句、面板是不是停在翻译框，并留下最近一帧给进程内候选窗重画。
     pub(crate) fn follow_frame(&self, frame: &Frame) {
         self.set_last_frame(frame);
+        self.syllable_jump_mask.set(frame.syllable_jump_mask);
         self.set_composing(!frame.is_empty());
         self.text_box.set(frame.panel_text_box);
+        crate::com::service::on_composing_keys_changed();
+    }
+
+    pub(crate) fn syllable_jump_mask(&self) -> u32 {
+        self.syllable_jump_mask.get()
     }
 
     /// Server 下发了新的画法（字号 / 字重 / 倒排）：登记下来，进程内候选窗下次显示按新值重建字体。
@@ -292,7 +366,9 @@ impl Shared {
     }
 
     pub(crate) fn set_translating(&self, value: bool) {
-        self.translating.set(value);
+        if self.translating.replace(value) != value {
+            crate::com::service::on_composing_keys_changed();
+        }
     }
 
     /// 通知 Server 收起候选窗口。引擎正被别处借着或没连上时静默跳过。
@@ -304,13 +380,69 @@ impl Shared {
         }
     }
 
-    pub(super) fn ignore_shift_events(&self, count: u32) {
+    pub(crate) fn ignore_shift_events(&self, count: u32) {
         self.injected_shift.set(self.injected_shift.get() + count);
     }
 
     /// 失焦时清掉：模拟的 Shift 没回到本线程（焦点刚好切走），留着会吞掉用户之后真按的一次。
     pub(crate) fn clear_injected_shift(&self) {
         self.injected_shift.set(0);
+        self.injected_backspace.set(false);
+        self.recent_injected_lefts.borrow_mut().clear();
+        self.clear_pair_insert();
+    }
+
+    pub(crate) fn note_injected_backspace(&self) {
+        self.injected_backspace.set(true);
+    }
+
+    pub(crate) fn take_injected_backspace(&self) -> bool {
+        self.injected_backspace.replace(false)
+    }
+
+    /// 记下刚经 `SendInput` 发出的左方向键次数，供随后紧跟的右半边跳过与空对退格双删防竞态。
+    pub(super) fn note_injected_left(&self, count: u32) {
+        self.recent_injected_lefts
+            .borrow_mut()
+            .record(count, Instant::now());
+    }
+
+    /// 刚刚（[`RECENT_INJECTED_LEFT_TTL`] 内）发过左方向键：消费一次记录并返回 `true`。
+    pub(crate) fn take_recent_injected_left(&self) -> bool {
+        self.recent_injected_lefts.borrow_mut().take(Instant::now())
+    }
+
+    /// 记下刚补全了一对成对符号的时间，并挂起瞬态退格保留键（所有宿主都走它）。
+    pub(super) fn note_pair_insert(&self) {
+        self.last_pair_insert.set(Some(Instant::now()));
+        if !self.pair_backspace_armed.replace(true) {
+            crate::com::service::on_composing_keys_changed();
+        }
+    }
+
+    /// 是否需要保持瞬态退格保留键（刚补完空对且尚未按下别的键）。
+    pub(crate) fn pair_backspace_armed(&self) -> bool {
+        self.pair_backspace_armed.get()
+    }
+
+    /// 撤掉瞬态退格保留键（保留 `last_pair_insert` 给紧随的异步编辑会话判 2s 短窗口）。
+    pub(crate) fn disarm_pair_backspace(&self) {
+        if self.pair_backspace_armed.replace(false) {
+            crate::com::service::on_composing_keys_changed();
+        }
+    }
+
+    /// 清除最近一次补全成对符号的时间记录并撤掉瞬态退格保留键。
+    pub(crate) fn clear_pair_insert(&self) {
+        self.last_pair_insert.set(None);
+        self.disarm_pair_backspace();
+    }
+
+    /// 消费最近一次补全成对符号的时间记录，返回是否仍在 `window` 短窗口内。
+    pub(super) fn take_recent_pair_insert_within(&self, window: Duration) -> bool {
+        self.last_pair_insert
+            .take()
+            .is_some_and(|at| at.elapsed() <= window)
     }
 
     /// 这个 Shift 事件是模拟的：消耗一个计数并返回 `true`。
@@ -341,10 +473,36 @@ impl Shared {
     pub(crate) fn end_composing(&self) {
         self.composing.set(false);
         self.text_box.set(false);
+        self.syllable_jump_mask.set(0);
         self.translating.set(false);
         self.candidate_list.end();
         self.hide_remote_candidates();
         self.hide_candidates();
+        crate::com::service::on_composing_keys_changed();
+    }
+
+    /// 记下刚交给应用的上屏字数（上限 64），让组句外紧随的空格 / 回车 / 退格 / Shift 大写同步给 Server。
+    pub(crate) fn note_committed(&self, text: &str) {
+        let added = text.chars().count();
+        if added > 0 {
+            let next = self.recent_commit_chars.get().saturating_add(added).min(64);
+            self.recent_commit_chars.set(next);
+        }
+    }
+
+    pub(crate) fn has_recent_commits(&self) -> bool {
+        self.recent_commit_chars.get() > 0
+    }
+
+    /// 组句外退格了一格：扣减一次，归零后长按退格不再发 IPC。
+    pub(crate) fn note_passthrough_backspace(&self) {
+        self.recent_commit_chars
+            .set(self.recent_commit_chars.get().saturating_sub(1));
+    }
+
+    /// 组句外敲了空格 / 回车 / Shift 大写，已把上下文断开同步给 Server，后续连按不再发 IPC。
+    pub(crate) fn clear_recent_commits(&self) {
+        self.recent_commit_chars.set(0);
     }
 
     /// 清掉一切本地组句状态，不碰文档。
@@ -352,6 +510,9 @@ impl Shared {
         self.set_composition(None);
         self.set_preedit("");
         self.set_last_context(None);
+        self.clear_recent_commits();
+        self.recent_injected_lefts.borrow_mut().clear();
+        self.clear_pair_insert();
         self.end_composing();
     }
 
@@ -369,5 +530,26 @@ fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
         top: anchor.top,
         right: anchor.right,
         bottom: anchor.bottom,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts};
+
+    #[test]
+    fn recent_injected_lefts_consume_in_order_and_expire() {
+        let mut recent = RecentLefts::default();
+        let start = Instant::now();
+        recent.record(2, start);
+
+        assert!(recent.take(start + Duration::from_millis(20)));
+        assert!(recent.take(start + Duration::from_millis(40)));
+        assert!(!recent.take(start + Duration::from_millis(60)));
+
+        recent.record(1, start);
+        assert!(!recent.take(start + RECENT_INJECTED_LEFT_TTL + Duration::from_millis(1)));
     }
 }

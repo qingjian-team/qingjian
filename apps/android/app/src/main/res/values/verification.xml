@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verification_section">验证码</string>
+    <string name="verification_code_masked">粘贴验证码</string>
+    <string name="verification_clipboard_title">提示复制的验证码</string>
+    <string name="verification_clipboard_note">临时提示复制的验证码；带「验证码」等字样的内容不记历史，纯数字照常记录。敏感内容隐藏数字</string>
+    <string name="otp_suggestion">插入验证码 %1$s</string>
+</resources>

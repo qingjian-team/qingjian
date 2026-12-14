@@ -57,6 +57,31 @@ impl Engine {
         Some(self.commit(&first))
     }
 
+    /// 满码空码（敲错全码、码表无候选）后再敲字母：纯形码且开启 `clear_on_empty` 时先清空错码再收进这个字母重起，
+    /// 不必连按退格（#1001）。混输与 `z` 临时拼音不触发。
+    pub fn code_clears_empty(&self, c: char) -> bool {
+        let Some(scheme) = self.code_input() else {
+            return false;
+        };
+        if self.phonetic || !scheme.clear_on_empty || !c.is_ascii_lowercase() {
+            return false;
+        }
+        let scope = self.composition.scope();
+        scope.len() >= scheme.code_length && self.code_hits(scope, 1).is_empty()
+    }
+
+    /// 纯 86 五笔下以 `z` 引出的临时拼音反查（`zhao` → 查拼音 `hao` 并标注五笔编码，#355）。
+    /// 86 五笔码表不含 `z` 开头的编码，仅在纯形码且 `z` 后还有拼音字母时启用。
+    pub(in crate::engine) fn wubi_temp_pinyin<'a>(&self, keys: &'a str) -> Option<&'a str> {
+        let scheme = self.code.as_ref()?;
+        if self.phonetic || !scheme.wubi_phrases || self.english_mode || self.aux_code.is_some() {
+            return None;
+        }
+        let body = keys.strip_prefix('z')?;
+        (!body.is_empty() && body.bytes().all(|b| b.is_ascii_lowercase() || b == b'\''))
+            .then_some(body)
+    }
+
     /// 只用形码、缓冲区里是一段编码。壳据此按五笔的习惯处理两件事：
     /// 会转全角的标点总是先把高亮候选上屏再补标点（不看 `[general] punct_commits`），
     /// 编码查不到词（空码）时空格与标点把编码清掉，不把字母原样打进正文。
@@ -64,7 +89,7 @@ impl Engine {
         !self.phonetic && self.code_input().is_some()
     }
 
-    /// 这些规则生效的前提：不在英文 / 辅码态、
+    /// 这些规则生效的前提：不在英文 / 辅码态、非 `z` 临时拼音、
     /// 光标在末尾、缓冲区全是字母（问字的 `?`、直输段的 `-` 都不算编码）。
     fn code_input(&self) -> Option<&CodeScheme> {
         let scheme = self.code.as_ref()?;
@@ -73,7 +98,8 @@ impl Engine {
             && self.aux_code.is_none()
             && self.composition.cursor() == text.len()
             && !text.is_empty()
-            && text.chars().all(|c| c.is_ascii_lowercase());
+            && text.chars().all(|c| c.is_ascii_lowercase())
+            && self.wubi_temp_pinyin(text).is_none();
         plain.then_some(scheme)
     }
 }

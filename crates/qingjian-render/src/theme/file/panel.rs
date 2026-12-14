@@ -4,8 +4,8 @@
 use serde::Deserialize;
 
 use super::ColorRef;
-use super::FontRef;
 use super::node::{EffectSpec, FillSpec};
+use super::{DecorationsSpec, FontRef};
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct PanelSpec {
@@ -41,6 +41,10 @@ pub(crate) struct PanelSpec {
 
     pub(crate) pill_gap: f32,
 
+    /// 分组胶囊的圆角；不写是半高（两头全圆）。
+    #[serde(default)]
+    pub(crate) pill_radius: Option<f32>,
+
     /// 分类标签之间的间距与当前分类下划线的粗细。
     pub(crate) tab_gap: f32,
 
@@ -51,6 +55,10 @@ pub(crate) struct PanelSpec {
 
     /// 右上角关闭按钮的边长。
     pub(crate) close_size: f32,
+
+    /// 关闭按钮的圆角；不写是半边长（圆形）。
+    #[serde(default)]
+    pub(crate) close_radius: Option<f32>,
 
     pub(crate) background: FillSpec,
 
@@ -74,6 +82,10 @@ pub(crate) struct PanelSpec {
 
     pub(crate) highlight: FillSpec,
 
+    /// 高亮格里条目的颜色；不写同 `text`。
+    #[serde(default)]
+    pub(crate) highlight_text: Option<ColorRef>,
+
     /// 关闭按钮的圆底与叉。
     pub(crate) close_fill: ColorRef,
 
@@ -82,4 +94,8 @@ pub(crate) struct PanelSpec {
     /// 整块的投影。
     #[serde(default)]
     pub(crate) effects: Vec<EffectSpec>,
+
+    /// 另加的装饰节点。
+    #[serde(default)]
+    pub(crate) decorations: DecorationsSpec,
 }

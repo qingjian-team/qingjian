@@ -41,6 +41,7 @@ impl Engine {
         if let Some(last) = self.recent_commits.last_mut() {
             last.chars = text.chars().count();
             last.tail = text.chars().last();
+            last.english_tail = crate::spacing::trailing_spaced_word(&text).map(str::to_owned);
         }
         let text = if lead { format!(" {text}") } else { text };
         Some(self.take_held() + &text)
@@ -52,10 +53,13 @@ impl Engine {
     /// 开了自动空格（[`Self::set_auto_space`]）时与上文、候选内部的中西文交界都补好空格。
     /// 面板开着时上屏的是面板里的条目：记一次使用（私密输入不记），下次打开排进「常用」。
     pub fn commit(&mut self, candidate: &Candidate) -> String {
+        self.invalidate_choice_snapshot();
         if self.take_panel().is_some() && !self.private && !self.is_contact(&candidate.text) {
             self.panel_history.record(&candidate.text);
         }
-        let lead = self.auto_space_before(&candidate.text);
+        let lead = (candidate.kind == CandidateKind::English
+            && self.english_space_before(&candidate.text))
+            || self.auto_space_before(&candidate.text);
         let before = self.hold_selections.then(|| self.composition.clone());
         let previous_log_id = self.recent_commits.last().map(|commit| commit.log_id);
         let text = self.commit_with(candidate, InputSource::from(candidate.kind), None);
@@ -96,6 +100,11 @@ impl Engine {
         source: InputSource,
         used_sense: Option<usize>,
     ) -> String {
+        // 引导键辅码态里候选始终按整段拼音套末尾码段生成；即使光标停在拼音中间，
+        // 上屏时也先对齐到末尾再消费，避免只吃前半截把后半段留在缓冲区。
+        if self.aux_code.is_some() {
+            self.composition.move_end();
+        }
         // 「只上屏某个字」挑出来的这一次（见 `Engine::pick_char`）：取走就清，
         // 免得下一次普通上屏也按挑字处理
         let picked_char = std::mem::take(&mut self.picked_char);
@@ -222,13 +231,23 @@ impl Engine {
             // 模型直接生成的整句可能夹杂英文（`yongdockerbushuhenfangbian`），按整个作用域消耗；
             // 纯汉字且音节对齐的切词与短句选择记忆在下方统一写入
             CandidateKind::Generated => self.whole_scope(),
-            // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前
+            // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前。
+            // 若命中「英文头 + 拼音尾」且用户只选了英文头本身（`firefoxliulanqi` 选 Firefox），只吃英文头、留尾段拼音继续选
             CandidateKind::English | CandidateKind::Shortcut | CandidateKind::Custom(_) => {
                 if candidate.kind == CandidateKind::English {
                     self.learner.record(candidate);
                     self.learner.learn_english(&candidate.text);
+                    let scope = self.composition.scope();
+                    if let Some(head) = self.split_english_head(scope)
+                        && candidate.text.eq_ignore_ascii_case(&scope[..head.head_len])
+                    {
+                        (head.head_len, scope[..head.head_len].to_owned())
+                    } else {
+                        self.whole_scope()
+                    }
+                } else {
+                    self.whole_scope()
                 }
-                self.whole_scope()
             }
         };
         self.apply_retraction(&input, &reading, &candidate.text);
@@ -291,7 +310,15 @@ impl Engine {
             self.gloss_filler
                 .request(self.translator.language(), &candidate.text);
         }
+        let keep_wubi_temp_z = self.wubi_temp_pinyin(self.composition.scope()).is_some()
+            && consumed < self.composition.scope().len();
         self.composition.drain_prefix(consumed);
+        if keep_wubi_temp_z && !self.composition.scope().is_empty() {
+            let cursor = self.composition.cursor() + 1;
+            self.composition.move_to(0);
+            self.composition.push('z');
+            self.composition.move_to(cursor);
+        }
         // 上屏即收尾：码段清空、回初始态（数字键与「标点先上屏」都走这里）
         self.aux_code = None;
         let buffer_left = !self.composition.is_empty();
@@ -429,6 +456,7 @@ impl Engine {
                 text: candidate.text.clone(),
                 chars: text.chars().count(),
                 tail: text.chars().last(),
+                english_tail: crate::spacing::trailing_spaced_word(&text).map(str::to_owned),
                 input,
                 chosen: matches!(
                     candidate.kind,
@@ -450,6 +478,9 @@ impl Engine {
             let mut plain = LastCommit::plain(&candidate.text);
             plain.chars = text.chars().count();
             plain.tail = text.chars().last();
+            plain.english_tail = (candidate.kind == CandidateKind::English)
+                .then(|| crate::spacing::trailing_spaced_word(&text).map(str::to_owned))
+                .flatten();
             plain
         };
         self.remember_commit(commit);

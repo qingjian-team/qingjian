@@ -64,6 +64,7 @@ impl Host {
             footer: (pages > 1).then(|| format!("{}/{pages}", self.session.page + 1)),
             hint: if translating { TRANSLATE_HINT } else { HINT }.to_owned(),
             translate: translating.then(|| self.panel_translate(panel)),
+            locale: self.glyph_locale(),
         };
         let frame = Frame {
             mode: self.input_mode(),

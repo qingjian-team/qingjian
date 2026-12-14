@@ -85,13 +85,28 @@ fn ctrl_letter_jumps_to_matching_syllable_and_unmatched_passes_through() {
     assert!(r.engine.composition().single_chars());
     assert_eq!(r.engine.composition().cursor(), 10);
 
-    // 关闭开关后一律交还应用
+    // 关闭开关后一律交还应用，帧里的跳转首字母位图也为 0
     let mut r = router();
     r.config.syllable_jump = false;
     compose(&mut r, "jiaoyizhongxin", KeyModifiers::default());
+    assert_eq!(r.current_frame().syllable_jump_mask, 0);
     let (outcome, _, _) = key(&mut r, 0x5A, Some('z'), ctrl());
     assert_eq!(outcome, KeyOutcome::Passthrough);
     assert_eq!(r.engine.composition().cursor(), 14);
+}
+
+#[test]
+fn frame_carries_syllable_jump_mask_only_for_matching_initials() {
+    let mut r = router();
+    compose(&mut r, "jiaoyizhongxin", KeyModifiers::default());
+    let bit = |c: char| 1u32 << (c as u8 - b'a');
+    assert_eq!(
+        r.current_frame().syllable_jump_mask,
+        bit('j') | bit('y') | bit('z') | bit('x')
+    );
+    // 上屏清空后位图归零
+    let (_, _, committed_frame) = key(&mut r, 0x20, Some(' '), KeyModifiers::default());
+    assert_eq!(committed_frame.syllable_jump_mask, 0);
 }
 
 #[test]

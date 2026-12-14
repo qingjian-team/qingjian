@@ -111,6 +111,10 @@ fn client_messages() -> Vec<ClientMessage> {
             session,
             command: IndicatorCommand::OpenSymbolPanel,
         },
+        ClientMessage::Indicator {
+            session,
+            command: IndicatorCommand::ShowMenu { x: 1820, y: 1040 },
+        },
         ClientMessage::CloseSession { session },
     ]
 }
@@ -139,6 +143,17 @@ fn server_messages() -> Vec<ServerMessage> {
             frame: Frame::default(),
             english: Some(true),
             caret: Some(CaretEdit::Back(1)),
+        },
+        ServerMessage::KeyResult {
+            session,
+            outcome: KeyOutcome::Passthrough,
+            commit: None,
+            frame: Frame::default(),
+            english: None,
+            caret: Some(CaretEdit::DeletePair {
+                opener: '（',
+                closer: '）',
+            }),
         },
         ServerMessage::Committed {
             session,

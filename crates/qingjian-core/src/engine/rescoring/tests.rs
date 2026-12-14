@@ -4,7 +4,7 @@ use super::*;
 use crate::sentence::SentenceWord;
 use qingjian_dictionary::Dictionary;
 
-use crate::sentence::SentenceScorer;
+use crate::sentence::{GenerationMode, SentenceScorer};
 /// 这几个测试里路径共同解释的那段按键。
 const KEYS: &str = "kaifang";
 
@@ -190,4 +190,84 @@ fn an_earlier_keystrokes_result_does_not_end_the_round() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(engine.generated_sentences(KEYS), ["kaifang的整句"]);
+}
+
+/// 生成器的两种口径分得开：`score` 给 −20，带输入模式的 `score_with_mode` 给 −2，束里生成「开发」。
+struct ModeAware;
+
+impl SentenceScorer for ModeAware {
+    fn score(&self, _context: &str, _keys: &str, texts: &[&str]) -> Vec<f64> {
+        vec![-20.0; texts.len()]
+    }
+
+    fn generate_scored(
+        &self,
+        _context: &str,
+        _keys: &str,
+        _mode: GenerationMode,
+        _beam: usize,
+        _max_chars: usize,
+    ) -> Vec<(String, f64)> {
+        vec![("开发".to_owned(), -1.0)]
+    }
+
+    fn score_with_mode(
+        &self,
+        _context: &str,
+        _keys: &str,
+        _mode: GenerationMode,
+        texts: &[&str],
+    ) -> Vec<f64> {
+        vec![-2.0; texts.len()]
+    }
+
+    fn generates(&self) -> bool {
+        true
+    }
+}
+
+fn wait_for_poll(engine: &mut Engine) {
+    let started = Instant::now();
+    while !engine.poll_rescoring() {
+        assert!(started.elapsed() < Duration::from_secs(5), "后台没回结果");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// 同步打分器给联合排序补的是带模式的分，也不写进重打分那张表。
+#[test]
+fn sync_fusion_scores_use_the_generation_condition() {
+    let engine = engine().with_sentence_scorer(Box::new(ModeAware), Some(0.5), None, None);
+    let scores = engine.score_p2c_candidates(KEYS, GenerationMode::Full, &["开放"]);
+    assert_eq!(scores, [Some(-2.0)]);
+    assert_eq!(engine.neural_cache.borrow().get("开放"), None);
+}
+
+/// 异步打分器下，词图整句的同口径分随生成一起送去后台；回来后联合排序拿到的是带模式的分，进了束的不重复补。
+#[test]
+fn async_fusion_scores_arrive_with_the_generation() {
+    let mut engine =
+        engine().with_async_sentence_scorer(Box::new(ModeAware), Some(0.5), None, None);
+    assert!(
+        engine
+            .generated_sentences_scored_with_mode(KEYS, GenerationMode::Full)
+            .is_empty()
+    );
+    engine.prefetch_p2c_scores(KEYS, GenerationMode::Full, &["开发", "开放"]);
+    assert_eq!(
+        engine.score_p2c_candidates(KEYS, GenerationMode::Full, &["开放"]),
+        [None]
+    );
+    assert!(engine.rescoring_pending());
+    assert!(engine.request_rescoring());
+    wait_for_poll(&mut engine);
+    assert_eq!(
+        engine.generated_sentences_scored_with_mode(KEYS, GenerationMode::Full),
+        [("开发".to_owned(), -1.0)]
+    );
+    assert_eq!(
+        engine.score_p2c_candidates(KEYS, GenerationMode::Full, &["开放"]),
+        [Some(-2.0)]
+    );
+    assert_eq!(engine.neural_cache.borrow().mode_scores().get("开发"), None);
 }

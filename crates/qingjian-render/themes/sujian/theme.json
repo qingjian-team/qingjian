@@ -11,6 +11,7 @@
 
     "kb_board": { "light": "#d3d6dc", "dark": "#1c1c1e" },
     "kb_function": { "light": "#adb2bc", "dark": "#2a2a2c" },
-    "kb_brand": { "light": "#1f7a4a", "dark": "#2e8f5b" }
+    "kb_brand": { "light": "#1f7a4a", "dark": "#2e8f5b" },
+    "status_accent": { "light": "#1f7a4a", "dark": "#3fbf7a" }
   }
 }

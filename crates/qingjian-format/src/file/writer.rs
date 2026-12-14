@@ -14,6 +14,9 @@ pub struct Writer {
     /// 数据种类。
     kind: Kind,
 
+    /// 写进 [`Header::reserved`] 第 0 字节的标志位，见 [`crate::FLAG_KEYS_CANONICAL`]。
+    flags: u8,
+
     /// (标签, 正文)。
     sections: Vec<([u8; 4], Vec<u8>)>,
 }
@@ -22,8 +25,15 @@ impl Writer {
     pub fn new(kind: Kind, metadata: &Metadata) -> Result<Self, FormatError> {
         Ok(Self {
             kind,
+            flags: 0,
             sections: vec![(META_TAG, metadata.to_toml()?.into_bytes())],
         })
+    }
+
+    /// 置一个文件头标志位。旧读端忽略 `reserved`，新读端按位判断。
+    pub fn flag(mut self, flag: u8) -> Self {
+        self.flags |= flag;
+        self
     }
 
     /// 加一节。标签在同一文件里不能重复。
@@ -53,12 +63,14 @@ impl Writer {
     /// 写到任意输出。
     pub fn write(self, out: &mut impl Write) -> Result<(), FormatError> {
         let count = self.sections.len();
+        let mut reserved = [0; 16];
+        reserved[0] = self.flags;
         let header = Header {
             magic: MAGIC,
             version: FORMAT_VERSION,
             kind: self.kind.code(),
             section_count: u32::try_from(count).map_err(|_| FormatError::Truncated)?,
-            reserved: [0; 16],
+            reserved,
         };
         let table_end = Header::SIZE + count * SectionEntry::SIZE;
         let mut offset = align_up(table_end);

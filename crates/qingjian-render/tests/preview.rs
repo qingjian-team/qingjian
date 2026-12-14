@@ -1,4 +1,4 @@
-//! 主题预览图：锁定外观的主题出两张，没锁定的多一张深色竖排；PNG 写在指定目录。
+//! 主题预览图：五个显示面各一张，没锁定外观的主题每个再加一张深色；PNG 写在指定目录。
 
 use std::path::{Path, PathBuf};
 
@@ -30,23 +30,43 @@ fn written(theme: &str) -> Vec<String> {
 }
 
 #[test]
-fn locked_theme_gets_vertical_and_horizontal() {
+fn locked_theme_gets_one_shot_per_surface() {
     if FontLibrary::system("zh-CN").is_err() {
         eprintln!("没有系统字体，跳过");
         return;
     }
-    assert_eq!(written("sakura"), ["vertical.png", "horizontal.png"]);
+    assert_eq!(
+        written("sakura"),
+        [
+            "vertical.png",
+            "horizontal.png",
+            "panel.png",
+            "keyboard.png",
+            "status.png"
+        ]
+    );
 }
 
 #[test]
-fn theme_with_both_appearances_also_gets_dark_vertical() {
+fn theme_with_both_appearances_also_gets_dark_shots() {
     if FontLibrary::system("zh-CN").is_err() {
         eprintln!("没有系统字体，跳过");
         return;
     }
     assert_eq!(
         written("qingjian"),
-        ["vertical.png", "horizontal.png", "vertical-dark.png"]
+        [
+            "vertical.png",
+            "horizontal.png",
+            "panel.png",
+            "keyboard.png",
+            "status.png",
+            "vertical-dark.png",
+            "horizontal-dark.png",
+            "panel-dark.png",
+            "keyboard-dark.png",
+            "status-dark.png"
+        ]
     );
 }
 

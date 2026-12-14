@@ -19,6 +19,7 @@ jiff.workspace = true
 palette.workspace = true
 qingjian-code.workspace = true
 qingjian-dictionary.workspace = true
+regex.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

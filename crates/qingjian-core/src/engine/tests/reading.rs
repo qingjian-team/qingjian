@@ -39,6 +39,19 @@ fn words_take_tones_from_the_dictionary() {
     assert_eq!(window_line(&mut engine, "kaif", "开发").0, "kāi'fā");
 }
 
+/// 单个未打完的音节（如只敲声母 n / l 或前缀 zho）保持原样，不展开成首选的完整读音（#1158）。
+#[test]
+fn lone_incomplete_syllable_is_not_expanded_with_tones() {
+    let base = "那\tna4\t9000\n了\tle5\t9000\n中\tzhong1\t9000\n饿\te4\t9000\n";
+    let mut engine = Engine::new(Dictionary::parse(base).unwrap());
+    engine.set_show_tones(true);
+    assert_eq!(window_line(&mut engine, "n", "那").0, "n");
+    assert_eq!(window_line(&mut engine, "l", "了").0, "l");
+    assert_eq!(window_line(&mut engine, "zho", "中").0, "zho");
+    // 完整单字母音节照常标声调
+    assert_eq!(window_line(&mut engine, "e", "饿").0, "è");
+}
+
 /// 整句按词库里的词取声调，词库没有的字退到单字表。
 #[test]
 fn sentences_take_tones_word_by_word() {

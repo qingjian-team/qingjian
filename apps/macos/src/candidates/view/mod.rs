@@ -299,6 +299,10 @@ impl CandidateView {
         self.ivars().layout.set(layout);
     }
 
+    pub fn layout(&self) -> LayoutMode {
+        self.ivars().layout.get()
+    }
+
     /// 更新内容并返回视图该有的尺寸与内容区。
     pub fn set_frame(&self, frame: &Frame) -> ViewBounds {
         *self.ivars().frame.borrow_mut() = frame.clone();
@@ -538,7 +542,14 @@ impl CandidateView {
         let columns = self.columns(&frame.rows);
         let text_x = theme.padding + columns.index_width + theme.column_gap;
         let annotation_x = text_x + columns.text_width + theme.column_gap;
-        for (i, row) in frame.rows.iter().enumerate() {
+        let count = frame.rows.len();
+        for step in 0..count {
+            let i = if frame.reversed {
+                count - 1 - step
+            } else {
+                step
+            };
+            let row = &frame.rows[i];
             if i == frame.highlighted {
                 let rect = NSRect::new(
                     NSPoint::new(theme.padding / 2.0, y),

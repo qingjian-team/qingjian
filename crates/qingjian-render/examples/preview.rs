@@ -156,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Windows 的悬浮状态条：三格
+    // Windows 的悬浮状态条
     let cells = scenes::status_cells();
     for (theme_name, theme) in &themes {
         let status = renderer.render_status(&cells, &Mode::default(), theme, args.scale)?;
@@ -169,6 +169,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             w,
             h,
             status.cell_edges,
+            path.display()
+        );
+    }
+
+    let panel = scenes::panel();
+    for (theme_name, theme) in &themes {
+        let rendered = renderer.render_panel(&panel, theme, args.scale)?;
+        let path = args.out.join(format!("panel-{theme_name}.png"));
+        rendered.pixmap.save_png(&path)?;
+        let (w, h) = rendered.content_size_points();
+        println!(
+            "{:<28} {:>4.0}×{:<4.0}pt  {}",
+            format!("panel-{theme_name}"),
+            w,
+            h,
             path.display()
         );
     }

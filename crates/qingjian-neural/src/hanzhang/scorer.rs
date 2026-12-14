@@ -1,12 +1,13 @@
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
 use qingjian_format::{Container, Kind, Metadata};
 
 use super::char_lm::{PrefixCache, Q8Matrix};
-use super::vocab::EOS;
+use super::phonetics::{BeamConstraintState, InputConstraint, PhoneticIndex};
+use super::vocab::{EOS, UNK};
 use super::{CharLm, ModelConfig, Vocab, find_model, qjm};
 use crate::NeuralError;
 use crate::device::default_device;
@@ -21,6 +22,9 @@ pub struct CharScorer {
 
     /// 最近一段前文的 K / V 缓存（前文 token 与缓存）：一次组句里前文不变，候选换了只算候选。
     cache: Mutex<Option<(Vec<u32>, PrefixCache)>>,
+
+    /// 由引擎词库注入的单字读音倒排索引（用于端侧字音约束与 `head` 行剪枝）。
+    phonetics: OnceLock<PhoneticIndex>,
 }
 
 impl CharScorer {
@@ -32,8 +36,9 @@ impl CharScorer {
         } else {
             path.to_owned()
         };
-        let device = default_device()?;
+        let device = select_device()?;
         let dtype = weight_dtype(&device);
+        let device_kind = if device.is_metal() { "metal" } else { "cpu" };
         let scorer = if source.is_dir() {
             Self::load_directory(&source, dtype, device)?
         } else {
@@ -42,6 +47,7 @@ impl CharScorer {
         tracing::info!(
             source = %source.display(),
             name = scorer.metadata.as_ref().map(|m| m.name.as_str()).unwrap_or_default(),
+            device = device_kind,
             layers = scorer.model.config().n_layer,
             hidden = scorer.model.config().n_embd,
             vocab = scorer.vocab.len(),
@@ -93,7 +99,22 @@ impl CharScorer {
             vocab,
             metadata,
             cache: Mutex::new(None),
+            phonetics: OnceLock::new(),
         })
+    }
+
+    /// 注入词库单字读音表以启用端侧轻量字音约束与 `head` 行剪枝（仅首次有效）。
+    pub(super) fn set_phonetics(&self, readings: &[(char, Vec<String>)]) {
+        if readings.is_empty() {
+            return;
+        }
+        let _ = self
+            .phonetics
+            .set(PhoneticIndex::build(&self.vocab, readings));
+    }
+
+    pub(super) fn phonetics(&self) -> Option<&PhoneticIndex> {
+        self.phonetics.get()
     }
 
     /// 加载好的模型本体：逐字生成一类的实验直接用它。
@@ -113,20 +134,155 @@ impl CharScorer {
     /// 教师强制计算 `log P(候选 | 完整拼音)`，只累加候选字符，不计 EOS。
     /// 与字级重排使用相同的求和口径；超长输入报错，不截断用户拼音。
     pub fn score_p2c(&self, keys: &str, texts: &[&str]) -> Result<Vec<f64>, NeuralError> {
-        let sep = self.vocab.sep().ok_or(NeuralError::Corrupt(
-            "Hanzhang Tongbian model requires a <sep> token in its vocabulary",
-        ))?;
+        self.score_p2c_with_context(keys, "", texts)
+    }
+
+    /// 用新版通变的前文条件与输入任务模式给给定候选打分；`include_eos` 为真时与束搜索分数同口径，
+    /// 优先走 CPU Q8 前缀复用快路径（紧跟束搜索时零前缀开销）。
+    pub fn score_p2c_with_mode(
+        &self,
+        keys: &str,
+        context: &str,
+        mode: qingjian_core::sentence::GenerationMode,
+        texts: &[&str],
+        include_eos: bool,
+    ) -> Result<Vec<f64>, NeuralError> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
-        let head: Vec<u32> = std::iter::once(EOS)
-            .chain(self.vocab.encode(keys))
-            .collect();
+        let tails: Vec<Vec<u32>> = texts.iter().map(|text| self.vocab.encode(text)).collect();
+        let max_tail = tails.iter().map(Vec::len).max().unwrap_or(0);
+        let cfg = self.model.config();
+        let strict = cfg.input_spec.uses_context() || cfg.input_spec.input_modes;
+        // 与 P2c::convert_with_mode 保持一致的 output_budget，最大化 LCP 前缀缓存命中
+        let output_budget = if strict {
+            32usize
+                .min(keys.len().saturating_add(2))
+                .max(max_tail + usize::from(include_eos))
+                .max(1)
+        } else {
+            max_tail + usize::from(include_eos)
+        };
+        let prefix =
+            super::p2c::p2c_prefix_with_mode(&self.vocab, cfg, keys, context, mode, output_budget)?;
+        let tail_slices: Vec<&[u32]> = tails.iter().map(Vec::as_slice).collect();
+        let per_tail_allowed = if include_eos
+            && let Some(idx) = self.phonetics()
+            && let Some(c) = InputConstraint::new(idx, keys, mode)
+        {
+            let mut forbidden = vec![0, UNK];
+            if let Some(sep) = self.vocab.sep() {
+                forbidden.push(sep);
+            }
+            for name in [
+                "<ctx>",
+                "<right>",
+                "<input:full>",
+                "<input:partial>",
+                "<input:abbreviated>",
+                "<input:typo>",
+            ] {
+                if let Some(id) = self.vocab.special(name) {
+                    forbidden.push(id);
+                }
+            }
+            let f_slice: &[u32] = if strict { &forbidden } else { &[] };
+            let lists: Vec<_> = tails
+                .iter()
+                .map(|tail| {
+                    let mut state = BeamConstraintState::initial();
+                    let mut pos_lists = Vec::with_capacity(tail.len() + 1);
+                    for (pos, &tok) in tail.iter().enumerate() {
+                        let allowed = c.allowed_tokens(&state, f_slice, strict && pos == 0);
+                        if !allowed.contains(&tok) {
+                            return None;
+                        }
+                        pos_lists.push(allowed);
+                        state = c.advance(&state, tok)?;
+                    }
+                    let eos_allowed = c.allowed_tokens(&state, f_slice, false);
+                    if !eos_allowed.contains(&EOS) {
+                        return None;
+                    }
+                    pos_lists.push(eos_allowed);
+                    Some(pos_lists)
+                })
+                .collect();
+            Some(lists)
+        } else {
+            None
+        };
+        if let Some(scores) = self.model.score_fast_p2c(
+            &prefix,
+            &tail_slices,
+            include_eos,
+            per_tail_allowed.as_deref(),
+        ) {
+            return Ok(scores);
+        }
+        // 非 CPU Q8 后端（如 Metal）回退到 Candle 前缀缓存路径
+        let mut head = prefix;
+        let sep = head.pop().expect("P2C prefix ends in separator");
+        let width = (max_tail + usize::from(include_eos)).max(1);
+        let batch = tails.len();
+        let mut flat = vec![0u32; batch * width];
+        let mut targets = vec![0u32; batch * width];
+        for (row, tail) in tails.iter().enumerate() {
+            flat[row * width] = sep;
+            let feed = if include_eos {
+                tail.len()
+            } else {
+                tail.len().saturating_sub(1)
+            };
+            if feed > 0 {
+                flat[row * width + 1..row * width + 1 + feed].copy_from_slice(&tail[..feed]);
+            }
+            if !tail.is_empty() {
+                targets[row * width..row * width + tail.len()].copy_from_slice(tail);
+            }
+            if include_eos {
+                targets[row * width + tail.len()] = EOS;
+            }
+        }
+        let idx = Tensor::from_vec(flat, (batch, width), self.model.device())?;
+        let targets = Tensor::from_vec(targets, (batch, width, 1), self.model.device())?;
+        let mut guard = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.as_ref().is_none_or(|(ids, _)| ids != &head) {
+            let cache = self.model.prefix_cache(&head)?;
+            *guard = Some((head, cache));
+        }
+        let (_, cache) = guard.as_ref().expect("filled above");
+        let lp = self.model.log_probs_after(cache, &idx)?;
+        drop(guard);
+        let picked = lp.gather(&targets, 2)?.squeeze(2)?.to_vec2::<f32>()?;
+        Ok(tails
+            .iter()
+            .zip(picked)
+            .map(|(tail, row)| {
+                let take = tail.len() + usize::from(include_eos);
+                row[..take].iter().map(|&v| f64::from(v)).sum()
+            })
+            .collect())
+    }
+
+    /// 用新版通变的前文条件给给定候选打分。
+    pub fn score_p2c_with_context(
+        &self,
+        keys: &str,
+        context: &str,
+        texts: &[&str],
+    ) -> Result<Vec<f64>, NeuralError> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
         let tails: Vec<Vec<u32>> = texts.iter().map(|text| self.vocab.encode(text)).collect();
         let width = tails.iter().map(Vec::len).max().unwrap_or(0).max(1);
-        if head.len() + width > self.model.config().context {
-            return Err(NeuralError::Corrupt("P2C scoring exceeds model context"));
-        }
+        let mut head =
+            super::p2c::p2c_prefix(&self.vocab, self.model.config(), keys, context, width - 1)?;
+        let sep = head.pop().expect("P2C prefix ends in separator");
         let batch = tails.len();
         let mut flat = vec![0u32; batch * width];
         let mut targets = vec![0u32; batch * width];
@@ -216,6 +372,25 @@ impl CharScorer {
     }
 }
 
+/// 含章推理设备选择：
+/// - 环境变量 `QINGJIAN_NEURAL_DEVICE=cpu` 强制 CPU，`metal` / `gpu` 走 [`default_device`]（开 `metal` feature 时用 Apple GPU）；
+/// - 缺省在 CPU 支持 Q8 向量微内核（ARM64 NEON / x86 AVX2+）时优先走 CPU：对 ~25M 自回归小模型，
+///   CPU Q8 + LCP 前缀复用 + `head` 行剪枝比 Metal FP16 更快、内存减半且无首次 shader 编译停顿；
+/// - 其余情况回退到 [`default_device`]。
+fn select_device() -> Result<Device, NeuralError> {
+    match std::env::var("QINGJIAN_NEURAL_DEVICE")
+        .ok()
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("cpu") => Ok(Device::Cpu),
+        Some("metal" | "gpu") => default_device(),
+        _ if Q8Matrix::supported() => Ok(Device::Cpu),
+        _ => default_device(),
+    }
+}
+
 /// 权重与中间量的精度：Metal 上缺省 f16（与 f32 打分一致，显存减一半、略快）；CPU 上中间量 f32
 /// （candle 的 CPU f16 矩阵乘慢），线性层另量化成 Q8_0（见 [`quantizes`]）。
 /// 环境变量 `QINGJIAN_NEURAL_DTYPE=f32|f16` 可强制，强制时不量化。
@@ -229,7 +404,7 @@ fn weight_dtype(device: &Device) -> DType {
 }
 
 /// CPU 上有 AVX2 + FMA 时缺省把线性层量化成 int8：f32 权重是文件（f16）的两倍大，量化后约为文件的一半，
-/// 还更快；对比见 `docs/notes/crate-notes.md` 的 qingjian-neural 一节。
+/// 还更快。
 fn quantizes(device: &Device) -> bool {
     device.is_cpu() && Q8Matrix::supported() && std::env::var("QINGJIAN_NEURAL_DTYPE").is_err()
 }
@@ -292,21 +467,21 @@ mod tests {
         assert!(scorer.score_p2c("a", &[]).unwrap().is_empty());
     }
 
-    /// 与训练脚本 `score.py` 对拍：同一模型、同一序列，log 概率要一致（数值差在 fp16 权重转 f32 的误差内）。
+    /// 与训练脚本 `score.py` 对拍：同一模型、同一序列，log 概率要一致（数值差在 fp16 / CPU Q8 量化误差内）。
     #[test]
     fn matches_the_python_scorer() {
         let Some(dir) = export_dir() else {
             eprintln!("没有导出的模型，跳过");
             return;
         };
-        let device = default_device().unwrap();
+        let device = select_device().unwrap();
         let scorer = CharScorer::load_directory(&dir, weight_dtype(&device), device).unwrap();
         let scores = scorer
             .score("我今天想去", &["上海", "伤害", "吃饭"])
             .unwrap();
-        assert!((scores[0] - -4.981).abs() < 0.05, "{scores:?}");
-        assert!((scores[1] - -13.113).abs() < 0.05, "{scores:?}");
-        assert!((scores[2] - -6.491).abs() < 0.05, "{scores:?}");
+        assert!((scores[0] - -4.981).abs() < 0.08, "{scores:?}");
+        assert!((scores[1] - -13.113).abs() < 0.08, "{scores:?}");
+        assert!((scores[2] - -6.491).abs() < 0.08, "{scores:?}");
         // 单独算与批量算一致
         let alone = scorer.score("我今天想去", &["伤害"]).unwrap();
         assert!(
@@ -345,8 +520,8 @@ mod tests {
         let meta = packed.metadata().unwrap();
         assert_eq!(meta.name, "测试模型");
         assert_eq!(meta.entries, parameters);
-        // 与 load 同一设备同一精度（workspace 一起测时 metal feature 会被统一打开）
-        let device = default_device().unwrap();
+        // 与 load 同一设备同一精度
+        let device = select_device().unwrap();
         let by_dir = CharScorer::load_directory(&dir, weight_dtype(&device), device).unwrap();
         let texts = ["上海", "伤害", "吃饭"];
         let a = packed.score("我今天想去", &texts).unwrap();

@@ -97,6 +97,8 @@ impl Settings {
             );
             self.write("shortcut", "commit_raw", defaults.commit_raw.key_string());
         }
+        self.write("shortcut", "select_second", "");
+        self.write("shortcut", "select_third", "");
         self.recording = None;
     }
 }

@@ -5,9 +5,9 @@ use super::Engine;
 use crate::punctuation::PairEdit;
 
 impl Engine {
-    /// 成对符号开关：`chinese` 管中文与日文模式（全角括号、引号、书名号），`english` 管英文模式（半角括号与双引号）。
+    /// 成对符号开关：`chinese` 是总开关（管中文与日文模式），`english` 管英文模式且只在总开关打开时生效。
     pub fn set_pair_punctuation(&mut self, chinese: bool, english: bool) {
-        self.pair_punctuation = (chinese, english);
+        self.pair_punctuation = (chinese, chinese && english);
     }
 
     /// 符号 `text` 要上屏了（中文模式是转好的全角标点，英文模式是原字符）；`english` 是当前在英文模式。

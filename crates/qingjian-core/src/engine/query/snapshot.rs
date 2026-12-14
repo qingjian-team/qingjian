@@ -23,6 +23,9 @@ pub struct QuerySnapshot {
 
     /// 选词模型排过这页。
     pub choice: Option<ChoiceNote>,
+
+    /// 这次查询的参数位置上有 `cb`：候选里有剪贴板带来的内容，上屏后不进日志（不是用户打的字）。
+    pub clipboard: bool,
 }
 
 impl QuerySnapshot {

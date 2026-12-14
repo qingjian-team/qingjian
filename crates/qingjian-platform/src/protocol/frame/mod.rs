@@ -100,6 +100,11 @@ pub struct Frame {
     /// 面板停在翻译组、没在打拼音：框里的字归 Server 编辑，DLL 把 Ctrl+A 也交给 Server（全选框里的字），不放给应用。
     #[serde(default)]
     pub panel_text_box: bool,
+
+    /// 当前组句中可被 `Ctrl + 字母`（`[shortcut] syllable_jump`）命中的首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
+    /// Windows TSF 据此只在组句中把真正命中的纯 `Ctrl + 字母` 动态登记为保留键，避免 Electron 等应用抢走 `Ctrl + Z` 等快捷键。
+    #[serde(default)]
+    pub syllable_jump_mask: u32,
 }
 
 impl Frame {

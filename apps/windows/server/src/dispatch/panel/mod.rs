@@ -170,6 +170,7 @@ impl Router {
             footer: grid.footer(),
             appearance: self.config.appearance,
             translate,
+            locale: self.glyph_locale(),
         })
     }
 

@@ -14,6 +14,12 @@ fn matches_the_reference_vectors() {
         return;
     };
     let scorer = ChoiceScorer::load(&dir).unwrap();
+    let has_q4 = std::fs::read_to_string(dir.join("config.json"))
+        .map(|s| s.contains("q4_0"))
+        .unwrap_or(false);
+    let score_tol = if has_q4 { 0.8 } else { 0.6 };
+    let compose_tol = if has_q4 { 2.0 } else { 1.0 };
+    let compose_differ = if has_q4 { 2 } else { 1 };
     let vectors: HashMap<String, Tensor> =
         candle_core::safetensors::load(dir.join("test_vectors.safetensors"), &Device::Cpu).unwrap();
     let ints = |name: String| -> Vec<u32> {
@@ -43,11 +49,14 @@ fn matches_the_reference_vectors() {
             eprintln!("case {case}: expected {expected:?} got {got:?}");
             assert_eq!(best(&expected), best(&got), "case {case}");
             for (e, g) in expected.iter().zip(&got) {
-                assert!((e - g).abs() < 0.5, "case {case}: {expected:?} vs {got:?}");
+                assert!(
+                    (e - g).abs() < score_tol,
+                    "case {case}: {expected:?} vs {got:?}"
+                );
             }
             checked += 1;
         }
-        // 整句：Q8_0 与 fp32 每个槽位的最佳字允许偏一个（模型说明里 6 组里就有一处不同），分差在 0.6 内
+        // 整句：按行 int8（及部分模型 Q4_0 嵌入）与 fp32 每个槽位的最佳字允许偏一个，分差在 1.5 内
         if let Some(expected) = vectors.get(&format!("{case}.char_logits")) {
             let expected: Vec<Vec<f32>> = expected.squeeze(0).unwrap().to_vec2().unwrap();
             let got = scorer
@@ -67,7 +76,10 @@ fn matches_the_reference_vectors() {
                 .map(|(e, g)| (e - g).abs())
                 .fold(0f32, f32::max);
             eprintln!("case {case}: {differ} slots differ, max gap {gap}");
-            assert!(differ <= 1 && gap < 0.6, "case {case}");
+            assert!(
+                differ <= compose_differ && gap < compose_tol,
+                "case {case}: differ={differ} gap={gap}"
+            );
             checked += 1;
         }
     }
@@ -139,7 +151,7 @@ fn tokenizes_like_the_reference_tokenizer() {
         return;
     };
     let path = dir.join("tokenizer.json");
-    let ours = super::bpe::Bpe::load(&path).unwrap();
+    let ours = super::tokenizer::Tokenizer::load(&path).unwrap();
     let reference = tokenizers::Tokenizer::from_file(&path).unwrap();
     let mut texts: Vec<String> = [
         "",
@@ -184,4 +196,127 @@ fn tokenizes_like_the_reference_tokenizer() {
     }
     eprintln!("对拍 {} 条，不一致 {mismatches} 条", texts.len());
     assert_eq!(mismatches, 0);
+}
+
+/// 前缀 KV 缓存命中时与冷启动整序列前向结果数值一致（< 1e-4）。
+#[test]
+fn prefix_cache_matches_uncached() {
+    let Some(dir) = std::env::var_os("QINGJIAN_ZHIYI_DIR").map(PathBuf::from) else {
+        eprintln!("没设 QINGJIAN_ZHIYI_DIR，跳过");
+        return;
+    };
+    let scorer = ChoiceScorer::load(&dir).unwrap();
+    let ctx = "今天早上起床之后外面下起了大雨，我决定先在家泡一杯热茶再出门";
+    let syls = [("wo", true), ("men", true), ("chi", true), ("fan", true)];
+    let syl_strings: Vec<String> = syls.iter().map(|(s, _)| (*s).to_owned()).collect();
+    let typed = scorer.align("womenchifan", &syl_strings).unwrap();
+    let cands = ["我们吃饭", "我们迟饭", "我们池帆", "卧们吃饭"];
+
+    // 首次冷启动填充缓存，第二次命中缓存；整句与打分互相验证
+    let compose_cold = scorer.compose(ctx, &syls).unwrap();
+    let compose_hit = scorer.compose(ctx, &syls).unwrap();
+    match (compose_cold, compose_hit) {
+        (Some(a), Some(b)) => {
+            assert_eq!(a.len(), b.len());
+            for (slot_a, slot_b) in a.iter().zip(&b) {
+                assert_eq!(slot_a.len(), slot_b.len());
+                for (sa, sb) in slot_a.iter().zip(slot_b) {
+                    assert!(
+                        sa == sb || (sa - sb).abs() < 1e-4,
+                        "compose cache diff: {sa} vs {sb}"
+                    );
+                }
+            }
+        }
+        (None, None) => {}
+        _ => panic!("compose availability mismatch"),
+    }
+
+    // 用两个不同前缀挤出缓存，确保下一次 score 为冷启动，再立刻命中一次对比
+    let _ = scorer.score("挤出缓存前缀一", &typed, &cands).unwrap();
+    let _ = scorer.score("挤出缓存前缀二", &typed, &cands).unwrap();
+    let score_cold = scorer.score(ctx, &typed, &cands).unwrap();
+    let score_hit = scorer.score(ctx, &typed, &cands).unwrap();
+    assert_eq!(score_cold.len(), score_hit.len());
+    for (a, b) in score_cold.iter().zip(&score_hit) {
+        assert!((a - b).abs() < 1e-4, "score cache diff: {a} vs {b}");
+    }
+}
+
+#[test]
+#[ignore]
+fn profile_zhiyi_latency() {
+    let dir =
+        PathBuf::from(std::env::var_os("QINGJIAN_ZHIYI_DIR").expect("set QINGJIAN_ZHIYI_DIR"));
+    let t0 = std::time::Instant::now();
+    let scorer = ChoiceScorer::load(&dir).unwrap();
+    let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let ctx = "今天早上起床之后外面下起了大雨，我决定先在家泡一杯热茶，然后把昨天还没写完的报告整理一下再出门";
+    let syllables: Vec<(&str, bool)> = [
+        "wo", "men", "zhong", "wu", "yi", "qi", "qu", "gong", "yuan", "san", "bu",
+    ]
+    .into_iter()
+    .map(|s| (s, true))
+    .collect();
+    let syl_strings: Vec<String> = syllables.iter().map(|(s, _)| (*s).to_owned()).collect();
+    let typed = scorer
+        .align("womenzhongwuyiqiqugongyuansanbu", &syl_strings)
+        .unwrap();
+    let cands = [
+        "我们中午一起去公园散步",
+        "我们中午一起去公园散布",
+        "我们中文一起去公园散步",
+        "我们种物一起去公园散步",
+        "我们中武一起去公园散步",
+        "我们中务一起去公园散步",
+        "我们忠武一起去公园散步",
+        "我们中五一起去公园散步",
+        "我们重午一起去公园散步",
+    ];
+    // Warmup
+    let _ = scorer.compose(ctx, &syllables).unwrap();
+    let _ = scorer.score(ctx, &typed, &cands).unwrap();
+
+    // Measure tokenization alone
+    let iters = 30;
+    let t = std::time::Instant::now();
+    for _ in 0..iters {
+        let _ = scorer.sequence(ctx, &typed, &cands).unwrap();
+    }
+    let tok_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+    // Measure score (cached prefix vs cold prefix)
+    let t = std::time::Instant::now();
+    for _ in 0..iters {
+        let _ = scorer.score(ctx, &typed, &cands).unwrap();
+    }
+    let score_hit_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+    let t = std::time::Instant::now();
+    for i in 0..iters {
+        let c2 = format!("{ctx}第{i}句");
+        let _ = scorer.score(&c2, &typed, &cands).unwrap();
+    }
+    let score_miss_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+    // Measure compose (cached prefix vs cold prefix)
+    let t = std::time::Instant::now();
+    for _ in 0..iters {
+        let _ = scorer.compose(ctx, &syllables).unwrap();
+    }
+    let compose_hit_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+    let t = std::time::Instant::now();
+    for i in 0..iters {
+        let c2 = format!("{ctx}第{i}句");
+        let _ = scorer.compose(&c2, &syllables).unwrap();
+    }
+    let compose_miss_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+    let seq = scorer.sequence(ctx, &typed, &cands).unwrap();
+    eprintln!(
+        "dir={} seq_len={} load={load_ms:.1}ms tok={tok_ms:.3}ms | score: miss={score_miss_ms:.2}ms hit={score_hit_ms:.2}ms | compose: miss={compose_miss_ms:.2}ms hit={compose_hit_ms:.2}ms",
+        dir.file_name().unwrap().to_string_lossy(),
+        seq.ids.len(),
+    );
 }

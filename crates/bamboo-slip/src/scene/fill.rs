@@ -28,22 +28,43 @@ pub enum Fill {
         stops: Vec<(Color, f32)>,
     },
 
-    /// 图片：`slice` 是九宫格切边（图片像素，上右下左），`None` 整张拉伸；`pixels_per_px` 是一个画布像素对几个图片像素。
+    /// 图片：`slice` 是九宫格（切边按图片像素），`None` 整张拉伸；`pixels_per_px` 是一个画布像素对几个图片像素。
     Image {
         pixmap: Arc<Pixmap>,
 
-        slice: Option<[f32; 4]>,
+        slice: Option<NineSlice>,
 
         pixels_per_px: f32,
     },
 
-    /// SVG：画的时候按盒子（拉伸）或原始尺寸 × `px_per_unit`（九宫格）栅格；`slice` 是 SVG 单位的切边。
+    /// SVG：画的时候按盒子（拉伸）或原始尺寸 × `px_per_unit`（九宫格）栅格；`slice` 的切边按 SVG 单位。
     Svg {
         image: Arc<SvgImage>,
 
-        slice: Option<[f32; 4]>,
+        slice: Option<NineSlice>,
 
         /// 一个 SVG 单位（点）对几个画布像素。
         px_per_unit: f32,
     },
+}
+
+/// 九宫格：四角原样贴，四边与中间按 `repeat` 铺满。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NineSlice {
+    /// 四边切进去的宽度（上右下左）。
+    pub edges: [f32; 4],
+
+    pub repeat: SliceRepeat,
+}
+
+/// 九宫格四边与中间怎么铺满。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SliceRepeat {
+    /// 一块拉伸到整段长度。
+    #[default]
+    Stretch,
+
+    /// 按整块平铺，块数取最接近的整数，每块略微伸缩把整段正好铺满（同 CSS `border-image-repeat: round`）：
+    /// 条纹、齿孔这类周期图案不变形，两端也不会出现半块。
+    Round,
 }

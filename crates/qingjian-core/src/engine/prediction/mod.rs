@@ -126,7 +126,14 @@ impl Engine {
         if self.english_mode
             || self.modes().is_expression(scope, self.zhuyin)
             || (nine_key_pinyin.is_none()
-                && is_raw(scope, self.modes(), self.shuangpin.as_deref(), self.zhuyin))
+                && is_raw(
+                    scope,
+                    self.modes(),
+                    self.shuangpin.as_deref(),
+                    self.zhuyin,
+                    &self.fuzzy,
+                    self.direct_aux_active().then_some(self.aux_gather_key),
+                ))
         {
             return None;
         }
@@ -165,18 +172,19 @@ impl Engine {
         if letters < MIN_PREDICTION_LETTERS {
             return None;
         }
-        let (pinyin, syllables, guess, abbreviated) = match segment_longest_prefix(pinyin_source) {
-            Ok((segmentations, tail)) => {
-                let best = segmentations.first();
-                (
-                    query::join_marked(&segmentations, tail),
-                    best.map_or(0, |s| s.syllables.len()),
-                    self.local_guess(&segmentations),
-                    best.is_some_and(mostly_abbreviated),
-                )
-            }
-            Err(_) => (pinyin_source.to_owned(), 0, String::new(), false),
-        };
+        let (pinyin, syllables, guess, abbreviated) =
+            match self.segment_longest_prefix(pinyin_source) {
+                Ok((segmentations, tail)) => {
+                    let best = segmentations.first();
+                    (
+                        query::join_marked(&segmentations, tail),
+                        best.map_or(0, |s| s.syllables.len()),
+                        self.local_guess(&segmentations),
+                        best.is_some_and(mostly_abbreviated),
+                    )
+                }
+                Err(_) => (pinyin_source.to_owned(), 0, String::new(), false),
+            };
         let request = PredictionRequest {
             sequence: self.prediction_sequence,
             manual,
@@ -568,6 +576,8 @@ impl Engine {
             text: text.to_owned(),
             chars: traditional_text.chars().count(),
             tail: traditional_text.chars().last(),
+            english_tail: crate::spacing::trailing_spaced_word(&traditional_text)
+                .map(str::to_owned),
             input,
             chosen: None,
             choice: None,

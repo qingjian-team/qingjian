@@ -18,6 +18,20 @@ const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 /// 解压后最多这么大：随包最大的 `.qj`（语言模型）不到 50 MB，留足余量，挡住压缩炸弹。
 const MAX_UNPACKED: u64 = 1 << 30;
 
+/// 不管 `.qjz` 多小都允许解到这个量：小词库的 `.qj` 可能只有几十 KB，按比例掐不出意义。
+const MIN_UNPACKED: u64 = 64 << 20;
+
+/// 压缩比上限。`.qj` 是词条文本加定长表，gzip 一般 2~3 倍；留 64 倍，
+/// 正常文件碰不到，而几 MB 的压缩炸弹只能撑出几十倍于自己的体积，填不满系统盘。
+const MAX_RATIO: u64 = 64;
+
+/// 这一份 `.qjz` 最多能解出多少字节：按压缩后的体积算，再夹在上下限之间。
+fn unpack_limit(compressed: u64) -> u64 {
+    compressed
+        .saturating_mul(MAX_RATIO)
+        .clamp(MIN_UNPACKED, MAX_UNPACKED)
+}
+
 /// 文件开头是不是认得的压缩格式。
 pub fn is_qjz(path: &Path) -> bool {
     let mut magic = [0u8; GZIP_MAGIC.len()];
@@ -59,12 +73,14 @@ pub fn unpack(source: &Path, target: &Path, expected: Kind) -> Result<Metadata, 
 }
 
 fn unpack_to(source: &Path, part: &Path, expected: Kind) -> Result<Metadata, FormatError> {
+    let compressed = std::fs::metadata(source)?.len();
+    let limit = unpack_limit(compressed);
     let decoder = GzDecoder::new(BufReader::new(File::open(source)?));
     let mut output = BufWriter::new(File::create(part)?);
-    let written = std::io::copy(&mut decoder.take(MAX_UNPACKED + 1), &mut output)?;
+    let written = std::io::copy(&mut decoder.take(limit + 1), &mut output)?;
     output.flush()?;
     drop(output);
-    if written > MAX_UNPACKED {
+    if written > limit {
         return Err(FormatError::TooLarge);
     }
     // 校验完就放掉映射：Windows 上映射着的文件不能改名
