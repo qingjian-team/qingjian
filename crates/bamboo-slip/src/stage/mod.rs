@@ -39,6 +39,10 @@ pub struct Stage {
 
     /// 循环动画的时钟起点：窗口出现后的第一帧；之后的帧不重置，[`Self::forget`] 归零。
     clock: Option<Instant>,
+
+    /// 测试里关掉局部重画，拿整张重画当对照。
+    #[cfg(test)]
+    full_only: bool,
 }
 
 impl Stage {
@@ -50,6 +54,8 @@ impl Stage {
             reduce_motion: false,
             animations_off: false,
             clock: None,
+            #[cfg(test)]
+            full_only: false,
         }
     }
 
@@ -75,6 +81,9 @@ impl Stage {
         now: Instant,
     ) -> Result<Painted, RenderError> {
         let keyed = scene.keyed(root)?;
+        if let Some(last) = &self.last {
+            scene.adopt_memo(last.scene.take_memo());
+        }
         let transitions = self.transitions(&keyed, compat, scale, now);
         let animated = scene.animated(root)?;
         // 画出范围按起止两头的并算，循环动画按一轮里能到的最远处算：动画中途位图不变大小
@@ -137,7 +146,12 @@ impl Stage {
         if self.clock.is_none() {
             self.clock = Some(now);
         }
-        let painted = self.paint_retained(&mut retained, now);
+        // 有循环动画时第一帧就切好段：之后的动画帧与高亮过渡只重画动的那几块
+        let painted = match self.paint_partial(&mut retained, now) {
+            Ok(Some(painted)) => Ok(painted),
+            Ok(None) => self.paint_retained(&mut retained, now),
+            Err(error) => Err(error),
+        };
         self.last = Some(retained);
         painted
     }

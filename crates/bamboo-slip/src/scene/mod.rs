@@ -12,6 +12,7 @@ mod effect;
 mod extent;
 mod fill;
 mod icon;
+mod image_memo;
 mod keyed;
 mod layer_place;
 mod locate;
@@ -23,6 +24,7 @@ mod visual;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use taffy::prelude::TaffyMaxContent;
 use taffy::{
@@ -34,6 +36,7 @@ use crate::text::{TextPainter, TextSize};
 use cache_key::CacheKey;
 use draw::EffectMask;
 pub(crate) use draw::ShadowCache;
+pub(crate) use image_memo::ImageMemo;
 use tiny_skia::Pixmap;
 
 pub use box_paint::BoxPaint;
@@ -57,6 +60,9 @@ pub struct Scene {
     /// 画好的图片填充框（九宫格窗口背景这类，每像素都要采样）：动画帧里没动就贴回去。
     visual_cache: RefCell<HashMap<CacheKey, CachedVisual>>,
 
+    /// 跨场景的图片填充缓存，由舞台在前后两棵树之间转交。
+    memo: RefCell<ImageMemo>,
+
     /// 分段模式：只画画序编号落在这个范围里的节点（见 `split.rs`）；`None` 为正常画。
     split: RefCell<Option<std::ops::Range<usize>>>,
 
@@ -76,7 +82,7 @@ struct CachedVisual {
 
     top: i32,
 
-    pixmap: Pixmap,
+    pixmap: Arc<Pixmap>,
 }
 
 impl Default for Scene {
@@ -93,11 +99,23 @@ impl Scene {
             tree,
             effect_cache: RefCell::new(HashMap::new()),
             visual_cache: RefCell::new(HashMap::new()),
+            memo: RefCell::new(ImageMemo::default()),
             split: RefCell::new(None),
             order: std::cell::Cell::new(0),
             marks: RefCell::new(Vec::new()),
             table_rows: Vec::new(),
         }
+    }
+
+    /// 接过上一棵树的图片填充缓存（舞台出新帧前调）。
+    pub(crate) fn adopt_memo(&self, mut memo: ImageMemo) {
+        memo.advance();
+        self.memo.replace(memo);
+    }
+
+    /// 交出图片填充缓存，留给下一棵树。
+    pub(crate) fn take_memo(&self) -> ImageMemo {
+        self.memo.take()
     }
 
     /// 加一个节点，`children` 按画的先后排。

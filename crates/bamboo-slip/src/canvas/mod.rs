@@ -281,28 +281,8 @@ impl Canvas {
 
     /// 把离屏图层按不透明度合成到 `(x, y)`（图层左上角）。
     pub fn draw_layer_at(&mut self, x: i32, y: i32, layer: &Pixmap, opacity: f32) {
-        let paint = PixmapPaint {
-            opacity,
-            ..PixmapPaint::default()
-        };
-        let edges = (
-            x as f32,
-            y as f32,
-            (x + layer.width() as i32) as f32,
-            (y + layer.height() as i32) as f32,
-        );
-        let Some(mask) = clip_mask(&self.clips, None, Some(edges)) else {
-            return;
-        };
-        self.empty = false;
-        self.pixmap.draw_pixmap(
-            x,
-            y,
-            layer.as_ref(),
-            &paint,
-            Transform::identity(),
-            mask.as_deref(),
-        );
+        let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+        self.composite_faded(x, y, layer, alpha);
     }
 
     /// 另一张位图原样盖到 `(x, y)`（替换，不混合）；局部重画的结果写回整帧用。只认裁剪区的矩形范围。
@@ -330,8 +310,22 @@ impl Canvas {
         }
     }
 
-    /// 另一张位图按变换叠上来（双线性采样，整数平移时 tiny-skia 自己退成最近邻）；循环动画的姿态用。
+    /// 另一张位图按变换叠上来（双线性采样）；循环动画的姿态用。
     pub fn draw_transformed(&mut self, layer: &Pixmap, transform: Transform, opacity: f32) {
+        // 只平移整像素（只动不透明度的装饰层）时逐像素对齐，不必走双线性采样
+        let whole = |value: f32| (value - value.round()).abs() < 1e-3;
+        if (transform.sx - 1.0).abs() < 1e-6
+            && (transform.sy - 1.0).abs() < 1e-6
+            && transform.kx.abs() < 1e-6
+            && transform.ky.abs() < 1e-6
+            && whole(transform.tx)
+            && whole(transform.ty)
+        {
+            let (x, y) = (transform.tx.round() as i32, transform.ty.round() as i32);
+            let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+            self.composite_faded(x, y, layer, alpha);
+            return;
+        }
         let paint = PixmapPaint {
             opacity,
             quality: tiny_skia::FilterQuality::Bilinear,
@@ -389,12 +383,22 @@ impl Canvas {
     /// 另一张位图按整数偏移叠上来（source-over）；缓存的画面贴回画布用。
     /// 逐像素整数运算：不透明的直接拷、透明的跳过（tiny-skia 的 `draw_pixmap` 没有拷贝快路径，每像素走一遍高精度采样）。
     pub fn composite(&mut self, x: i32, y: i32, other: &Pixmap) {
+        self.composite_faded(x, y, other, 255);
+    }
+
+    /// 同 [`Self::composite`]，整张再乘一个不透明度（255 为原样）。
+    fn composite_faded(&mut self, x: i32, y: i32, other: &Pixmap, alpha: u8) {
+        if alpha == 0 {
+            return;
+        }
         let (left, top, right, bottom) = self.bounds();
         let canvas_width = self.pixmap.width() as usize;
         let width = other.width() as i32;
         let col_start = (left - x).max(0);
         let col_end = width.min(right - x);
-        if col_start >= col_end {
+        let row_start = (top - y).max(0);
+        let row_end = (other.height() as i32).min(bottom - y);
+        if col_start >= col_end || row_start >= row_end {
             return;
         }
         let was_empty = self.empty;
@@ -402,36 +406,35 @@ impl Canvas {
         let shaped = self.clips.last().filter(|clip| clip.shaped);
         let source = other.pixels();
         let pixels = self.pixmap.pixels_mut();
-        if was_empty && shaped.is_none() {
-            for row in 0..other.height() as i32 {
-                let py = y + row;
-                if py < top || py >= bottom {
-                    continue;
-                }
-                let from = row as usize * width as usize;
-                let to = py as usize * canvas_width;
-                pixels[to + (x + col_start) as usize..to + (x + col_end) as usize]
-                    .copy_from_slice(&source[from + col_start as usize..from + col_end as usize]);
-            }
-            return;
-        }
-        for row in 0..other.height() as i32 {
+        let span = (col_end - col_start) as usize;
+        for row in row_start..row_end {
             let py = y + row;
-            if py < top || py >= bottom {
-                continue;
-            }
-            let from = row as usize * width as usize;
-            let to = py as usize * canvas_width;
-            for col in col_start..col_end {
-                let mut src = source[from + col as usize];
-                if let Some(clip) = shaped {
-                    src = scale(src, clip.coverage(x + col, py));
+            let from = row as usize * width as usize + col_start as usize;
+            let to = py as usize * canvas_width + (x + col_start) as usize;
+            let src_row = &source[from..from + span];
+            let dst_row = &mut pixels[to..to + span];
+            match shaped {
+                None if was_empty && alpha == 255 => dst_row.copy_from_slice(src_row),
+                None => {
+                    for (dst, &src) in dst_row.iter_mut().zip(src_row) {
+                        let src = scale(src, alpha);
+                        match src.alpha() {
+                            0 => {}
+                            255 => *dst = src,
+                            _ => *dst = source_over(src, *dst),
+                        }
+                    }
                 }
-                let dst = &mut pixels[to + (x + col) as usize];
-                match src.alpha() {
-                    0 => {}
-                    255 => *dst = src,
-                    _ => *dst = source_over(src, *dst),
+                Some(clip) => {
+                    for (offset, (dst, &src)) in dst_row.iter_mut().zip(src_row).enumerate() {
+                        let col = col_start + offset as i32;
+                        let src = scale(scale(src, alpha), clip.coverage(x + col, py));
+                        match src.alpha() {
+                            0 => {}
+                            255 => *dst = src,
+                            _ => *dst = source_over(src, *dst),
+                        }
+                    }
                 }
             }
         }
