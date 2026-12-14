@@ -297,6 +297,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。
 - `examples/preview.rs`：出 PNG 与真机截图并排比、`--measure` 与 AppKit 对宽度、`--theme <目录>` 画用户主题。
+- `examples/anim_bench.rs`：按主题量空闲每帧、打字每键、移高亮每步与单帧峰值（横排、竖排、展开矩阵）。改了画法或动画前后各跑一次比数。
 
 ## crates/bamboo-slip-i18n
 
