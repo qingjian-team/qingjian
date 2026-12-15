@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.service.input
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -26,6 +27,14 @@ class DeletedStepTest {
         assertEquals("。", deletedStep("。", null))
     }
 
+    @Test
+    fun composing_press_tail_is_the_letter_backspace_removed() {
+        assertEquals("o", pressDeletedTail("ni'hao", "ni'ha"))
+        assertEquals("r", pressDeletedTail("four", "fou"))
+        assertNull(pressDeletedTail("ni'hao", "ni'hao"))
+        assertNull(pressDeletedTail(null, "ni'hao"))
+    }
+
     /** 一路删到删不动，再把这一笔的账从后往前一格格放回：与删除前完全一致。 */
     @Test
     fun restoring_the_stack_in_reverse_rebuilds_the_deleted_text() {
@@ -36,5 +45,14 @@ class DeletedStepTest {
             deletedStep("hello", null),
         )
         assertEquals("hello word", steps.asReversed().joinToString(""))
+    }
+
+    @Test
+    fun composing_first_step_carries_the_press_tail() {
+        // 组句 `ni'hao`：按下删 `o`、第一格删 `a`，两段拼起来是 `ao`，放回后回到 `ni'hao`
+        val tail = pressDeletedTail("ni'hao", "ni'ha")!!
+        val step = "a" + tail
+        assertEquals("ao", step)
+        assertEquals("ni'hao", "ni'h" + step)
     }
 }

@@ -36,6 +36,10 @@ internal data class Deleted(val text: String, val composing: Boolean)
 internal fun deletedStep(removed: String, head: Char?): String =
     if (head == null) removed else removed + head
 
+/** 按下删除键那一下从组句拼音里删掉的后缀（按下前的预编辑 [atPress] 去掉现在的 [now]）。 */
+internal fun pressDeletedTail(atPress: String?, now: String): String? =
+    atPress?.takeIf { it.length > now.length && it.startsWith(now) }?.substring(now.length)
+
 /**
  * 删掉光标前的整行：退格键从上往下划。
  *
@@ -150,7 +154,7 @@ internal fun Composer.deleteChar(): Boolean {
         val before = preedit
         onKey(Key.Backspace)
         if (preedit.length < before.length) {
-            dragDeleted.addLast(Deleted(before.substring(preedit.length), composing = true))
+            recordComposingDelete(before.substring(preedit.length))
             return true
         }
         return false
@@ -175,8 +179,20 @@ internal fun Composer.deleteSyllable(): Boolean {
     val before = preedit
     apply(engine.deleteSyllable())
     if (preedit.length >= before.length) return false
-    dragDeleted.addLast(Deleted(before.substring(preedit.length), composing = true))
+    recordComposingDelete(before.substring(preedit.length))
     return true
+}
+
+/**
+ * 组句里拖删一格记的账：这一格删掉的拼音，加上按下删除键那一下先删掉的末尾字符。
+ *
+ * 与已上屏文字的 [deletedStep] 同一个道理：按下删 `o`、这一格再删 `a`，拼回来是 `ao`；
+ * 放回时按拼音重新 push，删之前什么样就回什么样。
+ */
+private fun Composer.recordComposingDelete(removed: String) {
+    val tail = dragPressTail
+    dragPressTail = null
+    dragDeleted.addLast(Deleted(removed + (tail ?: ""), composing = true))
 }
 
 /**
@@ -211,6 +227,7 @@ internal fun Composer.restoreWord(): Boolean {
 internal fun Composer.endDeleteDrag() {
     val preeditBefore = dragPreeditBefore
     dragPreeditBefore = null
+    dragPressTail = null
     // 组句里删的是拼音，和上划清空一致：不给「撤销」（要放回就用右滑）
     if (preeditBefore != null) return
     val before = dragBefore ?: return
@@ -229,6 +246,8 @@ internal fun Composer.beginDeleteDrag() {
     // 基线要用「按下那一刻」的值：按下那一下已经删掉一个字，进拖删模式时再取就漏了它；
     // 它同时是「这一笔从组句里起手」的标记（非空就不许接着删已上屏的文字）
     dragPreeditBefore = preeditAtPress ?: if (composing) preedit else null
+    // 组句里按下那一下删掉的字母也要放回第一格里，不能只放回拖出来的那些
+    dragPressTail = if (composing) pressDeletedTail(preeditAtPress, preedit) else null
     // 基线要取「按下那一刻」的全文：进拖删模式时前面已经删掉了几个字，那时再取就补不回来了
     dragBefore = beforeBackspace
         ?: if (composing) null else host.connection?.getTextBeforeCursor(Composer.MAX_CLEAR, 0)?.toString()

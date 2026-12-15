@@ -75,6 +75,9 @@ class Composer(internal val engine: Engine, internal val host: Host) {
     /** 删除键按下那一刻的预编辑（组句里才有）：进拖删模式时拿它当基线，才不会被按下那一下吃掉一个字母。 */
     internal var preeditAtPress: String? = null
 
+    /** 拖删按下那一下从组句拼音里删掉的字符：算进第一格，往回滑时跟那一格一起回来。 */
+    internal var dragPressTail: String? = null
+
     /** 这段组句里最近交给输入框的几版 preedit（新的在后），重启输入后认输入框里停在哪一版，见 [resume]。 */
     private val sentPreedits = ArrayDeque<String>()
 
