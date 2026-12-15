@@ -75,6 +75,17 @@ https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
 青簡は[公式チャネル](https://qingjian.app/download)で無料で提供しています。コードは [GPL-3.0-or-later](../../LICENSE) ライセンスです。プロジェクト名とロゴはコードのライセンスに含まれません。同梱データにはそれぞれの出典とライセンスがあります。[データ出典一覧](../design/landscape.md)を参照してください。
 
+## コミュニティプロジェクト
+
+コミュニティの開発者が青簡のために作ったツールとリソースです。作者が独自に管理しており、青簡チームは内容を審査していません。
+
+| プロジェクト | 概要 |
+| --- | --- |
+| [青簡辞書作成スキル](https://skillhub.cn/skills/user_7ce48f6f/qingjian-dict-skillhub)（SkillHub） | AI エージェントで青簡のピンイン辞書と五筆辞書を作成・拡充・検証します。 |
+| [青簡辞書コレクション](https://gitee.com/seaworld/qingjian-vocabulary-bank) | 上のスキルで生成した専門分野の辞書（数学、物理、機械、材料、ネットスラングなど）。設定の「辞書 → 辞書を読み込む」からそのまま読み込めます。 |
+
+青簡を使ったプロジェクトを作ったら、[issue](https://github.com/qingjian-team/qingjian/issues/new/choose) で教えてください。
+
 ## Star History
 
 <p align="center">

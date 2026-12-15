@@ -70,6 +70,18 @@ impl TextService_Impl {
         // 候选窗画法（字号 / 字重 / 倒排）也只有 Server 知道；系统界面宿主里那扇窗按它重建字体。
         self.shared
             .set_candidate_style(crate::com::candidates::Style::from_settings(&input));
+        // 若常驻保留键即将变化，先撤掉组句期动态保留键，避免改绑到同一纯 Ctrl+字母组合时冲突。
+        let pronounce = input.pronounce.filter(|combo| combo.modifiers.option);
+        let always_on_changing = self.punctuation_combo.get() != input.toggle_punctuation
+            || self.traditional_combo.get() != input.toggle_traditional
+            || self.predict_combo.get() != input.predict
+            || self.pronounce_combo.get() != pronounce;
+        if always_on_changing
+            && let Some(thread_mgr) = self.thread_mgr.borrow().clone()
+            && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
+        {
+            self.drop_composing_preserved_keys(&keystroke);
+        }
         // 获焦可能早于 Activate；与标点键一样，只有登记成功才记住组合，下一拍可补登记。
         self.sync_punctuation_key(input.toggle_punctuation);
         self.sync_traditional_key(input.toggle_traditional);
@@ -97,7 +109,6 @@ impl TextService_Impl {
             }
         }
         // 带 Alt 的组合不会进入普通击键 sink，必须登记成保留键；命中后仍只在组句时接管。
-        let pronounce = input.pronounce.filter(|combo| combo.modifiers.option);
         if self.pronounce_combo.get() != pronounce
             && let Some(thread_mgr) = self.thread_mgr.borrow().clone()
             && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
@@ -126,6 +137,9 @@ impl TextService_Impl {
             }
         }
         if self.input_settings.replace(Some(input)) == Some(input) {
+            if always_on_changing {
+                self.sync_composing_preserved_keys();
+            }
             return;
         }
         log(&format!(
@@ -136,6 +150,7 @@ impl TextService_Impl {
             input.english_candidates
         ));
         self.apply_mode_settings(input.english_mode, input.switch_mode);
+        self.sync_composing_preserved_keys();
     }
 
     /// 简繁组合由 Server 下发，热加载后撤旧键、登记新键。

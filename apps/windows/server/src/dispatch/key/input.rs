@@ -1,9 +1,9 @@
 //! 按键怎么作用到 Engine / 高亮上。分流规则与 macOS 壳的 `handle_text` / `handle_command` 对齐。
 
-use qingjian_core::candidate::arrows::{self, Arrow, ArrowAction, Focus};
-use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation};
+use qingjian_core::candidate::arrows::{Arrow, Focus};
+use qingjian_core::{Backspace, CandidateKind, PairEdit, QUESTION_PREFIX, punctuation, zhuyin};
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyModifiers};
-use qingjian_platform::{CommitRoute, HighlightKeys, LayoutMode, NumpadDigit};
+use qingjian_platform::{CommitKey, CommitKeys, CommitRoute, NumpadDigit};
 
 use super::{Effect, codes, with_prefix};
 use crate::dispatch::Router;
@@ -171,6 +171,23 @@ impl Router {
                 Effect::Passthrough
             };
         }
+        // 大千注音下按纯 Ctrl + `, . ; / ' -` 直接输入标点（原键位被注音韵母占用，#397）。
+        if self.engine.is_zhuyin_mode()
+            && !event.modifiers.caps
+            && !event.modifiers.english_mode
+            && ctrl_only(event.modifiers)
+            && let Some(key) = zhuyin_ctrl_punct_key(event)
+            && let Some(mark) = zhuyin::punctuation_for(key, self.full_width_for(false))
+        {
+            let prefix = if self.composing() {
+                self.commit_highlighted() + &self.engine.take_held()
+            } else {
+                String::new()
+            };
+            self.engine
+                .note_passthrough(mark.chars().next().unwrap_or(key));
+            return Effect::Changed(Some(format!("{prefix}{mark}")));
+        }
         if event.modifiers.has_command_key() {
             return Effect::Passthrough;
         }
@@ -225,10 +242,18 @@ impl Router {
     }
 
     /// 组句中换过的上屏键（`[shortcut] commit_candidate` / `commit_raw`，怎么分见 `CommitKeys::route`）；
-    /// 注音的空格是一声、回车有自己的规则，不参与。返回 `None` 照原来的分派走。
+    /// 注音下缺省键仍走既有的空格一声 / 回车选词规则，自定义换键时放行生效（#1264），但缺声调时空格仍优先补一声。
     fn apply_commit_key(&mut self, event: &KeyEvent) -> Option<Effect> {
-        if !self.composing() || self.engine.is_zhuyin_mode() {
+        if !self.composing() {
             return None;
+        }
+        if self.engine.is_zhuyin_mode() {
+            if self.engine.zhuyin_needs_tone() && CommitKey::SPACE.matches(event) {
+                return None;
+            }
+            if self.config.commit_keys == CommitKeys::default() {
+                return None;
+            }
         }
         let route = self.config.commit_keys.route(event);
         if route == CommitRoute::Keep {
@@ -267,6 +292,11 @@ impl Router {
                 Backspace::Released => {
                     // 删的是应用里刚上屏的字：自动空格据此知道光标前还是不是那个字
                     self.engine.note_backspace();
+                    if !event.repeat
+                        && let Some((opener, closer)) = self.engine.pair_backspace()
+                    {
+                        self.pending_caret = Some(CaretEdit::DeletePair { opener, closer });
+                    }
                     Effect::Passthrough
                 }
                 Backspace::Deleted | Backspace::Held => Effect::Changed(None),
@@ -387,94 +417,24 @@ impl Router {
         }
     }
 
-    /// 横排、高亮移动键选 `←` / `→` 时（`RouterConfig::two_area_arrows`）方向键照 Core 的 `arrows::route` 在拼音行与候选两区之间走，
-    /// 规则与 macOS 壳的 `two_area_arrow` 同一份。没有候选时 ← / → 照旧移拼音光标。
-    fn two_area_key(&mut self, arrow: Arrow) -> Effect {
-        if self.candidate_count() == 0 {
-            return match arrow {
-                Arrow::Left | Arrow::Right => {
-                    self.move_caret(if arrow == Arrow::Left { -1 } else { 1 });
-                    Effect::Changed(None)
-                }
-                Arrow::Up | Arrow::Down => Effect::Navigated,
-            };
-        }
-        match arrows::route(arrow, self.focus, self.matrix()) {
-            ArrowAction::MoveCursor(delta) => {
-                self.move_caret(delta);
-                return Effect::Changed(None);
-            }
-            ArrowAction::MoveHighlight(delta) => self.move_cells_or_highlight(delta),
-            ArrowAction::MoveRow(delta) => {
-                self.move_rows(delta);
-            }
-            ArrowAction::Expand => {
-                self.move_rows(1);
-            }
-            ArrowAction::Focus(focus) => self.focus = focus,
-            ArrowAction::Stay => {}
-        }
-        Effect::Navigated
-    }
-
-    /// 候选窗口当前在光标上方倒着排（1 号在最底，9 号在最顶）：`↑` 往序号大的方向走、`↓` 往序号小的方向走。
-    pub(super) fn candidates_reversed(&self) -> bool {
-        self.config.reverse_above
-            && self.config.layout == LayoutMode::Vertical
-            && self.candidates.reversed()
-    }
-
-    /// `↑` / `↓`：按 `[shortcut] highlight_keys` 移高亮。高亮键配成 `←` / `→` 时它俩没活干，
-    /// 这一下吃掉但不动——不吃掉会漏给应用去挪插入符。
-    fn vertical_key(&mut self, step: isize) -> Effect {
-        if self.config.highlight_keys == HighlightKeys::UpDown {
-            self.move_highlight(step);
-        }
-        Effect::Navigated
-    }
-
-    /// `←` / `→`：缺省只走拼音光标；高亮键配成 `←` / `→` 或横排矩阵开着时两键一起管，
-    /// 把「拼音行 + 候选栏」当成一条从左到右的序列走——拼音行在左边，所以 `→` 先走光标、
-    /// 到末位溢出成选词，`←` 先退候选、到首位回光标（macOS 壳的 `move_cells` 是同一套规则）。
-    fn horizontal_key(&mut self, step: isize) -> Effect {
-        if self.config.highlight_keys == HighlightKeys::UpDown && !self.grid_keys() {
-            self.move_caret(step);
-            return Effect::Changed(None);
-        }
-        if step > 0 {
-            if self.move_caret(1) {
-                return Effect::Changed(None);
-            }
-            self.move_cells_or_highlight(1);
-            return Effect::Navigated;
-        }
-        if self.highlight > 0 {
-            self.move_cells_or_highlight(-1);
-            return Effect::Navigated;
-        }
-        // 高亮已在首位：把这一下还给拼音光标；光标也在开头时没有去处，照样吃掉
-        if self.move_caret(-1) {
-            return Effect::Changed(None);
-        }
-        Effect::Navigated
-    }
-
-    /// 拼音光标左右移一格。已在开头 / 末尾时返回 `false`，调用方据此溢出到另一个动作。
-    fn move_caret(&mut self, step: isize) -> bool {
-        if step < 0 {
-            self.engine.move_cursor_left()
-        } else {
-            self.engine.move_cursor_right()
-        }
-    }
-
     /// 中文模式：字母进拼音。缺省 Shift 大写是临时打英文——组句中先把拼音原样上屏、字母交给应用；
     /// 配 `[general] shift_letter = "compose"` 时大写也收进缓冲区（Core 按小写匹配、原样上屏时还原大小写）。
     /// 没在组句时的其他字符走全角标点；组句中会转全角的标点先上屏高亮候选再补标点，其余符号仍进英文直输段（见 apply_printable）。
     fn apply_chinese(&mut self, c: char, event: &KeyEvent) -> Effect {
-        // 注音模式下数字与 `- ; , . /` 就是键盘上的音节键，跟着进缓冲区。
+        // 注音模式下小键盘数字与运算符直接出数字 / 半角符号，不被大千键位吞掉（#397）。
+        if self.engine.is_zhuyin_mode() && codes::is_keypad(event.virtual_key) {
+            if !self.composing() {
+                return self.apply_punctuation(c, event);
+            }
+            let committed = self.commit_highlighted() + &self.engine.take_held();
+            let effect = self.apply_punctuation(c, event);
+            return with_prefix(Some(committed), effect, c);
+        }
+        // 注音模式下主键盘数字与 `- ; , . /` 就是键盘上的音节键，跟着进缓冲区；
+        // 方向键切到候选选词态（`navigated`）后，数字键让给下游选候选。
         let is_zhuyin_key = self.engine.is_zhuyin_mode()
-            && (c.is_ascii_digit() || matches!(c, '-' | ';' | ',' | '.' | '/'));
+            && ((c.is_ascii_digit() && (!self.composing() || !self.navigated))
+                || matches!(c, '-' | ';' | ',' | '.' | '/'));
         if c.is_ascii_lowercase()
             || is_zhuyin_key
             || (c.is_ascii_uppercase() && self.config.shift_letter_compose)
@@ -501,10 +461,13 @@ impl Router {
         self.apply_printable(c, event)
     }
 
-    /// 字母进缓冲区，带上形码的两条规则：满码再敲字母先把高亮候选顶上屏，敲满唯一的全码直接上屏。
-    /// 返回这一键上屏的文本（两条都触发时是两段连起来）。
+    /// 字母进缓冲区，带上形码的规则：满码再敲字母先把高亮候选顶上屏，满码空码再敲字母清空错码重起（#1001），
+    /// 敲满唯一的全码直接上屏。返回这一键上屏的文本（两条都触发时是两段连起来）。
     fn push_letter(&mut self, c: char) -> Option<String> {
         let topped = self.engine.code_tops(c).then(|| self.commit_highlighted());
+        if topped.is_none() && self.engine.code_clears_empty(c) {
+            self.engine.clear();
+        }
         self.engine.push(c);
         let committed: String = topped
             .into_iter()
@@ -623,6 +586,7 @@ impl Router {
         if self.engine.expression_input(c)
             || (self.engine.unicode_entry() && (c.is_ascii_digit() || c == '+'))
             || (c == ';' && self.engine.takes_semicolon())
+            || self.engine.takes_aux_gather(c)
         {
             self.engine.push(c);
             return Effect::Changed(None);
@@ -684,6 +648,18 @@ impl Router {
                 return Effect::Changed(None);
             }
         }
+        // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
+        // 避开算式、问字、辅码态、注音、翻页键，以及当前页不足 2 / 3 个候选的情况（落回原语义）。
+        if !expression
+            && !self.engine.question_mode()
+            && !self.engine.in_aux()
+            && !self.engine.is_zhuyin_mode()
+            && self.page_step(event).is_none()
+            && let Some(slot) = self.config.quick_select.slot(c)
+            && let Some(index) = self.slot_index(slot)
+        {
+            return Effect::Changed(self.commit_index(index));
+        }
         // `-` `=` 翻不动时落回原字符（与 macOS 一致）；`[` `]` `,` `.` 翻不动照旧吃键，落字会往文档里插标点
         if let Some(step) = self.page_step(event)
             && (!matches!(c, '-' | '=') || self.can_page(step))
@@ -742,15 +718,6 @@ impl Router {
     pub(in crate::dispatch) fn composing(&self) -> bool {
         !self.engine.composition().is_empty() || !self.vietnamese.is_empty()
     }
-
-    /// 横排矩阵展开着时按阅读顺序移一格（跨行、跳过空位），否则逐个移动高亮（到页边自动翻页）。
-    fn move_cells_or_highlight(&mut self, delta: isize) {
-        if self.grid.is_some() {
-            self.move_cells(delta);
-        } else {
-            self.move_highlight(delta);
-        }
-    }
 }
 
 /// Ctrl 按着、Alt 与 Win 没按（Shift 随它 —— `;` 加 Shift 敲出来是 `:`，字符对不上就不会走到这里）。
@@ -763,4 +730,19 @@ fn ctrl_without_alt_win(modifiers: KeyModifiers) -> bool {
 fn ctrl_only(modifiers: KeyModifiers) -> bool {
     let chord = modifiers.chord();
     chord.ctrl && !chord.shift && !chord.alt && !chord.win
+}
+
+/// 大千注音 `Ctrl + 标点` 对应的半角标点键（按虚拟键码优先，兼容 Ctrl 组合下 `character` 为控制符或空）。
+fn zhuyin_ctrl_punct_key(event: &KeyEvent) -> Option<char> {
+    match event.virtual_key {
+        0xBC => Some(','),
+        0xBE => Some('.'),
+        0xBA => Some(';'),
+        0xBF => Some('/'),
+        0xDE => Some('\''),
+        0xBD => Some('-'),
+        _ => event
+            .character
+            .filter(|c| matches!(c, ',' | '.' | ';' | '/' | '\'' | '-')),
+    }
 }

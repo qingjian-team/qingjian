@@ -30,6 +30,7 @@ impl<T: Listing> RemoteIndex<T> {
         if let Some(path) = cache
             && let Ok(bytes) = std::fs::read(&path)
             && let Ok(items) = T::parse(&bytes)
+            && T::prefer_cache(&items, &state.items)
         {
             state.items = items;
             state.fetched_at = std::fs::metadata(&path)

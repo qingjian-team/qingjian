@@ -52,7 +52,9 @@ fn renderer_matches_snapshots() {
         }
     }
 
-    let shots = render_all(Renderer::new(library));
+    let mut renderer = Renderer::new(library);
+    renderer.set_background_raster(false);
+    let shots = render_all(renderer);
     let metrics: String = shots.iter().map(|shot| shot.metrics.clone()).collect();
 
     if update {

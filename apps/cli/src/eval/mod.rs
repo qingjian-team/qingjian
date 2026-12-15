@@ -161,6 +161,8 @@ fn evaluate(
     let nine_key = engine.is_nine_key();
     let input = if nine_key {
         keypad_codes(&pair.pinyin, engine.keypad())
+    } else if let Some(layout) = engine.shuangpin() {
+        shuangpin_codes(&pair.pinyin, layout).unwrap_or_else(|| pair.pinyin.clone())
     } else {
         pair.pinyin.clone()
     };
@@ -273,6 +275,22 @@ pub enum EvalError {
 /// 冻结集里的全拼转成九宫格 / 十四键的码，分隔符等非字母字符跳过。
 fn keypad_codes(pinyin: &str, keypad: Keypad) -> String {
     keypad.codes(&pinyin.to_ascii_lowercase())
+}
+
+/// 冻结集里的全拼切分成完整音节后编码成双拼按键序列。
+fn shuangpin_codes(pinyin: &str, layout: &qingjian_core::ShuangpinLayout) -> Option<String> {
+    let segs = qingjian_core::parser::segment(&pinyin.to_ascii_lowercase()).ok()?;
+    let seg = segs
+        .iter()
+        .find(|s| s.syllables.iter().all(|x| x.complete))
+        .or_else(|| segs.first())?;
+    let mut keys = String::with_capacity(seg.syllables.len() * 2);
+    for syllable in &seg.syllables {
+        let [a, b] = layout.encode(&syllable.text)?;
+        keys.push(a);
+        keys.push(b);
+    }
+    Some(keys)
 }
 
 #[cfg(test)]

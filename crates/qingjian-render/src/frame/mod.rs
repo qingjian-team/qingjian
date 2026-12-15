@@ -48,6 +48,9 @@ pub struct Frame {
     /// 候选倒着排：第一个在最后（竖排就是最下面）。窗口在光标上方时壳打开它，序号从靠近输入行的一头数；
     /// 序号、高亮、点击仍按原来的下标。
     pub reversed: bool,
+
+    /// 开启译文显示时横排固定预留译文行高度，避免有译文与无译文的候选切换时窗口高度来回跳动。
+    pub keep_annotation_line: bool,
 }
 
 impl Frame {

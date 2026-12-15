@@ -9,6 +9,7 @@ use bamboo_slip::taffy::{Dimension, LengthPercentageAuto, NodeId, Position, Rect
 use bamboo_slip::{BoxPaint, Color, FontSpec, RenderError, Scene, TextStyle, Visual};
 
 use super::build::resolve_fill;
+use super::decorations::with_decorations;
 use super::{HitRegion, HitTarget, PanelHit, Rendered, Renderer};
 use crate::icon::Icon;
 use crate::panel::PanelFrame;
@@ -178,6 +179,7 @@ impl Renderer {
         scale: f32,
     ) -> Result<Rendered, RenderError> {
         let theme = &theme.with_text_sizes(TextSizes::default());
+        self.follow_locale(&frame.locale);
         self.stage.text().use_families(theme.families());
         let spec = &theme.file().panel;
         let m = Metrics { theme, scale };
@@ -225,7 +227,8 @@ impl Renderer {
                 pill_height,
             );
             if active {
-                canvas.add(area, m.fill(&spec.pill_fill, pill_height / 2.0))?;
+                let radius = spec.pill_radius.map_or(pill_height / 2.0, |r| m.px(r));
+                canvas.add(area, m.fill(&spec.pill_fill, radius))?;
             }
             let style = if active {
                 m.style(label_font, &spec.pill_text)
@@ -256,7 +259,7 @@ impl Renderer {
             Visual::Box(BoxPaint {
                 fill: Some(bamboo_slip::Fill::Solid(theme.color(&spec.close_fill))),
                 border: None,
-                radius: close_size / 2.0,
+                radius: spec.close_radius.map_or(close_size / 2.0, |r| m.px(r)),
             }),
         )?;
         canvas.add(
@@ -380,6 +383,10 @@ impl Renderer {
                 &spec.wide_item_font
             };
             let item = m.style(theme.font_ref(item_font), &spec.text);
+            let highlighted = spec
+                .highlight_text
+                .as_ref()
+                .map_or_else(|| item, |color| m.style(theme.font_ref(item_font), color));
             let inset = m.px(CELL_INSET);
             let cell_radius = m.px(spec.cell_radius);
             for (offset, entry) in frame.cells.iter().enumerate() {
@@ -400,13 +407,18 @@ impl Renderer {
                 if offset == frame.highlight {
                     canvas.add(area, m.fill(&spec.highlight, cell_radius))?;
                 }
-                let size = text.measure(&entry.text, &item);
+                let item = if offset == frame.highlight {
+                    &highlighted
+                } else {
+                    &item
+                };
+                let size = text.measure(&entry.text, item);
                 let width = size.width.min(area.width - inset * 2.0);
                 let at = (
                     area.x + (area.width - width) / 2.0,
                     area.y + (area.height - size.height) / 2.0,
                 );
-                canvas.text(&entry.text, &item, at, (width + 1.0, size.height))?;
+                canvas.text(&entry.text, item, at, (width + 1.0, size.height))?;
                 canvas
                     .hits
                     .push(area.hit(HitTarget::Panel(PanelHit::Cell(offset))));
@@ -449,6 +461,14 @@ impl Renderer {
             nodes,
             mut hits,
         } = canvas;
+        let nodes = with_decorations(
+            &mut scene,
+            theme,
+            scale,
+            self.stage.text(),
+            &spec.decorations,
+            nodes,
+        )?;
         let root_style = Style {
             size: Size {
                 width: Dimension::length(content.0),

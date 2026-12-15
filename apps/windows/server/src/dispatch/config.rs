@@ -3,7 +3,7 @@ use qingjian_platform::protocol::KeyModifiers;
 use qingjian_platform::{
     Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
     KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
-    PreeditMode, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
+    PreeditMode, QuickSelectKeys, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
 };
 
 use super::RenderSettings;
@@ -59,6 +59,9 @@ pub struct RouterConfig {
 
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     pub reverse_above: bool,
+
+    /// 开启译文显示时横排固定预留译文行高度（`!config.general.learning_language_off()`）。
+    pub keep_annotation_line: bool,
 
     /// 用户主题目录的戳，热加载轮询时更新；不来自配置文件，重读配置时沿用。
     pub themes_stamp: u64,
@@ -136,6 +139,9 @@ pub struct RouterConfig {
 
     /// 组句时上屏高亮候选与原样上屏字母的键（`[shortcut] commit_candidate` / `commit_raw`）。
     pub commit_keys: CommitKeys,
+
+    /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
+    pub quick_select: QuickSelectKeys,
 
     /// 简繁切换快捷键；与选区翻译相同时不登记，保留翻译行为。
     pub toggle_traditional: Option<KeyCombo>,
@@ -227,6 +233,7 @@ impl RouterConfig {
             candidate_weight: self.candidate_weight,
             animations: self.animations,
             reverse_above: self.reverse_above,
+            keep_annotation_line: self.keep_annotation_line,
             themes_stamp: self.themes_stamp,
         }
     }
@@ -245,7 +252,7 @@ impl From<&Config> for RouterConfig {
             grid_page_keys: config.general.grid_page_keys,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,
-            font: config.general.font.trim().to_owned(),
+            font: config.active_font().to_owned(),
             theme: config.general.theme_id().to_owned(),
             font_sizes: (
                 config.general.candidate_font_size,
@@ -254,6 +261,7 @@ impl From<&Config> for RouterConfig {
             candidate_weight: config.general.candidate_font_weight(),
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
+            keep_annotation_line: !config.general.learning_language_off(),
             themes_stamp: 0,
             preedit: config.general.preedit,
             page_keys: config.general.page_keys(),
@@ -282,6 +290,7 @@ impl From<&Config> for RouterConfig {
             predict: config.shortcut.predict,
             pronounce: config.shortcut.pronounce,
             commit_keys: config.shortcut.commit_keys(),
+            quick_select: config.shortcut.quick_select_keys(),
             toggle_traditional: config
                 .shortcut
                 .toggle_traditional

@@ -66,6 +66,10 @@ impl Learner for FrequencyLearner {
             .map_or(0, |entry| self.effective(entry))
     }
 
+    fn has_weights(&self) -> bool {
+        !self.counts.is_empty()
+    }
+
     fn record_choice(&mut self, input: &str, reading: &str, text: &str) {
         if input.is_empty() || text.is_empty() {
             return;
@@ -84,6 +88,10 @@ impl Learner for FrequencyLearner {
 
     fn choice_weight(&self, input: &str, text: &str) -> u32 {
         lookup_choice(&self.choices, input, text)
+    }
+
+    fn has_choices_for(&self, input: &str) -> bool {
+        self.choices.contains_key(input)
     }
 
     fn record_raw(&mut self, input: &str) {

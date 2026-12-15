@@ -25,7 +25,10 @@ pub(super) fn shuangpin(hint: &KeyHint) -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }
 
 /// 字根图：每键底下一行键名与区位号，Z 是万能键。
@@ -53,5 +56,8 @@ pub(super) fn roots(chart: &RootChart) -> Keyboard {
                 .collect()
         })
         .collect();
-    Keyboard { rows }
+    Keyboard {
+        rows,
+        locale: String::new(),
+    }
 }

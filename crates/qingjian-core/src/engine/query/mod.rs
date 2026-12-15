@@ -9,11 +9,14 @@ use crate::engine::keys::is_raw;
 use crate::ranking::{self, Scored};
 use crate::{Candidate, CandidateKind, Engine, ParseError};
 
+mod abbreviating;
 mod aux_hint;
 mod code;
 mod converting;
 mod diagnosing;
-mod english_tail;
+mod direct_aux;
+mod english_mix;
+mod fusing;
 mod generating;
 mod lookup;
 mod modes;
@@ -22,7 +25,10 @@ mod phonetic;
 mod result;
 mod snapshot;
 
-pub(crate) use english_tail::EnglishTail;
+pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
+pub(in crate::engine) use nine_key::KeypadWordIndex;
+
+pub(crate) use english_mix::{EnglishHead, EnglishTail};
 pub use result::Query;
 pub(super) use result::{join_marked, join_spelled};
 pub(super) use snapshot::QuerySnapshot;
@@ -37,45 +43,58 @@ impl Engine {
         self.last_choice.set(None);
         self.last_choice_scores.borrow_mut().clear();
         self.corrected_alternates.borrow_mut().clear();
+        self.direct_aux_consumptions.borrow_mut().scope.clear();
+        self.direct_aux_consumptions
+            .borrow_mut()
+            .consumptions
+            .clear();
         self.forget_stale_compose();
-        let mut query = match self.query_inner() {
-            Ok(query) => query,
-            Err(error) => {
-                if !self
-                    .custom_phrases
-                    .iter()
-                    .any(|p| p.enabled && p.code == self.composition.scope())
-                {
-                    return Err(error);
+        let mut query = if let Some((cached, corrected)) = self.take_choice_snapshot() {
+            *self.corrected_alternates.borrow_mut() = corrected;
+            cached
+        } else {
+            let mut query = match self.query_inner() {
+                Ok(query) => query,
+                Err(error) => {
+                    if !self
+                        .custom_phrases
+                        .iter()
+                        .any(|p| p.enabled && p.code == self.composition.scope())
+                    {
+                        return Err(error);
+                    }
+                    Query::custom_only(
+                        &self.composition.typed_text(),
+                        self.composition.cursor(),
+                        self.shuangpin.is_some() || self.zhuyin,
+                        self.shuangpin.is_some() && self.shuangpin_raw_preedit,
+                        self.shuangpin.is_some() && self.shuangpin_raw_window,
+                        self.composition.scope(),
+                        self.marked_rest(self.composition.rest()),
+                    )
                 }
-                Query::custom_only(
-                    &self.composition.typed_text(),
-                    self.composition.cursor(),
-                    self.shuangpin.is_some() || self.zhuyin,
-                    self.shuangpin.is_some() && self.shuangpin_raw_preedit,
-                    self.shuangpin.is_some() && self.shuangpin_raw_window,
-                    self.composition.scope(),
-                    self.marked_rest(self.composition.rest()),
-                )
+            };
+            query.aux = self.aux_segment();
+            query.held = self.held_text();
+            // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
+            if !self.blocked.is_empty() {
+                query.candidates.items.retain(|item| {
+                    !self
+                        .blocked
+                        .iter()
+                        .any(|word| item.text.contains(word.as_str()))
+                });
             }
+            // 辅码态只出命中码的词：自定义短语没有码，不出
+            if self.aux_filter().is_none() {
+                self.insert_custom_phrases(&mut query.candidates.items);
+            }
+            self.order_by_context(&mut query.candidates.items);
+            query
         };
-        query.aux = self.aux_segment();
-        query.held = self.held_text();
-        // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
-        if !self.blocked.is_empty() {
-            query.candidates.items.retain(|item| {
-                !self
-                    .blocked
-                    .iter()
-                    .any(|word| item.text.contains(word.as_str()))
-            });
+        if let Some(pending_request) = self.rerank_choices(&mut query.candidates.items) {
+            self.save_choice_snapshot(pending_request, &query);
         }
-        // 辅码态只出命中码的词：自定义短语没有码，不出
-        if self.aux_filter().is_none() {
-            self.insert_custom_phrases(&mut query.candidates.items);
-        }
-        self.order_by_context(&mut query.candidates.items);
-        self.rerank_choices(&mut query.candidates.items);
         self.lift_contact(&mut query.candidates.items);
         trim_sentence_alternates(&mut query.candidates.items);
         // 降权放在重排、提联系人与整句截断之后：挪动格数与用户看到的候选顺序一致，不会被知意拉回首位
@@ -90,19 +109,21 @@ impl Engine {
                 .segmentations
                 .first()
                 .is_some_and(|best| best.syllables.len() > 1);
-        // 选过的词不挪：盖住的是输入的哪一段这里不知道，开头每一段都问一遍（只问单字前面那几个词）
-        let letters: String = self
-            .composition
-            .scope()
-            .chars()
-            .filter(|&c| c != '\'')
-            .collect();
+        // 选过的词不挪：盖住的是输入的哪一段这里不知道，开头每一段都问一遍（只问单字前面那几个词）；
+        // 双拼 / 注音的选择按解码后的全拼记，这里也查解码后的全拼。
+        let letters = self.choice_input_key(self.composition.scope());
         ranking::keep_single_char_on_first_page(&mut query.candidates.items, several, |c| {
             letters
                 .char_indices()
                 .map(|(at, ch)| at + ch.len_utf8())
                 .any(|end| self.learner.choice_weight(&letters[..end], &c.text) > 0)
+                || (self.nine_key
+                    && !c.syllables.is_empty()
+                    && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
+        // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
+        // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
+        self.place_english(&mut query.candidates.items);
         query.spelled = result::spelling_for(&query.segmentations, query.candidates.items.first());
         // 给输入日志留个摘要：上屏时才知道选了什么，这里才知道看到了什么
         // 九宫格没有切分，拼音取拼音行（首选读到的写法），云联想也用它问
@@ -132,6 +153,8 @@ impl Engine {
                 .map(|c| c.text.clone()),
             rescored: self.last_rescored.get(),
             choice: self.last_choice.get(),
+            // 剪贴板不会进日志：判定只看键串里有没有 cb，不读剪贴板
+            clipboard: crate::shortcut::clipboard::requested(self.composition.scope()),
         });
         // 繁体输出：出 Core 的最后一步才换，并记下「繁体 → 简体」给上屏还原用。
         // 放在输入日志摘要之后，日志与学习数据一律记简体
@@ -141,8 +164,16 @@ impl Engine {
 
     pub(super) fn query_inner(&self) -> Result<Query, ParseError> {
         let start = Instant::now();
-        let keys = self.composition.scope();
-        let rest = self.marked_rest(self.composition.rest());
+        // 引导键辅码态里光标可能被挪到拼音中间改错字，但码段始终套在整段拼音末尾，
+        // 候选与显示都不按光标截成半段（见 `problems/aux-code-follows-caret.md`）。
+        let (keys, rest) = if self.aux_code.is_some() {
+            (self.composition.text(), String::new())
+        } else {
+            (
+                self.composition.scope(),
+                self.marked_rest(self.composition.rest()),
+            )
+        };
         if self.english_mode {
             return Ok(self.query_english(keys, rest, start));
         }
@@ -156,7 +187,14 @@ impl Engine {
         if self.modes().is_question(keys, self.zhuyin) {
             return Ok(self.query_question(keys, rest, start));
         }
-        if is_raw(keys, self.modes(), self.shuangpin.as_deref(), self.zhuyin) {
+        if is_raw(
+            keys,
+            self.modes(),
+            self.shuangpin.as_deref(),
+            self.zhuyin,
+            &self.fuzzy,
+            self.direct_aux_active().then_some(self.aux_gather_key),
+        ) {
             return Ok(self.query_raw(keys, rest, start));
         }
         // 形码与拼音是两条平行的管线，在进切分之前分岔。放在这里是为了让 `?` 问字与

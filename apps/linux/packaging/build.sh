@@ -6,7 +6,7 @@
 #   QINGJIAN_SAMPLE=1 apps/linux/packaging/build.sh   只带样例词库（没有产品数据时）
 #
 # 产物在 target/linux-pkg/out/。全部在容器里编，只要 docker（免 sudo）：
-# - Rust 的 Server 与 IBus 前端在 Ubuntu 22.04 里编一次（glibc 2.35），两种包共用，老一点的发行版也跑得起来；
+# - Rust 的 Server、IBus 前端与设置程序在 Ubuntu 22.04 里编一次（glibc 2.35），两种包共用，老一点的发行版也跑得起来；
 # - fcitx5 插件要对着目标发行版自己的 fcitx5 编（CMakeLists 要 5.1.8+），deb 在 Debian 13、rpm 在 Fedora 42 里编。
 # 每种包里 Server 与数据一个包、fcitx5 插件一个包（IBus 前端没有额外依赖，跟 Server 同包）。
 # 设计与限制见 docs/notes/linux-packaging.md；打完用 smoke/run.sh 在几个发行版的干净容器里装一遍自检。
@@ -57,15 +57,21 @@ in_container() {
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp "${env[@]}" -v "$root:/src" -w /src "$tag" "$@"
 }
 
-echo '==> Rust：Server 与 IBus 前端（Ubuntu 22.04）'
+# 构建标识进设置程序的「关于」页：git 短哈希（工作区有改动加 +）与日期，与 macOS 的 bundle.sh 一致；不是 git 仓库就不设
+if rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null); then
+  [[ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ]] || rev+='+'
+  QINGJIAN_BUILD="$rev · $(date +%Y-%m-%d)"
+  export QINGJIAN_BUILD
+fi
+echo '==> Rust：Server、IBus 前端与设置程序（Ubuntu 22.04）'
 rust_image=$(image rust 'FROM ubuntu:22.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*')
 # 工具链与 crate 缓存直接用本机的（rustc 自己只要 glibc 2.17），仓库的 rust-toolchain.toml 照样生效
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e RUSTUP_HOME=/rustup \
-  -e CARGO_TARGET_DIR=/src/target/linux-pkg/cargo -v "$root:/src" -v "$cargo_home:/cargo" -v "$rustup_home:/rustup" -w /src \
-  "$rust_image" /cargo/bin/cargo build --release --locked -p qingjian-linux-server -p qingjian-linux-ibus
+  -e CARGO_TARGET_DIR=/src/target/linux-pkg/cargo -e QINGJIAN_BUILD -v "$root:/src" -v "$cargo_home:/cargo" -v "$rustup_home:/rustup" -w /src \
+  "$rust_image" /cargo/bin/cargo build --release --locked -p qingjian-linux-server -p qingjian-linux-ibus -p qingjian-settings
 bin="$work/cargo/release"
 
 echo '==> 随包资源'
@@ -79,6 +85,9 @@ stage_core() {
   local dest=$1
   install -Dm755 "$bin/qingjian-linux-server" "$dest/usr/bin/qingjian-linux-server"
   install -Dm755 "$bin/qingjian-linux-ibus" "$dest/usr/bin/qingjian-linux-ibus"
+  install -Dm755 "$bin/qingjian-settings" "$dest/usr/bin/qingjian-settings"
+  install -Dm644 "$root/apps/settings/linux/qingjian-settings.desktop" \
+    "$dest/usr/share/applications/qingjian-settings.desktop"
   mkdir -p "$dest/usr/share/qingjian"
   cp -r "$resources" "$dest/usr/share/qingjian/resources"
   # 系统目录下的组件 IBus 直接认，不用 install.sh 那套 environment.d

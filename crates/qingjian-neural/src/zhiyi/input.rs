@@ -5,9 +5,6 @@ const CLS: u32 = 2;
 pub(super) const SEP: u32 = 1;
 const MASK: u32 = 4;
 
-/// 上文最多留最后这么多个 token。
-const CONTEXT_TOKENS: usize = 128;
-
 /// 每个候选最多这么多个 token。
 const CANDIDATE_TOKENS: usize = 16;
 
@@ -34,10 +31,9 @@ impl ChoiceScorer {
         candidates: &[&str],
     ) -> Result<Sequence, NeuralError> {
         let context = self.encode(context);
-        let (mut ids, mut units) = self.lead_and_slots(
-            &context[context.len().saturating_sub(CONTEXT_TOKENS)..],
-            typed,
-        );
+        let limit = self.format.choice_context_tokens;
+        let (mut ids, mut units) =
+            self.lead_and_slots(&context[context.len().saturating_sub(limit)..], typed);
         let mut markers = Vec::with_capacity(candidates.len());
         for candidate in candidates {
             let tokens = if self.format.compact {

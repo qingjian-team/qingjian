@@ -32,7 +32,7 @@ pub(super) fn ui_weight_fonts() -> Vec<PathBuf> {
     .collect()
 }
 
-pub(super) fn script_fonts(_locale: &str) -> Vec<PathBuf> {
+pub(super) fn script_fonts() -> Vec<PathBuf> {
     [
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",

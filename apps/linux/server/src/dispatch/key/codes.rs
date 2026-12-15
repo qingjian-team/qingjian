@@ -59,8 +59,14 @@ pub(crate) fn digit_key(virtual_key: u32) -> Option<usize> {
 }
 
 /// 协议保留小键盘来源，运算符保持半角。
-pub(crate) fn is_keypad(virtual_key: u32) -> bool {
-    (0x60..=0x6F).contains(&virtual_key)
+/// Linux 前端直接把 ASCII 键符放进 `virtual_key`，小写字母 `'a'..='o'` 与 ``'`'`` 落在
+/// Windows `VK_NUMPAD0..=VK_DIVIDE`（`0x60..=0x6F`）区间内，需按字符排除，避免注音下误当小键盘键。
+pub(crate) fn is_keypad(event: &KeyEvent) -> bool {
+    (0x60..=0x6F).contains(&event.virtual_key)
+        && matches!(
+            event.character,
+            None | Some('0'..='9' | '*' | '+' | ',' | '-' | '.' | '/')
+        )
 }
 
 /// 单击切换用的修饰键本身：按下时交给应用，不进 Engine。
@@ -125,5 +131,27 @@ mod tests {
         let underscore = KeyEvent::new(0, Some('_'), Default::default());
         assert_eq!(page_key(&plus, ('-', '=')), Some(1));
         assert_eq!(page_key(&underscore, ('-', '=')), None);
+    }
+
+    /// Linux 前端小写字母 `'a'..='o'`（`0x61..=0x6F`）与 ``'`'``（`0x60`）的键符和小键盘键码重叠，
+    /// 必须靠 `character` 区分，不能误判成小键盘。
+    #[test]
+    fn lowercase_ascii_and_backtick_are_not_keypad() {
+        use super::is_keypad;
+        for c in "`abcdefghijklmno".chars() {
+            let event = KeyEvent::new(c as u32, Some(c), Default::default());
+            assert!(!is_keypad(&event), "{c:?} 不应判为小键盘");
+        }
+        for (vk, ch) in [
+            (0x60, '0'),
+            (0x69, '9'),
+            (0x6A, '*'),
+            (0x6B, '+'),
+            (0x6E, '.'),
+            (0x6F, '/'),
+        ] {
+            let event = KeyEvent::new(vk, Some(ch), Default::default());
+            assert!(is_keypad(&event), "0x{vk:x} ({ch}) 应判为小键盘");
+        }
     }
 }

@@ -117,7 +117,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun setShuangpin(scheme: String, rawPreedit: Boolean): Frame = Frame.parse(Native.setShuangpin(handle, scheme, rawPreedit))
 
-    fun setWubi(on: Boolean, mixed: Boolean): Frame = Frame.parse(Native.setWubi(handle, on, mixed))
+    fun setWubi(on: Boolean, mixed: Boolean, clearOnEmpty: Boolean): Frame =
+        Frame.parse(Native.setWubi(handle, on, mixed, clearOnEmpty))
 
     fun setOptions(options: InputOptions): Frame = Frame.parse(Native.setOptions(handle, options.toJson()))
 
