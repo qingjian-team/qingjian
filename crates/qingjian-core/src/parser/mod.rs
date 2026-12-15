@@ -36,6 +36,7 @@ use std::cmp::Reverse;
 pub use error::ParseError;
 pub use segmentation::{Segmentation, Syllable};
 pub use syllable::{INITIALS, MAX_SYLLABLE_LEN, RARE_SYLLABLES, SYLLABLES};
+pub(crate) use trie::SyllableTrie;
 
 use syllable::{initial_lengths, zero_initial_syllables};
 use trie::SYLLABLE_TRIE;
@@ -76,6 +77,11 @@ pub fn umlaut_spelling(syllable: &str) -> Cow<'_, str> {
 /// `text` 能否切成每个音节都完整的拼音。只回答是否，不产生切分、不分配音节：
 /// 纠错要对上千个变体逐个问这个问题，先用它过滤，剩下的几个再做真正的切分。只认小写字母。
 pub fn is_fully_segmentable(text: &str) -> bool {
+    is_fully_segmentable_with_extra(text, None)
+}
+
+/// 同 [`is_fully_segmentable`]，附带模糊音补充音节表 `extra` 时一并认可其中的完整音节。
+pub(crate) fn is_fully_segmentable_with_extra(text: &str, extra: Option<&SyllableTrie>) -> bool {
     let n = text.len();
     if n == 0 {
         return false;
@@ -86,8 +92,14 @@ pub fn is_fully_segmentable(text: &str) -> bool {
         if !reachable[start] {
             continue;
         }
-        for len in SYLLABLE_TRIE.matches(&text[start..]).lengths() {
+        let rest = &text[start..];
+        for len in SYLLABLE_TRIE.matches(rest).lengths() {
             reachable[start + len] = true;
+        }
+        if let Some(extra) = extra {
+            for len in extra.matches(rest).lengths() {
+                reachable[start + len] = true;
+            }
         }
     }
     reachable[n]
@@ -96,8 +108,41 @@ pub fn is_fully_segmentable(text: &str) -> bool {
 /// 切分上限。简拼让歧义切分数量指数增长，每个位置只保留这么多种最优切分。
 const MAX_SEGMENTATIONS: usize = 8;
 
-/// 切分。返回按「音节少、不完整音节少、前面的音节长」排序的切分，最多 `MAX_SEGMENTATIONS` 种。
+/// 切分。返回按「音节少、不完整音节少、模糊补充音节少、前面的音节长」排序的切分，最多 `MAX_SEGMENTATIONS` 种。
 pub fn segment(input: &str) -> Result<Vec<Segmentation>, ParseError> {
+    segment_with_extra(input, None)
+}
+
+/// 同 [`segment`]，但将 `extra` 里的模糊音补充音节视为完整音节参与切分；同时保留标准音节表的最优完整切分，
+/// 避免长句里多处模糊碰撞把标准切分挤出 `MAX_SEGMENTATIONS`。
+pub(crate) fn segment_with_extra(
+    input: &str,
+    extra: Option<&SyllableTrie>,
+) -> Result<Vec<Segmentation>, ParseError> {
+    let Some(extra) = extra else {
+        return segment_inner(input, None);
+    };
+    let mut results = segment_inner(input, Some(extra))?;
+    if let Ok(standard) = segment_inner(input, None) {
+        let complete_std: Vec<Segmentation> = standard
+            .into_iter()
+            .filter(|s| s.incomplete_count() == 0)
+            .collect();
+        if let Some(preserved) = complete_std.first().cloned() {
+            results.extend(complete_std);
+            prune(&mut results);
+            if !results.contains(&preserved) && !results.is_empty() {
+                *results.last_mut().expect("non-empty") = preserved;
+            }
+        }
+    }
+    Ok(results)
+}
+
+fn segment_inner(
+    input: &str,
+    extra: Option<&SyllableTrie>,
+) -> Result<Vec<Segmentation>, ParseError> {
     let input = input.trim();
     if input.is_empty() {
         return Err(ParseError::Empty);
@@ -121,7 +166,7 @@ pub fn segment(input: &str) -> Result<Vec<Segmentation>, ParseError> {
     }];
     for (index, chunk) in chunks.iter().enumerate() {
         let is_last = index + 1 == chunks.len();
-        let options = segment_chunk(chunk, is_last);
+        let options = segment_chunk(chunk, is_last, extra);
         if options.is_empty() {
             return Err(ParseError::NoSegmentation);
         }
@@ -148,9 +193,11 @@ fn prune(segmentations: &mut Vec<Segmentation>) {
     segmentations.truncate(MAX_SEGMENTATIONS);
 }
 
-/// 音节少的优先；同音节数时不完整音节少的优先；再同则不含生僻音节的优先（`biangeng` 是 bian geng，不是 biang eng），
-/// 最后前面的音节越长越优先（贪心的结果排最前）。
-fn sort_key(segmentation: &Segmentation) -> (usize, usize, usize, usize, Vec<Reverse<usize>>) {
+/// 音节少的优先；同音节数时不完整音节少、模糊补充音节少的优先（`tuangou` 优先 `tuan gou` 而非 `tuang ou`）；
+/// 再同则不含生僻音节的优先（`biangeng` 是 bian geng，不是 biang eng），最后前面的音节越长越优先（贪心的结果排最前）。
+fn sort_key(
+    segmentation: &Segmentation,
+) -> (usize, usize, usize, usize, usize, Vec<Reverse<usize>>) {
     (
         segmentation.syllables.len(),
         // 用零声母简写顶出来的切分（`aquan` 的 `a` 当 `an`）排在真正的全拼切分后面：
@@ -161,6 +208,7 @@ fn sort_key(segmentation: &Segmentation) -> (usize, usize, usize, usize, Vec<Rev
             .filter(|s| s.implied.is_some() && !s.implied_separate)
             .count(),
         segmentation.incomplete_count(),
+        segmentation.fuzzy_count(),
         segmentation
             .syllables
             .iter()
@@ -176,7 +224,7 @@ fn sort_key(segmentation: &Segmentation) -> (usize, usize, usize, usize, Vec<Rev
 
 /// 切分不含 `'` 的一段：按位置做动态规划，每个位置只保留最优的几种前缀切分。
 /// `is_last` 是这一段是不是整串的最后一段：只有最后一段允许留一个残缺音节（`zho` → zhong / zhou）。
-fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
+fn segment_chunk(chunk: &str, is_last: bool, extra: Option<&SyllableTrie>) -> Vec<Segmentation> {
     let allow_partial = is_last;
     let n = chunk.len();
     let mut best: Vec<Vec<Segmentation>> = vec![Vec::new(); n + 1];
@@ -192,6 +240,13 @@ fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
         let matches = SYLLABLE_TRIE.matches(rest);
         // (长度, 是否完整音节)
         let mut tokens: Vec<(usize, bool)> = matches.lengths().map(|len| (len, true)).collect();
+        if let Some(extra) = extra {
+            for len in extra.matches(rest).lengths() {
+                if !tokens.contains(&(len, true)) {
+                    tokens.push((len, true));
+                }
+            }
+        }
         for len in initial_lengths(rest) {
             if !tokens.contains(&(len, true)) {
                 tokens.push((len, false));
@@ -237,8 +292,8 @@ fn segment_chunk(chunk: &str, is_last: bool) -> Vec<Segmentation> {
                 .collect();
             best[start + eaten].extend(extended);
         }
-        // 整个剩余部分作为未打完的音节（`zho` → zhong / zhou …）。它本身是完整音节或纯声母时已经在上面了。
-        let rest_is_complete = matches.lengths().next_back() == Some(rest.len());
+        // 整个剩余部分作为未打完的音节（`zho` → zhong / zhou …）。它本身是完整音节（含模糊音补充音节）或纯声母时已经在上面了。
+        let rest_is_complete = tokens.contains(&(rest.len(), true));
         if allow_partial
             && matches.whole_is_prefix
             && !rest_is_complete
@@ -421,5 +476,44 @@ mod tests {
         );
         assert_eq!(segment("v").unwrap_err(), ParseError::NoSegmentation);
         assert_eq!(segment("kaiv").unwrap_err(), ParseError::NoSegmentation);
+    }
+
+    #[test]
+    fn fuzzy_extra_trie_completes_virtual_syllables_without_evicting_standard() {
+        let extra_list = crate::fuzzy::FuzzyRules::ALL.virtual_syllables();
+        let extra = SyllableTrie::build(&extra_list);
+        let joined_extra = |input: &str| -> Vec<String> {
+            segment_with_extra(input, Some(&extra))
+                .unwrap()
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        // 模糊补充音节完整切分，且不叠出同长的未打完前缀（`din…`）
+        assert_eq!(joined_extra("zuangtai")[0], "zuang tai");
+        assert!(joined_extra("zuangtai").contains(&"zu ang tai".to_owned()));
+        assert_eq!(joined_extra("lenjing")[0], "len jing");
+        assert_eq!(joined_extra("yidin")[0], "yi din");
+        assert!(!joined_extra("yidin").contains(&"yi din…".to_owned()));
+        assert_eq!(joined_extra("fui")[0], "fui");
+        assert!(is_fully_segmentable_with_extra("lenjing", Some(&extra)));
+        assert!(!is_fully_segmentable("lenjing"));
+        // 同音节数时标准音节优先于模糊补充音节（`tuan gou` 先于 `tuang ou`）
+        assert_eq!(joined_extra("tuangou")[0], "tuan gou");
+        assert_eq!(joined_extra("yuangong")[0], "yuan gong");
+        assert_eq!(joined_extra("xuangao")[0], "xuan gao");
+        // 长句含多处模糊碰撞时，标准完整切分不会被挤出 MAX_SEGMENTATIONS
+        let long = "riezhanzhengshiniawodefuairiexiniama";
+        let segs = segment_with_extra(long, Some(&extra)).unwrap();
+        assert!(segs.len() <= MAX_SEGMENTATIONS);
+        let std_best = segment(long)
+            .unwrap()
+            .into_iter()
+            .find(|s| s.incomplete_count() == 0)
+            .unwrap();
+        assert!(
+            segs.contains(&std_best),
+            "standard segmentation evicted: {segs:?}"
+        );
     }
 }

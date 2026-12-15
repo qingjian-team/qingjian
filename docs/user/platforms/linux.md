@@ -1,46 +1,22 @@
 ---
 title: Linux
 order: 2
-description: 在 Linux（以及 FreeBSD）上安装青简：Fcitx5 预编译包、Fcitx5 / IBus 与 Fcitx4 源码安装、首次输入、更新与卸载，以及与电脑版的不同之处。
+description: 在 Linux（以及 FreeBSD）上安装青简：deb / rpm 系统包、AppImage、Fcitx5 / IBus 与 Fcitx4 源码安装、首次输入、更新与卸载，以及与电脑版的不同之处。
 ---
 
-青简 Linux 版作为 Fcitx5、IBus 或 Fcitx4 的一个输入法运行，候选使用输入法框架自己的候选面板。目前需要在终端中安装；源码安装可以让青简的后台服务随登录自动启动，预编译包要每次登录后手动启动。
+青简 Linux 版作为 Fcitx5、IBus 或 Fcitx4 的一个输入法运行，候选使用输入法框架自己的候选面板。按你的发行版挑一种装法即可：
 
-- Debian、Ubuntu、Fedora 可以装 deb / rpm 包，随登录自动启动，见下文「deb / rpm 包」一节。
-- 较新的发行版（Debian 13、Ubuntu 25.04、Fedora 42、Arch 及以后）也可以用 AppImage：一个文件、不用管理员权限，随登录自动启动，见下文「AppImage」一节。
-- Fcitx5 提供 Ubuntu 26.04 预编译包，其他发行版用源码安装。已验证 Ubuntu 26.04 的 GNOME 桌面（Wayland）上 GTK4、Qt6 应用与 Firefox。
-- IBus（GNOME 自带的输入法框架）用源码安装，不用换框架。已验证按键、候选与上屏，各类应用里的表现尚未逐个验证。
-- Fcitx4 提供 Ubuntu 22.04 源码安装，已验证 GTK3 文本框输入。
-- FreeBSD 15.1 上用 Fcitx5 源码安装验证过 XFCE 与 KDE Plasma 的 X11 会话，以及 sway 下的 Wayland 应用。
+- **deb / rpm 系统包（推荐 Debian、Ubuntu、Fedora）**：通过 `apt` / `dnf` 安装，包含后台服务、IBus 前端、Fcitx5 插件、设置程序与随包词库，登录后自动启动，见下文「deb / rpm 包」一节。
+- **AppImage（推荐 Arch 及其他较新发行版，或不想用管理员权限）**：单文件包含后台服务、Fcitx5 插件、设置程序与随包词库，适合 Debian 13、Ubuntu 25.04、Fedora 42、Arch 及以后，登录后自动启动，见下文「AppImage」一节。
+- **源码安装**：适合 Ubuntu 24.04 等 Fcitx5 低于 5.1.8 的老发行版、Fcitx4 用户与 FreeBSD 15.1，见下文「源码安装」两节。
 
 支持本机候选、学习、本地整句模型与可选的 AI 服务，附带青简设置程序（应用菜单的「青简设置」，与 `config.toml` 是同一份配置，改完约一秒内生效，只有拼音显示位置与输入日志要重启服务）。与 macOS / Windows 的差别见 [平台差异](differences.md)。
 
-## Fcitx5 预编译包（Ubuntu 26.04）
-
-Fcitx5 下，青简按顺序处理已输入的按键；未确认的编码不会因等待超时而改为英文字母输出。切换窗口或进入密码框后，旧窗口尚未完成的输入不会补到新窗口。后台服务崩溃或无响应时，未确认的输入可能被丢弃，需要重新输入。
-
-在 GNOME「文本编辑器」等 GTK4 应用中，未用于选词或其他输入法操作的数字、空格、回车、方向键与编辑快捷键交由应用正常处理。为兼容这类应用，青简会在原始按键请求内等待处理结果；每次请求的总等待预算为 200 毫秒，包括前面排队的事件，超时就中断连接并丢弃未确认的输入，不会继续等待后台服务的长超时。服务恢复后可重新输入。
-
-预编译包在 Ubuntu 26.04（x86_64）上构建，与系统的 Fcitx5 版本绑定；其他发行版请用下一节的源码安装。先装好 Fcitx5 与应用的输入支持：
-
-```sh
-sudo apt install python3 fcitx5 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
-```
-
-从[下载页](https://qingjian.app/download)下载名字以 `linux-x86_64.tar.gz` 结尾的包，解压后在解出的目录里执行：
-
-```sh
-./install.sh
-
-# 启动青简，保持此终端开着
-~/.local/bin/qingjian-linux-server
-```
-
-之后按下文[首次输入](#首次输入)添加输入法。
+Fcitx5 下，青简按顺序处理已输入的按键；未确认的编码不会因等待超时而改为英文字母输出。切换窗口或进入密码框后，旧窗口尚未完成的输入不会补到新窗口。在 GNOME Wayland（IBus 前端）、KDE / Sway Wayland、GTK4 等客户端中，未用于选词或其他输入法操作的快捷键与编辑键在原按键请求内同步交还应用（每次请求总等待预算 200 毫秒）；后台服务崩溃或未启动时，新按键直接交还应用，服务恢复后可重新输入。
 
 ## deb / rpm 包（Debian、Ubuntu、Fedora）
 
-[GitHub Release](https://github.com/qingjian-team/qingjian/releases/latest) 上另有 deb 与 rpm 包，每种两个：`qingjian` 是青简本体（后台服务、IBus 前端与词库），`qingjian-fcitx5` 是 Fcitx5 插件。用 IBus 只装前一个，用 Fcitx5 两个都装。装好后青简随登录自动启动，不用开终端。
+从 [GitHub Release](https://github.com/qingjian-team/qingjian/releases/latest) 下载对应发行版的两个包：`qingjian` 是青简本体（后台服务、IBus 前端、设置程序与随包词库），`qingjian-fcitx5` 是 Fcitx5 插件。用 IBus 只装前一个，用 Fcitx5 两个都装。装好后青简随登录自动启动，不用开终端。
 
 ```sh
 # Debian / Ubuntu
@@ -50,8 +26,9 @@ sudo apt install ./qingjian-<版本>-linux-x86_64.deb ./qingjian-fcitx5-<版本>
 sudo dnf install ./qingjian-<版本>-linux-x86_64.rpm ./qingjian-fcitx5-<版本>-linux-x86_64.rpm
 ```
 
-- `qingjian` 在 Debian 12、Ubuntu 22.04 及以后都能装；`qingjian-fcitx5` 要较新的 Fcitx5，只有 Debian 13、Ubuntu 25.04、Fedora 42 及以后装得上，更早的系统请用 IBus 或源码安装。
+- `qingjian` 在 Debian 12、Ubuntu 22.04 及以后都能装；`qingjian-fcitx5` 要较新的 Fcitx5（≥ 5.1.8），只有 Debian 13、Ubuntu 25.04、Fedora 42 及以后装得上，更早的系统请用 IBus 或源码安装。
 - IBus 装完要重新登录一次才看得到青简。
+- 更新：下载新版本的包，重新执行上面的 `apt install` / `dnf install` 即可。
 - 卸载：`sudo apt remove qingjian qingjian-fcitx5` 或 `sudo dnf remove qingjian qingjian-fcitx5`，设置与学习数据保留。
 
 ## AppImage
@@ -77,7 +54,7 @@ chmod +x ~/Applications/qingjian-*-linux-x86_64.AppImage
 - **挪动或改名 AppImage 文件后**，再运行一次 `install`：自动启动与菜单项记的是它原来的位置。
 - **更新**：用新版本的文件替换旧文件（保持同一个路径和文件名最省事），注销重新登录或运行一次 `install`，然后重启 Fcitx5。
 - **卸载**：运行 `qingjian-*-linux-x86_64.AppImage uninstall`，再重启 Fcitx5；之后可以删掉这个文件。配置、个人词库和学习数据会保留。
-- 已经用源码安装或预编译包装过青简的，先卸载那一份再装 AppImage；两份同时装会互相顶替，安装时会提示。
+- 已经用源码安装或旧版预编译包装过青简的，先卸载那一份再装 AppImage；两份同时装会互相顶替，安装时会提示。
 - 系统缺少 FUSE、提示无法挂载时，先运行 `export APPIMAGE_EXTRACT_AND_RUN=1` 再执行上面的命令。
 
 ## Fcitx5 与 IBus 源码安装
@@ -175,7 +152,7 @@ apps/linux/scripts/install.sh --fcitx4
 
 ## 五笔与自制方案
 
-从应用菜单打开「青简设置」，或运行 `~/.local/bin/qingjian-settings`。Fcitx5 用户也可以在 Fcitx5 配置工具中选中「青简」，点击配置图标直接打开青简设置。在「输入 → 形码」选择「五笔（86）」；只用五笔时把「拼音」设为「关」，保留拼音则是五笔拼音混输。无需重启服务。
+从应用菜单打开「青简设置」，或在终端运行 `qingjian-settings`（源码安装为 `~/.local/bin/qingjian-settings`）。Fcitx5 用户也可以在 Fcitx5 配置工具中选中「青简」，点击配置图标直接打开青简设置。在「输入 → 形码」选择「五笔（86）」；只用五笔时把「拼音」设为「关」，保留拼音则是五笔拼音混输。无需重启服务。
 
 较旧的 Fcitx5 配置工具（例如 Ubuntu 24.04 附带的 `fcitx5-config-qt 5.1.4`）会先显示一个带配置按钮的窗口，需再点一次才能打开青简设置。升级到支持直接启动外部设置的新版本配置工具后，才会跳过这层窗口；只重启 Fcitx5 不会改变该行为。
 
@@ -197,10 +174,11 @@ fcitx5 -r -d >> "$log_dir/fcitx5.log" 2>&1
 
 ## 更新与卸载
 
-更新：关掉运行青简的终端，重新执行对应的安装命令（预编译包下载新包后再执行 `./install.sh`），然后重启 Fcitx 并重新启动青简。
-安装时会检查文件；你改过的安装文件会提示保留，请先备份。
+- **deb / rpm 包**：直接用新包重新执行 `apt install` / `dnf install` 更新；卸载执行 `sudo apt remove qingjian qingjian-fcitx5` 或 `sudo dnf remove qingjian qingjian-fcitx5`。
+- **AppImage**：用新文件替换旧文件后重新执行 `install`（见上文「AppImage」一节）；卸载执行 `uninstall` 后重启 Fcitx5。
+- **源码安装**：重新执行对应的安装命令即可更新（手动启动的先关掉运行青简的终端，安装完重启 Fcitx）；安装时会检查文件，你改过的安装文件会提示保留，请先备份。
 
-卸载：
+源码安装卸载：
 
 ```sh
 apps/linux/scripts/uninstall.sh
@@ -208,5 +186,5 @@ apps/linux/scripts/uninstall.sh
 apps/linux/scripts/uninstall.sh --prefix /安装时的绝对路径
 ```
 
-预编译包用包里的 `./uninstall.sh`。卸载会停掉随登录启动的青简服务；手动启动的要自己关掉那个终端。之后重启 Fcitx，用 IBus 的注销后重新登录一次。卸载保留设置、个人词库、学习数据与其他输入法。
-系统里另外装过青简（比如旧版的 deb 包）时，重新登录后以源码安装的这份为准；想换回那一份，运行卸载脚本后再重新登录。
+卸载会停掉随登录启动的青简服务；手动启动的要自己关掉那个终端。之后重启 Fcitx，用 IBus 的注销后重新登录一次。卸载保留设置、个人词库、学习数据与其他输入法。
+系统里另外装过青简（比如 deb / rpm 包）时，重新登录后以源码安装的这份为准；想换回那一份，运行卸载脚本后再重新登录。

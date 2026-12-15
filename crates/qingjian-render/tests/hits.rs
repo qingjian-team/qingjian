@@ -183,3 +183,71 @@ fn reversed_vertical_puts_the_first_candidate_at_the_bottom() {
         assert_eq!(flipped.content_height, upright.content_height, "{name}");
     }
 }
+
+#[test]
+fn horizontal_keeps_stable_height_across_annotations() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let base = scenes::nihao();
+
+    // 1. 高亮候选有译文
+    let with_gloss = qingjian_render::Frame {
+        keep_annotation_line: true,
+        ..base.clone()
+    };
+    // 2. 高亮候选无译文，其余候选有译文
+    let mut unglossed_highlight = with_gloss.clone();
+    if let Some(first) = unglossed_highlight.rows.first_mut() {
+        first.annotation.clear();
+    }
+    // 3. 整页都无译文（开启译文显示时仍应保住同一高度）
+    let mut no_gloss_page = with_gloss.clone();
+    for row in &mut no_gloss_page.rows {
+        row.annotation.clear();
+    }
+    // 4. 关掉译文显示且整页无译文（基础主题不应白占译文行）
+    let gloss_disabled = qingjian_render::Frame {
+        keep_annotation_line: false,
+        ..no_gloss_page.clone()
+    };
+
+    for theme in Theme::builtins() {
+        let name = theme.id();
+        let h_with = renderer
+            .render(&with_gloss, Layout::Horizontal, theme, 2.0)
+            .unwrap()
+            .content_height;
+        let h_hl_empty = renderer
+            .render(&unglossed_highlight, Layout::Horizontal, theme, 2.0)
+            .unwrap()
+            .content_height;
+        let h_page_empty = renderer
+            .render(&no_gloss_page, Layout::Horizontal, theme, 2.0)
+            .unwrap()
+            .content_height;
+        assert_eq!(
+            h_hl_empty, h_with,
+            "{name}: 横排切到无译文高亮候选时高度跳动"
+        );
+        assert_eq!(
+            h_page_empty, h_with,
+            "{name}: 横排开启译文但当页无译文时高度跳动"
+        );
+    }
+
+    let h_enabled = renderer
+        .render(&no_gloss_page, Layout::Horizontal, &Theme::light(), 2.0)
+        .unwrap()
+        .content_height;
+    let h_disabled = renderer
+        .render(&gloss_disabled, Layout::Horizontal, &Theme::light(), 2.0)
+        .unwrap()
+        .content_height;
+    assert!(
+        h_disabled < h_enabled,
+        "关掉译文且无译文时不应多占译文行高: disabled={h_disabled} enabled={h_enabled}"
+    );
+}

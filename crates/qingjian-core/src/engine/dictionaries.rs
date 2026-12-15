@@ -13,6 +13,7 @@ impl Engine {
     /// 自定义短语不受影响——那是用户自己写下的原文，屏蔽词管的是词库带进来的东西。
     pub fn set_blocked_words(&mut self, words: Vec<String>) {
         self.blocked = words.into_iter().filter(|w| !w.is_empty()).collect();
+        self.invalidate_choice_snapshot();
     }
 
     /// 现在的屏蔽词。
@@ -30,6 +31,7 @@ impl Engine {
             return false;
         }
         self.blocked.push(word.to_owned());
+        self.invalidate_choice_snapshot();
         true
     }
 

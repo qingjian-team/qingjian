@@ -23,4 +23,12 @@ pub struct CodeRules {
     /// 混输时优先形码候选并在满码后顶字续输，未配置时关闭。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mixed_top: Option<bool>,
+
+    /// 候选旁显示形码编码（纯形码与混输均生效，未配置时关闭）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_code: Option<bool>,
+
+    /// 纯形码满码空码后再敲字母自动清空错码重起，未配置时关闭。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clear_on_empty: Option<bool>,
 }

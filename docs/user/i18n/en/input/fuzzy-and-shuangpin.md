@@ -58,8 +58,8 @@ How the schemes differ:
 - **The `;` key**: in Microsoft / Sogou / Ziguang, `;` is ing: when an initial is left on its own at the end of the pinyin, `;` acts as pinyin (`x;` → xing); otherwise it's still punctuation.
 - **ü**: in Microsoft / Sogou the ü key is `y`: `ny` / `ly` give 女 / 绿, and `jy` / `qy` / `xy` / `yy` decode to ju / qu / xu / yu; the usual `ju` / `qu` / `xu` / `yu` still work. Other schemes also accept their ü key combined with j / q / x / y, but an existing reading of the same keys takes priority (Microsoft `jv` is still jue, Xiaolang `jv` is still jing).
 - **Zhineng ABC**: the retroflex initials are `a` for zh, `e` for ch and `v` for sh (`ai` → zhi, `ei` → chi, `vi` → shi).
-- **Xiaolang**: the retroflex initials are `e` for zh, `i` for ch and `v` for sh; `x` is ü (`lx` → lü, `nx` → nü, `jx` → ju); `v` doubles as the finals uai and ing; finals not in the key table are typed with their full-pinyin keys. `en` and `eng` share a code (`un`) and are treated as en; `dia` / `dai` share a code and are treated as dai, `lia` / `lai` as lai, and `nen` / `niang` as niang.
-- **Shoudao**: the retroflex initials are `v` for zh, `i` for ch and `e` for sh; zero-initial syllables double the first letter or follow full pinyin (`aa` `ai` `an` `ao` `oo` `ou` `en` `er`), ang is `ay`, and e / ei / eng are led by `u` (`ue` `ui` `uf`); ue is on `l` (`jl` → jue) and üe has its own key `b` (`lb` → lüe). `den` / `dia` share a code (`dk`) and are treated as den.
+- **Xiaolang**: the retroflex initials are `e` for zh, `i` for ch and `v` for sh; `x` is ü (`lx` → lü, `nx` → nü, `jx` → ju); `v` doubles as the finals uai and ing; finals not in the key table are typed with their full-pinyin keys. Syllables that share a code, such as `en` / `eng` (`un`), `dia` / `dai`, `lia` / `lai` and `nen` / `niang`, are all offered and compete in candidates and sentences.
+- **Shoudao**: the retroflex initials are `v` for zh, `i` for ch and `e` for sh; zero-initial syllables double the first letter or follow full pinyin (`aa` `ai` `an` `ao` `oo` `ou` `en` `er`), ang is `ay`, and e / ei / eng are led by `u` (`ue` `ui` `uf`); ue is on `l` (`jl` → jue) and üe has its own key `b` (`lb` → lüe). `den` / `dia` share a code (`dk`), and both are offered in candidates and sentences.
 - **Pinyin Jiajia**: the retroflex initials are `v` for zh, `u` for ch and `i` for sh (ch / sh are the reverse of Xiaohe and Ziranma); frequent finals sit on the home row: ai→S, ao→D, an→F, ang→G, ei→W, en→R, eng→T, with ing on `q`; ü is on `v` (`nv` 女, `lv` 绿) and üe on `x` (`jx` → jue, `nx` → nüe); zero-initial syllables are mainly doubled (`aa` `as` `af`, `ee` `er` `eq`, `oo` `op`; note that en is `er` and er is `eq`), with the o prefix also accepted (`oa` `oe`); the `;` key isn't used.
 - **Ziguang**: the retroflex initials are `u` for zh, `a` for ch and `i` for sh (`ui` → zhi, `ai` → chi, `ii` → shi; `a` and `i` double as finals); `;` is ing; ü is on `v` (`nv` 女, `lv` 绿), and üe shares `n` with ue and ui (`jn` → jue, `yn` → yue, `gn` → gui); zero-initial syllables are only `o` + the final key, with neither doubled vowels (`aa` is cha) nor doubled finals `ii` `uu` (those are shi and zhu).
 
@@ -79,15 +79,16 @@ Supported on macOS and Windows; on Windows, the candidate window must be drawn b
 
 ## Dachen Zhuyin
 
-Supported on Windows and Linux (Android also has a Zhuyin keyboard), not yet on macOS. With 拼音 (Pinyin) set to 大千注音 (Dachen Zhuyin) under 设置 → 输入 (Settings → Input), you type Zhuyin symbols on the Dachen keyboard layout, and candidates share the same dictionary as full pinyin. While typing, the keys become:
+Supported on Windows, macOS and Linux (Android also has a Zhuyin keyboard). With 拼音 (Pinyin) set to 大千注音 (Dachen Zhuyin) under 设置 → 输入 (Settings → Input), you type Zhuyin symbols on the Dachen keyboard layout, and candidates share the same dictionary as full pinyin. While typing, the keys become:
 
 | Action | Keys |
 |---|---|
-| Commit the highlighted candidate | `Enter` |
+| Commit the highlighted candidate | `Enter` (on Windows and Linux you can change it in the shortcut settings) |
 | Commit the Zhuyin symbols as typed | `Shift + Enter` |
-| First tone / neutral tone | `Space` |
-| Tones and symbols (keep typing, don't pick) | Number keys, `-` `;` `,` `.` `/` |
+| First tone / neutral tone | `Space` (press `Space` again after the tone to pick) |
+| Tones and symbols (keep typing, don't pick) | Main-keyboard number keys, `-` `;` `,` `.` `/` |
+| Common punctuation (avoiding the final keys) | `Ctrl + ,` (，), `Ctrl + .` (。), `Ctrl + ;` (；), `Ctrl + /` or `Ctrl + '` (、), `Ctrl + -` (——) |
+| Type digits and operators directly | Numeric keypad digits and operators |
 
-The Dachen keyboard assigns the number keys and `- ; , . /` to Zhuyin symbols and tones, so with Zhuyin these keys no longer pick words; use `Enter` to pick, and `Space` is the first tone.
+The Dachen keyboard assigns the main-keyboard number keys and `- ; , . /` to Zhuyin symbols and tones, so with Zhuyin the number keys don't pick words directly (after moving to a candidate with the arrow keys, numbers pick); use `Enter` to pick. `Space` adds the first tone when the tone is missing; after the tone, `Space` picks. For the punctuation those keys take over, use `Ctrl + , . ; / ' -`; digits can come from the numeric keypad.
 For a syllable typed with a tone, words with that tone come first (ㄇㄚ with the first tone gives 妈 first, ㄇㄚˇ gives 马 first), and sentences are converted by tone too (ㄨㄛˇ ㄒㄧㄤˇ ㄇㄞˋ gives 我想卖); without a tone there's no restriction.
-On Linux you can also press `Space` after the tone to pick.

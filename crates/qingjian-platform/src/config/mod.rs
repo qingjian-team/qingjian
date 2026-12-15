@@ -23,6 +23,7 @@ mod optional_key_combo;
 mod page_keys;
 mod phrases;
 mod preedit_mode;
+mod quick_select;
 mod retired;
 mod scheme;
 mod shift_letter;
@@ -70,12 +71,13 @@ pub use key_hint_mode::KeyHintMode;
 pub use layout_mode::LayoutMode;
 pub use legacy_traditional::LegacyTraditional;
 pub use log_level::LogLevel;
-pub use model::{LocalModel, LocalModelConfig, ZhiyiTier};
+pub use model::{LocalModel, LocalModelConfig, ModelFilesStamp, ZhiyiTier, model_dir_stamp};
 pub use modifiers::Modifiers;
 pub use numpad_digit::NumpadDigit;
 pub use page_keys::PageKeys;
 pub use phrases::{export_phrases, import_phrases};
 pub use preedit_mode::PreeditMode;
+pub use quick_select::QuickSelectKeys;
 pub use scheme::{Scheme, scheme_label, scheme_name};
 pub use shift_letter::ShiftLetter;
 pub use shortcut::ShortcutConfig;
@@ -132,6 +134,9 @@ pub struct Config {
 
     /// 各形码方案的按键规则（`[code.<id>]`），按方案 id；没写的方案按它自己的 `scheme.toml`。
     pub code: BTreeMap<String, CodeRules>,
+
+    /// 按主题记住的自定义字体（`[theme_fonts]`，键为主题 id，值为字族名；空串或未写为「跟随主题」）。
+    pub theme_fonts: BTreeMap<String, String>,
 }
 
 /// 模板的 `[apps]` 一节（Linux）：应用按 fcitx5 认到的名字（X11 是 WM_CLASS，Wayland 是 app_id）。
@@ -271,6 +276,9 @@ theme = "qingjian"
 # `u` 模式候选旁那行小字（笔顺 / 读音）显不显示。缺省显示：笔画打错位时那里给标准笔顺，
 # 照着就能看出哪一笔敲错了；关掉后候选更干净，也就没有这句提示
 u_mode_stroke_hint = true
+# v 模式的参数打 `cb` 时换成剪贴板内容（`vstat;cb`、`vtrans;sort;cb` 都认），只有自己打了 `cb` 才读。
+# 缺省关：关着时 `cb` 只是普通参数。目前只有 Windows 接了系统剪贴板
+v_mode_clipboard_cb = false
 layout = "vertical"
 # 横排时 ↑ / ↓ 把单行展开成 6 行矩阵并换行（一行一页候选），← / → 改为在候选之间移动（拼音光标用 ⌥←/→、⌘←/→），
 # Esc 第一下先收回单行。缺省 false：横排下 ↑ / ↓ 逐个移动高亮、← / → 移动拼音光标，与以前一样。只有 macOS 用
@@ -340,17 +348,21 @@ full_width_punctuation = true
 # 英文模式下的同一件事，中英各记一份，状态条切的是当前模式那份；只有 Windows 用
 english_full_width_punctuation = false
 # 敲左括号、左引号、左书名号时连右半边一起补上，光标停在中间；紧接着敲右半边跳过补上的那个，刚补完就退格两个一起删。
-# 中文与日文模式一份（缺省开），英文模式一份（缺省关：代码编辑器自己会补）。Windows 与 Android 用
-pair_punctuation = true
+# 中文与日文模式一份（Windows 与 Android 缺省开；macOS 缺省关，打开时要在系统设置里允许辅助功能），英文模式一份（缺省关：代码编辑器自己会补）
+# pair_punctuation = true
 english_pair_punctuation = false
 # 中文标点开着也保持半角的符号，几个连写；比如写 "`" 让 ` 键出反引号而不是间隔号 ·。缺省空
 half_width_symbols = ""
 # 组句中敲会转全角的标点（, . ? ! 等，翻页键除外）先把高亮候选上屏、再补该标点（nihao, 一气打完「你好，」）；
 # 缺省 false：标点进英文直输段，与以前一致
 punct_commits = false
-# 辅码触发键：拼音打完之后敲它进辅码态，之后敲的字母按码表缩小候选范围；缺省是分号
+# 辅码输入模式：trigger 引导键模式（缺省，按触发键进辅码态）/ direct 万象式直接辅码（仅双拼生效：第 3 码直接作 1 位辅码，4 码后按聚拢键锁为「2 码双拼 + 2 码辅码」单字；全拼下自动回退引导键模式）
+aux_code_mode = "trigger"
+# 辅码触发键：引导键模式下拼音打完之后敲它进辅码态，之后敲的字母按码表缩小候选范围；缺省是分号
 # 单个可见字符，字母、数字与翻页键不能当触发键；微软 / 搜狗双拼里分号先当 ing 的韵母键
 aux_code_key = ";"
+# 直接辅码聚拢键：双拼直接辅码下 4 码后敲它将前 4 码锁定为「2 码双拼 + 2 码辅码」单字；缺省是斜杠 /
+aux_code_gather_key = "/"
 # 候选上是否显示码（方括号紧跟在候选词后面，如「鹤[rbm] crane」）。缺省关
 aux_code_show = false
 # 辅码态下码段是否只调顺序、不筛候选：true 时码段对不上的词留到后面，一个都对不上还会按音节拼出提示词。
@@ -435,6 +447,9 @@ extra_candidate_navigation = false
 # 不能用 Ctrl / Alt / Win 组合、字母数字、翻页键；两项不能相同。空格或回车让出去后又没配给另一项，组句时按它不做事。Windows、Linux 用
 commit_candidate = "space"
 commit_raw = "enter"
+# 组句时直接选当前页第 2 / 第 3 个候选的符号键（常见 ";" 与 "'"，也可用 "," 等单符号），空串关闭（缺省）
+select_second = ""
+select_third = ""
 "#,
     template_shortcut_keys!(),
     r#"
@@ -550,6 +565,22 @@ impl Config {
     /// 用户给形码方案 `id` 改的按键规则；没改过时全是 `None`。
     pub fn code_rules(&self, id: &str) -> CodeRules {
         self.code.get(id).copied().unwrap_or_default()
+    }
+
+    /// 当前主题生效的自定义字族名；空串表示「跟随主题」（主题未指定时用系统字体）。
+    ///
+    /// 优先取 `[theme_fonts]` 里当前主题自己的记录（显式写 `""` 也算命中，不再吃旧全局值）；
+    /// 未记时回退到旧版 `[general] font`，等用户在设置里切主题或改字体时再自动迁到原主题名下。
+    pub fn active_font(&self) -> &str {
+        self.font_for_theme(self.general.theme_id())
+    }
+
+    /// 指定主题 `theme_id` 生效的自定义字族名（规则同 [`Self::active_font`]）。
+    pub fn font_for_theme(&self, theme_id: &str) -> &str {
+        if let Some(font) = self.theme_fonts.get(theme_id) {
+            return font.trim();
+        }
+        self.general.font.trim()
     }
 
     /// 读配置。文件不存在按默认值；存在但解析失败报错，不要静默吞掉用户的笔误。

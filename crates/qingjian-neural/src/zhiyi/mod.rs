@@ -8,6 +8,7 @@
 mod bpe;
 mod candle_forward;
 mod choice_model;
+mod cpu_fast;
 mod encoder;
 mod forward;
 mod head;
@@ -15,21 +16,26 @@ mod input;
 mod mask;
 #[cfg(feature = "zhiyi-onnx")]
 mod onnx_forward;
+mod profile;
 mod readings;
+mod tokenizer;
+mod unigram;
 mod weights;
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use qingjian_core::ChoiceProfile;
 use serde::Deserialize;
 
 use crate::NeuralError;
-use bpe::Bpe;
 use candle_forward::CandleForward;
+use cpu_fast::CpuForward;
 use forward::Forward;
 use input::Sequence;
 use readings::Readings;
+use tokenizer::Tokenizer;
 
 /// `unified_vocab.json` 里用得上的部分。
 #[derive(Deserialize)]
@@ -56,6 +62,10 @@ struct UnifiedVocab {
     /// 整句序列里「前缀 + 上文」最多这么多个 token。
     #[serde(default)]
     max_context_tokens: usize,
+
+    /// 选词序列里上文最多这么多个 token（未写时缺省 128；pumpkin-1202 为 256）。
+    #[serde(default)]
+    choice_context_tokens: usize,
 }
 
 /// 序列拼法，见 [`UnifiedVocab`] 同名字段。
@@ -64,21 +74,15 @@ struct Format {
 
     context_prefix: String,
 
-    compose_context_tokens: usize,
-}
+    choice_context_tokens: usize,
 
-impl Format {
-    /// 整句字分布在 Core 词图里的权重，`None` 用 Core 的缺省（1.4V2-Long-L12 上定的 0.5）。
-    /// zhen-feather 在开发集上扫过：0.4 时不带上文首选 +0.5（显著）、回归集全过；0.3 以下回归集掉「哭嘻嘻」。
-    fn emission_weight(&self) -> Option<f64> {
-        self.compact.then_some(0.4)
-    }
+    compose_context_tokens: usize,
 }
 
 /// 加载好的选词模型。
 pub struct ChoiceScorer {
     forward: Box<dyn Forward>,
-    tokenizer: Bpe,
+    tokenizer: Tokenizer,
     /// 拼音单元名（`f:zhong` / `p:g`）→ 单元号。
     units: HashMap<String, u32>,
     /// 英文字母表，单元号是 `units.len()` + 下标。
@@ -90,12 +94,23 @@ pub struct ChoiceScorer {
     readings: Readings,
 
     format: Format,
+
+    profile: ChoiceProfile,
 }
 
 impl ChoiceScorer {
-    /// safetensors 版：加载时把线性层量化成 Q8_0，要一两秒。
+    /// safetensors 版：在支持 Q8 SIMD 的 CPU 上默认走纯 Rust 零拷贝快路径，
+    /// 设 `QINGJIAN_NEURAL_DEVICE=metal` 或 `candle` 时走 candle 后端。
     pub fn load(dir: &Path) -> Result<Self, NeuralError> {
-        Self::with_forward(dir, Box::new(CandleForward::load(dir)?))
+        let force_candle = std::env::var("QINGJIAN_NEURAL_DEVICE")
+            .ok()
+            .is_some_and(|v| v.eq_ignore_ascii_case("metal") || v.eq_ignore_ascii_case("candle"));
+        let forward: Box<dyn Forward> = if !force_candle {
+            Box::new(CpuForward::load(dir)?)
+        } else {
+            Box::new(CandleForward::load(dir)?)
+        };
+        Self::with_forward(dir, forward)
     }
 
     /// int8 ONNX 版：`runtime` 是 ONNX Runtime 动态库（`onnxruntime.dll`），CPU 跑 `threads` 个线程。
@@ -107,13 +122,21 @@ impl ChoiceScorer {
 
     fn with_forward(dir: &Path, forward: Box<dyn Forward>) -> Result<Self, NeuralError> {
         let vocab: UnifiedVocab = read_json(&dir.join("unified_vocab.json"))?;
-        let tokenizer = Bpe::load(&dir.join("tokenizer.json"))?;
+        let tokenizer = Tokenizer::load(&dir.join("tokenizer.json"))?;
         let chars: HashMap<char, u32> = vocab
             .chars
             .iter()
             .enumerate()
             .filter_map(|(i, text)| Some((text.chars().next()?, i as u32)))
             .collect();
+        let (family, profile) =
+            profile::resolve(dir, vocab.choice_compact, vocab.choice_context_tokens);
+        tracing::debug!(?family, ?profile, "zhiyi model profile resolved");
+        let choice_context_tokens = if vocab.choice_context_tokens > 0 {
+            vocab.choice_context_tokens
+        } else {
+            128
+        };
         Ok(Self {
             forward,
             tokenizer,
@@ -129,8 +152,10 @@ impl ChoiceScorer {
             format: Format {
                 compact: vocab.choice_compact,
                 context_prefix: vocab.context_prefix,
+                choice_context_tokens,
                 compose_context_tokens: vocab.max_context_tokens,
             },
+            profile,
         })
     }
 
@@ -174,10 +199,9 @@ impl ChoiceScorer {
         })
     }
 
-    /// composition 头的字表：字 → [`Self::compose`] 每行里的列号。
-    /// 整句字分布在 Core 词图里的权重：zhen-feather 是 0.4，1.4V2-Long-L12 用 Core 的缺省（`None`）。
-    pub fn emission_weight(&self) -> Option<f64> {
-        self.format.emission_weight()
+    /// 当前模型对应的 Core 参数档案。
+    pub fn profile(&self) -> ChoiceProfile {
+        self.profile
     }
 
     pub fn char_index(&self) -> Arc<HashMap<char, u32>> {
@@ -203,13 +227,19 @@ impl ChoiceScorer {
             };
             typed.push(unit);
         }
-        let sequence = if self.format.compact {
+        let sequence = if self.format.compact || self.forward.uses_compose_prefix() {
             self.compose_sequence(context, &typed)
         } else {
             // 旧格式的选词头要至少一个候选标记，给一个空候选占位；composition 头只看拼音槽位
             self.sequence(context, &typed, &[""])?
         };
-        let Some(rows) = self.forward.char_logits(&sequence)? else {
+        let allowed_slots: Vec<Option<Vec<u32>>> = syllables
+            .iter()
+            .map(|(text, complete)| self.readings.allowed(text, *complete))
+            .collect();
+        let allowed_refs: Vec<Option<&[u32]>> =
+            allowed_slots.iter().map(|opt| opt.as_deref()).collect();
+        let Some(rows) = self.forward.char_logits_masked(&sequence, &allowed_refs)? else {
             return Ok(None);
         };
         if rows.len() != syllables.len() {
@@ -217,13 +247,11 @@ impl ChoiceScorer {
         }
         Ok(Some(
             rows.iter()
-                .zip(syllables)
-                .map(
-                    |(row, (text, complete))| match self.readings.allowed(text, *complete) {
-                        Some(allowed) => masked_log_softmax(row, &allowed),
-                        None => log_softmax(row),
-                    },
-                )
+                .zip(&allowed_slots)
+                .map(|(row, allowed)| match allowed {
+                    Some(allowed) => masked_log_softmax(row, allowed),
+                    None => log_softmax(row),
+                })
                 .collect(),
         ))
     }

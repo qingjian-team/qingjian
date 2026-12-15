@@ -4,16 +4,14 @@
 //! 不能与内置主题重名（想改内置主题就 `extends` 它、换个 id），外观词 `system` / `light` / `dark` 也不能当 id。
 //! 读不进来的主题跳过并记警告，不影响其他主题。
 //!
-//! 热加载：壳在已有的每秒检查里调 [`ThemeLibrary::refresh`]，目录里 `theme.json` 的增删改（按修改时间与大小）会重读。
+//! 热加载：壳在已有的每秒检查里调 [`ThemeLibrary::refresh`]，目录里 `theme.json` 与显示面文件的增删改（按修改时间与大小）会重读。
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use super::Theme;
-
-/// 用户主题的描述文件名。
-const THEME_FILE: &str = "theme.json";
+use super::surface_files::{SURFACE_FILES, THEME_FILE};
 
 /// 外观的写法，不能当主题 id（旧配置里 `theme` 写的是它们）。
 const RESERVED_IDS: [&str; 3] = ["system", "light", "dark"];
@@ -73,15 +71,38 @@ impl ThemeLibrary {
         true
     }
 
+    /// 校验用户主题 id 是否合法：非空、仅含小写字母/数字/连字符/下划线、不与外观词或内置主题冲突。
+    pub fn validate_user_id(id: &str) -> Result<(), &'static str> {
+        if id.is_empty()
+            || id.len() > 64
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        {
+            return Err("主题 id 只能包含小写字母、数字、连字符或下划线");
+        }
+        if RESERVED_IDS.contains(&id) {
+            return Err("外观词不能当主题 id");
+        }
+        if Theme::builtin(id, false).is_some() {
+            return Err("与内置主题重名");
+        }
+        Ok(())
+    }
+
     /// 目录戳：各主题子目录名与 `theme.json` 的修改时间、大小合成一个数，任何一个变了它就变。
     /// 只 `stat` 不读内容，每秒查一次的开销可以忽略。
     pub fn stamp(dir: &Path) -> u64 {
         let mut hasher = DefaultHasher::new();
         for (name, path) in theme_dirs(dir) {
             name.hash(&mut hasher);
-            if let Ok(meta) = std::fs::metadata(path.join(THEME_FILE)) {
-                meta.len().hash(&mut hasher);
-                meta.modified().ok().hash(&mut hasher);
+            let surfaces = SURFACE_FILES.iter().map(|(file, _)| *file);
+            for file in std::iter::once(THEME_FILE).chain(surfaces) {
+                if let Ok(meta) = std::fs::metadata(path.join(file)) {
+                    file.hash(&mut hasher);
+                    meta.len().hash(&mut hasher);
+                    meta.modified().ok().hash(&mut hasher);
+                }
             }
         }
         hasher.finish()
@@ -119,12 +140,8 @@ fn read_user_themes(dir: &Path) -> Vec<Theme> {
         };
         let problem = if theme.id() != name {
             Some("meta.id 与目录名不一致")
-        } else if RESERVED_IDS.contains(&theme.id()) {
-            Some("外观词不能当主题 id")
-        } else if Theme::builtin(theme.id(), false).is_some() {
-            Some("与内置主题重名")
         } else {
-            None
+            ThemeLibrary::validate_user_id(theme.id()).err()
         };
         match problem {
             Some(problem) => {
@@ -169,6 +186,9 @@ mod tests {
         assert_eq!(library.resolve("peach", true).id(), "peach");
         assert_eq!(library.resolve("nope", false).id(), "qingjian");
         assert!(!library.refresh());
+
+        std::fs::write(dir.join("peach").join("status.json"), r#"{ "radius": 2 }"#).unwrap();
+        assert!(library.refresh());
 
         write_theme(&dir, "maple", "maple");
         assert!(library.refresh());

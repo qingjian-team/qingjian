@@ -6,15 +6,16 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{FALSE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{FALSE, LPARAM, TRUE, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+    VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
+use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::{BOOL, GUID, Ref, Result};
 
 use qingjian_platform::KeyCombo;
-use qingjian_platform::protocol::{KeyEvent, KeyOutcome};
+use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyOutcome};
 
 use super::TextService_Impl;
 use super::next::Next;
@@ -22,6 +23,9 @@ use crate::client::KeyReply;
 use crate::com::composition::preedit_string;
 use crate::com::key::event::{
     digit_key, is_edit, is_letter, is_mode_letter, is_nav, to_key_event_with_modes,
+};
+use crate::com::key::inject::{
+    caret_by_keys, press_backspace, press_backspace_and_delete, press_delete,
 };
 use crate::com::key::preserved;
 use crate::com::log::{key_label, log};
@@ -38,6 +42,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
         self.note_key_down(vk, lparam);
+        if vk != VK_BACK.0 as u32 && !is_shift(vk) {
+            self.shared.disarm_pair_backspace();
+        }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
         }
@@ -45,6 +52,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         if let Some(eat) = self
             .preflight_digit(&pic, event)
             .or_else(|| self.preflight_syllable_jump(&pic, event))
+            .or_else(|| self.preflight_passthrough(&pic, event, lparam))
         {
             return Ok(eat.into());
         }
@@ -73,19 +81,28 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        self.last_passthrough_key.set(None);
         self.note_key_up(wparam.0 as u32);
         Ok(FALSE)
     }
 
     fn OnKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        self.last_passthrough_key.set(None);
         self.note_key_up(wparam.0 as u32);
         Ok(FALSE)
     }
 
-    /// 保留键命中：切中英由 DLL 处理，翻译和组句中的 AI 联想转发给 Server。
+    /// 保留键命中：切中英由 DLL 处理，翻译、AI 联想与组句期动态快捷键转发给 Server。
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         let guid = unsafe { *rguid };
-        log(&format!("保留键命中 guid={guid:?}"));
+        let jump_letter = preserved::syllable_jump_letter(guid);
+        if jump_letter.is_some() {
+            if !self.shared.is_private() {
+                log("preserved key hit: syllable_jump");
+            }
+        } else {
+            log(&format!("保留键命中 guid={guid:?}"));
+        }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
         }
@@ -99,7 +116,79 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             self.set_english_mode(!self.mode_state.english());
             return Ok(true.into());
         }
-        let combo = if guid == preserved::GUID_TRANSLATE {
+        if guid == preserved::GUID_PAIR_BACKSPACE {
+            self.shared.disarm_pair_backspace();
+            let mut pair = None;
+            if !self.shared.composing() && !self.shared.translating() && self.ensure_connected() {
+                let event = self.key_event(VK_BACK.0 as u32, false);
+                if let Some(Next::Document {
+                    consumed: false,
+                    commit: None,
+                    preedit,
+                    caret: Some(CaretEdit::DeletePair { opener, closer }),
+                }) = self.query_key(&pic, event)
+                    && preedit.is_empty()
+                {
+                    self.shared.note_passthrough_backspace();
+                    pair = Some((opener, closer));
+                }
+            }
+            let Some(pair) = pair else {
+                self.shared.clear_pair_insert();
+                self.shared.note_injected_backspace();
+                self.shared.ignore_shift_events(press_backspace());
+                return Ok(TRUE);
+            };
+            if let Ok(context) = pic.ok() {
+                if caret_by_keys(context) && self.shared.take_recent_injected_left() {
+                    self.shared.clear_pair_insert();
+                    self.shared.note_injected_backspace();
+                    self.shared
+                        .ignore_shift_events(press_backspace_and_delete());
+                    return Ok(TRUE);
+                }
+                if let Err(error) = crate::com::edit::request_pair_backspace(
+                    context,
+                    self.client_id.get(),
+                    self.shared.clone(),
+                    pair,
+                ) {
+                    log(&format!("request_pair_backspace failed: {error}"));
+                    self.shared.clear_pair_insert();
+                    self.shared.note_injected_backspace();
+                    self.shared.ignore_shift_events(press_backspace());
+                }
+            } else {
+                self.shared.clear_pair_insert();
+                self.shared.note_injected_backspace();
+                self.shared.ignore_shift_events(press_backspace());
+            }
+            return Ok(TRUE);
+        }
+        let composing_active =
+            self.shared.composing() && !self.shared.translating() && !self.shared.text_box();
+        let combo = if let Some(letter) = jump_letter {
+            if composing_active && !self.mode_state.vietnamese() {
+                Some(preserved::ctrl_letter_combo(letter))
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_SINGLE_CHARS {
+            if composing_active && !self.mode_state.vietnamese() {
+                self.single_chars_preserved.get()
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_NEXT_WORD {
+            if composing_active && !self.mode_state.vietnamese() {
+                self.next_word_preserved.get()
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_TRANSLATE {
             self.translate_combo.get()
         } else if guid == preserved::GUID_TRANSLATE_PANEL && !self.shared.composing() {
             self.translate_panel_combo.get()
@@ -227,6 +316,7 @@ impl TextService_Impl {
             input.shift_letter_compose,
             input.english_candidates,
         ) || pronounce_key(event, self.shared.composing(), input.pronounce)
+            || zhuyin_punctuation_key(event, input.zhuyin)
             || guard_backspace(event, self.shared.emptied_backspace())
             || (self.shared.composing()
                 && [input.predict, input.single_chars, input.next_word]
@@ -265,6 +355,82 @@ impl TextService_Impl {
         }
         *self.pending_preflight.borrow_mut() = Some(next);
         Some(true)
+    }
+
+    /// 组句外紧随上屏的空格 / 回车 / 退格 / Shift 大写：在 Test 阶段先通知 Server 同步上文，
+    /// Server 回纯 Passthrough 时不吃键，应用仍收原生按键（不破坏 WinForms / 记事本 / 终端手感）；
+    /// Server 若因自动空格补出了 `" C"`，缓存结果并在 `OnKeyDown` 写入。
+    fn preflight_passthrough(
+        &self,
+        pic: &Ref<ITfContext>,
+        event: KeyEvent,
+        lparam: LPARAM,
+    ) -> Option<bool> {
+        if self.shared.composing()
+            || self.shared.translating()
+            || !self.shared.has_recent_commits()
+            || self.would_eat(&event)
+            || !should_preflight_passthrough(&event)
+        {
+            return None;
+        }
+        if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {
+            return Some(false);
+        }
+        let stamp = (event.virtual_key, lparam.0, unsafe { GetMessageTime() });
+        if self.last_passthrough_key.get() == Some(stamp) {
+            return Some(false);
+        }
+        self.pending_preflight.borrow_mut().take();
+        if !self.ensure_connected() {
+            return Some(false);
+        }
+        let Some(next) = self.query_key(pic, event) else {
+            return Some(false);
+        };
+        self.last_passthrough_key.set(Some(stamp));
+        if event.virtual_key == VK_BACK.0 as u32 {
+            self.shared.note_passthrough_backspace();
+        } else {
+            self.shared.clear_recent_commits();
+        }
+        if let Next::Document {
+            consumed: false,
+            commit: None,
+            preedit,
+            caret: Some(CaretEdit::DeletePair { opener, closer }),
+        } = &next
+            && preedit.is_empty()
+        {
+            self.shared.set_emptied_backspace(false);
+            self.handle_pair_backspace(pic, *opener, *closer);
+            return Some(false);
+        }
+        if digit_passthrough_native(&next) {
+            self.shared.set_emptied_backspace(false);
+            return Some(false);
+        }
+        *self.pending_preflight.borrow_mut() = Some(next);
+        Some(true)
+    }
+
+    /// 没在组句时按单次退格且刚补完一对空括号：放行原生退格删左半边，同时在防竞态窗口内直接补发 `VK_DELETE`，
+    /// 或经异步编辑会话核对光标后正是 `closer`（或读不到后文且在 2s 短窗口内）再删右半边。
+    fn handle_pair_backspace(&self, pic: &Ref<ITfContext>, opener: char, closer: char) {
+        if let Ok(context) = pic.ok()
+            && caret_by_keys(context)
+            && self.shared.take_recent_injected_left()
+        {
+            self.shared.clear_pair_insert();
+            self.shared.ignore_shift_events(press_delete());
+            return;
+        }
+        self.update_document(
+            pic,
+            None,
+            String::new(),
+            Some(CaretEdit::DeletePair { opener, closer }),
+        );
     }
 
     /// 组句中的纯 `Ctrl + 字母`（按音节首字母跳光标）：在 `OnTestKeyDown` 里先问 Server。
@@ -452,7 +618,7 @@ impl TextService_Impl {
                 }
                 let mut text = commit.unwrap_or_default();
                 text.push(c);
-                self.update_document(pic, Some(text), String::new(), None);
+                self.update_document(&pic, Some(text), String::new(), None);
                 true
             }
             // 放行的功能键：Server 没动缓冲区，交还应用（应用处理这个键时光标可能会移）。
@@ -471,7 +637,7 @@ impl TextService_Impl {
                 },
                 _,
             ) => {
-                self.update_document(pic, commit, preedit, caret);
+                self.update_document(&pic, commit, preedit, caret);
                 true
             }
             // 读选区是异步的：先吃掉这个键，选区文本在回调里发给 Server。
@@ -493,6 +659,20 @@ fn is_shift(vk: u32) -> bool {
 /// 配置的发音快捷键吃不吃：只在组句时送 Server 取高亮候选，其余时候照常交给应用。
 fn pronounce_key(event: &KeyEvent, composing: bool, combo: Option<KeyCombo>) -> bool {
     composing && combo.is_some_and(|combo| combo.matches(event))
+}
+
+/// 大千注音下的 `Ctrl + , . ; / ' -` 标点快捷键：中文模式纯 Ctrl 按下时送 Server 出标点（#397）。
+fn zhuyin_punctuation_key(event: &KeyEvent, zhuyin: bool) -> bool {
+    let m = event.modifiers;
+    zhuyin
+        && !m.caps
+        && !m.english_mode
+        && !m.vietnamese_mode
+        && m.ctrl
+        && !m.alt
+        && !m.win
+        && !m.shift
+        && matches!(event.virtual_key, 0xBA | 0xBC | 0xBD | 0xBE | 0xBF | 0xDE)
 }
 
 /// 这一记退格要不要为了「删空保护」吃下来交给 Server 判。
@@ -549,6 +729,21 @@ fn eats_without_server(event: &KeyEvent, grace_active: bool) -> bool {
 fn is_select_all(event: &KeyEvent) -> bool {
     let modifiers = event.modifiers;
     event.virtual_key == 0x41 && modifiers.ctrl && !modifiers.alt && !modifiers.win
+}
+
+/// 组句外需要同步给 Server 以维护上屏上文的直通键：空格、回车、退格与中文模式下的 Shift 大写字母。
+fn should_preflight_passthrough(event: &KeyEvent) -> bool {
+    if event.modifiers.has_command_key() {
+        return false;
+    }
+    let vk = event.virtual_key;
+    if vk == VK_SPACE.0 as u32 || vk == VK_RETURN.0 as u32 || vk == VK_BACK.0 as u32 {
+        return true;
+    }
+    is_letter(vk)
+        && !event.modifiers.caps
+        && !event.modifiers.english_mode
+        && event.character.is_some_and(|c| c.is_ascii_uppercase())
 }
 
 /// 这个键是不是组句中要预问 Server 的按音节首字母跳光标键（纯 `Ctrl + 字母`，且不是已配的显式组合键）。

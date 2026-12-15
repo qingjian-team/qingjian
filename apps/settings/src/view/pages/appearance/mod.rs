@@ -12,6 +12,7 @@ use crate::i18n::tr;
 use crate::message::{Message, Popup, SizeKind};
 use crate::support::Feature;
 use crate::view::Page;
+use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, check_row, nested};
 use crate::view::parts::controls::{choice, select, toggle, toggle_info};
 
@@ -33,10 +34,21 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(appearance)
         .build(ui, theme)?;
     let cards = themes::cards(ui, page)?;
-    let themes = SettingRow::new(tr("appearance.theme"))
-        .control(cards)
-        .stacked()
-        .build(ui, theme)?;
+    let import_theme = Button::new(tr("appearance.import_theme")).build(
+        ui,
+        theme,
+        "import-theme",
+        Message::ImportTheme,
+    )?;
+    let themes = with_notice(
+        ui,
+        page,
+        SettingRow::new(tr("appearance.theme"))
+            .control(cards)
+            .accessory(import_theme)
+            .stacked(),
+        "themes",
+    )?;
     out.push(section_title(ui, theme, tr("appearance.appearance"))?);
     out.push(group(ui, theme, &[appearance, themes])?);
 
@@ -98,10 +110,11 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .build(ui, theme)?;
     // 字体与字号只对青简渲染器生效
     let own = general.renderer == CandidateRenderer::Qingjian;
-    let font_name = if general.font.is_empty() {
-        tr("common.system_font")
+    let active_font = page.settings.config.active_font();
+    let font_name = if active_font.is_empty() {
+        tr("common.follow_theme")
     } else {
-        general.font.as_str()
+        active_font
     };
     let font = select(ui, page, Popup::Font, (font_name, &[]), 180.0, !own)?;
     let font = SettingRow::new(tr("appearance.font"))

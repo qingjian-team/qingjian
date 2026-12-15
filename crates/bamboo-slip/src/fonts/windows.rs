@@ -31,19 +31,27 @@ pub(super) fn ui_weight_fonts() -> Vec<PathBuf> {
     .collect()
 }
 
-/// 汉字字体（常规、粗、细三个文件）、日文与扩展区汉字回退，最后是符号回退。
-pub(super) fn script_fonts(locale: &str) -> Vec<PathBuf> {
+/// 中、日、韩字体（各有常规、粗、细几个文件）全部加载，运行中能随时换 locale；按 locale 用哪一版在 `cjk_region` 里挑。
+/// 后面是扩展区汉字与符号的回退。
+pub(super) fn script_fonts() -> Vec<PathBuf> {
     let dir = fonts_dir();
-    let mut fonts = Vec::new();
-    if locale.starts_with("zh-TW") || locale.starts_with("zh-HK") {
-        fonts.extend(["msjh.ttc", "msjhbd.ttc", "msjhl.ttc"].map(|file| dir.join(file)));
-    } else if !locale.starts_with("ja") {
-        fonts.extend(["msyh.ttc", "msyhbd.ttc", "msyhl.ttc"].map(|file| dir.join(file)));
-    }
-    fonts.push(dir.join("YuGothR.ttc"));
-    fonts.push(dir.join("yugothm.ttc"));
-    fonts.push(dir.join("YuGothB.ttc"));
-    fonts.push(dir.join("YuGothL.ttc"));
+    let mut fonts: Vec<PathBuf> = [
+        "msyh.ttc",
+        "msyhbd.ttc",
+        "msyhl.ttc",
+        "msjh.ttc",
+        "msjhbd.ttc",
+        "msjhl.ttc",
+        "YuGothR.ttc",
+        "yugothm.ttc",
+        "YuGothB.ttc",
+        "YuGothL.ttc",
+        "malgun.ttf",
+        "malgunbd.ttf",
+        "malgunsl.ttf",
+    ]
+    .map(|file| dir.join(file))
+    .into();
     // 生僻字不都在雅黑与游ゴシック里；缺少这些可选系统字体时，加载方照常跳过。
     fonts.extend(["simsunb.ttf", "SimsunExtG.ttf"].map(|file| dir.join(file)));
     // ➤ 这类装饰符号雅黑与 Segoe UI 都没有，不加它就画成方块（#856）

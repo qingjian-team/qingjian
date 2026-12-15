@@ -61,6 +61,9 @@ pub(crate) struct RenderData {
 
     /// 输入状态，给主题显示中 / 英、简 / 繁等。
     pub(super) mode: Mode,
+
+    /// 开启译文显示时横排固定预留译文行高度，避免有无译文切换时窗口高度来回跳动。
+    pub(super) keep_annotation_line: bool,
 }
 
 impl RenderData {
@@ -83,6 +86,7 @@ impl RenderData {
             show_pos: true,
             english_reading_ipa: false,
             mode: Mode::default(),
+            keep_annotation_line: false,
         }
     }
 
@@ -167,6 +171,7 @@ impl RenderData {
             status: self.notice.clone(),
             mode: self.mode.clone(),
             reversed: false,
+            keep_annotation_line: self.keep_annotation_line,
         }
     }
 }

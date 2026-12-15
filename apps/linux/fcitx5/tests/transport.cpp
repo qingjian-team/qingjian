@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
         int connection = accept(listener, nullptr, nullptr);
         auto opened = readMessage(connection).at("OpenSession");
         const auto session = opened.at("session");
-        assert(opened.at("protocol") == 10);
+        assert(opened.at("protocol") == 11);
         writeMessage(connection, {{"Update", {{"session", session}, {"linux_ui", {{"version", failure == "old-version" ? 2 : 3}}}}}});
         if (failure != "old-version") {
             auto identity = readMessage(connection).at("LinuxHello");
@@ -68,6 +68,9 @@ int main(int argc, char **argv) {
         Input context(instance.inputContextManager());
         auto begin = std::chrono::steady_clock::now();
         if (asynchronous) {
+            context.backend = "dbus";
+            context.setCapabilityFlags(fcitx::CapabilityFlags(fcitx::CapabilityFlag::Preedit)
+                                       | fcitx::CapabilityFlag::KeyEventOrderFix);
             const fcitx::InputMethodEntry entry("qingjian", "Qingjian", "zh", "qingjian");
             fcitx::KeyEvent event(&context, fcitx::Key(FcitxKey_n));
             engine.keyEvent(entry, event);
