@@ -388,6 +388,10 @@ impl Host {
         let config = self.settings.config();
         let status = UpdateStatus {
             available: updates.available(&config.update).map(|found| found.version),
+            // 「关于」页显示手动检查的结果，不看自动检查开关。
+            found: updates
+                .available_manual(&config.update)
+                .map(|found| found.version),
             checking: updates.checking(),
             checked: updates.checked_at() > 0,
             dev_build: updates.is_dev_build(),
