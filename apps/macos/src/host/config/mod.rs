@@ -388,7 +388,7 @@ impl Host {
         let config = self.settings.config();
         let status = UpdateStatus {
             available: updates.available(&config.update).map(|found| found.version),
-            // 「关于」页不吃这个开关：手动点「立即检查」的结果要能看见（#1058）。
+            // 「关于」页显示手动检查的结果，不看自动检查开关。
             found: updates
                 .available_manual(&config.update)
                 .map(|found| found.version),

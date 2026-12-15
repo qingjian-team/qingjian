@@ -66,7 +66,7 @@ pub struct UpdateStatus {
     /// 查到的新版本号，菜单里用：开关关着不提示。
     pub available: Option<String>,
 
-    /// 「关于」页要显示的新版本号：手动点「立即检查」的结果不看开关（#1058）。
+    /// 「关于」页要显示的新版本号：手动检查的结果不看开关。
     pub found: Option<String>,
 
     /// 正在查。

@@ -52,7 +52,7 @@ impl UpdateCheck {
         self.running
     }
 
-    /// 要提示的新版本。手动检查的结果不看自动检查开关（#1058）。
+    /// 要提示的新版本。手动检查的结果不看自动检查开关。
     pub fn available(&self, config: &UpdateConfig) -> Option<Available> {
         Checker::available_in_manual(&self.state, VERSION, config)
     }

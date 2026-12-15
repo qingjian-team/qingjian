@@ -103,7 +103,7 @@ impl Checker {
         Self::relevant(&state, version, config, true).cloned()
     }
 
-    /// 设置页用，同上但不看「自动检查更新」开关（#1058）。
+    /// 设置页用，同上但不看「自动检查更新」开关。
     pub fn available_manual(&self, config: &UpdateConfig) -> Option<Available> {
         let version = self.version.as_ref()?;
         let state = self.lock();
@@ -163,10 +163,9 @@ impl Checker {
         Self::relevant(state, &version, config, true).cloned()
     }
 
-    /// 同上，但**不看**「自动检查更新」开关：手动点「立即检查」拿到的结果总要能看见（#1058）。
+    /// 同上，但不看「自动检查更新」开关：设置页「关于」用它显示手动检查的结果。
     ///
-    /// 开关管的是每天自动去官网读一次版本列表与菜单里的被动提示（[`Self::available`]），
-    /// 不是「关掉之后连自己刚查到的结果也藏起来」。设置页「关于」用它。
+    /// 开关只管每天自动读一次版本列表与菜单里的被动提示（[`Self::available`]）。
     pub fn available_in_manual(
         state: &UpdateState,
         current: &str,
@@ -277,7 +276,7 @@ mod tests {
         assert!(Checker::available_in(&state, "0.1.3-dev-d893e1e", &on).is_none());
     }
 
-    /// #1058：关掉自动检查后手动点「立即检查」，结果照样要能看见——开关只管自动查询与被动提示。
+    /// 自动检查关着时，手动检查的结果照样能看见；开关只管自动查询与被动提示。
     #[test]
     fn a_manual_check_is_shown_with_the_automatic_check_off() {
         let state = state("0.1.4", "beta");
