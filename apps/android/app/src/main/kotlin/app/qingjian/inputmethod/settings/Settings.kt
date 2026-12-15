@@ -54,7 +54,6 @@ data class Settings(
      * 正文里的中文本来就以「一个字」为一段（见 `DeleteStep`），这个开关只管还没上屏的拼音：
      * 关着时和按一下删除键一样，一个字母算一格（按字 = 按拼音里的字走）；
      * 开着时按音节，一下退掉一个汉字的拼音（`ni'hao` 一步退掉 `hao`），改错音节时少点几下。
-     * 暂不在设置界面露出，先按 key 生效（`flick_delete_by_char_chinese`）。
      */
     val flickDeleteByCharChinese: Boolean,
 
@@ -62,7 +61,6 @@ data class Settings(
      * 拖删时对**英文/数字**逐字（缺省关 = 按整词）。
      *
      * 英文词是一长串字母，想精准删到某个字母时打开；关着就是一次退一个词。
-     * 暂不在设置界面露出，先按 key 生效（`flick_delete_by_char_english`）。
      */
     val flickDeleteByCharEnglish: Boolean,
     /** 按住空格左右滑逐字挪光标（缺省开）；关了空格上横滑不响应。 */

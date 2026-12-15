@@ -251,6 +251,10 @@
     <string name="flick_clear_bubble">清空</string>
     <string name="flick_delete_line_bubble">删除整行</string>
     <string name="flick_delete_word_bubble">删除一词</string>
+    <string name="flick_delete_by_char_chinese_title">拖删时中文逐字</string>
+    <string name="flick_delete_by_char_chinese_note">左划拖动删中文时，开着一格退一个音节，关着一格退一个字母；已上屏的汉字总是一格一个</string>
+    <string name="flick_delete_by_char_english_title">拖删时英文逐字</string>
+    <string name="flick_delete_by_char_english_note">左划拖动删英文与数字时，开着一格退一个字母，关着一格退一个词</string>
     <string name="space_cursor_title">空格滑动移动光标</string>
     <string name="space_cursor_note">按住空格左右滑，按滑过的距离逐字移动光标；打拼音时不响应</string>
     <string name="spelling_correction_title">拼写纠错</string>
