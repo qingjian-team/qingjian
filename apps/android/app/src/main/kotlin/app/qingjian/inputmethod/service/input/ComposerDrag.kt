@@ -40,6 +40,26 @@ internal fun deletedStep(removed: String, head: Char?): String =
 internal fun pressDeletedTail(atPress: String?, now: String): String? =
     atPress?.takeIf { it.length > now.length && it.startsWith(now) }?.substring(now.length)
 
+/** 删整行要删多少、给撤销记哪段文字。 */
+internal data class LineDeletePlan(val deleteCount: Int, val removed: String)
+
+/**
+ * 算删整行这一下：按下删除键那一下可能已经删掉行尾一个字，整行要连同那个字一起删掉、一起记「撤销」。
+ *
+ * [before] 是按下那一刻光标前的文字（可能为 null），[remaining] 是按下那一下删完之后光标前的文字；
+ * [lineTail] 给出末尾那一行有多长。按下那一下若已经把整行删完（比如这一行只有一个字），
+ * [deleteCount] 就是 0，不再接着删上一行，但仍然把这一行记进撤销。
+ */
+internal fun lineDeletePlan(before: String?, remaining: String, lineTail: (String) -> Int): LineDeletePlan? {
+    val base = before?.takeIf { it.startsWith(remaining) } ?: remaining
+    val length = lineTail(base)
+    if (length <= 0) return null
+    val removed = base.substring(base.length - length)
+    val alreadyDeleted = base.length - remaining.length
+    val deleteCount = (length - alreadyDeleted).coerceAtLeast(0).coerceAtMost(remaining.length)
+    return LineDeletePlan(deleteCount, removed)
+}
+
 /**
  * 删掉光标前的整行：退格键从上往下划。
  *
@@ -53,11 +73,11 @@ internal fun Composer.deleteLine() {
     // 光标前整段（最多 Composer.MAX_LINE 个），从末尾往回找换行
     val before = connection.getTextBeforeCursor(Composer.MAX_LINE, 0)?.toString().orEmpty()
     // 整行边界在 Rust 那边（与「删一个词」的边界同一处）
-    val length = Native.lineTailLength(before)
-    if (length <= 0) return
-    val removed = before.substring(before.length - length)
-    connection.deleteSurroundingText(length, 0)
-    if (removed.isNotEmpty()) apply(engine.cleared(removed))
+    val plan = lineDeletePlan(beforeBackspace, before) { Native.lineTailLength(it) }
+    beforeBackspace = null
+    if (plan == null) return
+    if (plan.deleteCount > 0) connection.deleteSurroundingText(plan.deleteCount, 0)
+    if (plan.removed.isNotEmpty()) apply(engine.cleared(plan.removed))
 }
 
 /**
@@ -83,7 +103,10 @@ internal fun Composer.deleteWord(): Boolean {
     beforeBackspace = null
     if (swallowed) {
         // 按下那一下已经把这一段删掉了，这一格不再删，但它得记下来，否则回滑放不回去
-        first?.let { dragDeleted.addLast(Deleted(it.toString(), composing = false)) }
+        first?.let {
+            dragDeleted.addLast(Deleted(it.toString(), composing = false))
+            apply(engine.cleared(it.toString()))
+        }
         return first != null
     }
     if (remaining.isEmpty()) return false
@@ -93,8 +116,9 @@ internal fun Composer.deleteWord(): Boolean {
     connection.deleteSurroundingText(length, 0)
     // 按下的那一下已经删掉的字算进这一格：它就是这一段的末尾，不记的话往回滑只放得回剩下的部分（`four` 删成 `fou`）
     val head = first?.takeIf { engine.isWordChar(it) }
-    dragDeleted.addLast(Deleted(deletedStep(removed, head), composing = false))
-    if (removed.isNotEmpty()) apply(engine.cleared(removed))
+    val step = deletedStep(removed, head)
+    dragDeleted.addLast(Deleted(step, composing = false))
+    if (step.isNotEmpty()) apply(engine.cleared(step))
     return head != null || removed.isNotEmpty()
 }
 
