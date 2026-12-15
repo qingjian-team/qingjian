@@ -126,10 +126,17 @@ impl Renderer {
                 Some(*x)
             })
             .collect();
+        self.stage.set_animations(theme.animations());
         Ok(RenderedStatus {
             rendered: Rendered::new(
-                self.stage
-                    .rasterize(&scene, root, (content_width, content_height), scale)?,
+                self.stage.present(
+                    scene,
+                    root,
+                    (content_width, content_height),
+                    0,
+                    scale,
+                    std::time::Instant::now(),
+                )?,
                 Vec::new(),
             ),
             cell_start: 0.0,

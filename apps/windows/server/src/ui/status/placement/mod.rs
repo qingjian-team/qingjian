@@ -116,4 +116,12 @@ impl Placement {
             None => {}
         }
     }
+
+    /// 右键：在鼠标的屏幕位置弹出与任务栏图标同一份菜单（小人身上没有可点的格子，整块都能右键）。
+    pub(super) fn on_right_click(&self, screen: (i32, i32)) {
+        (self.events)(StatusEvent::ShowMenu {
+            x: screen.0,
+            y: screen.1,
+        });
+    }
 }

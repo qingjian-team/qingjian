@@ -44,9 +44,11 @@ impl Renderer {
             *last = last.max(content_width.ceil());
         }
         let content = (content_width.ceil(), content_height.ceil());
+        self.stage.set_animations(theme.animations());
         Ok(RenderedStatus {
             rendered: Rendered::new(
-                self.stage.rasterize(&scene, root, content, scale)?,
+                self.stage
+                    .present(scene, root, content, 0, scale, std::time::Instant::now())?,
                 Vec::new(),
             ),
             cell_start: start.unwrap_or(0.0),

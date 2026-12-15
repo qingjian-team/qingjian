@@ -3,6 +3,7 @@
 //!
 //! 按下鼠标先 `DragDetect`：挪出拖动阈值就交给系统的移动循环（`WM_NCLBUTTONDOWN` + `HTCAPTION`），
 //! 拖动中 `WM_MOVING` 把内容区挡在工作区里，结束时 `WM_EXITSIZEMOVE` 报新位置；没挪就是点击，按 x 落进哪格。`WM_MOUSEACTIVATE` 回 `MA_NOACTIVATE` 不抢焦点。
+//! 右键（`WM_RBUTTONUP`）在鼠标处弹出与任务栏「中 / 英」图标同一份菜单，经 `StatusEvent::ShowMenu` 交 Router 汇总当前状态。
 //! 一格的规格在 [`cell`]，摆放与点击在 [`placement`]。
 
 mod cell;
@@ -24,9 +25,10 @@ use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{DragDetect, ReleaseCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, HTCAPTION, HTCLIENT, IDC_HAND,
-    LoadCursorW, MA_NOACTIVATE, SendMessageW, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
-    WM_MOVING, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, SendMessageW, SetTimer, WM_EXITSIZEMOVE,
+    WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOVING, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result, w};
 
@@ -93,6 +95,9 @@ const ACTIONS: [StatusAction; 4] = [
 
 /// 打开符号面板那一格的字。
 const PANEL_TEXT: &str = "符";
+
+/// 状态条循环动画的定时器 id（与全屏 1、前台 2 错开）。
+const ANIMATION_TIMER: usize = 3;
 
 impl StatusBar {
     /// 建一个隐藏的状态条窗口。
@@ -282,11 +287,13 @@ impl StatusBar {
                     .map(|(edge, action)| (edge.round() as i32, action))
                     .collect();
                 let anchor = self.anchor(offset, size, content);
-                layered::present(
+                let result = layered::present(
                     self.hwnd,
                     &bitmap.pixmap,
                     (anchor.0 - offset.0, anchor.1 - offset.1),
-                )
+                );
+                self.schedule(rendered.rendered.next_frame);
+                result
             }
             None => self.render_gdi(),
         };
@@ -311,6 +318,52 @@ impl StatusBar {
         let anchor = clamp_anchor(anchor, content);
         self.placement.pos.set(Some(anchor));
         anchor
+    }
+
+    /// 按渲染器给的间隔起或改动画定时器；`None` 停。同一个 id 再 SetTimer 就是改间隔。
+    fn schedule(&self, next_frame: Option<std::time::Duration>) {
+        match next_frame {
+            Some(interval) => {
+                let ms = interval.as_millis().clamp(10, 1000) as u32;
+                // SAFETY: 本线程建的窗口；定时器消息由 UI 线程的消息循环截下交给 animation_frame
+                unsafe { SetTimer(Some(self.hwnd), ANIMATION_TIMER, ms, None) };
+            }
+            None => self.stop_animation(),
+        }
+    }
+
+    fn stop_animation(&self) {
+        // SAFETY: 没在跳时 KillTimer 返回错误，忽略
+        let _ = unsafe { KillTimer(Some(self.hwnd), ANIMATION_TIMER) };
+    }
+
+    /// 这条消息是状态条的动画定时器。
+    pub(super) fn is_animation_timer(&self, msg: &MSG) -> bool {
+        msg.message == WM_TIMER && msg.hwnd == self.hwnd && msg.wParam.0 == ANIMATION_TIMER
+    }
+
+    /// 定时器每跳：要动画的下一帧贴在原处；播完就停。
+    pub(super) fn animation_frame(&self) {
+        let rendered = self
+            .painter
+            .borrow_mut()
+            .as_mut()
+            .and_then(|painter| painter.status_tick());
+        let Some(rendered) = rendered else {
+            self.stop_animation();
+            return;
+        };
+        let Some(anchor) = self.placement.pos.get() else {
+            self.stop_animation();
+            return;
+        };
+        let offset = (rendered.content_x as i32, rendered.content_y as i32);
+        let _ = layered::present(
+            self.hwnd,
+            &rendered.pixmap,
+            (anchor.0 - offset.0, anchor.1 - offset.1),
+        );
+        self.schedule(rendered.next_frame);
     }
 
     /// GDI 画法：量各格、算内容尺寸、摆位置、合成贴上。
@@ -467,6 +520,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             } else if let Some(placement) = placement_of(hwnd) {
                 // lparam 低 16 位是客户区 x（有符号）。
                 placement.on_click((lparam.0 & 0xFFFF) as i16 as i32);
+            }
+            LRESULT(0)
+        }
+        // 按下吞掉（不让默认处理生出 WM_CONTEXTMENU），抬起时在鼠标处弹菜单。
+        WM_RBUTTONDOWN => LRESULT(0),
+        WM_RBUTTONUP => {
+            let mut point = POINT::default();
+            let _ = unsafe { GetCursorPos(&mut point) };
+            if let Some(placement) = placement_of(hwnd) {
+                placement.on_right_click((point.x, point.y));
             }
             LRESULT(0)
         }

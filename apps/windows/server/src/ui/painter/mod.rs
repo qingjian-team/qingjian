@@ -17,8 +17,12 @@ use crate::dispatch::RenderSettings;
 pub(super) type SharedPainter = Rc<RefCell<Option<Painter>>>;
 
 pub(super) struct Painter {
-    /// 渲染器（字体库随它）。
+    /// 渲染器（字体库随它）：画候选窗口，带上一帧做过渡。
     renderer: Renderer,
+
+    /// 状态条专用渲染器（另一套字体库与舞台）：状态条常驻且可能一直播循环动画（如立绘旋转），
+    /// 若与候选窗共用同一条舞台，状态条每帧 present 会覆盖候选窗的上一帧，候选窗的过渡动画就会贴出状态条的位图。
+    status_renderer: Renderer,
 
     /// 建它时用的字族名（空为系统字体），设置没变就不重建。
     font: String,
@@ -31,9 +35,8 @@ pub(super) struct Painter {
 }
 
 impl Painter {
-    /// `font` 是用户选的字族名，空为系统字体；没装就回到系统字体。字体库加载失败返回 `None`，调用方退回 GDI。
-    fn new(font: &str) -> Option<Self> {
-        let started = std::time::Instant::now();
+    /// 建一套渲染器：字体库 + 渲染器。字体库加载失败返回 `None`，调用方退回 GDI。
+    fn build_renderer(font: &str) -> Option<Renderer> {
         let library = if font.is_empty() {
             FontLibrary::system("zh-CN")
         } else {
@@ -50,15 +53,23 @@ impl Painter {
                 return None;
             }
         };
-        tracing::info!(
-            elapsed = ?started.elapsed(),
-            font = library.ui_family(),
-            "候选窗口与状态条使用青简渲染器"
-        );
         let mut renderer = Renderer::new(library);
         renderer.set_material_corner_radius(Some(backdrop::CORNER_RADIUS));
+        Some(renderer)
+    }
+
+    /// `font` 是用户选的字族名，空为系统字体；没装就回到系统字体。字体库加载失败返回 `None`，调用方退回 GDI。
+    fn new(font: &str) -> Option<Self> {
+        let started = std::time::Instant::now();
+        let renderer = Self::build_renderer(font)?;
+        let status_renderer = Self::build_renderer(font)?;
+        tracing::info!(
+            elapsed = ?started.elapsed(),
+            "候选窗口与状态条使用青简渲染器"
+        );
         Some(Self {
             renderer,
+            status_renderer,
             font: font.to_owned(),
             theme: Theme::light(),
             reverse_above: false,
@@ -90,6 +101,9 @@ impl Painter {
                     painter.reverse_above = settings.reverse_above;
                     painter
                         .renderer
+                        .load_theme_fonts(&painter.theme, system_fonts::family_files);
+                    painter
+                        .status_renderer
                         .load_theme_fonts(&painter.theme, system_fonts::family_files);
                 }
             }
@@ -150,6 +164,15 @@ impl Painter {
             .flatten()
     }
 
+    /// 状态条的下一动画帧；没有在播的返回 `None`。
+    pub(super) fn status_tick(&mut self) -> Option<Rendered> {
+        self.status_renderer
+            .tick()
+            .inspect_err(|error| tracing::warn!(%error, "状态条动画帧渲染失败"))
+            .ok()
+            .flatten()
+    }
+
     /// 当前主题（浅色那一份），键位提示窗口按它画键盘。
     pub(super) fn theme(&self) -> &Theme {
         &self.theme
@@ -170,7 +193,8 @@ impl Painter {
         size: u8,
     ) -> Option<RenderedStatus> {
         let scale = scale(dpi) * f32::from(size) / 100.0;
-        self.renderer
+        self.status_renderer.set_reduce_motion(reduce_motion());
+        self.status_renderer
             .render_status(cells, mode, &self.theme.with_dark(dark), scale)
             .inspect_err(|error| tracing::warn!(%error, "状态条渲染失败"))
             .ok()

@@ -407,6 +407,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 组句文字写进文档之前先量一次插入点作段首种子：Firefox 在组句刚建立的那一拍对 `GetTextExt` 返回 `TS_E_NOLAYOUT`，此时插入点还没进改动区，能量到（#167）。
 - 报位置时量不到可信矩形：本拍不报（Server 没有矩形就不画窗），由轮询定时器每拍开只读会话补量，每键最多 6 拍（约 480 ms），用尽才报鼠标位置。首键因此晚约 80 ms 出现，换来不先闪在鼠标处再跳回光标（#167）。
 - 任务栏「中 / 英」图标右键菜单：DLL 转发 `ShowMenu` 并让出前台权，Server 在独立线程的助手窗口上弹；在宿主（`explorer.exe` / `InputHost.dll`）UI 线程跑 Win32 模态菜单会让 explorer 崩溃（#1232 / #1219 / #1261）。
+- 悬浮状态条右键复用同一份菜单：`ui/status` 窗口过程收 `WM_RBUTTONUP`（按下吞掉，免得默认处理再生 `WM_CONTEXTMENU`），把鼠标的屏幕坐标经 `StatusEvent::ShowMenu` 交回 Router，与任务栏图标的 `IndicatorCommand::ShowMenu` 汇到同一个 `show_indicator_menu`；菜单项与勾选状态就一份，不再各写一套。
 
 **候选窗**
 
