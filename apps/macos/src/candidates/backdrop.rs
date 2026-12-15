@@ -16,9 +16,9 @@ use objc2::runtime::{AnyClass, Bool};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSBezierPath, NSColor, NSGlassEffectView, NSImage, NSImageResizingMode, NSShadow, NSView,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
-    NSWindowOrderingMode,
+    NSBezierPath, NSBox, NSBoxType, NSColor, NSGlassEffectView, NSImage, NSImageResizingMode,
+    NSShadow, NSTitlePosition, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+    NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSPoint, NSRect, NSSize};
 use qingjian_render::{Material, MaterialBacking};
@@ -97,6 +97,8 @@ struct Installed {
 }
 
 enum MaterialView {
+    Solid(Retained<NSBox>),
+
     Glass(Retained<NSGlassEffectView>),
 
     Blur(Retained<NSVisualEffectView>),
@@ -105,6 +107,7 @@ enum MaterialView {
 impl MaterialView {
     fn as_view(&self) -> &NSView {
         match self {
+            Self::Solid(view) => view,
             Self::Glass(view) => view,
             Self::Blur(view) => view,
         }
@@ -146,15 +149,17 @@ impl Backdrop {
         if backing.kind == Material::Glass && !backing.follows_backdrop {
             backing.kind = Material::Blur;
         }
-        let reusable = self
-            .installed
-            .as_ref()
-            .is_some_and(|installed| installed.material == backing.kind);
+        let (solid, contrast) = display_preferences();
+        let reusable = self.installed.as_ref().is_some_and(|installed| {
+            installed.material == backing.kind
+                && matches!(installed.view, MaterialView::Solid(_)) == solid
+        });
         if !reusable {
             if let Some(installed) = self.installed.take() {
                 installed.view.as_view().removeFromSuperview();
+                self.candidate.set_appearance_source(None);
             }
-            let view = build(self.container.mtm(), backing.kind);
+            let view = build(self.container.mtm(), backing.kind, solid);
             self.container.addSubview_positioned_relativeTo(
                 view.as_view(),
                 NSWindowOrderingMode::Below,
@@ -183,6 +188,7 @@ impl Backdrop {
         if installed.radius != radius {
             installed.radius = radius;
             match &installed.view {
+                MaterialView::Solid(view) => view.setCornerRadius(radius),
                 MaterialView::Glass(view) => view.setCornerRadius(radius),
                 MaterialView::Blur(view) => view.setMaskImage(Some(&rounded_mask(radius))),
             }
@@ -209,6 +215,22 @@ impl Backdrop {
                     .locked_dark
                     .unwrap_or_else(|| is_dark(&self.container.effectiveAppearance()));
                 view.setAppearance(named(dark).as_deref());
+                if let MaterialView::Solid(solid) = &installed.view {
+                    view.effectiveAppearance()
+                        .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                            let space = objc2_app_kit::NSColorSpace::sRGBColorSpace();
+                            let background = NSColor::windowBackgroundColor();
+                            let background = background
+                                .colorUsingColorSpace(&space)
+                                .unwrap_or(background);
+                            solid.setFillColor(&background.colorWithAlphaComponent(1.0));
+                            let label = NSColor::labelColor();
+                            solid.setBorderColor(
+                                &label.colorUsingColorSpace(&space).unwrap_or(label),
+                            );
+                            solid.setBorderWidth(if contrast { 1.0 } else { 0.0 });
+                        }));
+                }
             }
         }
         layout
@@ -264,9 +286,29 @@ fn named(dark: bool) -> Option<Retained<NSAppearance>> {
     NSAppearance::appearanceNamed(name)
 }
 
-/// 建材质视图：玻璃要系统有 `NSGlassEffectView`（macOS 26 起），没有就退回毛玻璃；阴影画在材质视图图层上。
-fn build(mtm: MainThreadMarker, material: Material) -> MaterialView {
+/// 系统显示偏好：`(不透明底, 增强对比度)`。「增强对比度」也要不透明底，轮廓画在底色上才清楚。
+fn display_preferences() -> (bool, bool) {
+    let workspace = NSWorkspace::sharedWorkspace();
+    let contrast = workspace.accessibilityDisplayShouldIncreaseContrast();
+    (
+        contrast || workspace.accessibilityDisplayShouldReduceTransparency(),
+        contrast,
+    )
+}
+
+/// 建材质视图：`solid` 时用不透明的 `NSBox`；玻璃要系统有 `NSGlassEffectView`（macOS 26 起），没有就退回毛玻璃；阴影画在材质视图图层上。
+fn build(mtm: MainThreadMarker, material: Material, solid: bool) -> MaterialView {
     let frame = NSRect::ZERO;
+    if solid {
+        let view = NSBox::initWithFrame(NSBox::alloc(mtm), frame);
+        view.setBoxType(NSBoxType::Custom);
+        view.setTitlePosition(NSTitlePosition::NoTitle);
+        view.setContentViewMargins(NSSize::ZERO);
+        view.setTransparent(false);
+        view.setWantsLayer(true);
+        view.setShadow(Some(&material_shadow()));
+        return MaterialView::Solid(view);
+    }
     if material == Material::Glass && AnyClass::get(c"NSGlassEffectView").is_some() {
         let view = NSGlassEffectView::initWithFrame(NSGlassEffectView::alloc(mtm), frame);
         view.setWantsLayer(true);

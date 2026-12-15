@@ -349,6 +349,11 @@ Core 的验证工具，`cargo run -p qingjian-cli -- kaifa`；全部参数见 `-
 
 IMK 输入法，源码按 `app / host / imk / candidates / menubar / preferences` 分目录；打包、签名、公证的步骤见 skill `qingjian-macos-test`。
 
+候选窗每帧读取系统的「减少透明度」与「增强对比度」。启用任一项时，`candidates/backdrop.rs` 用系统背景色的 `NSBox` 替换材质视图并移除玻璃外观探针，增强对比度时使用系统文字色描边。
+下图为 macOS 27 实机候选窗，左列为原有显示，右列为调整后。从上至下依次为常规、减少透明度、增强对比度。
+
+![同一蓝色背景上的候选窗轮廓与底色对比](macos-glass-comparison.png)
+
 **在 Linux 上也能对它做类型检查**（不链接，但编译错误与 clippy 都查得到）。`qingjian-macos` 在非 Apple 平台上是硬 `compile_error!`、提交钩子也排除它，唯一的拦路虎是 `onig_sys`（candle → tokenizers 带进来的 C 库）要编 C，给它一个假的 pkg-config 条目：
 
 ```bash
