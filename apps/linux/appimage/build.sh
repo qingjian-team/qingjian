@@ -55,6 +55,12 @@ if [[ "$version" == *-dev ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
 fi
+# 构建标识进设置程序的「关于」页：git 短哈希（工作区有改动加 +）与日期，与 macOS 的 bundle.sh 一致；不是 git 仓库就不设
+if rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null); then
+  [[ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ]] || rev+='+'
+  QINGJIAN_BUILD="$rev · $(date +%Y-%m-%d)"
+  export QINGJIAN_BUILD
+fi
 tools/release/data-fetch.sh --verify --platform linux
 mkdir -p "$out/cache" "$out/cargo-home"
 runtime="$out/cache/runtime-$runtime_tag"
@@ -66,6 +72,6 @@ fi
 image="qingjian-appimage-build:$(sha256 "$here/Dockerfile" | cut -c1-12)"
 docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$here"
 # 以宿主用户跑，产物归宿主用户；registry 缓存放 target/appimage/cargo-home，第二次起不用重下依赖
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e CMAKE_BUILD_PARALLEL_LEVEL \
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e CMAKE_BUILD_PARALLEL_LEVEL -e QINGJIAN_BUILD \
   -v "$out/cargo-home:/cargo" -v "$root:$root" -w "$root" "$image" \
   bash "$here/build.sh" --in-container "$version"

@@ -176,6 +176,12 @@ cargo_output=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))'
 cargo_args=(build --manifest-path "$repo_root/Cargo.toml" --target-dir "$cargo_output" -p qingjian-linux-server -p qingjian-settings --locked)
 [[ "$want_ibus" != true ]] || cargo_args+=(-p qingjian-linux-ibus)
 [[ "$build_profile" != release ]] || cargo_args+=(--release)
+# 构建标识进设置程序的「关于」页：git 短哈希（工作区有改动加 +）与日期，与 macOS 的 bundle.sh 一致；不是 git 仓库就不设
+if rev=$(git -C "$repo_root" rev-parse --short HEAD 2>/dev/null); then
+  [[ -z "$(git -C "$repo_root" status --porcelain 2>/dev/null)" ]] || rev+='+'
+  QINGJIAN_BUILD="$rev · $(date +%Y-%m-%d)"
+  export QINGJIAN_BUILD
+fi
 cargo "${cargo_args[@]}"
 built="$cargo_output/$build_profile"
 

@@ -20,6 +20,23 @@ val appVersion = rootDir.resolve("core/Cargo.toml").readLines()
 val appVersionCode = appVersion.substringBefore('-').split('.').map(String::toInt)
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
+// 开发版的版本名接 git 短哈希（0.4.2-dev-1a2b3c4，工作区有改动加 +），与桌面安装包、「关于」页一致，
+// 看得出装的是哪个提交；拿不到 git 时只写版本号，正式版不接
+fun git(vararg args: String): String = providers.exec {
+    commandLine("git", "-C", repoRoot.path, *args)
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim()
+val appVersionName = if (appVersion.endsWith("-dev")) {
+    val rev = git("rev-parse", "--short", "HEAD")
+    when {
+        rev.isEmpty() -> appVersion
+        git("status", "--porcelain").isNotEmpty() -> "$appVersion-$rev+"
+        else -> "$appVersion-$rev"
+    }
+} else {
+    appVersion
+}
+
 // 发版 CI 从 Secrets 注入，见 docs/notes/release.md
 val releaseKeystore = System.getenv("QINGJIAN_ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
 
@@ -33,7 +50,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
-        versionName = appVersion
+        versionName = appVersionName
         ndk { abiFilters += androidAbis }
     }
 
