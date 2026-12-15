@@ -17,6 +17,10 @@ use crate::com::service::SharedClient;
 /// 方向键挪光标（`SendInput`）落到应用并回传 TSF 选区前的防竞态窗口；快速连敲 `（）` 时用它抵消左移，避免误重插右半边。
 const RECENT_INJECTED_LEFT_TTL: Duration = Duration::from_millis(250);
 
+/// 每一键的补报上限：轮询一拍 80 ms，六次约半秒，足够等到 AutoCAD 这类宿主算完组句文字的排版，
+/// 同时避免对始终不给光标的宿主持续空转。
+const MAX_ANCHOR_RETRIES: u8 = 6;
+
 #[derive(Default)]
 struct RecentLefts {
     deadlines: VecDeque<Instant>,
@@ -70,6 +74,12 @@ pub(crate) struct Shared {
 
     /// 这一段最近报给 Server 的候选窗锚点：之后量不到光标时沿用它，不追着鼠标走。组句结束时清掉。
     anchor: Cell<Option<ScreenRect>>,
+
+    /// 上一拍报位置时没量到可信矩形：由轮询定时器隔一拍补量（#167）。
+    anchor_retry: Cell<bool>,
+
+    /// 本键已补报的次数：避免对始终不给光标的宿主持续重试。
+    anchor_retries: Cell<u8>,
 
     /// 这一段的输入框状态（私密与否、光标前文）已经报给 Server 了。
     /// 行内模式下靠「组句刚起」判断，`preedit = window` 模式应用里没有组句，得另记一个标记。
@@ -148,6 +158,8 @@ impl Shared {
             composing: Cell::new(false),
             emptied_backspace: Cell::new(false),
             anchor: Cell::new(None),
+            anchor_retry: Cell::new(false),
+            anchor_retries: Cell::new(0),
             context_reported: Cell::new(false),
             private: Cell::new(false),
             text_box: Cell::new(false),
@@ -196,6 +208,9 @@ impl Shared {
         };
         if !same {
             self.private.set(false);
+            // 换了文档或输入框：上一个输入框的位置在这里没有意义。
+            self.anchor.set(None);
+            self.reset_anchor_retry();
         }
         *slot = context;
     }
@@ -257,6 +272,31 @@ impl Shared {
 
     pub(crate) fn set_anchor(&self, anchor: Option<ScreenRect>) {
         self.anchor.set(anchor);
+    }
+
+    /// 上一拍是否待补报：没量到可信矩形时置位（#167）。
+    pub(crate) fn anchor_retry(&self) -> bool {
+        self.anchor_retry.get()
+    }
+
+    pub(crate) fn set_anchor_retry(&self, value: bool) {
+        self.anchor_retry.set(value);
+    }
+
+    /// 每键重新计数。
+    pub(crate) fn reset_anchor_retry(&self) {
+        self.anchor_retry.set(false);
+        self.anchor_retries.set(0);
+    }
+
+    /// 记一次补报；超过上限返回 `false`。
+    pub(crate) fn count_anchor_retry(&self) -> bool {
+        let next = self.anchor_retries.get() + 1;
+        if next > MAX_ANCHOR_RETRIES {
+            return false;
+        }
+        self.anchor_retries.set(next);
+        true
     }
 
     pub(crate) fn context_reported(&self) -> bool {
@@ -457,7 +497,7 @@ impl Shared {
     }
 
     /// clone 出来再用，别把 `borrow()` 挂在 match 上（分支里再 `borrow_mut` 会 panic）。
-    pub(super) fn composition(&self) -> Option<ITfComposition> {
+    pub(crate) fn composition(&self) -> Option<ITfComposition> {
         self.composition.borrow().clone()
     }
 
@@ -475,6 +515,9 @@ impl Shared {
         self.text_box.set(false);
         self.syllable_jump_mask.set(0);
         self.translating.set(false);
+        // 失焦 / 断线 / 应用终止组句：这段的位置与补报都已无意义。
+        self.anchor.set(None);
+        self.reset_anchor_retry();
         self.candidate_list.end();
         self.hide_remote_candidates();
         self.hide_candidates();

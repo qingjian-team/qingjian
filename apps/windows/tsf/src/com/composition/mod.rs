@@ -22,7 +22,10 @@ use qingjian_platform::protocol::{CaretEdit, Frame, PreeditKind};
 use self::caret::NextChar;
 pub(crate) use self::shared::Shared;
 use self::sink::CompositionSink;
-use super::edit::{InputContext, caret_rect, input_context, measured_rect, mouse_screen_rect};
+use super::edit::{
+    AnchorSource, InputContext, caret_rect, input_context, measured_rect, mouse_screen_rect,
+    pick_anchor, plausible,
+};
 use super::key::inject::{
     caret_by_keys, press_arrow, press_backspace, press_backspace_and_delete, press_delete,
     transitory,
@@ -93,6 +96,21 @@ pub(crate) fn apply(
         shared.set_context_reported(true);
     }
     let input = report_input.then(|| input_context(context, ec));
+    // 段首种子：组句文字还没写进文档时先量一次插入点，作为本段的初始锚点。Firefox 的文本存区
+    // 在组句刚建立、文字刚插入的那一拍对 `GetTextExt` 返回 `TS_E_NOLAYOUT`，要等下一次按键才
+    // 恢复；此时插入点还没落进改动区，可以正常量到（#167）。
+    shared.reset_anchor_retry();
+    if !preedit.is_empty()
+        && !shared.has_composition()
+        && shared.preedit().is_empty()
+        && let Some(rect) = caret_rect(context, ec).filter(|rect| plausible(*rect))
+    {
+        super::log::log(&format!(
+            "候选锚点 来源=种子 rect=({},{},{},{})",
+            rect.left, rect.top, rect.right, rect.bottom
+        ));
+        shared.set_anchor(Some(rect));
+    }
     // 行内拼音写不进去（个别系统界面宿主拒绝组句范围）不能连累候选窗口：记一笔照常往下走，
     // 候选照旧按帧画，只是应用里看不到行内拼音。
     let inline = if preedit.is_empty() {
@@ -152,8 +170,11 @@ fn report_surrounding(engine: &SharedClient, before: String) {
 }
 
 /// 组句进行中才报位置；组句已收 Server 会按空帧 / `Commit` 自行收窗口。
-/// 量不到光标（Firefox 等应用的 GetTextExt 时灵时不灵）时沿用这一段先前的锚点，一段里第一次就量不到才用鼠标位置，
-/// 也记下来：否则候选窗逐键跟着鼠标跑（#167）。
+///
+/// 取用顺序见 [`pick_anchor`]：本拍量到且形状可信 → 本段先前的位置 → 鼠标。前两者都不可用时
+/// 置 [`Shared::set_anchor_retry`]，由轮询定时器隔一拍补量——Firefox 的 `TS_E_NOLAYOUT`、
+/// AutoCAD 的屏幕角残片都要等布局算完才有真矩形（#167）。沿用来的位置不写回锚点。
+///
 /// 应用（全屏游戏）自己画候选时也不报：Server 没收到位置就不画候选窗。
 ///
 /// 宿主是系统界面（开始屏幕 / 任务栏搜索 / 商店应用）时改由**本进程**画候选窗：那些宿主的 z-band
@@ -174,24 +195,37 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         None if shared.composing() => caret_rect(context, ec),
         None => return,
     };
-    let rect = match measured {
-        Some(rect) => rect,
-        None => match shared.anchor() {
-            Some(rect) => {
-                super::log::log("候选锚点 来源=沿用本段");
-                rect
-            }
-            None => {
-                super::log::log("候选锚点 来源=鼠标回退");
-                mouse_screen_rect()
-            }
-        },
-    };
-    shared.set_anchor(Some(rect));
+    let trusted = measured.filter(|rect| plausible(*rect));
+    let (rect, source) = pick_anchor(trusted, shared.anchor(), mouse_screen_rect);
     // 系统界面宿主：候选窗在本进程画，不报位置（报了 Server 那扇也是被盖住，白白多一扇窗）。
     // 窗建不出来时仍退回 Server 那条路：宁可被盖住，也好过完全没有候选。
     let host = context_window(context);
-    if host != 0 && super::candidates::immersive_host(host) {
+    let immersive = host != 0 && super::candidates::immersive_host(host);
+    match source {
+        AnchorSource::Measured => {
+            shared.set_anchor(Some(rect));
+            shared.set_anchor_retry(false);
+        }
+        // 本拍没量到可信矩形：先按本段先前的位置摆放，再由轮询定时器隔一拍补量。
+        // 位置不写回锚点：沿用来的值不能当成「刚量到」，否则下一次沿用会拿它当新的参照。
+        AnchorSource::Remembered => {
+            super::log::log("候选锚点 来源=沿用本段");
+            shared.set_anchor_retry(true);
+        }
+        // 只剩鼠标可退：普通宿主本拍不报位置。首键量不到真矩形的宿主（Firefox 的
+        // `TS_E_NOLAYOUT`、AutoCAD 的屏幕角残片）几十毫秒后即可量到，等补报再画，避免候选窗
+        // 先在鼠标处闪一下再跳回光标（#167）。补报用尽仍失败时由轮询以鼠标位置兜最后一次；
+        // 系统界面宿主的进程内候选窗无法延后创建，仍按原方式先画。
+        AnchorSource::Mouse => {
+            shared.set_anchor_retry(true);
+            if !immersive {
+                super::log::log("候选锚点 来源=鼠标回退（先不画，等补报）");
+                return;
+            }
+            super::log::log("候选锚点 来源=鼠标回退");
+        }
+    }
+    if immersive {
         shared.show_remote_candidates(rect, host);
     }
     if shared.remote_active() {
