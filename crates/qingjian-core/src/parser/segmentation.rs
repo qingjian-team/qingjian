@@ -73,6 +73,11 @@ impl Syllable {
             },
         }
     }
+
+    /// 是否为模糊音规则补全出的补充音节（不在标准普通话音节表内）。
+    pub fn is_fuzzy(&self) -> bool {
+        self.complete && self.implied.is_none() && !super::is_syllable(&self.text)
+    }
 }
 
 /// 一种切分方式。
@@ -94,6 +99,11 @@ impl Segmentation {
 
     pub fn incomplete_count(&self) -> usize {
         self.syllables.iter().filter(|s| !s.complete).count()
+    }
+
+    /// 切分里靠模糊音规则补全出的补充音节数。
+    pub fn fuzzy_count(&self) -> usize {
+        self.syllables.iter().filter(|s| s.is_fuzzy()).count()
     }
 
     pub fn last_is_partial(&self) -> bool {

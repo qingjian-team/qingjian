@@ -11,4 +11,7 @@ pub struct KeyHintView {
 
     /// 键盘大小（1 为原大）。
     pub zoom: f32,
+
+    /// 汉字用哪个地区的字形，同候选窗的 `Mode::locale`。
+    pub locale: String,
 }

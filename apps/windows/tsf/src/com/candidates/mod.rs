@@ -1,8 +1,9 @@
 //! 系统界面宿主里的候选窗口：在 TSF DLL 进程内自绘。
 //!
-//! 开始屏幕、任务栏搜索、商店应用这些宿主的 z-band 比普通顶层窗高，Server 进程的分层窗盖不过去
-//! （除非 Server exe 有 uiAccess + 签名 + 装进 Program Files）。候选项窗建在 **DLL 进程里**、
+//! 开始屏幕、任务栏搜索这类高 z-band 系统沉浸式宿主的层级比普通顶层窗高，Server 进程的分层窗
+//! 盖不过去（除非 Server exe 有 uiAccess + 签名 + 装进 Program Files）。候选窗建在 **DLL 进程里**、
 //! owner 设成宿主窗口，就跟着宿主一起合成，不受这条限制；小狼毫（Weasel）与竹简输入法都是这个做法。
+//! 普通桌面应用与 UWP / 商店应用（设置、商店等）在桌面层，Server 窗盖得住且保留主题皮肤，不走这里。
 //!
 //! 画法是本 crate 里的轻量 GDI（[`paint`]），不链渲染库：DLL 会被加载进每个应用进程，带上整套渲染库
 //! 不划算；TSF 进程里也读不到用户主题目录，皮肤本来就画不出来。外观与 Server 候选窗不必一致，
@@ -14,14 +15,13 @@ mod monitor;
 pub(crate) mod paint;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::OnceLock;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
-use windows::Win32::Security::{GetTokenInformation, TokenAppContainerSid};
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -96,42 +96,37 @@ impl Style {
     }
 }
 
-/// 宿主是不是「Server 自绘窗会被盖住」的那类进程：AppContainer（商店应用）或沉浸式 Shell 进程。
+/// 宿主是不是「Server 自绘窗会被盖住」的高 z-band 沉浸式 Shell 进程。
 ///
-/// 按窗口所在进程判：先看令牌里有没有 AppContainer SID，再看进程名是否命中白名单。
-/// 结果按 hwnd 缓存（组句期间每键都会问一次，`OpenProcess` 不必每键都跑）。
+/// 只按宿主窗口所属进程名对照 [`SHELL_PROCS`] 白名单判断：普通桌面应用（含 32 位应用，#1259 / #1271）
+/// 与商店 / UWP 应用在桌面层，Server 窗盖得住且应保留主题皮肤。
+/// 绝大多数宿主窗口都属于当前进程，走 `OnceLock` 零锁缓存；跨进程窗口按需查一次，不缓存可能复用的 HWND。
 pub(crate) fn immersive_host(hwnd: u64) -> bool {
-    static CACHE: Mutex<Option<HashMap<u64, bool>>> = Mutex::new(None);
     if hwnd == 0 {
         return false;
     }
-    if let Ok(cache) = CACHE.lock()
-        && let Some(cache) = cache.as_ref()
-        && let Some(&known) = cache.get(&hwnd)
-    {
-        return known;
-    }
-    let immersive = classify(hwnd);
-    if let Ok(mut cache) = CACHE.lock() {
-        cache
-            .get_or_insert_with(HashMap::new)
-            .insert(hwnd, immersive);
-    }
-    immersive
-}
-
-fn classify(hwnd: u64) -> bool {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
     if pid == 0 {
         return false;
     }
+    if pid == std::process::id() {
+        static SELF_IMMERSIVE: OnceLock<bool> = OnceLock::new();
+        return *SELF_IMMERSIVE.get_or_init(|| {
+            let name = process_name(unsafe { GetCurrentProcess() });
+            classify_name(&name)
+        });
+    }
     let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
     else {
         return false;
     };
+    let name = process_name(process);
+    let _ = unsafe { CloseHandle(process) };
+    classify_name(&name)
+}
 
-    // 进程名（小写）：AppContainer 与 Shell 白名单两条都用它记日志。
+fn process_name(process: windows::Win32::Foundation::HANDLE) -> String {
     let mut buf = [0u16; 512];
     let mut size = buf.len() as u32;
     let named = unsafe {
@@ -143,37 +138,18 @@ fn classify(hwnd: u64) -> bool {
         )
     }
     .is_ok();
-    let name = if named {
-        String::from_utf16_lossy(&buf[..size as usize])
-            .rsplit('\\')
-            .next()
-            .unwrap_or_default()
-            .to_lowercase()
-    } else {
-        String::new()
-    };
-
-    // 1) AppContainer SID：商店应用等 UWP 宿主。
-    let mut len = 0u32;
-    let _ = unsafe {
-        GetTokenInformation(
-            process,
-            TokenAppContainerSid,
-            None::<*mut core::ffi::c_void>,
-            0,
-            &mut len,
-        )
-    };
-    let _ = unsafe { windows::Win32::Foundation::CloseHandle(process) };
-    if len > 0 {
-        log(&format!(
-            "candidate host classified app={name} kind=appcontainer"
-        ));
-        return true;
+    if !named {
+        return String::new();
     }
+    String::from_utf16_lossy(&buf[..size as usize])
+        .rsplit('\\')
+        .next()
+        .unwrap_or_default()
+        .to_lowercase()
+}
 
-    // 2) 进程名：开始屏幕 / 搜索框等 immersive Shell 进程不是 AppContainer。
-    if is_shell_process(&name) {
+fn classify_name(name: &str) -> bool {
+    if is_shell_process(name) {
         log(&format!("candidate host classified app={name} kind=shell"));
         return true;
     }

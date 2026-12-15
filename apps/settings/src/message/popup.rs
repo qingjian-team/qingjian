@@ -18,6 +18,8 @@ pub enum Popup {
     Symbols,
     /// 双拼键位提示什么时候弹出。
     KeyHint,
+    /// 辅码输入模式（引导键 / 直接辅码）。
+    AuxMode,
     /// 用哪一套辅码。
     AuxScheme,
     /// 设置程序与候选窗的界面语言。

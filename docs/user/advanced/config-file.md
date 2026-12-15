@@ -35,8 +35,10 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[auto_phrase] enabled` | 输入 → 五笔自动组词 → 自动学习五笔新词 | `true`（默认）/ `false`；只控制五笔连续组词，不影响拼音、双拼、已有词与词频学习 |
 | `[auto_phrase] max_chars` | 输入 → 五笔自动组词 → 最大词长 | 五笔组词最多 2～10 个汉字，默认 4；超出范围按边界值读取，不改变五笔码长，不限制拼音与双拼整段记忆 |
 | `[aux_code] enabled`、`scheme` | 输入 → 辅码 | `scheme` 写码表的文件名或方案的文件夹名，随包笔画码是 `stroke` |
+| `[general] aux_code_mode` | 输入 → 辅码模式 | `trigger`（引导键，缺省）或 `direct`（双拼万象式直接辅码；全拼自动回退引导键） |
+| `[general] aux_code_gather_key` | 输入 → 聚拢键 | 双拼直接辅码下 4 码后锁定「2+2」单字的键，缺省 `"/"` |
 | `[general] aux_code_keep_empty` | 输入 → 码删空后留在辅码 | `false` 为删空即退出 |
-| `[general] v_mode_clipboard_cb` | 高级 → v 模式的参数打 `cb` 时用剪贴板内容 | `true` / `false`，缺省 `false`：打开后 `vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成剪贴板历史里最近一条文本（换行、分号、逗号、制表符都当参数分隔）；关着时 `cb` 只是普通参数 |
+| `[general] v_mode_clipboard_cb` | 快捷键 → v 模式用系统剪贴板作参数 | `true` / `false`，缺省 `false`：打开后 `vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成系统剪贴板当前文本（换行、空格、分号、逗号、制表符都当参数分隔）；关着时 `cb` 只是普通参数 |
 | `[general] aux_code_weighting` | 输入 → 码段只调顺序，不筛候选 | `false`（缺省）：码段是过滤器，对不上码的词不出；`true`：码段只调顺序，对不上的词排到后面，一个都对不上时按音节拼出提示词 |
 | `[general] traditional_variant` | 候选 → 输出字形 | `off`、`taiwan`、`hongkong`、`standard`；0.2.1 及以前的 `traditional = true` 按 `taiwan` 读 |
 | `[general] emoji`、`kaomoji`、`symbols` | 候选 → emoji / 颜文字 / 符号 | `0`–`3`，缺省 3 / 1 / 1；以前写的 `emoji = true / false` 相当于 3 / 0 |
@@ -44,11 +46,11 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] learning_language` | 候选 → 译文 | `off` 为不显示译词 |
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 | `1`–`4`，缺省 `4` |
-| `[general] english_min_position` | 候选 → 英文词最高排到第几位 | `1`–`9`，缺省 `1`（不限） |
+| `[general] english_min_position` | 候选 → 英文词从第几位排 | `1`–`9`，缺省 `1`（不限） |
 | `[general] show_english_pronunciation` | 候选 → 英文候选旁显示音标 | `true` / `false`（缺省） |
 | `[general] candidate_diff_highlight` | 外观 → 候选差异字高亮 | `true`（缺省）/ `false`；长候选（4 字及以上）里与首选不同的字换色标出，关掉后整条同色（macOS、Windows，青简渲染器） |
 | `[model] enabled` | 候选 → 本地整句模型 | `true` / `false`（缺省） |
-| `[model] name`、`zhiyi_model`、`zhiyi_tier` | 实验功能 → 用哪个模型、知意用哪一版、知意的性能模式 | `name`：`tongbian`（缺省）、`zhiyi`，选了没下载的不用模型（旧的 `zhiwei` 按 `tongbian` 读）；`zhiyi_model`：`zhiyi`（缺省，1.4V2-Long-L12）、`zhiyi-feather`（zhen-feather-preview-1121）；`zhiyi_tier`：`auto`（macOS：插电准确、电池均衡、低电量省电；其它平台回退为 `balanced`）、`saver`、`balanced`（缺省）、`accurate` |
+| `[model] name`、`zhiyi_model`、`zhiyi_tier` | 实验功能 → 用哪个模型、知意档位、知意性能模式 | `name`：`tongbian`（缺省）、`zhiyi`，选了没下载的不用模型（旧的 `zhiwei` 按 `tongbian` 读）；`zhiyi_model`：`zhiyi-flash`（知意·均衡，推荐）、`zhiyi-feather`（知意·轻量）、`zhiyi-pumpkin`（知意·高精），旧版 `zhiyi`（1.4V2-Long-L12，已弃用）仍兼容；`zhiyi_tier`：`auto`（macOS：插电准确、电池均衡、低电量省电；其它平台回退为 `balanced`）、`saver`、`balanced`（缺省）、`accurate` |
 | `[model] context_memory_seconds` | 只在配置文件里 | 应用不给光标前文时，刚打的字算作前文的时长，缺省 60，0 为一直算 |
 | `[general] english_mode` | 输入法切换 → 英文模式 | `false` 为固定中文 |
 | `[shortcut] switch_mode` | 输入法切换 → 切换键 | 列表，如 `["shift", "control"]` |

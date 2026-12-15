@@ -250,3 +250,47 @@ fn jump_to_syllable_respects_manual_apostrophe_and_shuangpin() {
     nk.set_input("64426");
     assert!(!nk.move_cursor_to_syllable('n'));
 }
+
+#[test]
+fn syllable_jump_mask_matches_move_cursor_for_all_letters() {
+    let assert_matches = |engine: &mut Engine| {
+        let mask = engine.syllable_jump_mask();
+        let cursor = engine.composition().cursor();
+        for offset in 0..26u8 {
+            let letter = (b'a' + offset) as char;
+            engine.move_cursor_end();
+            let jumped = engine.move_cursor_to_syllable(letter);
+            let bit = (mask >> offset) & 1 != 0;
+            assert_eq!(bit, jumped, "mask mismatch for letter '{letter}'");
+        }
+        engine.move_cursor_end();
+        let _ = cursor;
+    };
+
+    let words = "我今天\two jin tian\t9000\n想去\txiang qu\t8000\n西安\txi an\t7000\n";
+    let mut full = Engine::new(Dictionary::parse(words).unwrap());
+    assert_eq!(full.syllable_jump_mask(), 0);
+    full.set_input("wojintianxiangquxi'an");
+    assert_matches(&mut full);
+    assert_ne!(full.syllable_jump_mask() & (1 << (b'x' - b'a')), 0);
+    assert_ne!(full.syllable_jump_mask() & (1 << (b'a' - b'a')), 0);
+    assert_eq!(full.syllable_jump_mask() & (1 << (b'b' - b'a')), 0);
+
+    let mut sp = xiaohe();
+    sp.set_input("kdfave"); // kai(k) fa(f) zhe(z/v)
+    assert_matches(&mut sp);
+    sp.set_shuangpin_raw_preedit(true);
+    assert_matches(&mut sp);
+
+    full.set_english_mode(true);
+    full.set_input("hello");
+    assert_eq!(full.syllable_jump_mask(), 0);
+
+    let mut expr = crate::engine::tests::engine();
+    expr.set_input("v1+2");
+    assert_eq!(expr.syllable_jump_mask(), 0);
+
+    let mut nk = nine_key();
+    nk.set_input("64426");
+    assert_eq!(nk.syllable_jump_mask(), 0);
+}

@@ -28,6 +28,10 @@ pub struct ModelConfig {
 
     /// 最长上下文（token 数），位置嵌入的行数。
     pub context: usize,
+
+    /// 缺省为旧版通变的按键序列。
+    #[serde(default)]
+    pub(super) input_spec: InputSpec,
 }
 
 impl ModelConfig {
@@ -105,5 +109,23 @@ mod tests {
             )
             .is_err()
         );
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub(super) struct InputSpec {
+    #[serde(default)]
+    pub input_format: String,
+
+    #[serde(default)]
+    pub context_chars: usize,
+
+    #[serde(default)]
+    pub input_modes: bool,
+}
+
+impl InputSpec {
+    pub fn uses_context(&self) -> bool {
+        self.input_format == "p2c-context-v1"
     }
 }

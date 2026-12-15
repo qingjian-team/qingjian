@@ -12,6 +12,11 @@ pub trait Learner: Send {
     /// 该词被用户选择过的次数，没记录返回 0。
     fn weight(&self, text: &str) -> u32;
 
+    /// 是否存在任意词频学习记录：为假时热路径可跳过大批量 `weight` 查询。
+    fn has_weights(&self) -> bool {
+        true
+    }
+
     /// 用户在输入串 `input`（候选覆盖的那段拼音，不含分隔符）下选了 `text`，候选的读音键是 `reading`
     /// （音节无分隔符连起来；形码 / 英文候选没有读音是空串）。字面键照记：
     /// 词级排序里同一输入串下选过的词排最前（`mgs` 选过 美国式，下次 `mgs` 它就是首选）。
@@ -24,6 +29,11 @@ pub trait Learner: Send {
     /// `text` 在输入串 `input` 下被选过的次数（泛化在记录侧完成，查询只看字面键）；没记录返回 0。
     fn choice_weight(&self, _input: &str, _text: &str) -> u32 {
         0
+    }
+
+    /// 输入串 `input` 下是否存在任何选择记录：为假时热路径可跳过逐条 `choice_weight` 查询。
+    fn has_choices_for(&self, _input: &str) -> bool {
+        true
     }
 
     /// 用户对输入串 `input` 按了回车原样上屏，而当时拼写纠错正生效：这个串就是要原样打的，以后不纠。
@@ -140,5 +150,13 @@ impl Learner for NoLearner {
 
     fn weight(&self, _text: &str) -> u32 {
         0
+    }
+
+    fn has_weights(&self) -> bool {
+        false
+    }
+
+    fn has_choices_for(&self, _input: &str) -> bool {
+        false
     }
 }

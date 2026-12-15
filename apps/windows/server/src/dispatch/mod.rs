@@ -49,7 +49,7 @@ pub use self::rescore::{ModelDirs, find_model};
 use self::rescore::{ModelLoader, RescoreState};
 pub use self::schemes::find_bundled_schemes;
 use self::session::SessionInfo;
-pub use self::status::{NoopStatusSink, StatusEvent, StatusSink, StatusView};
+pub use self::status::{IndicatorMenu, NoopStatusSink, StatusEvent, StatusSink, StatusView};
 use self::translate::Translation;
 
 /// 学习数据落盘间隔（与 macOS 壳一致）；Server 没有定时器，借消息节拍看时间。
@@ -145,9 +145,12 @@ pub struct Router {
     /// 应用 exe 名（小写）到中英状态；会话断开仍保留，Server 重启后清空。
     app_modes: HashMap<String, (bool, bool)>,
 
-    /// 当前输入法是不是青简：有 DLL 来取模式就是，切成别的输入法时收起。状态条只在这时显示；
-    /// 应用退出不影响它，状态条是桌面常驻的。
+    /// 当前输入法是不是青简：有 DLL 来取模式就是，切成别的输入法或前台切到无青简窗口后收起。状态条只在这时显示。
     ime_active: bool,
+
+    /// 来自前台青简 DLL 的活跃消息单调序号（`SyncMode` / `ModeChanged` / `Key` / `Poll` / `Selection`）；
+    /// 与 UI 线程共享，用来在切窗宽限期后无竞态地确认新前台是否还在用青简。
+    ime_activity_seq: u64,
 
     /// 聚焦会话最近报来的光标矩形；云联想异步到达时按它原地重摆候选窗口。
     last_rect: Option<ScreenRect>,
@@ -175,6 +178,9 @@ pub struct Router {
 
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: LocalModelConfig,
+
+    /// 当前启用模型的目录文件快照：原地更新或补齐模型文件时自动热重载。
+    applied_model_stamp: qingjian_platform::ModelFilesStamp,
 
     /// DLL 报来的聚焦会话光标前文：云联想按它带 `before` 上下文。TSF 只读光标前文，
     /// `after` 恒为空；组句结束 / 焦点切换即作废（新的组句 DLL 会再送）。
@@ -227,6 +233,7 @@ impl Router {
             mode_session: None,
             app_modes: HashMap::new(),
             ime_active: false,
+            ime_activity_seq: 0,
             last_rect: None,
             last_shown: None,
             panel: None,
@@ -237,6 +244,7 @@ impl Router {
             scheme_slot: SchemeSlot::default(),
             model_loader: None,
             applied_model: LocalModelConfig::default(),
+            applied_model_stamp: Vec::new(),
             surrounding_before: String::new(),
             rescore: RescoreState::default(),
             key_hint: KeyHintState::default(),
@@ -272,6 +280,7 @@ impl Router {
             candidate_weight: self.config.candidate_weight,
             reverse_above: self.config.reverse_above,
             tsf_log: self.config.log_level == LogLevel::Debug,
+            zhuyin: self.config.zhuyin,
         }
     }
 

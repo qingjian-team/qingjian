@@ -38,7 +38,7 @@ use qingjian_platform::{
     Appearance, AppsConfig, AuxCodeConfig, CandidateRenderer, DEFAULT_ENGLISH_CANDIDATES_ON,
     DictionariesConfig, GeneralConfig, HighlightKeys, KeyCombo, KeyHintMode, LEARNING_LANGUAGE_OFF,
     LayoutMode, LocalModelConfig, LogLevel, Modifiers, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
-    Scheme, ShortcutConfig, UpdateChannel,
+    QuickSelectKeys, Scheme, ShortcutConfig, UpdateChannel,
 };
 use qingjian_predict::{
     API_USAGE_FILE, CloudGlossFiller, CloudPredictor, ConnectionTest, PredictConfig, PredictError,
@@ -125,6 +125,9 @@ pub struct Host {
     /// 辅码码表是按哪份 `[aux_code]` 装的；还没装过为 `None`。
     applied_aux_code: Option<AuxCodeConfig>,
 
+    /// 上次套用的成对符号开关（中/日, 英文）；用于只在开启且未获系统权限时申请一次权限。
+    applied_pair_punctuation: Option<(bool, bool)>,
+
     /// 上次装码表时用户 `codes/` 与 `schemes/` 的文件快照：设置程序导入或改了方案，下一次看配置时就重装。
     aux_files: Vec<(PathBuf, Option<std::time::SystemTime>, u64)>,
 
@@ -200,6 +203,9 @@ pub struct Host {
     /// 组句中按 `⌃ + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`），缺省开。
     pub syllable_jump: bool,
 
+    /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
+    pub quick_select: QuickSelectKeys,
+
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,
 
@@ -235,6 +241,9 @@ pub struct Host {
 
     /// 候选窗口竖排 / 横排（配置 `[general] layout`）。
     pub layout: LayoutMode,
+
+    /// 竖排窗口在光标上方时倒着排（配置 `[general] vertical_reverse_above`）。
+    pub reverse_above: bool,
 
     /// 横排时上下键展开成矩阵的开关（配置 `[general] horizontal_grid`，缺省关）。
     pub horizontal_grid: bool,
@@ -275,6 +284,9 @@ pub struct Host {
 
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: Option<LocalModelConfig>,
+
+    /// 当前启用模型的目录文件快照：原地更新或补齐模型文件时自动热重载。
+    applied_model_stamp: qingjian_platform::ModelFilesStamp,
 
     /// 上次按自动档解析并应用的知意实际档位：变化时才记日志，避免重复刷屏。
     last_resolved_tier: Option<qingjian_core::ChoiceTier>,

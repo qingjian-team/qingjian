@@ -235,6 +235,7 @@ fn content(frame: PanelFrame) -> qingjian_render::PanelFrame {
         }
         .to_owned(),
         translate: frame.translate,
+        locale: frame.locale,
     }
 }
 

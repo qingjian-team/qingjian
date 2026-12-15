@@ -215,8 +215,8 @@ impl Feature {
             Self::PickChar => [Todo, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateFontWeight => [Todo, Yes, No],
-            Self::VerticalReverseAbove => [Todo, Yes, No],
-            Self::PairPunctuation => [Todo, Yes, Todo],
+            Self::VerticalReverseAbove => [Yes, Yes, No],
+            Self::PairPunctuation => [Yes, Yes, Todo],
         }
     }
 
@@ -276,6 +276,7 @@ impl Feature {
         match self {
             Self::AuxCode => &[
                 (PageId::Input, "input.aux_enabled"),
+                (PageId::Input, "input.aux_mode"),
                 (PageId::Input, "shortcut.aux_code_key"),
                 (PageId::Input, "input.import_code_table"),
             ],
@@ -311,7 +312,7 @@ impl Feature {
             Self::VocabularyTranslation => &[(PageId::Cloud, "cloud.vocabulary_translation")],
             Self::TranslatePanel => &[(PageId::Shortcuts, "shortcut.translate_panel")],
             Self::Pronounce => &[(PageId::Shortcuts, "shortcut.pronounce")],
-            Self::PickChar => &[(PageId::Shortcuts, "shortcuts.pick_char")],
+            Self::PickChar => &[(PageId::Shortcuts, "shortcut.pick_char")],
             Self::KeyHint => &[(PageId::Input, "input.key_hint")],
             Self::ShowTones => &[(PageId::Candidates, "candidates.show_tones")],
             Self::CandidateDiffHighlight => &[(PageId::Appearance, "appearance.diff_highlight")],

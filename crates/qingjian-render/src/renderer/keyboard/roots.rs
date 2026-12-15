@@ -2,7 +2,7 @@
 //! 字根是矢量轮廓（见 [`Root`]），不经过文字排版，各平台画出来一样。
 
 use bamboo_slip::taffy::{AlignItems, Dimension, JustifyContent, NodeId, Size, Style};
-use bamboo_slip::{RenderError, Scene, Visual};
+use bamboo_slip::{BoxPaint, RenderError, Scene, Visual};
 
 use super::{INSET, Metrics, absolute, paint, text};
 use crate::keyboard::{Keycap, Root};
@@ -63,7 +63,11 @@ pub(super) fn key(
     let style = absolute((Some(left), None), Some(top), Some((width, height)));
     scene.node(
         style,
-        Visual::solid(paint.fill, m.px(spec.key_radius)),
+        Visual::Box(BoxPaint {
+            fill: paint.fill.clone(),
+            border: None,
+            radius: m.px(spec.key_radius),
+        }),
         &children,
     )
 }

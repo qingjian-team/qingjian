@@ -65,6 +65,14 @@ pub struct Args {
     #[arg(long)]
     pub aux_table: Vec<PathBuf>,
 
+    /// 辅码输入模式：trigger（引导键，缺省）或 direct（双拼万象式直接辅码）
+    #[arg(long)]
+    pub aux_mode: Option<String>,
+
+    /// 双拼直接辅码聚拢键（缺省 `/`）
+    #[arg(long)]
+    pub aux_gather_key: Option<char>,
+
     /// 查码：打印这些词在已装码表里的全部码（配 --aux-table 用），逗号分隔或多次给；查完即退出
     #[arg(long, value_delimiter = ',')]
     pub aux_query: Vec<String>,
@@ -182,6 +190,10 @@ pub struct Args {
     /// 知意重排里中文位置先验的权重（我们原来的顺序带着个人学习；知意是 0）
     #[arg(long, default_value_t = 0.0)]
     pub zhiyi_rank_weight: f64,
+
+    /// 知意选词模型（safetensors 目录，与 macOS 壳同一条路）：接到引擎的选词重排与整句字分布上
+    #[arg(long, conflicts_with_all = ["zhiyi", "zhiyi_onnx"])]
+    pub zhiyi_model: Option<PathBuf>,
 
     /// 知意的 ONNX 版（与 Windows Server 同一条路）：模型目录（含 `laya.int8g.onnx`），接到引擎的选词重排上，
     /// 查询后等分数回来再取结果；要配 `--onnx-runtime`

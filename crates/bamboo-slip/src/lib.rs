@@ -37,7 +37,7 @@ pub use fonts::{FontLibrary, UiFont};
 pub use host::{
     HostError, ParentWindow, TITLEBAR, WindowOptions, run as run_window, set_clipboard,
 };
-pub use scene::{BoxPaint, Effect, EffectKind, Fill, Icon, Scene, Visual};
+pub use scene::{BoxPaint, Effect, EffectKind, Fill, Icon, NineSlice, Scene, SliceRepeat, Visual};
 pub use stage::{Painted, Stage};
 pub use svg_image::SvgImage;
 pub use text::font::{FamilyId, FamilyList, FamilyTable, FontSpec, FontWeight};

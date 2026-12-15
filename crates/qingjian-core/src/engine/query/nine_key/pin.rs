@@ -12,13 +12,15 @@ impl Engine {
     pub fn pin_nine_key(&mut self, alternative: &str) -> bool {
         let text = self.composition.scope().to_owned();
         let rest = self.composition.rest().to_owned();
-        let (shapes, _) = nine_key::segment(&text, self.keypad);
+        let table = self.nine_key_table();
+        let (shapes, _) = nine_key::segment_with_table(&text, table);
         let Some((_, position)) = shapes.first().and_then(|shape| shape.first_open()) else {
             return false;
         };
         let start = position.start;
         if !position.alternatives.iter().any(|a| a == alternative)
-            && !nine_key::spellings_from(&text, start, self.keypad)
+            && !table
+                .spellings_from(&text, start)
                 .iter()
                 .any(|a| a == alternative)
         {

@@ -143,6 +143,10 @@ pub struct Query {
     /// [触发键 `Typed`][码段 `AuxCode`] 两段，候选也已经按码段筛过。
     pub aux: Option<AuxSegment>,
 
+    /// 双拼直接辅码下主切分各音节对应的辅码（与 `segmentations[0]` 音节逐一对齐，`None` 表示无辅码）。
+    /// 非空且 `spelled == 0` 时，preedit 与候选窗拼音行在对应音节后插入 `[aux]`（`MarkedKind::AuxCode`）。
+    pub syllable_aux: Vec<Option<String>>,
+
     /// 同一段拼音里前面选好、还没上屏的词（见 [`crate::Engine::take_held`]），显示在拼音前面。
     pub held: String,
 }
@@ -219,6 +223,11 @@ impl Query {
         // 读音对不上敲的（模糊音、敲错变体、云端推荐）不换：拼音行仍是用户敲的
         let fits = |toned: &[String]| {
             spelled.is_some_and(|spelled| {
+                // 单个未打完的音节（如声母 n / l / zh 或前缀 zho）不展开成候选读音，
+                // 避免刚敲 n 拼音行就变成 nà（#1158）；多音节简拼（nh → nǐ'hǎo）仍按候选展开。
+                if spelled.syllables.len() == 1 && !spelled.syllables[0].complete {
+                    return false;
+                }
                 spelled.syllables.iter().zip(toned).all(|(typed, read)| {
                     // ü 的几种敲法（`qv`、`lue`）先归一成词库写法再比
                     qingjian_dictionary::strip_marks(read)
@@ -257,7 +266,8 @@ impl Query {
         (segments, cursor)
     }
 
-    /// 敲的键原样分段：前面留着的词、光标前的键、辅码态的触发键与码段，光标后的键单成一段（`Rest`）。
+    /// 敲的键原样分段：前面留着的词、光标前的键、光标后的键（`Rest`），辅码态的触发键与码段固定留在整串末尾。
+    /// 光标在末尾时落在码段后；挪到拼音中间时落在 `before` 与 `after` 之间，码段始终留在整串末尾。
     fn raw_segments(&self) -> (Vec<MarkedSegment>, usize) {
         let (before, after) = self.text.split_at(self.cursor.min(self.text.len()));
         let mut segments = Vec::with_capacity(5);
@@ -266,6 +276,10 @@ impl Query {
         }
         if !before.is_empty() {
             segments.push(MarkedSegment::new(before.to_owned(), MarkedKind::Typed));
+        }
+        let cursor_before_after = segments.iter().map(|s| s.text.chars().count()).sum();
+        if !after.is_empty() {
+            segments.push(MarkedSegment::new(after.to_owned(), MarkedKind::Rest));
         }
         if let Some(aux) = &self.aux {
             segments.push(MarkedSegment::new(
@@ -276,38 +290,87 @@ impl Query {
                 segments.push(MarkedSegment::new(aux.code.clone(), MarkedKind::AuxCode));
             }
         }
-        let cursor = segments.iter().map(|s| s.text.chars().count()).sum();
-        if !after.is_empty() {
-            segments.push(MarkedSegment::new(after.to_owned(), MarkedKind::Rest));
-        }
+        let cursor = if after.is_empty() {
+            segments.iter().map(|s| s.text.chars().count()).sum()
+        } else {
+            cursor_before_after
+        };
         (segments, cursor)
     }
 
     /// 拼音部分（不含前面留着的词）的分段；`typed` 给了就用它当敲的那段（[`Self::window_segments`]）。
     fn pinyin_segments(&self, typed: Option<String>) -> Vec<MarkedSegment> {
         let mut segments = match &self.correction {
+            // 双拼纠错的 edit 下标在双拼原键上，不把原双拼字母插进展开后的全拼里画删除线
+            Some(correction) if self.decoded_keys => vec![MarkedSegment::new(
+                correction.segmentation.spelled(),
+                MarkedKind::Typed,
+            )],
             Some(correction) => correction.marked_segments(),
             None => Vec::with_capacity(2),
         };
         if self.correction.is_none() {
-            let typed = if let Some(typed) = typed {
-                typed
-            } else if let Some(display) = &self.typed_display {
-                // 九宫格的拼音行同时是输入日志里的拼音，构造时照词库写法（`lv`），到这里才换成显示写法
-                display
-                    .split('\'')
-                    .map(umlaut_spelling)
-                    .collect::<Vec<_>>()
-                    .join("'")
-            } else {
-                let spelled = self.segmentations.get(self.spelled..).unwrap_or_default();
-                match &self.typed_case {
-                    Some(typed) => join_marked_typed(typed, spelled, &self.tail),
-                    None => join_spelled(spelled, &self.tail),
+            if self.spelled == 0
+                && !self.syllable_aux.is_empty()
+                && self.syllable_aux.iter().any(Option::is_some)
+            {
+                let syllables: Vec<String> = if let Some(typed) = typed {
+                    typed.split('\'').map(str::to_owned).collect()
+                } else {
+                    let mut parts: Vec<String> = self
+                        .segmentations
+                        .first()
+                        .map(|seg| {
+                            seg.syllables
+                                .iter()
+                                .map(|s| umlaut_spelling(&s.text).into_owned())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !self.tail.is_empty() {
+                        parts.push(self.tail.clone());
+                    }
+                    parts
+                };
+                let mut typed_buf = String::new();
+                for (index, part) in syllables.iter().enumerate() {
+                    if index > 0 {
+                        typed_buf.push('\'');
+                    }
+                    typed_buf.push_str(part);
+                    if let Some(Some(code)) = self.syllable_aux.get(index) {
+                        if !typed_buf.is_empty() {
+                            segments.push(MarkedSegment::new(
+                                std::mem::take(&mut typed_buf),
+                                MarkedKind::Typed,
+                            ));
+                        }
+                        segments.push(MarkedSegment::new(format!("[{code}]"), MarkedKind::AuxCode));
+                    }
                 }
-            };
-            if !typed.is_empty() {
-                segments.push(MarkedSegment::new(typed, MarkedKind::Typed));
+                if !typed_buf.is_empty() {
+                    segments.push(MarkedSegment::new(typed_buf, MarkedKind::Typed));
+                }
+            } else {
+                let typed = if let Some(typed) = typed {
+                    typed
+                } else if let Some(display) = &self.typed_display {
+                    // 九宫格的拼音行同时是输入日志里的拼音，构造时照词库写法（`lv`），到这里才换成显示写法
+                    display
+                        .split('\'')
+                        .map(umlaut_spelling)
+                        .collect::<Vec<_>>()
+                        .join("'")
+                } else {
+                    let spelled = self.segmentations.get(self.spelled..).unwrap_or_default();
+                    match &self.typed_case {
+                        Some(typed) => join_marked_typed(typed, spelled, &self.tail),
+                        None => join_spelled(spelled, &self.tail),
+                    }
+                };
+                if !typed.is_empty() {
+                    segments.push(MarkedSegment::new(typed, MarkedKind::Typed));
+                }
             }
         }
         if let Some(aux) = &self.aux {
@@ -343,8 +406,9 @@ impl Query {
         if self.decoded_keys && self.cursor == 0 {
             return 0;
         }
-        // 辅码态光标也总在末尾：触发键与码段都拼在最后
-        if self.correction.is_some() || self.decoded_keys || self.aux.is_some() {
+        // 辅码态光标在末尾时落在码段后；挪到拼音中间改字时，全拼按字母数精确定位到拼音段内
+        let aux_at_end = self.aux.is_some() && self.cursor >= self.text.len();
+        if self.correction.is_some() || self.decoded_keys || aux_at_end {
             return self
                 .pinyin_segments(None)
                 .iter()

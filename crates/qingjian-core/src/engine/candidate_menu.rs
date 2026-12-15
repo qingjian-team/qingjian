@@ -23,11 +23,13 @@ impl Engine {
     pub fn demote_external_candidate(&mut self, input: &str, text: &str) {
         self.learner.demote(input, text);
         self.learner.flush();
+        self.invalidate_choice_snapshot();
     }
 
     pub fn undemote_external_candidate(&mut self, input: &str, text: &str) -> bool {
         let changed = self.learner.undemote(input, text);
         self.learner.flush();
+        self.invalidate_choice_snapshot();
         changed
     }
 
@@ -202,12 +204,14 @@ impl Engine {
         let text = self.stored_text(candidate);
         let input = self.composition.scope().to_owned();
         self.learner.demote(&input, &text);
+        self.invalidate_choice_snapshot();
     }
 
     /// 取消当前输入串下这个候选的降权。返回原来有没有降过。
     pub fn undemote(&mut self, candidate: &Candidate) -> bool {
         let text = self.stored_text(candidate);
         let input = self.composition.scope().to_owned();
+        self.invalidate_choice_snapshot();
         self.learner.undemote(&input, &text)
     }
 
