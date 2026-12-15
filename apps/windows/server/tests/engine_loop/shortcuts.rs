@@ -42,10 +42,10 @@ fn unconfigured_modifier_digit_is_not_a_selection() {
     let (outcome, commit, _) = press(&mut router, digit_with(1, WIN));
     assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
 }
-/// v 模式下 `Ctrl + 数字` 选候选；同一套 Ctrl+数字 在普通组句里仍然是上屏译词，两者不冲突。
+/// v 模式下 `Ctrl + 数字` 选候选；普通组句里平台缺省的译词键 + 数字仍然是上屏译词，两者不冲突。
 #[test]
 fn ctrl_digit_selects_in_expression_mode_but_still_translates_otherwise() {
-    // 普通组句：Ctrl + 数字还是译词
+    // 普通组句：平台缺省的译词键（Windows 是 Ctrl，macOS / Linux 是 Alt）+ 数字还是译词
     let mut router = router_with(RouterConfig::default());
     let (_, _, frame) = type_letters(&mut router, "nihao");
     let slot = slot_of(&frame, "你好");
@@ -55,10 +55,14 @@ fn ctrl_digit_selects_in_expression_mode_but_still_translates_otherwise() {
         (KeyOutcome::Consumed, Some("hello"))
     );
 
-    // v 模式：同一个键选第 N 个候选
+    // v 模式：选第 N 个候选的键固定是 Ctrl + 数字（三端一致，不跟译词键平台差异走）
     let mut router = router_with(RouterConfig::default());
     type_letters(&mut router, "v1+2");
-    let (outcome, commit, _) = press(&mut router, digit_with(2, TRANSLATE));
+    let ctrl = KeyModifiers {
+        ctrl: true,
+        ..ALT_OFF
+    };
+    let (outcome, commit, _) = press(&mut router, digit_with(2, ctrl));
     assert_eq!(outcome, KeyOutcome::Consumed);
     assert_eq!(commit.as_deref(), Some("1+2=3"));
 }
@@ -68,7 +72,12 @@ fn ctrl_digit_selects_in_expression_mode_but_still_translates_otherwise() {
 fn shifted_ctrl_digit_does_not_select_in_expression_mode() {
     let mut router = router_with(RouterConfig::default());
     type_letters(&mut router, "v1+2");
-    let (outcome, commit, frame) = press(&mut router, digit_with(2, TRANSLATE_SECOND));
+    let ctrl_shift = KeyModifiers {
+        ctrl: true,
+        shift: true,
+        ..ALT_OFF
+    };
+    let (outcome, commit, frame) = press(&mut router, digit_with(2, ctrl_shift));
     assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
     assert_eq!(preedit(&frame), "v1+2");
 }
