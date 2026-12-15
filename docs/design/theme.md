@@ -46,7 +46,7 @@
 
 | `type` | 属性 |
 |---|---|
-| `frame` | `direction`（row / column）、`fill`、`border`、`radius`、`children`；带 `table: { row_height }` 时排成表格 |
+| `frame` | `direction`（row / column）、`fill`、`border`、`radius`、`clip`（子节点裁在框里、不撑大画出范围）、`children`；带 `table: { row_height }` 时排成表格 |
 | `text` | `bind` 或 `text`（固定文字）、`font`、`color`、`stroke`；绑定候选词 `text` 时可写 `diff`（和首选不一样的字的颜色，不写就整条同色） |
 | `icon` | `icon`（cloud / gear / chevron-left / chevron-right）、`size`、`color`；盒子缺省与图标同大，图标垂直居中 |
 | `preedit` | `font`、`typed` / `rest` / `struck` 三种拼音颜色、`caret: { width, color }`、`stroke` |
@@ -102,6 +102,7 @@
 - **伸出窗口的装饰**：负 `inset` 的绝对定位节点（`"inset": [-24, -24, "auto", "auto"]`）。布局后把所有自己画东西的节点（连同投影、描边）并成画出范围，位图按它开，
   根节点的盒子是内容区（`Rendered::content_*`）；壳照旧按内容区对齐光标、夹进屏幕，装饰可以伸到屏幕外。
   鼠标整个穿透：mac 面板本来就 `ignoresMouseEvents`，Windows 候选窗加 `WS_EX_TRANSPARENT`。
+  写了 `clip` 的框里的子树只画在框里，算画出范围时到这个框为止；循环动画局部重画时也照上级的裁剪框裁（`Scene::ancestor_clips`）。
 - **系统材质**：顶层 `material` 写了、壳又声明垫得了（`Renderer::set_material_support`，mac 与 Windows 11）时，窗口根节点的 `fill` 换成 `tint`（不写不着色）、
   根节点不画 `effects`，位图不再为投影留边；`Rendered::material` 给出种类与根节点圆角（像素），壳在内容区底下垫系统视图、按圆角裁，阴影交给系统按窗口形状算。
   mac：面板的内容视图是个容器，材质视图在候选视图下面（`candidates/backdrop.rs`）；`glass` 用 macOS 26 的 `NSGlassEffectView`，没有这个类时与 `blur` 一样用

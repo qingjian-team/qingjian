@@ -123,10 +123,18 @@ impl Stage {
             );
             let reach_x = (ox.abs() + half_w) * grow.max(1.0) + dx;
             let reach_y = (oy.abs() + half_h) * grow.max(1.0) + dy;
-            extent.include(
-                (cx - reach_x, cy - reach_y, reach_x * 2.0, reach_y * 2.0),
-                0.0,
-            );
+            let (mut left, mut top) = (cx - reach_x, cy - reach_y);
+            let (mut right, mut bottom) = (cx + reach_x, cy + reach_y);
+            // 裁剪框里的动画画不出框，范围也只算到框为止
+            for ((x, y, width, height), _) in scene.ancestor_clips(*node, parent)? {
+                left = left.max(x);
+                top = top.max(y);
+                right = right.min(x + width);
+                bottom = bottom.min(y + height);
+            }
+            if right > left && bottom > top {
+                extent.include((left, top, right - left, bottom - top), 0.0);
+            }
         }
         let (x, y) = ((-extent.left).ceil(), (-extent.top).ceil());
         let mut retained = Retained {

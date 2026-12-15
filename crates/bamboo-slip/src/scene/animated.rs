@@ -4,6 +4,7 @@ use taffy::NodeId;
 
 use super::Scene;
 use super::extent::Extent;
+use super::located::Rect;
 use crate::animation::{Keyframes, Pose};
 use crate::error::RenderError;
 
@@ -83,5 +84,34 @@ impl Scene {
             current = self.tree.parent(parent);
         }
         Ok(origin)
+    }
+
+    /// 上级里裁剪子节点的框，由外到里：盒子（整张画布像素）与圆角半径；`parent` 是 `node` 父节点左上角在整张画布里的位置。
+    /// 单独重画一个节点时照这些框裁，和整张画时一样不会画出上级的盒子。
+    pub(crate) fn ancestor_clips(
+        &self,
+        node: NodeId,
+        parent: (f32, f32),
+    ) -> Result<Vec<(Rect, f32)>, RenderError> {
+        let mut clips = Vec::new();
+        let mut origin = parent;
+        let mut current = self.tree.parent(node);
+        while let Some(ancestor) = current {
+            let layout = self.tree.layout(ancestor)?;
+            if let Some(radius) = self
+                .tree
+                .get_node_context(ancestor)
+                .and_then(|context| context.clip)
+            {
+                clips.push((
+                    (origin.0, origin.1, layout.size.width, layout.size.height),
+                    radius,
+                ));
+            }
+            origin = (origin.0 - layout.location.x, origin.1 - layout.location.y);
+            current = self.tree.parent(ancestor);
+        }
+        clips.reverse();
+        Ok(clips)
     }
 }

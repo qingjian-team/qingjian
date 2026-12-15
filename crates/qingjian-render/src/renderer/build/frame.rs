@@ -31,6 +31,7 @@ impl Builder<'_> {
             fill,
             border,
             radius,
+            clip,
             table,
             children,
         } = &spec.kind
@@ -97,6 +98,9 @@ impl Builder<'_> {
                     .node(layout_style::flex(base, *direction), visual, &nodes)?
             }
         };
+        if *clip {
+            self.scene.set_clip(node, radius * self.scale);
+        }
         // 垫了材质的窗口由系统画阴影
         self.apply_layer(node, layout, ctx, material.is_none());
         out.push(node);

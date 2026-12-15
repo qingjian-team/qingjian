@@ -43,6 +43,9 @@ struct Mover {
 
     /// 上一帧占的矩形。
     bounds: Option<Rect>,
+
+    /// 上级里裁剪子节点的框（由外到里）：盒子与圆角半径，整张画布像素。
+    clips: Vec<((f32, f32, f32, f32), f32)>,
 }
 
 /// 局部重画要的缓存。
@@ -191,6 +194,9 @@ impl Stage {
                 if mover.blank || !mover.bounds.is_some_and(|own| overlaps(own, area)) {
                     continue;
                 }
+                for &((x, y, width, height), radius) in &mover.clips {
+                    patch.push_clip(x - left as f32, y - top as f32, width, height, radius);
+                }
                 match mover.keyframes {
                     Some(_) => retained.scene.draw_posed(
                         mover.mark.node,
@@ -212,6 +218,9 @@ impl Stage {
                         (left, top),
                         size,
                     )?,
+                }
+                for _ in &mover.clips {
+                    patch.pop_clip();
                 }
             }
             frame.replace(left, top, &patch.into_pixmap());
@@ -284,12 +293,14 @@ impl Stage {
                         size,
                     },
                 )?;
+            let clips = retained.scene.ancestor_clips(mark.node, mark.parent)?;
             // 第一帧把整张画布当作变了的区域
             movers.push(Mover {
                 mark,
                 keyframes,
                 blank,
                 bounds: whole,
+                clips,
             });
         }
         Ok(Partial {

@@ -27,6 +27,11 @@ pub(crate) enum NodeKind {
         #[serde(default)]
         radius: f32,
 
+        /// 子节点只画在框里（按 `radius` 裁圆角），伸出去的部分不画，也不把窗口撑大；
+        /// 在窗口里四处飘的装饰装进一个铺满窗口的裁剪框，窗口窄了也不会飘到外面。
+        #[serde(default)]
+        clip: bool,
+
         table: Option<TableSpec>,
 
         #[serde(default)]

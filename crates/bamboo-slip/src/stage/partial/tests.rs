@@ -40,7 +40,7 @@ fn frame(at: f32, x: f32, opacity: f32) -> Keyframe {
 }
 
 /// 底色窗口上叠：一层铺满的半透明动画层、一块不动的面板、一个会滑的高亮（里面一个循环动画的小点）、
-/// 一个小的循环动画节点、一层全透明的动画层。高亮的纵向位置由 `hl_top` 给。
+/// 一个小的循环动画节点（装在裁剪框里，来回时会滑出框外）、一层全透明的动画层。高亮的纵向位置由 `hl_top` 给。
 fn make_scene(hl_top: f32) -> (Scene, NodeId) {
     let mut scene = Scene::new();
     let veil = scene
@@ -116,7 +116,7 @@ fn make_scene(hl_top: f32) -> (Scene, NodeId) {
     );
     let leaf = scene
         .node(
-            absolute(240.0, 150.0, 30.0, 20.0),
+            absolute(20.0, 5.0, 30.0, 20.0),
             Visual::solid(Color::rgb(200, 120, 40), 4.0),
             &[],
         )
@@ -134,6 +134,10 @@ fn make_scene(hl_top: f32) -> (Scene, NodeId) {
             ],
         ),
     );
+    let pen = scene
+        .node(absolute(220.0, 145.0, 50.0, 40.0), Visual::Group, &[leaf])
+        .unwrap();
+    scene.set_clip(pen, 6.0);
     let ghost = scene
         .node(
             absolute(0.0, 0.0, 300.0, 200.0),
@@ -160,7 +164,7 @@ fn make_scene(hl_top: f32) -> (Scene, NodeId) {
                 ..Style::default()
             },
             Visual::solid(Color::rgb(235, 240, 245), 12.0),
-            &[veil, panel, highlight, leaf, ghost],
+            &[veil, panel, highlight, pen, ghost],
         )
         .unwrap();
     (scene, root)
