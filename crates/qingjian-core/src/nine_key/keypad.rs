@@ -71,7 +71,7 @@ impl Keypad {
         letters.chars().filter_map(|c| self.code_of(c)).collect()
     }
 
-    pub(super) fn table(self) -> &'static CodeTable {
+    pub(crate) fn table(self) -> &'static CodeTable {
         match self {
             Self::Nine => &NINE_TABLE,
             Self::Fourteen => &FOURTEEN_TABLE,

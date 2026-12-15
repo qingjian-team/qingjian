@@ -13,6 +13,12 @@ tools/release/data-fetch.sh --verify --platform linux
 [[ -f data/models/hanzhang-tongbian/hanzhang-tongbian-small.qjm && -f data/generated/zhangju-full.qjm && -f data/generated/dict.qj ]] || { echo '缺少产品数据或含章模型，先运行 tools/release/data-fetch.sh --platform linux' >&2; exit 1; }
 
 cargo_output=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${CARGO_TARGET_DIR:-$root/target}")
+# 构建标识进设置程序的「关于」页：git 短哈希（工作区有改动加 +）与日期，与 macOS 的 bundle.sh 一致；不是 git 仓库就不设
+if rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null); then
+  [[ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ]] || rev+='+'
+  QINGJIAN_BUILD="$rev · $(date +%Y-%m-%d)"
+  export QINGJIAN_BUILD
+fi
 cargo build --release --locked -p qingjian-linux-server -p qingjian-settings --target-dir "$cargo_output"
 cmake_output="$root/target/fcitx5-package"
 cmake -S apps/linux/fcitx5 -B "$cmake_output" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF

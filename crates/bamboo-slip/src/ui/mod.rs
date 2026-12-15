@@ -33,6 +33,6 @@ pub use scroll::ScrollExtent;
 pub(crate) use scroll::ScrollbarTrack;
 pub use searchable::Searchable;
 pub use state::ElementState;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(all(feature = "host", any(target_os = "windows", test)))]
 pub(crate) use window_region::WindowHit;
 pub use window_region::WindowRegion;

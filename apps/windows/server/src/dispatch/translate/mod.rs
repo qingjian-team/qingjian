@@ -132,6 +132,7 @@ impl Router {
             notice: None,
             symbol_panel: false,
             panel_text_box: false,
+            syllable_jump_mask: 0,
             differs: Vec::new(),
         }
     }

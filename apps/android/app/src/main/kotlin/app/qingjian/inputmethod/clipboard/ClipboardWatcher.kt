@@ -4,11 +4,14 @@ import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import app.qingjian.inputmethod.core.store.ClipboardStore
+import app.qingjian.inputmethod.core.store.Otp
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.verification.Sources
+import app.qingjian.inputmethod.verification.Inbox
 import kotlin.concurrent.thread
 
 /**
@@ -19,25 +22,66 @@ import kotlin.concurrent.thread
  */
 class ClipboardWatcher(private val context: Context) {
     private val manager = context.getSystemService(ClipboardManager::class.java)
+    private val preferences = Settings.preferences(context)
     private val main = Handler(Looper.getMainLooper())
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
+    private var listening = false
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == Settings.KEY_RECORD_CLIPBOARD || key == Sources.CLIPBOARD) {
+            updateListening()
+            capture()
+        }
+    }
 
     fun start() {
-        manager?.addPrimaryClipChangedListener(listener)
+        preferences.registerOnSharedPreferenceChangeListener(settingsListener)
+        updateListening()
     }
 
     fun stop() {
+        preferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
         manager?.removePrimaryClipChangedListener(listener)
+        listening = false
+    }
+
+    private fun updateListening() {
+        val enabled = preferences.getBoolean(Settings.KEY_RECORD_CLIPBOARD, true) || Sources.clipboard(context)
+        if (listening == enabled) return
+        listening = enabled
+        if (enabled) {
+            manager?.addPrimaryClipChangedListener(listener)
+        } else {
+            // 系统派发剪贴板变化也会记访问记录，两项都关时连监听一起撤掉。
+            manager?.removePrimaryClipChangedListener(listener)
+            Inbox.clear()
+        }
     }
 
     /** 读一次当前剪贴板记下来；键盘弹出时也调（监听在输入法没起来时收不到）。 */
     fun capture() {
         val settings = Settings.load(context)
-        if (!settings.recordClipboard) return
-        val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return
-        if (clip.itemCount == 0 || sensitive(clip.description)) return
-        if (!firstSeen(clip.description.timestamp)) return
+        val suggestCodes = Sources.clipboard(context)
+        if (!settings.recordClipboard && !suggestCodes) {
+            Inbox.clear()
+            return
+        }
+        val clip = runCatching { manager?.primaryClip }.getOrNull()
+        if (clip == null || clip.itemCount == 0) {
+            Inbox.clear()
+            return
+        }
         val item = clip.getItemAt(0)
+        val text = item.text?.toString()
+        val code = if (suggestCodes) text?.let(Otp::detect) else null
+        // 裸数字可以提示，但年份、金额无法与验证码区分，仍按原设置记录历史。
+        val timestamp = clip.description.timestamp
+        if (code != null && timestamp > 0) {
+            Inbox.offer(timestamp.toString(), code.code, sensitive(clip.description), timestamp + 120_000L)
+        } else {
+            Inbox.clear()
+        }
+        if (!settings.recordClipboard || sensitive(clip.description) || code?.contextual == true) return
+        if (!firstSeen(timestamp)) return
         val uri = item.uri
         val mime = uri?.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }
         if (uri != null && mime?.startsWith("image/") == true) {
@@ -54,7 +98,7 @@ class ClipboardWatcher(private val context: Context) {
             }
             return
         }
-        val text = item.text?.toString() ?: return
+        if (text == null) return
         // 同步刚放上来的不再记：记了时刻变新，又传回去，两边来回传
         if (text != ClipboardSync.lastReceived) {
             ClipboardStore.add(context, text, settings.clipboardLimit)
@@ -75,8 +119,7 @@ class ClipboardWatcher(private val context: Context) {
     }
 
     private fun sensitive(description: ClipDescription): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+        description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
 
     private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()

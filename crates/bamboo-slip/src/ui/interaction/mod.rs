@@ -12,7 +12,7 @@ use std::collections::hash_map::Entry;
 use taffy::NodeId;
 
 use super::ScrollExtent;
-#[cfg(target_os = "windows")]
+#[cfg(all(feature = "host", target_os = "windows"))]
 use super::WindowHit;
 use super::element::Element;
 use super::{Cursor, ElementState, Elements, Event, Key, Response};
@@ -109,7 +109,7 @@ impl<M> Interaction<M> {
     }
 
     /// 按画序返回所有可交互元素的矩形与自绘标题栏区域，供 Windows `WM_NCHITTEST` 从上往下命中。
-    #[cfg(target_os = "windows")]
+    #[cfg(all(feature = "host", target_os = "windows"))]
     pub(crate) fn window_regions(&self) -> Vec<WindowHit> {
         self.elements
             .iter()

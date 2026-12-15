@@ -1,9 +1,11 @@
 //! 中英模式与悬浮状态条：模式由 Server 统一管理，DLL 切了用 `ModeChanged` 报来，激活 / 获焦 / 轮询时用
-//! `SyncMode` 取走（取的同时说明青简是当前输入法，状态条显示）；切成别的输入法时 DLL 发 `ImeSwitched` 收起。
-//! 会话关闭（应用退出）不收——状态条常驻桌面。状态条上的点击经 [`StatusEvent`] 回到这里：
+//! `SyncMode` 取走（取的同时说明青简是当前输入法，状态条显示）；切成别的输入法时 DLL 发 `ImeSwitched` 收起，
+//! 前台切到未加载青简的窗口或全屏应用退出落回非青简窗口时，UI 线程宽限确认后发 `ForegroundInactive` 收起。
+//! 状态条上的点击经 [`StatusEvent`] 回到这里：
 //! 切模式改当前应用或全局模式，各 DLL 下一拍取走；切标点 / 拖动写回配置文件（热加载会再读回来）。
 
 mod event;
+mod indicator_menu;
 mod sink;
 mod view;
 
@@ -12,11 +14,18 @@ use qingjian_platform::protocol::{IndicatorCommand, SessionId};
 use qingjian_platform::{Config, Scheme};
 
 pub use self::event::StatusEvent;
+pub use self::indicator_menu::IndicatorMenu;
 pub use self::sink::{NoopStatusSink, StatusSink};
 pub use self::view::StatusView;
 use super::Router;
 
 impl Router {
+    /// 记录一次来自前台青简 DLL 的活跃消息，递增序号并同步给 UI 线程。
+    pub(super) fn note_ime_activity(&mut self) {
+        self.ime_activity_seq = self.ime_activity_seq.wrapping_add(1);
+        self.status.note_ime_activity(self.ime_activity_seq);
+    }
+
     /// DLL 那边用户切了模式：记入当前应用或全局模式。内置英文模式关着时不收英文。
     pub(super) fn handle_mode_changed(
         &mut self,
@@ -28,12 +37,14 @@ impl Router {
         self.english = english && self.config.english_mode;
         self.vietnamese_mode = vietnamese && !self.english;
         self.remember_mode();
+        self.note_ime_activity();
         self.ime_active = true;
         self.reconcile_status();
     }
 
     /// 有 DLL 来取模式：青简是当前输入法。
     pub(super) fn handle_ime_active(&mut self) {
+        self.note_ime_activity();
         if !self.config.english_mode {
             self.english = false;
         }
@@ -48,19 +59,31 @@ impl Router {
         self.reconcile_status();
     }
 
-    /// 状态条上的操作。
+    /// 状态条与任务栏右键菜单上的操作。
     pub fn handle_status_event(&mut self, event: StatusEvent) {
         match event {
             StatusEvent::ToggleMode => {
                 // 关掉内置英文模式后这一格不切模式：DLL 那边也会拦（配置改了没切走再切回时两边都挡住）
                 if !self.config.english_mode {
-                    tracing::debug!("内置英文模式已关闭，状态条不切模式");
+                    tracing::debug!("built-in English mode disabled, ignoring mode toggle");
                     return;
                 }
                 self.english = !self.english;
                 self.vietnamese_mode = false;
                 self.remember_mode();
-                tracing::debug!(english = self.english, "状态条：切换中英模式");
+                tracing::debug!(english = self.english, "status bar toggled input mode");
+            }
+            StatusEvent::SetMode { english } => {
+                if english && !self.config.english_mode {
+                    tracing::debug!("built-in English mode disabled, ignoring English selection");
+                    return;
+                }
+                if self.english != english || self.vietnamese_mode {
+                    self.english = english;
+                    self.vietnamese_mode = false;
+                    self.remember_mode();
+                    tracing::debug!(english, "indicator menu set input mode");
+                }
             }
             StatusEvent::TogglePunctuation => {
                 // 中英各记一份，切的是当前模式那份；还没报过模式时按中文算。
@@ -73,17 +96,44 @@ impl Router {
                     self.config.full_width = full_width;
                     "full_width_punctuation"
                 };
-                tracing::debug!(english, full_width, "状态条：切换全角标点");
+                tracing::debug!(english, full_width, "toggled full-width punctuation");
                 self.persist("general", key, full_width);
             }
+            StatusEvent::ToggleStatusBar => {
+                self.config.status_enabled = !self.config.status_enabled;
+                self.persist("status_bar", "enabled", self.config.status_enabled);
+            }
             StatusEvent::OpenSymbolPanel => {
-                tracing::debug!("状态条：打开符号面板");
+                tracing::debug!("opening symbol panel from status/menu");
                 self.open_panel_for(self.mode_session);
+            }
+            StatusEvent::OpenSettings => {
+                self.status.open_settings();
+                return;
+            }
+            StatusEvent::OpenLegacySettings => {
+                self.status.open_legacy_settings();
+                return;
+            }
+            StatusEvent::OpenDownload => {
+                self.status.open_download();
+                return;
             }
             StatusEvent::Moved(x, y) => {
                 self.config.status_pos = Some((x, y));
                 self.persist("status_bar", "x", i64::from(x));
                 self.persist("status_bar", "y", i64::from(y));
+            }
+            StatusEvent::ForegroundInactive { observed_activity } => {
+                if self.ime_active && self.ime_activity_seq == observed_activity {
+                    tracing::debug!(
+                        observed_activity,
+                        "no IME activity after foreground change, hiding status bar"
+                    );
+                    self.ime_active = false;
+                    self.reconcile_status();
+                }
+                return;
             }
         }
         self.reconcile_status();
@@ -96,14 +146,23 @@ impl Router {
                 self.handle_status_event(StatusEvent::TogglePunctuation);
             }
             IndicatorCommand::ToggleStatusBar => {
-                self.config.status_enabled = !self.config.status_enabled;
-                self.persist("status_bar", "enabled", self.config.status_enabled);
-                self.reconcile_status();
+                self.handle_status_event(StatusEvent::ToggleStatusBar);
             }
             IndicatorCommand::OpenSettings => self.status.open_settings(),
             IndicatorCommand::OpenLegacySettings => self.status.open_legacy_settings(),
             IndicatorCommand::OpenDownload => self.status.open_download(),
             IndicatorCommand::OpenSymbolPanel => self.open_panel_for(self.mode_session),
+            IndicatorCommand::ShowMenu { x, y } => {
+                let english = self.english && self.config.english_mode;
+                self.status.show_indicator_menu(IndicatorMenu {
+                    point: (x, y),
+                    english,
+                    english_enabled: self.config.english_mode,
+                    full_width: self.full_width_for(english),
+                    status_bar: self.config.status_enabled,
+                    update_available: self.update_available(),
+                });
+            }
         }
     }
 
@@ -149,7 +208,6 @@ impl Router {
             Some(english) if self.config.status_enabled => {
                 self.status.show_status(StatusView {
                     english,
-                    vietnamese: self.vietnamese_mode,
                     zhuyin: self.config.scheme == Scheme::Zhuyin,
                     scheme: Some(self.scheme_slot.scheme_label(self.config.scheme))
                         .filter(|label| !label.is_empty()),

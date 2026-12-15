@@ -132,13 +132,13 @@ fn english_tab_and_arrow_keys_pick_candidates() {
         (KeyOutcome::Consumed, Some(first.as_str()))
     );
 
-    // 方向键移到第二个之后，空格选的是它，再接上空格。
+    // 方向键移到第二个之后，空格选的是它，再接上空格；紧接在 Tab 选出的英文词后面，词间会自动补一个空格。
     let (_, _, frame) = type_english(&mut router, "hel");
     let second = frame.candidates.items[1].text.clone();
     let (outcome, _, _) = press(&mut router, KeyEvent::new(0x28, None, ENGLISH));
     assert_eq!(outcome, KeyOutcome::Consumed);
     let (_, commit, after) = press(&mut router, KeyEvent::new(0x20, Some(' '), ENGLISH));
-    assert_eq!(commit, Some(format!("{second} ")));
+    assert_eq!(commit, Some(format!(" {second} ")));
     assert!(after.is_empty());
 }
 

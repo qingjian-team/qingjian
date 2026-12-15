@@ -98,7 +98,10 @@ impl Engine {
             })
     }
 
-    /// 主词库或用户词里是否已有这个词（同音节）。
+    /// 主词库、用户词或已启用的自定义短语里是否已有这个词（同音节 / 同编码）。
+    ///
+    /// 置顶候选产生的自定义短语编码是作用域原文（全拼拼串或双拼键串），造词前一起判重，
+    /// 避免同一个词在自定义短语与用户词表里各记一份（#1038）。
     pub(in crate::engine) fn knows_word(&self, candidate: &Candidate) -> bool {
         let syllables: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
         if syllables.is_empty() {
@@ -110,6 +113,21 @@ impl Engine {
                 .iter()
                 .any(|hit| hit.exact && hit.text == candidate.text)
         };
-        self.all_dictionaries().into_iter().any(known)
+        if self.all_dictionaries().into_iter().any(known) {
+            return true;
+        }
+        let full_code = syllables.concat();
+        self.custom_phrases.iter().any(|phrase| {
+            if !phrase.enabled || phrase.text != candidate.text {
+                return false;
+            }
+            if phrase.code == full_code {
+                return true;
+            }
+            self.shuangpin.as_deref().is_some_and(|layout| {
+                let decoded = layout.decode_fuzzy(&phrase.code, &self.fuzzy);
+                decoded.is_complete() && decoded.pinyin().split('\'').eq(syllables.iter().copied())
+            })
+        })
     }
 }

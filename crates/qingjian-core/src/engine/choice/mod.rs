@@ -10,6 +10,7 @@ mod context;
 mod finished;
 mod job;
 mod model;
+mod profile;
 mod ranker;
 mod recent;
 mod request;
@@ -30,7 +31,8 @@ pub(crate) use compose::ComposeRequest;
 use finished::Finished;
 use job::Job;
 pub use model::ChoiceModel;
-pub(crate) use ranker::ChoiceRanker;
+pub use profile::ChoiceProfile;
+pub(crate) use ranker::{ChoiceRanker, PreRerankSnapshot, SnapshotGuard};
 pub(in crate::engine) use recent::RecentPicks;
 pub(crate) use request::ChoiceRequest;
 pub use score::ChoiceScore;
@@ -47,22 +49,6 @@ pub(in crate::engine) const CHOSEN_WORD_MIN_CHARS: usize = 3;
 /// 至少这么多条可比的才重排。
 const MIN_CANDIDATES: usize = 2;
 
-/// 二元 LM 分的权重（知意 `laya.ngram_weight`，它配的是自己的三元模型）。
-const LM_WEIGHT: f64 = 1.0;
-
-/// 短语级语言模型分的权重（知意 `laya.ngram_weight`，配的就是这个三元模型）。
-const PHRASE_WEIGHT: f64 = 1.0;
-
-/// 中文位置先验的权重：新日志三档里 1.0 最好（词 89.6% → 89.9%）。
-const RANK_WEIGHT: f64 = 1.0;
-
-/// 整句候选的语言模型分与位置先验再乘这个数：整句的先后本来就是词图按语言模型排的，两项照算等于把同一个判断数了三遍，
-/// 知意对、语言模型错的那些句子（维基 / 危机）被压回去。取值见 `docs/notes/crate-notes.md`。
-const SENTENCE_TERMS_SCALE: f64 = 0.5;
-
-/// 英文位置先验的权重（`laya.english_rank_prior_weight`）。
-const ENGLISH_RANK_WEIGHT: f64 = 0.2;
-
 /// 中文候选里要的词在第几位的 ln P：冻结日志（2026-09-12）1.26 万次词与整句上屏选中位置的分布，加一平滑。
 /// 我们的顺序里带着个人学习，模型看不到，靠它把原来的名次带进来。
 const CHINESE_RANK_LOG_PROB: [f64; WINDOW] = [
@@ -72,12 +58,6 @@ const CHINESE_RANK_LOG_PROB: [f64; WINDOW] = [
 
 /// 英文候选同上：冻结日志 269 次英文上屏。
 const ENGLISH_RANK_LOG_PROB: [f64; 5] = [-0.171, -3.02, -3.02, -4.561, -5.659];
-
-/// 字分布里一个字的最低分：字表外的字、概率极小的字都按它算，免得一个字把整条路径拖死。
-const EMISSION_FLOOR: f64 = -12.0;
-
-/// 读音被敲错边、模糊音改过的字固定扣的分（乘权重前）。
-const ALTERED_EMISSION: f64 = -4.0;
 
 /// 语言模型不认识的字（同文本切词）。
 const UNKNOWN_LOG_PROB: f64 = -18.5;
@@ -92,11 +72,69 @@ impl Engine {
     /// 接上或卸掉短语级语言模型：选词重排里整段候选的语言模型分改由它给（按 `PHRASE_WEIGHT` 加权）。
     pub fn set_phrase_model(&mut self, model: Option<Arc<dyn crate::sentence::PhraseModel>>) {
         self.phrase_model = model;
+        self.invalidate_choice_snapshot();
     }
 
     /// 换档，下一次查询就按新档比。
     pub fn set_choice_tier(&mut self, tier: ChoiceTier) {
         self.choice_tier = tier;
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 清除 Round-2 重排前 `Query` 快照（任何可能改变词图或候选列表的写操作调用）。
+    pub(in crate::engine) fn invalidate_choice_snapshot(&self) {
+        if let Some(choice) = &self.choice {
+            choice.clear_snapshot();
+        }
+    }
+
+    fn choice_snapshot_guard(&self) -> Option<SnapshotGuard> {
+        let choice = self.choice.as_ref()?;
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(self.english_mode, profile.max_context_chars);
+        let context = match &self.rescoring_before {
+            Some(before) => take_last_chars(before, limit),
+            None => self.history.recent(limit).to_owned(),
+        };
+        Some(SnapshotGuard {
+            typed: self.composition.typed_text(),
+            cursor: self.composition.cursor(),
+            single_chars: self.composition.single_chars(),
+            english_mode: self.english_mode,
+            held: self.held_text(),
+            aux_active: self.aux_segment().is_some(),
+            choice_tier: self.choice_tier,
+            context,
+            blocked_len: self.blocked.len(),
+            custom_phrases_len: self.custom_phrases.len(),
+        })
+    }
+
+    /// Round 2 命中：如果后台选词打分已到且期间状态未变，直接取回 Round 1 重排前快照，跳过整套词图重算。
+    pub(super) fn take_choice_snapshot(&self) -> Option<(crate::Query, Vec<String>)> {
+        let guard = self.choice_snapshot_guard()?;
+        self.choice.as_ref()?.take_ready_snapshot(&guard)
+    }
+
+    /// Round 1 未命中打分缓存且无待出字请求时，留存一份重排前 `Query` 供 Round 2 复用。
+    pub(super) fn save_choice_snapshot(&self, request: ChoiceRequest, query: &crate::Query) {
+        let Some(choice) = &self.choice else {
+            return;
+        };
+        if !choice.compose_wanted.borrow().is_empty() {
+            return;
+        }
+        let Some(guard) = self.choice_snapshot_guard() else {
+            return;
+        };
+        choice.save_snapshot(PreRerankSnapshot {
+            guard,
+            request,
+            query: query.clone(),
+            corrected_alternates: self.corrected_alternates.borrow().clone(),
+        });
     }
 
     /// 最近一次查询里选词模型给这页各候选的分（没排过为空）：评测归因用。
@@ -108,25 +146,18 @@ impl Engine {
         self.choice.is_some()
     }
 
-    /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取。
-    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) {
-        let Some(choice) = &self.choice else {
-            return;
-        };
-        let keys: String = self
-            .composition
-            .scope()
-            .chars()
-            .filter(|c| *c != '\'')
-            .collect();
+    /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
+    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) -> Option<ChoiceRequest> {
+        let choice = self.choice.as_ref()?;
         let english = self.english_mode;
+        let scope = self.composition.scope();
+        let keys = self.choice_alignment_keys(scope, items, english, &*choice.model)?;
         // 英文模式只比英文补全，和敲的一样的那个词留在原位；中文模式只比中文，夹在里面的英文词、emoji 不动
         let mut whole: Vec<(usize, Vec<u32>)> = Vec::new();
         // 敲错边读出的备选不比：知意把 `suran` 的 虽然 当成 `su` 是 `sui` 的简拼对齐上，重排里的语言模型分与位置先验
         // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）。
         // 用户在这串键下手动降权的候选也不参与重排，避免选词模型把刚降权的词又拉回首位。
         let corrected = self.corrected_alternates.borrow();
-        let scope = self.composition.scope();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
             if corrected.contains(&candidate.text)
                 || self.learner.demotion(scope, &candidate.text) > 0
@@ -149,9 +180,12 @@ impl Engine {
             }
         }
         if whole.len() < MIN_CANDIDATES {
-            return;
+            return None;
         }
-        let limit = self.choice_tier.context_chars(english);
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(english, profile.max_context_chars);
         let context = match &self.rescoring_before {
             Some(before) => take_last_chars(before, limit),
             None => self.history.recent(limit).to_owned(),
@@ -163,11 +197,11 @@ impl Engine {
             texts: whole.iter().map(|(i, _)| items[*i].text.clone()).collect(),
         };
         let Some((logits, ms)) = choice.cached(&request) else {
-            *choice.wanted.borrow_mut() = Some(request);
-            return;
+            *choice.wanted.borrow_mut() = Some(request.clone());
+            return Some(request);
         };
         if logits.len() != whole.len() {
-            return;
+            return None;
         }
         let log_probs = log_softmax(&logits);
         let model = self.language_model();
@@ -188,29 +222,30 @@ impl Engine {
                 let (language_model, prior) = if english {
                     (
                         0.0,
-                        ENGLISH_RANK_WEIGHT * ENGLISH_RANK_LOG_PROB[rank.min(4)],
+                        profile.english_rank_weight * ENGLISH_RANK_LOG_PROB[rank.min(4)],
                     )
                 } else {
                     let lm = match &phrase {
-                        Some(scores) => PHRASE_WEIGHT * scores[k],
+                        Some(scores) => profile.phrase_weight * scores[k],
                         None => {
-                            LM_WEIGHT * text_log_prob(previous.as_deref(), &request.texts[k], model)
+                            profile.lm_weight
+                                * text_log_prob(previous.as_deref(), &request.texts[k], model)
                         }
                     };
                     let scale = if items[rank].kind == CandidateKind::Sentence {
-                        SENTENCE_TERMS_SCALE
+                        profile.sentence_terms_scale
                     } else {
                         1.0
                     };
                     (
                         scale * lm,
-                        scale * RANK_WEIGHT * CHINESE_RANK_LOG_PROB[rank.min(WINDOW - 1)],
+                        scale * profile.rank_weight * CHINESE_RANK_LOG_PROB[rank.min(WINDOW - 1)],
                     )
                 };
                 ChoiceScore {
                     text: request.texts[k].clone(),
                     rank,
-                    model: log_probs[k],
+                    model: profile.model_scale * log_probs[k],
                     language_model,
                     prior,
                 }
@@ -234,6 +269,77 @@ impl Engine {
         if best != 0 {
             let candidate = items.remove(whole[best].0);
             items.insert(whole[0].0, candidate);
+        }
+        None
+    }
+
+    /// 给选词模型对齐（`ChoiceModel::align`）与长期选词保护用的全拼键串：
+    /// - 英文模式或全拼直接去掉 `'`；
+    /// - 双拼直接辅码命中整段时，用首条全覆盖候选的音节串；
+    /// - 双拼 / 注音用整段解干净后的全拼串（混输多读法时取能与主候选对齐的那条）；
+    /// - 解不完（含未解尾巴或英文尾段）返回 `None`，不拿半截读法错比。
+    fn choice_alignment_keys(
+        &self,
+        scope: &str,
+        items: &[Candidate],
+        english: bool,
+        model: &dyn ChoiceModel,
+    ) -> Option<String> {
+        let literal = || scope.chars().filter(|c| *c != '\'').collect();
+        if english || (self.shuangpin.is_none() && !self.zhuyin) {
+            return Some(literal());
+        }
+        if self.direct_aux_active() {
+            let snapshot = self.direct_aux_consumptions.borrow();
+            if snapshot.scope == scope && !snapshot.consumptions.is_empty() {
+                return items.iter().find_map(|candidate| {
+                    if !matches!(
+                        candidate.kind,
+                        CandidateKind::Chinese | CandidateKind::Sentence
+                    ) || candidate.syllables.is_empty()
+                    {
+                        return None;
+                    }
+                    let covers_all = snapshot.consumptions.iter().any(|(t, k, s, consumed)| {
+                        *consumed == scope.len()
+                            && t == &candidate.text
+                            && *k == candidate.kind
+                            && s == &candidate.syllables
+                    });
+                    covers_all.then(|| candidate.syllables.concat())
+                });
+            }
+        }
+        let complete: Vec<String> = self
+            .decode_readings(scope)
+            .into_iter()
+            .filter(|decoded| decoded.tail().is_empty() && !decoded.pinyin().is_empty())
+            .map(|decoded| {
+                decoded
+                    .pinyin()
+                    .chars()
+                    .filter(|c| *c != '\'')
+                    .collect::<String>()
+            })
+            .collect();
+        match complete.as_slice() {
+            [] => None,
+            [only] => Some(only.clone()),
+            many => {
+                // 混输多读法：优先用能对齐到首个中文/整句候选的那条全拼读法
+                let lead = items.iter().find(|c| {
+                    matches!(c.kind, CandidateKind::Chinese | CandidateKind::Sentence)
+                        && !c.syllables.is_empty()
+                });
+                if let Some(lead) = lead
+                    && let Some(matched) = many
+                        .iter()
+                        .find(|pinyin| model.align(pinyin, &lead.syllables).is_some())
+                {
+                    return Some(matched.clone());
+                }
+                Some(many[0].clone())
+            }
         }
     }
 
@@ -273,7 +379,10 @@ impl Engine {
         patterns: &[qingjian_dictionary::SyllablePattern<'_>],
     ) -> Option<Arc<CharTable>> {
         let choice = self.choice.as_ref()?;
-        let limit = self.choice_tier.context_chars(false);
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(false, profile.max_context_chars);
         let context = match &self.rescoring_before {
             Some(before) => take_last_chars(before, limit),
             None => self.history.recent(limit).to_owned(),
@@ -350,6 +459,7 @@ impl Engine {
                     *choice.scored.borrow_mut() = Some((request, logits, ms));
                 }
                 Finished::Composed(tables) => {
+                    choice.clear_snapshot();
                     for (key, table) in tables {
                         choice.insert_table(key, table);
                     }
@@ -371,6 +481,8 @@ pub(in crate::engine) fn char_emission(
     text: &str,
     syllables: &[String],
 ) -> f64 {
+    let floor = table.floor();
+    let altered = table.altered();
     text.chars()
         .enumerate()
         .map(|(offset, ch)| {
@@ -386,12 +498,9 @@ pub(in crate::engine) fn char_emission(
                 _ => false,
             };
             if !as_typed {
-                return ALTERED_EMISSION;
+                return altered;
             }
-            table
-                .relative(slot, ch)
-                .map_or(EMISSION_FLOOR, f64::from)
-                .max(EMISSION_FLOOR)
+            table.relative(slot, ch).map_or(floor, f64::from).max(floor)
         })
         .sum::<f64>()
         * table.weight()

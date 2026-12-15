@@ -58,8 +58,9 @@ fn status_tree_cells_and_mode() {
         *edges.last().unwrap(),
         chinese.rendered.content_width as f32
     );
-    // 第一格前面是中文模式的方块：第一格的右边界比它自己的宽度靠右
-    assert!(edges[0] > 0.0);
+    // 第一格前面是 16 点宽的中文模式方块：点击从方块右边起算，方块本身不接点击
+    assert!(chinese.cell_start >= 32.0, "{}", chinese.cell_start);
+    assert!(edges[0] > chinese.cell_start);
 
     // 第二格前的红点装饰画出来了：在第一格右边界之后 10 点（20 像素）以内找红色
     let pixmap = &chinese.rendered.pixmap;
@@ -83,6 +84,7 @@ fn status_tree_cells_and_mode() {
             2.0,
         )
         .unwrap();
+    assert_eq!(english.cell_start, chinese.cell_start);
     assert_eq!(english.cell_edges, chinese.cell_edges);
     assert_ne!(
         english.rendered.pixmap.data(),
@@ -109,4 +111,23 @@ fn status_ignores_candidate_font_size() {
         .unwrap();
     assert_eq!(a.cell_edges, b.cell_edges);
     assert_eq!(a.rendered.pixmap.data(), b.rendered.pixmap.data());
+}
+
+/// 人物主题左边伸出去的人物不接点击：点击区域从模式格起，人物在它左边。
+#[test]
+fn character_decoration_is_left_of_cells() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let cells = qingjian_render::sample::status_cells();
+    for id in ["sakura", "dafeiyu", "miku", "bocchi"] {
+        let theme = Theme::builtin(id, false).unwrap();
+        let status = renderer
+            .render_status(&cells, &Mode::default(), &theme, 2.0)
+            .unwrap();
+        assert!(status.cell_start > 0.0, "{id}: {}", status.cell_start);
+        assert!(status.cell_edges[0] > status.cell_start, "{id}");
+    }
 }

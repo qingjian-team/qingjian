@@ -22,10 +22,16 @@ impl ChoiceTier {
 
     /// 中文上文最多留这么多字；英文多留一半。
     pub fn context_chars(self, english: bool) -> usize {
+        self.context_chars_capped(english, 128)
+    }
+
+    /// 结合具体模型的上文上限计算留多少字：省电 32、均衡 64（不超过模型上限），准确档取模型支持的最大上文。
+    pub fn context_chars_capped(self, english: bool, model_max_chinese: usize) -> usize {
+        let cap = model_max_chinese.max(1);
         let chinese = match self {
-            Self::Saver => 32,
-            Self::Balanced => 64,
-            Self::Accurate => 128,
+            Self::Saver => 32.min(cap),
+            Self::Balanced => 64.min(cap),
+            Self::Accurate => cap,
         };
         if english { chinese * 3 / 2 } else { chinese }
     }

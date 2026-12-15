@@ -28,6 +28,7 @@ impl QingjianInputController {
                     host::with(|h| h.engine.backspace(repeat)).unwrap_or(Backspace::Released);
                 return match verdict {
                     Backspace::Released => {
+                        self.pair_backspace_forward_delete(repeat, client);
                         host::with(|h| h.engine.note_backspace());
                         false
                     }
@@ -35,6 +36,18 @@ impl QingjianInputController {
                 };
             } else if selector == sel!(deleteWordBackward:)
                 || selector == sel!(deleteToBeginningOfLine:)
+                || selector == sel!(moveLeft:)
+                || selector == sel!(moveRight:)
+                || selector == sel!(moveUp:)
+                || selector == sel!(moveDown:)
+                || selector == sel!(moveWordLeft:)
+                || selector == sel!(moveWordRight:)
+                || selector == sel!(moveToBeginningOfLine:)
+                || selector == sel!(moveToEndOfLine:)
+                || selector == sel!(moveToLeftEndOfLine:)
+                || selector == sel!(moveToRightEndOfLine:)
+                || selector == sel!(pageUp:)
+                || selector == sel!(pageDown:)
             {
                 host::with(|h| h.engine.break_chain());
             } else if selector == sel!(insertNewline:) {
@@ -62,7 +75,11 @@ impl QingjianInputController {
             // 方向键等其他键还原后交给应用
             return selector == sel!(insertNewline:);
         } else if selector == sel!(insertNewline:) {
-            self.commit_raw(client);
+            if host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false) {
+                self.commit_highlighted(client);
+            } else {
+                self.commit_raw(client);
+            }
         } else if selector == sel!(cancelOperation:) || selector == sel!(complete:) {
             // TextEdit 等应用把 Esc 绑成 complete:（自动补全），也当作取消。矩阵展开着时第一下 Esc 只收回单行
             if host::with(|h| h.session.collapse()).unwrap_or(false) {
@@ -91,11 +108,13 @@ impl QingjianInputController {
             self.refresh(client);
         } else if selector == sel!(moveDown:) {
             if !self.two_area_arrow(Arrow::Down, client) {
-                self.move_highlight(1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(vertical_arrow_step(true, reversed), client);
             }
         } else if selector == sel!(moveUp:) {
             if !self.two_area_arrow(Arrow::Up, client) {
-                self.move_highlight(-1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(vertical_arrow_step(false, reversed), client);
             }
         } else if selector == sel!(moveLeft:) {
             // 横排、高亮移动键选 ← / →：分两区走；横排矩阵开着：左右键在候选之间移动高亮；否则照旧移动拼音光标

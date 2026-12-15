@@ -13,6 +13,7 @@ mod font;
 mod jsonc;
 mod keyboard;
 mod library;
+mod surface_files;
 mod text_sizes;
 mod validate;
 
@@ -108,8 +109,8 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/sakura/images/petal.svg"),
             ),
             (
-                "images/moon.svg",
-                include_bytes!("../../themes/sakura/images/moon.svg"),
+                "images/settings.svg",
+                include_bytes!("../../themes/sakura/images/settings.svg"),
             ),
             (
                 "images/chevron-left.svg",
@@ -142,28 +143,12 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
                 include_bytes!("../../themes/dafeiyu/images/bubble.svg"),
             ),
             (
-                "images/chevron-down.svg",
-                include_bytes!("../../themes/dafeiyu/images/chevron-down.svg"),
-            ),
-            (
                 "images/chevron-left.svg",
                 include_bytes!("../../themes/dafeiyu/images/chevron-left.svg"),
             ),
             (
                 "images/chevron-right.svg",
                 include_bytes!("../../themes/dafeiyu/images/chevron-right.svg"),
-            ),
-            (
-                "images/heart.svg",
-                include_bytes!("../../themes/dafeiyu/images/heart.svg"),
-            ),
-            (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/dafeiyu/images/keyboard.svg"),
-            ),
-            (
-                "images/moon.svg",
-                include_bytes!("../../themes/dafeiyu/images/moon.svg"),
             ),
             (
                 "images/settings.svg",
@@ -214,14 +199,6 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
             (
                 "images/equalizer.svg",
                 include_bytes!("../../themes/miku/images/equalizer.svg"),
-            ),
-            (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/miku/images/keyboard.svg"),
-            ),
-            (
-                "images/moon.svg",
-                include_bytes!("../../themes/miku/images/moon.svg"),
             ),
             (
                 "images/music-note.svg",
@@ -276,10 +253,6 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 10] = [
             (
                 "images/chevron-right.svg",
                 include_bytes!("../../themes/bocchi/images/chevron-right.svg"),
-            ),
-            (
-                "images/keyboard.svg",
-                include_bytes!("../../themes/bocchi/images/keyboard.svg"),
             ),
             (
                 "images/note-gold.svg",
@@ -373,18 +346,40 @@ impl Theme {
     /// 从 `theme.json` 的内容读主题。可以 `extends` 内置主题；引用不到的名字只记警告。
     /// 没写 `extends` 时以青简绿为底（青简绿自己除外）。
     pub fn from_json(json: &str, dark: bool) -> Result<Self, ThemeError> {
-        let value = extends::resolve(json, &builtin_source, ROOT_THEME)?;
-        let file: ThemeFile = serde_json::from_value(value)?;
+        let value = jsonc::parse(json).map_err(|source| ThemeError::Syntax {
+            file: surface_files::THEME_FILE.to_owned(),
+            source,
+        })?;
+        Self::from_value(value, &[], dark)
+    }
+
+    /// 读主题目录：`dir/theme.json`、同目录的显示面文件（见 `surface_files.rs`），加它们用到的图片与字体（路径相对 `dir`）。
+    pub fn from_dir(dir: &Path, dark: bool) -> Result<Self, ThemeError> {
+        let source = surface_files::read_dir(dir)?;
+        let inherited = extends::base_id(&source.value).map_or(&[][..], |id| builtin_files(&id));
+        let mut theme = Self::from_value(source.value, &source.surfaces, dark)?;
+        theme.assets = Arc::new(OnceLock::from(Assets::load(&theme.file, dir, inherited)));
+        Ok(theme)
+    }
+
+    /// `surfaces` 是写了内容的显示面文件，结构报错时用来指出文件。
+    fn from_value(
+        value: serde_json::Value,
+        surfaces: &[&str],
+        dark: bool,
+    ) -> Result<Self, ThemeError> {
+        let value = extends::resolve(value, &builtin_source, ROOT_THEME)?;
+        let file: ThemeFile = surface_files::deserialize(value, surfaces)?;
         if file.schema > SCHEMA {
             tracing::warn!(
                 id = file.meta.id,
                 schema = file.schema,
                 supported = SCHEMA,
-                "主题格式比当前版本新，只按认得的部分画"
+                "theme schema is newer than supported; drawing only the parts it knows"
             );
         }
         for problem in validate::problems(&file) {
-            tracing::warn!(id = file.meta.id, "主题引用有误：{problem}");
+            tracing::warn!(id = file.meta.id, "theme reference problem: {problem}");
         }
         let theme = Self {
             families: Arc::new(FontFamilies::new(&file.text, false)),
@@ -400,13 +395,9 @@ impl Theme {
         Ok(theme.with_dark(dark))
     }
 
-    /// 读主题目录：`dir/theme.json` 加它用到的图片与字体（路径相对 `dir`）。
-    pub fn from_dir(dir: &Path, dark: bool) -> Result<Self, ThemeError> {
-        let json = std::fs::read_to_string(dir.join("theme.json"))?;
-        let mut theme = Self::from_json(&json, dark)?;
-        let inherited = extends::base_id(&json).map_or(&[][..], |id| builtin_files(&id));
-        theme.assets = Arc::new(OnceLock::from(Assets::load(&theme.file, dir, inherited)));
-        Ok(theme)
+    /// 现在用的是不是深色外观（锁定外观时是锁定的那种）。
+    pub(crate) fn is_dark(&self) -> bool {
+        self.dark
     }
 
     /// 同一主题换外观；主题锁定了外观（`meta.appearance`）时不换。

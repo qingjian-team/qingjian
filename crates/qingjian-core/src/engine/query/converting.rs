@@ -2,6 +2,7 @@
 
 use crate::engine::choice::char_emission;
 use crate::engine::keys::{choice_key, reads_as_typed};
+use crate::engine::query::generating::GeneratedSentences;
 use crate::engine::query::{EnglishTail, leading_english};
 use crate::engine::{
     ALTERNATE_MIN_SYLLABLES, CHOICE_SENTENCE_CANDIDATES, Learner, RESCORE_PATHS,
@@ -9,16 +10,6 @@ use crate::engine::{
 };
 use crate::sentence::Conversion;
 use crate::{Candidate, CandidateKind, Engine, Segmentation, parser, sentence};
-
-/// 纯简拼字节偏移 DAG 里双字母声母边（`zh` / `ch` / `sh`，吃 2 键产 1 音节）的均衡代价：
-/// 拆成两个单字母声母（`z + h` / `c + h` / `s + h`）会多出 1 个音节（多 0–1 次 bigram 转移，约 −5 到 −7）；
-/// 给双字母声母边扣这个代价后，双声母能凑出高频词（`wbsh` → 我不是）时仍稳居第一，
-/// 凑不出时拆成两声母的通顺长句（`wxqsh` → 我想去上海、`jtqsh` → 今天去上海）可以胜出。
-const DIGRAPH_INITIAL_PENALTY: f64 = 3.0;
-
-/// 纯简拼整句走字节偏移 DAG 的最短按键数：3 字母含 `zh/ch/sh`（`csh`、`bzh`、`dsh`）主要在打 2–3 字词，
-/// 词级已按上下文分公平竞争，不必用 DAG 拼出「从上海」「年之后」这类整句压过词级首选。
-const MIN_ABBR_LATTICE_LETTERS: usize = 4;
 
 /// 两字词库整词在这串键下至少选过这么多次，才压过本地 Viterbi 整句：既防止单次误选把上下文两字整句
 ///（`shiyong` 的 是用）锁死，又保证用户反复选择的两字词（`yijie` 的 已接、`weixin` 的 微信）能稳居首选。
@@ -35,6 +26,7 @@ impl Engine {
         items: &mut Vec<Candidate>,
         segmentations: &[Segmentation],
         typos: bool,
+        tail_empty: bool,
         english_tail: Option<&EnglishTail>,
         head_wins: bool,
     ) {
@@ -46,10 +38,13 @@ impl Engine {
         {
             return;
         }
-        let Some(best) = self.sentence_segmentation(segmentations, typos) else {
+        let Some((best, best_conversion)) =
+            self.sentence_segmentation_with_best(segmentations, typos)
+        else {
             return;
         };
-        let keys = self.composition.scope();
+        let raw_scope = self.composition.scope();
+        let keys = self.wubi_temp_pinyin(raw_scope).unwrap_or(raw_scope);
         match english_tail {
             Some(tail) if head_wins => {
                 if let Some(mixed) = self.mixed_sentence(best, tail, typos) {
@@ -58,13 +53,13 @@ impl Engine {
                 // 整段读成拼音的那条本来就是「另一种读法」，只给一条：与比分时同一种切分，取原样读的那条（第二条是纠正）。
                 // 英文尾胜出时词级只查了头段拼音，整段最优路径恰好是主词库里的单整词（如 `nailong` → 奶龙）时，
                 // `plain_sentence` 会误以为词级已出而返回空，这里补回（或从头段长补全里提上来）放到第二位，避免候选沉底或蒸发。
-                let segmentations = parser::segment(keys).ok();
+                let segmentations = self.segment_for_english_tail(keys);
                 if tail.competes
-                    && let Some(full) = segmentations
+                    && let Some((full, full_conversion)) = segmentations
                         .as_deref()
-                        .and_then(|s| self.sentence_segmentation(s, typos))
+                        .and_then(|s| self.sentence_segmentation_with_best(s, typos))
                     && let Some(plain) = self
-                        .plain_sentence(items, full, typos, false)
+                        .plain_sentence(items, full, typos, false, full_conversion)
                         .into_iter()
                         .next()
                         .or_else(|| self.plain_word_fallback(items, full))
@@ -76,36 +71,59 @@ impl Engine {
             _ => {
                 // 整段本身就是英文词（`database`）：备选整句会把那条英文候选再往后挤，只给一条
                 let alternates = !self.scope_is_english_word();
-                let sentences = self.plain_sentence(items, best, typos, alternates);
+                let sentences =
+                    self.plain_sentence(items, best, typos, alternates, best_conversion);
                 let position = leading_english(items);
                 // 词图读不通整段时模型直接生成的整句排在词图那几条前面：这时词图给的是把英文段
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
                 // `typos` 为假就是拼写纠错已经生效（见调用处），那时 `best` 是纠正后的切分
                 // 接了生成器时拼音干净的输入也是生成的在前，没打完、纠正过的词图在前（见 `generated_sentence_candidates`）
-                let (generated, lead) =
-                    self.generated_sentence_candidates(best, keys, !typos, &sentences);
+                let GeneratedSentences {
+                    candidates: generated,
+                    lead,
+                    mode: gen_mode,
+                    clean: gen_clean,
+                    model_keys,
+                } = self.generated_sentence_candidates(best, keys, !typos, tail_empty, &sentences);
                 let mut sentences = sentences;
                 let mut ordered: Vec<Candidate> = Vec::new();
-                if !lead {
-                    // 词图没出整句时生成的跟在原来排第一的那个候选后面
-                    if !sentences.is_empty() {
-                        ordered.push(sentences.remove(0));
-                    } else if position < items.len() {
-                        ordered.push(items.remove(position));
-                    }
-                }
                 let mixed = !generated.is_empty();
-                // 生成的与词图的整句相同时用词图那条（带读音，上屏能学），但排在生成给的名次上
-                for g in generated {
-                    if items.iter().chain(ordered.iter()).any(|c| c.text == g.text) {
-                        continue;
+                let can_fuse = gen_clean
+                    && mixed
+                    && !self.language_model.is_empty()
+                    && generated.iter().all(|(_, s)| s.is_finite());
+                if can_fuse {
+                    ordered = self.fuse_generated_and_lattice(
+                        items,
+                        position,
+                        best,
+                        &model_keys,
+                        gen_mode,
+                        generated,
+                        sentences,
+                        !lead,
+                    );
+                } else {
+                    if !lead {
+                        // 词图没出整句时生成的跟在原来排第一的那个候选后面
+                        if !sentences.is_empty() {
+                            ordered.push(sentences.remove(0));
+                        } else if position < items.len() {
+                            ordered.push(items.remove(position));
+                        }
                     }
-                    match sentences.iter().position(|c| c.text == g.text) {
-                        Some(i) => ordered.push(sentences.remove(i)),
-                        None => ordered.push(g),
+                    // 不融合时只取前 2 条生成整句
+                    for (g, _) in generated.into_iter().take(2) {
+                        if items.iter().chain(ordered.iter()).any(|c| c.text == g.text) {
+                            continue;
+                        }
+                        match sentences.iter().position(|c| c.text == g.text) {
+                            Some(i) => ordered.push(sentences.remove(i)),
+                            None => ordered.push(g),
+                        }
                     }
+                    ordered.extend(sentences);
                 }
-                ordered.extend(sentences);
                 // 整段候选共用同一套选择记忆（字面键与纠正后读音取大者）：
                 // 1. 整句与生成整句列表内部先把用户显式选得更多的候选提到首位（在截断 SENTENCE_CANDIDATES 之前）；
                 // 2. 再决定词级首选是否留在首条整句之前（见 `chosen_word_beats_sentence`）。
@@ -151,26 +169,63 @@ impl Engine {
         segmentations: &'s [Segmentation],
         typos: bool,
     ) -> Option<&'s Segmentation> {
+        self.sentence_segmentation_with_best(segmentations, typos)
+            .map(|(best, _)| best)
+    }
+
+    /// 同 [`Self::sentence_segmentation`]，并带回选切分时顺手算出的 `convert_sentence(best, typos)` 结果：
+    /// 只有一种打平切分、且首选没用模糊音补充音节时直接跳过转换（返回 `None`），否则把胜出那条的转换结果留给下游复用。
+    pub(in crate::engine) fn sentence_segmentation_with_best<'s>(
+        &self,
+        segmentations: &'s [Segmentation],
+        typos: bool,
+    ) -> Option<(&'s Segmentation, Option<Option<Conversion>>)> {
         let first = segmentations.first()?;
         let tied = |s: &&Segmentation| {
             s.syllables.len() == first.syllables.len()
                 && s.incomplete_count() == first.incomplete_count()
         };
-        let mut best = (f64::NEG_INFINITY, first);
+        // 首选切分用了模糊音补充音节时，模糊补充更少、完整度相同的切分也要比分，不能只看打平的那几种
+        let first_fuzzy = first.fuzzy_count();
+        if first_fuzzy == 0 && segmentations.iter().take_while(tied).take(2).count() == 1 {
+            return Some((first, None));
+        }
+        let mut best_score = f64::NEG_INFINITY;
+        let mut best_seg = first;
+        let mut best_conversion: Option<Conversion> = None;
+        let mut consider = |segmentation: &'s Segmentation| {
+            let conversion = self.convert_sentence(&segmentation.patterns(), typos);
+            let score = conversion
+                .as_ref()
+                .filter(|conversion| !conversion.has_placeholder())
+                .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
+            if score > best_score {
+                best_score = score;
+                best_seg = segmentation;
+                best_conversion = conversion;
+            }
+        };
         for segmentation in segmentations
             .iter()
             .take_while(tied)
             .take(TIED_SEGMENTATIONS)
         {
-            let score = self
-                .convert_sentence(&segmentation.patterns(), typos)
-                .filter(|conversion| !conversion.has_placeholder())
-                .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
-            if score > best.0 {
-                best = (score, segmentation);
+            consider(segmentation);
+        }
+        if first_fuzzy > 0 {
+            for segmentation in segmentations
+                .iter()
+                .skip_while(tied)
+                .filter(|s| {
+                    s.incomplete_count() == first.incomplete_count()
+                        && s.fuzzy_count() < first_fuzzy
+                })
+                .take(TIED_SEGMENTATIONS)
+            {
+                consider(segmentation);
             }
         }
-        Some(best.1)
+        Some((best_seg, Some(best_conversion)))
     }
 
     /// 整段拼音的整句候选：最优切分至少两个音节、且最优路径不止一个词时才有（空格上屏的就是它）。
@@ -190,27 +245,28 @@ impl Engine {
         best: &Segmentation,
         typos: bool,
         alternates: bool,
+        precomputed_typos: Option<Option<Conversion>>,
     ) -> Vec<Candidate> {
         if best.syllables.len() < 2 {
             return Vec::new();
         }
+        let patterns = best.patterns();
         // 末尾只敲了一个声母（viterbi 放行的落单声母，见 #619）时，词级已有一个整词逐音节对上
         // 全部输入（`houxuank` → 候选框、`zaiw` → 在外），整句把同一个声母猜成另一句话
         // （后悬空、在我）就不该插到那个词前面：与「整段本就是词库词时不出整句」同一道理。
         let trailing_single_initial =
             best.last_is_partial() && best.syllables.last().is_some_and(|s| s.text.len() == 1);
-        if trailing_single_initial {
-            let patterns = best.patterns();
-            if items.iter().any(|c| {
+        if trailing_single_initial
+            && items.iter().any(|c| {
                 c.kind == CandidateKind::Chinese
                     && c.syllables.len() == patterns.len()
                     && c.syllables
                         .iter()
                         .zip(&patterns)
                         .all(|(syllable, pattern)| pattern.accepts(syllable))
-            }) {
-                return Vec::new();
-            }
+            })
+        {
+            return Vec::new();
         }
         let wanted = if alternates && best.syllables.len() >= ALTERNATE_MIN_SYLLABLES {
             if self.has_choice_model() {
@@ -221,21 +277,66 @@ impl Engine {
         } else {
             1
         };
+        let abbr_lattice = self.is_ambiguous_abbreviated(best);
+        let mut precomputed_as_typed: Option<Vec<Conversion>> = None;
+        let mut precomputed_typo_paths: Option<Vec<Conversion>> = None;
         let (as_typed, corrected) = if typos && reads_as_typed(best) {
-            let corrected = self
-                .sentence_paths(&best.patterns(), true, false, 1)
-                .into_iter()
-                .next()
-                .filter(|path| path.altered() && !path.has_placeholder());
-            let as_typed = self
-                .sentence_paths(&best.patterns(), false, false, 1)
-                .first()
-                .is_some_and(|path| self.credible(path, corrected.as_ref()));
-            (as_typed, corrected.filter(|_| as_typed))
+            let raw_corrected = match precomputed_typos {
+                Some(conversion) => conversion,
+                None => self
+                    .sentence_paths(&patterns, true, false, 1)
+                    .into_iter()
+                    .next(),
+            };
+            let altered = raw_corrected
+                .as_ref()
+                .is_some_and(|path| path.altered() && !path.has_placeholder());
+            let as_typed_paths = if !abbr_lattice {
+                let paths = self.sentence_paths(&patterns, false, false, wanted);
+                let ok = paths.first().is_some_and(|path| {
+                    self.credible(path, altered.then_some(raw_corrected.as_ref()).flatten())
+                });
+                precomputed_as_typed = Some(paths);
+                ok
+            } else {
+                self.sentence_paths(&patterns, false, false, 1)
+                    .first()
+                    .is_some_and(|path| {
+                        self.credible(path, altered.then_some(raw_corrected.as_ref()).flatten())
+                    })
+            };
+            let corrected = if as_typed_paths && altered {
+                raw_corrected
+            } else {
+                if !as_typed_paths && wanted == 1 && !abbr_lattice && !self.reranks_paths() {
+                    precomputed_typo_paths = Some(raw_corrected.into_iter().collect());
+                }
+                None
+            };
+            (as_typed_paths, corrected)
         } else {
+            if !abbr_lattice
+                && wanted == 1
+                && !self.reranks_paths()
+                && let Some(conversion) = precomputed_typos
+            {
+                if typos {
+                    precomputed_typo_paths = Some(conversion.into_iter().collect());
+                } else {
+                    precomputed_as_typed = Some(conversion.into_iter().collect());
+                }
+            }
             (false, None)
         };
-        let mut out = self.sentence_candidates(items, best, typos && !as_typed, wanted);
+        let mut out = self.sentence_candidates_with(
+            items,
+            best,
+            &patterns,
+            typos && !as_typed,
+            wanted,
+            precomputed_as_typed,
+            precomputed_typo_paths,
+        );
         let Some(corrected) = corrected else {
             return out;
         };
@@ -332,11 +433,30 @@ impl Engine {
         typos: bool,
         wanted: usize,
     ) -> Vec<Candidate> {
+        let patterns = best.patterns();
+        self.sentence_candidates_with(items, best, &patterns, typos, wanted, None, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sentence_candidates_with(
+        &self,
+        items: &mut Vec<Candidate>,
+        best: &Segmentation,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+        typos: bool,
+        wanted: usize,
+        mut precomputed_as_typed: Option<Vec<Conversion>>,
+        precomputed_typos: Option<Vec<Conversion>>,
+    ) -> Vec<Candidate> {
         let abbr_lattice = self.is_ambiguous_abbreviated(best);
         let mut paths = if abbr_lattice {
             self.abbreviated_lattice_paths(best, wanted)
+        } else if !typos {
+            precomputed_as_typed
+                .take()
+                .unwrap_or_else(|| self.sentence_paths(patterns, false, false, wanted))
         } else {
-            self.sentence_paths(&best.patterns(), typos, false, wanted)
+            precomputed_typos.unwrap_or_else(|| self.sentence_paths(patterns, true, false, wanted))
         };
         if paths.is_empty() {
             return Vec::new();
@@ -358,7 +478,9 @@ impl Engine {
                                 || self.language_model.log_prob(None, &c.text).is_some())))
             });
             if spelled_exactly {
-                paths = self.sentence_paths(&best.patterns(), false, false, wanted);
+                paths = precomputed_as_typed
+                    .take()
+                    .unwrap_or_else(|| self.sentence_paths(patterns, false, false, wanted));
             }
         }
         let mut out: Vec<Candidate> = Vec::new();
@@ -461,6 +583,39 @@ impl Engine {
             .next()
     }
 
+    /// 同 [`Self::convert_sentence_with`]，但敲的每个音节都完整（[`reads_as_typed`]）且敲错边改写过结果时，
+    /// 若原样读出的路径本身可信（多音节按 [`Self::credible`]，单音节在主词库 / 语言模型里认识），退回原样读法。
+    /// 供中英混输的中文段转换、比分与上屏拆词共用，与 [`Self::plain_sentence`] 保持同一道护栏，
+    /// 避免高频个人词把完整拼音静默改写（如 `woai` + `rust` 在高频「我在」下被纠成 `我在rust`）。
+    pub(in crate::engine) fn convert_sentence_guarded(
+        &self,
+        segmentation: &Segmentation,
+        typos: bool,
+        whole: bool,
+    ) -> Option<Conversion> {
+        let patterns = segmentation.patterns();
+        let raw = self.convert_sentence_with(&patterns, typos, whole)?;
+        if !typos || !raw.altered() || !reads_as_typed(segmentation) {
+            return Some(raw);
+        }
+        let Some(as_typed) = self.convert_sentence_with(&patterns, false, whole) else {
+            return Some(raw);
+        };
+        let ok = if patterns.len() >= 2 {
+            self.credible(&as_typed, Some(&raw))
+        } else {
+            !as_typed.has_placeholder()
+                && as_typed.words.iter().all(|word| {
+                    if self.language_model.is_empty() {
+                        self.in_primary_dictionary(&word.text, &word.syllables)
+                    } else {
+                        self.language_model.log_prob(None, &word.text).is_some()
+                    }
+                })
+        };
+        Some(if ok { as_typed } else { raw })
+    }
+
     /// 注音每个音节敲的声调：`patterns` 就是当前输入解出来的那串音节（或其开头一段）时才给，
     /// 纠错、英文尾段等换过切分的给空，免得声调错位到别的音节上。
     fn sentence_tones(
@@ -529,114 +684,6 @@ impl Engine {
             // 拿整段当条件会让它凭空背上没覆盖的字母
             let keys: String = patterns.iter().map(|p| p.text).collect();
             self.rescore_paths(&mut paths, &keys);
-        }
-        paths
-    }
-
-    /// 含 `zh` / `ch` / `sh` 双字母声母歧义的长全拼纯简拼（≥ 4 键，如 `wxqsh`、`jtqsh`、`jtsmsh`）：
-    /// 改走字节偏移音节 DAG，让双字母声母与拆成两个单字母声母的所有组合在一次 Viterbi 里竞争。
-    pub(in crate::engine) fn is_ambiguous_abbreviated(&self, best: &Segmentation) -> bool {
-        self.shuangpin.is_none()
-            && !self.zhuyin
-            && best.letters() >= MIN_ABBR_LATTICE_LETTERS
-            && best.syllables.len() >= 2
-            && best.syllables.iter().all(|s| !s.complete)
-            && best
-                .syllables
-                .iter()
-                .any(|s| matches!(s.text.as_str(), "zh" | "ch" | "sh"))
-    }
-
-    /// 在字节偏移 DAG 上做含 `zh/ch/sh` 歧义的纯简拼整句转换：每个双字母声母位同时挂
-    /// 「跨 2 顶点的双声母边（带 [`DIGRAPH_INITIAL_PENALTY`]）」与「两段跨 1 顶点的单声母边」。
-    pub(in crate::engine) fn abbreviated_lattice_paths(
-        &self,
-        best: &Segmentation,
-        want: usize,
-    ) -> Vec<Conversion> {
-        // 先算顶点总数：双字母声母占 2 格，其余音节占 1 格
-        let total_vertices: usize = best
-            .syllables
-            .iter()
-            .map(|s| {
-                if matches!(s.text.as_str(), "zh" | "ch" | "sh") {
-                    2
-                } else {
-                    1
-                }
-            })
-            .sum();
-        let mut graph: Vec<Vec<sentence::LatticeEdge<'_>>> =
-            (0..total_vertices).map(|_| Vec::new()).collect();
-        // 每条边对应的模糊音展开模式单独存，再借给 `LatticeEdge`
-        let mut expanded_storage: Vec<(usize, usize, f64, crate::fuzzy::Expanded)> = Vec::new();
-        let mut pos = 0;
-        for syllable in &best.syllables {
-            let text = syllable.text.as_str();
-            if matches!(text, "zh" | "ch" | "sh") {
-                let first = &text[..1];
-                let second = &text[1..];
-                expanded_storage.push((
-                    pos,
-                    pos + 2,
-                    DIGRAPH_INITIAL_PENALTY,
-                    self.fuzzy
-                        .expand(&[qingjian_dictionary::SyllablePattern::prefix(text)]),
-                ));
-                expanded_storage.push((
-                    pos,
-                    pos + 1,
-                    0.0,
-                    self.fuzzy
-                        .expand(&[qingjian_dictionary::SyllablePattern::prefix(first)]),
-                ));
-                expanded_storage.push((
-                    pos + 1,
-                    pos + 2,
-                    0.0,
-                    self.fuzzy
-                        .expand(&[qingjian_dictionary::SyllablePattern::prefix(second)]),
-                ));
-                pos += 2;
-            } else {
-                expanded_storage.push((
-                    pos,
-                    pos + 1,
-                    0.0,
-                    self.fuzzy.expand(&[syllable.pattern()]),
-                ));
-                pos += 1;
-            }
-        }
-        for (from, to, penalty, expanded) in &expanded_storage {
-            if let Some(patterns) = expanded.positions().into_iter().next() {
-                graph[*from].push(sentence::LatticeEdge {
-                    to: *to,
-                    patterns,
-                    penalty: *penalty,
-                });
-            }
-        }
-        let dictionaries = self.all_dictionaries();
-        let input = sentence::SearchInput::new(
-            &dictionaries,
-            &*self.language_model,
-            self.personal(),
-            |text| self.learner.weight(text),
-            |_, _| 0.0,
-        )
-        .with_limits(self.search_limits);
-        let beam = self.search_limits.beam_width;
-        let mut paths = sentence::convert_lattice_paths(
-            &input,
-            &graph,
-            beam,
-            want,
-            &mut self.span_cache.borrow_mut(),
-        );
-        // `DIGRAPH_INITIAL_PENALTY` 是跨音节数长度均衡偏置，不是敲错代价，不把原样简拼路径标成 altered
-        for path in &mut paths {
-            path.penalty = 0.0;
         }
         paths
     }

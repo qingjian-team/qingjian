@@ -12,7 +12,8 @@ Pause briefly while typing pinyin (300 milliseconds by default) and the words AI
 
 - The local candidates in front stay where they are, and `Space` still commits the local first candidate.
 - If nothing comes back, there's no result or the request times out, the display doesn't change; no space is reserved and no placeholder is drawn.
-- AI words you pick are remembered (by the reading you typed), so next time they're offered without going online.
+- Chinese-only AI words you pick are remembered by their reading, so next time they can be offered offline.
+- You can mix pinyin and English: `woyongapi` can suggest “我用API”. Type the English part in full; mixed suggestions aren't saved as pinyin dictionary entries.
 - AI can correct typos: `zhgdoima` also gives 这个东西吗.
 - When you type only initials (abbreviated pinyin, such as `fhyq`), no words are suggested, only a sentence completion: words guessed from initials are mostly not real words.
 - After you move the highlight or change page, AI words that arrive late aren't inserted, so the slot you're choosing from doesn't move.
@@ -36,7 +37,7 @@ On macOS and Windows, the 云服务 (Cloud services) page lets you adjust:
 - **停键等待 (Pause before request)**: how long after you stop typing the request is sent; 300 milliseconds by default.
 - **最短请求间隔 (Minimum interval)**: the minimum time between two requests; 3000 milliseconds by default. If you keep typing within that interval, only the latest pinyin is kept.
 
-Picking a word, clearing or switching to a private input field cancels requests not yet sent; the same input reuses the last result instead of going online again.
+Picking a word, clearing the input or switching to a private field cancels the current suggestion. When you keep typing, the next suggestion can start as soon as the pause and minimum interval have elapsed. Translations already in progress can still finish. Repeating the same input can reuse a previously completed result.
 Ordinary failures wait for the minimum interval and then retry; an invalid key or insufficient balance pauses requests for 10 minutes.
 
 ## When no suggestions are made

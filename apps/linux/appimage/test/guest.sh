@@ -77,7 +77,7 @@ typing() {
     $'firefoxliulanqi SPACE\tFirefox浏览器'
   )
   # 已知打不出的：只记备注、不判失败，修好后从这里拿掉
-  local known=('firefoxliulanqi SPACE')
+  local known=()
   mkdir -p "$config/fcitx5"
   cat > "$config/fcitx5/profile" <<'EOF'
 [Groups/0]

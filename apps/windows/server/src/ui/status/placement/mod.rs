@@ -3,11 +3,14 @@
 mod action;
 
 use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
 pub(super) use self::action::StatusAction;
+use super::foreground::ForegroundWatch;
 use crate::dispatch::StatusEvent;
 use crate::ui::StatusEvents;
 
@@ -26,27 +29,44 @@ pub(super) struct Placement {
     /// 内容左上角的屏幕坐标（物理像素）；`None` 表示还没摆放过。
     pub(super) pos: Cell<Option<(i32, i32)>>,
 
+    /// 上次画出的第一格左边界（内容坐标）；左边的装饰点了不响应。
+    pub(super) cells_start: Cell<i32>,
+
     /// 上次画出的各格右边界（内容坐标）与动作，从左到右；点击按 x 落进哪格。
     pub(super) cells: RefCell<Vec<(i32, StatusAction)>>,
 
     /// 前台全屏、暂时收起了（见 [`super::fullscreen`]）。
     pub(super) fullscreen_hidden: Cell<bool>,
 
-    /// 点格 / 拖动结束回给 Router。
+    /// 前台切窗后的宽限确认（见 [`super::foreground`]）。
+    pub(super) foreground: ForegroundWatch,
+
+    /// 点格 / 拖动结束 / 前台失活回给 Router。
     events: StatusEvents,
 }
 
 impl Placement {
-    pub(super) fn new(hwnd: HWND, margin: i32, events: StatusEvents) -> Self {
+    pub(super) fn new(
+        hwnd: HWND,
+        margin: i32,
+        events: StatusEvents,
+        ime_activity: Arc<AtomicU64>,
+    ) -> Self {
         Self {
             hwnd,
             offset: Cell::new((margin, margin)),
             content: Cell::new((0, 0)),
             pos: Cell::new(None),
+            cells_start: Cell::new(0),
             cells: RefCell::new(Vec::new()),
             fullscreen_hidden: Cell::new(false),
+            foreground: ForegroundWatch::new(hwnd, ime_activity),
             events,
         }
+    }
+
+    pub(super) fn on_grace_timer(&self) -> bool {
+        self.foreground.on_grace_timer(&self.events)
     }
 
     /// 拖动中：把系统算出的窗口矩形挪到内容区夹进工作区的位置，拖到任务栏、屏幕边就停住。
@@ -77,6 +97,9 @@ impl Placement {
     /// 单击：`client_x` 是客户区横坐标。
     pub(super) fn on_click(&self, client_x: i32) {
         let x = client_x - self.offset.get().0;
+        if x < self.cells_start.get() {
+            return;
+        }
         let action = self
             .cells
             .borrow()

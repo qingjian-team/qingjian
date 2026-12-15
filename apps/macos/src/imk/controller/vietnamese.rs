@@ -41,11 +41,13 @@ impl QingjianInputController {
                 return self.choose_vietnamese_candidate(index, ' ', client);
             }
             125 => {
-                self.move_highlight(1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(super::vertical_arrow_step(true, reversed), client);
                 return true;
             }
             126 => {
-                self.move_highlight(-1, client);
+                let reversed = host::with(|h| h.candidates_reversed()).unwrap_or(false);
+                self.move_highlight(super::vertical_arrow_step(false, reversed), client);
                 return true;
             }
             123 | 124 => {

@@ -120,6 +120,10 @@ impl<'a> Context<'a> {
             "page.next" => frame.next_page,
             "candidates" => !frame.rows.is_empty(),
             "annotations" => frame.rows.iter().any(|row| !row.annotation.is_empty()),
+            "annotation_slot" => {
+                frame.keep_annotation_line
+                    || frame.rows.iter().any(|row| !row.annotation.is_empty())
+            }
             "highlighted" => self.highlighted().is_some(),
             "highlighted.annotation" => self
                 .highlighted()
@@ -128,6 +132,7 @@ impl<'a> Context<'a> {
             "mode.traditional" => frame.mode.traditional,
             "mode.full_width" => frame.mode.full_width,
             "mode.scheme" => !frame.mode.scheme.is_empty(),
+            "mode.input" => !frame.mode.input.is_empty(),
             _ => false,
         }
     }
@@ -154,6 +159,7 @@ impl<'a> Context<'a> {
             "page" => self.frame.footer.as_deref(),
             "trailing.text" => self.frame.trailing().map(|(text, _)| text),
             "mode.scheme" => Some(self.frame.mode.scheme.as_str()).filter(|s| !s.is_empty()),
+            "mode.input" => Some(self.frame.mode.input.as_str()).filter(|s| !s.is_empty()),
             _ => None,
         }
     }
@@ -162,9 +168,10 @@ impl<'a> Context<'a> {
     pub(super) fn annotation(&self, name: &str) -> Option<&'a [(String, Tone)]> {
         match (name, self.row) {
             ("annotation", Some(RowContext { row, .. })) if !self.matrix => Some(&row.annotation),
-            ("highlighted.annotation", _) => {
-                self.highlighted().map(|row| row.annotation.as_slice())
-            }
+            ("highlighted.annotation", _) => self
+                .highlighted()
+                .map(|row| row.annotation.as_slice())
+                .or_else(|| self.frame.keep_annotation_line.then_some(&[][..])),
             _ => None,
         }
     }
@@ -192,6 +199,7 @@ mod tests {
                 traditional: false,
                 full_width: true,
                 scheme: "小鹤双拼".to_owned(),
+                ..Mode::default()
             },
             ..Frame::default()
         };

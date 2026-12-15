@@ -5,7 +5,9 @@
 
 ## 主题文件
 
-- 一个主题一个目录：`theme.json`，加上它引用的 `images/…`（PNG、SVG）与 `fonts/…`（TTF / OTF / TTC）。包内路径一律相对 `theme.json`，拒绝 `..` 与绝对路径。
+- 一个主题一个目录：`theme.json`，加上它引用的 `images/…`（PNG、JPG、WebP、SVG）与 `fonts/…`（TTF / OTF / TTC）。包内路径一律相对 `theme.json`，拒绝 `..` 与绝对路径。
+- 显示面可以分文件写：`theme.json` 是入口，放 `meta`、`variables`、`text`、`fonts`、`components`、`material`；同目录可选 `candidates.json`（`windows`）、`status.json`（`status`）、`panel.json`（`panel`）、`keyboard.json`（`keyboard`）、`menu.json`（`menu`），文件里直接写那一节的内容，合并到 `theme.json` 的同一节上，规则同 `extends`（对象逐键合并，数组与标量整个替换），合并完再展开 `extends`，所以子主题可以只放一个 `status.json`。
+  语法错报文件名加行列号；结构错（类型不对、缺必填项）报文件名加键路径，按路径第一段找回所在文件（`theme/surface_files.rs`）。内置主题仍是单文件。
 - 内置主题十个，随 crate 编进来（`crates/qingjian-render/themes/<id>/theme.json`）：`qingjian` 青简绿（缺省）、`system-blue` 系统蓝、`wechat` 微信绿、`sujian` 素笺、`glass` 玻璃、`slate` 墨岩、`sakura` 樱花、`dafeiyu` 大肥鱼、`miku` 初音未来、`bocchi` 波奇酱；系统蓝、微信绿、素笺 `extends` 青简绿、只改颜色变量，玻璃 `extends` 青简绿、改了窗口与高亮组件并写了 `material`（照 macOS 26 自带简体拼音的胶囊条），墨岩 `extends` 青简绿、换掉整套颜色并把圆角与阴影改成方角，后四个整套重写了窗口、组件与状态条（只有浅色）。
   内置主题的图片用 `include_bytes!` 编进程序（`theme/mod.rs` 的 `BUILTINS` 里每个主题一张「路径 → 内容」表，与用户主题走同一套解码），不带字体文件、只用系统字体；测试检查内置主题用到的图片都编进去了。用户主题 `extends` 内置主题时，主题目录里没有的图片到那个内置主题编进程序的文件里找（只看顶层 `extends` 那一层）。
 - 用户主题放在 `<用户数据目录>/custom/themes/<id>/`，由 `ThemeLibrary` 与内置主题合成一个列表（内置在前、用户按 id 排）。目录名必须等于 `meta.id`，不能与内置主题重名，
@@ -26,7 +28,7 @@
 
 | 键 | 内容 |
 |---|---|
-| `extends` | 以某个内置主题为底：对象逐键合并，数组与标量整个替换；目前只能继承内置主题。不写就以青简绿为底，继承链上每一层都一样（内置主题也是），只有青简绿自己是最底层 |
+| `extends` | 以某个内置主题为底：对象逐键合并，数组与标量整个替换，两边是不同种的填充或颜色（渐变 / 图片 / 按外观分开 / 条件颜色）时也整个替换；目前只能继承内置主题。不写就以青简绿为底，继承链上每一层都一样（内置主题也是），只有青简绿自己是最底层 |
 | `schema` | 格式版本，整数，只在不兼容改动时加一；比渲染器认得的新时记警告、按认得的部分画 |
 | `meta` | `id`、`name`、`author`、`license`；`appearance: "light" \| "dark"` 锁定外观（见下） |
 | `variables` | 颜色变量，`"#rrggbb[aa]"` 或 `{ "light", "dark" }`，节点里用 `@名字` 引用 |
@@ -36,8 +38,8 @@
 | `windows` | `vertical` / `horizontal` 两个根节点，按用户选的排布取一个 |
 | `material` | 窗口底下垫的系统材质：`{ "kind": "glass" \| "blur", "tint": 颜色, "appearance": "auto" \| "system" }`（`glass` 缺省 `auto`、`blur` 缺省 `system`）（见「填充与效果」） |
 | `status` | 悬浮状态条（只有 Windows 有）：字体、内边距、圆角、各处颜色、`effects`，排法固定；写了 `root` 就按节点树画（见「状态条」） |
-| `panel` | 符号面板：分组、分类、格子与信息行的字体、尺寸与颜色，底、当前分组胶囊与高亮格是填充写法（可渐变 / 图片），`effects`，排法固定、尺寸与内容无关；不跟设置的字号；点击区域随位图给出（`HitTarget::Panel`） |
-| `keyboard` | 双拼键位提示的键盘：键名与小字的字体、键的宽高与间距、圆角、各状态（平常 / 刚敲下 / 能接 / 拼不出）的填充与文字颜色、`effects`，排法固定（三排错位）；整块跟着候选字比例缩放，透明度由壳设在窗口上 |
+| `panel` | 符号面板：分组、分类、格子与信息行的字体、尺寸与颜色，底、当前分组胶囊与高亮格是填充写法（可渐变 / 图片），高亮格的字 `highlight_text`（缺省同 `text`），`effects`、`decorations`，排法固定、尺寸与内容无关；不跟设置的字号；点击区域随位图给出（`HitTarget::Panel`） |
+| `keyboard` | 双拼 / 五笔键位提示的键盘：键名与小字的字体、键的宽高与间距、圆角、各状态（平常 / 刚敲下 / 能接 / 拼不出）的填充与文字颜色（底与各状态的键面是填充写法，拼不出的 `dimmed_fill` 缺省同平常），`effects`、`decorations`，排法固定（三排错位）；整块跟着候选字比例缩放，透明度由壳设在窗口上 |
 | `menu` | 候选的右键菜单（Windows 与 macOS）：底、悬停项、字、分隔线颜色，`radius` 与 `border_width`。都是可选的，不写就用控件自己的浅色 / 深色；「墨岩」这类方角主题写 `"radius": 0` |
 
 节点：
@@ -59,12 +61,12 @@
 
 - **条件**：`when` 是数据字段名，`!` 取反，`a|b` 任一成立。候选项里：`highlighted`、`cloud`、`annotation`、`first`、`last`；
   整帧：`preedit`、`trailing`、`trailing.cloud`、`page`、`page.previous` / `page.next`（往前 / 往后还有页，壳按页码填）、`candidates`、`annotations`（任一候选有译文）、`highlighted`、`highlighted.annotation`；
-  输入状态：`mode.english`、`mode.traditional`、`mode.full_width`、`mode.scheme`（有方案名）。
-- **绑定**：文字 `index`、`text`（候选项）、`page`、`trailing.text`、`mode.scheme`（方案显示名）；译文 `annotation`（候选项）、`highlighted.annotation`；列表 `candidates`。
+  输入状态：`mode.english`、`mode.traditional`、`mode.full_width`、`mode.scheme`（有方案名）、`mode.input`（有指示字）。
+- **绑定**：文字 `index`、`text`（候选项）、`page`、`trailing.text`、`mode.scheme`（方案显示名）、`mode.input`（中 / 英 / 越，壳按 `qingjian_platform::input_indicator` 给，状态条的模式格用同一个字，注音时状态条另缩写成「注」）；译文 `annotation`（候选项）、`highlighted.annotation`；列表 `candidates`。
 - **条件颜色**：`{ "if": "highlighted", "then": "@hl_text", "else": "@text" }`，条件写法同 `when`。系统蓝、微信绿的高亮白字靠它；青简绿里 `hl_*` 与普通颜色同值。
 - **译文片段**：壳把译文拼成一串带种类（`Tone`）的片段：`gloss` 译文、`fresh` 生词译文、`pos` 词性、`separator` 义项间的 ` · `、`faint` 假名注音、`code` 辅码。
   `tones` 按种类挑、`senses` 按分隔数截前几个义项，词性与译文分两行排就是两个节点；挑完是空的也留着节点，主题给它定高就照样占行。系统绘制的旧路径把 `pos` / `separator` 画成与 `faint` 同色。
-- **输入状态**（`Frame::mode`）：渲染器只给事实（三个布尔与方案名），显示什么字由主题用 `when` 分支写，渲染器里没有「中 / 英」这类文案。
+- **输入状态**（`Frame::mode`）：渲染器只给事实（三个布尔、方案名、壳给好的指示字 `input`），显示什么由主题写，渲染器里没有「中 / 英」这类文案；内置主题的模式标签绑定 `mode.input`，新加输入法不用改主题。
   mac 壳组装候选帧时填（中英看 Caps Lock，与菜单栏一致；简繁、标点、方案看配置；英文模式标点算半角）；
   Windows 由 Router 现算（与状态条同一来源），经 `CandidateSink::show` 交给 UI 线程，不进 Server ↔ DLL 协议。方案名 `qingjian_platform::scheme_name`：同状态条的 `scheme_label`，单开全拼时也写「全拼」。
 - **设置里的字号**：`[general] candidate_font_size` / `annotation_font_size`（0 用主题的，不限范围）由壳经 `Theme::with_text_sizes` 盖到主题上：
@@ -73,9 +75,9 @@
   表格行高是下限（`minmax(row_height, auto)`），内容更高时撑开。
   `[general] candidate_font_weight`（100–900，0 用主题的）经 `Theme::with_candidate_weight` 只换 `candidate` 样式的字重；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
   状态条不跟设置的字号：`render_status` 去掉设置的字号按主题原样画，大小由壳按 `[status_bar] size` 乘进整条的倍数（文字、图标、边距、点击边界一起缩放）。
-- **状态条**：`status.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、齿轮三格）。
+- **状态条**：`status.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，开着双拼时跟方案名，主题直接绑定 `text`，不要按 `mode.english` 自己写）。
   格子里的条件 `emphasized`（当前模式、生效的全角标点）、`gear`、`first`、`last`，文字绑定 `text`；整条能用 `mode.*`（`Renderer::render_status` 收一份 `Mode`，Windows 的 `StatusView` 带着，与候选窗口同一个 `Router::input_mode`）。
-  点击按格：每格第一个产出的节点的右边界（根坐标），没画出来的格同前一格，最后一格延到内容右边；格子之间的装饰算前一格（`renderer/status/tree.rs`）。
+  点击按格：从第一格第一个产出的节点的左边界起，每格到它第一个产出的节点的右边界（根坐标），没画出来的格同前一格，最后一格延到内容右边；格子之间的装饰算前一格，第一格左边的装饰（人物等）点了不响应（`renderer/status/tree.rs`）。
   没写 `root` 走原来的固定排法（内置主题都是），Windows 的状态条快照不变。
 - **点击**：候选与各条译词由渲染器自动出点击区域（`Rendered::hits`）；写了 `action` 的节点连同子树取外接矩形，出 `HitTarget::Page(-1 / 1)`，
   四周各放 4 点免得小箭头难点，与候选重叠处候选先命中（`renderer/mod.rs` 的 `hit_regions`）。壳把它当翻页键处理（mac `turn_page`、Windows `Router::page`）；
@@ -88,8 +90,8 @@
 ### 填充与效果
 
 - **填充**：颜色（含条件颜色）；`{ "linear": 角度, "stops": [...] }`（CSS 角度）；`{ "radial": [cx, cy], "stops": [...] }`（圆心按比例、半径到最远角）；
-  色标是颜色（均分）或 `[颜色, 位置]`；`{ "image": "images/x.png", "slice": [上, 右, 下, 左], "scale": 2 }`（slice 为图片像素的九宫格切边、不写就拉伸，scale 为一个点对几个图片像素）。
-  `border: { width, color }` 画在内侧。图片随主题目录加载（`Theme::from_dir`），PNG 边长 ≤ 4096。
+  色标是颜色（均分）或 `[颜色, 位置]`；`{ "image": "images/x.png", "slice": [上, 右, 下, 左], "scale": 2 }`（slice 为图片像素的九宫格切边、不写就拉伸，scale 为一个点对几个图片像素）；`"repeat": "round"` 让四边与中间按整块平铺（块数取整、每块略伸缩铺满，同 CSS `border-image-repeat: round`），不写 slice 时整张图平铺，缺省 `"stretch"`。任一填充都可写成 `{ "light": 填充, "dark": 填充 }` 按外观分开（`FillSpec::Adaptive`，解析在颜色之后，画时按主题当前外观取一边）。
+  `border: { width, color }` 画在内侧。图片随主题目录加载（`Theme::from_dir`），按扩展名认 PNG、JPG（`.jpg` / `.jpeg`）、WebP（其余扩展名按 PNG 读），边长 ≤ 4096；JPG 与 WebP 读完文件头先查边长再解码。
 - **SVG**：路径以 `.svg` 结尾的图片用 resvg 解析（`theme/svg_image.rs`），单位当作点、不管 `scale`，`slice` 也按 SVG 单位写。加载时解析一次（文件 ≤ 4 MB、原始尺寸 ≤ 4096），
   画的时候才栅格：拉伸按盒子的像素尺寸直接栅格，九宫格按原始尺寸 × 倍数栅格再切，每张最多缓存 8 种尺寸，之后与 PNG 同一条贴图路径（图片框的离屏缓存也一样）。
   不读外部文件（`<image href>` 的字符串解析器换成一律返回空，否则 usvg 会按路径读盘），不开 `raster-images`（内嵌位图不解码）、不开 `text`（`<text>` 不画、不带字体库）。
@@ -103,7 +105,7 @@
 - **系统材质**：顶层 `material` 写了、壳又声明垫得了（`Renderer::set_material_support`，mac 与 Windows 11）时，窗口根节点的 `fill` 换成 `tint`（不写不着色）、
   根节点不画 `effects`，位图不再为投影留边；`Rendered::material` 给出种类与根节点圆角（像素），壳在内容区底下垫系统视图、按圆角裁，阴影交给系统按窗口形状算。
   mac：面板的内容视图是个容器，材质视图在候选视图下面（`candidates/backdrop.rs`）；`glass` 用 macOS 26 的 `NSGlassEffectView`，没有这个类时与 `blur` 一样用
-  `NSVisualEffectView`（弹出层材质、窗口后面混合、常亮，圆角靠九宫格遮罩图）；每帧 `invalidateShadow`。
+  `NSVisualEffectView`（弹出层材质、窗口后面混合、常亮，圆角靠九宫格遮罩图）。阴影画在材质视图图层上（`NSShadow`，面板四周留透明边、关 `NSPanel::setHasShadow`），避免 macOS 27 下无边框面板开系统阴影在玻璃外圈叠出 1px 死黑描边。
   新玻璃会随背后内容变深变浅并改它里面视图的外观。`appearance` 为 `auto`（`glass` 的缺省；且主题没锁定外观）时玻璃里放一个不画东西的探针视图，候选视图按探针的深浅取主题、它一变就重画，文字因此跟着反色；
   否则文字照常跟系统，材质视图的外观钉在锁定的外观或系统外观上（`MaterialBacking::follows_backdrop` / `locked_dark`）；
   新玻璃不认设给它的外观（macOS 26.6 实测压在深色背景上照样变深），这时 `glass` 换成毛玻璃。垫不了的壳照旧画 `fill` 与投影，所以 `fill` 要写成不透明的兜底。
@@ -144,6 +146,9 @@
 
 ### 手机键盘
 
+**装饰层**（`panel.decorations`、`keyboard.decorations`）：排法固定的显示面上另加的普通节点，`back` 画在格子 / 按键之后、底之上，`front` 画在最前；写法与候选窗口同一套（可 `use` 组件、放图片），按空帧实例化（`when` 按无数据算），不参与排版、`action` 不登记成点击区域，用绝对定位相对整块外框摆，负 `inset` 伸出窗口（`renderer/decorations.rs`）。
+结构（格子、按键、点击区域）由引擎定，装饰由主题拼，编辑器把结构显示成锁住的占位、只编装饰。人物主题的面板与键盘只用主题自带的素材，边框与高亮复用候选窗的组件。
+
 手机候选条用窗口模板 `windows.strip`（青简绿里写、其余主题经 `extends` 继承），键盘本身不由主题文件描述：配色从颜色变量推出来（`theme/keyboard.rs` 的 `KeyboardColors`），新主题手机上自动有一套，Android 壳只照着用、不另写颜色。
 
 - 键面取 `surface`（叠在白 / 黑上成不透明）；按下与首选高亮取 `accent` 叠在键面上；文字取 `text` / `gloss` / `faint` / `fresh` / `cloud`。缺的变量用青简绿的值。
@@ -166,7 +171,7 @@ theme.json + Frame 数据
 - 内部全用像素：主题里的点数进来先乘缩放倍数。文字节点的盒子顶边就是行框顶边，字形在行高里垂直居中。
 - **容错**：加载时检查颜色变量、文字样式、组件引用，找不到的记警告；渲染时颜色退回透明、样式退回 16/19、组件不画。不认识的键直接忽略。
   读不进来的图片不画，读不进来的字体按回退链往后找。正在用的主题整个读不进来时用青简绿。
-- **热加载**：目录戳（各 `theme.json` 的修改时间与大小）变了就重读。mac 在激活期间每秒的配置检查里 `refresh()`；Windows Server 在热加载轮询里比戳，变了把设置重发给 UI 线程重读。保存后约一秒生效。
+- **热加载**：目录戳（各 `theme.json` 与显示面文件的修改时间与大小）变了就重读。mac 在激活期间每秒的配置检查里 `refresh()`；Windows Server 在热加载轮询里比戳，变了把设置重发给 UI 线程重读。保存后约一秒生效。
 - **配置键**：`[general] appearance` 是外观（system / light / dark），`[general] theme` 是主题 id（缺省 `qingjian`）。2026-09-18 之前外观写在 `theme` 里：
   没写 `appearance` 且 `theme` 是这三个词之一时按外观读、主题用内置的，所以这三个词不能当主题 id。读取一律走 `GeneralConfig::appearance()` / `theme_id()`。
   Server ↔ DLL 帧协议里的字段在 Rust 里改名为 `appearance`，线上仍叫 `theme`，旧 DLL 照常能解析，协议版本不变。
@@ -186,7 +191,7 @@ theme.json + Frame 数据
 ## 预览版的限制
 
 - 状态条的节点树画法不播动画；mac 没有悬浮状态条（菜单栏图标），主题的状态条只在 Windows 上显示。
-- 图片是 PNG 与 SVG；SVG 里的文字、内嵌位图不画；没有 APNG 帧动画。
+- 图片是 PNG、JPG、WebP 与 SVG（WebP 只取第一帧）；SVG 里的文字、内嵌位图不画；没有 APNG 帧动画。
 - 没有窗口出现 / 消失动画、混合模式、图层模糊、渐变字、变体覆盖（用 `when` 分支与条件颜色代替）。
 - 背景毛玻璃只有 macOS 与 Windows 11 有（`material`，壳垫系统材质）；Windows 10 与预览图照旧画 `fill`。
 - 主题只能以目录形式安装，`extends` 只能继承内置主题。

@@ -111,3 +111,34 @@ fn rejects_compressed_garbage_and_cleans_up() {
     assert!(!target.exists());
     assert!(!target.with_extension("qj.part").exists());
 }
+
+#[test]
+fn the_limit_follows_the_compressed_size() {
+    // 小包按地板算，大包按比例算，最后封顶
+    assert_eq!(unpack_limit(1_000), MIN_UNPACKED);
+    assert_eq!(unpack_limit(2 << 20), (2 << 20) * MAX_RATIO);
+    assert_eq!(unpack_limit(512 << 20), MAX_UNPACKED);
+}
+
+#[test]
+fn a_highly_compressible_payload_stops_at_the_limit() {
+    let dir = TempDir::new("bomb");
+    let source = dir.0.join("bomb.qjz");
+    let mut encoder = GzEncoder::new(File::create(&source).unwrap(), Compression::fast());
+    // 70 MiB 的零：压缩后几十 KB，比例远超 64 倍
+    let zeros = vec![0u8; 1 << 20];
+    for _ in 0..70 {
+        encoder.write_all(&zeros).unwrap();
+    }
+    encoder.finish().unwrap();
+    assert!(std::fs::metadata(&source).unwrap().len() < MIN_UNPACKED / 4);
+
+    let target = dir.0.join("bomb.qj");
+    std::fs::write(&target, b"old").unwrap();
+    assert!(matches!(
+        unpack(&source, &target, Kind::Dictionary),
+        Err(FormatError::TooLarge)
+    ));
+    assert_eq!(std::fs::read(&target).unwrap(), b"old");
+    assert!(!target.with_extension("qj.part").exists());
+}

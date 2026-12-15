@@ -118,3 +118,90 @@ fn only_plain_code_input_counts_as_composing_code() {
     engine.set_input("ggll");
     assert!(!engine.composing_code());
 }
+
+#[test]
+fn empty_full_code_clears_on_next_letter_when_enabled_in_pure_code_mode() {
+    let mut engine = strict();
+    type_keys(&mut engine, "zzzz");
+    // 缺省关闭，不打断回车直输英文
+    assert!(!engine.code_clears_empty('g'));
+
+    engine.set_code_clear_on_empty(true);
+    assert!(engine.code_clears_empty('g'));
+    assert!(!engine.code_clears_empty('1'));
+    assert!(!engine.code_clears_empty(','));
+
+    // 没满码时不清空；混输时不清空
+    engine.clear();
+    type_keys(&mut engine, "zzz");
+    assert!(!engine.code_clears_empty('g'));
+
+    engine.set_phonetic(true);
+    type_keys(&mut engine, "zzzz");
+    assert!(!engine.code_clears_empty('g'));
+}
+
+#[test]
+fn wubi_z_prefix_runs_temporary_pinyin_with_code_hints_and_partial_commit() {
+    let dict =
+        Dictionary::parse("中国\tzhong guo\t9000\n中\tzhong\t8000\n国\tguo\t8000\n").unwrap();
+    let table = CodeTable::parse("中\tkhk\t10\n国\tlgyi\t10\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi", table);
+    scheme.auto_commit = true;
+    scheme.top = true;
+    scheme.wubi_phrases = true;
+    let mut engine = Engine::new(dict);
+    engine.set_code_scheme(Some(scheme));
+    engine.set_phonetic(false);
+
+    // zzhongguo：不触发 4 码自动上屏或 5 码顶字，走拼音查出「中国」并标注五笔词码 khlg
+    engine.set_input("zzhongguo");
+    assert!(!engine.code_tops('a'));
+    assert!(!engine.code_clears_empty('a'));
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "中国");
+    assert_eq!(query.candidates.items[0].aux_code.as_deref(), Some("khlg"));
+    assert_eq!(query.marked_text(), "z'zhong'guo");
+
+    // 逐词上屏：先选「中」，缓冲区保留前导 z 变成 zguo
+    let zhong = query
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "中")
+        .unwrap();
+    assert_eq!(engine.commit(&zhong), "");
+    assert_eq!(engine.held_text(), "中");
+    assert_eq!(engine.composition().text(), "zguo");
+
+    let next = engine.query().unwrap();
+    assert_eq!(next.candidates.items[0].text, "国");
+    assert_eq!(next.candidates.items[0].aux_code.as_deref(), Some("lgyi"));
+    let guo = next.candidates.items[0].clone();
+    assert_eq!(engine.commit(&guo), "中国");
+    assert!(engine.composition().is_empty());
+}
+
+#[test]
+fn show_code_annotates_pure_and_mixed_candidates() {
+    let dict = Dictionary::parse("中国\tzhong guo\t9000\n中\tzhong\t8000\n").unwrap();
+    let table = CodeTable::parse("中\tkhk\t10\n国\tlgyi\t10\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi", table);
+    scheme.wubi_phrases = true;
+    scheme.show_code = true;
+    let mut engine = Engine::new(dict);
+    engine.set_code_scheme(Some(scheme));
+    engine.set_phonetic(false);
+
+    engine.set_input("kh");
+    let pure = engine.query().unwrap();
+    assert_eq!(pure.candidates.items[0].text, "中");
+    assert_eq!(pure.candidates.items[0].aux_code.as_deref(), Some("khk"));
+
+    // 混输下拼音候选同样标出五笔编码（单字全码 / 词码）
+    engine.set_phonetic(true);
+    engine.set_input("zhongguo");
+    let mixed = engine.query().unwrap();
+    assert_eq!(mixed.candidates.items[0].text, "中国");
+    assert_eq!(mixed.candidates.items[0].aux_code.as_deref(), Some("khlg"));
+}

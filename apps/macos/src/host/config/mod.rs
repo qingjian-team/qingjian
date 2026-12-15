@@ -21,6 +21,19 @@ impl Host {
         self.engine.set_traditional(config.general.traditional());
         self.engine
             .set_full_width_punctuation(config.general.full_width_punctuation);
+        let pair = (
+            config.general.pair_punctuation,
+            config.general.english_pair_punctuation,
+        );
+        self.engine.set_pair_punctuation(pair.0, pair.1);
+        // 只在运行中从关打开时申请辅助功能权限；启动时就开着（老配置文件里写着 true）不弹，没授权就只插左半边
+        let newly_enabled = self
+            .applied_pair_punctuation
+            .is_some_and(|(prev_zh, _)| pair.0 && !prev_zh);
+        self.applied_pair_punctuation = Some(pair);
+        if newly_enabled && !crate::imk::synthetic::has_access() {
+            crate::imk::synthetic::request_access();
+        }
         self.apply_custom_phrases(&config);
         self.engine.set_mode_keys(config.shortcut.mode);
         self.engine.set_chinese_first(config.general.chinese_first);
@@ -46,8 +59,13 @@ impl Host {
         self.engine
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.apply_scheme(&config);
+        self.engine.set_aux_mode(config.general.aux_code_mode());
         self.engine
             .set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+        self.engine.set_aux_gather_key(
+            config.general.aux_code_gather_key(),
+            config.general.page_keys(),
+        );
         self.engine
             .set_aux_keep_empty(config.general.aux_code_keep_empty);
         self.engine.set_aux_enabled(config.aux_code.enabled);
@@ -100,6 +118,7 @@ impl Host {
         self.translate_panel_keys = config.shortcut.translate_panel;
         self.next_word_keys = next_word_key(&config.shortcut);
         self.syllable_jump = config.shortcut.syllable_jump;
+        self.quick_select = config.shortcut.quick_select_keys();
         self.page_size = config.general.page_size();
         self.cloud_slots = config.predict.slots;
         self.page_keys = config.general.page_keys();
@@ -124,6 +143,9 @@ impl Host {
         self.window
             .set_key_hint_size(config.general.key_hint_size());
         self.window.set_layout(config.general.layout);
+        self.reverse_above = config.general.vertical_reverse_above;
+        self.window
+            .set_reverse_above(config.general.vertical_reverse_above);
         if self.layout != config.general.layout
             || self.horizontal_grid != config.general.horizontal_grid
             || self.grid_page_keys != config.general.grid_page_keys
@@ -133,10 +155,9 @@ impl Host {
             self.grid_page_keys = config.general.grid_page_keys;
             self.session.collapse();
         }
-        self.window.set_font(&config.general.font);
+        self.window.set_font(config.active_font());
         self.themes.refresh();
-        self.window
-            .set_render_theme(self.render_theme(&config.general));
+        self.window.set_render_theme(self.render_theme(&config));
         self.window.set_renderer(config.general.renderer);
         self.apply_learning_language(&config.general);
         if self.input_log_enabled != Some(config.general.input_log) {
@@ -174,11 +195,13 @@ impl Host {
         if force || config.dictionaries != self.applied_dictionaries {
             self.reload_dictionaries();
         }
-        // 只有开关、选的模型或知意的版本变了才换；档位、前文记多久当场改
+        // 开关、选的模型、知意版本或模型目录文件快照变了就重载；档位、前文记多久当场改
+        let model_stamp = active_model_stamp(&config.model);
         let same = self
             .applied_model
             .as_ref()
-            .is_some_and(|model| model.loads_same_model(&config.model));
+            .is_some_and(|model| model.loads_same_model(&config.model))
+            && model_stamp == self.applied_model_stamp;
         if !same {
             self.unload_local_model();
             if config.model.enabled {
@@ -186,6 +209,7 @@ impl Host {
             }
         }
         self.applied_model = Some(config.model.clone());
+        self.applied_model_stamp = model_stamp;
         self.refresh_choice_tier();
         let cloud_active = self.engine.prediction_enabled();
         self.indicator.set_enabled(config.general.menubar_indicator);
@@ -290,6 +314,15 @@ impl Host {
             self.glossary_files = glossaries;
             self.reload_glossaries();
         }
+        let model_config = self.settings.config().model.clone();
+        let model_stamp = active_model_stamp(&model_config);
+        if model_stamp != self.applied_model_stamp {
+            self.unload_local_model();
+            self.applied_model_stamp = model_stamp;
+            if model_config.enabled {
+                self.load_local_model(&model_config);
+            }
+        }
     }
 
     /// 下载装上（或更新了）释义表：重算有表的学习语言，英→中表与当前学习语言的表都重装。
@@ -311,7 +344,8 @@ impl Host {
     /// 激活期间的定时器每秒调一次：看配置文件，再看学习数据要不要落盘。
     /// 学习数据原本只在停用输入法时保存，进程被 launchd 杀掉就丢一整段；现在最多丢 [`LEARNING_FLUSH_INTERVAL`] 这么久。
     /// 配置里选的主题，盖上设置里的字号与动画开关。
-    fn render_theme(&self, general: &GeneralConfig) -> qingjian_render::Theme {
+    fn render_theme(&self, config: &Config) -> qingjian_render::Theme {
+        let general = &config.general;
         let sizes = TextSizes {
             candidate: general.candidate_font_size.get(),
             annotation: general.annotation_font_size.get(),
@@ -319,7 +353,7 @@ impl Host {
         self.themes
             .resolve(general.theme_id(), false)
             .with_text_sizes(sizes)
-            .with_user_font(!general.font.trim().is_empty())
+            .with_user_font(!config.active_font().is_empty())
             .with_animations(general.animations)
     }
 
@@ -328,9 +362,9 @@ impl Host {
         self.reload_config_if_changed();
         // 用户主题目录里的 theme.json 改了就重读，当前主题当场换上（边改主题边看效果）
         if self.themes.refresh() {
-            let general = self.settings.config().general.clone();
-            tracing::info!(id = general.theme_id(), "主题目录有变化，已重读");
-            self.window.set_render_theme(self.render_theme(&general));
+            let config = self.settings.config().clone();
+            tracing::info!(id = config.general.theme_id(), "主题目录有变化，已重读");
+            self.window.set_render_theme(self.render_theme(&config));
         }
         let learned = self.engine.poll_glosses();
         if learned > 0 {
@@ -354,6 +388,10 @@ impl Host {
         let config = self.settings.config();
         let status = UpdateStatus {
             available: updates.available(&config.update).map(|found| found.version),
+            // 「关于」页显示手动检查的结果，不看自动检查开关。
+            found: updates
+                .available_manual(&config.update)
+                .map(|found| found.version),
             checking: updates.checking(),
             checked: updates.checked_at() > 0,
             dev_build: updates.is_dev_build(),
@@ -402,6 +440,23 @@ fn code_word_files() -> Vec<(std::path::PathBuf, Option<std::time::SystemTime>, 
             qingjian_platform::code_schemes::words_snapshot(&dir)
         })
         .unwrap_or_default()
+}
+
+/// 当前启用模型目录的一级文件快照，用于识别原地更新或补齐模型文件。
+fn active_model_stamp(
+    model: &qingjian_platform::LocalModelConfig,
+) -> qingjian_platform::ModelFilesStamp {
+    if !model.enabled {
+        return Vec::new();
+    }
+    match model.name {
+        qingjian_platform::LocalModel::Zhiyi => paths::zhiyi_model_dir(model)
+            .map(|dir| qingjian_platform::model_dir_stamp(&dir))
+            .unwrap_or_default(),
+        qingjian_platform::LocalModel::Tongbian => paths::p2c_model_path()
+            .map(|path| qingjian_platform::model_dir_stamp(&path))
+            .unwrap_or_default(),
+    }
 }
 
 #[cfg(test)]

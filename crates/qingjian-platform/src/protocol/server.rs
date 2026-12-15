@@ -96,6 +96,10 @@ pub struct InputSettings {
     /// 缺省关着时不落盘 `tsf.<日期>.log`，需要排查时切到调试级别热生效。
     #[serde(default)]
     pub tsf_log: bool,
+
+    /// 当前是否处于大千注音方案：DLL 据此放行 `Ctrl + , . ; / ' -` 给 Server 输出标点（#397）。
+    #[serde(default)]
+    pub zhuyin: bool,
 }
 
 fn english_candidates_default() -> bool {
@@ -124,6 +128,7 @@ impl Default for InputSettings {
             candidate_weight: None,
             reverse_above: false,
             tsf_log: false,
+            zhuyin: false,
         }
     }
 }

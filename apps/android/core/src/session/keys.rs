@@ -50,6 +50,9 @@ impl Session {
             kana.push(c);
             return self.refresh(String::new());
         }
+        if self.engine.code_clears_empty(c) {
+            self.engine.clear();
+        }
         self.engine.push(c);
         self.refresh(String::new())
     }

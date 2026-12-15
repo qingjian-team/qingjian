@@ -1,8 +1,10 @@
 //! 位图画布：tiny-skia `Pixmap` 之上的几个填充原语，加字形位图的逐像素 source-over 混合。坐标一律是像素、左上角原点。
 //! 可以压一层层裁剪区（[`Canvas::push_clip`]），之后所有画的操作都只落在里面。
 
+mod bands;
 mod clip;
 mod mask;
+mod scaled;
 
 use std::borrow::Cow;
 
@@ -281,28 +283,8 @@ impl Canvas {
 
     /// 把离屏图层按不透明度合成到 `(x, y)`（图层左上角）。
     pub fn draw_layer_at(&mut self, x: i32, y: i32, layer: &Pixmap, opacity: f32) {
-        let paint = PixmapPaint {
-            opacity,
-            ..PixmapPaint::default()
-        };
-        let edges = (
-            x as f32,
-            y as f32,
-            (x + layer.width() as i32) as f32,
-            (y + layer.height() as i32) as f32,
-        );
-        let Some(mask) = clip_mask(&self.clips, None, Some(edges)) else {
-            return;
-        };
-        self.empty = false;
-        self.pixmap.draw_pixmap(
-            x,
-            y,
-            layer.as_ref(),
-            &paint,
-            Transform::identity(),
-            mask.as_deref(),
-        );
+        let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+        self.composite_faded(x, y, layer, alpha);
     }
 
     /// 另一张位图原样盖到 `(x, y)`（替换，不混合）；局部重画的结果写回整帧用。只认裁剪区的矩形范围。
@@ -330,8 +312,22 @@ impl Canvas {
         }
     }
 
-    /// 另一张位图按变换叠上来（双线性采样，整数平移时 tiny-skia 自己退成最近邻）；循环动画的姿态用。
+    /// 另一张位图按变换叠上来（双线性采样）；循环动画的姿态用。
     pub fn draw_transformed(&mut self, layer: &Pixmap, transform: Transform, opacity: f32) {
+        // 只平移整像素（只动不透明度的装饰层）时逐像素对齐，不必走双线性采样
+        let whole = |value: f32| (value - value.round()).abs() < 1e-3;
+        if (transform.sx - 1.0).abs() < 1e-6
+            && (transform.sy - 1.0).abs() < 1e-6
+            && transform.kx.abs() < 1e-6
+            && transform.ky.abs() < 1e-6
+            && whole(transform.tx)
+            && whole(transform.ty)
+        {
+            let (x, y) = (transform.tx.round() as i32, transform.ty.round() as i32);
+            let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+            self.composite_faded(x, y, layer, alpha);
+            return;
+        }
         let paint = PixmapPaint {
             opacity,
             quality: tiny_skia::FilterQuality::Bilinear,
@@ -389,52 +385,75 @@ impl Canvas {
     /// 另一张位图按整数偏移叠上来（source-over）；缓存的画面贴回画布用。
     /// 逐像素整数运算：不透明的直接拷、透明的跳过（tiny-skia 的 `draw_pixmap` 没有拷贝快路径，每像素走一遍高精度采样）。
     pub fn composite(&mut self, x: i32, y: i32, other: &Pixmap) {
+        self.composite_faded(x, y, other, 255);
+    }
+
+    /// 同 [`Self::composite`]，整张再乘一个不透明度（255 为原样）。
+    fn composite_faded(&mut self, x: i32, y: i32, other: &Pixmap, alpha: u8) {
+        if alpha == 0 {
+            return;
+        }
         let (left, top, right, bottom) = self.bounds();
         let canvas_width = self.pixmap.width() as usize;
         let width = other.width() as i32;
         let col_start = (left - x).max(0);
         let col_end = width.min(right - x);
-        if col_start >= col_end {
+        let row_start = (top - y).max(0);
+        let row_end = (other.height() as i32).min(bottom - y);
+        if col_start >= col_end || row_start >= row_end {
             return;
         }
         let was_empty = self.empty;
         self.empty = false;
         let shaped = self.clips.last().filter(|clip| clip.shaped);
+        // 遮罩在这里建好，切条后各线程只读
+        let mask = shaped.and_then(|clip| clip.mask());
+        let shaped = shaped.is_some();
         let source = other.pixels();
-        let pixels = self.pixmap.pixels_mut();
-        if was_empty && shaped.is_none() {
-            for row in 0..other.height() as i32 {
-                let py = y + row;
-                if py < top || py >= bottom {
-                    continue;
+        let span = (col_end - col_start) as usize;
+        let left = (x + col_start) as usize;
+        let rows = (y + row_start) as usize..(y + row_end) as usize;
+        bands::split_rows(
+            self.pixmap.pixels_mut(),
+            canvas_width,
+            rows,
+            span,
+            |range, band| {
+                for (offset, line) in band.chunks_mut(canvas_width).enumerate() {
+                    let py = range.start + offset;
+                    let from = (py as i32 - y) as usize * width as usize + col_start as usize;
+                    let src_row = &source[from..from + span];
+                    let dst_row = &mut line[left..left + span];
+                    match (shaped, mask) {
+                        (false, _) if was_empty && alpha == 255 => dst_row.copy_from_slice(src_row),
+                        (false, _) | (true, None) => {
+                            for (dst, &src) in dst_row.iter_mut().zip(src_row) {
+                                let src = scale(src, alpha);
+                                match src.alpha() {
+                                    0 => {}
+                                    255 => *dst = src,
+                                    _ => *dst = source_over(src, *dst),
+                                }
+                            }
+                        }
+                        (true, Some(mask)) => {
+                            let coverage =
+                                &mask.data()[py * mask.width() as usize + left..][..span];
+                            for ((dst, &src), &covered) in
+                                dst_row.iter_mut().zip(src_row).zip(coverage)
+                            {
+                                let src = scale(scale(src, alpha), covered);
+                                match src.alpha() {
+                                    0 => {}
+                                    255 => *dst = src,
+                                    _ => *dst = source_over(src, *dst),
+                                }
+                            }
+                        }
+                    }
                 }
-                let from = row as usize * width as usize;
-                let to = py as usize * canvas_width;
-                pixels[to + (x + col_start) as usize..to + (x + col_end) as usize]
-                    .copy_from_slice(&source[from + col_start as usize..from + col_end as usize]);
-            }
-            return;
-        }
-        for row in 0..other.height() as i32 {
-            let py = y + row;
-            if py < top || py >= bottom {
-                continue;
-            }
-            let from = row as usize * width as usize;
-            let to = py as usize * canvas_width;
-            for col in col_start..col_end {
-                let mut src = source[from + col as usize];
-                if let Some(clip) = shaped {
-                    src = scale(src, clip.coverage(x + col, py));
-                }
-                let dst = &mut pixels[to + (x + col) as usize];
-                match src.alpha() {
-                    0 => {}
-                    255 => *dst = src,
-                    _ => *dst = source_over(src, *dst),
-                }
-            }
-        }
+            },
+        );
     }
 }
 
@@ -647,5 +666,38 @@ mod tests {
         d.blend_mask(1, 1, 7, 6, &expanded, color);
         d.fill_rect(2.0, 2.0, 5.0, 4.0, Color::rgb(255, 255, 255));
         assert_eq!(c.into_pixmap(), d.into_pixmap());
+    }
+
+    /// 整窗大的叠加会切条并行；与按 100 行一条（不切）逐条叠出来的逐字节相同，含圆角裁剪与半透明。
+    #[test]
+    fn banded_composite_matches_strip_by_strip() {
+        let (width, height) = (1300_u32, 900_u32);
+        let mut layer = Pixmap::new(width - 20, height - 10).unwrap();
+        for (index, pixel) in layer.pixels_mut().iter_mut().enumerate() {
+            let a = (index * 7 % 256) as u8;
+            let c = |k: usize| ((index * k % 256) as u32 * u32::from(a) / 255) as u8;
+            *pixel = PremultipliedColorU8::from_rgba(c(3), c(5), c(11), a).unwrap();
+        }
+        let paint = |canvas: &mut Canvas| {
+            canvas.fill_rect(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+                Color::rgba(30, 60, 90, 200),
+            );
+            canvas.composite(7, 4, &layer);
+        };
+        let mut whole = Canvas::new(width, height).unwrap();
+        whole.push_clip(0.0, 0.0, width as f32, height as f32, 60.0);
+        paint(&mut whole);
+        let mut strips = Canvas::new(width, height).unwrap();
+        strips.push_clip(0.0, 0.0, width as f32, height as f32, 60.0);
+        for top in (0..height).step_by(100) {
+            strips.push_clip(0.0, top as f32, width as f32, 100.0, 0.0);
+            paint(&mut strips);
+            strips.pop_clip();
+        }
+        assert!(whole.into_pixmap() == strips.into_pixmap());
     }
 }

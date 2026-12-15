@@ -1,6 +1,11 @@
 //! JSONC：主题文件可以写 `//` 与 `/* */` 注释、对象与数组末尾多一个逗号（同 VS Code 的 `settings.json`）。
 //! 解析前把注释与多余的逗号换成空格（换行照留），再交给 serde_json；位置不变，报错的行号、列号仍对得上原文件。
 
+/// 去掉注释与尾逗号后解析成 JSON 值。
+pub(super) fn parse(source: &str) -> Result<serde_json::Value, serde_json::Error> {
+    serde_json::from_str(&strip(source))
+}
+
 /// 去掉注释与尾逗号。字符串里的 `//`、`,` 原样保留；没收尾的块注释吞到文件末尾，交给 JSON 解析报错。
 pub(super) fn strip(source: &str) -> String {
     let bytes = source.as_bytes();
