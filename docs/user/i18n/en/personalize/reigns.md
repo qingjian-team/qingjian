@@ -14,7 +14,7 @@ you typed:
 | `v1632.6` (month) | 崇祯五年五月 | 农历一六三二年五月 |
 | `v1632.6.24` (day) | 崇祯五年五月初六 | 农历一六三二年五月初六 |
 
-- A Gregorian month can span two lunar months; both are listed (`v1949.2` → 正月 and 二月)
+- A Gregorian month can span two or three lunar months; all of them are listed (`v1949.2` → 正月 and 二月, `v2000.7` → 五月, 六月 and 七月)
 - Lunar forms need no table; reign forms need one (see below)
 - The year a dynasty changes is split by month: before March 1644 it is still Chongzhen,
   from April it is Shunzhi

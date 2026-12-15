@@ -3,8 +3,8 @@
 //! 历法换算一律走 `lunar-lite`（依赖由 #1306 引入，`occasions.rs` 的节气与节日也在用），
 //! 这里不自己算朔望、也不自己排月长；公历月的长度用 jiff 的 `days_in_month`。
 //!
-//! 精度与输入一一对应：只给年份就只说农历年；给了月就按月说（公历一个月可能横跨两个农历月，
-//! 农历月最短 29 天，所以最多两个，那就都列出来）；给了日才到「正月十一」。
+//! 精度与输入一一对应：只给年份就只说农历年；给了月就按月说（公历一个月可能横跨二到三个
+//! 农历月，比如 2000 年 7 月横跨农历五月、六月、七月，那就都列出来）；给了日才到「正月十一」。
 
 use jiff::civil::Date;
 use lunar_lite::{LunarDate, SolarDate};
@@ -49,25 +49,31 @@ pub fn day_of(date: Date) -> Option<LunarDate> {
     lunar_lite::solar_to_lunar(from_date(date)).ok()
 }
 
-/// 一个公历月覆盖到的农历月（各取该农历月的第一天），按时间排：最多两个。
+/// 一个公历月覆盖到的农历月（各取该农历月的第一天），按时间排，最多三个。
 ///
-/// 公历月首日与末日各落在哪个农历月就是那两个（农历月 29/30 天、公历月 28..31 天，
-/// 所以最多两个），不必自己推「下一个月」。
+/// 农历月 29/30 天、公历月 28..31 天：公历月首日落在上一个月末、中间夹着完整的一个农历月、
+/// 末日又落在第三个月时，首尾两天只看到两个月（2000 年 7 月就是农历五月、六月、七月）。
+/// 逐日换算再按农历月去重，一个公历月最多 31 天，不会漏。
 pub fn months_in(year: i16, month: u8) -> Vec<LunarDate> {
     let Ok(first) = Date::new(year, month as i8, 1) else {
         return Vec::new();
     };
-    let Ok(last_day) = Date::new(year, month as i8, first.days_in_month()) else {
-        return Vec::new();
-    };
-    let (Some(start), Some(end)) = (day_of(first), day_of(last_day)) else {
-        return Vec::new();
-    };
-    let mut months = vec![start];
-    if (start.year, start.month, start.is_leap_month) != (end.year, end.month, end.is_leap_month) {
-        months.push(end);
+    let mut months: Vec<LunarDate> = Vec::new();
+    for day in 1..=first.days_in_month() {
+        let Ok(date) = Date::new(year, month as i8, day) else {
+            continue;
+        };
+        let Some(lunar) = day_of(date) else {
+            continue;
+        };
+        let same = |m: &LunarDate| {
+            (m.year, m.month, m.is_leap_month) == (lunar.year, lunar.month, lunar.is_leap_month)
+        };
+        if !months.iter().any(same) {
+            months.push(LunarDate { day: 1, ..lunar });
+        }
     }
-    months.iter().map(|m| LunarDate { day: 1, ..*m }).collect()
+    months
 }
 
 /// 某个农历月在公历里的第一天。
@@ -153,14 +159,47 @@ mod tests {
     }
 
     #[test]
-    fn a_month_touches_one_or_two_consecutive_lunar_months() {
-        for year in 1948..=1952 {
+    fn a_month_can_touch_three_lunar_months() {
+        // 2000 年 7 月：1 日在农历五月，中间整段在六月，31 日已进七月
+        let got: Vec<_> = months_in(2000, 7)
+            .into_iter()
+            .map(|m| (m.year, m.month, m.is_leap_month, m.day))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (2000, 5, false, 1),
+                (2000, 6, false, 1),
+                (2000, 7, false, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_month_lists_every_lunar_month_it_touches_in_order() {
+        // 「最多三个月」逐日核对：months_in 的结果必须与逐日换算去重完全一致
+        for year in 1948..=2050 {
             for month in 1..=12u8 {
+                let mut seen: Vec<(i32, u8, bool)> = Vec::new();
+                let first = Date::new(year, month as i8, 1).unwrap();
+                for day in 1..=first.days_in_month() {
+                    let Some(lunar) = day_of(Date::new(year, month as i8, day).unwrap()) else {
+                        continue;
+                    };
+                    let key = (lunar.year, lunar.month, lunar.is_leap_month);
+                    if seen.last() != Some(&key) {
+                        seen.push(key);
+                    }
+                }
                 let months = months_in(year, month);
+                let keys: Vec<_> = months
+                    .iter()
+                    .map(|m| (m.year, m.month, m.is_leap_month))
+                    .collect();
+                assert_eq!(keys, seen, "{year}-{month}");
                 assert!(
-                    months.len() == 1 || months.len() == 2,
-                    "{year}-{month} 碰到 {} 个农历月",
-                    months.len()
+                    months.len() <= 3 && months.iter().all(|m| m.day == 1),
+                    "{year}-{month} 的农历月不对：{months:?}"
                 );
             }
         }
