@@ -88,6 +88,17 @@ impl Engine {
         alignment
     }
 
+    /// 这串键是否正好能打出这些音节的词：每个音节都对上、键也用完（全拼、简拼、没打完的前缀都算）。
+    pub(in crate::engine) fn keys_spell(&self, input: &str, syllables: &[String]) -> bool {
+        if input.is_empty() || syllables.is_empty() {
+            return false;
+        }
+        let mut typos = Vec::new();
+        let mut failed = HashSet::new();
+        self.align_full(input, 0, syllables, &mut typos, &mut failed)
+            .is_some_and(|alignment| alignment.consumed == input.len())
+    }
+
     /// `pos` 处这个音节能看到的输入段（到下一个 `'` 为止）与它的起点（跳过开头的 `'`）。
     /// 缓冲区本身以 `'` 开头（`shan'gou` 选了 闪 剩下 `'gou`）时也要跳过，否则一个键都吃不掉。
     fn rest_at<'a>(&self, input: &'a str, pos: usize) -> (&'a str, usize) {

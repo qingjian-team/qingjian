@@ -17,7 +17,9 @@ impl Engine {
         text: &str,
         syllables: &[String],
     ) {
-        // 上屏的词只删了尾部，接着补上另一个同首字母的词（你比我 → 帮我）：按「替换词」纠正。
+        // 上屏的词只删了尾部，接着补上另一个词（你比我 → 帮我）：按「替换词」纠正。
+        // 只有被删掉的那段键本来也能打出新选的词时才算选错——简拼 `nbw` 删掉「比我」后打 `bw`
+        // 选「帮我」，`bw` 本来就能打出「帮我」；全拼 `nibiwo` 删掉「biwo」后换词是改了说法，不算选错。
         // 只退回错选那次的学习、记「前文 → 新词」的转移；不做降权——用户多数时候只是改了主意，
         // 全局压低被删的词会误伤别的句子。
         let partial = self
@@ -27,10 +29,14 @@ impl Engine {
             .cloned();
         if let Some(last) = partial {
             let erased = last.erased.min(last.syllables.len());
-            let suffix_syllables = &last.syllables[last.syllables.len() - erased..];
-            let suffix_initials = initials(suffix_syllables);
-            let new_initials = initials(syllables);
-            if !suffix_initials.is_empty() && suffix_initials == new_initials {
+            let kept = last.syllables.len() - erased;
+            let suffix_key_len = if kept == 0 {
+                0
+            } else {
+                self.align(&last.input, &last.syllables[..kept]).consumed
+            };
+            let suffix_key = &last.input[suffix_key_len.min(last.input.len())..];
+            if self.keys_spell(suffix_key, syllables) {
                 self.recent_commits.pop();
                 let suffix_chars = erased.min(last.text.chars().count());
                 let suffix: String = last
@@ -75,8 +81,8 @@ impl Engine {
                 && (c.same_input(input)
                     || (!reading.is_empty() && c.input == reading)
                     || (!syllables.is_empty()
-                        && c.syllables.len() > syllables.len()
-                        && initials_end_with(&c.syllables, syllables)))
+                        && !is_retyped(&c.input, input)
+                        && self.keys_spell(&c.input, syllables)))
         }) else {
             // 删掉的那次拼音与这次相近但不同（wode 删了重打 wodi）：重打了键，记进输入日志给敲错纠正当样本；学习不动
             if let Some(erased) = self
@@ -146,21 +152,6 @@ impl Engine {
             }
         }
     }
-}
-
-/// 音节首字母串：`[zui, you]` -> `zy`。
-fn initials(syllables: &[String]) -> String {
-    syllables
-        .iter()
-        .filter_map(|syllable| syllable.chars().next())
-        .collect()
-}
-
-/// 旧词的音节首字母是否以新词的音节首字母结尾（`nbw`.ends_with(`bw`））。
-fn initials_end_with(old: &[String], new: &[String]) -> bool {
-    let old = initials(old);
-    let new = initials(new);
-    !old.is_empty() && !new.is_empty() && old.ends_with(&new)
 }
 
 /// 删掉重打的键串算不算「同一段拼音打错了」：都够长、不相等，编辑距离不超过 [`RETYPE_MAX_EDITS`]。
