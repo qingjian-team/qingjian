@@ -242,11 +242,12 @@ fn the_shell_is_woken_once_the_result_is_ready() {
 }
 
 /// 假选词模型：像知意一样对齐，音节可以只敲了开头（`su` 对 `sui`，简拼就是这么对上的），偏爱某个文本。
-struct PrefixPrefers(&'static str);
+struct PrefixPrefers(Vec<(&'static str, f32)>);
 
 impl ChoiceModel for PrefixPrefers {
     fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
         let mut rest = keys;
+        let mut units = Vec::new();
         for syllable in syllables {
             let common = rest
                 .bytes()
@@ -256,9 +257,10 @@ impl ChoiceModel for PrefixPrefers {
             if common == 0 {
                 return None;
             }
+            units.push(2 * common as u32 + u32::from(common == syllable.len()));
             rest = &rest[common..];
         }
-        rest.is_empty().then(|| vec![1; syllables.len()])
+        rest.is_empty().then_some(units)
     }
 
     fn letter_units(&self, _keys: &str) -> Vec<u32> {
@@ -268,8 +270,141 @@ impl ChoiceModel for PrefixPrefers {
     fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
         texts
             .iter()
-            .map(|t| if *t == self.0 { 100.0 } else { 0.0 })
+            .map(|text| {
+                self.0
+                    .iter()
+                    .find_map(|(candidate, logit)| (text == candidate).then_some(*logit))
+                    .unwrap_or(0.0)
+            })
             .collect()
+    }
+}
+
+/// 短语模型偏爱更常用的「生平」。
+struct ShengpingPhraseModel;
+
+impl crate::sentence::PhraseModel for ShengpingPhraseModel {
+    fn score(&self, _context: &str, texts: &[&str]) -> Vec<f64> {
+        texts
+            .iter()
+            .map(|text| if *text == "生平" { -1.0 } else { -8.0 })
+            .collect()
+    }
+}
+
+#[test]
+fn choice_requires_model_support_to_leave_the_leading_alignment() {
+    let dictionary = "生僻\tsheng pi\t9000\n生坯\tsheng pi\t100\n生平\tsheng ping\t500\n";
+    for (input, logits, expected) in [
+        ("shengpi", vec![("生平", 1.0), ("生坯", 2.0)], "生僻"),
+        // 生平只比单个同音词略高，未超过首条读法的总概率。
+        ("shengpi", vec![("生平", 0.2)], "生僻"),
+        ("shengpi", vec![("生平", 10.0)], "生平"),
+        ("shengpi", vec![("生坯", 10.0)], "生坯"),
+        ("shengp", vec![("生平", 10.0)], "生平"),
+    ] {
+        let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+        engine.set_phrase_model(Some(Arc::new(ShengpingPhraseModel)));
+        engine.set_choice_model(Some(Arc::new(PrefixPrefers(logits))));
+        engine.set_input(input);
+        assert_eq!(first_texts(&engine)[0], "生僻");
+        settle(&mut engine);
+        assert_eq!(first_texts(&engine)[0], expected, "{input}");
+        assert!(engine.last_choice_scores().iter().any(|s| s.text == "生平"));
+    }
+}
+
+#[test]
+fn whole_reading_competes_as_a_group_but_peers_keep_their_individual_scores() {
+    let mut engine = Engine::new(
+        Dictionary::parse("生僻\tsheng pi\t9000\n生皮\tsheng pi\t100\n生平\tsheng ping\t500\n")
+            .unwrap(),
+    );
+    engine.set_phrase_model(Some(Arc::new(FlatPhraseModel)));
+    engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![
+        ("生皮", 1.0),
+        ("生平", 4.5),
+    ]))));
+    engine.set_input("shengpi");
+    assert_eq!(first_texts(&engine)[0], "生僻");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "生僻");
+    let scores = engine.last_choice_scores();
+    assert_eq!(scores[2].text, "生平");
+    assert!(scores[2].model + scores[2].prior > scores[0].model + scores[0].prior);
+}
+
+struct FlatPhraseModel;
+
+impl crate::sentence::PhraseModel for FlatPhraseModel {
+    fn score(&self, _context: &str, texts: &[&str]) -> Vec<f64> {
+        vec![-12.0; texts.len()]
+    }
+}
+
+#[test]
+fn incomplete_word_competes_with_a_single_composed_sentence_on_the_same_scale() {
+    let mut engine =
+        Engine::new(Dictionary::parse("餐卡\tcan ka\t100\n参考\tcan kao\t9000\n").unwrap());
+    engine.set_phrase_model(Some(Arc::new(FlatPhraseModel)));
+    engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![("参考", 4.0)]))));
+    engine.set_input("canka");
+    // 固定两条候选的来源，单测只比较融合尺度，不依赖词图是否刚好拼出了「餐卡」。
+    let mut items = engine.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "餐卡");
+    items[0].kind = CandidateKind::Sentence;
+    settle(&mut engine);
+    assert!(engine.rerank_choices(&mut items).is_none());
+    assert_eq!(items[0].text, "参考");
+    assert_eq!(engine.last_choice_scores()[0].language_model, -12.0);
+}
+
+#[test]
+fn choice_can_promote_words_with_an_incomplete_last_syllable() {
+    for (input, initial, word, dictionary) in [
+        (
+            "niha",
+            "你哈",
+            "你好",
+            "你哈\tni ha\t100\n你好\tni hao\t9000\n",
+        ),
+        (
+            "kenen",
+            "肯恩",
+            "可能",
+            "肯恩\tken en\t100\n可能\tke neng\t9000\n",
+        ),
+        (
+            "canka",
+            "餐卡",
+            "参考",
+            "餐卡\tcan ka\t100\n参考\tcan kao\t9000\n",
+        ),
+        (
+            "gongka",
+            "工卡",
+            "公开",
+            "工卡\tgong ka\t100\n公开\tgong kai\t9000\n",
+        ),
+        (
+            "bunen",
+            "不嫩",
+            "不能",
+            "不嫩\tbu nen\t100\n不能\tbu neng\t9000\n",
+        ),
+        (
+            "meiyo",
+            "没哟",
+            "没有",
+            "没哟\tmei yo\t100\n美哟\tmei yo\t10\n没有\tmei you\t9000\n",
+        ),
+    ] {
+        let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap());
+        engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![(word, 10.0)]))));
+        engine.set_input(input);
+        assert_eq!(first_texts(&engine)[0], initial, "{input}");
+        settle(&mut engine);
+        assert_eq!(first_texts(&engine)[0], word, "{input}");
     }
 }
 
@@ -299,7 +434,7 @@ fn the_choice_model_does_not_promote_a_corrected_sentence() {
 ";
     let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
         .with_language_model(Box::new(SuranModel));
-    engine.set_choice_model(Some(Arc::new(PrefixPrefers("虽然"))));
+    engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![("虽然", 100.0)]))));
     engine.set_input("suran");
     let before: Vec<String> = engine
         .query()

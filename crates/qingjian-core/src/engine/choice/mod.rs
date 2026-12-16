@@ -204,6 +204,22 @@ impl Engine {
             return None;
         }
         let log_probs = log_softmax(&logits);
+        let lead = &items[whole[0].0];
+        let aligned = |k: usize| whole[k].1 == request.typed;
+        let has_peers = (1..whole.len()).any(aligned);
+        // 只有一条组句、另一读法的同长度词库词拿到过半概率时，按同一尺度比较二者。
+        // 否则负的语言模型分只在组句侧减半，可能让临时拼出的词反超高置信度补全。
+        let compare_as_words = lead.kind == CandidateKind::Sentence
+            && !has_peers
+            && whole
+                .iter()
+                .zip(&log_probs)
+                .any(|((index, units), probability)| {
+                    *units != request.typed
+                        && units.len() == request.typed.len()
+                        && items[*index].kind == CandidateKind::Chinese
+                        && *probability > -std::f64::consts::LN_2
+                });
         let model = self.language_model();
         let phrase = (!english)
             .then_some(self.phrase_model.as_ref())
@@ -232,7 +248,9 @@ impl Engine {
                                 * text_log_prob(previous.as_deref(), &request.texts[k], model)
                         }
                     };
-                    let scale = if items[rank].kind == CandidateKind::Sentence {
+                    let scale = if items[rank].kind == CandidateKind::Sentence
+                        && !(k == 0 && compare_as_words)
+                    {
                         profile.sentence_terms_scale
                     } else {
                         1.0
@@ -252,9 +270,24 @@ impl Engine {
             })
             .collect();
         let total = |s: &ChoiceScore| s.model + s.language_model + s.prior;
-        let mut best = (0..scores.len())
-            .max_by(|&a, &b| total(&scores[a]).total_cmp(&total(&scores[b])))
-            .unwrap_or(0);
+        let compare = |&a: &usize, &b: &usize| total(&scores[a]).total_cmp(&total(&scores[b]));
+        let mut best = (0..scores.len()).max_by(compare).unwrap_or(0);
+        // 只保护已经敲全、有多个同音候选的词库读法。组内仍按原分挑词，跨读法才合并
+        // 同音词分摊的选词概率。补全词需要同时赢过该读法的模型概率和融合分。
+        if !aligned(best)
+            && has_peers
+            && lead.kind == CandidateKind::Chinese
+            && lead.syllables.concat() == keys
+        {
+            let group = || (0..scores.len()).filter(|&k| aligned(k));
+            let preferred = group().max_by(compare).unwrap_or(0);
+            let mass = group().map(|k| log_probs[k].exp()).sum::<f64>().ln();
+            let score = &scores[preferred];
+            let combined = profile.model_scale * mass + score.language_model + score.prior;
+            if log_probs[best] <= mass || total(&scores[best]) <= combined {
+                best = preferred;
+            }
+        }
         if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, best) {
             best = chosen;
         }
