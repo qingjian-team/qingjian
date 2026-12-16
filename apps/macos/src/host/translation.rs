@@ -7,8 +7,8 @@
 //! 填进 `Prediction.sentence`。上屏、选区替换、候选窗呈现全走 Core 现有链路。
 
 use std::ffi::{CStr, CString, c_char, c_void};
-use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use qingjian_core::{Prediction, PredictionPolicy, PredictionRequest, Predictor};
 

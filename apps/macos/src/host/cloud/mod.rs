@@ -119,7 +119,11 @@ impl Host {
         let waiting = self.engine.panel_translation_pending();
         // 本机翻译失败：provider 把错误写进槽（无论面板还是组句路径都会经过这里），转成提示。
         // 面板路径下空 Prediction 已被 answer_panel_translation 消费成 Failed，这里只负责提示文案。
-        let failure = self.translation_error.lock().ok().and_then(|mut slot| slot.take());
+        let failure = self
+            .translation_error
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
         if let Some(message) = failure {
             tracing::info!(%message, "翻译失败提示已显示");
             self.status = Some(message);

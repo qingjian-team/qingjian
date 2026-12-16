@@ -35,9 +35,9 @@ pub use config::{
     LEARNING_LANGUAGE_OFF, LayoutMode, LocalModel, LocalModelConfig, LogLevel, MAX_PAGE_SIZE,
     ModelFilesStamp, Modifiers, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
     QuickSelectKeys, Scheme, ShiftLetter, ShortcutConfig, SwitchKey, SwitchKeys, ThirdInputMethod,
-    TranslateConfig, TranslateHighlightTrigger, UI_LANGUAGE_DEFAULT, UI_LANGUAGE_SYSTEM, UpdateChannel, UpdateConfig, ZhiyiTier,
-    export_phrases, export_settings, import_phrases, import_settings, model_dir_stamp,
-    scheme_label, scheme_name, slot_label,
+    TranslateConfig, TranslateHighlightTrigger, UI_LANGUAGE_DEFAULT, UI_LANGUAGE_SYSTEM,
+    UpdateChannel, UpdateConfig, ZhiyiTier, export_phrases, export_settings, import_phrases,
+    import_settings, model_dir_stamp, scheme_label, scheme_name, slot_label,
 };
 pub use error::ConfigError;
 pub use scheme::{PreparedScheme, SchemeMeta, SchemeSlot};

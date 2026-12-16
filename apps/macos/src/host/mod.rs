@@ -62,10 +62,10 @@ pub use dictionaries::DictionaryInfo;
 pub use init::init;
 use mode::{ModeOsd, ModeSwitch};
 use model::{PowerObserver, RescoreMonitor};
-use std::sync::{Arc, Mutex};
 pub use presenting::TranslationJob;
 use presenting::{CandidateTranslation, HighlightTranslationJob, KeyHintState, Notice};
 pub use session::Session;
+use std::sync::{Arc, Mutex};
 
 pub struct Host {
     /// 输入内核。平台层只能通过它的公开 API 拿候选，不允许碰词库或排序。

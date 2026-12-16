@@ -27,10 +27,11 @@ impl Host {
             return false;
         }
         // 抬起：pending 必须是同一个键、时长在 300ms 内（与 Shift 单击同口径）。
-        match self.trigger_pending.take() {
-            Some((down_key, at)) if down_key == key_code && at.elapsed() <= Duration::from_millis(300) => true,
-            _ => false,
-        }
+        matches!(
+            self.trigger_pending.take(),
+            Some((down_key, at))
+                if down_key == key_code && at.elapsed() <= Duration::from_millis(300)
+        )
     }
 
     /// 键码是否为左右 Shift（56 / 60）。

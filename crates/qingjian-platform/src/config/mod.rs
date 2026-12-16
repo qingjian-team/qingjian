@@ -31,9 +31,9 @@ mod shortcut;
 mod status_bar;
 mod switch_key;
 mod third_input_method;
+mod transfer;
 mod translate;
 mod translate_highlight;
-mod transfer;
 mod update;
 
 use std::collections::BTreeMap;
@@ -86,9 +86,9 @@ pub use shortcut::ShortcutConfig;
 pub use status_bar::StatusBarConfig;
 pub use switch_key::{SwitchKey, SwitchKeys};
 pub use third_input_method::ThirdInputMethod;
+pub use transfer::{export_settings, import_settings};
 pub use translate::TranslateConfig;
 pub use translate_highlight::TranslateHighlightTrigger;
-pub use transfer::{export_settings, import_settings};
 pub use update::{UpdateChannel, UpdateConfig};
 
 /// 用户配置文件（TOML）。所有平台同一份格式，缺省值全部在各分节的 `Default` 里。

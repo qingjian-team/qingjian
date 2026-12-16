@@ -56,8 +56,7 @@ impl QingjianInputController {
             }
             h.session.candidate(h.session.highlighted)
         })
-        .flatten()
-        else {
+        .flatten() else {
             return false;
         };
         let text = candidate.text.trim();

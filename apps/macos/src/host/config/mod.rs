@@ -208,10 +208,12 @@ impl Host {
         #[cfg(qingjian_native_translate)]
         {
             use super::translation::LocalTranslationPredictor;
-            let want = config.translate.native_macos && LocalTranslationPredictor::system_available();
+            let want =
+                config.translate.native_macos && LocalTranslationPredictor::system_available();
             if force || self.applied_native_translation != Some(want) {
                 if want {
-                    let mut provider = LocalTranslationPredictor::new(Arc::clone(&self.translation_error));
+                    let mut provider =
+                        LocalTranslationPredictor::new(Arc::clone(&self.translation_error));
                     // 预取常用语言对：学习语言 ↔ 中文，缺包时设置页/诊断能显示。
                     let learning = self.engine.learning_language();
                     provider.prefetch("zh", learning.code());

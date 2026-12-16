@@ -4,6 +4,7 @@
 //!   1. 打包平台：`CARGO_CFG_TARGET_OS == "macos"`；
 //!   2. 显式启用：`QINGJIAN_NATIVE_TRANSLATE=1`（bundle.sh 打包时设，普通 cargo build/check 不设）；
 //!   3. 编译期 SDK：Xcode SDK >= 15.0（Translation 框架的最低 SDK）。
+//!
 //! 运行期还有 `#available(macOS 15.0, *)` 与配置开关两道门（见 swift 桥与 host 装配）。
 //!
 //! 不满足时**不输出任何 link 指令**：Rust 侧用 `#[cfg(qingjian_native_translate)]` 只在启用时引用符号，
@@ -36,18 +37,30 @@ fn main() {
     let out = std::env::var("OUT_DIR").expect("OUT_DIR set by cargo");
     let lib = std::path::Path::new(&out).join("libqjtranslation.a");
     let target = std::env::var("TARGET").unwrap_or_default();
-    let arch = if target.starts_with("x86_64") { "x86_64" } else { "arm64" };
+    let arch = if target.starts_with("x86_64") {
+        "x86_64"
+    } else {
+        "arm64"
+    };
     let deploy = std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "13.0".to_owned());
 
     let status = Command::new("swiftc")
         .args([
-            "-emit-library", "-static", "-parse-as-library", "-O",
-            "-target", &format!("{arch}-apple-macosx{deploy}"),
+            "-emit-library",
+            "-static",
+            "-parse-as-library",
+            "-O",
+            "-target",
+            &format!("{arch}-apple-macosx{deploy}"),
             "swift/QJTranslationBridge.swift",
-            "-o", lib.to_str().expect("utf8 path"),
-            "-framework", "Cocoa",
-            "-framework", "SwiftUI",
-            "-framework", "Translation",
+            "-o",
+            lib.to_str().expect("utf8 path"),
+            "-framework",
+            "Cocoa",
+            "-framework",
+            "SwiftUI",
+            "-framework",
+            "Translation",
         ])
         .status();
 
@@ -78,6 +91,10 @@ fn sdk_at_least_15() -> bool {
     let Ok(text) = String::from_utf8(output.stdout) else {
         return false;
     };
-    let major = text.trim().split('.').next().and_then(|v| v.parse::<u32>().ok());
+    let major = text
+        .trim()
+        .split('.')
+        .next()
+        .and_then(|v| v.parse::<u32>().ok());
     major.is_some_and(|m| m >= 15)
 }
