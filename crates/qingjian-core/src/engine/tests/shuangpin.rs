@@ -568,7 +568,8 @@ fn shuangpin_uses_generative_p2c_with_decoded_pinyin() {
 #[test]
 fn shuangpin_english_tail_commits_and_displays_cleanly() {
     let dictionary = Dictionary::parse(
-        "我\two\t90000\n的\tde\t90000\n我的\two de\t90000\n比起\tbi qi\t90000\n比奇堡\tbi qi bao\t80000\n",
+        "我\two\t90000\n的\tde\t90000\n我的\two de\t90000\n我的如同\two de ru tong\t900000\n\
+         比起\tbi qi\t90000\n比奇堡\tbi qi bao\t80000\n",
     )
     .unwrap();
     let english = WordList::parse(
@@ -578,8 +579,17 @@ fn shuangpin_english_tail_commits_and_displays_cleanly() {
     let mut engine = Engine::new(dictionary).with_english(english);
     engine.set_shuangpin(Some(Scheme::Xiaohe));
 
+    // 关闭英文时，断尾可把 `st` 换位纠成 `ts`（tong）。开启后这条纠错应让位给 rust。
+    engine.set_english_in_chinese(false);
     engine.set_input("woderust");
     let query = engine.query().unwrap();
+    assert_eq!(query.correction.unwrap().corrected, "woderuts");
+    assert_eq!(query.candidates.items[0].text, "我的如同");
+
+    engine.set_english_in_chinese(true);
+    engine.set_input("woderust");
+    let query = engine.query().unwrap();
+    assert!(query.correction.is_none());
     assert_eq!(query.candidates.items[0].text, "我的rust");
     assert_eq!(query.marked_text(), "wo'de'rust");
 

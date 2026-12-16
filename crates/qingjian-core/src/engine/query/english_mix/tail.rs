@@ -22,6 +22,9 @@ pub(crate) struct EnglishTail {
     /// 见 [`Engine::mixed_beats_plain`]；整段根本切不成拼音的（`wodeid` 的 i、`woyongvim` 的 v）直接按英文读。
     pub competes: bool,
 
+    /// 全拼下可与整段纠错比分：至少四个字母，或为随包词表里的全大写缩写。
+    competes_with_correction: bool,
+
     /// 这个英文词的 log 概率（按词表词频估），比分用。
     pub log_prob: f64,
 }
@@ -33,13 +36,21 @@ impl Engine {
     /// 尾段自己就是完整拼音的（`database`、`fan`）在全拼下要至少 [`MIN_PINYIN_LIKE_TAIL_LETTERS`] 个字母；
     /// 两个字母的尾段只认缩写词（ID / TV / OK）和个人表里的词：`to` / `it` 这类太容易撞上简拼。
     /// 同时满足的取最长的尾段（`wodedatabase` 取 database 不取 base）。注音、带 `'` 的输入不切；
-    /// 整段本身是英文词（`agent`）、拼音不像话时纠错能纠通（`shiide` → 是的）或有英文补全（`releas` → release）的也不切，
+    /// 整段本身是英文词（`agent`）、纠错胜出（`shiide` → 是的）或有英文补全（`releas` → release）的也不切，
     /// 那几条路本来就排第一。
     /// 切出来只说明「可以这么读」，与拼音读法谁排前面看 `competes` 与比分。
     ///
     /// 关掉「打拼音时也给英文词」（`english_in_chinese = false`）时整条路都停：英文词不再作为句尾参与分词，
     /// `nanine` 回到 `na ni ne` 的拼音读法，`kaifarust` 不再出 开发rust（#766）。
     pub(crate) fn split_english_tail(&self, scope: &str) -> Option<EnglishTail> {
+        let tail = self.exact_english_tail(scope)?;
+        if self.shuangpin.is_none() && self.active_correction(scope).is_some() {
+            return None;
+        }
+        Some(tail)
+    }
+
+    fn exact_english_tail(&self, scope: &str) -> Option<EnglishTail> {
         if !self.english_in_chinese
             || self.zhuyin
             || scope.len() < MIN_ENGLISH_TAIL_HEAD_LETTERS + MIN_ENGLISH_TAIL_LETTERS
@@ -81,20 +92,13 @@ impl Engine {
                 || correction::trailing_single_letter(full.as_ref().and_then(|s| s.first()));
             (full.is_some(), unlikely)
         };
-        if unlikely {
-            // 全拼下拼写纠错能把整段纠成通顺的拼音（`shiide` → 是的，`yingagi` → 应该）：那是敲错，不是英文。
-            // 双拼 26×26 格密度高，4+ 字母英文尾（如 `woderust` 的 `st` 换位成 `ts`=`tong`）容易被误纠，
-            // 故双拼只对短于 MIN_PINYIN_LIKE_TAIL_LETTERS 的英文尾让位给纠错。
-            if shuangpin.is_none() && self.active_correction(scope).is_some() {
-                return None;
-            }
-            if scope.len() >= MIN_COMPLETION_LETTERS
-                && lists
-                    .iter()
-                    .any(|words| !words.complete(scope, 1).is_empty())
-            {
-                return None;
-            }
+        if unlikely
+            && scope.len() >= MIN_COMPLETION_LETTERS
+            && lists
+                .iter()
+                .any(|words| !words.complete(scope, 1).is_empty())
+        {
+            return None;
         }
         let personal = self.learner.user_english();
         let longest = scope.len() - MIN_ENGLISH_TAIL_HEAD_LETTERS;
@@ -109,13 +113,6 @@ impl Engine {
             let acronym = word.bytes().any(|b| b.is_ascii_uppercase());
             let known = personal.is_some_and(|words| words.get(tail).is_some());
             if len == MIN_ENGLISH_TAIL_LETTERS && !acronym && !known {
-                return None;
-            }
-            if shuangpin.is_some()
-                && unlikely
-                && len < MIN_PINYIN_LIKE_TAIL_LETTERS
-                && self.active_correction(scope).is_some()
-            {
                 return None;
             }
             let tail_is_pinyin = match shuangpin {
@@ -139,20 +136,67 @@ impl Engine {
             if !head_valid {
                 return None;
             }
+            let long_tail = len >= MIN_PINYIN_LIKE_TAIL_LETTERS;
+            // 双拼很容易在长英文尾里凑出纠错变体（`woderust` → `woderuts`），只让断尾纠错拦短尾。
+            if shuangpin.is_some()
+                && unlikely
+                && !long_tail
+                && self.active_correction(scope).is_some()
+            {
+                return None;
+            }
+            // 短词是否有资格比分只看随包词表的原始大小写，个人表仅影响能否认作英文尾。
+            let bundled = self.english.as_ref();
             Some(EnglishTail {
                 head_len,
                 word: word.to_owned(),
                 competes,
+                competes_with_correction: long_tail
+                    || bundled
+                        .and_then(|words| words.get(tail))
+                        .is_some_and(|word| word.bytes().all(|b| b.is_ascii_uppercase())),
                 // 词频只问随包表：个人表存的是使用次数，当 Zipf×1000 读会一律塌到兜底值
                 //（`English` 用过 2 次 → Zipf 0.002 → 兜底 3.0，真实 5.19，白丢 5 nat），
                 // 等于一个英文词用过一次就更难打出来。个人表里独有的词（`kubectl`）本来就走兜底
-                log_prob: english_log_prob(
-                    self.english
-                        .as_ref()
-                        .and_then(|words| words.frequency(tail)),
-                ),
+                log_prob: english_log_prob(bundled.and_then(|words| words.frequency(tail))),
             })
         })
+    }
+
+    // 跟整句用同一套切分与原样读法护栏，兼顾模糊音和双拼。
+    fn tail_conversion<'s>(
+        &self,
+        segmentations: &'s [Segmentation],
+        whole: bool,
+    ) -> Option<(&'s Segmentation, Conversion)> {
+        let (best, precomputed) = self.sentence_segmentation_with_best(segmentations, true)?;
+        let same_as_default = !whole || best.syllables.last().is_none_or(|s| s.complete);
+        if same_as_default
+            && let Some(Some(conversion)) = precomputed
+            && !conversion.altered()
+        {
+            return Some((best, conversion));
+        }
+        Some((best, self.convert_sentence_guarded(best, true, whole)?))
+    }
+
+    pub(in crate::engine) fn mixed_score_against_correction(&self, scope: &str) -> Option<f64> {
+        // 双拼沿用短尾让位规则，避免在切尾时递归查询双拼纠错。
+        if self.shuangpin.is_some() {
+            return None;
+        }
+        let tail = self.exact_english_tail(scope)?;
+        if !tail.competes_with_correction {
+            return None;
+        }
+        self.mixed_tail_score(scope, &tail).map(|(_, score)| score)
+    }
+
+    fn mixed_tail_score(&self, scope: &str, tail: &EnglishTail) -> Option<(Conversion, f64)> {
+        let segmentations = self.segment_for_english_tail(&scope[..tail.head_len])?;
+        let (_, head) = self.tail_conversion(&segmentations, false)?;
+        let score = head.static_score - head.penalty + tail.log_prob - ENGLISH_SWITCH_PENALTY;
+        (!head.has_placeholder()).then_some((head, score))
     }
 
     /// 整段也能读成拼音时两种读法比分：头段整句的得分加英文词的 log 概率、扣掉切到英文的代价，高过整段按拼音读的整句就按英文读。
@@ -178,44 +222,18 @@ impl Engine {
         if self.has_chosen_plain_word(scope, &plain_segmentations) {
             return false;
         }
-        let english_len = scope.len() - tail.head_len;
-        // 按整句同一个规则挑切分：切分器打平时贪心取的那种（`zhengcenanti` 的 zheng cen an ti）会让拼音读法白白输掉
-        let convert_from = |segmentations: &[Segmentation], whole: bool| {
-            let (best, precomputed) = self.sentence_segmentation_with_best(segmentations, true)?;
-            let abbr_penalty = plain_abbreviation_penalty(best, english_len);
-            let same_as_default = !whole
-                || best
-                    .syllables
-                    .last()
-                    .is_none_or(|syllable| syllable.complete);
-            if same_as_default
-                && let Some(Some(conversion)) = precomputed
-                && !conversion.altered()
-            {
-                return Some((conversion, abbr_penalty));
-            }
-            let conversion = self.convert_sentence_guarded(best, true, whole)?;
-            Some((conversion, abbr_penalty))
-        };
-        let Some(head_segmentations) = self.segment_for_english_tail(&scope[..tail.head_len])
-        else {
-            return false;
-        };
-        let (Some((head, _)), Some((plain, abbr_penalty))) = (
-            convert_from(&head_segmentations, false),
-            convert_from(&plain_segmentations, true),
+        let (Some((head, mixed)), Some((plain_segmentation, plain))) = (
+            self.mixed_tail_score(scope, tail),
+            self.tail_conversion(&plain_segmentations, true),
         ) else {
             return false;
         };
-        if head.has_placeholder() {
-            return false;
-        }
-        let comparable = |c: &Conversion| c.static_score - c.penalty;
-        let mixed = comparable(&head) + tail.log_prob - ENGLISH_SWITCH_PENALTY;
-        let plain_score = comparable(&plain) - abbr_penalty;
+        let abbr_penalty =
+            plain_abbreviation_penalty(plain_segmentation, scope.len() - tail.head_len);
+        let plain_score = plain.static_score - plain.penalty - abbr_penalty;
         tracing::debug!(
             word = %tail.word,
-            head = %head.text, head = comparable(&head),
+            head = %head.text, head = head.static_score - head.penalty,
             plain = %plain.text, plain = plain_score, abbr_penalty,
             tail_log_prob = tail.log_prob, mixed,
             wins = mixed > plain_score,

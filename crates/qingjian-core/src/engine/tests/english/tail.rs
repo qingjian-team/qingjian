@@ -1,6 +1,9 @@
 //! 句末英文词并入整句（`kaifarust` → 开发rust）：与拼音读法比分、个人数据不左右比分、原样上屏不学成英文词。
 
-use super::*;
+use crate::engine::tests::{SAMPLE, WordLearner, engine, texts_of};
+use crate::sentence::LanguageModel;
+use crate::{Candidate, CandidateKind, Engine, Learner};
+use qingjian_dictionary::{Dictionary, WordList};
 
 /// 句末的英文词：`kaifarust` → 开发rust 排第一，拼音行是 `kai'fa'rust`，上屏吃掉整段并把 rust 记进个人英文词表。
 #[test]
@@ -170,39 +173,39 @@ fn personal_english_usage_count_does_not_replace_the_shipped_frequency() {
     assert_eq!(first.text, "我的database");
 }
 
+#[derive(Default)]
+struct EnglishLearner {
+    words: Vec<String>,
+    list: Option<WordList>,
+}
+
+impl Learner for EnglishLearner {
+    fn record(&mut self, _candidate: &Candidate) {}
+
+    fn weight(&self, _text: &str) -> u32 {
+        0
+    }
+
+    fn learn_english(&mut self, word: &str) {
+        self.words.push(word.to_owned());
+        let tsv: String = self
+            .words
+            .iter()
+            .map(|w| format!("{w}\t{w}\t1\n"))
+            .collect();
+        self.list = WordList::parse(&tsv).ok();
+    }
+
+    fn user_english(&self) -> Option<&WordList> {
+        self.list.as_ref()
+    }
+}
+
 /// 打不出来时原样上屏的整串（`kaifarust`）不学成英文词，学进去了也不许堵掉混输：
 /// 它能读成「拼音头 + 英文尾」，把整串当英文词会让 `split_english_tail` 一开头就退出，
 /// 于是越打不出来学得越多、越学越打不出来。
 #[test]
 fn a_raw_committed_mixed_input_does_not_block_the_english_tail() {
-    #[derive(Default)]
-    struct EnglishLearner {
-        words: Vec<String>,
-        list: Option<WordList>,
-    }
-
-    impl Learner for EnglishLearner {
-        fn record(&mut self, _candidate: &Candidate) {}
-
-        fn weight(&self, _text: &str) -> u32 {
-            0
-        }
-
-        fn learn_english(&mut self, word: &str) {
-            self.words.push(word.to_owned());
-            let tsv: String = self
-                .words
-                .iter()
-                .map(|w| format!("{w}\t{w}\t1\n"))
-                .collect();
-            self.list = WordList::parse(&tsv).ok();
-        }
-
-        fn user_english(&self) -> Option<&WordList> {
-            self.list.as_ref()
-        }
-    }
-
     let words = WordList::parse("rust\trust\t3740\n").unwrap();
     let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap())
         .with_english(words)
@@ -250,7 +253,7 @@ fn a_raw_committed_mixed_input_does_not_block_the_english_tail() {
 ///
 /// 上一个测试那条守卫靠 `split_english_tail`，只看得见句尾的英文；英文在中间时它返回 `None`，
 /// 于是整串照学不误——用户表里 `yongdockerbushuhenfangbian` 就是这么来的，学完还会顶到候选第一位。
-/// 这里靠的是长度上限（[`MAX_ENGLISH_WORD_LETTERS`]）。
+/// 这里靠的是英文词的长度上限。
 #[test]
 fn a_long_raw_commit_with_english_in_the_middle_is_not_learned() {
     struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
@@ -496,4 +499,67 @@ fn abbreviated_plain_reading_yields_to_four_letter_english_tail_but_not_two_lett
 
     engine.set_input("kanyixx");
     assert_eq!(texts_of(&engine)[0], "看一下下");
+}
+
+#[test]
+fn exact_english_tail_and_spelling_correction_compete() {
+    let dictionary = Dictionary::parse(concat!(
+        "会消耗多少\thui xiao hao duo shao\t10000\n我\two\t10\n啃\tken\t1\n",
+        "我想学好\two xiang xue hao\t10000\n是的\tshi de\t10000\n应该\tying gai\t10000\n",
+    ))
+    .unwrap();
+    let english = WordList::parse(
+        "token\ttoken\t5500\nrust\trust\t4500\nID\tid\t5000\nde\tde\t4000\nAGI\tagi\t4000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    for (input, expected, corrected) in [
+        ("huixiaohaoduoshaotoken", "会消耗多少token", false),
+        ("woxiangxuehaorust", "我想学好rust", false),
+        ("shiide", "是的", true),
+        ("yingagi", "应该", true),
+    ] {
+        engine.set_input(input);
+        let query = engine.query().unwrap();
+        assert_eq!(query.correction.is_some(), corrected, "{input}");
+        let first = &query.candidates.items[0];
+        assert_eq!(first.text, expected);
+        assert_eq!(engine.commit(first), expected);
+        assert!(engine.composition().is_empty());
+    }
+}
+
+#[test]
+fn high_scoring_correction_can_beat_a_long_exact_tail() {
+    let dictionary =
+        Dictionary::parse("我的\two de\t10\n我的我肯\two de wo ken\t999000\n").unwrap();
+    let english = WordList::parse("token\ttoken\t3000\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    engine.set_input("wodetoken");
+    let query = engine.query().unwrap();
+    assert!(query.correction.is_some());
+    assert_eq!(query.candidates.items[0].text, "我的我肯");
+}
+
+#[test]
+fn learned_short_english_tail_does_not_block_spelling_correction() {
+    let dictionary = Dictionary::parse("都\tdou\t900000\n抖音\tdou yin\t100\n").unwrap();
+    let english = WordList::parse("in\tin\t7500\n").unwrap();
+    let mut engine = Engine::new(dictionary)
+        .with_english(english)
+        .with_learner(Box::new(EnglishLearner::default()));
+
+    engine.set_input("douin");
+    assert_eq!(texts_of(&engine)[0], "抖音");
+    engine.set_input("in");
+    assert_eq!(engine.take_raw(), "in");
+    assert_eq!(engine.learner.user_english().unwrap().get("in"), Some("in"));
+
+    engine.set_input("douin");
+    let query = engine.query().unwrap();
+    assert_eq!(query.correction.as_ref().unwrap().corrected, "douyin");
+    let first = &query.candidates.items[0];
+    assert_eq!(first.text, "抖音");
+    assert_eq!(engine.commit(first), "抖音");
+    assert!(engine.composition().is_empty());
 }
