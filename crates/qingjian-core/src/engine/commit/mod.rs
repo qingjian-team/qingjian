@@ -250,7 +250,7 @@ impl Engine {
                 }
             }
         };
-        self.apply_retraction(&input, &reading, &candidate.text);
+        self.apply_retraction(&input, &reading, &candidate.text, &candidate.syllables);
         self.recording.clear();
         for (typed, intended) in &typos {
             tracing::debug!(typed, intended, "Recorded accepted typo");
@@ -468,6 +468,7 @@ impl Engine {
                 tail: text.chars().last(),
                 english_tail: crate::spacing::trailing_spaced_word(&text).map(str::to_owned),
                 input,
+                syllables: candidate.syllables.clone(),
                 chosen: matches!(
                     candidate.kind,
                     CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud

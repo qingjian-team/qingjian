@@ -16,7 +16,7 @@ Qingjian remembers your typing habits so that words you use often rank higher. E
 - English words you've committed as typed.
 - Spelling corrections you've accepted; see [Sentences, abbreviations and correction](../input/sentence.md#Remembering-habitual-typos).
 
-If you pick the wrong word, delete it and retype, that pick isn't remembered; see [Picked the wrong word](../getting-started/first-input.md#Picked-the-wrong-word).
+If you pick the wrong word, delete it and retype, that pick isn't remembered; see [Picked the wrong word](../getting-started/first-input.md#Picked-the-wrong-word). Deleting only the tail of a word and then picking another word counts as a replacement when the keys you originally typed could have produced the new word too (for example, typing the initials `nbw` to get 「你比我」, deleting 「比我」, then typing `bw` and picking 「帮我」): the wrong pick's learning is rolled back, and the new word is recorded as following the remaining prefix; the deleted word itself isn't demoted (usually you just changed your mind).
 
 ## Slowly fading
 
