@@ -68,6 +68,9 @@ internal fun lineDeletePlan(before: String?, remaining: String, lineTail: (Strin
  * 删掉的内容交给 Core 记一条 `cleared`，候选条上给「撤销」，与上划清空一致。
  */
 internal fun Composer.deleteLine() {
+    // 按下那一下从组句里删掉的字母先补回去再落定，整行与「撤销」里才有它（组句 `two` 删整行，撤销回来仍是 `two`）
+    pressDeletedTail(preeditAtPress, if (composing) preedit else "")?.forEach { apply(engine.push(it.code)) }
+    preeditAtPress = null
     if (composing) settle()
     val connection = host.connection ?: return
     // 光标前整段（最多 Composer.MAX_LINE 个），从末尾往回找换行
@@ -114,8 +117,9 @@ internal fun Composer.deleteWord(): Boolean {
     if (length <= 0) return false
     val removed = remaining.substring(remaining.length - length)
     connection.deleteSurroundingText(length, 0)
-    // 按下的那一下已经删掉的字算进这一格：它就是这一段的末尾，不记的话往回滑只放得回剩下的部分（`four` 删成 `fou`）
-    val head = first?.takeIf { engine.isWordChar(it) }
+    // 按下的那一下已经删掉的字（走到这里只剩词里的字或空白）算进这一格：它就是这一段的末尾，
+    // 不记的话往回滑只放得回剩下的部分（`four` 回成 `fou`，`ghi ` 回成 `ghi`）
+    val head = first
     val step = deletedStep(removed, head)
     dragDeleted.addLast(Deleted(step, composing = false))
     if (step.isNotEmpty()) apply(engine.cleared(step))
