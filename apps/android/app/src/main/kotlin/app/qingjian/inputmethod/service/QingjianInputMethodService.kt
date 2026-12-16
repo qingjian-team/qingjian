@@ -10,7 +10,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -36,16 +35,17 @@ import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.store.ClipboardStore
 import app.qingjian.inputmethod.core.store.PhraseItem
 import app.qingjian.inputmethod.core.store.Shuangpin
-import app.qingjian.inputmethod.keyboard.KeyboardView
 import app.qingjian.inputmethod.keyboard.ShiftState
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.panel.CursorMove
+import app.qingjian.inputmethod.panel.CursorMover
 import app.qingjian.inputmethod.panel.PanelActions
 import app.qingjian.inputmethod.panel.PanelKind
 import app.qingjian.inputmethod.panel.VoicePanel
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
 import app.qingjian.inputmethod.service.input.Composer
+import app.qingjian.inputmethod.service.input.KeyboardGestures
 import app.qingjian.inputmethod.service.input.Language
 import app.qingjian.inputmethod.service.input.enterLabel
 import app.qingjian.inputmethod.service.input.wantsDirectInput
@@ -65,7 +65,7 @@ import kotlin.concurrent.thread
 
 /** 输入法服务：管生命周期、设置与视图，输入逻辑在 [Composer]。 */
 class QingjianInputMethodService :
-    InputMethodService(), Composer.Host, CandidateBarView.Listener, KeyboardView.Listener, PanelActions, VoiceInput.Host,
+    InputMethodService(), Composer.Host, CandidateBarView.Listener, PanelActions, VoiceInput.Host,
     GameMode.Host, FloatingEditors.Host {
     private lateinit var engine: Engine
     private lateinit var composer: Composer
@@ -121,12 +121,11 @@ class QingjianInputMethodService :
     /** 返回键关了面板，它的抬起也要吞掉。 */
     private var backConsumed = false
 
-    /** 输入框里的选区（[onUpdateSelection] 跟着改）；两头相同是没选中字，编辑板据此亮或灰复制、剪切。 */
-    private var selectionStart = 0
-    private var selectionEnd = 0
+    /** 编辑板的选区与方向键（[PanelActions.moveCursor] 等），见 [CursorMover]。 */
+    private val cursor = CursorMover()
 
-    /** 编辑板选字时不动的那一头；另一头跟着方向键走。 */
-    private var selectionAnchor = 0
+    /** 键盘手势的落点（键、滑行、删除键拖删、空格语音），见 [KeyboardGestures]。 */
+    private lateinit var gestures: KeyboardGestures
 
     /** 自己写设置（拖完高度）时不重建键盘。 */
     private var writingSettings = false
@@ -164,6 +163,7 @@ class QingjianInputMethodService :
         quickTranslate = QuickTranslate(engine) { currentInputConnection }
         editors = FloatingEditors(this, engine, composer, cloud, quickTranslate, this)
         voice = VoiceInput(this, engine, this)
+        gestures = KeyboardGestures(composer, voice)
         Settings.load(this).let { settings ->
             composer.restoreLanguages(
                 Language.of(settings.language, Language.CHINESE),
@@ -213,6 +213,9 @@ class QingjianInputMethodService :
             if (gameSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }
         composer.englishCandidates = settings.englishCandidates
+        // 删除键手势的两个「逐字」开关：拖删、左划删词都按它决定一步删多少（见 ComposerDrag）
+        composer.deleteByCharChinese = settings.flickDeleteByCharChinese
+        composer.deleteByCharEnglish = settings.flickDeleteByCharEnglish
         engine.setAppearance(settings.theme, settings.textSize.scale)
         cloud.sync(settings)
         // 布局没变时 layout 的 setter 不会重设方案，双拼方案、混输这些改了也得补上
@@ -220,7 +223,7 @@ class QingjianInputMethodService :
         val panel = InputPanel(
             this, settings, this,
             stripSource = { highlighted, dark, visibleWidth -> engine.renderStrip(highlighted, dark, visibleWidth) },
-            keyboardListener = this,
+            keyboardListener = gestures,
             actions = this,
             onBottomAction = ::onBottomAction,
             floating = target != null,
@@ -278,8 +281,7 @@ class QingjianInputMethodService :
         composer.privateInput = attribute.wantsPrivacy()
         enterLabel = attribute.enterLabel()
         panel?.keyboard?.enterLabel = enterLabel
-        selectionStart = attribute.initialSelStart
-        selectionEnd = attribute.initialSelEnd
+        cursor.set(attribute.initialSelStart, attribute.initialSelEnd)
         if (!(restarting && composer.resume())) composer.abandon()
         if (attribute.wantsNumbers()) composer.showNumbers()
     }
@@ -358,8 +360,7 @@ class QingjianInputMethodService :
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
         )
-        selectionStart = minOf(newSelStart, newSelEnd)
-        selectionEnd = maxOf(newSelStart, newSelEnd)
+        cursor.update(newSelStart, newSelEnd)
         panel?.refreshEdit()
         if (editor != null) return
         val moved = newSelStart != candidatesEnd || newSelEnd != candidatesEnd
@@ -449,12 +450,6 @@ class QingjianInputMethodService :
         )
     }
 
-    override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat)
-
-    override fun onKeyChoice(text: String) = composer.onKeyChoice(text)
-
-    override fun onLanguageChoice(index: Int) = composer.chooseLanguage(Language.entries[index])
-
     /** 语言换了：记进设置（自己写的不重建键盘），中英键跟着重画。 */
     override fun onLanguageChanged() {
         writeSettings {
@@ -465,10 +460,6 @@ class QingjianInputMethodService :
         }
         showKeyboard()
     }
-
-    override fun onCursorMove(steps: Int) = composer.moveCursor(steps)
-
-    override fun onSideItem(item: String) = composer.onSideItem(item)
 
     override fun onSelect(index: Int) = composer.select(index)
 
@@ -520,49 +511,12 @@ class QingjianInputMethodService :
 
     override fun deleteBackward() = composer.onKey(Key.Backspace)
 
-    /**
-     * 交给输入框当方向键处理：上下要按排版走（第一行再上是行首、最后一行再下是行尾），只有输入框自己算得出；
-     * 选着时模拟按住 Shift 再按方向键，同接着实体键盘时的选字（文本框认的是按住的 Shift，不是按键事件上的标记），
-     * 开头 / 结尾是 Ctrl + Home / End。
-     * 走动的那头已经在最前（最后）时不再往前（往后）发：输入框不收的方向键系统拿去挪焦点，会跳到别的控件上、键盘也跟着收起。
-     */
-    override fun moveCursor(move: CursorMove, selecting: Boolean) {
-        val connection = connection ?: return
-        if (!selecting || selectionStart == selectionEnd || selectionAnchor != selectionStart && selectionAnchor != selectionEnd) {
-            selectionAnchor = selectionStart
-        }
-        val backward = move == CursorMove.LEFT || move == CursorMove.UP || move == CursorMove.START
-        // 不选时有选区，方向键只是把它收起来，不会走到边上
-        val collapsed = selectionStart == selectionEnd
-        val atEdge = when {
-            !selecting && !collapsed -> false
-            backward -> (collapsed || selectionAnchor == selectionEnd) && connection.getTextBeforeCursor(1, 0).isNullOrEmpty()
-            else -> (collapsed || selectionAnchor == selectionStart) && connection.getTextAfterCursor(1, 0).isNullOrEmpty()
-        }
-        if (atEdge) return
-        val code = when (move) {
-            CursorMove.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
-            CursorMove.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
-            CursorMove.UP -> KeyEvent.KEYCODE_DPAD_UP
-            CursorMove.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
-            CursorMove.START -> KeyEvent.KEYCODE_MOVE_HOME
-            CursorMove.END -> KeyEvent.KEYCODE_MOVE_END
-        }
-        val shift = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
-        val ctrl = if (move == CursorMove.START || move == CursorMove.END) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
-        val now = SystemClock.uptimeMillis()
-        fun send(action: Int, key: Int, meta: Int) = connection.sendKeyEvent(KeyEvent(now, now, action, key, 0, meta))
-        if (selecting) send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, shift)
-        send(KeyEvent.ACTION_DOWN, code, shift or ctrl)
-        send(KeyEvent.ACTION_UP, code, shift or ctrl)
-        if (selecting) send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0)
-    }
+    /** 编辑板的四个方向键（连选、到开头结尾）在 [CursorMover] 里，这里只把当前输入框递过去。 */
+    override fun moveCursor(move: CursorMove, selecting: Boolean) = cursor.move(connection, move, selecting)
 
-    override fun editText(id: Int) {
-        connection?.performContextMenuAction(id)
-    }
+    override fun editText(id: Int) = cursor.editText(connection, id)
 
-    override val hasSelection: Boolean get() = selectionStart != selectionEnd
+    override val hasSelection: Boolean get() = cursor.hasSelection
 
     override fun startResize() {
         closePanel()
@@ -731,18 +685,6 @@ class QingjianInputMethodService :
     private fun voiceInput() {
         voice.start(holding = false)
     }
-
-    override fun onVoiceHold(): Boolean = voice.start(holding = true)
-
-    override fun onVoiceDrag(screenX: Float, screenY: Float) = voice.drag(screenX, screenY)
-
-    override fun onVoiceRelease(cancel: Boolean) = voice.release(cancel)
-
-    override fun onSwipe(input: String) = composer.onSwipe(input)
-
-    override fun onBackspaceDown() = composer.onBackspaceDown()
-
-    override fun onClearBefore() = composer.clearBefore()
 
     // 回车键写的字（发送、搜索…）照搬到面板右边的键上；多行框没有动作，写「完成」
     override fun openVoicePanel(actions: VoicePanel.Actions): VoicePanel? =

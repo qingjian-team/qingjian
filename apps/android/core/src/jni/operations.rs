@@ -104,6 +104,16 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_commitRaw<'loca
     frame(env, handle, Session::commit_raw)
 }
 
+/// 删掉组句里光标前的一个音节（拖删「中文逐字」开着时的一步）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_deleteSyllable<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> jstring {
+    frame(env, handle, Session::delete_syllable)
+}
+
 /// 删除键上划清掉了光标前的 `text`（壳已经删了）：帧里放一个「撤销」。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_cleared<'local>(
