@@ -20,6 +20,7 @@ impl Engine {
         // 上屏的词只删了尾部，接着补上另一个词（你比我 → 帮我）：按「替换词」纠正。
         // 只有被删掉的那段键本来也能打出新选的词时才算选错——简拼 `nbw` 删掉「比我」后打 `bw`
         // 选「帮我」，`bw` 本来就能打出「帮我」；全拼 `nibiwo` 删掉「biwo」后换词是改了说法，不算选错。
+        // 补选的还是被删的那个词（`nbw` 删「比我」再打 `bw` 选回「比我」）说明当初没选错，不算替换。
         // 只退回错选那次的学习、记「前文 → 新词」的转移；不做降权——用户多数时候只是改了主意，
         // 全局压低被删的词会误伤别的句子。
         let partial = self
@@ -36,18 +37,18 @@ impl Engine {
                 self.align(&last.input, &last.syllables[..kept]).consumed
             };
             let suffix_key = &last.input[suffix_key_len.min(last.input.len())..];
-            if self.keys_spell(suffix_key, syllables) {
+            let suffix_chars = erased.min(last.text.chars().count());
+            let suffix: String = last
+                .text
+                .chars()
+                .rev()
+                .take(suffix_chars)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            if suffix != text && self.keys_spell(suffix_key, syllables) {
                 self.recent_commits.pop();
-                let suffix_chars = erased.min(last.text.chars().count());
-                let suffix: String = last
-                    .text
-                    .chars()
-                    .rev()
-                    .take(suffix_chars)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect();
                 let prefix: String = last
                     .text
                     .chars()

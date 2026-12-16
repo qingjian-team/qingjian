@@ -121,6 +121,48 @@ fn full_pinyin_tail_replacement_is_not_a_wrong_pick() {
 }
 
 #[test]
+fn deleting_the_tail_and_picking_the_same_word_again_does_not_retract() {
+    // `nbw` 删掉「比我」再打 `bw` 选回「比我」：原来的词又打回来了，说明当初没选错
+    let (mut engine, log) = tracking_engine();
+    commit_text(&mut engine, "nbw", "你比我");
+    engine.note_backspace();
+    engine.note_backspace();
+    commit_text(&mut engine, "bw", "比我");
+
+    let log = log.lock().unwrap();
+    assert!(
+        !log.iter().any(|entry| entry.starts_with("unchoice")),
+        "选回同一个词不该退掉原来的学习: {log:?}"
+    );
+    assert!(
+        !log.iter()
+            .any(|entry| entry.starts_with("transition 你 ->")),
+        "选回同一个词不该走替换路径把「你」记成前文: {log:?}"
+    );
+}
+
+#[test]
+fn deleting_one_char_of_the_tail_and_picking_it_back_does_not_retract() {
+    // `jt` 出了「今天」，只删「天」再打 `tian` 选回「天」：同一回事
+    let (mut engine, log) = tracking_engine();
+    commit_text(&mut engine, "jt", "今天");
+    engine.note_backspace();
+    commit_text(&mut engine, "tian", "天");
+
+    let log = log.lock().unwrap();
+    assert!(
+        !log.iter()
+            .any(|entry| entry.starts_with("unchoice") && entry.contains("今天")),
+        "只删「天」再选回「天」不该退掉「今天」: {log:?}"
+    );
+    assert!(
+        !log.iter()
+            .any(|entry| entry.starts_with("transition 今 ->")),
+        "只删「天」再选回「天」不该走替换路径把「今」记成前文: {log:?}"
+    );
+}
+
+#[test]
 fn deleting_the_whole_word_for_a_shorter_one_does_not_retract() {
     for input in ["jintian", "jt"] {
         let (mut engine, log) = tracking_engine();
