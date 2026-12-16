@@ -119,6 +119,10 @@ impl Router {
                 self.status.open_download();
                 return;
             }
+            StatusEvent::ShowMenu { x, y } => {
+                self.show_indicator_menu((x, y));
+                return;
+            }
             StatusEvent::Moved(x, y) => {
                 self.config.status_pos = Some((x, y));
                 self.persist("status_bar", "x", i64::from(x));
@@ -152,18 +156,21 @@ impl Router {
             IndicatorCommand::OpenLegacySettings => self.status.open_legacy_settings(),
             IndicatorCommand::OpenDownload => self.status.open_download(),
             IndicatorCommand::OpenSymbolPanel => self.open_panel_for(self.mode_session),
-            IndicatorCommand::ShowMenu { x, y } => {
-                let english = self.english && self.config.english_mode;
-                self.status.show_indicator_menu(IndicatorMenu {
-                    point: (x, y),
-                    english,
-                    english_enabled: self.config.english_mode,
-                    full_width: self.full_width_for(english),
-                    status_bar: self.config.status_enabled,
-                    update_available: self.update_available(),
-                });
-            }
+            IndicatorCommand::ShowMenu { x, y } => self.show_indicator_menu((x, y)),
         }
+    }
+
+    /// 弹出右键菜单：任务栏「中 / 英」图标与悬浮状态条共用一份（坐标是鼠标的屏幕位置）。
+    fn show_indicator_menu(&mut self, point: (i32, i32)) {
+        let english = self.english && self.config.english_mode;
+        self.status.show_indicator_menu(IndicatorMenu {
+            point,
+            english,
+            english_enabled: self.config.english_mode,
+            full_width: self.full_width_for(english),
+            status_bar: self.config.status_enabled,
+            update_available: self.update_available(),
+        });
     }
 
     /// 快捷键在简体与上次用的繁体之间切换输出字形，沿用 Core 转换并保留当前组句。

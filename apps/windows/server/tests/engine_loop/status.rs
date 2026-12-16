@@ -222,6 +222,20 @@ fn indicator_show_menu_delivers_state_and_set_mode_updates_global_mode() {
         }]
     );
 
+    // 右键悬浮状态条：窗口过程把鼠标的屏幕坐标经 StatusEvent::ShowMenu 交回，弹出的是同一份菜单。
+    router.handle_status_event(StatusEvent::ShowMenu { x: 900, y: 540 });
+    assert_eq!(
+        menus.lock().unwrap().last(),
+        Some(&IndicatorMenu {
+            point: (900, 540),
+            english: false,
+            english_enabled: true,
+            full_width: true,
+            status_bar: true,
+            update_available: false,
+        })
+    );
+
     // 菜单里选「英文」后全局模式切到英文，下次再弹菜单全角标点跟英文模式走。
     router.handle_status_event(StatusEvent::SetMode { english: true });
     assert_eq!(synced_mode(&mut router, SESSION), Some(true));

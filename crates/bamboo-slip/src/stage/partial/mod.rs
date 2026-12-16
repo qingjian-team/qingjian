@@ -191,6 +191,11 @@ impl Stage {
                 if mover.blank || !mover.bounds.is_some_and(|own| overlaps(own, area)) {
                     continue;
                 }
+                // 逐帧硬切动画里当前没轮到的那几帧 opacity 为 0，叠上去什么也看不见；
+                // 几十张整幅位图逐张混合会把一帧拖到几百毫秒，动画就卡成幻灯片。
+                if poses[index].opacity <= 0.0 {
+                    continue;
+                }
                 match mover.keyframes {
                     Some(_) => retained.scene.draw_posed(
                         mover.mark.node,

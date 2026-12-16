@@ -190,7 +190,7 @@ theme.json + Frame 数据
 
 ## 预览版的限制
 
-- 状态条的节点树画法不播动画；mac 没有悬浮状态条（菜单栏图标），主题的状态条只在 Windows 上显示。
+- 状态条的节点树在离线预览里只画第一拍，循环动画由 Windows Server 的 UI 线程按 `bamboo-slip` 的 33ms 节拍重绘（`Stage::present(now)` + `next_frame`）；mac 没有悬浮状态条（菜单栏图标），主题的状态条只在 Windows 上显示。
 - 图片是 PNG、JPG、WebP 与 SVG（WebP 只取第一帧）；SVG 里的文字、内嵌位图不画；没有 APNG 帧动画。
 - 没有窗口出现 / 消失动画、混合模式、图层模糊、渐变字、变体覆盖（用 `when` 分支与条件颜色代替）。
 - 背景毛玻璃只有 macOS 与 Windows 11 有（`material`，壳垫系统材质）；Windows 10 与预览图照旧画 `fill`。

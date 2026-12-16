@@ -277,6 +277,12 @@ fn run(
             window.animation_frame();
             continue;
         }
+        if let Some(status) = &status {
+            if status.is_animation_timer(&msg) {
+                status.animation_frame();
+                continue;
+            }
+        }
         if msg.message == WM_WAKE {
             // 一次唤醒排空整个队列，保住 Hide→Show 的先后。
             while let Ok(command) = commands.try_recv() {
