@@ -12,6 +12,7 @@ use qingjian_dictionary::{Match, canonical_syllable};
 use crate::correction::edit_distance;
 use crate::engine::keys::{abbreviated_count, choice_key, pattern_key};
 use crate::engine::query::chinese_candidate;
+use crate::engine::query::lookup::CANDIDATE_LOOKUP_CAP;
 use crate::engine::query::phonetic::extras::Extras;
 use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES};
 use crate::ranking::{FUZZY_PENALTY, Scored};
@@ -270,6 +271,9 @@ impl Engine {
         // 混输（双拼同时接受全拼）时 `coverage` 按原始键数算，不同读法对应不同长度的全拼前缀；
         // 上屏记的是解码全拼，这里按每条读法的全拼前缀查好选择权重，避免拿双拼原键去查全拼记录而查不到。
         let mut mixed_choices: HashMap<(&str, &str), u32> = HashMap::new();
+        // 精确命中（整词/单字）按排序键第一档永远排在更长词前面。攒够一页候选的条数后，
+        // 后面的切分就不必再为更长词做有界取词（它们进不了前 500 条），省下大词库的前缀扫描。
+        let mut first_tier_exact = 0usize;
         for (index, segmentation) in segmentations.iter().enumerate() {
             let reading = sources
                 .get(index)
@@ -306,7 +310,16 @@ impl Engine {
                 abbreviated_count(&patterns)
             };
             // 没有替代写法时每条命中都是敲的原音节，`penalty` 直接给 0（单字母简拼能命中几万条）
-            let hits = self.lookup_all(&positions);
+            let cap = if first_tier_exact >= MAX_CANDIDATES {
+                0
+            } else {
+                CANDIDATE_LOOKUP_CAP
+            };
+            let hits = self.lookup_all_with_cap(&positions, cap);
+            first_tier_exact += hits
+                .iter()
+                .filter(|hit| hit.exact && !hit.secondary)
+                .count();
             let whole_split = clean && segmentation.syllables.iter().any(|x| !x.complete);
             if mixed_readings {
                 self.note_mixed_choices(&segmentation.joined(""), &hits, &mut mixed_choices);

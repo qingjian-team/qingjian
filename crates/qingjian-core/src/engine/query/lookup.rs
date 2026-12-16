@@ -7,6 +7,12 @@ use crate::engine::Learner;
 use crate::fuzzy::Expanded;
 use crate::{Engine, Segmentation, correction, sentence};
 
+/// 候选列表的一次词库查询最多带回多少条「更长词」命中（精确词全留）。
+/// 候选最终只排前几百条；12M 条的大词库上单字母之类的前缀能命中上百万条，
+/// 全量收集、打分、预选既慢又费内存。精确词一条不丢，完整拼音的词仍照常查得到；
+/// 只对前缀扩展（更长词）设上限，取词频最高的一批。整句词图不走这里，不受影响。
+pub(in crate::engine) const CANDIDATE_LOOKUP_CAP: usize = 2_000;
+
 impl Engine {
     /// 每个位置的写法：敲的原样、模糊音，再加音节级敲错变体（`correction::typo`）当带代价的边，
     /// 代价按类别定、按个人敲错表打折。太短的输入（不到 [`correction::MIN_LETTERS`]）、双拼、非末尾带简拼的切分不加敲错变体：
@@ -68,12 +74,22 @@ impl Engine {
         &self,
         positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
     ) -> Vec<Match<'_>> {
-        let mut hits = self.dictionary.lookup_pattern_alt(positions);
+        self.lookup_all_with_cap(positions, CANDIDATE_LOOKUP_CAP)
+    }
+
+    /// [`Self::lookup_all`]，`cap == 0` 表示只要精确命中（已经攒够整词候选时，
+    /// 更长的前缀词进不了预选，不必再查）。
+    pub(in crate::engine) fn lookup_all_with_cap(
+        &self,
+        positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
+        cap: usize,
+    ) -> Vec<Match<'_>> {
+        let mut hits = self.dictionary.lookup_pattern_alt_capped(positions, cap);
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
             if dictionary.is_secondary() {
                 hits.extend(dictionary.lookup_exact_alt(positions));
             } else {
-                hits.extend(dictionary.lookup_pattern_alt(positions));
+                hits.extend(dictionary.lookup_pattern_alt_capped(positions, cap));
             }
         }
         hits

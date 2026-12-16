@@ -260,6 +260,7 @@ fn legacy_qj_umlaut_keys_remain_queryable() {
         chars_only: false,
         readings: Default::default(),
         prefix_buckets: Default::default(),
+        candidate_index: None,
     };
     let dir = std::env::temp_dir().join("qingjian-dictionary-tests");
     std::fs::create_dir_all(&dir).unwrap();
@@ -444,4 +445,58 @@ fn chars_only_skips_multi_syllable_keys() {
     assert_eq!(texts(&dictionary.lookup(&["kai"], false)), ["开"]);
     // 反查用的全部词目不受影响
     assert_eq!(dictionary.entries().count(), 6);
+}
+
+#[test]
+fn capped_lookup_keeps_all_exact_words_and_top_frequency_longer_words() {
+    // 超过 LINEAR_SCAN_LIMIT 才会走有界取词分支；填一批低频长词，保留目标词做断言。
+    let mut source = String::from(
+        "开\tkai\t20000\n开发\tkai fa\t9000\n咖啡\tka fei\t5000\n开发者\tkai fa zhe\t3000\n开放\tkai fang\t2000\n开饭\tkai fan\t800\n",
+    );
+    for i in 0..35_000 {
+        let code = format!(
+            "k {}{}{}{}",
+            (b'a' + (i % 26) as u8) as char,
+            (b'a' + ((i / 26) % 26) as u8) as char,
+            (b'a' + ((i / 676) % 26) as u8) as char,
+            (b'a' + ((i / 17_576) % 26) as u8) as char
+        );
+        source.push_str(&format!("填{i}\t{code}\t1\n"));
+    }
+    for i in 0..35_000 {
+        let code = format!(
+            "kai {}{}{}{}",
+            (b'a' + (i % 26) as u8) as char,
+            (b'a' + ((i / 26) % 26) as u8) as char,
+            (b'a' + ((i / 676) % 26) as u8) as char,
+            (b'a' + ((i / 17_576) % 26) as u8) as char
+        );
+        source.push_str(&format!("长{i}\t{code}\t1\n"));
+    }
+    let mut dictionary = Dictionary::parse(&source).unwrap();
+    dictionary.candidate_index = Some(CandidateIndex::build(&dictionary));
+
+    // 未打完的音节：精确词（开）全留，更长的词只按词频取前 cap 条。
+    let partial = dictionary.lookup_pattern_alt_capped(&[vec![SyllablePattern::prefix("k")]], 2);
+    let mut partial_texts = texts(&partial);
+    partial_texts.sort_unstable();
+    assert_eq!(partial_texts, ["咖啡", "开", "开发"]);
+    assert!(partial.iter().any(|m| m.text == "开" && m.exact));
+    assert!(partial.iter().filter(|m| m.text != "开").all(|m| !m.exact));
+    // cap 为 0：只要精确词（调用方已攒够整词候选，不再需要更长词）。
+    let exact = dictionary.lookup_pattern_alt_capped(&[vec![SyllablePattern::prefix("k")]], 0);
+    assert_eq!(texts(&exact), ["开"]);
+    // 完整音节：精确词（开）之后，更长词同样只取词频最高的 cap 条。
+    let complete =
+        dictionary.lookup_pattern_alt_capped(&[vec![SyllablePattern::complete("kai")]], 2);
+    let mut complete_texts = texts(&complete);
+    complete_texts.sort_unstable();
+    assert_eq!(complete_texts, ["开", "开发", "开发者"]);
+    // 小 cap 不小到能截断时，结果与无界查询完全一致（只是顺序不同）。
+    let mut all = dictionary.lookup_pattern_alt(&[vec![SyllablePattern::prefix("k")]]);
+    let mut capped = dictionary
+        .lookup_pattern_alt_capped(&[vec![SyllablePattern::prefix("k")]], dictionary.len());
+    all.sort_by_key(|m| m.text);
+    capped.sort_by_key(|m| m.text);
+    assert_eq!(capped, all);
 }
