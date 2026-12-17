@@ -7,7 +7,7 @@ use super::App;
 use crate::error::RenderError;
 use crate::fonts::FontLibrary;
 use crate::stage::{Painted, Stage};
-use crate::ui::{Event, Interaction, Key, Ui};
+use crate::ui::{Event, Interaction, Key, TouchEvent, TouchPhase, Ui};
 
 /// 输入框光标亮、灭各多久（同 Windows 默认的闪烁间隔）。
 const CARET_BLINK: Duration = Duration::from_millis(530);
@@ -137,7 +137,16 @@ impl<A: App> Runner<A> {
 
     /// 处理一个输入事件，返回要不要重画。
     pub fn handle(&mut self, event: &Event) -> bool {
-        if matches!(event, Event::Key(_) | Event::Text(_) | Event::PointerDown) {
+        if matches!(
+            event,
+            Event::Key(_)
+                | Event::Text(_)
+                | Event::PointerDown
+                | Event::Touch(TouchEvent {
+                    phase: TouchPhase::Down,
+                    ..
+                })
+        ) {
             self.blink_from = Instant::now();
         }
         let response = self.interaction.handle(event);

@@ -26,12 +26,38 @@ pub(super) fn ui_weight_fonts() -> Vec<PathBuf> {
     system(&["Roboto-Bold.ttf", "RobotoStatic-Bold.ttf"])
 }
 
-/// 汉字：Noto Sans CJK 一个集合里含简繁日韩，加载后只留 locale 那一张（见 `cjk_region`）。
+/// 汉字与系统符号：Noto Sans CJK 含简繁日韩，加载后只留 locale 那一张（见 `cjk_region`）；
+/// 优先选用主 CJK 字体，不重复加载两套 CJK；符号子集仅保留符号面板所需的精简集合。
 pub(super) fn script_fonts() -> Vec<PathBuf> {
-    system(&["NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.otf"])
+    let mut list = Vec::new();
+    for cjk in ["NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.otf"] {
+        let p = PathBuf::from(format!("{SYSTEM_FONTS}/{cjk}"));
+        if p.is_file() {
+            list.push(p);
+            break;
+        }
+    }
+    list.extend(system(&[
+        "NotoSansSymbols-Regular-Subsetted.ttf",
+        "NotoSansSymbols-Regular-Subsetted2.ttf",
+        "NotoSansSymbols-Regular.ttf",
+        "NotoSansSymbols2-Regular.ttf",
+        "NotoSansMath-Regular.ttf",
+    ]));
+    list
 }
 
-/// 彩色 emoji：Android 13 起是 COLRv1，旧机型是 CBDT 位图。
+/// 彩色 emoji：Android 13+ 主表情是 COLRv1（NotoColorEmoji.ttf），有主文件就跳过旧版 Legacy，
+/// 国旗拆在单独的 CBDT 文件（NotoColorEmojiFlags.ttf）。
 pub(super) fn emoji_fonts() -> Vec<PathBuf> {
-    system(&["NotoColorEmoji.ttf", "NotoColorEmojiLegacy.ttf"])
+    let mut list = Vec::new();
+    for primary in ["NotoColorEmoji.ttf", "NotoColorEmojiLegacy.ttf"] {
+        let p = PathBuf::from(format!("{SYSTEM_FONTS}/{primary}"));
+        if p.is_file() {
+            list.push(p);
+            break;
+        }
+    }
+    list.extend(system(&["NotoColorEmojiFlags.ttf"]));
+    list
 }

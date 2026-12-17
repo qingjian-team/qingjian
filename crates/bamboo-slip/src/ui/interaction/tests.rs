@@ -499,3 +499,76 @@ fn cursor_comes_from_innermost_declaring_element() {
     interaction.handle(&Event::PointerLeft);
     assert_eq!(interaction.cursor(), Cursor::Default);
 }
+
+#[test]
+fn touch_events_track_primary_finger_click_and_cancel() {
+    use crate::ui::{TouchEvent, TouchPhase};
+
+    let mut interaction = Interaction::new();
+    frame(&mut interaction, false);
+
+    // 主指按下后，副指按下/抬起不劫持也不误触发点击
+    let down = interaction.handle(&Event::Touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: 50.0,
+        y: 50.0,
+        time_ms: 10,
+    }));
+    assert!(down.changed);
+    assert!(interaction.state(key("ok")).pressed);
+
+    let secondary_down = interaction.handle(&Event::Touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Down,
+        x: 150.0,
+        y: 50.0,
+        time_ms: 15,
+    }));
+    assert!(!secondary_down.changed);
+    assert!(secondary_down.messages.is_empty());
+
+    let secondary_up = interaction.handle(&Event::Touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Up,
+        x: 150.0,
+        y: 50.0,
+        time_ms: 20,
+    }));
+    assert!(!secondary_up.changed);
+    assert!(secondary_up.messages.is_empty());
+    assert!(interaction.state(key("ok")).pressed);
+
+    // 主指抬起触发点击并清掉悬停
+    let up = interaction.handle(&Event::Touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Up,
+        x: 50.0,
+        y: 50.0,
+        time_ms: 30,
+    }));
+    assert_eq!(up.messages, vec![Message::Ok]);
+    assert!(!interaction.state(key("ok")).pressed);
+    assert!(!interaction.state(key("ok")).hovered);
+
+    // 系统取消不触发点击，但释放按下态
+    interaction.handle(&Event::Touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Down,
+        x: 150.0,
+        y: 50.0,
+        time_ms: 40,
+    }));
+    assert!(interaction.state(key("cancel")).pressed);
+    let cancel = interaction.handle(&Event::Touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Cancel,
+        x: 150.0,
+        y: 50.0,
+        time_ms: 50,
+    }));
+    assert!(cancel.changed);
+    assert!(cancel.messages.is_empty());
+    assert!(!interaction.state(key("cancel")).pressed);
+    assert!(!interaction.state(key("cancel")).hovered);
+}

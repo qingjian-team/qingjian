@@ -35,6 +35,9 @@ pub struct Interaction<M> {
     /// 按下时捕获指针的元素，抬起前一直归它。
     pressed: Option<Key>,
 
+    /// 当前驱动交互层的主触点标识（多指按下时只跟第一根手指，避免副指干扰控件点击/拖动）。
+    active_touch: Option<u64>,
+
     /// 拖滚动条时指针抓在滑块的哪（离滑块起点的像素）。
     scrollbar_grab: f32,
 
@@ -79,6 +82,7 @@ impl<M> Interaction<M> {
             pointer: None,
             hovered: Vec::new(),
             pressed: None,
+            active_touch: None,
             scrollbar_grab: 0.0,
             focused: None,
             focus_visible: false,
@@ -266,6 +270,7 @@ impl<M> Interaction<M> {
     pub fn reset_input(&mut self) {
         self.focused = None;
         self.pressed = None;
+        self.active_touch = None;
         self.pointer = None;
         self.hovered.clear();
     }
@@ -284,6 +289,7 @@ impl<M> Interaction<M> {
             Event::Key(press) => self.key(press),
             Event::Text(input) => self.text(input),
             Event::Scroll { dx, dy } => self.scroll(*dx, *dy),
+            Event::Touch(touch) => self.touch(*touch),
         }
     }
 

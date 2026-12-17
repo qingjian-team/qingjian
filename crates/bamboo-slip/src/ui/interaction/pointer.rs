@@ -1,7 +1,7 @@
 //! 指针事件：移动更新悬停，按下捕获并给焦点，抬起时还在捕获的元素上就算一次点击；能拖动的元素按下与按住移动时都收到位置。
 
 use super::Interaction;
-use crate::ui::{Response, WindowRegion};
+use crate::ui::{Response, TouchEvent, TouchPhase, WindowRegion};
 
 impl<M: Clone> Interaction<M> {
     pub(super) fn pointer_moved(&mut self, pointer: Option<(f32, f32)>) -> Response<M> {
@@ -65,6 +65,53 @@ impl<M: Clone> Interaction<M> {
             response.messages.push(message);
         }
         response
+    }
+
+    pub(super) fn touch(&mut self, touch: TouchEvent) -> Response<M> {
+        match touch.phase {
+            TouchPhase::Down => {
+                if self.active_touch.is_some() {
+                    return Response::new();
+                }
+                self.active_touch = Some(touch.id);
+                let mut response = self.pointer_moved(Some((touch.x, touch.y)));
+                let down = self.pointer_down();
+                response.changed |= down.changed;
+                response.messages.extend(down.messages);
+                response
+            }
+            TouchPhase::Move => {
+                if self.active_touch != Some(touch.id) {
+                    return Response::new();
+                }
+                self.pointer_moved(Some((touch.x, touch.y)))
+            }
+            TouchPhase::Up => {
+                if self.active_touch != Some(touch.id) {
+                    return Response::new();
+                }
+                self.active_touch = None;
+                let mut response = self.pointer_moved(Some((touch.x, touch.y)));
+                let up = self.pointer_up();
+                response.changed |= up.changed;
+                response.messages.extend(up.messages);
+                // 触屏抬手后不保留悬停态
+                let leave = self.pointer_moved(None);
+                response.changed |= leave.changed;
+                response.messages.extend(leave.messages);
+                response
+            }
+            TouchPhase::Cancel => {
+                if self.active_touch != Some(touch.id) {
+                    return Response::new();
+                }
+                self.active_touch = None;
+                let had_pressed = self.pressed.take().is_some();
+                let mut response = self.pointer_moved(None);
+                response.changed |= had_pressed;
+                response
+            }
+        }
     }
 
     pub(super) fn secondary_down(&mut self) -> Response<M> {

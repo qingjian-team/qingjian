@@ -20,6 +20,8 @@ taffy.workspace = true
 serde.workspace = true
 # 只用它判断字体有没有能栅格化的轮廓表；与 fontdb 用的同一版本
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+# Android 13+ 系统彩色 emoji 是 COLRv1（swash 不支持）；cosmic-text 依赖树里已有同一版本
+skrifa = { version = "0.40.0", default-features = false, features = ["std"] }
 
 # 窗口宿主（`host` 特性）
 winit = { workspace = true, optional = true }

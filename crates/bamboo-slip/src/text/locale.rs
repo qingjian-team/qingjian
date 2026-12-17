@@ -1,10 +1,14 @@
 //! 换 locale：汉字改用另一个地区的字形（简 / 繁 / 港 / 日 / 韩），输入法切简繁或切到别的语言时由使用方调。
 
+#[cfg(not(target_os = "ios"))]
 use cosmic_text::{Buffer, Metrics, SwashCache};
 
+#[cfg(not(target_os = "ios"))]
 use crate::fonts::WeightAliases;
 
-use super::{TextPainter, load_font};
+use super::TextPainter;
+#[cfg(not(target_os = "ios"))]
+use super::load_font;
 
 impl TextPainter {
     /// 当前的 locale。
@@ -18,25 +22,35 @@ impl TextPainter {
         if self.locale == locale {
             return;
         }
-        let mut font_system = self.library.font_system(locale);
-        for path in &self.loaded {
-            load_font(&mut font_system, path);
+        #[cfg(target_os = "ios")]
+        {
+            self.coretext.set_locale(locale);
+            self.clear_shaped();
+            self.locale = locale.to_owned();
         }
-        font_system.set_optical_size(self.optical_size);
-        // 补出来的面记的是旧库的编号，新库是另一份清单，编号可能撞上别的面，先清掉再补
-        self.weight_aliases = WeightAliases::default();
-        self.weight_aliases.refresh(font_system.db_mut());
-        self.buffer = Buffer::new(&mut font_system, Metrics::new(16.0, 19.0));
-        self.font_system = font_system;
-        self.cache = SwashCache::new();
-        self.tracking.clear();
-        self.families = None;
-        self.clear_shaped();
-        self.locale = locale.to_owned();
+        #[cfg(not(target_os = "ios"))]
+        {
+            let mut font_system = self.library.font_system(locale);
+            for path in &self.loaded {
+                load_font(&mut font_system, path);
+            }
+            font_system.set_optical_size(self.optical_size);
+            // 补出来的面记的是旧库的编号，新库是另一份清单，编号可能撞上别的面，先清掉再补
+            self.weight_aliases = WeightAliases::default();
+            self.weight_aliases.refresh(font_system.db_mut());
+            self.buffer = Buffer::new(&mut font_system, Metrics::new(16.0, 19.0));
+            self.font_system = font_system;
+            self.cache = SwashCache::new();
+            self.tracking.clear();
+            self.families = None;
+            self.clear_shaped();
+            self.locale = locale.to_owned();
+        }
     }
 }
 
-#[cfg(test)]
+// 看的是 cosmic-text 的字体回退；iOS 上文字走 CoreText，没有这条路径
+#[cfg(all(test, not(target_os = "ios")))]
 mod tests {
     use cosmic_text::{Attrs, Buffer, Family, Metrics, Shaping};
 

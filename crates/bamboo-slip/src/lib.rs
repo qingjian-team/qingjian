@@ -26,7 +26,7 @@ pub use animation::{Easing, Keyframe, Keyframes};
 pub use app::{App, Runner, Waker, WindowCommand};
 pub use appearance::Accent;
 pub use backdrop::Backdrop;
-pub use canvas::Canvas;
+pub use canvas::{Canvas, DirtyRect};
 pub use color::Color;
 pub use error::RenderError;
 /// Windows 的字体登记：按字族名找文件、列字族名。
@@ -44,7 +44,8 @@ pub use text::font::{FamilyId, FamilyList, FamilyTable, FontSpec, FontWeight};
 pub use text::{Decoration, TextPainter, TextSize, TextStyle};
 pub use ui::{
     Cursor, ElementState, Elements, Event, Interact, Interaction, Key, KeyCode, KeyPress,
-    Modifiers, Response, ScrollExtent, Searchable, TextInput, Ui, WindowRegion,
+    Modifiers, Response, ScrollExtent, Searchable, TextInput, TouchEvent, TouchPhase, Ui,
+    WindowRegion,
 };
 pub use widgets::{
     BarChart, Branch, Button, CAPTION_BAR_HEIGHT, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH,

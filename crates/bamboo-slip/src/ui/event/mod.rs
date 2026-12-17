@@ -3,10 +3,14 @@
 mod key;
 mod modifiers;
 mod text_input;
+mod touch;
+mod touch_phase;
 
 pub use key::{KeyCode, KeyPress};
 pub use modifiers::Modifiers;
 pub use text_input::TextInput;
+pub use touch::TouchEvent;
+pub use touch_phase::TouchPhase;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -37,4 +41,7 @@ pub enum Event {
         dx: f32,
         dy: f32,
     },
+
+    /// 触屏触点事件（带触点标识，支持多点触控与系统取消）。
+    Touch(TouchEvent),
 }

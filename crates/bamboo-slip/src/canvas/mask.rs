@@ -22,6 +22,7 @@ impl Canvas {
     }
 
     /// 8 位覆盖率遮罩经 `gamma` 表校正后按颜色叠上来：省掉逐字形分配临时遮罩缓冲。
+    #[cfg(not(target_os = "ios"))]
     pub(crate) fn blend_mask_gamma(
         &mut self,
         (x, y): (i32, i32),
@@ -208,6 +209,7 @@ pub(crate) fn premultiply_table(color: Color) -> [PremultipliedColorU8; 256] {
 }
 
 /// 覆盖率 → gamma 校正 → 预乘颜色合并查找表。
+#[cfg(not(target_os = "ios"))]
 pub(crate) fn premultiply_table_gamma(
     color: Color,
     gamma: &[u8; 256],

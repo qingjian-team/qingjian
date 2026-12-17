@@ -3,20 +3,133 @@
 
 mod bands;
 mod clip;
+mod dirty;
 mod mask;
 mod scaled;
+
+mod region;
 
 use std::borrow::Cow;
 
 use clip::Clip;
+pub use dirty::DirtyRect;
+#[cfg(not(target_os = "ios"))]
 pub(crate) use mask::premultiply_table_gamma;
 use tiny_skia::{
-    BlendMode, FillRule, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8,
-    Rect, Shader, Stroke, Transform,
+    BlendMode, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
+    PremultipliedColorU8, Rect, Shader, Stroke, Transform,
 };
 
 use crate::color::{Color, mul_u8, premultiply};
 use crate::error::RenderError;
+
+/// 一个操作在当前裁剪区下怎么画：`None` 整个被裁掉不用画；`Some(遮罩)` 照画，遮罩是裁剪区（要的话）与调用方自己的遮罩（圆角裁切）的交集。
+/// `edges` 是操作会画到的范围，不知道时为 `None`（总带遮罩）。
+fn clip_mask<'a>(
+    clips: &'a [Clip],
+    own: Option<&'a Mask>,
+    edges: Option<clip::Edges>,
+) -> Option<Option<Cow<'a, Mask>>> {
+    let Some(clip) = clips.last() else {
+        return Some(own.map(Cow::Borrowed));
+    };
+    let needs = match edges {
+        Some(edges) => clip.needs(edges)?,
+        None => true,
+    };
+    if !needs {
+        return Some(own.map(Cow::Borrowed));
+    }
+    Some(match own {
+        None => clip.mask().map(Cow::Borrowed),
+        Some(own) => {
+            let mut mask = own.clone();
+            for path in clip.paths() {
+                mask.intersect_path(path, FillRule::Winding, true, Transform::identity());
+            }
+            Some(Cow::Owned(mask))
+        }
+    })
+}
+
+/// 路径画出来的范围：外接矩形往外放 `spread`（描边半宽加抗锯齿）。
+fn path_edges(path: &Path, spread: f32) -> clip::Edges {
+    let bounds = path.bounds();
+    (
+        bounds.left() - spread,
+        bounds.top() - spread,
+        bounds.right() + spread,
+        bounds.bottom() + spread,
+    )
+}
+
+/// 预乘颜色整体乘一个覆盖率。
+fn scale(color: PremultipliedColorU8, coverage: u8) -> PremultipliedColorU8 {
+    if coverage == 255 {
+        return color;
+    }
+    PremultipliedColorU8::from_rgba(
+        mul_u8(color.red(), coverage),
+        mul_u8(color.green(), coverage),
+        mul_u8(color.blue(), coverage),
+        mul_u8(color.alpha(), coverage),
+    )
+    .unwrap_or(color)
+}
+
+/// source-over：`dst = src + dst × (1 − src.a)`，各通道不超过 alpha（保持预乘合法）。
+#[inline]
+pub(super) fn source_over(
+    src: PremultipliedColorU8,
+    dst: PremultipliedColorU8,
+) -> PremultipliedColorU8 {
+    let inverse = 255 - src.alpha();
+    let a = src.alpha().saturating_add(mul_u8(dst.alpha(), inverse));
+    let channel = |s: u8, d: u8| s.saturating_add(mul_u8(d, inverse)).min(a);
+    let r = channel(src.red(), dst.red());
+    let g = channel(src.green(), dst.green());
+    let b = channel(src.blue(), dst.blue());
+    PremultipliedColorU8::from_rgba(r, g, b, a).unwrap_or(dst)
+}
+
+fn paint(color: Color, blend: BlendMode) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color(color.to_skia());
+    paint.anti_alias = true;
+    paint.blend_mode = blend;
+    paint
+}
+
+/// 圆角矩形路径；圆角用三次贝塞尔近似四分之一圆。
+pub fn round_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Option<Path> {
+    let r = radius.min(width / 2.0).min(height / 2.0).max(0.0);
+    if r <= 0.0 {
+        return Rect::from_xywh(x, y, width, height).map(PathBuilder::from_rect);
+    }
+    // 四分之一圆的贝塞尔控制点系数
+    const KAPPA: f32 = 0.552_284_8;
+    let k = r * KAPPA;
+    let (right, bottom) = (x + width, y + height);
+    let mut path = PathBuilder::new();
+    path.move_to(x + r, y);
+    path.line_to(right - r, y);
+    path.cubic_to(right - r + k, y, right, y + r - k, right, y + r);
+    path.line_to(right, bottom - r);
+    path.cubic_to(
+        right,
+        bottom - r + k,
+        right - r + k,
+        bottom,
+        right - r,
+        bottom,
+    );
+    path.line_to(x + r, bottom);
+    path.cubic_to(x + r - k, bottom, x, bottom - r + k, x, bottom - r);
+    path.line_to(x, y + r);
+    path.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    path.close();
+    path.finish()
+}
 
 pub struct Canvas {
     /// 预乘 RGBA。
@@ -140,6 +253,15 @@ impl Canvas {
         self.pixmap.height()
     }
 
+    pub fn pixmap(&self) -> &Pixmap {
+        &self.pixmap
+    }
+
+    /// 预乘 RGBA8 原始像素切片（零拷贝，供平台层直接读取或局部上传）。
+    pub fn as_bytes(&self) -> &[u8] {
+        self.pixmap.data()
+    }
+
     pub fn into_pixmap(self) -> Pixmap {
         self.pixmap
     }
@@ -229,12 +351,36 @@ impl Canvas {
 
     /// 描路径（线宽像素）。
     pub fn stroke_path(&mut self, path: &Path, width: f32, color: Color) {
-        let stroke = Stroke {
-            width,
-            ..Stroke::default()
-        };
-        let Some(mask) = clip_mask(&self.clips, None, Some(path_edges(path, width / 2.0 + 1.0)))
-        else {
+        self.stroke_path_with(
+            path,
+            Stroke {
+                width,
+                ..Stroke::default()
+            },
+            color,
+        );
+    }
+
+    /// 用圆头圆角折线描边路径（适合手势轨迹、曲线与柔和边框）。
+    pub fn stroke_path_round(&mut self, path: &Path, width: f32, color: Color) {
+        self.stroke_path_with(
+            path,
+            Stroke {
+                width,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Stroke::default()
+            },
+            color,
+        );
+    }
+
+    fn stroke_path_with(&mut self, path: &Path, stroke: Stroke, color: Color) {
+        let Some(mask) = clip_mask(
+            &self.clips,
+            None,
+            Some(path_edges(path, stroke.width / 2.0 + 1.0)),
+        ) else {
             return;
         };
         self.empty = false;
@@ -354,18 +500,49 @@ impl Canvas {
         }
     }
 
-    /// 直通 RGBA 位图（彩色 emoji）叠上来。
+    /// 直通 RGBA 位图（彩色 emoji）叠上来；行外预裁剪，避免逐像素取模与重复查裁剪框。
     pub fn blend_rgba(&mut self, x: i32, y: i32, width: u32, height: u32, data: &[u8]) {
-        for (i, px) in data.as_chunks::<4>().0.iter().enumerate() {
-            if px[3] == 0 {
-                continue;
+        if width == 0 || height == 0 {
+            return;
+        }
+        let (left, top, right, bottom) = self.bounds();
+        let w = width as i32;
+        let h = height as i32;
+        let col_start = (left - x).max(0);
+        let col_end = w.min(right - x);
+        let row_start = (top - y).max(0);
+        let row_end = h.min(bottom - y);
+        if col_start >= col_end || row_start >= row_end {
+            return;
+        }
+        let canvas_width = self.pixmap.width() as usize;
+        let shaped = self.clips.last().filter(|clip| clip.shaped);
+        let src_pixels = data.as_chunks::<4>().0;
+        let dst_pixels = self.pixmap.pixels_mut();
+        for row in row_start..row_end {
+            let src_row = row as usize * width as usize;
+            if src_row + col_end as usize > src_pixels.len() {
+                break;
             }
-            let col = (i as u32 % width) as i32;
-            let row = (i as u32 / width) as i32;
-            if row >= height as i32 {
-                return;
+            let py = y + row;
+            let dst_row = py as usize * canvas_width;
+            for col in col_start..col_end {
+                let px = src_pixels[src_row + col as usize];
+                if px[3] == 0 {
+                    continue;
+                }
+                self.empty = false;
+                let mut src = premultiply(px[0], px[1], px[2], px[3]);
+                if let Some(clip) = shaped {
+                    src = scale(src, clip.coverage(x + col, py));
+                }
+                let dst = &mut dst_pixels[dst_row + (x + col) as usize];
+                if src.alpha() == 255 {
+                    *dst = src;
+                } else {
+                    *dst = source_over(src, *dst);
+                }
             }
-            self.blend_pixel(x + col, y + row, premultiply(px[0], px[1], px[2], px[3]));
         }
     }
 
@@ -457,247 +634,5 @@ impl Canvas {
     }
 }
 
-/// 一个操作在当前裁剪区下怎么画：`None` 整个被裁掉不用画；`Some(遮罩)` 照画，遮罩是裁剪区（要的话）与调用方自己的遮罩（圆角裁切）的交集。
-/// `edges` 是操作会画到的范围，不知道时为 `None`（总带遮罩）。
-fn clip_mask<'a>(
-    clips: &'a [Clip],
-    own: Option<&'a Mask>,
-    edges: Option<clip::Edges>,
-) -> Option<Option<Cow<'a, Mask>>> {
-    let Some(clip) = clips.last() else {
-        return Some(own.map(Cow::Borrowed));
-    };
-    let needs = match edges {
-        Some(edges) => clip.needs(edges)?,
-        None => true,
-    };
-    if !needs {
-        return Some(own.map(Cow::Borrowed));
-    }
-    Some(match own {
-        None => clip.mask().map(Cow::Borrowed),
-        Some(own) => {
-            let mut mask = own.clone();
-            for path in clip.paths() {
-                mask.intersect_path(path, FillRule::Winding, true, Transform::identity());
-            }
-            Some(Cow::Owned(mask))
-        }
-    })
-}
-
-/// 路径画出来的范围：外接矩形往外放 `spread`（描边半宽加抗锯齿）。
-fn path_edges(path: &Path, spread: f32) -> clip::Edges {
-    let bounds = path.bounds();
-    (
-        bounds.left() - spread,
-        bounds.top() - spread,
-        bounds.right() + spread,
-        bounds.bottom() + spread,
-    )
-}
-
-/// 预乘颜色整体乘一个覆盖率。
-fn scale(color: PremultipliedColorU8, coverage: u8) -> PremultipliedColorU8 {
-    if coverage == 255 {
-        return color;
-    }
-    PremultipliedColorU8::from_rgba(
-        mul_u8(color.red(), coverage),
-        mul_u8(color.green(), coverage),
-        mul_u8(color.blue(), coverage),
-        mul_u8(color.alpha(), coverage),
-    )
-    .unwrap_or(color)
-}
-
-/// source-over：`dst = src + dst × (1 − src.a)`，各通道不超过 alpha（保持预乘合法）。
-#[inline]
-pub(super) fn source_over(
-    src: PremultipliedColorU8,
-    dst: PremultipliedColorU8,
-) -> PremultipliedColorU8 {
-    let inverse = 255 - src.alpha();
-    let a = src.alpha().saturating_add(mul_u8(dst.alpha(), inverse));
-    let channel = |s: u8, d: u8| s.saturating_add(mul_u8(d, inverse)).min(a);
-    let r = channel(src.red(), dst.red());
-    let g = channel(src.green(), dst.green());
-    let b = channel(src.blue(), dst.blue());
-    PremultipliedColorU8::from_rgba(r, g, b, a).unwrap_or(dst)
-}
-
-fn paint(color: Color, blend: BlendMode) -> Paint<'static> {
-    let mut paint = Paint::default();
-    paint.set_color(color.to_skia());
-    paint.anti_alias = true;
-    paint.blend_mode = blend;
-    paint
-}
-
-/// 圆角矩形路径；圆角用三次贝塞尔近似四分之一圆。
-pub fn round_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Option<Path> {
-    let r = radius.min(width / 2.0).min(height / 2.0).max(0.0);
-    if r <= 0.0 {
-        return Rect::from_xywh(x, y, width, height).map(PathBuilder::from_rect);
-    }
-    // 四分之一圆的贝塞尔控制点系数
-    const KAPPA: f32 = 0.552_284_8;
-    let k = r * KAPPA;
-    let (right, bottom) = (x + width, y + height);
-    let mut path = PathBuilder::new();
-    path.move_to(x + r, y);
-    path.line_to(right - r, y);
-    path.cubic_to(right - r + k, y, right, y + r - k, right, y + r);
-    path.line_to(right, bottom - r);
-    path.cubic_to(
-        right,
-        bottom - r + k,
-        right - r + k,
-        bottom,
-        right - r,
-        bottom,
-    );
-    path.line_to(x + r, bottom);
-    path.cubic_to(x + r - k, bottom, x, bottom - r + k, x, bottom - r);
-    path.line_to(x, y + r);
-    path.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-    path.close();
-    path.finish()
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blends_source_over_and_clips_to_bounds() {
-        let mut canvas = Canvas::new(2, 1).unwrap();
-        canvas.fill_rect(0.0, 0.0, 2.0, 1.0, Color::rgb(0, 0, 255));
-        canvas.blend_mask(0, 0, 1, 1, &[255], Color::rgb(255, 0, 0));
-        canvas.blend_mask(5, 5, 1, 1, &[255], Color::rgb(255, 0, 0));
-        let pixmap = canvas.into_pixmap();
-        let red = pixmap.pixel(0, 0).unwrap();
-        assert_eq!((red.red(), red.blue(), red.alpha()), (255, 0, 255));
-        let blue = pixmap.pixel(1, 0).unwrap();
-        assert_eq!((blue.red(), blue.blue()), (0, 255));
-    }
-
-    #[test]
-    fn half_alpha_over_white_lightens() {
-        let mut canvas = Canvas::new(1, 1).unwrap();
-        canvas.fill_rect(0.0, 0.0, 1.0, 1.0, Color::rgb(255, 255, 255));
-        canvas.blend_mask(0, 0, 1, 1, &[255], Color::gray(0, 128));
-        let px = canvas.into_pixmap().pixel(0, 0).unwrap();
-        assert_eq!(px.alpha(), 255);
-        assert!((px.red() as i32 - 127).abs() <= 1, "got {}", px.red());
-    }
-
-    #[test]
-    fn clip_limits_fills_and_glyphs_and_nests() {
-        let mut canvas = Canvas::new(4, 1).unwrap();
-        canvas.push_clip(1.0, 0.0, 2.0, 1.0, 0.0);
-        canvas.fill_rect(0.0, 0.0, 4.0, 1.0, Color::rgb(0, 0, 255));
-        canvas.push_clip(2.0, 0.0, 2.0, 1.0, 0.0);
-        canvas.blend_mask(0, 0, 4, 1, &[255; 4], Color::rgb(255, 0, 0));
-        canvas.pop_clip();
-        canvas.pop_clip();
-        let pixmap = canvas.into_pixmap();
-        let colors: Vec<(u8, u8, u8)> = (0..4)
-            .map(|x| {
-                let p = pixmap.pixel(x, 0).unwrap();
-                (p.red(), p.blue(), p.alpha())
-            })
-            .collect();
-        assert_eq!(
-            colors,
-            vec![(0, 0, 0), (0, 255, 255), (255, 0, 255), (0, 0, 0)]
-        );
-    }
-
-    #[test]
-    fn sliced_mask_matches_expanded_mask_on_empty_and_filled_canvas() {
-        // 3×3 紧凑遮罩，中间列重复 4 次、中间行重复 3 次，展开为 7×6
-        let compact: [u8; 9] = [10, 40, 20, 80, 200, 90, 30, 60, 15];
-        let mut expanded = Vec::with_capacity(7 * 6);
-        for dy in 0..6 {
-            let sy = if dy < 1 {
-                0
-            } else if dy <= 4 {
-                1
-            } else {
-                2
-            };
-            for dx in 0..7 {
-                let sx = if dx < 1 {
-                    0
-                } else if dx <= 5 {
-                    1
-                } else {
-                    2
-                };
-                expanded.push(compact[sy * 3 + sx]);
-            }
-        }
-        let color = Color::rgba(30, 80, 120, 180);
-
-        // 空画布快路径与普通路径逐位一致
-        let mut a = Canvas::new(9, 8).unwrap();
-        a.blend_mask_sliced(1, 1, (3, 3), (1, 4, 1, 3), &compact, color, None);
-        let mut b = Canvas::new(9, 8).unwrap();
-        b.blend_mask(1, 1, 7, 6, &expanded, color);
-        assert_eq!(a.into_pixmap(), b.into_pixmap());
-
-        // 非空画布（含 skip 矩形，随后被不透明矩形盖住）与普通路径逐位一致
-        let mut c = Canvas::new(9, 8).unwrap();
-        c.fill_rect(0.0, 0.0, 9.0, 8.0, Color::rgb(240, 240, 240));
-        c.blend_mask_sliced(
-            1,
-            1,
-            (3, 3),
-            (1, 4, 1, 3),
-            &compact,
-            color,
-            Some((2, 2, 7, 6)),
-        );
-        c.fill_rect(2.0, 2.0, 5.0, 4.0, Color::rgb(255, 255, 255));
-
-        let mut d = Canvas::new(9, 8).unwrap();
-        d.fill_rect(0.0, 0.0, 9.0, 8.0, Color::rgb(240, 240, 240));
-        d.blend_mask(1, 1, 7, 6, &expanded, color);
-        d.fill_rect(2.0, 2.0, 5.0, 4.0, Color::rgb(255, 255, 255));
-        assert_eq!(c.into_pixmap(), d.into_pixmap());
-    }
-
-    /// 整窗大的叠加会切条并行；与按 100 行一条（不切）逐条叠出来的逐字节相同，含圆角裁剪与半透明。
-    #[test]
-    fn banded_composite_matches_strip_by_strip() {
-        let (width, height) = (1300_u32, 900_u32);
-        let mut layer = Pixmap::new(width - 20, height - 10).unwrap();
-        for (index, pixel) in layer.pixels_mut().iter_mut().enumerate() {
-            let a = (index * 7 % 256) as u8;
-            let c = |k: usize| ((index * k % 256) as u32 * u32::from(a) / 255) as u8;
-            *pixel = PremultipliedColorU8::from_rgba(c(3), c(5), c(11), a).unwrap();
-        }
-        let paint = |canvas: &mut Canvas| {
-            canvas.fill_rect(
-                0.0,
-                0.0,
-                width as f32,
-                height as f32,
-                Color::rgba(30, 60, 90, 200),
-            );
-            canvas.composite(7, 4, &layer);
-        };
-        let mut whole = Canvas::new(width, height).unwrap();
-        whole.push_clip(0.0, 0.0, width as f32, height as f32, 60.0);
-        paint(&mut whole);
-        let mut strips = Canvas::new(width, height).unwrap();
-        strips.push_clip(0.0, 0.0, width as f32, height as f32, 60.0);
-        for top in (0..height).step_by(100) {
-            strips.push_clip(0.0, top as f32, width as f32, 100.0, 0.0);
-            paint(&mut strips);
-            strips.pop_clip();
-        }
-        assert!(whole.into_pixmap() == strips.into_pixmap());
-    }
-}
+mod tests;
