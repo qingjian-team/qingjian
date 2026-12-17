@@ -175,6 +175,33 @@ fn has_all_complete_path(lattice: &Lattice) -> bool {
     reachable[end]
 }
 
+/// 是否处于正常中文组句中途：前面全部由完整音节构成（至少已打完一个 2 键以上完整音节），
+/// 仅末尾位置是刚开始敲的声母/音节前缀（如 `965` = `wo'j…`）。
+/// 这种情形下英文词仍可作为备选放在第 2 位，但不应抢占中文首选并把拼音行翻成 `XML`。
+fn has_natural_pinyin_prefix(lattice: &Lattice) -> bool {
+    let end = lattice.end();
+    if end < 3 {
+        return false;
+    }
+    let mut complete_reachable = vec![false; end + 1];
+    complete_reachable[0] = true;
+    for start in 0..end {
+        if !complete_reachable[start] {
+            continue;
+        }
+        for edge in lattice.edges_at(start) {
+            if edge.next == end {
+                if start >= 2 {
+                    return true;
+                }
+            } else if edge.position.complete {
+                complete_reachable[edge.next] = true;
+            }
+        }
+    }
+    false
+}
+
 impl Engine {
     /// 九宫格 / 十四键中英混输：把键码串命中的英文词按规则插入候选列表。
     pub(super) fn insert_nine_key_english(
@@ -384,8 +411,10 @@ impl Engine {
                 self.learner.choice_weight(&reading, &c.text)
             });
         let short_english = top_english_weight == 0 && keys.len() <= 2;
+        let natural_prefix = tail.is_empty() && has_natural_pinyin_prefix(lattice);
         let english_first = !self.chinese_first
             && unlikely_pinyin
+            && !natural_prefix
             && !short_english
             && chosen_chinese <= top_english_weight
             && top_is_exact_common;

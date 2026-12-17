@@ -649,4 +649,13 @@ fn english_mixed_input_finds_words_and_respects_options() {
     engine.set_english_in_chinese(false);
     assert!(!texts_of(&query(&mut engine, "277")).contains(&"app"));
     assert!(!texts_of(&query(&mut engine, "9434")).contains(&"WiFi"));
+
+    // 965(wo'j… vs XML)：前段已是完整双键中文音节 `wo`，末尾仅声母前缀时英文 `XML` 不抢中文首候选
+    let dict2 = Dictionary::parse("我\two\t9000\n我就\two jiu\t8000\n").unwrap();
+    let english2 = WordList::parse("XML\txml\t3900\n").unwrap();
+    let mut engine2 = Engine::new(dict2).with_english(english2);
+    engine2.set_nine_key(true);
+    let woj = query(&mut engine2, "965");
+    assert_ne!(texts_of(&woj)[0], "XML");
+    assert!(texts_of(&woj).contains(&"XML"));
 }
