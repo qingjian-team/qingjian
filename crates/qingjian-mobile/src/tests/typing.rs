@@ -309,3 +309,69 @@ fn long_press_choice_popup_nine_key_letter_and_vertical_language() {
     assert_eq!(kb.language(), crate::InputLanguage::Japanese);
     assert!(kb.choice_popup().is_none());
 }
+
+#[test]
+fn nine_key_separator_pushes_apostrophe_and_qwerty_shift_becomes_separator_while_composing() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    // 1) 九宫格按「1 分词」推入 `'` 而非字符 `'1'`，避免后续数字全掉进未切分尾部（xi'126）
+    kb.set_mode(KeyboardMode::NineKey);
+    let (x9, y9) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('9')));
+    let (x4, y4) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('4')));
+    let (x1, y1) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('1')));
+    let (x2, y2) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('2')));
+    let (x6, y6) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('6')));
+    tap_at(&mut kb, 1, x9, y9, 10);
+    tap_at(&mut kb, 2, x4, y4, 50);
+    tap_at(&mut kb, 3, x1, y1, 90);
+    tap_at(&mut kb, 4, x1, y1, 130); // 连续点不重复插入 `''`
+    tap_at(&mut kb, 5, x2, y2, 170);
+    tap_at(&mut kb, 6, x6, y6, 210);
+    let preedit = kb.session().preedit();
+    assert!(preedit.contains('\''), "应含分词符: {preedit}");
+    assert!(
+        !preedit.contains('1'),
+        "不应把 '1' 当数字写进 preedit: {preedit}"
+    );
+    assert!(
+        !preedit.ends_with("26"),
+        "分词后的数字应正常切分成拼音而非掉进数字尾: {preedit}"
+    );
+
+    // 2) 九宫格切英文（26 键，开启英文组句候选）后退格删字母，不得触发九键退回数字
+    kb.set_english_candidates(true);
+    let (xl, yl) = find_key_center(&kb, |a| matches!(a, KeyAction::ToggleLanguage));
+    tap_at(&mut kb, 7, xl, yl, 260);
+    assert_eq!(kb.language(), crate::InputLanguage::English);
+    for (i, ch) in ['h', 'e', 'l', 'l', 'o'].into_iter().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        tap_at(&mut kb, 10 + i as u64, x, y, 320 + i as u64 * 40);
+    }
+    let (xb, yb) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+    tap_at(&mut kb, 20, xb, yb, 600);
+    assert_eq!(kb.session().preedit(), "hell");
+
+    // 3) 切回中文 26 键：组句中按 Shift 键插分词符 `'`（无障碍文案也切为「分词」）
+    kb.set_mode(KeyboardMode::Qwerty);
+    let (xl2, yl2) = find_key_center(&kb, |a| matches!(a, KeyAction::ToggleLanguage));
+    tap_at(&mut kb, 21, xl2, yl2, 660);
+    assert_eq!(kb.language(), crate::InputLanguage::Chinese);
+    let (xx, yx) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'x', .. }));
+    let (xi, yi) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'i', .. }));
+    let (xa, ya) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'a', .. }));
+    let (xn, yn) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'n', .. }));
+    let (xs, ys) = find_key_center(&kb, |a| matches!(a, KeyAction::Shift));
+    tap_at(&mut kb, 22, xx, yx, 720);
+    tap_at(&mut kb, 23, xi, yi, 760);
+    assert!(
+        kb.accessibility_nodes().iter().any(|n| n.label == "分词"),
+        "中文 26 键组句中 Shift 键应标为「分词」"
+    );
+    tap_at(&mut kb, 24, xs, ys, 800);
+    tap_at(&mut kb, 25, xa, ya, 840);
+    tap_at(&mut kb, 26, xn, yn, 880);
+    assert_eq!(kb.session().preedit(), "xi'an");
+}

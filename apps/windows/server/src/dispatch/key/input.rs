@@ -678,12 +678,24 @@ impl Router {
         // 普通拼音组句里的标点也一样——会转全角的（`,` `.` `?` `!` 引号、括号这些）先把高亮候选上屏再补标点
         //（`nihao,` 一气打完「你好，」），翻页键已在前面上方拦走，数字后的 `.` 是否保持半角由 Core 判断；
         // 这条上屏行为由 `[general] punct_commits` 控制（缺省关：标点进英文直输段），单用形码时总是上屏（五笔的习惯）。
-        // 不会转的符号（`-` `/` `@`）仍进英文直输段；`'` 是隔音符，任何模式都进缓冲区。
-        if (c != '\''
-            && (expression
-                || self.engine.question_mode()
-                || ((self.config.punct_commits || self.engine.composing_code())
-                    && punctuation::converts(c))))
+        // 不会转的符号（`-` `/` `@`）仍进英文直输段。Core 把缓冲区里的 `'` 一律当隔音符：
+        // 问字 / 算式里的 `'` 照旧进缓冲区，拼音组句时只有手动分词键（`[shortcut] separator`）换成 `'` 进去，
+        // 分词键改走或关掉后 `'` 当普通标点处理，免得它仍在分词。
+        let special = expression || self.engine.question_mode();
+        let is_separator = !self.engine.in_aux()
+            && if special {
+                c == '\''
+            } else {
+                !self.engine.is_zhuyin_mode() && self.config.separator_key == Some(c)
+            };
+        if is_separator {
+            self.engine.push('\'');
+            return Effect::Changed(None);
+        }
+        if special
+            || c == '\''
+            || ((self.config.punct_commits || self.engine.composing_code())
+                && punctuation::converts(c))
             || self.engine.in_aux()
         {
             // 高亮候选没吃完拼音时它留在组句里：连同前面留着的先交给应用，标点才接得在后面

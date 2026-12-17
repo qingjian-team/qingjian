@@ -127,9 +127,16 @@ impl MobileKeyboard {
         }
 
         let shift_upper = self.gesture.shift().is_upper();
+        let shift_as_separator = self.session.is_composing()
+            && self.session.chinese_mode()
+            && matches!(
+                self.layout.mode,
+                crate::layout::KeyboardMode::Qwerty | crate::layout::KeyboardMode::Shuangpin
+            );
         for key in &self.layout.keys {
             let label = match &key.action {
                 KeyAction::Backspace => "删除".to_owned(),
+                KeyAction::Shift if shift_as_separator => "分词".to_owned(),
                 KeyAction::Shift => {
                     if shift_upper {
                         "大写已开启".to_owned()
@@ -151,7 +158,9 @@ impl MobileKeyboard {
                 y: key.y,
                 width: key.width,
                 height: key.height,
-                active: matches!(key.action, KeyAction::Shift) && shift_upper,
+                active: !shift_as_separator
+                    && matches!(key.action, KeyAction::Shift)
+                    && shift_upper,
             });
             next_id += 1;
         }

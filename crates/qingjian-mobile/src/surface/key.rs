@@ -33,6 +33,7 @@ pub(in crate::surface) fn draw_static_base(
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     shift: ShiftState,
+    shift_as_separator: bool,
     key_text_scale: f32,
 ) {
     canvas.fill_rect(
@@ -52,6 +53,7 @@ pub(in crate::surface) fn draw_static_base(
             palette,
             false,
             shift,
+            shift_as_separator,
             chinese,
             key_text_scale,
         );
@@ -65,6 +67,12 @@ pub(in crate::surface) fn draw_pressed_keys(
     dirty: DirtyRect,
 ) {
     let chinese = frame.layout.metrics.chinese_mode;
+    let shift_as_separator = !frame.preedit.is_empty()
+        && frame.language == crate::session::InputLanguage::Chinese
+        && matches!(
+            frame.layout.mode,
+            crate::layout::KeyboardMode::Qwerty | crate::layout::KeyboardMode::Shuangpin
+        );
     for &key_id in frame.pressed_keys {
         if let Some(key) = frame.layout.keys.get(key_id) {
             let key_rect = key.dirty_rect(
@@ -81,6 +89,7 @@ pub(in crate::surface) fn draw_pressed_keys(
                     frame.palette,
                     true,
                     frame.shift,
+                    shift_as_separator,
                     chinese,
                     frame.key_text_scale,
                 );
@@ -98,13 +107,16 @@ pub(in crate::surface) fn draw_key(
     palette: &MobilePalette,
     pressed: bool,
     shift: ShiftState,
+    shift_as_separator: bool,
     chinese: bool,
     key_text_scale: f32,
 ) {
     let radius = palette.key_radius_pt * scale;
     let shadow_offset = scale;
     let is_brand = matches!(key.style, KeyStyle::Brand);
-    let is_shift_key = matches!(key.action, KeyAction::Shift | KeyAction::SemicolonShift);
+    let shift_sep = shift_as_separator && matches!(key.action, KeyAction::Shift);
+    let is_shift_key =
+        !shift_sep && matches!(key.action, KeyAction::Shift | KeyAction::SemicolonShift);
     let is_shift_active = is_shift_key && shift.is_upper();
 
     // 先画 1dp 扁平底影，再画键面
@@ -161,7 +173,7 @@ pub(in crate::surface) fn draw_key(
 
     // 1) 纯矢量功能键图标（Shift / Backspace / 无自定义文案的 Enter / Globe）
     match &key.action {
-        KeyAction::Shift => {
+        KeyAction::Shift if !shift_sep => {
             draw_key_icon(
                 canvas,
                 KeyIcon::Shift {
@@ -239,7 +251,11 @@ pub(in crate::surface) fn draw_key(
         draw_centered(canvas, painter, value, actual_sp, color, x_center, y_center);
     };
 
-    let display_label = key_display_label(key, shift, chinese);
+    let display_label = if shift_sep {
+        "分词".to_owned()
+    } else {
+        key_display_label(key, shift, chinese)
+    };
     let has_sp_hints = key.top_hint.is_some() || key.bottom_hint.is_some();
 
     match &key.action {

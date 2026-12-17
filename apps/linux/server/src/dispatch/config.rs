@@ -29,6 +29,9 @@ pub struct RouterConfig {
     /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
     pub quick_select: QuickSelectKeys,
 
+    /// 组句时手动插入音节分隔符的符号键（`[shortcut] separator`，缺省 `'`）。
+    pub separator_key: Option<char>,
+
     /// 候选排布（`[general] layout`）。
     pub layout: LayoutMode,
 
@@ -111,6 +114,7 @@ impl From<&Config> for RouterConfig {
             predict: config.shortcut.predict,
             commit_keys: config.shortcut.commit_keys(),
             quick_select: config.shortcut.quick_select_keys(),
+            separator_key: config.shortcut.separator_key(),
             layout: config.general.layout,
             appearance: config.general.appearance(),
             page_keys: config.general.page_keys(),

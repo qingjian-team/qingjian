@@ -134,8 +134,14 @@ impl QingjianInputController {
                 return Some(true);
             }
         }
-        if c.is_ascii_alphabetic() || (composing && c == '\'') {
-            host::with(|h| h.engine.push(c.to_ascii_lowercase()));
+        let is_separator = composing && host::with(|h| h.separator_key == Some(c)).unwrap_or(false);
+        if c.is_ascii_alphabetic() || is_separator {
+            let pushed = if is_separator {
+                '\''
+            } else {
+                c.to_ascii_lowercase()
+            };
+            host::with(|h| h.engine.push(pushed));
             self.edited_box(client);
             return Some(true);
         }

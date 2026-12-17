@@ -179,6 +179,7 @@ impl QingjianInputController {
             && !aux
             && !expression
             && c.is_ascii_punctuation()
+            && c != '\''
             && page_step.is_none()
             && !(punct_commits && qingjian_core::punctuation::converts(c));
         // 大千注音模式：小键盘数字与运算符直接出数字/半角符号；主键盘数字与 `- ; , . /` 进注音缓冲区
@@ -195,7 +196,7 @@ impl QingjianInputController {
             && ((c.is_ascii_digit() && (!composing || !navigated))
                 || matches!(c, '-' | ';' | ',' | '.' | '/'));
         // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
-        // 必须在 `(composing && c == '\'')` 之前判断，才能支持 `'` 选第 3 候选；
+        // 必须在手动分词键之前判断，才能支持 `'` 选第 3 候选；
         // 避开问字、辅码、算式、直输段、双拼 `;` 韵母、辅码聚拢、翻页键与注音，不足 2 / 3 个候选时落回原语义。
         if composing
             && !question
@@ -217,9 +218,22 @@ impl QingjianInputController {
         } else if host::with(|h| h.engine.code_clears_empty(c)).unwrap_or(false) {
             host::with(|h| h.engine.clear());
         }
+        // Core 把缓冲区里的 `'` 一律当隔音符：问字 / 算式里的 `'` 照旧进缓冲区，拼音组句时只有手动分词键
+        //（`[shortcut] separator`）换成 `'` 进去；分词键改走或关掉后 `'` 不进缓冲区，落到下方当普通标点。
+        let is_separator = composing
+            && !aux
+            && if question || expression {
+                c == '\''
+            } else {
+                !raw && !semicolon
+                    && !aux_gather
+                    && !zhuyin
+                    && page_step.is_none()
+                    && host::with(|h| h.separator_key == Some(c)).unwrap_or(false)
+            };
         if c.is_ascii_lowercase()
             || is_zhuyin_key
-            || (composing && c == '\'')
+            || is_separator
             || semicolon
             || aux_gather
             || (expression && host::with(|h| h.engine.expression_input(c)).unwrap_or(false))
@@ -228,7 +242,8 @@ impl QingjianInputController {
             || hyphen
             || punctuation
         {
-            host::with(|h| h.engine.push(c));
+            let pushed = if is_separator { '\'' } else { c };
+            host::with(|h| h.engine.push(pushed));
             if let Some(text) = host::with(|h| h.engine.commit_unique_code()).flatten() {
                 tracing::debug!(%text, "commit unique code");
                 client.insert_text(&text);

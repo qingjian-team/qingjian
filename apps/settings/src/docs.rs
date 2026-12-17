@@ -247,6 +247,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Shortcuts,
+        "shortcuts.separator",
+        "personalize/keys-settings",
+        "手动分词键",
+    ),
+    (
+        PageId::Shortcuts,
         "shortcuts.traditional",
         "personalize/keys-settings",
         "简繁切换快捷键（Windows）",

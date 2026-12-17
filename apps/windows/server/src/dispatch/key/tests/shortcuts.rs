@@ -151,3 +151,37 @@ fn quick_select_keys_skip_aux_state() {
         Some("第2项")
     );
 }
+
+#[test]
+fn configurable_separator_key_maps_to_core_separator_and_can_be_disabled() {
+    let mut router = router(5);
+    let normal = KeyModifiers::default();
+
+    // 分词键改成 `\`：按 `\` 推入 Core 隔音符 `'`；`'` 不再分词，当标点先上屏候选
+    router.config.separator_key = Some('\\');
+    compose(&mut router, "ni", normal);
+    let (outcome, commit, _) = key(&mut router, 0xDC, Some('\\'), normal);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(router.engine.composition().text(), "ni'");
+    key(&mut router, 0x1B, None, normal);
+    compose(&mut router, "ni", normal);
+    let (outcome, commit, _) = key(&mut router, 0xDE, Some('\''), normal);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(commit.is_some());
+    assert!(router.engine.composition().is_empty());
+
+    // 关掉分词键（标点上屏保持缺省）：`'` 同样不进缓冲区
+    router.config.separator_key = None;
+    compose(&mut router, "ni", normal);
+    let (outcome, commit, _) = key(&mut router, 0xDE, Some('\''), normal);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(commit.is_some());
+    assert!(router.engine.composition().is_empty());
+
+    // 问字模式里的 `'` 是问题的一部分，不管分词键怎么配都进缓冲区
+    compose(&mut router, "umu", normal);
+    assert!(router.engine.question_mode());
+    let (outcome, commit, _) = key(&mut router, 0xDE, Some('\''), normal);
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(router.engine.composition().text(), "umu'");
+}

@@ -3,7 +3,7 @@
 use bamboo_slip::TouchEvent;
 use qingjian_core::SwipePoint;
 
-use crate::layout::{CandidateSlot, KeyAction, KeyboardLayout};
+use crate::layout::{CandidateSlot, KeyAction, KeyboardLayout, KeyboardMode};
 use crate::session::InputLanguage;
 
 use crate::gesture::action::GestureAction;
@@ -126,10 +126,18 @@ impl GestureTracker {
                 }
                 KeyAction::Shift => {
                     triggered = true;
-                    // 中文/日语组句中忽略 Shift，仅英文组句或空闲态切换大小写
+                    // 空闲态或英文组句切大小写；中文全键盘 / 双拼组句中变为手动分词键
                     if !composing || layout.language == InputLanguage::English {
                         self.shift.tap(event.time_ms, &mut self.last_shift_ms);
                         actions.push(GestureAction::ShiftChanged);
+                    } else if layout.language == InputLanguage::Chinese
+                        && matches!(layout.mode, KeyboardMode::Qwerty | KeyboardMode::Shuangpin)
+                    {
+                        actions.push(GestureAction::Key {
+                            action: KeyAction::Separator,
+                            flicked: false,
+                            repeat: false,
+                        });
                     }
                 }
                 KeyAction::Globe => {

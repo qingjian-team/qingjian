@@ -95,6 +95,10 @@ pub struct ShortcutConfig {
     /// 组句时直接上屏当前页第 3 个候选的符号键（如 `'`），空串关闭（缺省）。
     #[serde(with = "super::quick_select::serde_key")]
     pub select_third: Option<char>,
+
+    /// 组句时手动插入拼音音节分隔符的符号键（如 `'` 拆 `xi'an`），空串关闭；缺省 `'`。
+    #[serde(with = "super::quick_select::serde_key")]
+    pub separator: Option<char>,
 }
 
 impl Default for ShortcutConfig {
@@ -139,11 +143,20 @@ impl Default for ShortcutConfig {
             commit_raw: CommitKey::ENTER,
             select_second: None,
             select_third: None,
+            separator: Some(Self::SEPARATOR_DEFAULT),
         }
     }
 }
 
 impl ShortcutConfig {
+    /// 手动分词键缺省字符（`'`）。
+    pub const SEPARATOR_DEFAULT: char = '\'';
+
+    /// 组句时手动插入音节分隔符的符号键；`None` 表示关闭手动分词键。
+    pub fn separator_key(&self) -> Option<char> {
+        self.separator
+    }
+
     /// 两个上屏键；配成同一个键时退回缺省，不做一半（读手改的配置用，设置程序录的时候就不让撞）。
     pub fn commit_keys(&self) -> CommitKeys {
         if self.commit_candidate == self.commit_raw {
@@ -361,8 +374,27 @@ mod tests {
             "select_second = \"a\"",
             "select_second = \"2\"",
             "select_third = \";'\"",
+            "separator = \"a\"",
+            "separator = \"''\"",
         ] {
             assert!(toml::from_str::<ShortcutConfig>(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn separator_key_defaults_to_apostrophe_and_supports_custom_or_off() {
+        let default: ShortcutConfig = toml::from_str("").unwrap();
+        assert_eq!(default.separator, Some(ShortcutConfig::SEPARATOR_DEFAULT));
+        assert_eq!(default.separator_key(), Some('\''));
+
+        let custom: ShortcutConfig = toml::from_str("separator = \"\\\\\"\n").unwrap();
+        assert_eq!(custom.separator_key(), Some('\\'));
+        let restored: ShortcutConfig = toml::from_str(&toml::to_string(&custom).unwrap()).unwrap();
+        assert_eq!(restored.separator_key(), Some('\\'));
+
+        let off: ShortcutConfig = toml::from_str("separator = \"\"\n").unwrap();
+        assert_eq!(off.separator_key(), None);
+        let restored_off: ShortcutConfig = toml::from_str(&toml::to_string(&off).unwrap()).unwrap();
+        assert_eq!(restored_off.separator_key(), None);
     }
 }

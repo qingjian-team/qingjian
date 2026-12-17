@@ -125,7 +125,7 @@ impl Router {
                 return Some(self.move_box_highlight(step * page));
             }
         }
-        if c.is_ascii_alphabetic() || (composing && c == '\'') {
+        if c.is_ascii_alphabetic() || (composing && self.config.separator_key == Some(c)) {
             // 拼音照常组句；面板不收起
             return None;
         }

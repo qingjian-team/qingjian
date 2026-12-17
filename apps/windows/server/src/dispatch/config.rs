@@ -143,6 +143,9 @@ pub struct RouterConfig {
     /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
     pub quick_select: QuickSelectKeys,
 
+    /// 组句时手动插入音节分隔符的符号键（`[shortcut] separator`，缺省 `'`）。
+    pub separator_key: Option<char>,
+
     /// 简繁切换快捷键；与选区翻译相同时不登记，保留翻译行为。
     pub toggle_traditional: Option<KeyCombo>,
 
@@ -291,6 +294,7 @@ impl From<&Config> for RouterConfig {
             pronounce: config.shortcut.pronounce,
             commit_keys: config.shortcut.commit_keys(),
             quick_select: config.shortcut.quick_select_keys(),
+            separator_key: config.shortcut.separator_key(),
             toggle_traditional: config
                 .shortcut
                 .toggle_traditional

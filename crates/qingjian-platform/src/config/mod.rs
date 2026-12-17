@@ -450,6 +450,8 @@ commit_raw = "enter"
 # 组句时直接选当前页第 2 / 第 3 个候选的符号键（常见 ";" 与 "'"，也可用 "," 等单符号），空串关闭（缺省）
 select_second = ""
 select_third = ""
+# 组句时手动分词键（拆开相连音节，如 xi'an），单个 ASCII 符号，空串关闭；默认 "'"
+separator = "'"
 "#,
     template_shortcut_keys!(),
     r#"

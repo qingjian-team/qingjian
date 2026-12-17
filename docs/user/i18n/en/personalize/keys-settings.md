@@ -59,6 +59,15 @@ With 选第 2 候选快捷键 (2nd candidate key) or 选第 3 候选快捷键 (3
 - The `;` final in Microsoft and Sogou Shuangpin, auxiliary codes, paging keys, English mode, calculations, asking about characters and the Dachen Zhuyin keys all take priority.
 - Controlled by `[shortcut] select_second = ""` and `select_third = ""` in the configuration file.
 
+## Manual syllable separator
+
+When adjacent syllables are ambiguous in full pinyin (`xi'an` for 西安, `hui'chao` for 回潮), press the manual syllable separator between them to split them. The default is `'`.
+
+- Under 快捷键 → 候选 (Shortcuts → Candidates) you can turn it off or record another single ASCII symbol such as `\` or `` ` ``; the change takes effect right away.
+- If you set 选第 3 候选快捷键 (3rd candidate key) to `'`, move the separator to another symbol so the two don't clash.
+- After you move it or turn it off, `'` while typing acts as ordinary punctuation: the highlighted candidate is committed first, then the quote mark. A `'` inside asking about characters (starting with `u`) or calculations (starting with `v`) is unaffected.
+- Controlled by `[shortcut] separator = "'"` in the configuration file (an empty string turns it off).
+
 ## Shortcut for switching Simplified and Traditional (Windows)
 
 With Ctrl + Shift + F 切换简繁输出 (Ctrl + Shift + F switches Simplified/Traditional) on, `Ctrl + Shift + F` switches output between Simplified and Traditional. Candidates change to the new forms right away, the pinyin you are typing stays, and text already committed doesn't change.

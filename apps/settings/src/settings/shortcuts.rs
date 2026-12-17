@@ -99,6 +99,7 @@ impl Settings {
         }
         self.write("shortcut", "select_second", "");
         self.write("shortcut", "select_third", "");
+        self.write("shortcut", "separator", "'");
         self.recording = None;
     }
 }

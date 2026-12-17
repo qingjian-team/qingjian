@@ -206,6 +206,9 @@ pub struct Host {
     /// 组句时直接上屏当前页第 2 / 第 3 个候选的符号键（`[shortcut] select_second` / `select_third`）。
     pub quick_select: QuickSelectKeys,
 
+    /// 组句时手动插入音节分隔符的符号键（`[shortcut] separator`，缺省 `'`）。
+    pub separator_key: Option<char>,
+
     /// 在飞的按需联想请求序号：结果到了排在第一页最前面，自动联想的照旧补在末尾。
     manual_prediction: Option<u64>,
 

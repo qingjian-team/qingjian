@@ -13,6 +13,7 @@ pub(in crate::surface) struct BaseCacheKey {
     pub(in crate::surface) mode: KeyboardMode,
     pub(in crate::surface) palette: MobilePalette,
     pub(in crate::surface) shift: ShiftState,
+    pub(in crate::surface) shift_as_separator: bool,
     pub(in crate::surface) chinese_mode: bool,
     pub(in crate::surface) language: InputLanguage,
     pub(in crate::surface) partner: InputLanguage,

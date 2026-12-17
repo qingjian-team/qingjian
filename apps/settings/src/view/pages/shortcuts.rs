@@ -7,7 +7,7 @@ use bamboo_slip::{
     section_title,
 };
 use qingjian_core::ModeKeys;
-use qingjian_platform::{HighlightKeys, KeyCombo, PAGE_KEY_OPTIONS, QuickSelectKeys};
+use qingjian_platform::{HighlightKeys, KeyCombo, PAGE_KEY_OPTIONS};
 
 use crate::i18n::{tr, tr_args};
 use crate::message::Message;
@@ -239,11 +239,13 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         )?));
     }
     let second_enabled = config.shortcut.select_second.is_some();
-    let second_default = if config.shortcut.select_third == Some(QuickSelectKeys::SECOND_DEFAULT) {
-        ","
-    } else {
-        ";"
-    };
+    let second_default = [";", ",", "\\"]
+        .into_iter()
+        .find(|s| {
+            let c = s.chars().next();
+            config.shortcut.select_third != c && config.shortcut.separator != c
+        })
+        .unwrap_or(";");
     let second_switch = switch(page, second_enabled).build(
         ui,
         theme,
@@ -273,11 +275,13 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
     });
 
     let third_enabled = config.shortcut.select_third.is_some();
-    let third_default = if config.shortcut.select_second == Some(QuickSelectKeys::THIRD_DEFAULT) {
-        ","
-    } else {
-        "'"
-    };
+    let third_default = ["'", ",", "\\"]
+        .into_iter()
+        .find(|s| {
+            let c = s.chars().next();
+            config.shortcut.select_second != c && config.shortcut.separator != c
+        })
+        .unwrap_or("'");
     let third_switch = switch(page, third_enabled).build(
         ui,
         theme,
@@ -304,6 +308,40 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         })?
     } else {
         Branch::leaf(third_head)
+    });
+
+    let separator_enabled = config.shortcut.separator.is_some();
+    let separator_default = ["'", "\\", "`"]
+        .into_iter()
+        .find(|s| {
+            let c = s.chars().next();
+            config.shortcut.select_second != c && config.shortcut.select_third != c
+        })
+        .unwrap_or("'");
+    let separator_switch = switch(page, separator_enabled).build(
+        ui,
+        theme,
+        "separator-key",
+        Message::set(
+            "shortcut",
+            "separator",
+            if separator_enabled {
+                ""
+            } else {
+                separator_default
+            },
+        ),
+    )?;
+    let separator_head = SettingRow::new(tr("shortcuts.separator"))
+        .info(tr("shortcuts.separator_info"))
+        .control(separator_switch)
+        .build(ui, theme)?;
+    rows.push(if separator_enabled {
+        branch(ui, page, "separator-key", separator_head, |ui| {
+            Ok(vec![recorder(ui, page, Shortcut::Separator, None, false)?])
+        })?
+    } else {
+        Branch::leaf(separator_head)
     });
     out.push(section_title(
         ui,

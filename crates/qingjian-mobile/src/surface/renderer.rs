@@ -431,12 +431,20 @@ impl KeyboardSurface {
 
         let closing_panel = self.last_panel.take().is_some();
 
+        let shift_as_separator = !frame.preedit.is_empty()
+            && frame.language == crate::session::InputLanguage::Chinese
+            && matches!(
+                frame.layout.mode,
+                crate::layout::KeyboardMode::Qwerty | crate::layout::KeyboardMode::Shuangpin
+            );
+
         let desired_base_key = BaseCacheKey {
             width_px: w,
             height_px: h,
             mode: frame.layout.mode,
             palette: *frame.palette,
             shift: frame.shift,
+            shift_as_separator,
             chinese_mode: frame.layout.metrics.chinese_mode,
             language: frame.language,
             partner: frame.partner,
@@ -502,6 +510,7 @@ impl KeyboardSurface {
                 frame.layout,
                 frame.palette,
                 frame.shift,
+                shift_as_separator,
                 frame.key_text_scale,
             );
             let base_pixmap = base_canvas.into_pixmap();

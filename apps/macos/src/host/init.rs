@@ -198,6 +198,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             next_word_keys: Some(KeyCombo::NEXT_WORD_DEFAULT),
             syllable_jump: true,
             quick_select: QuickSelectKeys::default(),
+            separator_key: Some(ShortcutConfig::SEPARATOR_DEFAULT),
             manual_prediction: None,
             candidate_translation: None,
             translation: None,

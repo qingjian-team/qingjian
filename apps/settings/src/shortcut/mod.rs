@@ -1,7 +1,7 @@
 //! 录快捷键：哪几项能录、按下的键能不能用（缺修饰键、跟别的撞了），以及各平台给人看的写法。
 
 use bamboo_slip::{KeyCode, KeyPress};
-use qingjian_platform::{CommitKey, Config, KeyCombo, Modifiers, QuickSelectKeys};
+use qingjian_platform::{CommitKey, Config, KeyCombo, Modifiers, QuickSelectKeys, ShortcutConfig};
 
 use crate::i18n::{tr, tr_args};
 use crate::support::Feature;
@@ -30,6 +30,8 @@ pub enum Shortcut {
     SelectSecond,
     /// 组句时直接上屏当前页第 3 个候选的符号键。
     SelectThird,
+    /// 组句时手动插入拼音音节分隔符的符号键。
+    Separator,
     /// 组句时切换单字模式（只在组句时拿走）。
     SingleChars,
     /// 组句时按词跳（只在组句时拿走）。
@@ -40,7 +42,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     #[cfg(test)]
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Translation,
         Self::TranslationSecond,
         Self::TranslateSelection,
@@ -54,6 +56,7 @@ impl Shortcut {
         Self::CommitRaw,
         Self::SelectSecond,
         Self::SelectThird,
+        Self::Separator,
         Self::SingleChars,
         Self::NextWord,
         Self::PickChar,
@@ -74,6 +77,7 @@ impl Shortcut {
             Self::CommitRaw => tr("shortcut.commit_raw"),
             Self::SelectSecond => tr("shortcut.select_second"),
             Self::SelectThird => tr("shortcut.select_third"),
+            Self::Separator => tr("shortcut.separator"),
             Self::SingleChars => tr("shortcut.single_chars"),
             Self::NextWord => tr("shortcut.next_word"),
             Self::PickChar => tr("shortcut.pick_char"),
@@ -96,6 +100,7 @@ impl Shortcut {
             Self::CommitRaw => ("shortcut", "commit_raw"),
             Self::SelectSecond => ("shortcut", "select_second"),
             Self::SelectThird => ("shortcut", "select_third"),
+            Self::Separator => ("shortcut", "separator"),
             Self::SingleChars => ("shortcut", "single_chars"),
             Self::NextWord => ("shortcut", "next_word"),
             Self::PickChar => ("shortcut", "pick_char"),
@@ -114,9 +119,11 @@ impl Shortcut {
             | Self::SingleChars
             | Self::NextWord
             | Self::PickChar => tr("shortcut.prompt_combo"),
-            Self::AuxCodeKey | Self::AuxCodeGatherKey | Self::SelectSecond | Self::SelectThird => {
-                tr("shortcut.prompt_symbol")
-            }
+            Self::AuxCodeKey
+            | Self::AuxCodeGatherKey
+            | Self::SelectSecond
+            | Self::SelectThird
+            | Self::Separator => tr("shortcut.prompt_symbol"),
             Self::CommitCandidate | Self::CommitRaw => tr("shortcut.prompt_commit"),
         }
     }
@@ -144,6 +151,10 @@ impl Shortcut {
             Self::SelectThird => shortcut
                 .select_third
                 .unwrap_or(QuickSelectKeys::THIRD_DEFAULT)
+                .to_string(),
+            Self::Separator => shortcut
+                .separator
+                .unwrap_or(ShortcutConfig::SEPARATOR_DEFAULT)
                 .to_string(),
             Self::SingleChars => combo_label(
                 shortcut
@@ -231,6 +242,7 @@ impl Shortcut {
                 if let Some(other) = [
                     (Self::SelectSecond, config.shortcut.select_second),
                     (Self::SelectThird, config.shortcut.select_third),
+                    (Self::Separator, config.shortcut.separator),
                 ]
                 .into_iter()
                 .find_map(|(other, bound)| (bound == Some(key)).then_some(other))
@@ -239,7 +251,7 @@ impl Shortcut {
                 }
                 Ok(key.to_string())
             }
-            Self::SelectSecond | Self::SelectThird => {
+            Self::SelectSecond | Self::SelectThird | Self::Separator => {
                 if modifiers.control || modifiers.option || modifiers.command {
                     return Err(tr("shortcut.need_symbol").to_owned());
                 }
@@ -272,12 +284,14 @@ impl Shortcut {
                 {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
-                let (other, other_key) = if self == Self::SelectSecond {
-                    (Self::SelectThird, config.shortcut.select_third)
-                } else {
-                    (Self::SelectSecond, config.shortcut.select_second)
-                };
-                if other_key == Some(key) {
+                if let Some(other) = [
+                    (Self::SelectSecond, config.shortcut.select_second),
+                    (Self::SelectThird, config.shortcut.select_third),
+                    (Self::Separator, config.shortcut.separator),
+                ]
+                .into_iter()
+                .find_map(|(other, bound)| (other != self && bound == Some(key)).then_some(other))
+                {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
                 Ok(key.to_string())
@@ -316,6 +330,7 @@ impl Shortcut {
                     if let Some(other) = [
                         (Self::SelectSecond, config.shortcut.select_second),
                         (Self::SelectThird, config.shortcut.select_third),
+                        (Self::Separator, config.shortcut.separator),
                     ]
                     .into_iter()
                     .find_map(|(other, bound)| (bound == Some(symbol)).then_some(other))
@@ -538,245 +553,4 @@ fn combo_label(combo: KeyCombo) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use bamboo_slip::Modifiers as Held;
-
-    fn press(key: &str, held: Held) -> KeyPress {
-        KeyPress::new(KeyCode::Character(key.to_owned()), held)
-    }
-
-    fn alt() -> Held {
-        Held {
-            alt: true,
-            ..Held::default()
-        }
-    }
-
-    #[test]
-    fn modifier_sets_must_be_held_and_distinct() {
-        let config = Config::default();
-        let (first, _) = config.shortcut.translation_keys();
-        assert!(
-            Shortcut::Translation
-                .accept(&press("1", Held::default()), &config)
-                .is_err()
-        );
-        // 第二组译词键不能跟第一组一样
-        let same = Held {
-            alt: first.option,
-            shift: first.shift,
-            control: first.control,
-            logo: first.command,
-            ..Held::default()
-        };
-        bamboo_slip_i18n::pin_locale("zh-Hans");
-        let clash = Shortcut::TranslationSecond.accept(&press("1", same), &config);
-        assert_eq!(clash, Err("跟「上屏第一个译词」重复了".to_owned()));
-        // 自己跟自己不算撞
-        assert_eq!(
-            Shortcut::Translation.accept(&press("1", same), &config),
-            Ok(first.key())
-        );
-    }
-
-    #[test]
-    fn translate_selection_needs_a_letter_and_aux_key_a_symbol() {
-        let config = Config::default();
-        assert_eq!(
-            Shortcut::TranslateSelection.accept(&press("T", alt()), &config),
-            Ok("option+t".to_owned())
-        );
-        assert!(
-            Shortcut::TranslateSelection
-                .accept(&press("t", Held::default()), &config)
-                .is_err()
-        );
-        assert_eq!(
-            Shortcut::AuxCodeKey.accept(&press("/", Held::default()), &config),
-            Ok("/".to_owned())
-        );
-        assert!(
-            Shortcut::AuxCodeKey
-                .accept(&press("a", Held::default()), &config)
-                .is_err()
-        );
-        assert!(
-            Shortcut::AuxCodeKey
-                .accept(&press("[", Held::default()), &config)
-                .is_err()
-        );
-        assert!(
-            Shortcut::AuxCodeKey
-                .accept(&press(";", alt()), &config)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn commit_keys_take_space_enter_or_symbols_and_must_not_clash() {
-        bamboo_slip_i18n::pin_locale("zh-Hans");
-        let config = Config::default();
-        let shift = Held {
-            shift: true,
-            ..Held::default()
-        };
-        let enter = |held| KeyPress::new(KeyCode::Enter, held);
-        assert_eq!(
-            Shortcut::CommitRaw.accept(&enter(shift), &config),
-            Ok("shift+enter".to_owned())
-        );
-        // 回车已经是「上屏敲的字母」，先得把它挪走
-        assert_eq!(
-            Shortcut::CommitCandidate.accept(&enter(Held::default()), &config),
-            Err("跟「上屏敲的字母」重复了".to_owned())
-        );
-        assert_eq!(
-            Shortcut::CommitCandidate.accept(&press(";", Held::default()), &config),
-            Err("「;」已经是辅码触发键".to_owned())
-        );
-        assert_eq!(
-            Shortcut::CommitCandidate.accept(&press("/", Held::default()), &config),
-            Ok("/".to_owned())
-        );
-        for bad in [
-            press("a", Held::default()),
-            press("1", Held::default()),
-            press("[", Held::default()),
-            KeyPress::new(KeyCode::Tab, Held::default()),
-            KeyPress::new(KeyCode::Space, alt()),
-        ] {
-            assert!(
-                Shortcut::CommitCandidate.accept(&bad, &config).is_err(),
-                "{bad:?}"
-            );
-        }
-        let mut moved = Config::default();
-        moved.shortcut.commit_candidate = CommitKey::Symbol('/');
-        assert!(
-            Shortcut::AuxCodeKey
-                .accept(&press("/", Held::default()), &moved)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn pronounce_recorder_takes_modified_letters() {
-        let config = Config::default();
-        let ctrl_alt = Held {
-            control: true,
-            alt: true,
-            ..Held::default()
-        };
-        assert_eq!(
-            Shortcut::Pronounce.accept(&press("p", ctrl_alt), &config),
-            Ok("control+option+p".to_owned())
-        );
-        // 缺省预测键是 Ctrl+Alt+J，不能重
-        assert!(
-            Shortcut::Pronounce
-                .accept(&press("j", ctrl_alt), &config)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn clipboard_hotkey_needs_two_modifiers_and_must_not_clash() {
-        bamboo_slip_i18n::pin_locale("zh-Hans");
-        let config = Config::default();
-        let ctrl_alt = Held {
-            control: true,
-            alt: true,
-            ..Held::default()
-        };
-        assert_eq!(
-            Shortcut::Clipboard.accept(&press("K", ctrl_alt), &config),
-            Ok("control+option+k".to_owned())
-        );
-        for held in [
-            Held::default(),
-            Held {
-                control: true,
-                ..Held::default()
-            },
-            Held {
-                shift: true,
-                ..Held::default()
-            },
-        ] {
-            assert!(
-                Shortcut::Clipboard
-                    .accept(&press("v", held), &config)
-                    .is_err()
-            );
-        }
-        assert_eq!(
-            Shortcut::Clipboard.accept(&press("j", ctrl_alt), &config),
-            Err(format!("跟「{}」重复了", Shortcut::Predict.title()))
-        );
-    }
-
-    #[test]
-    fn prediction_recorder_accepts_modified_letters_and_period() {
-        let config = Config::default();
-        assert_eq!(Shortcut::Predict.config_key(), ("shortcut", "predict"));
-        assert_eq!(
-            Shortcut::Predict.accept(&press("J", alt()), &config),
-            Ok("option+j".to_owned())
-        );
-        assert_eq!(
-            Shortcut::Predict.accept(&press(".", alt()), &config),
-            Ok("option+.".to_owned())
-        );
-        assert!(
-            Shortcut::Predict
-                .accept(&press("j", Held::default()), &config)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn quick_select_recorders_accept_symbols_and_check_conflicts() {
-        bamboo_slip_i18n::pin_locale("zh-Hans");
-        let mut config = Config::default();
-        // 辅码关着时 `;` 可直接录成选第 2 候选，`'` 可录成选第 3 候选
-        assert_eq!(
-            Shortcut::SelectSecond.accept(&press(";", Held::default()), &config),
-            Ok(";".to_owned())
-        );
-        assert_eq!(
-            Shortcut::SelectThird.accept(&press("'", Held::default()), &config),
-            Ok("'".to_owned())
-        );
-        // 辅码开着时不能与激活的辅码键撞
-        config.aux_code.enabled = true;
-        assert!(
-            Shortcut::SelectSecond
-                .accept(&press(";", Held::default()), &config)
-                .is_err()
-        );
-        assert_eq!(
-            Shortcut::SelectSecond.accept(&press(",", Held::default()), &config),
-            Ok(",".to_owned())
-        );
-        // 不能与彼此、翻页键、字母数字或带 Ctrl 组合撞
-        config.aux_code.enabled = false;
-        config.shortcut.select_second = Some(';');
-        assert!(
-            Shortcut::SelectThird
-                .accept(&press(";", Held::default()), &config)
-                .is_err()
-        );
-        for bad in [
-            press("a", Held::default()),
-            press("2", Held::default()),
-            press("[", Held::default()),
-            press(";", alt()),
-        ] {
-            assert!(
-                Shortcut::SelectSecond.accept(&bad, &config).is_err(),
-                "{bad:?}"
-            );
-        }
-    }
-}
+mod tests;
