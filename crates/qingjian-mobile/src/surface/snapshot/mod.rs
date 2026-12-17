@@ -247,6 +247,7 @@ pub(in crate::surface) fn panel_snapshot(
         width_px,
         height_px,
         preedit: frame.preedit.to_owned(),
+        preedit_pinned: frame.preedit_pinned,
         candidate_count: frame.all_candidates.len(),
         first_candidate: frame
             .all_candidates

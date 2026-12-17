@@ -141,3 +141,24 @@ fn fourteen_key_mixes_codes_with_pinned_letters() {
     assert!(complete_syllables("GAO", Keypad::Fourteen).contains(&"hao".to_owned()));
     assert!(spellings_from("BUGAO", 0, Keypad::Fourteen).contains(&"n".to_owned()));
 }
+
+#[test]
+fn pinned_syllable_is_never_resplit_into_partial_prefix() {
+    let (dag, tail) = lattice("hui'chao'zhi'hou", Keypad::Nine);
+    assert!(tail.is_empty());
+    // `chao` 从偏移 4 起：只能走完整边 `chao` 到偏移 9，绝不能拆出 `c` + `hao`
+    let chao_edges = dag.edges_at(4);
+    assert_eq!(chao_edges.len(), 1);
+    assert_eq!(chao_edges[0].position.len, 4);
+    assert_eq!(chao_edges[0].position.alternatives, vec!["chao"]);
+    assert_eq!(chao_edges[0].next, 9);
+    assert!(dag.edges_at(5).is_empty());
+
+    let (shapes, tail) = segment("hui'chao'zhi'hou", Keypad::Nine);
+    assert!(tail.is_empty());
+    assert_eq!(shapes.len(), 1);
+    assert_eq!(
+        alternatives(&shapes[0]),
+        vec![vec!["hui"], vec!["chao"], vec!["zhi"], vec!["hou"]]
+    );
+}

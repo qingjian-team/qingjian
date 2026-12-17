@@ -46,6 +46,28 @@ impl Lattice {
                 continue;
             }
             let pinned_here = start == 0 || bytes[start - 1] == b'\'';
+            // 手动选定的整段拼音音节（如 `hui'chao'zhi'hou` 里的 `chao`）锁死为单条边，
+            // 不再把它的真前缀（如 `c`）拆成简拼边与后半段（`hao`）二次竞争。
+            if pinned_here {
+                let seg_end = bytes[start..]
+                    .iter()
+                    .position(|&b| b == b'\'')
+                    .map_or(n, |offset| start + offset);
+                if seg_end > start
+                    && seg_end - start <= MAX_SYLLABLE_LEN
+                    && bytes[start..seg_end].iter().all(u8::is_ascii_lowercase)
+                    && let Some(position) =
+                        table.position(&input[start..seg_end], start, seg_end == n, true)
+                {
+                    let next = skip_separators(bytes, seg_end);
+                    reachable[next] = true;
+                    if complete_reachable[start] {
+                        complete_reachable[next] = true;
+                    }
+                    raw_edges[start].push(LatticeEdge { position, next });
+                    continue;
+                }
+            }
             let limit = (start + MAX_SYLLABLE_LEN).min(n);
             for raw_end in start + 1..=limit {
                 if bytes[raw_end - 1] == b'\'' {

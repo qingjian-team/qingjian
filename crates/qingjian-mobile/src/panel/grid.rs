@@ -30,6 +30,7 @@ pub(in crate::panel) fn draw_candidate_grid(
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     preedit: &str,
+    preedit_pinned: (usize, usize),
     candidates: &[DisplayCandidate],
     single_chars: bool,
     scroll_y: f32,
@@ -61,13 +62,30 @@ pub(in crate::panel) fn draw_candidate_grid(
         palette.text_gamma,
     );
     let psz = painter.measure(preedit, &preedit_style);
-    painter.draw(
-        canvas,
-        preedit,
-        &preedit_style,
-        16.0 * scale,
-        cy - psz.height * 0.5,
-    );
+    let origin_x = 16.0 * scale;
+    let origin_y = cy - psz.height * 0.5;
+    painter.draw(canvas, preedit, &preedit_style, origin_x, origin_y);
+    let chars: Vec<char> = preedit.chars().collect();
+    let pin_end = preedit_pinned.1.min(chars.len());
+    let pin_start = preedit_pinned.0.min(pin_end);
+    if pin_start < pin_end {
+        let prefix_start: String = chars[..pin_start].iter().collect();
+        let prefix_end: String = chars[..pin_end].iter().collect();
+        let x0 = if pin_start == 0 {
+            0.0
+        } else {
+            painter.measure(&prefix_start, &preedit_style).width
+        };
+        let x1 = painter.measure(&prefix_end, &preedit_style).width;
+        let ul_h = (1.25 * scale).max(1.0);
+        canvas.fill_rect(
+            origin_x + x0,
+            origin_y + psz.height - ul_h,
+            (x1 - x0).max(1.0),
+            ul_h,
+            palette.gloss,
+        );
+    }
 
     for (label, rect, selected) in [
         ("全部", all_rect, !single_chars),

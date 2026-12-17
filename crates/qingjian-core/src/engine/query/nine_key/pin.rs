@@ -55,7 +55,12 @@ impl Engine {
     pub(in crate::engine) fn unpin_nine_key(&mut self) -> bool {
         let text = self.composition.text();
         let cursor = self.composition.cursor();
-        if !self.nine_key || cursor == 0 {
+        if !self.nine_key
+            || self.english_mode
+            || self.question_mode()
+            || self.expression_mode()
+            || cursor == 0
+        {
             return false;
         }
         let (before, after) = text.split_at(cursor);

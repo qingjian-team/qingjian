@@ -36,6 +36,7 @@ pub(in crate::surface) struct PanelSnapshot {
     pub(in crate::surface) width_px: u32,
     pub(in crate::surface) height_px: u32,
     pub(in crate::surface) preedit: String,
+    pub(in crate::surface) preedit_pinned: (usize, usize),
     pub(in crate::surface) candidate_count: usize,
     pub(in crate::surface) first_candidate: String,
     pub(in crate::surface) catalog_len: usize,

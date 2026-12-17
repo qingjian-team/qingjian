@@ -659,3 +659,42 @@ fn english_mixed_input_finds_words_and_respects_options() {
     assert_ne!(texts_of(&woj)[0], "XML");
     assert!(texts_of(&woj).contains(&"XML"));
 }
+
+#[test]
+fn pinned_syllable_is_not_hijacked_by_abbreviated_resplit_sentence() {
+    // 复现真实 bug：九键手动选定 `hui'chao'zhi'hou` 后，已选定的 `chao` 不得被拆成 `c'hao` 拼出「灰常好之后」
+    let dict = Dictionary::parse(
+        "灰\thui\t5000\n潮\tchao\t3000\n灰潮\thui chao\t1000\n之后\tzhi hou\t9000\n灰常\thui chang\t90000\n好\thao\t90000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dict);
+    engine.set_nine_key(true);
+    let q = query(&mut engine, "hui'chao'zhi'hou");
+    assert_eq!(texts_of(&q)[0], "灰潮之后");
+    assert_eq!(q.marked_text(), "hui'chao'zhi'hou");
+}
+
+#[test]
+fn nine_key_backspace_does_not_unpin_letters_in_english_or_question_mode() {
+    let dict = Dictionary::parse("好\thao\t5000\n").unwrap();
+    let english = WordList::parse("hello\thello\t5000\n").unwrap();
+    let mut engine = Engine::new(dict).with_english(english);
+    engine.set_nine_key(true);
+
+    // 九宫格切英文 26 键时 engine.nine_key 仍为真，按退格只删末字母，不得把整串字母退回成九键数字
+    engine.set_english_mode(true);
+    for ch in "hello".chars() {
+        engine.push(ch);
+    }
+    engine.backspace(false);
+    assert_eq!(engine.composition().text(), "hell");
+
+    // 问字模式同样不得把字母转成数字
+    engine.clear();
+    engine.set_english_mode(false);
+    for ch in "umumu".chars() {
+        engine.push(ch);
+    }
+    engine.backspace(false);
+    assert_eq!(engine.composition().text(), "umum");
+}

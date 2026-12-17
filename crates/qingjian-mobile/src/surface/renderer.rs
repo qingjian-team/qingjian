@@ -407,6 +407,7 @@ impl KeyboardSurface {
                 frame.palette,
                 frame.panel,
                 frame.preedit,
+                frame.preedit_pinned,
                 frame.all_candidates,
                 frame.single_chars,
                 frame.primary_mode,

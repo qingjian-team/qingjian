@@ -87,6 +87,25 @@ pub(crate) fn segment_with_table<'a>(input: &'a str, table: &CodeTable) -> (Vec<
         let limit = (start + MAX_SYLLABLE_LEN).min(bytes.len());
         // 拼音列选定的音节从开头或 `'` 后起；叹词读法只在这里认，不从 zhang 中间切出 ng
         let pinned_here = start == 0 || bytes[start - 1] == b'\'';
+        if pinned_here {
+            let seg_end = bytes[start..]
+                .iter()
+                .position(|&b| b == b'\'')
+                .map_or(bytes.len(), |offset| start + offset);
+            if seg_end > start
+                && seg_end - start <= MAX_SYLLABLE_LEN
+                && bytes[start..seg_end].iter().all(u8::is_ascii_lowercase)
+                && let Some(position) =
+                    table.position(&input[start..seg_end], start, seg_end == bytes.len(), true)
+            {
+                let extended: Vec<Shape> = reached[start]
+                    .iter()
+                    .map(|shape| shape.extended(position.clone()))
+                    .collect();
+                merge(&mut reached[seg_end], extended);
+                continue;
+            }
+        }
         for end in start + 1..=limit {
             if bytes[end - 1] == b'\'' {
                 break;
