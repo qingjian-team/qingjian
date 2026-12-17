@@ -5,4 +5,4 @@ mod composition;
 pub mod daily;
 pub mod secrets;
 
-pub use composition::CompositionTrace;
+pub use composition::{CompositionTrace, SLOW_MESSAGE};

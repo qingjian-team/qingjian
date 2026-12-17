@@ -1,4 +1,5 @@
 use std::io::{Read, Write};
+use std::time::{Duration, Instant};
 
 use qingjian_platform::protocol::{
     ClientMessage, Frame, IndicatorCommand, InputSettings, KeyEvent, PROTOCOL_VERSION, ScreenRect,
@@ -235,9 +236,26 @@ impl<S: Read + Write> EngineClient<S> {
         Ok(())
     }
 
-    /// 一问一答；对端在帧边界关闭算 [`ClientError::Closed`]。
+    /// 一问一答；对端在帧边界关闭算 [`ClientError::Closed`]。往返慢了记日志（含 Server 处理与管道排队）。
     fn call(&mut self, message: &ClientMessage) -> Result<ServerMessage, ClientError> {
+        let started = Instant::now();
         self.send(message)?;
-        read_message(&mut self.stream)?.ok_or(ClientError::Closed)
+        let reply = read_message(&mut self.stream)?.ok_or(ClientError::Closed);
+        report_round_trip(message, started.elapsed());
+        reply
     }
 }
+
+/// 往返慢了写进 DLL 日志，环节名只到消息种类。DLL 日志只在 Windows 上有，别的平台（单测）不记。
+#[cfg(windows)]
+fn report_round_trip(message: &ClientMessage, elapsed: Duration) {
+    let stage = match message {
+        ClientMessage::Key { .. } => "round-trip key",
+        ClientMessage::Poll { .. } => "round-trip poll",
+        _ => "round-trip other",
+    };
+    crate::com::log::slow(stage, elapsed);
+}
+
+#[cfg(not(windows))]
+fn report_round_trip(_: &ClientMessage, _: Duration) {}

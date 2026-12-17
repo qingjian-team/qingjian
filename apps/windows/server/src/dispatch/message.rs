@@ -7,6 +7,8 @@ use qingjian_platform::protocol::{
 
 use std::time::Instant;
 
+use qingjian_platform::logs::SLOW_MESSAGE;
+
 use super::Router;
 use super::key::Effect;
 use super::session::SessionInfo;
@@ -239,14 +241,17 @@ impl Router {
             tracing::debug!(
                 ?session,
                 request = self.selection_seq,
-                "翻译选中文字：请 DLL 读选区"
+                "translate selection: asking DLL for the selection"
             );
             return ServerMessage::RequestSelection {
                 session,
                 request: self.selection_seq,
             };
         }
-        let (commit, outcome) = match self.apply_key(&event) {
+        let started = Instant::now();
+        let effect = self.apply_key(&event);
+        let applied = started.elapsed();
+        let (commit, outcome) = match effect {
             Effect::Changed(commit) => {
                 if !event.modifiers.vietnamese_mode {
                     self.recompose();
@@ -263,11 +268,25 @@ impl Router {
         };
         // 选词没选完一段拼音时 Core 把词留在组句里、上屏文本是空串：不让 DLL 结束组句
         let commit = commit.filter(|text| !text.is_empty());
+        let composed = started.elapsed();
         self.poll_prediction();
         self.engine.tick_panel_translation(Instant::now());
+        let polled = started.elapsed();
         // 自绘窗吃未降级的帧；发给 DLL 的那份按老协议降级（见 composed 的 current_frame）
         let shown = self.self_drawn_frame();
+        let framed = started.elapsed();
         self.reconcile_candidates(&shown);
+        let drawn = started.elapsed();
+        if drawn >= SLOW_MESSAGE {
+            tracing::warn!(
+                apply_ms = applied.as_millis() as u64,
+                recompose_ms = (composed - applied).as_millis() as u64,
+                poll_ms = (polled - composed).as_millis() as u64,
+                frame_ms = (framed - polled).as_millis() as u64,
+                draw_ms = (drawn - framed).as_millis() as u64,
+                "slow key breakdown"
+            );
+        }
         ServerMessage::KeyResult {
             session,
             outcome,
