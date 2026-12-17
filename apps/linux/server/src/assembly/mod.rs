@@ -70,9 +70,9 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         &download_dirs,
         &spec.dictionaries,
     ));
-    // 用户导入的年号表：路径交给引擎按 mtime 热加载，设置页导入 / 移除之后不必重启
-    if let Some(user) = &spec.user {
-        engine.watch_reigns(user.reigns());
+    // 随包年号表（qingjian-dicts official/reigns）：启动时读一次，不热加载
+    if let Some(path) = &spec.bundled_reigns {
+        engine.load_reigns(path);
     }
     engine.set_blocked_words(spec.dictionaries.blocked.clone());
     engine.set_base_words(spec.dictionaries.base);

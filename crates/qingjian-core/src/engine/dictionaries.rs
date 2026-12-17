@@ -42,56 +42,27 @@ impl Engine {
         self.blocked.len() != before
     }
 
-    /// 设置年号表（用户导入的 `custom/reigns.tsv`）。空表等同没有。
+    /// 设置年号表。空表等同没有。
     pub fn set_reigns(&mut self, table: crate::shortcut::ReignTable) {
         *self.reigns.get_mut() = (!table.is_empty()).then_some(table);
         self.invalidate_choice_snapshot();
     }
 
-    /// 接上用户导入的 `custom/reigns.tsv`：先读一次，之后每次 [`Engine::query`] 前按 mtime 重读。
-    ///
-    /// 设置页导入或移除之后不必重启 —— 与页面文案「改完自动生效」一致。
-    pub fn watch_reigns(&mut self, path: impl Into<std::path::PathBuf>) {
-        self.reign_source = Some(super::ReignSource {
-            path: path.into(),
-            mtime: std::cell::Cell::new(None),
-        });
-        self.refresh_reigns();
-    }
-
-    /// 年号表文件变了就重读，没变（或没接文件）什么都不做。
-    ///
-    /// 读不出来、格式坏只在日志里记一句：文件刚被写坏时保留上一条能用的表，
-    /// 别让「存了个半截」把年号功能整个关掉。文件被删掉（设置页移除）才算关掉。
-    pub fn refresh_reigns(&self) {
-        let Some(source) = &self.reign_source else {
-            return;
-        };
-        let mtime = std::fs::metadata(&source.path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
-        if mtime == source.mtime.get() {
-            return;
-        }
-        source.mtime.set(mtime);
-        match std::fs::read_to_string(&source.path) {
+    /// 读随包年号表（启动时读一次；之后不热加载）。读不出来或格式坏只记日志，年号功能留空。
+    pub fn load_reigns(&mut self, path: impl AsRef<std::path::Path>) {
+        let path = path.as_ref();
+        match std::fs::read_to_string(path) {
             Ok(text) => match crate::shortcut::ReignTable::parse(&text) {
                 Ok(table) => {
-                    tracing::info!(path = %source.path.display(), rows = table.len(), "reign table loaded");
-                    *self.reigns.borrow_mut() = (!table.is_empty()).then_some(table);
-                    self.invalidate_choice_snapshot();
+                    tracing::info!(path = %path.display(), rows = table.len(), "reign table loaded");
+                    self.set_reigns(table);
                 }
                 Err(error) => {
-                    tracing::warn!(path = %source.path.display(), %error, "reign table rejected");
+                    tracing::warn!(path = %path.display(), %error, "reign table rejected");
                 }
             },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                // 设置页把表移除了：功能跟着关掉
-                *self.reigns.borrow_mut() = None;
-                self.invalidate_choice_snapshot();
-            }
             Err(error) => {
-                tracing::warn!(path = %source.path.display(), %error, "reign table unreadable");
+                tracing::warn!(path = %path.display(), %error, "reign table unreadable");
             }
         }
     }

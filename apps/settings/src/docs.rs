@@ -259,6 +259,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Shortcuts,
+        "shortcuts.expression",
+        "input/shortcuts",
+        "换前缀字母",
+    ),
+    (
+        PageId::Shortcuts,
         "shortcuts.lookup",
         "cloud/question-and-translate",
         "问字",
@@ -304,12 +310,6 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "dictionaries.import",
         "personalize/dictionaries",
         "导入自己的词库",
-    ),
-    (
-        PageId::Expression,
-        "shortcuts.expression",
-        "input/shortcuts",
-        "换前缀字母",
     ),
     (PageId::Cloud, "cloud.enabled", "cloud/index", "开启"),
     (
@@ -373,7 +373,6 @@ const PAGES: &[(PageId, &str, &str)] = &[
     (PageId::Shortcuts, "personalize/keys-settings", ""),
     (PageId::Phrases, "personalize/phrases", ""),
     (PageId::Dictionaries, "personalize/dictionaries", ""),
-    (PageId::Expression, "personalize/reigns", ""),
     (PageId::Cloud, "cloud/index", ""),
     (PageId::Stats, "learning/statistics", ""),
     (PageId::Vocabulary, "learning/vocabulary", ""),

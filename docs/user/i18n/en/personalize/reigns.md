@@ -10,41 +10,28 @@ you typed:
 
 | Input | Reign form | Lunar form |
 |---|---|---|
-| `v1632` (year) | 崇祯五年 | 农历一六三二年 |
-| `v1632.6` (month) | 崇祯五年五月 | 农历一六三二年五月 |
-| `v1632.6.24` (day) | 崇祯五年五月初六 | 农历一六三二年五月初六 |
+| `v1632` (year) | 天聪六年、崇祯五年 | 农历一六三二年 |
+| `v1632.6` (month) | one group for each of April and May: 天聪六年…, 崇祯五年… | 农历一六三二年四月、农历一六三二年五月 |
+| `v1632.6.24` (day) | 天聪六年五月初七、崇祯五年五月初七 | 农历一六三二年五月初七 |
 
 - A Gregorian month can span two or three lunar months; all of them are listed (`v1949.2` → 正月 and 二月, `v2000.7` → 五月, 六月 and 七月)
-- Lunar forms need no table; reign forms need one (see below)
-- The year a dynasty changes is split by month: before March 1644 it is still Chongzhen,
-  from April it is Shunzhi
+- Lunar forms need no table; the reign table **ships with the app** — there is nothing to import
+- Reign changes follow the **lunar month**: 1 May 1644 is still lunar March and belongs to Chongzhen 17; Shunzhi 1 starts on 6 May 1644 (lunar April 1). Thus `v1644.5` spans lunar March and April and lists both reigns, while `v1644.6` lists Shunzhi only
+- When several regimes coexist in one Gregorian year (Sixteen Kingdoms, Northern and Southern Dynasties, Five Dynasties and Ten Kingdoms, Song/Liao/Jin, etc.), their reigns are listed for the lunar months they cover; a reign name shared by different regimes is printed once
 
-## Why you supply the table
-
-Ready-made reign tables (Shanghai Library open data, DDBC and others) are published under
-**CC BY-NC-SA**, which conflicts with this program's GPL-3.0-or-later licence: the
-non-commercial clause alone rules it out. So the table never ships with the installer —
-you prepare it, you import it.
-
-## Format
-
-Tab-separated TSV, seven columns; a header row is skipped:
+Examples:
 
 ```
-dynasty	reign	monarch	start_year	start_month	end_year	end_month
-明	崇祯	思宗	1628	1	1644	3
-清	顺治	世祖	1644	4	1661	1
+v1949        →  农历一九四九年 / 民国三十八年
+v1949.2      →  农历一九四九年正月、农历一九四九年二月
+                民国三十八年、民国三十八年正月、民国三十八年二月
+v1949.2.8    →  农历一九四九年正月十一 / 民国三十八年正月十一
 ```
 
-- `start_month` / `end_month` are the Gregorian months in which the reign began and ended
-- write `1` and `12` when the ruler held the throne all year; write `0` if unsure
-- no spaces inside the reign name
+## Source and licence
 
-## Importing
+The table is `official/reigns/reigns` in [qingjian-dicts](https://github.com/qingjian-team/qingjian-dicts), bundled with the input method. It is compiled from the Chinese Wikipedia [List of Chinese era names](https://zh.wikipedia.org/wiki/中国年号列表) (retrieved 2026-12-17), published under **CC BY-SA 4.0**, attribution: Chinese Wikipedia contributors. It does not use the CC BY-NC-SA Shanghai Library open data, DDBC, or similar non-commercial reign tables.
 
-Settings → Reign → “导入年号表…”. The file is copied to
-`%APPDATA%\Qingjian\custom\reigns.tsv`; it is validated on import and a bad row
-reports its line number and reason. “移除” deletes that copy.
+The table covers the Western Han (140 BCE) through the Republic of China (1949), including regimes that coexisted in the same year. Wikipedia rows whose dates are unknown (“?”), whose title is missing, or whose start and end contradict each other were not included; the short-lived self-proclaimed monarchies of the Republican era (Hongxian, Datong, Kangde, etc.) were not included either, and one Republic of China row was added. Where Wikipedia gives only years, the reign is treated as covering the whole year; the change months for Chongzhen, Shunzhi, Kangxi and Qianlong were filled in from the historical record.
 
-“查看数据来源” opens the Shanghai Library open-data page for reign titles:
-<https://data.library.sh.cn/dynasty/>.
+Field definitions, compilation notes and the licence text are in [`official/reigns/reigns/README.md`](https://github.com/qingjian-team/qingjian-dicts/tree/main/official/reigns/reigns) in the dictionary repository.

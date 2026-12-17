@@ -46,19 +46,14 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
     ];
     rows.extend(extra_keys(ui, page, &labels)?);
     rows.extend([
+        SettingRow::new(tr("shortcuts.expression"))
+            .info(tr("shortcuts.expression_info"))
+            .control(mode_key(ui, page, "expression", mode.expression)?)
+            .build(ui, theme)?,
         SettingRow::new(tr("shortcuts.lookup"))
             .info(tr("shortcuts.lookup_info"))
             .control(mode_key(ui, page, "question", mode.question)?)
             .build(ui, theme)?,
-        toggle_info(
-            ui,
-            page,
-            tr("shortcuts.calendar_first"),
-            Some(tr("shortcuts.calendar_first_info")),
-            ("general", "calendar_shortcuts_first"),
-            config.general.calendar_shortcuts_first,
-            false,
-        )?,
         toggle_info(
             ui,
             page,
@@ -68,7 +63,27 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             mode.question_mark,
             false,
         )?,
+        toggle_info(
+            ui,
+            page,
+            tr("shortcuts.calendar_first"),
+            Some(tr("shortcuts.calendar_first_info")),
+            ("general", "calendar_shortcuts_first"),
+            config.general.calendar_shortcuts_first,
+            false,
+        )?,
     ]);
+    if Feature::VClipboardArg.here() {
+        rows.push(toggle_info(
+            ui,
+            page,
+            tr("shortcuts.v_clipboard_cb"),
+            Some(tr("shortcuts.v_clipboard_cb_info")),
+            ("general", "v_mode_clipboard_cb"),
+            config.general.v_mode_clipboard_cb,
+            false,
+        )?);
+    }
     out.push(section_title(ui, theme, tr("shortcuts.section_paging"))?);
     out.push(group(ui, theme, &rows)?);
 
@@ -499,7 +514,7 @@ fn page_key_boxes(
     )
 }
 
-pub(crate) fn mode_key(
+fn mode_key(
     ui: &mut Ui<Message>,
     page: &Page,
     key: &'static str,

@@ -1,4 +1,4 @@
-//! v 模式查日期时补年号写法：表由用户导入，这里直接喂一张小表。
+//! v 模式查日期时补年号写法：随包表由平台启动时载入，这里直接喂一张小表。
 
 use crate::dictionary::Dictionary;
 use crate::engine::Engine;
@@ -58,7 +58,18 @@ fn the_month_decides_whose_year_it_is() {
         "{early:?}"
     );
 
-    let late = texts(&mut engine, "v1644.5.1");
+    // 1644-05-01 还是农历三月，仍在崇祯十七年；闰/农历四月（公历 5 月 6 日）起才是顺治。
+    let still_ming = texts(&mut engine, "v1644.5.1");
+    assert!(
+        still_ming.iter().any(|t| t.starts_with("崇祯十七年")),
+        "{still_ming:?}"
+    );
+    assert!(
+        !still_ming.iter().any(|t| t.starts_with("顺治元年")),
+        "{still_ming:?}"
+    );
+
+    let late = texts(&mut engine, "v1644.6.1");
     assert!(late.iter().any(|t| t.starts_with("顺治元年")), "{late:?}");
     assert!(
         !late.iter().any(|t| t.starts_with("崇祯十七年")),
@@ -200,49 +211,79 @@ fn lunar_forms_do_not_need_a_table() {
 }
 
 #[test]
-fn reign_table_reloads_when_the_file_changes() {
-    use std::time::{Duration, SystemTime};
-
+fn reign_table_loads_once_and_is_not_hot_reloaded() {
     let dir = std::env::temp_dir().join(format!("qingjian-reigns-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("reigns.tsv");
     std::fs::write(&path, TABLE).unwrap();
 
     let mut engine = Engine::new(dictionary());
-    engine.watch_reigns(path.as_path());
+    engine.load_reigns(path.as_path());
     let first = texts(&mut engine, "v1632.6.24");
     assert!(
         first.iter().any(|text| text.starts_with("崇祯五年")),
         "{first:?}"
     );
 
-    // 设置页换了一张表：不必重启，下一次查询就用新的
+    // 启动后文件再变也不重读：随包表只在启动时载入一次
     std::fs::write(
         &path,
         "朝代\t年号\t君主\t起年\t起月\t止年\t止月\n明\t天启\t熹宗\t1621\t1\t1627\t12\n",
     )
     .unwrap();
-    // 同一时钟刻内连写两次，mtime 可能一样；显式往后推一点，测的是「按 mtime 重读」这件事
-    let file = std::fs::File::options().write(true).open(&path).unwrap();
-    file.set_modified(SystemTime::now() + Duration::from_secs(5))
-        .unwrap();
-    // 换成天启任内的年份查：新表里 1632 不在任何年号覆盖范围内
-    let second = texts(&mut engine, "v1625.6.24");
+    let second = texts(&mut engine, "v1632.6.24");
     assert!(
-        second.iter().any(|text| text.starts_with("天启")),
+        second.iter().any(|text| text.starts_with("崇祯五年")),
         "{second:?}"
     );
     assert!(
-        !second.iter().any(|text| text.starts_with("崇祯")),
-        "旧表不该还留着：{second:?}"
+        !second.iter().any(|text| text.starts_with("天启")),
+        "启动后改文件不该影响已经载入的表：{second:?}"
     );
 
-    // 设置页移除表：文件没了，年号也跟着关掉
+    // 文件删了也不影响已经载入的表
     std::fs::remove_file(&path).unwrap();
     let third = texts(&mut engine, "v1632.6.24");
     assert!(
-        !third.iter().any(|text| text.starts_with("天启")),
-        "移除之后不该再出年号：{third:?}"
+        third.iter().any(|text| text.starts_with("崇祯五年")),
+        "{third:?}"
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn bundled_table_if_present_parses_and_handles_key_boundaries() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data/generated/reigns.tsv");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return; // 仓库不提交生成数据；没跑 data-fetch 时跳过
+    };
+    let table = ReignTable::parse(&text).expect("随包年号表能读");
+    assert!(
+        table.len() > 1000,
+        "随包年号表应覆盖历代主要年号：{} 条",
+        table.len()
+    );
+    let mut engine = Engine::new(dictionary());
+    engine.set_reigns(table);
+    let still_ming = texts(&mut engine, "v1644.5.1");
+    assert!(
+        still_ming.iter().any(|t| t.starts_with("崇祯十七年")),
+        "{still_ming:?}"
+    );
+    assert!(
+        !still_ming.iter().any(|t| t.starts_with("顺治元年")),
+        "{still_ming:?}"
+    );
+    let qing = texts(&mut engine, "v1644.6.1");
+    assert!(qing.iter().any(|t| t.starts_with("顺治元年")), "{qing:?}");
+    assert!(
+        !qing.iter().any(|t| t.starts_with("崇祯十七年")),
+        "{qing:?}"
+    );
+    let republic = texts(&mut engine, "v1949.2.8");
+    assert!(
+        republic.iter().any(|t| t == "民国三十八年正月十一"),
+        "{republic:?}"
+    );
 }

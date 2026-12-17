@@ -35,7 +35,7 @@ RAW_HOSTS = (
 # 壳认得的 .qj 格式版本；词库仓库升了格式要先改壳再改这里
 QJ_FORMAT = 1
 # 装成的文件名缺省是 `<id>.qj`，附加词库放 dicts/、形码方案放 schemes/（id 就是方案 id）、辅码码表放 codes/；基础词库沿用壳一直找的 dict.qj，成语词库沿用配置 `[dictionaries] domains` 里的 idioms
-NAMES = {"base": "dict.qj", "domain-idioms": "idioms.qj"}
+NAMES = {"base": "dict.qj", "domain-idioms": "idioms.qj", "reigns": "reigns.tsv"}
 
 
 def read_lock() -> list[tuple[str, str, str]]:
@@ -98,17 +98,22 @@ def update() -> None:
     index = json.loads(fetch_bytes([f"{host}/index.json" for host in RAW_HOSTS]))
     lines = ["# 随包词库：tools/release/dicts-fetch.py --update 按词库仓库 index.json 的 bundled 写，不要手改", "# 标签 = .qjz 的 SHA-256 装成的文件（相对 data/generated/）"]
     for entry in index["bundled"]:
-        if entry["qj_format"] != QJ_FORMAT:
-            sys.exit(f"{entry['tag']} 是 .qj 格式 {entry['qj_format']}，壳只认 {QJ_FORMAT}")
+        if entry["kind"] == "reigns":
+            if entry["qj_format"] != 0:
+                sys.exit(f"{entry['tag']} 是年号表（纯 TSV），格式应记 0，实际是 {entry['qj_format']}")
+            installed = "reigns.tsv"
+        else:
+            if entry["qj_format"] != QJ_FORMAT:
+                sys.exit(f"{entry['tag']} 是 .qj 格式 {entry['qj_format']}，壳只认 {QJ_FORMAT}")
+            installed = NAMES.get(entry["id"], f"{entry['id']}.qj")
+            if entry["kind"] == "extra":
+                installed = f"dicts/{installed}"
+            elif entry["kind"] == "scheme":
+                installed = f"schemes/{installed}"
+            elif entry["kind"] == "codes":
+                installed = f"codes/{installed}"
         manifest = json.loads(fetch_bytes([f"{host}/{entry['tag']}/manifest.json" for host in RELEASE_HOSTS]))
         part = next(part for part in manifest["parts"] if part["name"] == f"{entry['id']}.qjz")
-        installed = NAMES.get(entry["id"], f"{entry['id']}.qj")
-        if entry["kind"] == "extra":
-            installed = f"dicts/{installed}"
-        elif entry["kind"] == "scheme":
-            installed = f"schemes/{installed}"
-        elif entry["kind"] == "codes":
-            installed = f"codes/{installed}"
         lines.append(f"{entry['tag']} = {part['sha256']} {installed}")
         print(lines[-1])
     # 按字节写：write_text 在 Windows 上会把换行写成 CRLF，整个锁文件都算改了

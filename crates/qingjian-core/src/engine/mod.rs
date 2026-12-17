@@ -96,12 +96,6 @@ use crate::traditional::Traditional;
 
 use commit::CommitChain;
 
-/// 年号表文件的热加载状态：记住 `custom/reigns.tsv` 的路径与上次读到时的 mtime。
-struct ReignSource {
-    path: std::path::PathBuf,
-    mtime: std::cell::Cell<Option<std::time::SystemTime>>,
-}
-
 pub struct Engine {
     /// 静态词库。
     dictionary: Dictionary,
@@ -121,12 +115,8 @@ pub struct Engine {
     /// 剪贴板文本的来源；壳注入，Core 不碰系统接口。缺省什么也读不到。
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
-    /// 用户导入的年号表（`custom/reigns.tsv`）。不随包，缺省为空；接上文件之后
-    /// 按 mtime 热加载（见 [`Self::watch_reigns`]），所以用 `RefCell` 包一层。
+    /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
     reigns: std::cell::RefCell<Option<crate::shortcut::ReignTable>>,
-
-    /// 年号表的热加载来源（`custom/reigns.tsv` 的路径与 mtime）；没接文件时为 `None`。
-    reign_source: Option<ReignSource>,
 
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
@@ -651,7 +641,6 @@ impl Engine {
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
             reigns: std::cell::RefCell::new(None),
-            reign_source: None,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),

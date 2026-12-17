@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     在 Windows 上打青简安装包：release 构建三个产物 + 用 Inno Setup 编 qingjian.iss。
 .DESCRIPTION
@@ -50,6 +50,7 @@ $data = @(
     'data\generated\english-ipa.qj',
     'data\generated\vietnamese.qj',
     'data\generated\vietnamese-chinese.qj',
+    'data\generated\reigns.tsv',
     'data\generated\dicts\idioms.qj',
     'data\generated\dicts\general.qj',
     'data\generated\schemes\wubi86.qj',

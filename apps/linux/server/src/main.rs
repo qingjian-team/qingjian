@@ -56,6 +56,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .collect(),
         language_model: LanguageModelFiles::find(&root.join("data/generated")),
         bundled_dicts_dir: Some(root.join("data/generated/dicts")),
+        bundled_reigns: paths::generated(&root, "reigns.tsv"),
         dictionaries: config.dictionaries.clone(),
         user: Some(user.clone()),
         input_log: config.general.input_log,

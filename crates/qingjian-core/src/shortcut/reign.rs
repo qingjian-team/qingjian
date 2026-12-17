@@ -1,8 +1,8 @@
-//! 用户自备的年号表。
+//! 随包的年号表（qingjian-dicts `official/reigns/reigns`，CC BY-SA 4.0）。
 //!
-//! 年号与改元日期是史实，但成型的年号表（上海图书馆开放数据、DDBC 等）多挂在
-//! **CC BY-NC-SA** 一类与 GPL 不兼容的协议下，不能随包进仓库。所以这里只放
-//! 「读表 + 换算」的代码：表由用户在设置里导入，放在配置目录的 `custom/reigns.tsv`。
+//! 这里只放「读表 + 换算」的代码；表由平台启动时读一次（[`Engine::load_reigns`]），
+//! 不接受用户导入，也不热加载。年号哪年起始、改元在哪个月是史实，成型的年号表要选
+//! 许可兼容的来源，随包的表从中文维基百科《中国年号列表》整理。
 //!
 //! 列（制表符分隔，首行可写表头）：
 //!
@@ -11,9 +11,9 @@
 //! 明    崇祯  思宗  1628  1     1644  3
 //! ```
 //!
-//! `起月` / `止月` 是改元与改元结束所在的公历月份；该年从年初就在位就写 1 与 12，
-//! 不知道也写 0（按整年在位处理）。月份是「不接受年粒度」的关键：`v1644-1`
-//! 属于崇祯十七年，`v1644-5` 已经入清，没有月份就分不清。
+//! `起月` / `止月` 是改元与改元结束所在的**农历月份**；该年从年初就在位就写 1 与 12，
+//! 不知道也写 0（按整年在位处理）。月份是「不接受年粒度」的关键：改元多在农历月，
+//! `v1644.6` 已经入清，`v1644.2` 还在崇祯，没有月份就分不清。
 //!
 //! 农历月日由 `lunar-lite` 算（依赖见 `occasions.rs`），这里只负责「公历日期 → 落在哪个年号的第几年」。
 
@@ -31,13 +31,13 @@ pub struct Reign {
     pub title: String,
     /// 君主，如「思宗」。可以为空。
     pub monarch: String,
-    /// 起年（公历）。
+    /// 起年（年号纪年的年份；与农历年对齐）。
     pub start_year: i16,
-    /// 改元所在月份，1..=12；0 表示从该年年初就在位。
+    /// 改元所在的农历月份，1..=12；0 表示从该年年初就在位。
     pub start_month: u8,
-    /// 止年（公历）。
+    /// 止年（年号纪年的年份；与农历年对齐）。
     pub end_year: i16,
-    /// 该年号结束所在月份，1..=12；0 表示到该年年底。
+    /// 该年号结束所在的农历月份，1..=12；0 表示到该年年底。
     pub end_month: u8,
 }
 
@@ -136,8 +136,8 @@ impl ReignTable {
     ///   各自的年份按农历年算）
     /// - 到日：`民国三十七年腊月十七`
     ///
-    /// 改元前后的边界按 `起月` / `止月` 判，用的是该农历月第一天落在的公历年月；
-    /// 「第几年」按农历年算（见 [`Reign::ordinal`]），免得公历年初、春节之前的日期
+    /// 改元前后的边界按 `起月` / `止月` 判，用农历年、农历月比较；
+    /// 「第几年」按农历年算（见 `Reign::ordinal`），免得公历年初、春节之前的日期
     /// 把年份说大一年。
     pub fn forms_at(&self, date: Date, precision: Precision) -> Vec<String> {
         match precision {
@@ -146,17 +146,14 @@ impl ReignTable {
                 let month_number = u8::try_from(date.month()).unwrap_or(1);
                 let mut forms = Vec::new();
                 for month in lunar::months_in(date.year(), month_number) {
-                    let Some(first) = lunar::first_day(&month) else {
-                        continue;
-                    };
-                    let Some(month_of_first) = u8::try_from(first.month()).ok() else {
-                        continue;
-                    };
                     let Some(lunar_year) = lunar_year_of(&month) else {
                         continue;
                     };
+                    let Ok(lunar_month) = u8::try_from(month.month) else {
+                        continue;
+                    };
                     for row in &self.rows {
-                        if !row.covers(first.year(), month_of_first) {
+                        if !row.covers(lunar_year, lunar_month) {
                             continue;
                         }
                         let Some(year_form) = row.ordinal(lunar_year) else {
@@ -170,7 +167,7 @@ impl ReignTable {
                         ));
                     }
                 }
-                forms
+                dedupe(forms)
             }
             Precision::Day => self.forms(date),
         }
@@ -181,7 +178,6 @@ impl ReignTable {
     /// 改元前后的边界按 `起月` / `止月` 判；同一年有多个政权时按时间顺序全给。
     /// 只有年是 [`Self::year_forms`]，年月日是 [`Self::forms_at`]。
     pub fn forms(&self, date: Date) -> Vec<String> {
-        let (year, month) = (date.year(), u8::try_from(date.month()).unwrap_or(1));
         // 农历换算不出来（公元前、1582-10-05..14）就不出年号：`lunar-lite`
         // 对这两类日期返回错误，输入法照常给公历写法，不能跟着崩
         let Some(lunar) = lunar::day_of(date) else {
@@ -191,12 +187,15 @@ impl ReignTable {
         let Some(lunar_year) = i16::try_from(lunar.year).ok() else {
             return Vec::new();
         };
+        let Ok(lunar_month) = u8::try_from(lunar.month) else {
+            return Vec::new();
+        };
         let month_name = lunar::month_name(&lunar);
         let day_name = lunar.chinese_day_name();
 
         let mut forms = Vec::new();
         for row in &self.rows {
-            if !row.covers(year, month) {
+            if !row.covers(lunar_year, lunar_month) {
                 continue;
             }
             let Some(year_form) = row.ordinal(lunar_year) else {
@@ -205,7 +204,7 @@ impl ReignTable {
             forms.push(format!("{}{}", row.title, year_form));
             forms.push(format!("{}{year_form}{month_name}{day_name}", row.title));
         }
-        forms
+        dedupe(forms)
     }
 
     /// 只要年份时的写法（`v1632`）。改元月未知，整年都算那一个年号。
@@ -219,7 +218,7 @@ impl ReignTable {
                 forms.push(format!("{}{}", row.title, year_form));
             }
         }
-        forms
+        dedupe(forms)
     }
 }
 
@@ -238,7 +237,7 @@ impl Reign {
         (ordinal >= 1).then(|| ordinal_name(ordinal))
     }
 
-    /// 这个公历月份是否还在这位年号治下。
+    /// 这个农历年、农历月是否还在这位年号治下。
     fn covers(&self, year: i16, month: u8) -> bool {
         if year < self.start_year || year > self.end_year {
             return false;
@@ -255,6 +254,15 @@ impl Reign {
         }
         true
     }
+}
+
+/// 不同政权可能用过同一个年号、同一年份；输出按字符串去重，不重复列。
+fn dedupe(forms: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::with_capacity(forms.len());
+    forms
+        .into_iter()
+        .filter(|form| seen.insert(form.clone()))
+        .collect()
 }
 
 fn parse_year(text: &str, line: usize) -> Result<i16, LineError> {
@@ -318,10 +326,12 @@ mod tests {
 
     #[test]
     fn month_decides_whose_reign_the_year_belongs_to() {
-        // 1644 年三月之前还是崇祯，四月起入顺治
+        // 改元在农历四月：公历 5 月 1 日还是农历三月（崇祯），公历 6 月 1 日已是农历四月（顺治）
         let early = table().forms(date(1644, 2, 8));
         assert!(early[0].starts_with("崇祯十七年"), "{early:?}");
-        let late = table().forms(date(1644, 5, 1));
+        let still_ming = table().forms(date(1644, 5, 1));
+        assert!(still_ming[0].starts_with("崇祯十七年"), "{still_ming:?}");
+        let late = table().forms(date(1644, 6, 1));
         assert!(late[0].starts_with("顺治元年"), "{late:?}");
     }
 
