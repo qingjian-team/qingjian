@@ -1,6 +1,7 @@
 //! 九宫格查询：数字串构造成字节偏移音节 DAG，词级查词与整句转换都在同一张 DAG 上走多写法查询。
 //! 设计见 `docs/design/nine-key.md`。
 
+mod collector;
 mod commit;
 mod conversion;
 mod display;
@@ -17,6 +18,7 @@ use qingjian_dictionary::{Match, SyllablePattern};
 
 use super::chinese_candidate;
 use crate::candidate::{Candidate, CandidateList};
+use crate::engine::query::nine_key::collector::NineKeyCollector;
 use crate::engine::{Engine, Learner, MAX_CANDIDATES, Query, Timings};
 use crate::nine_key::{self, Lattice};
 use crate::parser::umlaut_spelling;
@@ -32,10 +34,20 @@ impl Engine {
         let parse = start.elapsed();
 
         let start = Instant::now();
-        let mut scored = Vec::new();
+        let single_limit = if self.composition.single_chars() {
+            MAX_CANDIDATES
+        } else {
+            ranking::FIRST_SYLLABLE_CHARS_KEPT
+        };
+        let mut collector = NineKeyCollector::new(
+            lattice.has_multi_syllable_path(),
+            lattice.end(),
+            single_limit,
+        );
         if !lattice.is_empty() {
-            self.score_lattice(keys, &lattice, &mut scored);
+            self.score_lattice(keys, &lattice, &mut collector);
         }
+        let (mut scored, mut singles) = collector.finish();
         let lookup = start.elapsed();
 
         let start = Instant::now();
@@ -47,22 +59,7 @@ impl Engine {
             let choice = self.learner.choice_weight(&input, hit.text);
             (choice, self.word_log_prob(hit, log_total))
         };
-        // 多音节九宫格时首音节单字单独排、单独留名额：长覆盖多字词极易占满 MAX_CANDIDATES，
-        // 合在一起截断会把单字全砍掉，切到单字模式时 `keep_only_single_chars` 见不到单字就会退回显示词语。
-        let mut singles = Vec::new();
-        if lattice.has_multi_syllable_path() {
-            let (chars, rest): (Vec<_>, Vec<_>) = scored.into_iter().partition(|item| {
-                item.hit.text.chars().count() == 1 && item.coverage < lattice.end()
-            });
-            singles = chars;
-            scored = rest;
-        }
         ranking::rank(&mut scored, MAX_CANDIDATES, context);
-        let single_limit = if self.composition.single_chars() {
-            MAX_CANDIDATES
-        } else {
-            ranking::FIRST_SYLLABLE_CHARS_KEPT
-        };
         ranking::rank(&mut singles, single_limit, context);
         scored.append(&mut singles);
         let first_covers_all = scored
@@ -172,15 +169,30 @@ impl Engine {
     }
 
     /// 沿 DAG 从起点出发做词级查词：整段命中的走全模式（含末尾补全），前缀命中的按精确音节数查（逐词上屏用）；
-    /// 借助词库 `has_longer` 剪枝，覆盖全部合法切法且不重复查共享前缀。
-    fn score_lattice<'a>(&'a self, keys: &str, lattice: &Lattice, scored: &mut Vec<Scored<'a>>) {
+    /// 借助词库 `has_longer` 剪枝并流式分批预选，覆盖全部合法切法且不产生大前缀瞬时大堆。
+    fn score_lattice<'a>(
+        &'a self,
+        keys: &str,
+        lattice: &Lattice,
+        collector: &mut NineKeyCollector<'a>,
+    ) {
+        let has_weights = self.learner.has_weights();
         if self.fuzzy.any() {
             let mut steps = Vec::with_capacity(MAX_WORD_SYLLABLES);
-            self.walk_word_lattice_fuzzy(keys, lattice, 0, 0, 0, &mut steps, scored);
+            self.walk_word_lattice_fuzzy(
+                keys,
+                lattice,
+                0,
+                0,
+                0,
+                has_weights,
+                &mut steps,
+                collector,
+            );
         } else {
             let mut patterns: Vec<Vec<SyllablePattern<'_>>> =
                 Vec::with_capacity(MAX_WORD_SYLLABLES);
-            self.walk_word_lattice(lattice, 0, 0, 0, &mut patterns, scored);
+            self.walk_word_lattice(lattice, 0, 0, 0, has_weights, &mut patterns, collector);
         }
     }
 
@@ -192,8 +204,9 @@ impl Engine {
         vertex: usize,
         covered: usize,
         abbreviated: usize,
+        has_weights: bool,
         steps: &mut Vec<fuzzy::WordStep>,
-        scored: &mut Vec<Scored<'a>>,
+        collector: &mut NineKeyCollector<'a>,
     ) {
         let table = self.nine_key_table();
         for edge in lattice.edges_at(vertex) {
@@ -214,7 +227,7 @@ impl Engine {
                 .collect();
             let count = steps.len();
             if is_last {
-                for hit in self.lookup_all(&patterns) {
+                self.visit_all(&patterns, |hit| {
                     let prefix_penalty: f64 = hit
                         .syllables()
                         .take(count - 1)
@@ -223,28 +236,37 @@ impl Engine {
                         .sum();
                     let (full_last, last_penalty) = steps[count - 1]
                         .last_outcome(edge.position.complete, hit.syllables().nth(count - 1));
-                    scored.push(Scored {
+                    let weight = if has_weights {
+                        self.learner.weight(hit.text)
+                    } else {
+                        0
+                    };
+                    collector.push(Scored {
                         hit,
                         full_last,
                         coverage: next_covered,
                         abbreviated,
-                        weight: self.learner.weight(hit.text),
+                        weight,
                         penalty: prefix_penalty + last_penalty,
                         tone_cost: 0,
                         split: false,
                     });
-                }
+                });
                 steps.pop();
                 continue;
             }
-            let (hits, has_longer) = self.lookup_exact_all_step(&patterns);
-            for hit in hits {
+            let has_longer = self.visit_exact_all_step(&patterns, |hit| {
                 let penalty: f64 = hit
                     .syllables()
                     .enumerate()
                     .map(|(idx, syl)| steps[idx].cost(syl))
                     .sum();
-                scored.push(Scored {
+                let weight = if has_weights {
+                    self.learner.weight(hit.text)
+                } else {
+                    0
+                };
+                collector.push(Scored {
                     hit: Match {
                         exact: false,
                         ..hit
@@ -252,12 +274,12 @@ impl Engine {
                     full_last: true,
                     coverage: next_covered,
                     abbreviated,
-                    weight: self.learner.weight(hit.text),
+                    weight,
                     penalty,
                     tone_cost: 0,
                     split: false,
                 });
-            }
+            });
             if has_longer && steps.len() < MAX_WORD_SYLLABLES {
                 let next_abbreviated = abbreviated + usize::from(!edge.position.complete);
                 self.walk_word_lattice_fuzzy(
@@ -266,44 +288,52 @@ impl Engine {
                     edge.next,
                     next_covered,
                     next_abbreviated,
+                    has_weights,
                     steps,
-                    scored,
+                    collector,
                 );
             }
             steps.pop();
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn walk_word_lattice<'a, 'l>(
         &'a self,
         lattice: &'l Lattice,
         vertex: usize,
         covered: usize,
         abbreviated: usize,
+        has_weights: bool,
         patterns: &mut Vec<Vec<SyllablePattern<'l>>>,
-        scored: &mut Vec<Scored<'a>>,
+        collector: &mut NineKeyCollector<'a>,
     ) {
         for edge in lattice.edges_at(vertex) {
             let next_covered = covered + edge.position.len;
             if edge.next == lattice.end() {
                 patterns.push(edge.position.patterns());
                 let count = patterns.len();
-                for hit in self.lookup_all(patterns) {
+                self.visit_all(patterns, |hit| {
                     let full_last = edge.position.complete
                         && hit.syllables().nth(count - 1).is_some_and(|syllable| {
                             edge.position.alternatives.iter().any(|a| a == syllable)
                         });
-                    scored.push(Scored {
+                    let weight = if has_weights {
+                        self.learner.weight(hit.text)
+                    } else {
+                        0
+                    };
+                    collector.push(Scored {
                         hit,
                         full_last,
                         coverage: next_covered,
                         abbreviated,
-                        weight: self.learner.weight(hit.text),
+                        weight,
                         penalty: 0.0,
                         tone_cost: 0,
                         split: false,
                     });
-                }
+                });
                 patterns.pop();
                 continue;
             }
@@ -313,9 +343,13 @@ impl Engine {
                 pattern.complete = edge.position.complete;
             }
             patterns.push(step);
-            let (hits, has_longer) = self.lookup_exact_all_step(patterns);
-            for hit in hits {
-                scored.push(Scored {
+            let has_longer = self.visit_exact_all_step(patterns, |hit| {
+                let weight = if has_weights {
+                    self.learner.weight(hit.text)
+                } else {
+                    0
+                };
+                collector.push(Scored {
                     hit: Match {
                         exact: false,
                         ..hit
@@ -323,12 +357,12 @@ impl Engine {
                     full_last: true,
                     coverage: next_covered,
                     abbreviated,
-                    weight: self.learner.weight(hit.text),
+                    weight,
                     penalty: 0.0,
                     tone_cost: 0,
                     split: false,
                 });
-            }
+            });
             if has_longer && patterns.len() < MAX_WORD_SYLLABLES {
                 let next_abbreviated = abbreviated + usize::from(!edge.position.complete);
                 self.walk_word_lattice(
@@ -336,8 +370,9 @@ impl Engine {
                     edge.next,
                     next_covered,
                     next_abbreviated,
+                    has_weights,
                     patterns,
-                    scored,
+                    collector,
                 );
             }
             patterns.pop();

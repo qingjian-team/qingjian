@@ -72,6 +72,36 @@ impl Dictionary {
         (matches, has_longer)
     }
 
+    /// [`Self::lookup_pattern_alt`] 的流式版本：逐条回调命中，避免大前缀查询一次性分配数万条 `Match` 撑爆移动端内存。
+    pub fn visit_pattern_alt<'a, 'p>(
+        &'a self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.visit_positions(positions, false, None, &mut emit);
+    }
+
+    /// [`Self::lookup_exact_alt`] 的流式版本。
+    pub fn visit_exact_alt<'a, 'p>(
+        &'a self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.visit_positions(positions, true, None, &mut emit);
+    }
+
+    /// [`Self::lookup_exact_alt_step`] 的流式版本：逐条回调精确命中并返回是否存在更长词，
+    /// 避免九宫格/大简拼前缀扩展一次性分配数万条 `Match` 抬高移动端内存峰值。
+    pub fn visit_exact_alt_step<'a, 'p>(
+        &'a self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        mut emit: impl FnMut(Match<'a>),
+    ) -> bool {
+        let mut has_longer = false;
+        self.visit_positions(positions, true, Some(&mut has_longer), &mut emit);
+        has_longer
+    }
+
     /// 键按字节序排好，所以「以某段前缀开头的键」总是一段连续区间：逐个音节位置用二分收窄区间，
     /// 完整音节直接定位到 `前缀 + 音节 + 空格`，简拼位置按区间里出现的不同音节跳着扫（每个音节只看一条键就能算出它的子区间）。
     /// 代价只和匹配到的音节组合数成正比，与首音节下有多少键无关；一个位置的多种写法逐个走，代价相加而不相乘。
@@ -82,8 +112,21 @@ impl Dictionary {
         has_longer: Option<&mut bool>,
     ) -> Vec<Match<'_>> {
         let mut matches = Vec::new();
+        self.visit_positions(positions, exact_only, has_longer, &mut |hit| {
+            matches.push(hit);
+        });
+        matches
+    }
+
+    fn visit_positions<'a, 'p>(
+        &'a self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        exact_only: bool,
+        has_longer: Option<&mut bool>,
+        emit: &mut impl FnMut(Match<'a>),
+    ) {
         if positions.is_empty() || positions.iter().any(|p| p.as_ref().is_empty()) {
-            return matches;
+            return;
         }
         let mut prefix = String::with_capacity(positions.len() * 6);
         self.narrow(
@@ -93,9 +136,8 @@ impl Dictionary {
             0..self.index.len(),
             exact_only,
             has_longer,
-            &mut matches,
+            emit,
         );
-        matches
     }
 
     /// 在 `range`（其中的键都以 `prefix` 开头，`prefix` 为空或以空格结尾）里按 `positions[depth..]` 继续收窄。
@@ -109,7 +151,7 @@ impl Dictionary {
         range: Range<usize>,
         exact_only: bool,
         mut has_longer: Option<&mut bool>,
-        out: &mut Vec<Match<'a>>,
+        emit: &mut impl FnMut(Match<'a>),
     ) {
         let last = depth + 1 == positions.len();
         let base_len = prefix.len();
@@ -132,7 +174,7 @@ impl Dictionary {
                 let exact_hit =
                     start < search_range.end && self.key(&self.index[start]) == prefix.as_str();
                 if exact_hit {
-                    self.push_matches(&self.index[start], true, out);
+                    self.emit_matches(&self.index[start], true, emit);
                 }
                 if !self.chars_only
                     && let Some(longer) = has_longer.as_deref_mut()
@@ -174,7 +216,7 @@ impl Dictionary {
                         if accepted {
                             let exact = syllables.next().is_none();
                             if exact || !exact_only {
-                                self.push_matches(entry, exact, out);
+                                self.emit_matches(entry, exact, emit);
                             }
                             if !exact
                                 && !self.chars_only
@@ -193,7 +235,7 @@ impl Dictionary {
                     deeper,
                     exact_only,
                     has_longer.as_deref_mut(),
-                    out,
+                    emit,
                 );
                 continue;
             }
@@ -211,7 +253,7 @@ impl Dictionary {
                     sub,
                     exact_only,
                     has_longer.as_deref_mut(),
-                    out,
+                    emit,
                 );
                 continue;
             }
@@ -222,20 +264,19 @@ impl Dictionary {
                         .first()
                         .filter(|entry| self.key(entry).len() == prefix.len());
                     if let Some(entry) = exact_entry {
-                        self.push_matches(entry, true, out);
+                        self.emit_matches(entry, true, emit);
                     }
                     prefix.push(' ');
                     for entry in &self.index[self.prefix_range(prefix, sub)] {
-                        self.push_matches(entry, false, out);
+                        self.emit_matches(entry, false, emit);
                     }
                 }
                 (true, false) => unreachable!("handled above"),
                 // 前缀且是最后一个、全都要：区间里全是命中，音节数正好等于位置数的才精确
                 (false, true) if !exact_only => {
-                    out.reserve(sub.len());
                     for entry in &self.index[sub] {
                         let exact = !self.key(entry)[base_len..].contains(' ');
-                        self.push_matches(entry, exact, out);
+                        self.emit_matches(entry, exact, emit);
                     }
                 }
                 // 前缀且后面还有（或只要精确的）：按区间里实际出现的音节逐块进入，
@@ -249,7 +290,7 @@ impl Dictionary {
                         prefix.push_str(syllable);
                         if last {
                             if key.len() == prefix.len() {
-                                self.push_matches(&self.index[position], true, out);
+                                self.emit_matches(&self.index[position], true, emit);
                             }
                             prefix.push(' ');
                             let block = self.prefix_range(prefix, position..sub.end);
@@ -272,7 +313,7 @@ impl Dictionary {
                             block.clone(),
                             exact_only,
                             has_longer.as_deref_mut(),
-                            out,
+                            emit,
                         );
                         position = block.end.max(position + 1);
                     }
@@ -292,7 +333,7 @@ impl Dictionary {
         range: Range<usize>,
         exact_only: bool,
         mut has_longer: Option<&mut bool>,
-        out: &mut Vec<Match<'a>>,
+        emit: &mut impl FnMut(Match<'a>),
     ) {
         for entry in &self.index[range] {
             let mut syllables = self.key(entry)[offset..].split(' ');
@@ -305,7 +346,7 @@ impl Dictionary {
             if accepted {
                 let exact = syllables.next().is_none();
                 if exact || !exact_only {
-                    self.push_matches(entry, exact, out);
+                    self.emit_matches(entry, exact, emit);
                 }
                 if !exact
                     && !self.chars_only
@@ -327,8 +368,8 @@ impl Dictionary {
         start..end
     }
 
-    /// 把一个键下的全部词目追加为命中。
-    fn push_matches<'a>(&'a self, entry: &KeyIndex, exact: bool, out: &mut Vec<Match<'a>>) {
+    /// 把一个键下的全部词目逐条交出。
+    fn emit_matches<'a>(&'a self, entry: &KeyIndex, exact: bool, emit: &mut impl FnMut(Match<'a>)) {
         let key = self.key(entry);
         let has_space = key.contains(' ');
         if self.chars_only && has_space {
@@ -344,7 +385,7 @@ impl Dictionary {
             } else {
                 self.readings.total(text)
             };
-            out.push(Match {
+            emit(Match {
                 text,
                 pinyin: key,
                 frequency: slot.frequency,
@@ -369,7 +410,7 @@ impl Dictionary {
             });
             if accepted {
                 let exact = syllables.next().is_none();
-                self.push_matches(entry, exact, &mut matches);
+                self.emit_matches(entry, exact, &mut |hit| matches.push(hit));
             }
         }
         matches

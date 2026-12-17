@@ -321,23 +321,30 @@ where
 {
     let filter_aux = !input.aux_codes.is_empty() && aux_span.iter().any(Option::is_some);
     let mut has_longer = false;
+    // 边查边截：超过 `compact_at` 条就按得分去重留前 `keep` 条，留量是最终 `limit` 的两倍，多出的一半留给后面的同字去重
+    let keep = limit.saturating_mul(2).max(16);
+    let compact_at = keep.saturating_mul(8).max(512);
     let mut scored: Vec<(f64, Match<'_>)> = Vec::new();
     for dictionary in input.dictionaries {
-        let (matches, longer) = dictionary.lookup_exact_alt_step(span);
-        has_longer |= longer;
-        for m in matches {
+        let longer = dictionary.visit_exact_alt_step(span, |m| {
             let seen = (input.weight)(m.text) + input.personal.count(m.text);
             if m.frequency == 0 && seen == 0 {
-                continue;
+                return;
             }
             if filter_aux && !matches_word_aux(input.aux_codes, m.text, aux_span) {
-                continue;
+                return;
             }
             let secondary = if m.secondary { -SECONDARY_PENALTY } else { 0.0 };
             let score =
                 f64::from(m.frequency.max(1)) * (1.0 + f64::from(seen)) * (-secondary).exp();
             scored.push((score, m));
-        }
+            if scored.len() >= compact_at {
+                scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                scored.dedup_by(|a, b| a.1.text == b.1.text);
+                scored.truncate(keep);
+            }
+        });
+        has_longer |= longer;
     }
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     scored.dedup_by(|a, b| a.1.text == b.1.text);

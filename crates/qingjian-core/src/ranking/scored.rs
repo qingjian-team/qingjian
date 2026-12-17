@@ -68,7 +68,7 @@ impl<'a> Scored<'a> {
         self.penalty > 0.0
     }
 
-    pub(super) fn preselect_key(&self) -> PreselectKey {
+    pub(crate) fn preselect_key(&self) -> PreselectKey {
         let frequency = if self.altered() {
             (f64::from(self.hit.frequency) * (-self.penalty).exp()) as u32
         } else {

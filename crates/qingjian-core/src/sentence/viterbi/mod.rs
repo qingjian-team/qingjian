@@ -420,17 +420,18 @@ where
     // 得分先算好再排：单字母简拼的格子能命中几千条，比较器里每次查两张表会让排序占掉十几毫秒
     // 词频 0 的生僻字不进词图，用户自己选过的除外：`keneng` 按 `ken eng` 切时有了 鞥 就会读出 肯鞥，压过敲错边读出的 可能
     let mut has_longer = false;
+    // 边查边截：超过 `compact_at` 条就按得分去重留前 `keep` 条，留量是最终 `limit` 的两倍，多出的一半留给后面的同字去重
+    let keep = limit.saturating_mul(2).max(16);
+    let compact_at = keep.saturating_mul(8).max(512);
     let mut scored: Vec<(f64, f64, f64, Match<'_>)> = Vec::new();
     for dictionary in input.dictionaries {
-        let (matches, longer) = dictionary.lookup_exact_alt_step(span);
-        has_longer |= longer;
         // 同一键下的全部同音词共用 `m.pinyin`，缓存上一次的拼写代价避免重复按空格切分
         let mut cached_pinyin: &str = "";
         let mut cached_penalty: f64 = 0.0;
-        for m in matches {
+        let longer = dictionary.visit_exact_alt_step(span, |m| {
             let seen = (input.weight)(m.text) + input.personal.count(m.text);
             if m.frequency == 0 && seen == 0 {
-                continue;
+                return;
             }
             let penalty = if !alternatives {
                 0.0
@@ -460,7 +461,13 @@ where
             };
             let score = f64::from(m.frequency.max(1)) * (1.0 + f64::from(seen)) * discount;
             scored.push((score, penalty, tone, m));
-        }
+            if scored.len() >= compact_at {
+                scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                scored.dedup_by(|a, b| a.3.text == b.3.text);
+                scored.truncate(keep);
+            }
+        });
+        has_longer |= longer;
     }
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     scored.dedup_by(|a, b| a.3.text == b.3.text);

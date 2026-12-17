@@ -62,6 +62,22 @@ impl Engine {
         ) - sentence::reading_cost(hit)
     }
 
+    /// [`Self::lookup_all`] 的流式版本：逐条回调词库命中，省去单字母/大简拼查询分配数万条 `Match` 的瞬时大堆。
+    pub(in crate::engine) fn visit_all<'a>(
+        &'a self,
+        positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.dictionary.visit_pattern_alt(positions, &mut emit);
+        for dictionary in self.all_dictionaries().into_iter().skip(1) {
+            if dictionary.is_secondary() {
+                dictionary.visit_exact_alt(positions, &mut emit);
+            } else {
+                dictionary.visit_pattern_alt(positions, &mut emit);
+            }
+        }
+    }
+
     /// 主词库与用户词一起查（每个位置多种写法）。用户词是用户自己选过的（云联想接受的词等），排序上靠 weight 自然靠前。
     /// 补充词库只要音节数正好对上的：它的长词当前缀补全会占满第一页（`anzhao` 全是 按照规定 / 按照相关）。
     pub(in crate::engine) fn lookup_all(
@@ -95,6 +111,18 @@ impl Engine {
             .any(|d| d.lookup_exact(&patterns).iter().any(|m| m.text == text))
     }
 
+    /// 只要音节数正好等于位置数的词，主词库与用户词一起查（流式版本，避免前缀大查词分配临时大 `Vec`）。
+    pub(in crate::engine) fn visit_exact_all<'a>(
+        &'a self,
+        positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.dictionary.visit_exact_alt(positions, &mut emit);
+        for dictionary in self.all_dictionaries().into_iter().skip(1) {
+            dictionary.visit_exact_alt(positions, &mut emit);
+        }
+    }
+
     /// 只要音节数正好等于位置数的词，主词库与用户词一起查。
     pub(in crate::engine) fn lookup_exact_all(
         &self,
@@ -107,17 +135,17 @@ impl Engine {
         hits
     }
 
-    /// 同 [`Self::lookup_exact_all`]，同时返回任意词库里是否还有以这串位置为前缀的更长词。
-    pub(in crate::engine) fn lookup_exact_all_step(
-        &self,
+    /// 流式遍历精确命中（音节数等于位置数）并返回任意词库是否存在以这串位置为前缀的更长词，
+    /// 避免九宫格前缀查词一次性分配大块临时 `Vec<Match>`。
+    pub(in crate::engine) fn visit_exact_all_step<'a>(
+        &'a self,
         positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
-    ) -> (Vec<Match<'_>>, bool) {
-        let (mut hits, mut has_longer) = self.dictionary.lookup_exact_alt_step(positions);
+        mut emit: impl FnMut(Match<'a>),
+    ) -> bool {
+        let mut has_longer = self.dictionary.visit_exact_alt_step(positions, &mut emit);
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
-            let (more, longer) = dictionary.lookup_exact_alt_step(positions);
-            has_longer |= longer;
-            hits.extend(more);
+            has_longer |= dictionary.visit_exact_alt_step(positions, &mut emit);
         }
-        (hits, has_longer)
+        has_longer
     }
 }
