@@ -149,6 +149,7 @@ impl CandidateWindow {
         self.last_anchor = None;
         self.reversed = false;
         self.view.close_menu();
+        self.view.clear_hover();
         self.panel.orderOut(None);
         self.key_hint.hide();
         self.view.stop_animation();
@@ -328,6 +329,7 @@ fn build_panel(mtm: MainThreadMarker, view: &NSView) -> Retained<NSPanel> {
     panel.setHasShadow(true);
     panel.setBecomesKeyOnlyIfNeeded(true);
     panel.setIgnoresMouseEvents(false);
+    panel.setAcceptsMouseMovedEvents(true);
     // NSPanel 缺省在应用失活时自动隐藏；输入法进程从来不是前台应用，不能靠这个
     panel.setHidesOnDeactivate(false);
     panel.setCollectionBehavior(collection_behavior());

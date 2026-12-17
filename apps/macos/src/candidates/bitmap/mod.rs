@@ -167,6 +167,25 @@ impl BitmapPainter {
             .map(|region| region.target)
     }
 
+    /// 视图里第 `offset` 格候选的矩形（点，相对视图左上角）；用于悬浮快捷按钮定位。
+    pub fn candidate_rect(&self, offset: usize) -> Option<NSRect> {
+        let scale = f64::from(self.scale);
+        let region = self
+            .hits
+            .iter()
+            .find(|region| region.target == HitTarget::Candidate(offset))?;
+        Some(NSRect::new(
+            NSPoint::new(
+                self.content_origin.x + f64::from(region.x) / scale,
+                self.content_origin.y + f64::from(region.y) / scale,
+            ),
+            NSSize::new(
+                f64::from(region.width) / scale,
+                f64::from(region.height) / scale,
+            ),
+        ))
+    }
+
     /// 最近一帧要垫的系统材质，圆角已换成点；`None` 是不透明窗口。
     pub fn material(&self) -> Option<MaterialBacking> {
         self.material

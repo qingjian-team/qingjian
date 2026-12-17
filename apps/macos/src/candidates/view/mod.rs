@@ -5,6 +5,7 @@
 
 mod click;
 mod context_menu;
+mod hover;
 mod matrix;
 mod panel;
 mod size;
@@ -18,7 +19,7 @@ use objc2_app_kit::{
     NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSAttributedStringNSStringDrawing, NSBezierPath, NSColor, NSEvent, NSEventModifierFlags,
     NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSStrikethroughStyleAttributeName,
-    NSView,
+    NSTrackingArea, NSView,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString,
@@ -34,6 +35,7 @@ use super::preedit::Preedit;
 use super::preedit::PreeditStyle;
 use super::row::{Row, Tone};
 use super::theme::Theme;
+use hover::HoverButton;
 
 pub use click::{ClickHandler, PanelMouseHandler};
 pub use context_menu::MenuHandlers;
@@ -87,6 +89,15 @@ pub struct Ivars {
 
     /// 右键菜单的面板，第一次右键时建。
     menu: RefCell<Option<super::menu::MenuPanel>>,
+
+    /// 当前鼠标悬浮在哪个候选行上。
+    hovered_row: Cell<Option<usize>>,
+
+    /// 当前鼠标悬浮在行内哪个快捷按钮上。
+    hovered_button: Cell<Option<HoverButton>>,
+
+    /// 鼠标追踪区域。
+    tracking_area: RefCell<Option<Retained<NSTrackingArea>>>,
 }
 
 /// preedit 光标的宽度。
@@ -153,8 +164,26 @@ define_class!(
                 self.right_clicked(event);
             } else {
                 self.close_menu();
-                self.clicked(event);
+                if !self.handle_hover_click(event) {
+                    self.clicked(event);
+                }
             }
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let _: () = unsafe { msg_send![super(self), updateTrackingAreas] };
+            self.install_tracking_area();
+        }
+
+        #[unsafe(method(mouseMoved:))]
+        fn mouse_moved(&self, event: &NSEvent) {
+            self.handle_mouse_moved(event);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.handle_mouse_exited();
         }
 
         #[unsafe(method(mouseDragged:))]
@@ -181,11 +210,14 @@ define_class!(
         fn draw_rect(&self, _dirty: NSRect) {
             if self.ivars().frame.borrow().is_panel() {
                 self.draw_panel();
-            } else if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
+                return;
+            }
+            if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
                 bitmap.draw(self.is_dark(), self.backing_scale());
             } else {
                 self.draw();
             }
+            self.draw_hover_overlay();
         }
     }
 );
@@ -210,8 +242,13 @@ impl CandidateView {
             drag: Cell::new(None),
             on_menu: RefCell::new(None),
             menu: RefCell::new(None),
+            hovered_row: Cell::new(None),
+            hovered_button: Cell::new(None),
+            tracking_area: RefCell::new(None),
         });
-        unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
+        let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
+        view.install_tracking_area();
+        view
     }
 
     /// 候选窗字体（字族名，空为系统字体）。渲染器在用就当场重建。
@@ -306,6 +343,16 @@ impl CandidateView {
     /// 更新内容并返回视图该有的尺寸与内容区。
     pub fn set_frame(&self, frame: &Frame) -> ViewBounds {
         *self.ivars().frame.borrow_mut() = frame.clone();
+        if frame.is_panel()
+            || self
+                .ivars()
+                .hovered_row
+                .get()
+                .is_some_and(|hovered| hovered >= frame.rows.len())
+        {
+            self.ivars().hovered_row.set(None);
+            self.ivars().hovered_button.set(None);
+        }
         self.setNeedsDisplay(true);
         if let Some(panel) = &frame.panel {
             self.stop_animation();
