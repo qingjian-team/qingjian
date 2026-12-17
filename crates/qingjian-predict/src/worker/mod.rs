@@ -12,6 +12,7 @@ use crate::prompt::Reply;
 use crate::cache::PredictionCache;
 use crate::chat_client::ChatClient;
 use crate::error::PredictError;
+use crate::pacing::Pacing;
 use crate::suspension::Suspension;
 
 #[cfg(test)]
@@ -30,11 +31,8 @@ pub struct Worker {
     /// 网络客户端。
     client: ChatClient,
 
-    /// 防抖窗口。
-    debounce: Duration,
-
-    /// 两次网络调用之间的最短间隔，失败的调用也计入。
-    min_interval: Duration,
+    /// 防抖与最短间隔。
+    pacing: Pacing,
 
     /// 结果缓存。
     cache: PredictionCache,
@@ -66,8 +64,10 @@ impl Worker {
             requests,
             responses,
             client,
-            debounce,
-            min_interval,
+            pacing: Pacing {
+                debounce,
+                min_interval,
+            },
             cache: PredictionCache::with_capacity(CACHE_CAPACITY),
             suspension: Suspension::default(),
         }
@@ -99,14 +99,13 @@ impl Worker {
             let has_ready = ready.peek().is_some();
             let mut delay = Duration::ZERO;
             for request in ready {
-                if !request.manual {
-                    delay = delay.max(self.debounce.saturating_sub(changed.elapsed()));
-                }
-                if let Some(sent) = last_sent
-                    && self.cache.get(&PredictionCache::key(request)).is_none()
-                {
-                    delay = delay.max(self.min_interval.saturating_sub(sent.elapsed()));
-                }
+                let since_sent = last_sent
+                    .filter(|_| self.cache.get(&PredictionCache::key(request)).is_none())
+                    .map(|sent| sent.elapsed());
+                delay = delay.max(
+                    self.pacing
+                        .delay(request.manual, changed.elapsed(), since_sent),
+                );
             }
             tokio::select! {
             biased;
@@ -197,7 +196,7 @@ impl Worker {
                     elapsed_ms = started.elapsed().as_millis(),
                     words = reply.words.len(),
                     sentence = reply.sentence.is_some(),
-                    "联想完成"
+                    "Prediction done"
                 );
                 // 空回复不进缓存：模型偶尔什么都不给（问字尤其），缓存住就等于这个问题以后永远没答案，
                 // 用户重打一遍也只会命中缓存（2026-09-07 `?mumumu` 就是这么卡住的）
@@ -208,8 +207,13 @@ impl Worker {
                 self.reply(request.sequence, reply);
             }
             Err(error) => {
-                if !self.suspension.record(&error, Instant::now(), "联想") {
-                    tracing::warn!(sequence = request.sequence, %error, "联想失败");
+                if !self.suspension.record(
+                    error.is_account_failure(),
+                    &error,
+                    Instant::now(),
+                    "prediction",
+                ) {
+                    tracing::warn!(sequence = request.sequence, %error, "Prediction failed");
                 }
                 self.give_up(request);
             }

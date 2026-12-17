@@ -194,9 +194,12 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 请求控制：防抖 300 ms、最短起始间隔 3000 ms；`request_manual_prediction` 跳过防抖、遵守间隔；401/402/403 暂停 10 分钟；SDK 隐式重试关闭。
   worker 同时等待请求、网络任务与发送时刻：清空或新的组句 / 问字会撤销在途组句 / 问字，过期结果不投递、不缓存，已发出的两类翻译照常完成。
   输入清空时 Windows `Router::recompose` 调 `cancel_prediction` 撤销待发请求，只作废序号的话 worker 仍会发出去、占用请求间隔。翻译请求出错时 worker 回空 `Prediction`，壳当场报失败、不干等超时。
-- 参数兼容（测试连接、联想、释义、翻译共用一条路径，能力按客户端记住）：400 / 422 明确拒绝可选参数时省略 `temperature` / `reasoning_effort` / `thinking`；`max_tokens` 被拒改用 `max_completion_tokens` 并预留 4096 token 给推理，替代字段也被拒就报错，不去掉生成上限。
+- 参数兼容（测试连接、联想、释义、翻译共用一条路径，能力按 `ChatPolicy` 记住）：400 / 422 明确拒绝可选参数时省略 `temperature` / `reasoning_effort` / `thinking`；`max_tokens` 被拒改用 `max_completion_tokens` 并预留 4096 token 给推理，替代字段也被拒就报错，不去掉生成上限。
   每次重试都要实际改变请求，认证、限流、服务端错误与含糊的校验失败不降级。回复格式按 `json_object` → `json_schema` → 不约束逐级降，`json_schema` 用各调用方的 `ReplySchema`，**改了提示词的输出格式要同步改它**。
-  回包解析前去掉 `service_tier`（OpenRouter 回 `"asap"` 会让 async-openai 的封闭枚举整条解析失败）。
+  取正文只读 `choices[].message.content` 与 `finish_reason`，不按封闭类型解析整条响应（OpenRouter 的 `service_tier: "asap"`、网关把 `role` 放在 choice 上都不影响）。
+- 各端共用一份请求规则：`chat`（`ChatPolicy` 拼请求体、按 `ApiFailure` 改写重发并记住、取正文）、`Pacing`（防抖与最短间隔）、`Suspension`（账户失败暂停），都不联网。
+  `network` 特性（`native-tls`、`rustls` 都带上它）只管 reqwest 收发与后台线程；iOS 键盘扩展关掉它，由 `URLSession` 收发，状态码与响应原文交回 qingjian-mobile 按同一份规则处理。
+  手机的节奏参数（停键 500 ms、间隔 1 秒、超时 10 秒、云端词 2 个）在 `qingjian_mobile::cloud`，安卓与 iOS 共用；iOS 还没有结果缓存与释义攒批等待。
 - 用量：每次 HTTP 尝试都计（含兼容重试），`api-usage.json` 只存计数，文件锁合并跨进程更新；缺 usage 记未知、不估算。另追加 `api-usage-hourly.tsv` 给统计页画图（`ApiUsageHours`）。
 - TLS 由 feature 选：缺省 `native-tls`（桌面与 cli）；安卓关缺省开 `rustls`（ring + `webpki-roots`，经 `tls_backend_preconfigured` 交给 reqwest；不用 `rustls-platform-verifier`：它在安卓要 Java 侧组件）。直接用 async-openai 的 `tools/gloss-gen` 自己开 `native-tls`。
 - `CloudGlossFiller`：释义兜底，独立线程，随包释义表没有的词上屏后攒批问，结果写进个人释义表 `user-glossary-<语言>.tsv`；另一条整段翻译线程给生词本时间线用。

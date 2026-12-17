@@ -1,0 +1,275 @@
+//! 上屏：选候选与译词、上屏符号与原样文字、语音结果、落定与回车，候选的释义与遗忘。
+
+use qingjian_core::PairEdit;
+use qingjian_core::shortcut::expression_char;
+
+use crate::layout::KeyboardMode;
+use crate::session::ShellCommand;
+use crate::session::input::InputSession;
+
+impl InputSession {
+    /// 直接插入文字或标点（组句中先将首选上屏再附加文本；算式/码点模式下直接推入表达式，成对符号自动补右半边）。
+    pub fn commit_symbol(&mut self, text: &str) -> Vec<ShellCommand> {
+        let mut commands = Vec::new();
+        if self.kana.is_none()
+            && self.is_composing()
+            && (self.engine.expression_mode() || self.engine.unicode_entry())
+        {
+            let mut chars = text.chars();
+            if let (Some(ch), None) = (chars.next(), chars.next())
+                && let Some(expr) = expression_char(ch)
+            {
+                self.engine.push(expr);
+                self.refresh();
+                return commands;
+            }
+        }
+        if let Some(kana) = &mut self.kana {
+            if !kana.is_empty() {
+                let committed = kana.hiragana();
+                kana.clear();
+                if !committed.is_empty() {
+                    commands.push(ShellCommand::CommitText(committed));
+                }
+                self.refresh();
+            }
+        } else if self.is_composing() {
+            let prefer_raw = self.plain_punctuation
+                || (!self.chinese_mode() && self.kana.is_none())
+                || (text == "@" && self.active_mode != KeyboardMode::Zhuyin);
+            let committed = if prefer_raw {
+                self.engine.take_raw()
+            } else if let Some(first) = self.raw_candidates.items.first().cloned() {
+                self.engine.commit(&first)
+            } else {
+                self.engine.take_raw()
+            };
+            if !committed.is_empty() {
+                commands.push(ShellCommand::CommitText(committed));
+            }
+            self.refresh();
+        } else if !self.follow_up_words.is_empty() || !self.offer_items.is_empty() {
+            self.dismiss_offers();
+        }
+        if !text.is_empty() {
+            let pairable = !self.direct_input && !self.plain_punctuation;
+            let english = !self.chinese_mode() && self.kana.is_none();
+            if pairable && let Some(edit) = self.engine.pair_punctuation(text, english) {
+                match edit {
+                    PairEdit::Insert { text: pair, back } => {
+                        commands.push(ShellCommand::CommitPair {
+                            text: pair,
+                            back: back as u32,
+                        });
+                    }
+                    PairEdit::Skip { closer } => {
+                        commands.push(ShellCommand::SkipCloser(closer.to_string()));
+                    }
+                }
+            } else {
+                commands.push(ShellCommand::CommitText(text.to_owned()));
+            }
+        }
+        commands
+    }
+
+    /// 面板纯文本上屏（剪贴板 / 常用语 / Emoji / 颜文字 / 拆词）：组句中先顶首选，不触发算式与成对标点自动补全。
+    pub fn commit_text_raw(&mut self, text: &str) -> Vec<ShellCommand> {
+        let mut commands = if self.is_composing() {
+            self.select_first_or_raw()
+        } else {
+            if !self.follow_up_words.is_empty() || !self.offer_items.is_empty() {
+                self.dismiss_offers();
+            }
+            Vec::new()
+        };
+        if !text.is_empty() {
+            commands.push(ShellCommand::CommitText(text.to_owned()));
+        }
+        commands
+    }
+
+    /// 选中第 `index` 个候选词（或补全 / 联系人详情 / 清空撤销 / 上屏后下一词联想）。
+    pub fn select_candidate(&mut self, index: usize) -> Vec<ShellCommand> {
+        let mut commands = Vec::new();
+        if let Some(kana) = &mut self.kana {
+            let Some(committed) = kana.candidates().get(index).cloned() else {
+                return commands;
+            };
+            kana.clear();
+            self.refresh();
+            if !committed.is_empty() {
+                commands.push(ShellCommand::CommitText(committed));
+            }
+            return commands;
+        }
+        if self.raw_candidates.items.is_empty() && !self.offer_items.is_empty() {
+            let Some((replace, item)) = self.offer_items.get(index).cloned() else {
+                return commands;
+            };
+            self.dismiss_offers();
+            if replace > 0 {
+                commands.push(ShellCommand::DeleteBackward(replace as u32));
+            }
+            if !item.is_empty() {
+                commands.push(ShellCommand::CommitText(item));
+            }
+            return commands;
+        }
+        if self.raw_candidates.items.is_empty() && !self.follow_up_words.is_empty() {
+            let Some(word) = self.follow_up_words.get(index).cloned() else {
+                return commands;
+            };
+            let committed = self.engine.commit_follow_up(&word);
+            self.refresh();
+            self.offer_follow_ups(&committed);
+            if !committed.is_empty() {
+                commands.push(ShellCommand::CommitText(committed));
+            }
+            return commands;
+        }
+        if self.sentence_at == Some(index)
+            && let Some(candidate) = self.raw_candidates.items.get(index)
+        {
+            let text = candidate.text.clone();
+            self.sentence_at = None;
+            let committed = self.engine.accept_prediction(&text);
+            self.refresh();
+            if !self.offer_contact_details(&committed) {
+                self.offer_follow_ups(&committed);
+            }
+            if !committed.is_empty() {
+                commands.push(ShellCommand::CommitText(committed));
+            }
+            return commands;
+        }
+        let Some(candidate) = self.raw_candidates.items.get(index).cloned() else {
+            return commands;
+        };
+        let committed = self.engine.commit(&candidate);
+        self.refresh();
+        if !self.offer_contact_details(&committed) {
+            self.offer_follow_ups(&committed);
+        }
+        if !committed.is_empty() {
+            commands.push(ShellCommand::CommitText(committed));
+        }
+        commands
+    }
+
+    /// 上屏第 `index` 个候选的第 `sense` 条译文。
+    pub fn select_translation(&mut self, index: usize, sense: usize) -> Option<ShellCommand> {
+        if self.sentence_at == Some(index)
+            && let Some(candidate) = self.raw_candidates.items.get(index)
+        {
+            let text = candidate.text.clone();
+            self.sentence_at = None;
+            let committed = self.engine.accept_prediction(&text);
+            self.refresh();
+            if !self.offer_contact_details(&committed) {
+                self.offer_follow_ups(&committed);
+            }
+            return (!committed.is_empty()).then_some(ShellCommand::CommitText(committed));
+        }
+        let candidate = self.raw_candidates.items.get(index)?.clone();
+        let committed = self.engine.commit_translation(&candidate, sense)?;
+        self.refresh();
+        (!committed.is_empty()).then_some(ShellCommand::CommitText(committed))
+    }
+
+    /// 语音识别结果经引擎上屏（自动按当前设置转繁体并记入输入统计与历史）。
+    pub fn commit_voice(&mut self, text: &str) -> String {
+        let mut commit = match self.settle() {
+            Some(ShellCommand::CommitText(settled)) => settled,
+            _ => String::new(),
+        };
+        commit.push_str(&self.engine.commit_voice(text));
+        self.refresh();
+        commit
+    }
+
+    /// 收尾当前组句：日语提交平假名，注音提交首候选（避免上屏大千 ASCII），其余模式提交原始字母串。
+    pub fn settle(&mut self) -> Option<ShellCommand> {
+        if let Some(kana) = &mut self.kana {
+            if !kana.is_empty() {
+                let hiragana = kana.hiragana();
+                kana.clear();
+                self.refresh();
+                return (!hiragana.is_empty()).then_some(ShellCommand::CommitText(hiragana));
+            }
+            return None;
+        }
+        if !self.is_composing() {
+            return None;
+        }
+        let committed = if self.active_mode == KeyboardMode::Zhuyin {
+            if let Some(first) = self.raw_candidates.items.first().cloned() {
+                let text = self.engine.commit(&first);
+                if text.is_empty() {
+                    self.engine.take_raw()
+                } else {
+                    text
+                }
+            } else {
+                self.engine.take_raw()
+            }
+        } else {
+            self.engine.take_raw()
+        };
+        self.refresh();
+        (!committed.is_empty()).then_some(ShellCommand::CommitText(committed))
+    }
+
+    /// 回车键：组句中收尾上屏（日语平假名 / 注音首候选 / 其余原始字母）；非组句发送换行。
+    pub fn return_key(&mut self) -> Option<ShellCommand> {
+        if self.is_composing() {
+            return self.settle();
+        }
+        self.dismiss_offers();
+        Some(ShellCommand::InsertNewline)
+    }
+
+    /// 第 `index` 个候选词的释义列表 `(译文, 词性缩写, 是否生词)`（供长按译词气泡使用）。
+    pub fn candidate_senses(&self, index: usize) -> Vec<(String, String, bool)> {
+        let Some(candidate) = self.raw_candidates.items.get(index) else {
+            return Vec::new();
+        };
+        let Some(translation) = &candidate.translation else {
+            return Vec::new();
+        };
+        translation
+            .senses()
+            .iter()
+            .map(|sense| {
+                let mut note_parts: Vec<&str> = Vec::new();
+                if let Some(pos) = sense.part_of_speech {
+                    note_parts.push(pos.abbreviation());
+                }
+                if let Some(reading) = sense.reading.as_deref().filter(|r| !r.is_empty()) {
+                    note_parts.push(reading);
+                }
+                (sense.text.clone(), note_parts.join(" "), sense.fresh)
+            })
+            .collect()
+    }
+
+    /// 第 `index` 个候选是否可忘掉/删除（用户词、学过的词；词库内置未学词与云整句不可删）。
+    pub fn candidate_forgettable(&self, index: usize) -> bool {
+        if self.kana.is_some() || self.sentence_at == Some(index) {
+            return false;
+        }
+        self.raw_candidates
+            .items
+            .get(index)
+            .is_some_and(|candidate| candidate.kind.forgettable())
+    }
+
+    /// 遗忘/删除第 `index` 个候选的学习记录或用户词，返回可展示给用户的提示文案。
+    pub fn forget_candidate(&mut self, index: usize) -> Option<String> {
+        let candidate = self.raw_candidates.items.get(index)?.clone();
+        let forgotten = self.engine.forget(&candidate);
+        let notice = forgotten.describe(&candidate.text);
+        self.refresh();
+        (!notice.is_empty()).then_some(notice)
+    }
+}

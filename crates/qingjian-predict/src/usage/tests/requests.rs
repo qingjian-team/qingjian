@@ -96,7 +96,7 @@ fn chat(config: &PredictConfig, path: &Path) -> Result<String, crate::PredictErr
         .enable_all()
         .build()
         .unwrap()
-        .block_on(client.chat("test", "test", 32, &schema()))
+        .block_on(client.chat(client.policy().attempt("test", "test", 32, schema())))
 }
 
 #[test]
@@ -180,12 +180,12 @@ fn rejected_json_object_falls_back_to_json_schema_and_is_remembered() {
                 .unwrap();
             assert!(
                 runtime
-                    .block_on(client.chat("test", "test", 32, &schema()))
+                    .block_on(client.chat(client.policy().attempt("test", "test", 32, schema())))
                     .is_ok()
             );
             assert!(
                 runtime
-                    .block_on(client.chat("test", "test", 32, &schema()))
+                    .block_on(client.chat(client.policy().attempt("test", "test", 32, schema())))
                     .is_ok()
             );
             let sent: Vec<_> = calls.try_iter().collect();

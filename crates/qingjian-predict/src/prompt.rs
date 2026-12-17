@@ -6,6 +6,12 @@ use serde_json::json;
 
 use crate::reply::{self, ReplySchema};
 
+/// 联想回复的 token 上限：几条短句足够，防止模型长篇大论。
+pub(crate) const MAX_TOKENS: u32 = 200;
+
+/// 采样温度：联想要稳，不要花。
+pub(crate) const TEMPERATURE: f32 = 0.3;
+
 /// 系统提示。语言跟随上下文，不限定中文。
 pub const SYSTEM_PROMPT: &str = "\
 你是一个拼音输入法的云端联想引擎。用户正在打拼音，还没选词。你会收到一段 JSON：\

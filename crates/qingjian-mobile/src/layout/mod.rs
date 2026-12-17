@@ -1,0 +1,21 @@
+//! 移动端软键盘与候选条几何布局：逻辑点 × scale → 像素矩形与命中表。
+
+mod action;
+mod build;
+mod candidate;
+mod key;
+mod keyboard;
+mod metrics;
+mod mode;
+mod side;
+mod spec;
+
+pub use action::KeyAction;
+pub use candidate::{CandidateSlot, GlossTone};
+pub use key::KeySlot;
+pub use key::style::KeyStyle;
+pub use keyboard::{KeyboardLayout, STRIP_HEIGHT_PT};
+pub use metrics::SurfaceMetrics;
+pub use mode::KeyboardMode;
+pub use side::SideSlot;
+pub use spec::LayoutSpec;

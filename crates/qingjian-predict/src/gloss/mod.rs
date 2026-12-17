@@ -5,9 +5,13 @@
 //! 只要当前学习语言），解析、清洗后逐条回给主线程。问过的词本进程内不再问，失败也不重试（下次上屏再说）。
 //! 另有一条线程做整段翻译（[`phrase`]）：上屏的整句等没有现成译词的中文翻成学习语言，给生词本的时间线。
 
+#[cfg(feature = "network")]
 mod cloud_gloss_filler;
+#[cfg(feature = "network")]
 mod phrase;
-mod prompt;
+pub(crate) mod prompt;
+#[cfg(feature = "network")]
 mod worker;
 
+#[cfg(feature = "network")]
 pub use cloud_gloss_filler::CloudGlossFiller;

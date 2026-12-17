@@ -4348,6 +4348,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "qingjian-mobile"
+version = "0.1.1"
+dependencies = [
+ "bamboo-slip",
+ "jiff",
+ "qingjian-clipboard-sync",
+ "qingjian-core",
+ "qingjian-dictionary",
+ "qingjian-download",
+ "qingjian-format",
+ "qingjian-learning",
+ "qingjian-lm",
+ "qingjian-predict",
+ "qingjian-render",
+ "qingjian-translate",
+ "qingjian-voice",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "qingjian-neural"
 version = "0.1.1"
 dependencies = [

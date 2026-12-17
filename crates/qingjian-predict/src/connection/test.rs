@@ -9,16 +9,6 @@ use super::report::ConnectionReport;
 use crate::chat_client::ChatClient;
 use crate::config::PredictConfig;
 use crate::error::PredictError;
-use crate::reply::{self, ReplySchema};
-
-/// 系统提示：告诉模型这只是探活。
-const SYSTEM_PROMPT: &str = "你是输入法的连通性测试。";
-
-/// 用户消息：要一个固定的 JSON，回复越短越好。
-const USER_PROMPT: &str = "回复 JSON 对象 {\"ok\": true}，不要别的内容。";
-
-/// 回复 token 上限：只要几个字。
-const MAX_TOKENS: u32 = 32;
 
 /// 一次进行中的连通性测试。
 pub struct ConnectionTest {
@@ -77,22 +67,13 @@ impl ConnectionTest {
     }
 }
 
-/// 回复的 JSON 形状：`{"ok": true}`。
-fn reply_schema() -> ReplySchema {
-    ReplySchema::new(
-        "connection_test",
-        reply::object(serde_json::json!({ "ok": { "type": "boolean" } }), &["ok"]),
-    )
-}
-
 /// 在测试线程里跑：建一个单线程运行时，发一条请求，计时。
 fn run(client: &ChatClient, model: String) -> Result<ConnectionReport, PredictError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     let started = Instant::now();
-    let reply =
-        runtime.block_on(client.chat(SYSTEM_PROMPT, USER_PROMPT, MAX_TOKENS, &reply_schema()))?;
+    let reply = runtime.block_on(client.chat(client.policy().connection_test()))?;
     Ok(ConnectionReport {
         model,
         elapsed: started.elapsed(),

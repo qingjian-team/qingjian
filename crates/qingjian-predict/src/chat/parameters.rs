@@ -2,9 +2,9 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use async_openai::error::OpenAIError;
-use reqwest::StatusCode;
 use serde_json::Value;
+
+use crate::chat::failure::ApiFailure;
 
 const COMPLETION_TOKENS: u8 = 1;
 const TEMPERATURE: u8 = 2;
@@ -48,17 +48,10 @@ impl RequestParameters {
         }
     }
 
-    pub fn reject(&self, error: &OpenAIError, body: &mut Value) -> bool {
-        let OpenAIError::ApiError(response) = error else {
-            return false;
-        };
-        if !matches!(
-            response.status_code,
-            StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
-        ) {
+    pub fn reject(&self, error: &ApiFailure, body: &mut Value) -> bool {
+        if !matches!(error.status, 400 | 422) {
             return false;
         }
-        let error = &response.api_error;
         let message = error.message.to_lowercase();
         let unsupported = matches!(
             error.code.as_deref(),

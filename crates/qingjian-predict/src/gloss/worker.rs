@@ -15,9 +15,6 @@ pub const BATCH_WAIT: Duration = Duration::from_millis(1500);
 /// 一批最多几个词。
 pub const BATCH_SIZE: usize = 8;
 
-/// 回复的 token 上限：8 个词各两条短译词绰绰有余。
-const MAX_TOKENS: u32 = 600;
-
 /// 后台线程：攒词、发请求、回释义。
 pub struct GlossWorker {
     /// 请求入口。主线程 drop 掉发送端后线程自然退出。
@@ -110,14 +107,8 @@ impl GlossWorker {
             self.forget(language, &words);
             return;
         }
-        let system = prompt::system_prompt(language);
-        let user = prompt::user_prompt(&words);
-        match runtime.block_on(self.client.chat(
-            system,
-            &user,
-            MAX_TOKENS,
-            &prompt::reply_schema(language),
-        )) {
+        let attempt = self.client.policy().gloss(language, &words);
+        match runtime.block_on(self.client.chat(attempt)) {
             Ok(content) => {
                 let filled = prompt::parse_reply(&content, language, &words);
                 tracing::info!(
@@ -125,7 +116,7 @@ impl GlossWorker {
                     asked = words.len(),
                     filled = filled.len(),
                     elapsed_ms = start.elapsed().as_millis(),
-                    "释义兜底完成"
+                    "Gloss fill done"
                 );
                 for gloss in filled {
                     // 接收端没了说明 Filler 已经被 drop，线程随后也会退出
@@ -135,10 +126,15 @@ impl GlossWorker {
                 }
             }
             Err(error) => {
-                if self.suspension.record(&error, Instant::now(), "释义兜底") {
+                if self.suspension.record(
+                    error.is_account_failure(),
+                    &error,
+                    Instant::now(),
+                    "gloss",
+                ) {
                     self.forget(language, &words);
                 } else {
-                    tracing::warn!(language = language.code(), asked = words.len(), %error, "释义兜底失败");
+                    tracing::warn!(language = language.code(), asked = words.len(), %error, "Gloss fill failed");
                 }
             }
         }

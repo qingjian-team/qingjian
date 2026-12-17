@@ -6,6 +6,9 @@ use serde_json::json;
 
 use crate::reply::{self, ReplySchema};
 
+/// 回复的 token 上限：一批 8 个词各两条短译词绰绰有余。
+pub(crate) const MAX_TOKENS: u32 = 600;
+
 /// 每个词最多留几条译词。
 const MAX_SENSES: usize = Translation::MAX_SENSES;
 

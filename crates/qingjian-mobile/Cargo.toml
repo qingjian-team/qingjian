@@ -1,0 +1,47 @@
+[package]
+name = "qingjian-mobile"
+description = "移动端全自绘输入法核心：布局、多点手势、候选会话、脏矩形渲染与零拷贝 C FFI（iOS / Android 共用）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "qingjian_mobile"
+crate-type = ["lib", "staticlib"]
+
+[features]
+default = []
+# 仅由宿主 App（QingjianIOS）启用：承载语音流式识别、局域网剪贴板同步、词库下载与学习数据管理，
+# 绝不链入键盘扩展（.appex），守住 48 MB 内存红线。
+host-services = [
+    "dep:jiff",
+    "dep:qingjian-clipboard-sync",
+    "dep:qingjian-download",
+    "dep:qingjian-format",
+    "dep:qingjian-voice",
+]
+
+[dependencies]
+bamboo-slip.workspace = true
+jiff = { workspace = true, optional = true }
+qingjian-clipboard-sync = { workspace = true, optional = true }
+qingjian-core.workspace = true
+qingjian-dictionary.workspace = true
+qingjian-download = { path = "../qingjian-download", default-features = false, features = ["rustls"], optional = true }
+qingjian-format = { workspace = true, optional = true }
+qingjian-learning.workspace = true
+qingjian-lm.workspace = true
+# 不开 network：iOS 键盘扩展由系统 URLSession 收发，不链 Rust 网络栈（原因见 docs/notes/ios.md「云服务的收发」）
+qingjian-predict = { path = "../qingjian-predict", default-features = false }
+qingjian-render.workspace = true
+qingjian-translate.workspace = true
+qingjian-voice = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -110,7 +110,7 @@ multiple-versions = "allow"
 
 [[bans.deny]]
 name = "qingjian-core"
-wrappers = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-dict-convert", "qingjian-download", "qingjian-gloss-gen", "qingjian-learning", "qingjian-linux-ibus", "qingjian-linux-server", "qingjian-lm", "qingjian-macos", "qingjian-mobile", "qingjian-neural", "qingjian-platform", "qingjian-predict", "qingjian-settings", "qingjian-translate", "qingjian-voice", "qingjian-windows-server", "qingjian-windows-settings", "qingjian-windows-tsf"]
 reason = "渲染层与词库不依赖 Core；只有下面这些包可以直接用 Core"
 
 [[bans.deny]]
@@ -120,7 +120,7 @@ reason = "Core 不依赖平台层；只有下面这些包可以直接用 platfor
 
 [[bans.deny]]
 name = "qingjian-render"
-wrappers = ["qingjian-android", "qingjian-cli", "qingjian-macos", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+wrappers = ["qingjian-android", "qingjian-cli", "qingjian-macos", "qingjian-mobile", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
 reason = "Core 不依赖渲染层；只有下面这些包可以直接用 render"
 
 [[bans.deny]]

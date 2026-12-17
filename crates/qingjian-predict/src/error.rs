@@ -35,3 +35,12 @@ impl PredictError {
         )
     }
 }
+
+impl From<crate::chat::ReplyError> for PredictError {
+    fn from(error: crate::chat::ReplyError) -> Self {
+        match error {
+            crate::chat::ReplyError::Empty => Self::EmptyReply,
+            crate::chat::ReplyError::BudgetExhausted => Self::BudgetExhausted,
+        }
+    }
+}

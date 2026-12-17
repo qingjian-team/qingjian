@@ -11,16 +11,16 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-async-openai.workspace = true
+async-openai = { workspace = true, optional = true }
 qingjian-core.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros", "sync"] }
+tokio = { workspace = true, features = ["macros", "sync"], optional = true }
 tracing.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, optional = true }
 uuid.workspace = true
-jiff.workspace = true
+jiff = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 webpki-roots = { workspace = true, optional = true }
 
@@ -28,5 +28,12 @@ webpki-roots = { workspace = true, optional = true }
 # 加密连接用哪套：桌面走系统 TLS（Windows SChannel、macOS Security、Linux OpenSSL）；
 # 安卓没有可链的系统 TLS，走 rustls（ring + 内置 Mozilla 根证书，不要 Java 侧组件）
 default = ["native-tls"]
-native-tls = ["async-openai/native-tls"]
-rustls = ["async-openai/rustls-no-provider", "dep:rustls", "dep:webpki-roots"]
+# 本 crate 自己联网（请求线程、聊天客户端、用量统计）。不开时只剩提示词、请求体与回复解析，
+# 给自己收发 HTTP 的宿主用（iOS 键盘扩展走系统 URLSession，原因见 docs/notes/ios.md「云服务的收发」）
+network = ["dep:async-openai", "dep:jiff", "dep:reqwest", "dep:tokio"]
+native-tls = ["network", "async-openai/native-tls"]
+rustls = ["network", "async-openai/rustls-no-provider", "dep:rustls", "dep:webpki-roots"]
+
+[[test]]
+name = "compatibility"
+required-features = ["network"]

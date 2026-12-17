@@ -197,6 +197,37 @@ impl ClipboardHistory {
         self.save()
     }
 
+    /// 原地校验并更新第 `index` 条文本（空串视为删除，非空时替换并置顶去重），仅落盘一次防止中途丢失原记录。
+    pub fn update_text(&mut self, index: usize, text: &str) -> Result<bool, LearningError> {
+        if index >= self.entries.len() {
+            return Ok(false);
+        }
+        if text.trim().is_empty() {
+            self.remove(index)?;
+            return Ok(true);
+        }
+        if self.entries[index].image.is_none() && self.entries[index].text == text {
+            return Ok(false);
+        }
+        let backup = self.entries.clone();
+        let removed = self.entries.remove(index);
+        let entry = ClipboardEntry {
+            text: text.to_owned(),
+            image: None,
+            at: now(),
+        };
+        self.entries
+            .retain(|other| other.text != entry.text || other.image != entry.image);
+        self.entries.insert(0, entry);
+        self.trim();
+        if let Err(err) = self.save() {
+            self.entries = backup;
+            return Err(err);
+        }
+        self.forget_image(&removed);
+        Ok(true)
+    }
+
     pub fn clear(&mut self) -> Result<(), LearningError> {
         for entry in std::mem::take(&mut self.entries) {
             self.forget_image(&entry);

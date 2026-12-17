@@ -113,12 +113,13 @@ impl PhraseWorker {
         }
         let system = prompt::system_prompt(language);
         let user = prompt::user_prompt(&texts);
-        match runtime.block_on(self.client.chat(
+        let attempt = self.client.policy().attempt(
             &system,
             &user,
             MAX_TOKENS,
-            &prompt::reply_schema(language),
-        )) {
+            prompt::reply_schema(language),
+        );
+        match runtime.block_on(self.client.chat(attempt)) {
             Ok(content) => {
                 let translated = prompt::parse_reply(&content, language, &texts);
                 tracing::info!(
@@ -126,7 +127,7 @@ impl PhraseWorker {
                     asked = texts.len(),
                     translated = translated.len(),
                     elapsed_ms = start.elapsed().as_millis(),
-                    "整段翻译完成"
+                    "Phrase translation done"
                 );
                 for encounter in translated {
                     if self.responses.send(encounter).is_err() {
@@ -135,10 +136,15 @@ impl PhraseWorker {
                 }
             }
             Err(error) => {
-                if self.suspension.record(&error, Instant::now(), "整段翻译") {
+                if self.suspension.record(
+                    error.is_account_failure(),
+                    &error,
+                    Instant::now(),
+                    "phrase translation",
+                ) {
                     self.forget(language, &texts);
                 } else {
-                    tracing::warn!(language = language.code(), asked = texts.len(), %error, "整段翻译失败");
+                    tracing::warn!(language = language.code(), asked = texts.len(), %error, "Phrase translation failed");
                 }
             }
         }

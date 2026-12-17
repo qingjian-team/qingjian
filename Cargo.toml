@@ -12,6 +12,7 @@ members = [
     "crates/qingjian-format",
     "crates/qingjian-neural",
     "crates/qingjian-render",
+    "crates/qingjian-mobile",
     "crates/bamboo-slip",
     "crates/bamboo-slip-i18n",
     "crates/qingjian-update",
