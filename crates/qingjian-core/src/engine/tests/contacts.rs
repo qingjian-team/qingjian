@@ -118,3 +118,49 @@ fn clearing_contacts_removes_the_names() {
     // 简拼凑不出单字拼起来的 张伟，名字词库摘掉后就没了
     assert!(!texts(&mut engine, "zw").contains(&"张伟".to_owned()));
 }
+
+#[test]
+fn single_char_contact_marks_without_reordering_candidates() {
+    let dict =
+        Dictionary::parse("吧\tba\t50000\n把\tba\t40000\n八\tba\t30000\n爸\tba\t1000\n").unwrap();
+    let mut engine = Engine::new(dict);
+    let count = engine.set_contacts(&[Contact {
+        name: "爸".into(),
+        details: vec!["13800138001".into()],
+    }]);
+    assert_eq!(count, 1);
+    assert!(engine.is_contact("爸"));
+    assert_eq!(engine.contact_details("爸"), ["13800138001"]);
+    // 单字联系人不强提排序：高频单字「吧」「把」「八」保持在「爸」前面
+    let list = texts(&mut engine, "ba");
+    assert_eq!(list[..4], ["吧", "把", "八", "爸"]);
+}
+
+#[test]
+fn single_char_contact_is_still_learned_and_logged() {
+    // 单字联系人（「爸」）是常用字：只给人头标与电话，学习与输入日志照常
+    let dict =
+        Dictionary::parse("吧\tba\t50000\n把\tba\t40000\n八\tba\t30000\n爸\tba\t1000\n").unwrap();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut engine = Engine::new(dict)
+        .with_learner(Box::new(CountingLearner(HashMap::new())))
+        .with_input_logger(Box::new(MemoryLogger(log.clone())));
+    engine.set_contacts(&[Contact {
+        name: "爸".into(),
+        details: vec!["13800138001".into()],
+    }]);
+    engine.set_input("ba");
+    let candidate = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "爸")
+        .unwrap();
+    assert_eq!(engine.commit(&candidate), "爸");
+    assert!(engine.is_contact("爸"));
+    assert_eq!(engine.learner().weight("爸"), 1);
+    let logged = format!("{:?}", log.lock().unwrap());
+    assert!(logged.contains("爸"), "{logged}");
+}

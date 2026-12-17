@@ -36,11 +36,18 @@ impl Engine {
         count
     }
 
-    /// `text` 是不是通讯录里的名字。
+    /// `text` 是不是通讯录里的名字（含单字），壳拿来画人头标、上屏后接着给电话 / 邮箱。
     pub fn is_contact(&self, text: &str) -> bool {
         self.contacts
             .as_ref()
             .is_some_and(|book| book.contains(text))
+    }
+
+    /// `text` 是不是通讯录里的多字名字：上屏不学、不记、不进面板历史、不发云端。
+    pub(super) fn is_private_name(&self, text: &str) -> bool {
+        self.contacts
+            .as_ref()
+            .is_some_and(|book| book.is_full_name(text))
     }
 
     /// 名字上屏后接着给的内容（电话、邮箱）；不是名字时为空。
@@ -61,15 +68,15 @@ impl Engine {
             .is_some_and(|book| book.mentioned_in(text))
     }
 
-    /// 整段输入对得上的第一个名字排在后面时挪到第 [`CONTACT_SLOT`] 位。
+    /// 整段输入对得上的第一个多字名字排在后面时挪到第 [`CONTACT_SLOT`] 位（单字不强提，不干扰单字/简拼排序）。
     pub(super) fn lift_contact(&self, items: &mut Vec<Candidate>) {
-        if self.contacts.is_none() {
+        let Some(book) = self.contacts.as_ref() else {
             return;
-        }
+        };
         let scope = self.composition.scope().len();
         let found = items.iter().position(|candidate| {
             candidate.kind == CandidateKind::Chinese
-                && self.is_contact(&candidate.text)
+                && book.is_full_name(&candidate.text)
                 && self.consumed_by(candidate).0 >= scope
         });
         if let Some(index) = found

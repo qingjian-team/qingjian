@@ -141,7 +141,7 @@ impl Engine {
                 .items
                 .iter()
                 // 输入日志不记通讯录里的名字
-                .filter(|c| !self.is_contact(&c.text))
+                .filter(|c| !self.is_private_name(&c.text))
                 .take(QuerySnapshot::MAX_CANDIDATES)
                 .map(|c| c.text.clone())
                 .collect(),

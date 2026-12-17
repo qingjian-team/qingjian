@@ -54,7 +54,7 @@ impl Engine {
     /// 面板开着时上屏的是面板里的条目：记一次使用（私密输入不记），下次打开排进「常用」。
     pub fn commit(&mut self, candidate: &Candidate) -> String {
         self.invalidate_choice_snapshot();
-        if self.take_panel().is_some() && !self.private && !self.is_contact(&candidate.text) {
+        if self.take_panel().is_some() && !self.private && !self.is_private_name(&candidate.text) {
             self.panel_history.record(&candidate.text);
         }
         let lead = (candidate.kind == CandidateKind::English
@@ -80,8 +80,8 @@ impl Engine {
         // 不清的话，删空 → 上屏 → 按住退格，自动重复全被当成「删空后的重复」吞掉，
         // 按住只删得掉一个字（Windows 与安卓上第一下不经过 Core，这个状态更清不掉）。
         self.backspace_emptied = false;
-        // 通讯录里的名字只在本机用：上屏照常吃拼音，学习与输入日志这一次都不记
-        let mute = !self.private && self.is_contact(&candidate.text);
+        // 通讯录里的多字名字只在本机用：上屏照常吃拼音，学习与输入日志这一次都不记
+        let mute = !self.private && self.is_private_name(&candidate.text);
         if mute {
             self.learner.set_private(true);
             self.logger.set_muted(true);

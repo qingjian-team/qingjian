@@ -26,7 +26,10 @@ pub struct ContactBook {
 }
 
 impl ContactBook {
-    /// 从联系人建：名字去掉空白后须是 2–6 个汉字，其余（英文名、带符号的备注）跳过。
+    /// 从联系人建：名字去掉空白后须是 1–6 个汉字，其余（英文名、带符号的备注）跳过。
+    /// - 2–6 字的名字进小词库，与主词库一起查词并支持整段强提；
+    /// - 单字（「爸」「妈」等）不进词库、不强提排序、不做整句隐私子串拦截，仅保留人头标记与上屏后的电话/邮箱。
+    ///
     /// `word` 问某组音节下词库里有没有这个名字，`fallback` 给单字表里没有的字一个读音。
     pub fn build(
         contacts: &[Contact],
@@ -38,10 +41,10 @@ impl ContactBook {
         for contact in contacts {
             let name: String = contact.name.split_whitespace().collect();
             let count = name.chars().count();
-            if !(2..=MAX_NAME_CHARS).contains(&count) || !name.chars().all(is_han) {
+            if !(1..=MAX_NAME_CHARS).contains(&count) || !name.chars().all(is_han) {
                 continue;
             }
-            if !details.contains_key(&name) {
+            if count >= 2 && !details.contains_key(&name) {
                 let found = readings(&name, |syllables| word(&name, syllables), &mut fallback);
                 if found.is_empty() {
                     continue;
@@ -89,13 +92,23 @@ impl ContactBook {
         self.details.contains_key(text)
     }
 
+    /// `text` 是不是通讯录里的多字名字。只有这类名字整段强提、上屏不学不记、不发云端；
+    /// 单字（「妈」「王」）太常用，只给人头标和上屏后的电话 / 邮箱，学习照常。
+    pub fn is_full_name(&self, text: &str) -> bool {
+        text.chars().count() >= 2 && self.details.contains_key(text)
+    }
+
     /// 名字上屏后接着给的内容；不是名字或没有内容时为空。
     pub fn details(&self, name: &str) -> &[String] {
         self.details.get(name).map_or(&[], Vec::as_slice)
     }
 
-    /// `text` 里有没有通讯录里的名字。
+    /// `text` 里有没有通讯录里的多字名字（单字不做子串拦截，避免误伤包含该字的普通整句）。
     pub fn mentioned_in(&self, text: &str) -> bool {
-        !text.is_empty() && self.details.keys().any(|name| text.contains(name.as_str()))
+        !text.is_empty()
+            && self
+                .details
+                .keys()
+                .any(|name| name.chars().count() >= 2 && text.contains(name.as_str()))
     }
 }

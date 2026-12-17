@@ -60,10 +60,15 @@ fn only_short_han_names_are_kept_and_details_merge() {
         |_, _| false,
         |_| None,
     );
-    assert_eq!(book.len(), 1);
+    assert_eq!(book.len(), 2);
     assert!(book.contains("张伟"));
-    assert!(!book.contains("Tom") && !book.contains("妈"));
+    assert!(book.contains("妈"));
+    assert!(book.is_full_name("张伟"));
+    assert!(!book.is_full_name("妈"));
+    assert!(!book.contains("Tom"));
     assert_eq!(book.details("张伟"), ["138 0013 8000", "zw@example.com"]);
+    assert_eq!(book.details("妈"), ["456"]);
     assert!(book.mentioned_in("我和张伟去"));
+    assert!(!book.mentioned_in("我去找妈"));
     assert!(!book.mentioned_in("张三"));
 }

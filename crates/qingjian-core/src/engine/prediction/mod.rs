@@ -198,7 +198,7 @@ impl Engine {
             // 通讯录里的名字不发给云端
             candidates: candidates
                 .iter()
-                .filter(|c| !self.is_contact(&c.text))
+                .filter(|c| !self.is_private_name(&c.text))
                 .take(PREDICTION_CANDIDATE_HINTS)
                 .map(|c| c.text.clone())
                 .collect(),
