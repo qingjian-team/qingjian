@@ -1,6 +1,8 @@
 //! 「拼音头 + 英文尾」的中英混输：`woxiangxuehaorust` → 我想学好rust，切分、与整段拼音读法比分、拼出整句。
 
-use crate::engine::query::english_mix::{english_log_prob, plain_abbreviation_penalty};
+use crate::engine::query::english_mix::{
+    boundary_crossed_partial_penalty, english_log_prob, plain_abbreviation_penalty,
+};
 use crate::engine::{
     ENGLISH_SWITCH_PENALTY, Learner, MIN_COMPLETION_LETTERS, MIN_ENGLISH_TAIL_HEAD_LETTERS,
     MIN_ENGLISH_TAIL_LETTERS, MIN_PINYIN_LIKE_TAIL_LETTERS,
@@ -163,21 +165,17 @@ impl Engine {
         })
     }
 
-    // 跟整句用同一套切分与原样读法护栏，兼顾模糊音和双拼。
+    // 混输比分专用：纯静态语言模型转换，不让个人词频或知意字分布把路径拉到静态 OOV 短语节点上。
     fn tail_conversion<'s>(
         &self,
         segmentations: &'s [Segmentation],
         whole: bool,
     ) -> Option<(&'s Segmentation, Conversion)> {
-        let (best, precomputed) = self.sentence_segmentation_with_best(segmentations, true)?;
-        let same_as_default = !whole || best.syllables.last().is_none_or(|s| s.complete);
-        if same_as_default
-            && let Some(Some(conversion)) = precomputed
-            && !conversion.altered()
-        {
-            return Some((best, conversion));
-        }
-        Some((best, self.convert_sentence_guarded(best, true, whole)?))
+        let best = self.sentence_segmentation(segmentations, true)?;
+        Some((
+            best,
+            self.convert_sentence_static_guarded(best, true, whole)?,
+        ))
     }
 
     pub(in crate::engine) fn mixed_score_against_correction(&self, scope: &str) -> Option<f64> {
@@ -228,8 +226,11 @@ impl Engine {
         ) else {
             return false;
         };
-        let abbr_penalty =
+        let mut abbr_penalty =
             plain_abbreviation_penalty(plain_segmentation, scope.len() - tail.head_len);
+        if abbr_penalty == 0.0 && self.shuangpin.is_none() && tail.competes_with_correction {
+            abbr_penalty = boundary_crossed_partial_penalty(plain_segmentation, tail.head_len);
+        }
         let plain_score = plain.static_score - plain.penalty - abbr_penalty;
         tracing::debug!(
             word = %tail.word,

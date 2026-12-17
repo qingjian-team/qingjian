@@ -563,3 +563,92 @@ fn learned_short_english_tail_does_not_block_spelling_correction() {
     assert_eq!(engine.commit(first), "抖音");
     assert!(engine.composition().is_empty());
 }
+
+/// 句末精确英文词 `code` 不应被非邻键替换（`c → w`：`kanyixiacode` → 看一下我的）劫持；
+/// 全大写缩写尾 `ID` / `IP` 不应被吞并 `de+i → dei` 再留落单残缺声母（`wo dei d…` 我得多）的纯拼音压过。
+#[test]
+fn non_adjacent_substitution_and_boundary_crossed_partial_do_not_hijack_english_tail() {
+    struct StaticLm;
+    impl LanguageModel for StaticLm {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "看一下") => Some(-11.4),
+                (Some("看一下"), "我的") => Some(-5.0),
+                (None, "我的") => Some(-7.3),
+                (None, "我") => Some(-5.0),
+                (Some("我"), "得") => Some(-6.0),
+                (Some("得"), "多") => Some(-6.1),
+                (Some("我"), "得票") => Some(-12.6),
+                _ => None,
+            }
+        }
+    }
+    const DICT: &str = concat!(
+        "看一下\tkan yi xia\t50000\n",
+        "我的\two de\t500000\n",
+        "我\two\t900000\n",
+        "的\tde\t800000\n",
+        "得\tdei\t200000\n",
+        "多\tduo\t200000\n",
+        "得票\tdei piao\t100000\n",
+    );
+    let english = WordList::parse("code\tcode\t5080\nID\tid\t4610\nIP\tip\t4040\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(StaticLm))
+        .with_english(english);
+
+    for (input, expected) in [
+        ("kanyixiacode", "看一下code"),
+        ("wodeid", "我的ID"),
+        ("wodeip", "我的IP"),
+    ] {
+        engine.set_input(input);
+        let q = engine.query().unwrap();
+        assert!(q.correction.is_none(), "{input} 不应被误纠错");
+        assert_eq!(q.candidates.items[0].text, expected, "{input}");
+    }
+}
+
+/// 个人高频词把整句拉到静态语言模型不认识的短语上（高频「不就是」让 `bujiuss` 走 `不就是+说`）时，
+/// 混输比分仍按纯静态路径算，「不就是说」不输给「不急USS」。
+#[test]
+fn personal_oov_phrase_weight_does_not_make_bujiuss_lose_to_uss() {
+    struct StaticLm;
+    impl LanguageModel for StaticLm {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "不急") => Some(-11.5),
+                (None, "不") => Some(-4.5),
+                (Some("不"), "就是") => Some(-5.5),
+                (Some("就是"), "说") => Some(-6.5),
+                (Some("不就是"), "说") => Some(-6.5),
+                // 注意：静态 LM 不认识短语层节点 "不就是"（返回 None → 兜底大幅负分）
+                _ => None,
+            }
+        }
+    }
+    struct HeavyPhraseLearner;
+    impl Learner for HeavyPhraseLearner {
+        fn record(&mut self, _: &Candidate) {}
+        fn weight(&self, word: &str) -> u32 {
+            if word == "不就是" { 500 } else { 0 }
+        }
+    }
+
+    const DICT: &str = concat!(
+        "不急\tbu ji\t10000\n",
+        "不就是\tbu jiu shi\t50000\n",
+        "不\tbu\t900000\n",
+        "就是\tjiu shi\t800000\n",
+        "说\tshuo\t700000\n",
+    );
+    let english = WordList::parse("USS\tuss\t3450\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(StaticLm))
+        .with_english(english)
+        .with_learner(Box::new(HeavyPhraseLearner));
+
+    engine.set_input("bujiuss");
+    let q = engine.query().unwrap();
+    assert_eq!(q.candidates.items[0].text, "不就是说");
+}

@@ -28,6 +28,11 @@ pub(crate) fn english_log_prob(frequency: Option<u32>) -> f64 {
     (zipf - 9.0) * std::f64::consts::LN_10
 }
 
+/// 纯拼音读法靠吃掉英文尾首字母改写头段边界、且末尾仍留下落单残缺音节时
+/// （如 `wodeid` → `wo dei d…` 我得多、`wodeip` → `wo dei p…` 我得票），
+/// 与全大写缩写 / 4+ 字母英文尾比分时的附加省略代价。
+const BOUNDARY_CROSSED_TRAILING_PARTIAL_PENALTY: f64 = 7.5;
+
 /// 纯拼音读法在混输比分里应扣的简拼省略代价（见 [`PLAIN_ABBREVIATION_PENALTY_PER_SYLLABLE`]）。
 pub(super) fn plain_abbreviation_penalty(segmentation: &Segmentation, english_len: usize) -> f64 {
     if english_len < MIN_PINYIN_LIKE_TAIL_LETTERS {
@@ -46,6 +51,28 @@ pub(super) fn plain_abbreviation_penalty(segmentation: &Segmentation, english_le
         return 0.0;
     }
     PLAIN_ABBREVIATION_PENALTY_PER_SYLLABLE * incomplete as f64
+}
+
+/// 句末英文比分里，纯拼音靠吃掉英文尾首字母改写头段边界、且末尾只留下单个落单残缺音节时
+/// （如 `wodeid` → `wo dei d…` 我得多、`wodeip` → `wo dei p…` 我得票）的附加省略代价；
+/// 末尾多个连续声母简拼（如 `bujiuss` → `bu jiu s… s…` 不就是说）不扣，避免被三字母冷门缩写（USS）抢走。
+pub(super) fn boundary_crossed_partial_penalty(
+    segmentation: &Segmentation,
+    head_len: usize,
+) -> f64 {
+    if segmentation.incomplete_count() != 1 || !segmentation.last_is_partial() {
+        return 0.0;
+    }
+    let mut offset = 0;
+    let respects_head_boundary = segmentation.syllables.iter().any(|s| {
+        offset += s.text.len();
+        offset == head_len
+    });
+    if respects_head_boundary {
+        0.0
+    } else {
+        BOUNDARY_CROSSED_TRAILING_PARTIAL_PENALTY
+    }
 }
 
 impl Engine {

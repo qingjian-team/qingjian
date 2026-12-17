@@ -156,7 +156,7 @@ impl Engine {
         let convert_from = |segmentations: &[Segmentation], whole: bool| {
             let best = self.sentence_segmentation(segmentations, true)?;
             let abbr_penalty = plain_abbreviation_penalty(best, head.head_len);
-            let conversion = self.convert_sentence_guarded(best, true, whole)?;
+            let conversion = self.convert_sentence_static_guarded(best, true, whole)?;
             Some((conversion, abbr_penalty))
         };
         let Some(tail_segmentations) = self.segment_for_english_tail(&scope[head.head_len..])

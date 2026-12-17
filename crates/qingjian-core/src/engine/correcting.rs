@@ -302,9 +302,27 @@ impl Engine {
             );
             return None;
         }
+        // 与明确命中的句末英文词（如 `kanyixiacode`、`wodecode`）比分时，键盘上相距较远的非邻键替换
+        // （如 `c → w`）物理上极难误触，额外扣分，避免常用词组把句末英文词劫持掉。
+        const NON_ADJACENT_SUB_AGAINST_ENGLISH: f64 = 3.0;
+        let non_adjacent_sub = match found.edit {
+            correction::Edit::Substitute { index, from } => found
+                .corrected
+                .as_bytes()
+                .get(index)
+                .map(|&b| char::from(b))
+                .is_some_and(|to| !correction::typo::adjacent(from, to)),
+            _ => false,
+        };
+        let comparable_correction = static_score
+            - if non_adjacent_sub {
+                NON_ADJACENT_SUB_AGAINST_ENGLISH
+            } else {
+                0.0
+            };
         if self
             .mixed_score_against_correction(scope)
-            .is_some_and(|mixed| mixed > static_score)
+            .is_some_and(|mixed| mixed > comparable_correction)
         {
             return None;
         }
