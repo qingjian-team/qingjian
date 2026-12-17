@@ -434,3 +434,122 @@ fn session_swipe_space_fallback_and_key_choice() {
         "关闭浮层输入码模式后应恢复底层密码框 direct_input=true"
     );
 }
+
+#[test]
+fn question_mode_u_works_in_qwerty_shuangpin_and_cloud_bridge() {
+    use std::sync::Arc;
+
+    use qingjian_core::PredictionPolicy;
+    use qingjian_predict::chat::ChatPolicy;
+
+    use crate::ffi::cloud_bridge::BridgePredictor;
+
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    kb.set_mode(KeyboardMode::Qwerty);
+
+    // 1. 全键盘 `umumumu` 本地拆字出「森」并带读音提示
+    for (idx, ch) in "umumumu".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let _ = tap_at(&mut kb, 200 + idx as u64, x, y, 100 + idx as u64 * 40);
+    }
+    assert_eq!(kb.session().preedit(), "umu'mu'mu");
+    assert_eq!(
+        kb.session().candidates().first().map(|c| c.word.as_str()),
+        Some("森"),
+        "全键盘 umumumu 应进入 u 问字拆字并首选「森」"
+    );
+    assert!(
+        !kb.session().candidates()[0].gloss.is_empty(),
+        "无学习词典释义时 u 模式候选应展示读音提示"
+    );
+    kb.reset_session();
+
+    // 2. 全键盘云问字 `usangemu`：中途收到 iOS textDidChange 风格的 set_surrounding 不得顶掉在途问字请求
+    let chat = Arc::new(ChatPolicy::new("https://api.example.com", "m", "none"));
+    let (predictor, state) = BridgePredictor::new(
+        PredictionPolicy {
+            automatic: true,
+            slots: 2,
+            sentence: true,
+            max_items: 4,
+            ..PredictionPolicy::default()
+        },
+        "https://api.example.com",
+        chat,
+    );
+    kb.set_predictor(Box::new(predictor));
+    for (idx, ch) in "usangemu".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let _ = tap_at(&mut kb, 300 + idx as u64, x, y, 600 + idx as u64 * 40);
+    }
+    let outbound = state
+        .lock()
+        .unwrap()
+        .take_outbound_json()
+        .expect("question prediction request should be queued");
+    let parsed: serde_json::Value = serde_json::from_str(&outbound).unwrap();
+    let seq = parsed["seq"].as_u64().expect("seq");
+    // 模拟 iOS setMarkedText 之后异步触发的 textDidChange -> set_surrounding
+    kb.set_surrounding("前面文字usang'e'mu".to_owned(), String::new());
+    let reply = serde_json::json!({
+        "choices": [{ "message": { "content": r#"{"answers":[{"text":"森","pinyin":"sēn"}]}"# } }]
+    })
+    .to_string();
+    assert!(
+        state.lock().unwrap().push_response(seq, 200, &reply),
+        "问字响应不应因 set_surrounding 序号漂移而被丢弃"
+    );
+    assert!(kb.poll_prediction());
+    assert_eq!(
+        kb.session().candidates().first().map(|c| c.word.as_str()),
+        Some("森")
+    );
+    kb.reset_session();
+
+    // 3. 双拼模式下 Shift+U 进入问字模式，而非把大写 U 直接上屏
+    kb.set_mode(KeyboardMode::Shuangpin);
+    kb.set_shuangpin("xiaohe", false, true);
+    let (sh_x, sh_y) = find_key_center(&kb, |a| matches!(a, KeyAction::Shift));
+    let _ = tap_at(&mut kb, 400, sh_x, sh_y, 1200);
+    let (u_x, u_y) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'u', .. }));
+    let up = tap_at(&mut kb, 401, u_x, u_y, 1240);
+    assert!(
+        up.is_empty(),
+        "双拼 Shift+U 应进入问字模式而非直接上屏 U: {:?}",
+        up
+    );
+    for (idx, ch) in "mumumu".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let _ = tap_at(&mut kb, 410 + idx as u64, x, y, 1280 + idx as u64 * 40);
+    }
+    assert_eq!(
+        kb.session().candidates().first().map(|c| c.word.as_str()),
+        Some("森"),
+        "双拼 Shift+U 后输入 mumumu 应出「森」"
+    );
+    kb.reset_session();
+
+    // 4. u 码点输入切 123 数字键盘时不得把 `u` 提前顶上屏
+    kb.set_mode(KeyboardMode::Qwerty);
+    let (u_x, u_y) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'u', .. }));
+    let _ = tap_at(&mut kb, 500, u_x, u_y, 1800);
+    let (num_x, num_y) = find_key_center(&kb, |a| {
+        matches!(a, KeyAction::SwitchMode(KeyboardMode::Numeric))
+    });
+    let switch = tap_at(&mut kb, 501, num_x, num_y, 1840);
+    assert!(
+        switch.is_empty(),
+        "u 码点输入切数字键盘时不应把 u 提前上屏: {:?}",
+        switch
+    );
+    assert_eq!(kb.session().preedit(), "u");
+}

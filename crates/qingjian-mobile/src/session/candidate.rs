@@ -77,7 +77,10 @@ impl From<&Candidate> for DisplayCandidate {
                 let reading = sense.reading.clone().filter(|r| !r.is_empty());
                 (text, pos, sense.text.clone(), reading, sense.fresh)
             }
-            None => (String::new(), None, String::new(), None, false),
+            None => match candidate.reading.as_deref().filter(|r| !r.is_empty()) {
+                Some(reading) => (reading.to_owned(), None, reading.to_owned(), None, false),
+                None => (String::new(), None, String::new(), None, false),
+            },
         };
         Self {
             word: candidate.text.clone(),

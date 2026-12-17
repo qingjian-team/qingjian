@@ -3,7 +3,7 @@
 use std::ffi::{CStr, c_char};
 
 mod api;
-mod cloud_bridge;
+pub(crate) mod cloud_bridge;
 pub(crate) mod guard;
 mod handle;
 mod types;

@@ -52,9 +52,14 @@ impl InputSession {
     }
 
     /// 更新当前组句的光标前后文（云联想用）。
+    /// 上下文未变化时不重复请求；问字模式不依赖应用前后文，避免 `setMarkedText` 引发的 `textDidChange` 顶掉在途问字请求。
     pub fn set_surrounding(&mut self, before: String, after: String) {
-        self.surrounding = Some(SurroundingText { before, after });
-        if !self.engine.composition().is_empty() {
+        let next = SurroundingText { before, after };
+        if self.surrounding.as_ref() == Some(&next) {
+            return;
+        }
+        self.surrounding = Some(next);
+        if !self.engine.composition().is_empty() && !self.engine.question_mode() {
             self.request_prediction();
         }
     }

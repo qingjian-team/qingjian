@@ -302,6 +302,16 @@ impl InputSession {
         self.kana.is_none() && self.engine.expression_mode()
     }
 
+    /// 当前是否正处于问字码点输入态（如 `u` / `u4e`，切数字页时保留组句）。
+    pub fn unicode_entry(&self) -> bool {
+        self.kana.is_none() && self.engine.unicode_entry()
+    }
+
+    /// 双拼 / 五笔下空缓冲区是否接受大写模式引导键（如 `U` / `V`）。
+    pub fn takes_mode_letter(&self, ch: char) -> bool {
+        self.kana.is_none() && self.chinese_mode() && self.engine.takes_mode_letter(ch)
+    }
+
     /// 本笔退格按下时是否正在组句。
     pub fn backspace_started_composing(&self) -> bool {
         self.backspace_started_composing

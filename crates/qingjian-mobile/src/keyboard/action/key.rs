@@ -148,7 +148,10 @@ impl MobileKeyboard {
                 true
             }
             KeyAction::SwitchMode(next_mode) => {
-                if self.session.is_composing() && !self.session.expression_mode() {
+                if self.session.is_composing()
+                    && !self.session.expression_mode()
+                    && !self.session.unicode_entry()
+                {
                     commands.extend(self.session.select_first_or_raw());
                 }
                 commands.extend(self.set_mode(next_mode));
@@ -162,7 +165,10 @@ impl MobileKeyboard {
                 true
             }
             KeyAction::ReturnToPrimary => {
-                if self.session.is_composing() && !self.session.expression_mode() {
+                if self.session.is_composing()
+                    && !self.session.expression_mode()
+                    && !self.session.unicode_entry()
+                {
                     commands.extend(self.session.select_first_or_raw());
                 }
                 let target = self.primary_mode;
@@ -205,6 +211,17 @@ impl MobileKeyboard {
                 self.session.push_raw_letter(ch);
                 return;
             }
+        }
+        if let Some(ch) = single.filter(|c| c.is_ascii_uppercase())
+            && !matches!(self.mode, KeyboardMode::NineKey | KeyboardMode::FourteenKey)
+            && !self.session.is_composing()
+            && self.session.takes_mode_letter(ch)
+        {
+            if let Some(cmd) = self.session.push_letter(ch, true) {
+                commands.push(cmd);
+            }
+            self.gesture.consume_letter_shift();
+            return;
         }
         let out = match single.filter(|c| FULL_WIDTH_HINTS.contains(*c)) {
             Some(half) => self.session.punctuate(half),
