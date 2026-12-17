@@ -280,6 +280,21 @@ impl QingjianInputController {
         if event.r#type() == NSEventType::FlagsChanged {
             if !self.in_login_window() {
                 self.handle_shift_event(event, client);
+                // 组句中翻译高亮候选：单按 Option / Control 触发。Shift 单击已由 handle_shift_event 处理。
+                let key = event.keyCode();
+                let flags = event.modifierFlags();
+                let down = if matches!(key, 49 | 61) {
+                    flags.contains(NSEventModifierFlags::Option)
+                } else if matches!(key, 59 | 62) {
+                    flags.contains(NSEventModifierFlags::Control)
+                } else {
+                    false
+                };
+                if host::with(|h| h.trigger_modifier_event(key, down)).unwrap_or(false)
+                    && self.translate_highlighted()
+                {
+                    return true;
+                }
             }
             return false;
         }

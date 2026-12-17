@@ -194,6 +194,21 @@ impl QingjianInputController {
         let is_zhuyin_key = zhuyin
             && ((c.is_ascii_digit() && (!composing || !navigated))
                 || matches!(c, '-' | ';' | ',' | '.' | '/'));
+        // 组句中翻译高亮候选的符号触发（`[shortcut] translate_highlight` 设为单个符号时）。
+        // 放在其它符号语义（拼音分隔、辅码、quick_select、标点进缓冲区）之前：命中即消费，不进缓冲区。
+        if composing
+            && !question
+            && !aux
+            && !expression
+            && !raw
+            && matches!(
+                host::with(|h| h.translate_highlight).unwrap_or_default(),
+                qingjian_platform::TranslateHighlightTrigger::Symbol(s) if s == c
+            )
+            && self.translate_highlighted()
+        {
+            return true;
+        }
         // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
         // 必须在 `(composing && c == '\'')` 之前判断，才能支持 `'` 选第 3 候选；
         // 避开问字、辅码、算式、直输段、双拼 `;` 韵母、辅码聚拢、翻页键与注音，不足 2 / 3 个候选时落回原语义。

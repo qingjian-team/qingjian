@@ -119,6 +119,7 @@ impl Host {
         self.next_word_keys = next_word_key(&config.shortcut);
         self.syllable_jump = config.shortcut.syllable_jump;
         self.quick_select = config.shortcut.quick_select_keys();
+        self.translate_highlight = config.shortcut.translate_highlight;
         self.page_size = config.general.page_size();
         self.cloud_slots = config.predict.slots;
         self.page_keys = config.general.page_keys();
@@ -160,6 +161,16 @@ impl Host {
         self.window.set_render_theme(self.render_theme(&config));
         self.window.set_renderer(config.general.renderer);
         self.apply_learning_language(&config.general);
+        // 本机翻译目标语言直接取配置，不受释义表列表约束（de 等无释义表语言也能翻）。
+        self.translation_target = if config.general.learning_language_off() {
+            Language::Chinese
+        } else {
+            config
+                .general
+                .learning_language
+                .parse::<Language>()
+                .unwrap_or(Language::English)
+        };
         if self.input_log_enabled != Some(config.general.input_log) {
             self.input_log_enabled = Some(config.general.input_log);
             self.open_input_log(config.general.input_log);
@@ -191,6 +202,30 @@ impl Host {
             self.monitor.stop();
             self.sentence = None;
             self.applied_predict = config.predict.clone();
+        }
+        // 本机翻译：独立于云服务。只有打包时编了 Swift 桥、配置打开、系统可用时才挂 provider；
+        // 否则显式卸掉（None），问字/云联想等继续走原 predictor，行为与以前完全一样。
+        #[cfg(qingjian_native_translate)]
+        {
+            use super::translation::LocalTranslationPredictor;
+            let want =
+                config.translate.native_macos && LocalTranslationPredictor::system_available();
+            if force || self.applied_native_translation != Some(want) {
+                if want {
+                    let mut provider =
+                        LocalTranslationPredictor::new(Arc::clone(&self.translation_error));
+                    // 预取常用语言对：学习语言 ↔ 中文，缺包时设置页/诊断能显示。
+                    let learning = self.engine.learning_language();
+                    provider.prefetch("zh", learning.code());
+                    provider.prefetch(learning.code(), "zh");
+                    self.engine
+                        .set_translation_predictor(Some(Box::new(provider)));
+                    tracing::info!("本机翻译已启用（macOS 系统 Translation）");
+                } else {
+                    self.engine.set_translation_predictor(None);
+                }
+                self.applied_native_translation = Some(want);
+            }
         }
         if force || config.dictionaries != self.applied_dictionaries {
             self.reload_dictionaries();

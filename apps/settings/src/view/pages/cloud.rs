@@ -38,7 +38,21 @@ pub fn cloud(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             Message::set("predict", "slots", slots.saturating_sub(1) as i64),
             Message::set("predict", "slots", (slots + 1) as i64),
         )?;
-    let mut rows = vec![toggle_info(
+    let mut rows = Vec::new();
+    // 本机翻译排在「启用云联想」前面：它不开云也能用，放首位才不会被误认成云功能的子项。
+    // 非 macOS 上不显示这个开关（功能本身也不存在），免得误导。
+    if cfg!(target_os = "macos") {
+        rows.push(toggle_info(
+            ui,
+            page,
+            tr("cloud.native_translation"),
+            Some(tr("cloud.native_translation_info")),
+            ("translate", "native_macos"),
+            page.settings.config.translate.native_macos,
+            false,
+        )?);
+    }
+    rows.push(toggle_info(
         ui,
         page,
         tr("cloud.enabled"),
@@ -46,7 +60,7 @@ pub fn cloud(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         ("predict", "enabled"),
         predict.enabled,
         false,
-    )?];
+    )?);
     if Feature::CloudRequestControls.here() {
         rows.extend([
             toggle_info(

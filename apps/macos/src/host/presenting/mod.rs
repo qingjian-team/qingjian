@@ -1,12 +1,14 @@
 //! 呈现：候选右键菜单、按应用关英文候选、翻译选区的起止、提示气泡、会话重置与候选窗口绘制。
 
 mod candidate_translation;
+mod highlight_translation;
 mod key_hint;
 mod notice;
 mod panel;
 mod translation_job;
 
 pub use candidate_translation::CandidateTranslation;
+pub(super) use highlight_translation::HighlightTranslationJob;
 pub(super) use key_hint::KeyHintState;
 pub(super) use notice::Notice;
 pub use translation_job::TranslationJob;
@@ -153,6 +155,17 @@ impl Host {
     /// 这个应用里英文模式给不给候选：全局开关开着，且应用在 `[apps] english_candidates_on` 白名单里。
     pub fn english_candidates_in(&self, bundle: Option<&str>) -> bool {
         self.english_candidates && self.apps.english_candidates_on(bundle)
+    }
+
+    /// 组句中翻译高亮候选：发出请求并记下 scope 快照，译文回来后插到候选首位。
+    /// 调用方已确认组句中、有高亮候选、且翻译可用。
+    pub fn begin_highlight_translation(&mut self, sequence: u64, source_text: String) {
+        self.highlight_translation = Some(HighlightTranslationJob {
+            sequence,
+            scope: self.engine.composition().scope().to_owned(),
+            source_text,
+        });
+        self.monitor.start();
     }
 
     /// 开始一次翻译：记下选区，窗口先显示「翻译中…」。调用方已发出请求。
