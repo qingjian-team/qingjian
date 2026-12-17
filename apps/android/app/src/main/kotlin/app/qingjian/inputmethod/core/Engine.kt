@@ -7,6 +7,7 @@ import android.os.Looper
 import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.core.frame.Frame
 import app.qingjian.inputmethod.core.strip.StripImage
+import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.voice.VoiceConfig
 import java.io.File
 import java.nio.ByteBuffer
@@ -17,7 +18,11 @@ import org.json.JSONObject
  * Rust Engine 的句柄。解随包数据和装配都慢（首次要解几十 MB），放后台线程；
  * 没装好之前 [ready] 为 false，壳把按键原样交给应用。
  */
-class Engine(context: Context, private val onReady: () -> Unit) {
+class Engine(
+    context: Context,
+    private var lightweight: Boolean = false,
+    private val onReady: () -> Unit,
+) {
     private val app = context.applicationContext
     private var handle = 0L
     private var closed = false
@@ -52,9 +57,14 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     private fun load() {
         val main = Handler(Looper.getMainLooper())
         val loading = ++generation
+        val useService = lightweight
         thread(name = "qingjian-engine-load") {
             val dataDir = BundledData.ensure(app)
-            val created = Native.create(dataDir.path, userDir(app).path)
+            val created = if (useService) {
+                Native.createService(dataDir.path, userDir(app).path)
+            } else {
+                Native.create(dataDir.path, userDir(app).path)
+            }
             main.post {
                 if (closed || loading != generation) {
                     Native.destroy(created)
@@ -65,11 +75,21 @@ class Engine(context: Context, private val onReady: () -> Unit) {
                     cloudSignature = 0
                     cloudConnected = false
                     predicting = false
-                    appearance?.let { (theme, scale) -> if (ready) Native.setAppearance(handle, theme, scale) }
+                    if (!useService) {
+                        appearance?.let { (theme, scale) -> if (ready) Native.setAppearance(handle, theme, scale) }
+                    }
                     if (ready) onReady()
                 }
             }
         }
+    }
+
+    /** 在轻量辅助模式（Rust 全自绘键盘）与旧完整引擎模式之间切换，变化时重载底层句柄。 */
+    fun setLightweight(enabled: Boolean) {
+        if (lightweight == enabled || closed) return
+        lightweight = enabled
+        unload()
+        load()
     }
 
     /** 落盘并销毁 Rust 侧，装配到一半的作废；之后 [load] 重来。 */
@@ -327,17 +347,22 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
         fun userDir(context: Context) = File(context.filesDir, "user").apply { mkdirs() }
 
-        /** 导出前把开着的引擎里还没落盘的学习数据写下（组句一并丢掉，导出时用户在 App 里）。主线程调。 */
-        fun flushAll() = live.forEach(Engine::reset)
+        /** 导出前把开着的引擎与 Rust 自绘键盘里还没落盘的学习数据写下（组句一并丢掉，导出时用户在 App 里）。主线程调。 */
+        fun flushAll() {
+            live.forEach(Engine::reset)
+            RustKeyboardView.flushAll()
+        }
 
         /**
-         * 清空学习数据，返回删掉的文件数（-1 是出错）。引擎内存里的学习数据下次落盘会把删掉的写回去，
-         * 所以先落盘卸下开着的引擎、再删、再重新装配（装好之前按键原样上屏）。主线程调。
+         * 清空学习数据，返回删掉的文件数（-1 是出错）。引擎与 Rust 自绘键盘内存里的学习数据下次落盘会把删掉的写回去，
+         * 所以先落盘卸下开着的引擎与键盘句柄、再删、再重新装配（装好之前按键原样上屏）。主线程调。
          */
         fun clearLearning(context: Context, habits: Boolean, vocabulary: Boolean): Int {
             live.forEach(Engine::unload)
+            RustKeyboardView.unloadAll()
             val removed = runCatching { Native.clearLearning(userDir(context).path, habits, vocabulary) }.getOrDefault(-1)
             live.forEach(Engine::load)
+            RustKeyboardView.reloadAll()
             return removed
         }
 

@@ -104,6 +104,8 @@ data class Settings(
     val textSize: TextSize,
     /** 工具栏中间那排放的工具，按勾的先后排（#777）。 */
     val toolbar: List<ToolbarTool>,
+    /** 实验开关：启用 Rust 全自绘键盘（`qingjian-mobile` + `AndroidBitmap_lockPixels`）。 */
+    val rustKeyboard: Boolean,
 ) {
     enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI }
 
@@ -179,6 +181,7 @@ data class Settings(
         const val KEY_APPEARANCE = "appearance"
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_TOOLBAR = "toolbar"
+        const val KEY_RUST_KEYBOARD = "rust_keyboard"
 
         /** 没选过时的主题，同 PC 的缺省主题。 */
         const val DEFAULT_THEME = "qingjian"
@@ -274,6 +277,7 @@ data class Settings(
                 appearance = Appearance.of(prefs.getString(KEY_APPEARANCE, null)),
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
+                rustKeyboard = prefs.getBoolean(KEY_RUST_KEYBOARD, true),
             )
         }
     }

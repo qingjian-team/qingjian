@@ -7,8 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Rust 渲染器画好的一帧候选条：位图 + 分界 + 可点区域。[candidatesTop] 以上是拼音行，壳钉在视口上；
- * [emoji] 里的候选渲染器画不出彩色 emoji（Android 13 起是 COLRv1），壳在 [wordRect] 上自己画。
+ * Rust 渲染器画好的一帧候选条：位图 + 分界 + 可点区域。[candidatesTop] 以上是拼音行，壳钉在视口上。
  */
 class StripImage(
     val bitmap: Bitmap,
@@ -16,7 +15,6 @@ class StripImage(
     /** 主题底色（ARGB），位图没铺满的地方用它填。 */
     val background: Int,
     val hits: List<StripHit>,
-    val emoji: Set<Int>,
     /** 拼音行上各字之间那道缝的 x，第 i 个是第 i 个字之前；没有拼音行时为空。 */
     val preeditEdges: List<Float>,
     val preeditTop: Float,
@@ -47,7 +45,6 @@ class StripImage(
     companion object {
         fun parse(meta: JSONObject, bitmap: Bitmap): StripImage {
             val hits = meta.getJSONArray("hits")
-            val emoji = meta.getJSONArray("emoji")
             val edges = meta.optJSONArray("preedit_edges") ?: JSONArray()
             return StripImage(
                 bitmap = bitmap,
@@ -67,7 +64,6 @@ class StripImage(
                         ),
                     )
                 },
-                emoji = List(emoji.length(), emoji::getInt).toSet(),
                 preeditEdges = List(edges.length()) { edges.getDouble(it).toFloat() },
                 preeditTop = meta.optDouble("preedit_top").toFloat(),
                 preeditBottom = meta.optDouble("preedit_bottom").toFloat(),

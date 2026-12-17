@@ -87,3 +87,4 @@ The preview at the top of the page shows the current theme, light/dark mode and 
 
 - Export data: saves learned words, the vocabulary book, typing statistics and saved phrases as a zip file; choose where to save it in the system's save screen. Clipboard history and imported dictionaries aren't included.
 - Clear learning data: choose to clear typing habits (words you pick often, words you created, English words, your personal word order), the vocabulary book (all languages), or both; it takes effect immediately after confirming and can't be undone. Typing statistics, saved phrases, the clipboard, dictionaries and settings aren't affected.
+- 新版键盘引擎 (New keyboard engine): on by default; Qingjian draws the whole keyboard itself. If a particular phone shows garbled drawing or unresponsive keys, turn it off to go back to the old keyboard; both have the same features.

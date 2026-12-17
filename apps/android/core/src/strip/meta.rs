@@ -27,7 +27,4 @@ pub struct StripMeta {
     pub preedit_top: f32,
 
     pub preedit_bottom: f32,
-
-    /// 候选词里有 emoji 的下标：渲染器画不出 COLRv1 的彩色 emoji，壳在词的位置上自己画。
-    pub emoji: Vec<usize>,
 }

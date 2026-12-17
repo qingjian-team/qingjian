@@ -42,6 +42,9 @@ class FloatingEditors(
         fun showKeyboard()
         fun phrasesChanged()
         fun needsSetup(message: String, page: Class<*>)
+        fun abandonSession()
+        fun setMetered(metered: Boolean)
+        fun setCodeInputMode(code: Boolean)
     }
 
     /** 当前打开的浮层编辑条；null 表示未开。 */
@@ -52,7 +55,7 @@ class FloatingEditors(
     fun editPhrase(phrase: PhraseItem?, group: String) {
         close()
         host.closePanel()
-        composer.abandon()
+        host.abandonSession()
         val groups = ClipboardStore.phrases(context).groups.let { if (group in it) it else it + group }
         val editor = PhraseEditor(
             context, Palette.of(context), groups, phrase, group,
@@ -72,21 +75,23 @@ class FloatingEditors(
                 host.openPanel(PanelKind.PHRASES)
             },
             onFocusCode = { code ->
-                composer.abandon()
+                host.abandonSession()
                 composer.directInput = code || host.wantsDirectInput
+                host.setCodeInputMode(code)
                 host.showKeyboard()
             },
-            onCursorMoved = composer::onCursorMovedAway,
+            onCursorMoved = host::abandonSession,
         )
-        engine.setMetered(false)
+        host.setMetered(false)
         current = editor
         host.showEditor(editor)
+        host.showKeyboard()
     }
 
     fun editClip(index: Int, text: String) {
         close()
         host.closePanel()
-        composer.abandon()
+        host.abandonSession()
         val editor = PhraseEditor(
             context, Palette.of(context), emptyList(), null, "",
             onDone = { edited, _, _ ->
@@ -101,11 +106,12 @@ class FloatingEditors(
             },
             onFocusCode = {},
             clip = text,
-            onCursorMoved = composer::onCursorMovedAway,
+            onCursorMoved = host::abandonSession,
         )
-        engine.setMetered(false)
+        host.setMetered(false)
         current = editor
         host.showEditor(editor)
+        host.showKeyboard()
     }
 
     /**
@@ -123,7 +129,7 @@ class FloatingEditors(
         }
         close()
         host.closePanel()
-        composer.abandon()
+        host.abandonSession()
         val settings = Settings.load(context)
         val initialSource = TranslateLanguage.of(settings.translateSource, TranslateLanguage.CHINESE)
         val defaultTarget = TranslateLanguage.of(settings.inputOptions.learningLanguage, TranslateLanguage.ENGLISH)
@@ -149,11 +155,11 @@ class FloatingEditors(
                 quickTranslate.discard()
                 close()
             },
-            onCursorMoved = composer::onCursorMovedAway,
+            onCursorMoved = host::abandonSession,
         )
         quickTranslate.setLanguages(bar.sourceLanguage.code, bar.targetLanguage.code)
         quickTranslate.bar = bar
-        engine.setMetered(false)
+        host.setMetered(false)
         current = bar
         host.showEditor(bar)
         host.showKeyboard()
@@ -163,9 +169,10 @@ class FloatingEditors(
         if (current == null) return
         // 快捷翻译收起（确定、再点图标、换输入框）都把已有的译文落定；取消在这之前已经撤掉了
         if (current is TranslateBar) quickTranslate.finish()
-        composer.abandon()
+        host.abandonSession()
         // 编辑条里打的字不进应用，不算「打了多少字」；收起后照常记
-        engine.setMetered(true)
+        host.setMetered(true)
+        host.setCodeInputMode(false)
         current = null
         composer.directInput = host.wantsDirectInput
         host.showEditor(null)

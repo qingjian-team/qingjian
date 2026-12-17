@@ -19,6 +19,14 @@ impl Handle {
         Self { session, strip }
     }
 
+    /// 轻量辅助服务句柄（语音 / 快捷翻译等用）：不初始化候选条画笔与第二份字体库。
+    pub fn new_service(session: Session) -> Self {
+        Self {
+            session,
+            strip: None,
+        }
+    }
+
     /// 取回云联想的结果插进候选，有新的一帧就让画笔记下并返回；没有返回 `None`。
     pub fn poll_prediction(&mut self) -> Option<Frame> {
         let frame = self.session.poll_prediction()?;

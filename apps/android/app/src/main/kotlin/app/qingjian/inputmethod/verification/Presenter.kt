@@ -6,11 +6,11 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import app.qingjian.inputmethod.R
-import app.qingjian.inputmethod.service.InputPanel
+import app.qingjian.inputmethod.service.InlineSuggestionsHost
 
 class Presenter(
     private val service: InputMethodService,
-    private val panel: () -> InputPanel?,
+    private val suggestions: () -> InlineSuggestionsHost?,
     private val editingInternally: () -> Boolean,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -27,12 +27,12 @@ class Presenter(
 
     fun hide() {
         handler.removeCallbacks(refreshLater)
-        panel()?.inlineSuggestions?.clearOtp()
+        suggestions()?.clearOtp()
     }
 
     private fun canOffer(): Boolean {
         val info = service.currentInputEditorInfo ?: return false
-        return panel() != null && service.isInputViewShown && !editingInternally() &&
+        return suggestions() != null && service.isInputViewShown && !editingInternally() &&
             acceptsVerificationCode(info.inputType, info.imeOptions)
     }
 
@@ -41,12 +41,12 @@ class Presenter(
         if (!Sources.clipboard(service)) Inbox.clear()
         val item = Inbox.current()
         if (!canOffer() || item == null) {
-            panel()?.inlineSuggestions?.clearOtp()
+            suggestions()?.clearOtp()
             return
         }
         val label = if (item.masked) service.getString(R.string.verification_code_masked)
             else service.getString(R.string.otp_suggestion, item.code)
-        panel()?.inlineSuggestions?.showOtp(label) {
+        suggestions()?.showOtp(label) {
             if (canOffer() && Inbox.current() === item &&
                 service.currentInputConnection?.commitText(item.code, 1) == true) Inbox.consume(item)
         }

@@ -319,6 +319,9 @@
     <string name="logs_export_empty">还没有日志</string>
     <string name="logs_verbose_title">详细日志</string>
     <string name="logs_verbose_note">会记下打的内容，复现完问题请关掉</string>
+    <string name="experimental_section">兼容选项</string>
+    <string name="rust_keyboard_title">新版键盘引擎</string>
+    <string name="rust_keyboard_note">默认开启；如当前机型遇到显示或触控异常，可关闭临时切回旧版</string>
     <string name="clear_learning_title">清空学习数据</string>
     <string name="clear_learning_note">统计、常用语、剪贴板、词库和设置不受影响</string>
     <string name="clear_habits">输入习惯（常选的词、造的词）</string>

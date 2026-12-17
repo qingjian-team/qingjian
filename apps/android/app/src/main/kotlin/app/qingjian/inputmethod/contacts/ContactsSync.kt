@@ -20,8 +20,16 @@ import org.json.JSONObject
  * 通讯录变了（系统的 [ContentObserver]）就重读。关掉或没有权限时交空列表，引擎里的名字一起清掉。
  * 名字与号码只在内存里，不落盘、不上传。
  */
-class ContactsSync(private val context: Context, private val engine: Engine) {
+class ContactsSync(
+    private val context: Context,
+    private val engine: Engine,
+    private val onContacts: ((String, Boolean) -> Int)? = null,
+) {
     private val main = Handler(Looper.getMainLooper())
+
+    /** 最近一次读出的通讯录 JSON，供新创建的 RustKeyboardView 补交。 */
+    var latestJson: String = "[]"
+        private set
 
     /** 上次交给引擎时的（开着, 给电话邮箱）；没交过为 null。设置页改别的设置时不重读。 */
     private var applied: Pair<Boolean, Boolean>? = null
@@ -54,7 +62,9 @@ class ContactsSync(private val context: Context, private val engine: Engine) {
         if (!wanted) {
             emptyAt = null
             stopObserving()
+            latestJson = "[]"
             engine.setContacts("[]", false)
+            onContacts?.invoke("[]", false)
             return
         }
         startObserving()
@@ -64,7 +74,9 @@ class ContactsSync(private val context: Context, private val engine: Engine) {
                 .getOrNull() ?: return@thread
             main.post {
                 if (token != generation) return@post
-                val names = engine.setContacts(json, settings.contactDetails)
+                latestJson = json
+                val names = onContacts?.invoke(json, settings.contactDetails)?.takeIf { it >= 0 }
+                    ?: engine.setContacts(json, settings.contactDetails)
                 emptyAt = if (json == "[]") SystemClock.uptimeMillis() else null
                 AppLog.info("contacts synced: $names names")
             }

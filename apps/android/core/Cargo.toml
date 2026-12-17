@@ -12,6 +12,7 @@ name = "qingjian_android"
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+bamboo-slip.workspace = true
 jiff.workspace = true
 jni = "0.21"
 qingjian-clipboard-sync.workspace = true
@@ -24,6 +25,7 @@ qingjian-learning.workspace = true
 qingjian-lm.workspace = true
 # 安卓没有可链的系统 TLS，走 rustls；工作区那份默认开着 native-tls，这里直接引路径才关得掉
 qingjian-predict = { path = "../../../crates/qingjian-predict", default-features = false, features = ["rustls"] }
+qingjian-mobile.workspace = true
 qingjian-render.workspace = true
 qingjian-translate.workspace = true
 qingjian-voice.workspace = true
@@ -40,6 +42,7 @@ bamboo-slip-i18n.workspace = true
 workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+ndk.workspace = true
 tracing-android = "0.2.0"
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true

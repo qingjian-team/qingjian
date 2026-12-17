@@ -9,13 +9,14 @@ mod error;
 mod frame;
 mod handle;
 mod jni;
+mod mobile_handle;
 mod options;
 mod session;
 mod store;
 mod strip;
 mod voice;
 
-pub use assembly::{assemble, assemble_translation, has_glossary};
+pub use assembly::{assemble, assemble_service, assemble_translation, has_glossary};
 pub use cloud::{CloudSettings, test_connection};
 pub use error::AndroidError;
 pub use frame::{Frame, FrameCandidate, FrameSense};

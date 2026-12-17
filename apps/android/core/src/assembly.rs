@@ -87,6 +87,12 @@ pub fn assemble_translation(
     Ok(engine)
 }
 
+/// 轻量辅助服务引擎（供 Rust 全自绘键盘模式下承载语音识别与快捷翻译，不加载词库、语言模型与释义表）。
+pub fn assemble_service() -> Result<Engine, AndroidError> {
+    let dictionary = Dictionary::parse("")?;
+    Ok(Engine::new(dictionary))
+}
+
 /// 带输入码的常用语挂成自定义短语（打这串码出这条）；常用语改了之后会话也走这里（[`crate::Session::reload_phrases`]）。
 pub(crate) fn load_phrases(engine: &mut Engine, user_dir: &Path) {
     if let Err(error) = engine.set_custom_phrases(PhraseBook::open(user_dir).custom_phrases()) {

@@ -4,6 +4,7 @@ import android.content.Context
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.panel.VoicePanel
+import app.qingjian.inputmethod.panel.VoiceSurface
 
 /**
  * 语音输入的唯一入口：长按空格、工具栏话筒、全面屏底栏的语音键都走 [start]。
@@ -14,7 +15,7 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
     VoiceRecognizer.Listener, VoicePanel.Actions {
     interface Host {
         /** 盖上语音面板，点它的各块接回 [actions]；键盘没建起来时为 null。 */
-        fun openVoicePanel(actions: VoicePanel.Actions): VoicePanel?
+        fun openVoicePanel(actions: VoicePanel.Actions, holding: Boolean = false): VoiceSurface?
 
         fun closeVoicePanel()
 
@@ -42,7 +43,7 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
     private enum class After { NOTHING, ACTION, HIDE }
 
     private var recognizer: VoiceRecognizer? = null
-    private var panel: VoicePanel? = null
+    private var panel: VoiceSurface? = null
     private var after = After.NOTHING
 
     val active: Boolean get() = recognizer != null
@@ -69,7 +70,7 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
             return false
         }
         host.prepareVoice()
-        val panel = host.openVoicePanel(this) ?: return false
+        val panel = host.openVoicePanel(this, holding) ?: return false
         panel.holding = holding
         this.panel = panel
         after = After.NOTHING

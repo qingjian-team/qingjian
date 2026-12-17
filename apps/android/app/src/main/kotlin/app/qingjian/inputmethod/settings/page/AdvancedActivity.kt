@@ -7,6 +7,7 @@ import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.core.Engine
+import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
 import java.time.LocalDate
@@ -38,6 +39,16 @@ class AdvancedActivity : PageActivity() {
                 AppLog.setVerbose(this, it)
             },
             ui.button(R.string.logs_export_title, R.string.logs_export_short_note) { chooseLogTarget() },
+        ),
+        ui.group(
+            R.string.experimental_section,
+            ui.toggle(
+                R.string.rust_keyboard_title,
+                R.string.rust_keyboard_note,
+                Settings.load(this).rustKeyboard,
+            ) { enabled ->
+                Settings.preferences(this).edit().putBoolean(Settings.KEY_RUST_KEYBOARD, enabled).apply()
+            },
         ),
     )
 

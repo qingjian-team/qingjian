@@ -1,7 +1,8 @@
-//! 壳交过来的云端配置（JSON，含解好的密钥）与安卓上的请求节奏。
+//! 壳交过来的云端配置（JSON，含解好的密钥），转成联网预测的配置。
 
 use serde::Deserialize;
 
+use qingjian_mobile::cloud::{PREDICT_PACING, SLOTS, TIMEOUT, TRANSLATE_MIN_INTERVAL};
 use qingjian_predict::PredictConfig;
 
 /// 键盘设置里填的云端配置（Kotlin 解出密钥后整份交过来）。不派生 `Debug`，免得密钥被打进日志。
@@ -21,7 +22,7 @@ pub struct CloudSettings {
 
 impl CloudSettings {
     /// 候选整句翻译、生词本整句翻译全关；[`Self::predict`] 关着时联想与整句补全也关，只有显式的翻译请求会发出去。
-    /// 开着时停键 `DEBOUNCE_MS` 后发组句联想，云端词最多 `SLOTS` 个。边打边翻要跟得上，请求间隔比 PC 短；防抖在 worker 里。
+    /// 开着时节奏与云端词个数是手机共用的那一档（`qingjian_mobile::cloud`）；防抖在 worker 里。
     pub fn predict_config(&self) -> PredictConfig {
         PredictConfig {
             enabled: true,
@@ -32,29 +33,14 @@ impl CloudSettings {
             slots: if self.predict { SLOTS } else { 0 },
             sentence: self.predict,
             vocabulary_translation: false,
-            timeout_ms: TIMEOUT_MS,
-            debounce_ms: DEBOUNCE_MS,
+            timeout_ms: TIMEOUT.as_millis() as u64,
+            debounce_ms: PREDICT_PACING.debounce.as_millis() as u64,
             min_interval_ms: if self.predict {
-                PREDICT_INTERVAL_MS
+                PREDICT_PACING.min_interval.as_millis() as u64
             } else {
-                MIN_INTERVAL_MS
+                TRANSLATE_MIN_INTERVAL.as_millis() as u64
             },
             ..PredictConfig::default()
         }
     }
 }
-
-/// 翻译一句话的超时：比联想长，句子长的模型要多想一会儿。
-const TIMEOUT_MS: u64 = 10_000;
-
-/// 只翻译时两次请求起始的最短间隔。
-const MIN_INTERVAL_MS: u64 = 300;
-
-/// 开着云联想时的最短间隔：手机上停键 500 ms 已经滤掉多数半截请求，再隔 1 秒省流量和费用（PC 是 3 秒）。
-const PREDICT_INTERVAL_MS: u64 = 1_000;
-
-/// 停键多久才发联想：手机打字比电脑慢、停顿多，比 PC 的 300 ms 长。
-const DEBOUNCE_MS: u64 = 500;
-
-/// 云端词最多几个（同 PC 缺省）。
-const SLOTS: usize = 2;

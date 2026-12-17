@@ -23,6 +23,15 @@ import kotlin.math.hypot
  * 按着空格说时手指滑到哪块上松手就是哪个（[track]）；点按进来的各块都能点。听出来的字不在这里，直接进输入框。
  * 只管画与点，状态由 [app.qingjian.inputmethod.voice.VoiceInput] 推过来。
  */
+/** 语音面板对外状态与交互接口（旧 Kotlin 面板与 Rust 全自绘面板共用）。 */
+interface VoiceSurface {
+    var holding: Boolean
+    var recognizing: Boolean
+    val target: VoicePanel.Target
+    fun addLevel(level: Float)
+    fun track(screenX: Float, screenY: Float)
+}
+
 @SuppressLint("ViewConstructor")
 class VoicePanel(
     context: Context,
@@ -30,7 +39,7 @@ class VoicePanel(
     /** 右边那块弧上的字：输入框的回车动作，没有动作时是「完成」。 */
     private val actionLabel: String,
     private val actions: Actions,
-) : View(context) {
+) : View(context), VoiceSurface {
     interface Actions {
         /** 撤回：这一段不要了。 */
         fun onCancel()
@@ -49,20 +58,20 @@ class VoicePanel(
     private val location = IntArray(2)
 
     /** 按着空格说（松手结束）；否则是点按进来的。 */
-    var holding = false
+    override var holding = false
         set(value) {
             field = value
             invalidate()
         }
 
     /** 说完了，等最终结果。 */
-    var recognizing = false
+    override var recognizing = false
         set(value) {
             field = value
             invalidate()
         }
 
-    var target = Target.NONE
+    override var target = Target.NONE
         private set
 
     /** 最近的音量，新的在末尾；波形从右往左流。 */
@@ -73,14 +82,14 @@ class VoicePanel(
     }
 
     /** 新到一截录音的音量（0 到 1）：波形往左挪一格。 */
-    fun addLevel(level: Float) {
+    override fun addLevel(level: Float) {
         System.arraycopy(levels, 1, levels, 0, BARS - 1)
         levels[BARS - 1] = level.coerceIn(0f, 1f)
         invalidate()
     }
 
     /** 按着空格的手指挪到了屏幕上 ([screenX], [screenY])：落在哪块弧上就亮哪块。 */
-    fun track(screenX: Float, screenY: Float) {
+    override fun track(screenX: Float, screenY: Float) {
         getLocationOnScreen(location)
         val next = targetAt(screenX - location[0], screenY - location[1])
         if (next == target) return

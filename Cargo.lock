@@ -4044,9 +4044,11 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 name = "qingjian-android"
 version = "0.4.2-dev"
 dependencies = [
+ "bamboo-slip",
  "bamboo-slip-i18n",
  "jiff",
  "jni 0.21.1",
+ "ndk",
  "qingjian-clipboard-sync",
  "qingjian-core",
  "qingjian-dictionary",
@@ -4054,6 +4056,7 @@ dependencies = [
  "qingjian-format",
  "qingjian-learning",
  "qingjian-lm",
+ "qingjian-mobile",
  "qingjian-predict",
  "qingjian-render",
  "qingjian-translate",

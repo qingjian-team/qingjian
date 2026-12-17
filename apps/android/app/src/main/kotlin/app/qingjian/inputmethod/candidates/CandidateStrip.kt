@@ -3,22 +3,17 @@ package app.qingjian.inputmethod.candidates
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.text.TextPaint
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.strip.StripImage
 import app.qingjian.inputmethod.panel.base.PanelIcons
 
 /**
  * 候选条的内容：Rust 渲染器按主题画好的位图（拼音行 + 横排候选 + 译文），这里只贴图。
- * 拼音行那一截钉在视口上，候选那一截随横向滚动；emoji 候选渲染器画不出，在词的位置上用 Canvas 补；
+ * 拼音行那一截钉在视口上，候选那一截随横向滚动；
  * 通讯录里的名字在词的右上角补一个人头（各主题都有，不用每个主题自己画）。
  */
-class CandidateStrip(private val density: Float, private val barHeight: Float, textScale: Float, markColor: Int) {
+class CandidateStrip(private val density: Float, private val barHeight: Float, markColor: Int) {
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = markColor }
-    private val emojiPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).also {
-        it.textSize = 19f * density * textScale
-        it.textAlign = Paint.Align.CENTER
-    }
     private val fill = Paint()
     private val src = Rect()
     private val dst = Rect()
@@ -79,13 +74,6 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, t
             src.set(0, 0, minOf(viewWidth, bitmap.width), top)
             dst.set(scrollX, 0, scrollX + src.width(), top)
             canvas.drawBitmap(bitmap, src, dst, null)
-        }
-        for (index in image.emoji) {
-            val word = image.wordRect(index) ?: continue
-            if (word.right < scrollX || word.left > scrollX + viewWidth) continue
-            val text = candidates.getOrNull(index)?.text ?: continue
-            val baseline = word.centerY() + shift - (emojiPaint.ascent() + emojiPaint.descent()) / 2
-            canvas.drawText(text, word.centerX(), baseline, emojiPaint)
         }
         val size = CONTACT_MARK_DP * density
         candidates.forEachIndexed { index, candidate ->

@@ -114,19 +114,7 @@ fn parts_are_cut_across_segments() {
 }
 
 #[test]
-fn emoji_candidates_are_flagged() {
-    assert!(has_emoji("👋"));
-    assert!(has_emoji("❤️"));
-    assert!(has_emoji("🇨🇳"));
-    assert!(has_emoji("⌛"));
-    assert!(has_emoji("⌚"));
-    assert!(has_emoji("⏰"));
-    assert!(!has_emoji("你好"));
-    assert!(!has_emoji("hello"));
-}
-
-#[test]
-fn emoji_candidates_only_hold_their_place() {
+fn emoji_candidates_pass_through_to_renderer() {
     let rows = rows(
         &[
             candidate("😄", &[]),
@@ -137,9 +125,9 @@ fn emoji_candidates_only_hold_their_place() {
         1.0,
         chars,
     );
-    assert_eq!(rows[0].text, "\u{3000}");
-    assert_eq!(rows[1].text, "\u{3000}".repeat(3));
-    assert_eq!(rows[2].text, "\u{3000}".repeat(2));
+    assert_eq!(rows[0].text, "😄");
+    assert_eq!(rows[1].text, "👨‍👩‍👧");
+    assert_eq!(rows[2].text, "🇨🇳🇯🇵");
     assert_eq!(rows[3].text, "微笑");
 }
 

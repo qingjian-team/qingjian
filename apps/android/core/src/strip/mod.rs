@@ -31,17 +31,8 @@ fn rows(
         .iter()
         .enumerate()
         .map(|(i, candidate)| {
-            // emoji 由壳在词的位置上画，这里只占位：系统字体画得出彩色 emoji 时两份会叠成重影（#902）
-            let emoji = has_emoji(&candidate.text);
-            let text = if emoji {
-                emoji_placeholder(&candidate.text)
-            } else {
-                candidate.text.clone()
-            };
-            let mut row = Row::plain(i, text);
-            if !emoji {
-                row.diff = candidate.diff.clone();
-            }
+            let mut row = Row::plain(i, candidate.text.clone());
+            row.diff = candidate.diff.clone();
             row.index.clear();
             row.cloud = candidate.cloud;
             if let Some(sense) = candidate.senses.first() {
@@ -128,33 +119,6 @@ fn fit_parts(
         None => kept.push(("…".to_owned(), Tone::Gloss)),
     }
     kept
-}
-
-/// 文本里有没有要按彩色 emoji 画的字：象形符号区、杂项技术符号（⌚⌛⏰ 这些默认就是 emoji，不带 FE0F）、
-/// 杂项符号、变体选择符 U+FE0F。
-fn has_emoji(text: &str) -> bool {
-    text.chars().any(|c| {
-        matches!(c as u32,
-            0x1F000..=0x1FAFF | 0x2300..=0x23FF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F)
-    })
-}
-
-/// emoji 候选的占位：每个看得见的 emoji 一个全角空格，与壳画的 emoji 差不多宽。
-/// 连接符、变体选择符、肤色、标签与键帽组合符不占位，国旗的两个区域指示符算一个。
-fn emoji_placeholder(text: &str) -> String {
-    let mut regional = 0;
-    let count = text
-        .chars()
-        .filter(|&c| match c as u32 {
-            0x200D | 0xFE0E | 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0xE0020..=0xE007F => false,
-            0x1F1E6..=0x1F1FF => {
-                regional += 1;
-                regional % 2 == 1
-            }
-            _ => true,
-        })
-        .count();
-    "\u{3000}".repeat(count.max(1))
 }
 
 #[cfg(test)]

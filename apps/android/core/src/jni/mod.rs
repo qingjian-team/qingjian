@@ -9,6 +9,7 @@ mod cloud;
 mod contacts;
 mod expression;
 mod logging;
+mod mobile;
 mod operations;
 mod options;
 mod shuangpin;
@@ -62,6 +63,47 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_create<'local>(
         }
         Err(_) => {
             tracing::error!("Engine 装配时 panic");
+            0
+        }
+    }
+}
+
+/// 轻量辅助服务句柄（[`crate::assemble_service`]）：不加载词库、章句模型与候选条字体库，
+/// 供 Rust 全自绘键盘模式下承载语音识别与快捷翻译，避免与 `qingjian-mobile` 重复占用双份内存。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_createService<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    data_dir: JString<'local>,
+    user_dir: JString<'local>,
+) -> jlong {
+    logging::init(None);
+    let (Ok(data_dir), Ok(user_dir)) = (env.get_string(&data_dir), env.get_string(&user_dir))
+    else {
+        return 0;
+    };
+    let (data_dir, user_dir) = (
+        PathBuf::from(String::from(data_dir)),
+        PathBuf::from(String::from(user_dir)),
+    );
+    let created = catch_unwind(|| {
+        crate::assemble_service().map(|engine| {
+            Handle::new_service(Session::new(
+                engine,
+                data_dir.join("wubi86.qj"),
+                data_dir,
+                user_dir,
+            ))
+        })
+    });
+    match created {
+        Ok(Ok(handle)) => Box::into_raw(Box::new(handle)) as jlong,
+        Ok(Err(error)) => {
+            tracing::error!(%error, "lightweight service engine failed to assemble");
+            0
+        }
+        Err(_) => {
+            tracing::error!("lightweight service engine panicked while assembling");
             0
         }
     }
