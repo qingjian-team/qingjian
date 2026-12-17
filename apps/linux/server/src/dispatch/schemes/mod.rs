@@ -39,7 +39,7 @@ impl Router {
             info.composed = None;
             info.highlight = 0;
             info.navigated = false;
-            info.switch_tap = None;
+            info.clear_switch_state();
             info.display_frame = None;
             info.last_frame = None;
             if let Some(identity) = &mut info.display_identity {

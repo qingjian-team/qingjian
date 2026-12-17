@@ -126,3 +126,57 @@ fn the_switching_key_result_carries_the_new_mode() {
         json!(null)
     );
 }
+
+#[test]
+fn letter_pressed_with_shift_before_shift_down_does_not_count_as_tap() {
+    // Shift 按下前已经带 Shift 状态按下的字母，之后的 Shift 抬起不算单击。
+    let mut router = router_with(config(&[SwitchKey::Shift]));
+    let shift = KeyModifiers {
+        shift: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        key_with(&mut router, 1, b'E' as u32, Some('E'), shift, false)["outcome"],
+        "Passthrough"
+    );
+    assert_eq!(
+        key(&mut router, 1, SHIFT, None, false)["outcome"],
+        "Passthrough"
+    );
+    assert_eq!(
+        key_with(&mut router, 1, b'E' as u32, Some('E'), shift, true)["outcome"],
+        "Passthrough"
+    );
+    let release = key(&mut router, 1, SHIFT, None, true);
+    assert_eq!(release["outcome"], "Passthrough");
+    assert_eq!(release["commit"], json!(null));
+    assert_eq!(release["english"], json!(null));
+    assert!(!english(&mut router));
+}
+
+#[test]
+fn shift_tap_after_fast_letter_still_switches() {
+    // 先按字母、手还没松开就点 Shift：字母按下时没带 Shift 状态，后续 Shift 抬起仍算单击。
+    let mut router = router_with(config(&[SwitchKey::Shift]));
+    let shift = KeyModifiers {
+        shift: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        key(&mut router, 1, b'a' as u32, Some('a'), false)["outcome"],
+        "Consumed"
+    );
+    assert_eq!(
+        key(&mut router, 1, SHIFT, None, false)["outcome"],
+        "Passthrough"
+    );
+    // 字母抬起时已带 Shift 状态（与真实 IBus 一致），但不该取消 Shift 单击。
+    assert_eq!(
+        key_with(&mut router, 1, b'A' as u32, Some('A'), shift, true)["outcome"],
+        "Passthrough"
+    );
+    let release = key(&mut router, 1, SHIFT, None, true);
+    assert_eq!(release["outcome"], "Consumed");
+    assert_eq!(release["english"], json!(true));
+    assert!(english(&mut router));
+}

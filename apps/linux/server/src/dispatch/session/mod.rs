@@ -30,7 +30,7 @@ impl Router {
             previous.navigated = self.navigated;
             previous.display_frame = None;
             previous.last_frame = None;
-            previous.switch_tap = None;
+            previous.clear_switch_state();
         }
         let Some(next) = self.sessions.get_mut(&session) else {
             return;

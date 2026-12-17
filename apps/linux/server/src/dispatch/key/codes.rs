@@ -86,6 +86,20 @@ pub(crate) fn switch_tap(keys: SwitchKeys, event: &KeyEvent) -> Option<u32> {
     tap.then_some(event.virtual_key)
 }
 
+/// 事件自带的修饰键状态里，正按着且配置为单击切换键的修饰键。
+/// 普通键按下时若已带该修饰键，说明切换键的按下事件还没被处理（同批事件乱序），随后的切换键按下不算单击。
+pub(crate) fn pressed_switch_modifier(keys: SwitchKeys, event: &KeyEvent) -> Option<u32> {
+    let modifiers = event.modifiers;
+    if keys.shift && modifiers.shift && !modifiers.has_command_key() {
+        Some(SHIFT)
+    } else if keys.control && modifiers.ctrl && !modifiers.shift && !modifiers.alt && !modifiers.win
+    {
+        Some(CONTROL)
+    } else {
+        None
+    }
+}
+
 /// Ctrl + Alt + Space，不带 Shift / Win。
 pub(crate) fn is_ctrl_alt_space(event: &KeyEvent) -> bool {
     let modifiers = event.modifiers;
