@@ -1,0 +1,325 @@
+import SwiftUI
+
+/// 「输入」设置页。
+struct InputSettingsView: View {
+    @EnvironmentObject private var store: AppStore
+
+    private let layoutTiles: [(key: String, badge: String, title: String)] = [
+        ("QWERTY", "QW", "全键盘"),
+        ("FOURTEEN_KEY", "14", "14 键"),
+        ("NINE_KEY", "9", "九宫格"),
+        ("SHUANGPIN", "双", "双拼"),
+        ("WUBI", "五", "五笔"),
+        ("ZHUYIN", "ㄅ", "注音"),
+    ]
+
+    var body: some View {
+        let _ = store.revision
+        Form {
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(layoutTiles, id: \.key) { tile in
+                        let selected = SharedStore.keyboardLayout == tile.key
+                        Button {
+                            SharedStore.keyboardLayout = tile.key
+                            store.notifyChanged()
+                        } label: {
+                            VStack(spacing: 4) {
+                                Text(tile.badge)
+                                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                                    .foregroundStyle(selected ? .white : AppTheme.primaryText)
+                                Text(tile.title)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(selected ? .white.opacity(0.92) : AppTheme.secondaryText)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(selected ? AppTheme.brand : AppTheme.fieldFill)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                Picker("默认输入语言", selection: binding(get: { SharedStore.language }, set: { SharedStore.language = $0 })) {
+                    ForEach(SharedStore.languageOptions, id: \.key) { opt in
+                        Text(opt.name).tag(opt.key)
+                    }
+                }
+
+                Picker("配对切换语言", selection: binding(get: { SharedStore.languagePartner }, set: { SharedStore.languagePartner = $0 })) {
+                    ForEach(SharedStore.languageOptions, id: \.key) { opt in
+                        Text(opt.name).tag(opt.key)
+                    }
+                }
+
+                if SharedStore.keyboardLayout == "SHUANGPIN" {
+                    Picker("双拼方案", selection: binding(get: { SharedStore.shuangpinScheme }, set: { SharedStore.shuangpinScheme = $0 })) {
+                        ForEach(SharedStore.shuangpinSchemes, id: \.key) { s in
+                            Text(s.name).tag(s.key)
+                        }
+                    }
+                    Toggle("输入时显示按键", isOn: binding(get: { SharedStore.shuangpinRawPreedit }, set: { SharedStore.shuangpinRawPreedit = $0 }))
+                    Toggle("键上显示声韵母", isOn: binding(get: { SharedStore.shuangpinHints }, set: { SharedStore.shuangpinHints = $0 }))
+                }
+
+                if SharedStore.keyboardLayout == "WUBI" {
+                    Toggle("五笔拼音混输", isOn: binding(get: { SharedStore.wubiMixed }, set: { SharedStore.wubiMixed = $0 }))
+                    Toggle("空码续输自动清码", isOn: binding(get: { SharedStore.wubiClearOnEmpty }, set: { SharedStore.wubiClearOnEmpty = $0 }))
+                }
+            } header: {
+                Text("中文输入方案")
+            }
+
+            Section("拼音") {
+                Toggle("拼写纠错", isOn: binding(get: { SharedStore.spellingCorrection }, set: { SharedStore.spellingCorrection = $0 }))
+                Toggle("零声母简写", isOn: binding(get: { SharedStore.zeroInitialAbbreviation }, set: { SharedStore.zeroInitialAbbreviation = $0 }))
+                Toggle("整段确认后上屏", isOn: binding(get: { SharedStore.holdSelections }, set: { SharedStore.holdSelections = $0 }))
+                NavigationLink {
+                    FuzzyRulesSwiftUIView()
+                } label: {
+                    HStack {
+                        Text("模糊音")
+                        Spacer()
+                        let n = SharedStore.fuzzyRules.count
+                        Text(n == 0 ? "不用" : "开了 \(n) 条")
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
+            }
+
+            Section("英文键盘") {
+                Toggle("英文键盘给候选", isOn: binding(get: { SharedStore.englishCandidates }, set: { SharedStore.englishCandidates = $0 }))
+            }
+
+            Section("标点") {
+                Toggle("中文用全角标点", isOn: binding(get: { SharedStore.fullWidthPunct }, set: { SharedStore.fullWidthPunct = $0 }))
+                Toggle("成对符号自动补全", isOn: binding(get: { SharedStore.pairPunctuation }, set: { SharedStore.pairPunctuation = $0 }))
+                Toggle("英文键盘也补全", isOn: binding(get: { SharedStore.englishPairPunctuation }, set: { SharedStore.englishPairPunctuation = $0 }))
+                    .disabled(!SharedStore.pairPunctuation)
+            }
+        }
+        .navigationTitle("输入")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func binding<T>(get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {
+        Binding(get: get, set: { val in
+            set(val)
+            store.notifyChanged()
+        })
+    }
+}
+
+/// 模糊音多选页。
+struct FuzzyRulesSwiftUIView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        let _ = store.revision
+        let active = Set(SharedStore.fuzzyRules)
+        List {
+            ForEach(SharedStore.fuzzyRuleOptions, id: \.key) { rule in
+                Button {
+                    var set = Set(SharedStore.fuzzyRules)
+                    if set.contains(rule.key) {
+                        set.remove(rule.key)
+                    } else {
+                        set.insert(rule.key)
+                    }
+                    SharedStore.fuzzyRules = SharedStore.fuzzyRuleOptions.map(\.key).filter { set.contains($0) }
+                    store.notifyChanged()
+                } label: {
+                    HStack {
+                        Text(rule.name)
+                            .foregroundStyle(AppTheme.primaryText)
+                        Spacer()
+                        if active.contains(rule.key) {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(AppTheme.brand)
+                                .font(.body.weight(.semibold))
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("模糊音")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 「候选」设置页。
+struct CandidatesSettingsView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        let _ = store.revision
+        Form {
+            Section("候选条") {
+                Toggle("繁体输出", isOn: binding(get: { SharedStore.traditional }, set: { SharedStore.traditional = $0 }))
+                Picker("繁体字形", selection: binding(get: { SharedStore.traditionalVariant }, set: { SharedStore.traditionalVariant = $0 })) {
+                    ForEach(SharedStore.traditionalVariantOptions, id: \.key) { opt in
+                        Text(opt.name).tag(opt.key)
+                    }
+                }
+                Toggle("上屏后联想", isOn: binding(get: { SharedStore.followUps }, set: { SharedStore.followUps = $0 }))
+                Toggle("候选差异字高亮", isOn: binding(get: { SharedStore.candidateDiffHighlight }, set: { SharedStore.candidateDiffHighlight = $0 }))
+            }
+
+            Section("候选后面") {
+                countPicker("emoji", get: { SharedStore.emojiCount }, set: { SharedStore.emojiCount = $0 })
+                countPicker("颜文字", get: { SharedStore.kaomojiCount }, set: { SharedStore.kaomojiCount = $0 })
+                countPicker("符号", get: { SharedStore.symbolsCount }, set: { SharedStore.symbolsCount = $0 })
+            }
+
+            Section("排序") {
+                Toggle("学习输入习惯", isOn: binding(get: { SharedStore.learning }, set: { SharedStore.learning = $0 }))
+            }
+
+            Section("英文词") {
+                Toggle("打拼音时也给英文词", isOn: binding(get: { SharedStore.englishInChinese }, set: { SharedStore.englishInChinese = $0 }))
+                Stepper(
+                    "英文候选最多 \(SharedStore.englishMaxInChinese) 个",
+                    value: binding(get: { SharedStore.englishMaxInChinese }, set: { SharedStore.englishMaxInChinese = $0 }),
+                    in: 1...4
+                )
+                .disabled(!SharedStore.englishInChinese)
+                Stepper(
+                    "英文词从第 \(SharedStore.englishMinPosition) 位排",
+                    value: binding(get: { SharedStore.englishMinPosition }, set: { SharedStore.englishMinPosition = $0 }),
+                    in: 1...9
+                )
+                .disabled(!SharedStore.englishInChinese)
+                Toggle("中文排在英文词前面", isOn: binding(get: { SharedStore.chineseFirst }, set: { SharedStore.chineseFirst = $0 }))
+                    .disabled(!SharedStore.englishInChinese)
+            }
+        }
+        .navigationTitle("候选")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func countPicker(_ title: String, get: @escaping () -> Int, set: @escaping (Int) -> Void) -> some View {
+        Picker(title, selection: binding(get: get, set: set)) {
+            Text("不显示").tag(0)
+            ForEach(1...3, id: \.self) { n in
+                Text("最多 \(n) 个").tag(n)
+            }
+        }
+    }
+
+    private func binding<T>(get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {
+        Binding(get: get, set: { val in
+            set(val)
+            store.notifyChanged()
+        })
+    }
+}
+
+/// 「键盘」设置页（带 iOS 平台限制的说明）。
+struct KeyboardSettingsView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        let _ = store.revision
+        Form {
+            Section("尺寸") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("键盘高度")
+                        Spacer()
+                        Text("\(SharedStore.heightPercent)%")
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(SharedStore.heightPercent) },
+                            set: { val in
+                                SharedStore.heightPercent = Int(val.rounded())
+                                store.notifyChanged()
+                            }
+                        ),
+                        in: 70...150,
+                        step: 1
+                    )
+                }
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("按键震动")
+                    Picker("按键震动", selection: binding(get: { SharedStore.hapticLevel }, set: { SharedStore.hapticLevel = $0 })) {
+                        ForEach(SharedStore.hapticLevelOptions, id: \.level) { opt in
+                            Text(opt.name).tag(opt.level)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("键面字号")
+                    Picker("键面字号", selection: binding(get: { SharedStore.keyTextSize }, set: { SharedStore.keyTextSize = $0 })) {
+                        ForEach(SharedStore.textSizeOptions, id: \.key) { opt in
+                            Text(opt.name).tag(opt.key)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Toggle("按键气泡", isOn: binding(get: { SharedStore.keyPopup }, set: { SharedStore.keyPopup = $0 }))
+
+                Picker("布局", selection: binding(get: { SharedStore.leftThumb }, set: { SharedStore.leftThumb = $0 })) {
+                    Text("默认").tag(false)
+                    Text("左手便捷").tag(true)
+                }
+            } header: {
+                Text("按键")
+            } footer: {
+                Text("左手便捷：符号面板的分类竖排在左边、返回在左下角，左手大拇指够得着。")
+            }
+
+            Section {
+                Toggle("上滑输入角标", isOn: binding(get: { SharedStore.flickSymbols }, set: { SharedStore.flickSymbols = $0 }))
+                Toggle("长按出大写", isOn: binding(get: { SharedStore.longPressUpper }, set: { SharedStore.longPressUpper = $0 }))
+                Toggle("上划删除键清空", isOn: binding(get: { SharedStore.flickClear }, set: { SharedStore.flickClear = $0 }))
+                Toggle("下滑删除整行", isOn: binding(get: { SharedStore.flickDeleteLine }, set: { SharedStore.flickDeleteLine = $0 }))
+                Toggle("左划删除一个词", isOn: binding(get: { SharedStore.flickDeleteWord }, set: { SharedStore.flickDeleteWord = $0 }))
+                Toggle(isOn: binding(get: { SharedStore.flickDeleteByCharChinese }, set: { SharedStore.flickDeleteByCharChinese = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("拖删时中文逐字")
+                        Text("开着组句一格退一音节，关着退一字母；已上屏汉字总是一格一字")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
+                Toggle(isOn: binding(get: { SharedStore.flickDeleteByCharEnglish }, set: { SharedStore.flickDeleteByCharEnglish = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("拖删时英文逐字")
+                        Text("开着英文与数字一格退一字母，关着一格退一词")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
+                Toggle("空格滑动移动光标", isOn: binding(get: { SharedStore.spaceCursor }, set: { SharedStore.spaceCursor = $0 }))
+                Toggle("长按空格说话", isOn: binding(get: { SharedStore.voiceHoldSpace }, set: { SharedStore.voiceHoldSpace = $0 }))
+                Toggle("换语言时保留中文", isOn: binding(get: { SharedStore.keepChinese }, set: { SharedStore.keepChinese = $0 }))
+            } header: {
+                Text("手势")
+            } footer: {
+                Text("在删除键上按住左拖可按格删词、右滑逐格放回；受 iOS 键盘扩展 48 MB 内存限制，滑行全词库检索与悬浮游戏键盘不在 iOS 端开启。")
+            }
+        }
+        .navigationTitle("键盘")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func binding<T>(get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {
+        Binding(get: get, set: { val in
+            set(val)
+            store.notifyChanged()
+        })
+    }
+}

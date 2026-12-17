@@ -1,0 +1,504 @@
+// 真机端到端验收与多轮内存监控（`--parity-verify` 启动，仅 Debug 编译）。
+
+import AVFoundation
+import Photos
+import Speech
+import UIKit
+import UniformTypeIdentifiers
+
+#if DEBUG
+extension HomeViewController {
+    /// 真机端到端全功能对齐验收 + 10 轮收起/重开/面板/图片内存监控（`--parity-verify` 启动）。
+    func runRealDeviceParityVerification() {
+        var passCount = 0
+        var failCount = 0
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+            if ok {
+                passCount += 1
+                print("PARITY_PASS [\(name)] \(detail)")
+            } else {
+                failCount += 1
+                print("PARITY_FAIL [\(name)] \(detail)")
+            }
+            fflush(stdout)
+        }
+
+        let savedHeight = SharedStore.heightPercent
+        let savedLayout = SharedStore.keyboardLayout
+        let savedLang = SharedStore.language
+        let savedTrad = SharedStore.traditional
+        let userDir = SharedStore.userDataDirectory()
+        let clipFile = userDir?.appendingPathComponent("clipboard.jsonl")
+        let phraseFile = userDir?.appendingPathComponent("phrases.tsv")
+        let clipBackup = clipFile.flatMap { try? Data(contentsOf: $0) }
+        let phraseBackup = phraseFile.flatMap { try? Data(contentsOf: $0) }
+
+        defer {
+            SharedStore.heightPercent = savedHeight
+            SharedStore.keyboardLayout = savedLayout
+            SharedStore.language = savedLang
+            SharedStore.traditional = savedTrad
+            if let clipFile {
+                if let clipBackup {
+                    try? clipBackup.write(to: clipFile, options: .atomic)
+                } else {
+                    try? FileManager.default.removeItem(at: clipFile)
+                }
+            }
+            if let phraseFile {
+                if let phraseBackup {
+                    try? phraseBackup.write(to: phraseFile, options: .atomic)
+                } else {
+                    try? FileManager.default.removeItem(at: phraseFile)
+                }
+            }
+            embeddedKeyboard.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: savedTrad)
+        }
+
+        // 统一回到中文 26 键标准态开始验收
+        SharedStore.keyboardLayout = "QWERTY"
+        SharedStore.language = "CHINESE"
+        SharedStore.traditional = false
+        SharedStore.heightPercent = 100
+        syncPreferencesToEmbedded()
+
+        let kb = embeddedKeyboard
+        let scale = Float(kb.debugEffectiveScale)
+        let (surfW, surfH) = kb.debugSurfaceSizePx
+        let fpBase = MemoryProbe.physFootprintMB()
+        print(String(format: "PARITY_START surface=%dx%d@%.1fx fp_base=%.2fMB", surfW, surfH, scale, fpBase))
+        fflush(stdout)
+
+        var t: UInt64 = 10_000
+        func tapKey(_ label: String) -> Bool {
+            t += 45
+            if kb.debugTapNode(label: label, timeMs: t) {
+                return true
+            }
+            return kb.debugTapNode(label: label.uppercased(), timeMs: t)
+        }
+
+        // 2A: 内联组句 setMarkedText & 上屏
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        let typed = ["n", "i", "h", "a", "o"].allSatisfy { tapKey($0) }
+        let hasMarked = textView.markedTextRange != nil
+        let markedStr = kb.debugLastMarkedPreedit
+        let committedFirst = tapKey("你好")
+        let clearedMarked = textView.markedTextRange == nil
+        let fpAfter2A = MemoryProbe.physFootprintMB()
+        check(
+            "2A_inline_marked_text",
+            typed && hasMarked && !markedStr.isEmpty && committedFirst && clearedMarked && textView.text == "你好",
+            String(format: "marked='%@' text='%@' fp=%.2fMB", markedStr, textView.text ?? "", fpAfter2A)
+        )
+
+        // 2A2: 九宫格长句「我觉得其实还不错」+ 全 8 数字首键防内存暴涨回归
+        SharedStore.keyboardLayout = "NINE_KEY"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        let fpBeforeNineKey = MemoryProbe.physFootprintMB()
+        let nineKeyMap: [Character: String] = [
+            "2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL",
+            "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ",
+        ]
+        var nineKeyOk = true
+        for ch in "96583337474442428286" {
+            if let lbl = nineKeyMap[ch] {
+                if !tapKey(lbl) { nineKeyOk = false }
+            }
+        }
+        let nineKeyMarked = kb.debugLastMarkedPreedit
+        _ = tapKey("空格")
+        let nineKeyCommitted = textView.text ?? ""
+        for ch in "23456789" {
+            if let lbl = nineKeyMap[ch] {
+                _ = tapKey(lbl)
+                _ = tapKey("重输")
+            }
+        }
+        let fpAfterNineKey = MemoryProbe.physFootprintMB()
+        let nineKeyDelta = fpAfterNineKey - fpBeforeNineKey
+        SharedStore.keyboardLayout = "QWERTY"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "2A2_nine_key_sentence_and_memory",
+            nineKeyOk && nineKeyMarked == "wo'jue'de'qi'shi'hai'bu'cuo" && nineKeyCommitted == "我觉得其实还不错" && nineKeyDelta < 15.0,
+            String(format: "marked='%@' text='%@' fp=%.2f->%.2fMB(delta=%+.2fMB)", nineKeyMarked, nineKeyCommitted, fpBeforeNineKey, fpAfterNineKey, nineKeyDelta)
+        )
+
+        // 2B: 光标前算式补全 & 邮箱后缀补全
+        textView.text = "12+34="
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        kb.refreshCompletions(beforeCursor: "12+34=")
+        let mathLabels = kb.debugNodeRects().filter { $0.role == "candidate" }.map(\.label)
+        check("2B_math_completion", mathLabels.contains("46"), "candidates=\(mathLabels)")
+
+        textView.text = "abc@"
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        kb.refreshCompletions(beforeCursor: "abc@")
+        let mailLabels = kb.debugNodeRects().filter { $0.role == "candidate" }.map(\.label)
+        check(
+            "2B_email_completion",
+            mailLabels.contains(where: { $0.contains(".com") }),
+            "candidates=\(mailLabels.prefix(5))"
+        )
+
+        // 2C: 长按候选词删词 ShowNotice + 继续打字自动隐藏横幅（关闭释义以便精确测 forget_only 弹窗）
+        let savedLearningLang = SharedStore.learningLanguage
+        SharedStore.learningLanguage = "off"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["q", "i", "n", "g", "j", "i", "a", "n"] { _ = tapKey(ch) }
+        _ = tapKey("空格")
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["q", "i", "n", "g", "j", "i", "a", "n"] { _ = tapKey(ch) }
+        if let cand = kb.debugNodeRects().first(where: { $0.role == "candidate" }) {
+            let cx = cand.x + cand.w * 0.5
+            let cy = cand.y + cand.h * 0.5
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 201, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: cx, yPx: cy, timeMs: t)
+            t += 450
+            let holdRes = kb.debugTick(nowMs: t)
+            // iOS native_choice_popup = false，删除气泡在候选条下方（strip_height_px + 25pt）
+            let popupY = 62.0 * scale + 25.0 * scale
+            t += 40
+            _ = kb.debugSendTouch(pointerId: 201, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: cx, yPx: popupY, timeMs: t)
+            t += 40
+            _ = kb.debugSendTouch(pointerId: 201, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: cx, yPx: popupY, timeMs: t)
+            let bannerShown = kb.debugHasBanner
+            let bannerMsg = kb.debugBannerText ?? ""
+            _ = tapKey("a")
+            let bannerHiddenOnType = !kb.debugHasBanner
+            check(
+                "2C_delete_notice_and_autohide",
+                (holdRes.haptic & UInt8(QJ_HAPTIC_HOLD)) != 0 && bannerShown && bannerHiddenOnType,
+                "cand='\(cand.label)' hold_haptic=\(holdRes.haptic) banner='\(bannerMsg.trimmingCharacters(in: .whitespaces))' hidden_after_type=\(bannerHiddenOnType)"
+            )
+            SharedStore.learningLanguage = savedLearningLang
+            kb.suspendSession()
+            kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        } else {
+            SharedStore.learningLanguage = savedLearningLang
+            check("2C_delete_notice_and_autohide", false, "no candidate found")
+        }
+
+        // 3A: 成对标点补全、成对退格、跳过右半边（底排 Z/X 上滑角标 '(' / ')' 自动转全角 '（' / '）'）
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        func flickUpKey(_ label: String) -> Bool {
+            guard let pt = kb.debugNodeCenter(label: label) ?? kb.debugNodeCenter(label: label.uppercased()) else {
+                return false
+            }
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 210, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: pt.0, yPx: pt.1, timeMs: t)
+            t += 25
+            _ = kb.debugSendTouch(pointerId: 210, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: pt.0, yPx: pt.1 - 45.0 * scale, timeMs: t)
+            t += 25
+            _ = kb.debugSendTouch(pointerId: 210, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: pt.0, yPx: pt.1 - 45.0 * scale, timeMs: t)
+            return true
+        }
+        // 第一组：上滑 '(' 成对补全 -> 紧接按删除应成对删除
+        let flicked1 = flickUpKey("Z")
+        let afterPairText = textView.text ?? ""
+        let afterPairLoc = textView.selectedRange.location
+        _ = tapKey("删除")
+        let afterDeletePairText = textView.text ?? ""
+        // 第二组：上滑 '(' 成对补全 -> 上滑 ')' 跳过右半边不重复插入
+        let flicked2 = flickUpKey("Z")
+        let flickedRightParen = flickUpKey("X")
+        let afterSkipText = textView.text ?? ""
+        let afterSkipLoc = textView.selectedRange.location
+        check(
+            "3A_pair_commit_skip_delete",
+            flicked1 && flicked2 && flickedRightParen && afterPairText == "（）" && afterPairLoc == 1
+                && afterDeletePairText.isEmpty && afterSkipText == "（）" && afterSkipLoc == 2,
+            "pair='\(afterPairText)'@\(afterPairLoc) del='\(afterDeletePairText)' skip='\(afterSkipText)'@\(afterSkipLoc)"
+        )
+
+        // 3B: 删除键上滑清空（PrepareBackspace 快照 + offerUndoClear 含首字完整恢复）
+        textView.text = "测试上滑清空"
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        if let bs = kb.debugNodeCenter(label: "删除") {
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 202, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bs.0, yPx: bs.1, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 202, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bs.0, yPx: bs.1 - 72.0 * scale, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 202, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bs.0, yPx: bs.1 - 72.0 * scale, timeMs: t)
+            let clearedEmpty = (textView.text ?? "").isEmpty
+            let undoOffered = kb.debugNodeCenter(label: "撤销") != nil
+            _ = tapKey("撤销")
+            let restoredText = textView.text ?? ""
+            check(
+                "3B_flick_clear_and_undo",
+                clearedEmpty && undoOffered && restoredText == "测试上滑清空",
+                "cleared=\(clearedEmpty) undo_btn=\(undoOffered) restored='\(restoredText)'"
+            )
+        } else {
+            check("3B_flick_clear_and_undo", false, "backspace node not found")
+        }
+
+        // 3C: 删除键左拖删词 + 右滑放回（含词后空格无多余撤销，e06e162b #1）+ 下滑删整行与撤销（e06e162b #2）
+        let prevDelLine = SharedStore.flickDeleteLine
+        let prevDelWord = SharedStore.flickDeleteWord
+        SharedStore.flickDeleteLine = true
+        SharedStore.flickDeleteWord = true
+        kb.configure(needsGlobeKey: false)
+        if let bs = kb.debugNodeCenter(label: "删除") {
+            let stepPx = 14.0 * scale
+            // 1) "abc def ghi " 左拖 1 格再滑回起点：完整恢复含尾随空格且无多余「撤销」
+            textView.text = "abc def ghi "
+            textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bs.0, yPx: bs.1, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bs.0 - stepPx * 1.3, yPx: bs.1, timeMs: t)
+            let midDragText = textView.text ?? ""
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bs.0 - stepPx * 0.15, yPx: bs.1, timeMs: t)
+            t += 20
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bs.0 - stepPx * 0.15, yPx: bs.1, timeMs: t)
+            let backOriginText = textView.text ?? ""
+            let noStaleUndo = kb.debugNodeCenter(label: "撤销") == nil
+
+            // 2) 多行 "line1\nline two" 下滑删整行：仅删第二行，点撤销恢复完整第二行
+            textView.text = "line1\nline two"
+            textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bs.0, yPx: bs.1, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bs.0, yPx: bs.1 + 36.0 * scale, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bs.0, yPx: bs.1 + 36.0 * scale, timeMs: t)
+            let afterLineDel = textView.text ?? ""
+            let lineUndoBtn = kb.debugNodeCenter(label: "撤销") != nil
+            _ = tapKey("撤销")
+            let afterLineUndo = textView.text ?? ""
+
+            check(
+                "3C_delete_drag_restore_and_line",
+                midDragText == "abc def " && backOriginText == "abc def ghi " && noStaleUndo
+                    && afterLineDel == "line1\n" && lineUndoBtn && afterLineUndo == "line1\nline two",
+                "mid='\(midDragText)' back='\(backOriginText)' no_undo=\(noStaleUndo) line_del='\(afterLineDel)' undo_btn=\(lineUndoBtn) line_undo='\(afterLineUndo)'"
+            )
+        } else {
+            check("3C_delete_drag_restore_and_line", false, "backspace node not found")
+        }
+        SharedStore.flickDeleteLine = prevDelLine
+        SharedStore.flickDeleteWord = prevDelWord
+        kb.configure(needsGlobeKey: false)
+
+        // 4A: 空格长按 QJ_HAPTIC_HOLD + UTF-16 跨 Emoji 移动光标（步距 14pt，左滑 28pt 退 2 字跨越 B 与 😀）
+        // 临时关闭「长按空格说话」以测试纯空格移光标路径，测完立即恢复
+        let prevVoiceHold = SharedStore.voiceHoldSpace
+        SharedStore.voiceHoldSpace = false
+        kb.configure(needsGlobeKey: false)
+        textView.text = "A😀B"
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        if let sp = kb.debugNodeCenter(label: "空格") {
+            t += 80
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: sp.0, yPx: sp.1, timeMs: t)
+            t += 420
+            let holdSp = kb.debugTick(nowMs: t)
+            let hasHoldHaptic = (holdSp.haptic & UInt8(QJ_HAPTIC_HOLD)) != 0
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: sp.0 - 28.0 * scale, yPx: sp.1, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 203, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: sp.0 - 28.0 * scale, yPx: sp.1, timeMs: t)
+            let cursorAfterMove = textView.selectedRange.location
+            textView.insertText("X")
+            let finalEmojiText = textView.text ?? ""
+            check(
+                "4A_space_hold_haptic_and_utf16_emoji_cursor",
+                hasHoldHaptic && finalEmojiText == "AX😀B",
+                "haptic=\(holdSp.haptic) cursor=\(cursorAfterMove) text='\(finalEmojiText)'"
+            )
+        } else {
+            check("4A_space_hold_haptic_and_utf16_emoji_cursor", false, "space node not found")
+        }
+        SharedStore.voiceHoldSpace = prevVoiceHold
+        kb.configure(needsGlobeKey: false)
+
+        // 4A2: 剪贴板验证码识别 FFI + 胶囊 UI + 同步霓虹灯烟雾测试
+        let otpHit = SharedStore.detectOtp(in: "【青简】验证码 618293，5分钟内有效")
+        var otpCommitted = false
+        kb.showOtpSuggestion(code: otpHit?.code ?? "") { otpCommitted = true }
+        kb.hideOtpSuggestion()
+        kb.triggerSyncNeon(phase: "started")
+        kb.triggerSyncNeon(phase: "progress", speed: 2_000_000)
+        kb.triggerSyncNeon(phase: "finished")
+        check(
+            "4A2_otp_ffi_and_sync_neon",
+            otpHit?.code == "618293" && otpHit?.contextual == true && !otpCommitted,
+            "code='\(otpHit?.code ?? "")' ctx=\(otpHit?.contextual ?? false)"
+        )
+
+        // 4B: Emoji 面板惯性滚动
+        let fpBeforeEmoji = MemoryProbe.physFootprintMB()
+        let openedEmoji = tapKey("表情")
+        let bodyX = Float(surfW) * 0.5
+        let bodyY = Float(surfH) * 0.72
+        t += 60
+        _ = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bodyX, yPx: bodyY, timeMs: t)
+        t += 16
+        _ = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bodyX, yPx: bodyY - 90.0 * scale, timeMs: t)
+        t += 16
+        let flingUp = kb.debugSendTouch(pointerId: 204, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bodyX, yPx: bodyY - 170.0 * scale, timeMs: t)
+        var flingTicks = 0
+        for _ in 0..<10 {
+            t += 16
+            let tr = kb.debugTick(nowMs: t)
+            if tr.needs_render != 0 { flingTicks += 1 }
+            if tr.next_tick_ms == 0 { break }
+        }
+        kb.debugClosePanel()
+        let fpAfterEmoji = MemoryProbe.physFootprintMB()
+        check(
+            "4B_emoji_inertial_fling",
+            openedEmoji && flingUp.next_tick_ms > 0 && flingTicks > 0,
+            String(format: "opened=%d next_tick=%llu fling_frames=%d fp=%.2f->%.2fMB", openedEmoji ? 1 : 0, flingUp.next_tick_ms, flingTicks, fpBeforeEmoji, fpAfterEmoji)
+        )
+
+        // 4C: 高度调节拖拽 + 完成退出
+        _ = tapKey("功能")
+        let enteredResize = tapKey("键盘高度")
+        let resizingBefore = kb.debugIsResizing()
+        kb.debugResizeDrag(deltaPx: 36.0 * scale, done: false)
+        kb.debugResizeDrag(deltaPx: 36.0 * scale, done: true)
+        let pctAfterDrag = SharedStore.heightPercent
+        let doneTapped = tapKey("完成")
+        let resizingAfter = kb.debugIsResizing()
+        SharedStore.heightPercent = 100
+        updateEmbeddedHeight(percent: 100)
+        check(
+            "4C_resize_drag_and_done",
+            enteredResize && resizingBefore && pctAfterDrag > 100 && doneTapped && !resizingAfter,
+            "resizing=\(resizingBefore)->\(resizingAfter) pct=\(pctAfterDrag)"
+        )
+
+        // 4D: 剪贴板图片 96pt 缩略图 + 长按预览 + 剪贴板/常用语内联编辑浮条
+        let testPng: Data = autoreleasepool {
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600), format: fmt)
+            return renderer.pngData { ctx in
+                UIColor.systemTeal.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+            }
+        }
+        MemoryProbe.reclaimMallocCaches()
+        let fpBeforeClip = MemoryProbe.physFootprintMB()
+        kb.recordClipboardText("旧剪贴板内容")
+        kb.recordClipboardImage(testPng, ext: "png")
+        kb.debugOpenClipboardPanel(phrasesFirst: false)
+        let fpThumb = MemoryProbe.physFootprintMB()
+        let thumbCount = kb.debugClipThumbCount
+        let imgPath = kb.debugFirstVisibleClipImagePath()
+        var previewOpened = false
+        var fpPreview = fpThumb
+        var previewClosed = false
+        if let imgPath {
+            autoreleasepool {
+                kb.debugShowImagePreview(path: imgPath)
+                previewOpened = kb.debugHasImagePreview
+                fpPreview = MemoryProbe.physFootprintMB()
+                kb.debugDismissImagePreview()
+                previewClosed = !kb.debugHasImagePreview
+            }
+        }
+        check(
+            "4D_clipboard_image_thumb_and_preview",
+            thumbCount >= 1 && previewOpened && previewClosed,
+            String(format: "thumbs=%d preview=%d->%d fp=%.2f->thumb:%.2f->prev:%.2fMB", thumbCount, previewOpened ? 1 : 0, previewClosed ? 0 : 1, fpBeforeClip, fpThumb, fpPreview)
+        )
+
+        // 内联剪贴板编辑浮条
+        kb.debugOpenClipEditor(index: 1, text: "旧剪贴板内容")
+        let clipEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 48.0) < 1.0
+        _ = tapKey("a")
+        kb.debugSaveInlineEditor()
+        let clipEditorClosed = !kb.debugHasInlineEditor && extraTopHeightPt == 0.0
+        check(
+            "4D_inline_clip_editor",
+            clipEditorOpened && clipEditorClosed,
+            "opened=\(clipEditorOpened) closed=\(clipEditorClosed)"
+        )
+
+        // 内联常用语编辑浮条（含正文组句 -> 切输入码重置组句 + 字母过滤 + 保存）
+        kb.debugOpenPhraseEditor(indexPlusOne: 0, group: "默认")
+        let phraseEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 84.0) < 1.0
+        _ = tapKey("n")
+        _ = tapKey("i")
+        let preBeforeSwitch = kb.debugLastMarkedPreedit
+        kb.debugSelectEditorField(.code)
+        let preClearedOnSwitch = kb.debugLastMarkedPreedit.isEmpty
+        _ = tapKey("a")
+        _ = tapKey("b")
+        kb.debugSaveInlineEditor()
+        let phraseEditorClosed = !kb.debugHasInlineEditor && extraTopHeightPt == 0.0
+        kb.debugClosePanel()
+        check(
+            "4D_inline_phrase_editor",
+            phraseEditorOpened && !preBeforeSwitch.isEmpty && preClearedOnSwitch && phraseEditorClosed,
+            "pre_before='\(preBeforeSwitch)' cleared_on_switch=\(preClearedOnSwitch) closed=\(phraseEditorClosed)"
+        )
+
+        // 5: 10 轮「重开 -> 打字 -> 切 Emoji 滚屏 -> 开剪贴板图片 -> 收起 suspendSession()」内存监控
+        MemoryProbe.reclaimMallocCaches()
+        let fpBeforeCycles = MemoryProbe.physFootprintMB()
+        var cycleFps: [Double] = []
+        var peakFp = max(fpBase, fpThumb, fpPreview, fpBeforeCycles)
+        for cycle in 1...10 {
+            autoreleasepool {
+                kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+                for ch in ["q", "i", "n", "g", "j", "i", "a", "n"] { _ = tapKey(ch) }
+                _ = tapKey("空格")
+                _ = tapKey("表情")
+                t += 40
+                _ = kb.debugSendTouch(pointerId: 300, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bodyX, yPx: bodyY, timeMs: t)
+                t += 20
+                _ = kb.debugSendTouch(pointerId: 300, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: bodyX, yPx: bodyY - 100.0 * scale, timeMs: t)
+                t += 20
+                _ = kb.debugSendTouch(pointerId: 300, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bodyX, yPx: bodyY - 100.0 * scale, timeMs: t)
+                kb.debugOpenClipboardPanel(phrasesFirst: false)
+                peakFp = max(peakFp, MemoryProbe.physFootprintMB())
+                kb.suspendSession()
+            }
+            let fpAfterCycle = MemoryProbe.physFootprintMB()
+            cycleFps.append(fpAfterCycle)
+            peakFp = max(peakFp, fpAfterCycle)
+            if cycle == 1 || cycle == 3 || cycle == 5 || cycle == 10 {
+                print(String(format: "PARITY_MEM cycle=%d fp_after_suspend=%.2fMB thumbs_cached=%d", cycle, fpAfterCycle, kb.debugClipThumbCacheCount))
+                fflush(stdout)
+            }
+        }
+        // 模拟扩展离屏收到系统内存警告，核验缓存全量释放后的回落
+        kb.isHidden = true
+        kb.handleMemoryWarning()
+        let fpAfterMemWarn = MemoryProbe.physFootprintMB()
+        kb.isHidden = false
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let fpAfterRecover = MemoryProbe.physFootprintMB()
+        let drift = (cycleFps.last ?? 0) - (cycleFps.first ?? 0)
+        check(
+            "5_memory_stability_10_cycles",
+            drift < 3.0 && kb.debugClipThumbCacheCount == 0 && fpAfterMemWarn < peakFp,
+            String(format: "c1=%.2fMB c10=%.2fMB drift=%+.2fMB peak=%.2fMB offscreen_memwarn=%.2fMB recover=%.2fMB", cycleFps.first ?? 0, cycleFps.last ?? 0, drift, peakFp, fpAfterMemWarn, fpAfterRecover)
+        )
+
+        print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")
+        fflush(stdout)
+        statusLabel.text = String(format: "验收 %d/%d · FP %.1f/%.1fM", passCount, passCount + failCount, fpAfterRecover, peakFp)
+
+        if ProcessInfo.processInfo.arguments.contains("--bench-auto-exit") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                exit(failCount == 0 ? 0 : 2)
+            }
+        }
+    }
+}
+#endif

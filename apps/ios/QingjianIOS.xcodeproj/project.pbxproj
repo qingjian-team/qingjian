@@ -1,0 +1,484 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA0200050000000000000001 /* Data in Resources */ = {isa = PBXBuildFile; fileRef = BB0300010000000000000001 /* Data */; };
+		AA0300010000000000000001 /* QingjianKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CC0200010000000000000001 /* QingjianKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DD0100010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FF0000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EE0200010000000000000001;
+			remoteInfo = QingjianKeyboard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CF0100010000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA0300010000000000000001 /* QingjianKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BB0300010000000000000001 /* Data */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Data; sourceTree = "<group>"; };
+		CC0100010000000000000001 /* QingjianIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QingjianIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CC0200010000000000000001 /* QingjianKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QingjianKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		SX0100010000000000000001 /* Exceptions for "App" folder in "QingjianIOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				"QingjianIOS-App-Bridging-Header.h",
+				QingjianIOS.entitlements,
+			);
+			target = EE0100010000000000000001 /* QingjianIOS */;
+		};
+		SX0200010000000000000001 /* Exceptions for "Shared" folder in "QingjianIOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"QingjianIOS-Bridging-Header.h",
+			);
+			target = EE0100010000000000000001 /* QingjianIOS */;
+		};
+		SX0300010000000000000001 /* Exceptions for "Shared" folder in "QingjianKeyboard" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				M1BenchRunner.swift,
+				"QingjianIOS-Bridging-Header.h",
+			);
+			target = EE0200010000000000000001 /* QingjianKeyboard */;
+		};
+		SX0400010000000000000001 /* Exceptions for "KeyboardExtension" folder in "QingjianKeyboard" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				QingjianKeyboard.entitlements,
+			);
+			target = EE0200010000000000000001 /* QingjianKeyboard */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		SG0100010000000000000001 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				SX0100010000000000000001 /* Exceptions for "App" folder in "QingjianIOS" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		SG0200010000000000000001 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				SX0200010000000000000001 /* Exceptions for "Shared" folder in "QingjianIOS" target */,
+				SX0300010000000000000001 /* Exceptions for "Shared" folder in "QingjianKeyboard" target */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		SG0300010000000000000001 /* KeyboardExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				SX0400010000000000000001 /* Exceptions for "KeyboardExtension" folder in "QingjianKeyboard" target */,
+			);
+			path = KeyboardExtension;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FB0100010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FB0200010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		GG0000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				SG0100010000000000000001 /* App */,
+				SG0200010000000000000001 /* Shared */,
+				SG0300010000000000000001 /* KeyboardExtension */,
+				GG0500010000000000000001 /* Resources */,
+				GG0400010000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		GG0500010000000000000001 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				BB0300010000000000000001 /* Data */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		GG0400010000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CC0100010000000000000001 /* QingjianIOS.app */,
+				CC0200010000000000000001 /* QingjianKeyboard.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EE0100010000000000000001 /* QingjianIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BC0100010000000000000001 /* Build configuration list for PBXNativeTarget "QingjianIOS" */;
+			buildPhases = (
+				SB0100010000000000000001 /* Sources */,
+				FB0100010000000000000001 /* Frameworks */,
+				RB0100010000000000000001 /* Resources */,
+				CF0100010000000000000001 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				TD0100010000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				SG0100010000000000000001 /* App */,
+				SG0200010000000000000001 /* Shared */,
+			);
+			name = QingjianIOS;
+			productName = QingjianIOS;
+			productReference = CC0100010000000000000001 /* QingjianIOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EE0200010000000000000001 /* QingjianKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BC0200010000000000000001 /* Build configuration list for PBXNativeTarget "QingjianKeyboard" */;
+			buildPhases = (
+				SB0200010000000000000001 /* Sources */,
+				FB0200010000000000000001 /* Frameworks */,
+				RB0200010000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				SG0300010000000000000001 /* KeyboardExtension */,
+				SG0200010000000000000001 /* Shared */,
+			);
+			name = QingjianKeyboard;
+			productName = QingjianKeyboard;
+			productReference = CC0200010000000000000001 /* QingjianKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FF0000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					EE0100010000000000000001 = {
+						ProvisioningStyle = Automatic;
+					};
+					EE0200010000000000000001 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = BC0000010000000000000001 /* Build configuration list for PBXProject "QingjianIOS" */;
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				zh_CN,
+			);
+			mainGroup = GG0000010000000000000001;
+			productRefGroup = GG0400010000000000000001 /* Products */;
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EE0100010000000000000001 /* QingjianIOS */,
+				EE0200010000000000000001 /* QingjianKeyboard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		RB0100010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		RB0200010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0200050000000000000001 /* Data in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		SB0100010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		SB0200010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		TD0100010000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EE0200010000000000000001 /* QingjianKeyboard */;
+			targetProxy = DD0100010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		BA0000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BA0000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		BA0100010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/QingjianIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				INFOPLIST_FILE = App/Info.plist;
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lqingjian_mobile_host",
+					"-framework",
+					"CoreText",
+					"-framework",
+					"CoreGraphics",
+					"-framework",
+					"CoreFoundation",
+					"-framework",
+					"Security",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.qingjian.inputmethod;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "App/QingjianIOS-App-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+		BA0100020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/QingjianIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				INFOPLIST_FILE = App/Info.plist;
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lqingjian_mobile_host",
+					"-framework",
+					"CoreText",
+					"-framework",
+					"CoreGraphics",
+					"-framework",
+					"CoreFoundation",
+					"-framework",
+					"Security",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.qingjian.inputmethod;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "App/QingjianIOS-App-Bridging-Header.h";
+			};
+			name = Release;
+		};
+		BA0200010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KeyboardExtension/QingjianKeyboard.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				INFOPLIST_FILE = KeyboardExtension/Info.plist;
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lqingjian_mobile",
+					"-framework",
+					"CoreText",
+					"-framework",
+					"CoreGraphics",
+					"-framework",
+					"CoreFoundation",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.qingjian.inputmethod.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/QingjianIOS-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+		BA0200020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KeyboardExtension/QingjianKeyboard.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = BZGSG4PJ52;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				INFOPLIST_FILE = KeyboardExtension/Info.plist;
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/RustBridge",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lqingjian_mobile",
+					"-framework",
+					"CoreText",
+					"-framework",
+					"CoreGraphics",
+					"-framework",
+					"CoreFoundation",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.qingjian.inputmethod.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/QingjianIOS-Bridging-Header.h";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		BC0000010000000000000001 /* Build configuration list for PBXProject "QingjianIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA0000010000000000000001 /* Debug */,
+				BA0000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BC0100010000000000000001 /* Build configuration list for PBXNativeTarget "QingjianIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA0100010000000000000001 /* Debug */,
+				BA0100020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BC0200010000000000000001 /* Build configuration list for PBXNativeTarget "QingjianKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA0200010000000000000001 /* Debug */,
+				BA0200020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = FF0000010000000000000001 /* Project object */;
+}

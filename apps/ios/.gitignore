@@ -1,0 +1,10 @@
+# 构建产物与随包大体积二进制数据（通过 prepare-data.sh 从 data/generated 复制或链接，不入库）
+RustBridge/libqingjian_mobile.a
+RustBridge/libqingjian_mobile_host.a
+RustBridge/qingjian_mobile.h
+RustBridge/qingjian_mobile_host.h
+Resources/Data/
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/

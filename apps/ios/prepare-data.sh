@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 准备随包只读词库与语言模型数据到 apps/ios/Resources/Data/（iOS 扩展只读 mmap，不拷进内存）
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+OUT_DIR="$SCRIPT_DIR/Resources/Data"
+
+# 优先用当前仓库的 data/generated，其次在 worktree 场景回退到主仓库 ime/data/generated
+if [[ -d "${QINGJIAN_DATA_DIR:-}" ]]; then
+  GEN_DIR="$QINGJIAN_DATA_DIR"
+elif [[ -d "$REPO_ROOT/data/generated" ]]; then
+  GEN_DIR="$REPO_ROOT/data/generated"
+elif [[ -d "$REPO_ROOT/../../ime/data/generated" ]]; then
+  GEN_DIR="$(cd "$REPO_ROOT/../../ime/data/generated" && pwd)"
+else
+  GEN_DIR=""
+fi
+
+rm -rf "$OUT_DIR"
+mkdir -p "$OUT_DIR"
+
+if [[ -n "$GEN_DIR" && -f "$GEN_DIR/dict.qj" ]]; then
+  echo "==> Bundling real mmap data from $GEN_DIR"
+  for file in dict.qj zhangju-lite.qjm english.qj glossary-en.qj glossary-zh.qj; do
+    if [[ -f "$GEN_DIR/$file" ]]; then
+      cp "$GEN_DIR/$file" "$OUT_DIR/$file"
+    fi
+  done
+else
+  echo "==> data/generated/dict.qj not found; falling back to assets/sample/"
+  for file in dict.tsv english.tsv glossary-en.tsv; do
+    if [[ -f "$REPO_ROOT/assets/sample/$file" ]]; then
+      cp "$REPO_ROOT/assets/sample/$file" "$OUT_DIR/$file"
+    fi
+  done
+fi
+
+for emoji in emoji-zh.tsv emoji-en.tsv; do
+  if [[ -f "$REPO_ROOT/assets/emoji/$emoji" ]]; then
+    cp "$REPO_ROOT/assets/emoji/$emoji" "$OUT_DIR/$emoji"
+  fi
+done
+
+ls -lh "$OUT_DIR"
