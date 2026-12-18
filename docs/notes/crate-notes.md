@@ -37,8 +37,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **排序与分段**（`ranking/`）
 
-- 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数；整句截到 `SENTENCE_CANDIDATES` 之后再由 `keep_single_char_on_first_page` 保证单字进第一页。
-  用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
+- 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数；整句前台展示数按音节长度由 `sentence_display_limit` 递减（1–2 音节 1 条、3–4 音节 3 条、5 音节及以上 2 条），
+  截断后再由 `keep_single_char_on_first_page` 保证单字进第一页。静态整句备选按纯静态分差裁剪。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
 - 单字模式（#848）是组句级状态 `Composition::single_chars`：`clear`、退格删空、上屏吃完缓冲区都复位。Windows 键 `[shortcut] single_chars`（缺省 `ctrl+d`）只在组句时由 DLL 吃，没在打字时照常给应用。
 - 读音占比进打分：语言模型按字形计数，多音字的分会落到少见读音上（`ou` 首选 区），所以词级与词图都扣 `sentence::reading_cost` = `-ln(读音占比)`。
 - 整句按哪种切分转由 `Engine::sentence_segmentation` 定：切分器只按结构排、打平时贪心，结构打平的几种（`TIED_SEGMENTATIONS`）各转一遍取路径分最高的（`shangou` → 山沟）。
@@ -252,7 +252,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   （短输入里词图带着个人习惯，生成器会把 版本好 / 不一致 换成 坂本号 / 不移植，冻结回放里 2～5 字的新错远多于新对）。切分读不通整段（中英混输、`v` 起不了音节、纠错生效）时照旧生成的在前。
   生成句与词图整句同文时用词图那条（带读音，上屏能学）；生成的候选没有音节对齐，上屏吃掉整段、不记学习。漏的是英文词本身就是合法拼音的（`api` 读成 `a pi`）。
 - 联合排序：拼音干净且接了三元模型时生成整句与词图整句合进一个池子按 `P2C 分 + FUSION_LM_ALPHA × 三元分 + 个人学习增量` 排（`fuse_generated_and_lattice`）。
-- 整句备选：长输入给 `SENTENCE_CANDIDATES` 条，接了选词模型时先要 16 条重排再截；13 个音节以上沿最优路径拼接备选（`sentence/viterbi/splice.rs`），短句不拼（拼出的备选几乎都与最优路径同字，等于给它多投票）。
+- 整句备选：前台按 `sentence_display_limit` 随音节数递减展示，接了选词模型时（3 音节及以上）后台仍先要 16 条整句重排再截；Viterbi 在需要多条整句（`k > 1`）时按节点保留多条历史以给后续路径留出真实备选；13 个音节以上沿最优路径拼接备选（`sentence/viterbi/splice.rs`），短句不拼（拼出的备选几乎都与最优路径同字，等于给它多投票）。
 - 用户选过的三字及以上词（`chosen_long_word`）选择次数多时直接排第一：模型看不到个人学习，也不认识 左上角 这种词库词或自造短词。
 
 **CLI 评测入口**（都不上屏、不学习）

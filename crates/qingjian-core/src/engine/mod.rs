@@ -594,8 +594,11 @@ const CHOICE_SENTENCE_CANDIDATES: usize = 16;
 /// 结构上打平的切分（`shang ou` / `shan gou`）最多比几种，见 [`Engine::sentence_segmentation`]。
 const TIED_SEGMENTATIONS: usize = 3;
 
-/// 短于这么多音节的不给备选整句：那时候选表里的词级候选比另一种读法有用。
-const ALTERNATE_MIN_SYLLABLES: usize = 4;
+/// 短于这么多音节的不给备选整句：1–2 音节词级候选已够用；3 音节起放开多路径与知意/通变重排。
+const ALTERNATE_MIN_SYLLABLES: usize = 3;
+
+/// 静态备选整句相对首条整句的最大允许分差（nat）：落后超过该阈值的强拼路径不挤占词级候选。
+const STATIC_ALTERNATE_SCORE_MARGIN: f64 = 4.5;
 
 /// 短于这么多字母的不让模型直接生成整句：那么短的输入词级候选够用，生成的几十毫秒不值。
 const MIN_GENERATED_LETTERS: usize = 6;

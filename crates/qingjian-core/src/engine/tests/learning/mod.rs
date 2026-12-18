@@ -524,8 +524,12 @@ fn picking_generated_sentence_learns_ngram_and_promotes_it_next_time() {
         fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
             match (previous, word) {
                 (None, "为") => Some(-1.0),
+                (None, "维") => Some(-1.5),
+                (None, "位") => Some(-2.0),
                 (None, "未") => Some(-4.0),
                 (Some("为"), "侵权") => Some(-1.0),
+                (Some("维"), "侵权") => Some(-1.5),
+                (Some("位"), "侵权") => Some(-2.0),
                 (Some("未"), "侵权") => Some(-4.0),
                 (None, "侵权") => Some(-3.0),
                 _ => None,
@@ -549,7 +553,9 @@ fn picking_generated_sentence_learns_ngram_and_promotes_it_next_time() {
         shared: Arc::clone(&shared),
         ..WordLearner::default()
     };
-    let dictionary = "为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
+    // 给词图前 3 留足高分同音字，确保 `未侵权` 只由生成器以 `Generated` 形态产出
+    let dictionary =
+        "为\twei\t90000\n维\twei\t85000\n位\twei\t80000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
     let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
         .with_language_model(Box::new(MockModel))
         .with_sentence_scorer(Box::new(MockGenerator), None, None, None)
@@ -624,8 +630,12 @@ fn erasing_wrong_sentence_and_picking_generated_sentence_retracts_choice() {
         fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
             match (previous, word) {
                 (None, "为") => Some(-1.0),
+                (None, "维") => Some(-1.5),
+                (None, "位") => Some(-2.0),
                 (None, "未") => Some(-4.0),
                 (Some("为"), "侵权") => Some(-1.0),
+                (Some("维"), "侵权") => Some(-1.5),
+                (Some("位"), "侵权") => Some(-2.0),
                 (Some("未"), "侵权") => Some(-4.0),
                 (None, "侵权") => Some(-3.0),
                 _ => None,
@@ -649,7 +659,9 @@ fn erasing_wrong_sentence_and_picking_generated_sentence_retracts_choice() {
         shared: Arc::clone(&shared),
         ..WordLearner::default()
     };
-    let dictionary = "为\twei\t90000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
+    // 给词图前 3 留足高分同音字，确保 `未侵权` 只由生成器以 `Generated` 形态产出
+    let dictionary =
+        "为\twei\t90000\n维\twei\t85000\n位\twei\t80000\n未\twei\t20000\n侵权\tqin quan\t50000\n";
     let mut engine = Engine::new(Dictionary::parse(dictionary).unwrap())
         .with_language_model(Box::new(MockModel))
         .with_sentence_scorer(Box::new(MockGenerator), None, None, None)

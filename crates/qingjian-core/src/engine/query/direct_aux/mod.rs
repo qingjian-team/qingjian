@@ -277,7 +277,11 @@ impl Engine {
             }
 
             let wanted_sentences = if lead_edges.len() >= ALTERNATE_MIN_SYLLABLES {
-                want
+                if self.has_choice_model() {
+                    want
+                } else {
+                    crate::engine::query::converting::sentence_display_limit(lead_edges.len())
+                }
             } else {
                 1
             };

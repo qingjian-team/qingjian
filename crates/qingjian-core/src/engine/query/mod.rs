@@ -2,8 +2,6 @@
 
 use std::time::Instant;
 
-use converting::trim_sentence_alternates;
-
 use crate::engine::Learner;
 use crate::engine::keys::is_raw;
 use crate::ranking::{self, Scored};
@@ -25,6 +23,7 @@ mod phonetic;
 mod result;
 mod snapshot;
 
+pub(in crate::engine) use converting::sentence_display_limit;
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 pub(in crate::engine) use nine_key::KeypadWordIndex;
 
@@ -96,7 +95,11 @@ impl Engine {
             self.save_choice_snapshot(pending_request, &query);
         }
         self.lift_contact(&mut query.candidates.items);
-        trim_sentence_alternates(&mut query.candidates.items);
+        let syllables = query
+            .segmentations
+            .first()
+            .map_or(0, |best| best.syllables.len());
+        self.trim_sentence_alternates(&mut query.candidates.items, syllables);
         // 降权放在重排、提联系人与整句截断之后：挪动格数与用户看到的候选顺序一致，不会被知意拉回首位
         self.apply_demotions(&mut query.candidates.items);
         if self.composition.single_chars() {

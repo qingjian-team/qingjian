@@ -99,9 +99,10 @@ where
         .next()
 }
 
-/// 得分最高的前 `k` 条路径（按得分降序，文本相同的只留一条）：给重打分用。`keep_partial` 为真时同 [`convert_whole`]。
-/// `k` 不超过缺省束宽时每个词只留最优的一条来路（Viterbi），末尾那几条路径多半只差最后一个词；
-/// 超过时每个词留前 [`NBEST_HISTORIES`] 条来路、束宽同比放大，前面的词不同的整句才留得下来（给选词模型整句重排）；
+/// 得分最高的前 `k` 条路径（按得分降序，文本相同的只留一条）：给备选整句与神经重打分用。`keep_partial` 为真时同 [`convert_whole`]。
+/// `k == 1`（或束宽为 1）时每个词只留最优的一条来路（经典 Viterbi）；
+/// `k > 1` 且束宽大于 1 时每个词保留前 `NBEST_HISTORIES.min(k)` 条来路（无模型 3–6 音节只留 2–3 条），
+/// 否则共享同一个结尾词、前缀不同的备选整句（如 `陈/趁 + 后台`、`钢网/刚忘 + 说了`）在 DP 阶段就会被剪光；
 /// 句子够长（`MIN_SPLICED_SYLLABLES`）时还沿最优路径的每个词界拼出只在一处不同的备选（`splice`），并按改动处排开（`diverse`）：
 /// 末尾节点回溯出的那批多半只差句尾一两个字，长句中间拿不准的地方要靠拼接的才有备选。
 /// 注音的声调按 [`TONE_PENALTY`] 给格子选词打折、给路径扣分；`input.emission` 是选词模型按音节出的字分，加在词上。
@@ -140,9 +141,11 @@ where
         return Vec::new();
     }
     let limits = input.limits;
-    // 按调用方要几条判断（选词模型要 16 条），不按调过的束宽：`--tune beam` 扫小束宽时不该顺带开成多来路
-    let histories = if k > SearchLimits::DEFAULT.beam_width {
-        NBEST_HISTORIES
+    // 按调用方要几条判断：只要 1 条（单候选/纠错比分）时每个词只留最优的一条来路（经典 Viterbi）；
+    // 需要多条备选整句（`k > 1`）时每个词保留前 `NBEST_HISTORIES.min(k)` 条来路，
+    // 否则共享同一个结尾词、前缀不同的整句（如 `陈/趁 + 后台`、`钢网/刚忘 + 说了`）在 DP 阶段就会被剪光。
+    let histories = if k > 1 && limits.beam_width > 1 {
+        NBEST_HISTORIES.min(k)
     } else {
         1
     };

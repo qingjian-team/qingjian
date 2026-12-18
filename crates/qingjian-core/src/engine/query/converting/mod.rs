@@ -1,6 +1,12 @@
 //! 整句候选：把词图里重排过的前几条路径变成候选，以及整句转换本身。
 
+mod alternates;
 mod guarded;
+#[cfg(test)]
+mod tests;
+
+use alternates::has_oov_single_char;
+pub(in crate::engine) use alternates::sentence_display_limit;
 
 use crate::engine::choice::char_emission;
 use crate::engine::keys::{choice_key, reads_as_typed};
@@ -11,11 +17,7 @@ use crate::engine::{
     SENTENCE_CANDIDATES, TIED_SEGMENTATIONS,
 };
 use crate::sentence::Conversion;
-use crate::{Candidate, CandidateKind, Engine, Segmentation, parser, sentence};
-
-/// 两字词库整词在这串键下至少选过这么多次，才压过本地 Viterbi 整句：既防止单次误选把上下文两字整句
-///（`shiyong` 的 是用）锁死，又保证用户反复选择的两字词（`yijie` 的 已接、`weixin` 的 微信）能稳居首选。
-const CHOSEN_TWO_CHAR_WORD_MIN_CHOICES: u32 = 2;
+use crate::{Candidate, CandidateKind, Engine, Segmentation, sentence};
 
 impl Engine {
     /// 整句候选。没有英文尾段时是整段拼音的转换（[`Self::plain_sentence`]），排在开头的英文候选之后。
@@ -73,8 +75,8 @@ impl Engine {
             _ => {
                 // 整段本身就是英文词（`database`）：备选整句会把那条英文候选再往后挤，只给一条
                 let alternates = !self.scope_is_english_word();
-                let sentences =
-                    self.plain_sentence(items, best, typos, alternates, best_conversion);
+                let (sentences, deferred_lead_word) =
+                    self.plain_sentence_with_lead(items, best, typos, alternates, best_conversion);
                 let position = leading_english(items);
                 // 词图读不通整段时模型直接生成的整句排在词图那几条前面：这时词图给的是把英文段
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
@@ -141,21 +143,30 @@ impl Engine {
                 };
                 self.promote_chosen_sentence(&mut ordered, &choice_of);
                 if mixed {
-                    // 生成的加词图的整句一起最多 SENTENCE_CANDIDATES 条，不把第一页的词挤走（#769）
+                    // 生成的加词图的整句一起不超过当前音节长度的展示上限，不把第一页的词挤走（#769）
+                    let limit = if self.has_choice_model() {
+                        CHOICE_SENTENCE_CANDIDATES
+                    } else {
+                        sentence_display_limit(best.syllables.len())
+                    };
                     let mut kept = 0;
                     ordered.retain(|c| {
                         if !matches!(c.kind, CandidateKind::Sentence | CandidateKind::Generated) {
                             return true;
                         }
                         kept += 1;
-                        kept <= SENTENCE_CANDIDATES
+                        kept <= limit
                     });
                 }
                 let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
-                let word_first = items.get(position).is_some_and(|c| {
-                    c.syllables.len() == best.syllables.len()
-                        && self.chosen_word_beats_sentence(c, choice_of(&c.text), lead_choice)
-                });
+                let deferred_matches_lead = deferred_lead_word
+                    .as_deref()
+                    .is_some_and(|word| items.get(position).is_some_and(|c| c.text == word));
+                let word_first = deferred_matches_lead
+                    || items.get(position).is_some_and(|c| {
+                        c.syllables.len() == best.syllables.len()
+                            && self.chosen_word_beats_sentence(c, choice_of(&c.text), lead_choice)
+                    });
                 let position = position + usize::from(word_first);
                 for (offset, candidate) in ordered.into_iter().enumerate() {
                     items.insert((position + offset).min(items.len()), candidate);
@@ -249,13 +260,39 @@ impl Engine {
         alternates: bool,
         precomputed_typos: Option<Option<Conversion>>,
     ) -> Vec<Candidate> {
+        self.plain_sentence_with_lead(items, best, typos, alternates, precomputed_typos)
+            .0
+    }
+
+    fn plain_sentence_with_lead(
+        &self,
+        items: &mut Vec<Candidate>,
+        best: &Segmentation,
+        typos: bool,
+        alternates: bool,
+        precomputed_typos: Option<Option<Conversion>>,
+    ) -> (Vec<Candidate>, Option<String>) {
         if best.syllables.len() < 2 {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         let patterns = best.patterns();
-        // 末尾只敲了一个声母（viterbi 放行的落单声母，见 #619）时，词级已有一个整词逐音节对上
+        let display_limit = sentence_display_limit(best.syllables.len());
+        let wanted = if alternates && best.syllables.len() >= ALTERNATE_MIN_SYLLABLES {
+            if self.has_choice_model() {
+                CHOICE_SENTENCE_CANDIDATES
+            } else if self.generates_sentences() {
+                SENTENCE_CANDIDATES
+            } else {
+                display_limit
+            }
+        } else {
+            1
+        };
+        // 末尾只敲了一个声母（viterbi 放行的落单声母，见 #619）时，词级已有一个主词库整词逐音节对上
         // 全部输入（`houxuank` → 候选框、`zaiw` → 在外），整句把同一个声母猜成另一句话
         // （后悬空、在我）就不该插到那个词前面：与「整段本就是词库词时不出整句」同一道理。
+        // 但在多路径长度下若命中的仅是用户自造词（如误学的 `钢网说了`），不得直接早退蒸发后面的真整句
+        // （`gangwangshuol` → 刚忘说了），交给下游 `sentence_candidates_with` 保留词级首位并放行真整句。
         let trailing_single_initial =
             best.last_is_partial() && best.syllables.last().is_some_and(|s| s.text.len() == 1);
         if trailing_single_initial
@@ -266,19 +303,13 @@ impl Engine {
                         .iter()
                         .zip(&patterns)
                         .all(|(syllable, pattern)| pattern.accepts(syllable))
+                    && (wanted == 1
+                        || !self.is_user_word(c)
+                        || self.in_non_user_primary_dictionary(&c.text, &c.syllables))
             })
         {
-            return Vec::new();
+            return (Vec::new(), None);
         }
-        let wanted = if alternates && best.syllables.len() >= ALTERNATE_MIN_SYLLABLES {
-            if self.has_choice_model() {
-                CHOICE_SENTENCE_CANDIDATES
-            } else {
-                SENTENCE_CANDIDATES
-            }
-        } else {
-            1
-        };
         let abbr_lattice = self.is_ambiguous_abbreviated(best);
         let mut precomputed_as_typed: Option<Vec<Conversion>> = None;
         let mut precomputed_typo_paths: Option<Vec<Conversion>> = None;
@@ -330,7 +361,7 @@ impl Engine {
             }
             (false, None)
         };
-        let mut out = self.sentence_candidates_with(
+        let (mut out, deferred_lead_word) = self.sentence_candidates_with(
             items,
             best,
             &patterns,
@@ -340,14 +371,14 @@ impl Engine {
             precomputed_typo_paths,
         );
         let Some(corrected) = corrected else {
-            return out;
+            return (out, deferred_lead_word);
         };
         if items
             .iter()
             .chain(out.iter())
             .any(|c| c.text == corrected.text)
         {
-            return out;
+            return (out, deferred_lead_word);
         }
         self.corrected_alternates
             .borrow_mut()
@@ -372,7 +403,7 @@ impl Engine {
             out.insert(1, candidate);
             out.truncate(wanted.max(2));
         }
-        out
+        (out, deferred_lead_word)
     }
 
     /// 英文尾胜出时（词级只查了头段，未查整段），若 `plain_sentence` 因整段最优路径是主词库单整词
@@ -437,6 +468,7 @@ impl Engine {
     ) -> Vec<Candidate> {
         let patterns = best.patterns();
         self.sentence_candidates_with(items, best, &patterns, typos, wanted, None, None)
+            .0
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -449,7 +481,7 @@ impl Engine {
         wanted: usize,
         mut precomputed_as_typed: Option<Vec<Conversion>>,
         precomputed_typos: Option<Vec<Conversion>>,
-    ) -> Vec<Candidate> {
+    ) -> (Vec<Candidate>, Option<String>) {
         let abbr_lattice = self.is_ambiguous_abbreviated(best);
         let mut paths = if abbr_lattice {
             self.abbreviated_lattice_paths(best, wanted)
@@ -461,7 +493,7 @@ impl Engine {
             precomputed_typos.unwrap_or_else(|| self.sentence_paths(patterns, true, false, wanted))
         };
         if paths.is_empty() {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         // 不按原样读的路径（敲错边 / 模糊音）不许压过「敲的拼音本身就是一个词」：`jineng` 按 `jin eng` 切时
         // 词图里没有 技能，敲错边读出 近藤；`ceshi` 读出 的是。词级候选里有音节正好拼成整段输入的词时退回原样的路径。
@@ -485,17 +517,22 @@ impl Engine {
                     .unwrap_or_else(|| self.sentence_paths(patterns, false, false, wanted));
             }
         }
+        let filter_static_alternates = !self.has_choice_model() && !self.generates_sentences();
         let mut out: Vec<Candidate> = Vec::new();
+        let mut deferred_lead_word: Option<String> = None;
+        let mut lead_sentence_score: Option<(f64, bool)> = None;
         for (rank, conversion) in paths.into_iter().enumerate() {
             if out.len() >= wanted {
                 break;
             }
             // 最优路径不合格就一条都不出：它不合格多半是「整段本来就是一个词」（`nihao` → 你好），
-            // 这时越过它去拿第二条路径，等于把 你号 插到词库词 你好 前面
+            // 这时越过它去拿第二条路径，等于把 你号 插到词库词 你好 前面；
+            // 但若 rank == 0 仅命中用户自造词（不在主/领域词库，如误学的 `钢网说了`）且处于多路径长度，
+            // 不能因此蒸发后面的真整句（`刚忘说了`），而是保留词级首位、让真整句跟在其后并同台参与重排。
             let first = rank == 0;
             if conversion.has_placeholder() {
                 if first {
-                    return Vec::new();
+                    return (Vec::new(), None);
                 }
                 continue;
             }
@@ -506,7 +543,7 @@ impl Engine {
                 && conversion.word_count() >= 2
                 && self.prefix_extended_word_beats_sentence(items, best, conversion.score)
             {
-                return Vec::new();
+                return (Vec::new(), None);
             }
             // 整段本来就是一个词时不出整句；但路径靠敲错变体把整段读成的一个词（`meiganxi` → 没关系）是噪声信道的判断，
             // 词级查询按原样查不到它，作为普通词候选插到最前。只读了一部分（末尾没打完的音节没算进去）的不插。
@@ -525,7 +562,13 @@ impl Engine {
             {
                 CandidateKind::Chinese
             } else if first {
-                return Vec::new();
+                if wanted > 1
+                    && !self.in_non_user_primary_dictionary(&conversion.text, &conversion.syllables)
+                {
+                    deferred_lead_word = Some(conversion.text);
+                    continue;
+                }
+                return (Vec::new(), None);
             } else {
                 continue;
             };
@@ -540,13 +583,46 @@ impl Engine {
                 if items[index].syllables == conversion.syllables
                     && self.in_primary_dictionary(&items[index].text, &items[index].syllables)
                 {
-                    // 首选与词级候选撞上：整句这边一条都不出（备选插在它前面会绕到那条词前面去）
+                    // 首选与词级候选撞上：主词库词整句一条都不出；仅用户词在多路径长度下放行后续真整句
                     if first {
-                        return Vec::new();
+                        if wanted > 1
+                            && !self.in_non_user_primary_dictionary(
+                                &items[index].text,
+                                &items[index].syllables,
+                            )
+                        {
+                            deferred_lead_word = Some(conversion.text);
+                            continue;
+                        }
+                        return (Vec::new(), None);
                     }
                     continue;
                 }
                 items.remove(index);
+            }
+            if kind == CandidateKind::Sentence {
+                let comparable = if abbr_lattice {
+                    conversion.score
+                } else {
+                    conversion.static_score - conversion.penalty
+                };
+                if let Some((lead_score, lead_oov)) = lead_sentence_score {
+                    if filter_static_alternates
+                        && self.is_weak_static_alternate(
+                            &conversion,
+                            comparable,
+                            lead_score,
+                            lead_oov,
+                        )
+                    {
+                        continue;
+                    }
+                } else {
+                    lead_sentence_score = Some((
+                        comparable,
+                        has_oov_single_char(&conversion, &*self.language_model),
+                    ));
+                }
             }
             out.push(Candidate {
                 text: conversion.text,
@@ -557,7 +633,7 @@ impl Engine {
                 aux_code: None,
             });
         }
-        out
+        (out, deferred_lead_word)
     }
 
     /// 跑一次整句转换：主词库 + 用户词（含模糊音与敲错写法，命中的按代价扣分），静态语言模型与个人 n-gram 插值，用户选择次数加分。
@@ -656,136 +732,4 @@ impl Engine {
         }
         paths
     }
-
-    /// 含简拼的半打混拼（如 `bzhida` 差最后一字母 `o`）：末音节本身完整但还是更长音节的真前缀
-    /// （`da` → `dao`），词级候选里是否已有主词库整词靠末音节真扩展逐音节覆盖全部输入且得分高于整句碎片。
-    fn prefix_extended_word_beats_sentence(
-        &self,
-        items: &[Candidate],
-        best: &Segmentation,
-        sentence_score: f64,
-    ) -> bool {
-        if reads_as_typed(best) {
-            return false;
-        }
-        let Some(last) = best.syllables.last() else {
-            return false;
-        };
-        if !last.complete || !parser::is_syllable_prefix(&last.text) {
-            return false;
-        }
-        let mut patterns = best.patterns();
-        let count = patterns.len();
-        patterns[count - 1].complete = false;
-        let log_total = (self.total_frequency() as f64).max(1.0).ln();
-        items.iter().any(|c| {
-            if c.kind != CandidateKind::Chinese
-                || c.syllables.len() != count
-                || c.syllables[count - 1].len() <= last.text.len()
-                || !c
-                    .syllables
-                    .iter()
-                    .zip(&patterns)
-                    .all(|(syllable, pattern)| pattern.accepts(syllable))
-            {
-                return false;
-            }
-            let exact: Vec<_> = c
-                .syllables
-                .iter()
-                .map(|s| qingjian_dictionary::SyllablePattern::complete(s))
-                .collect();
-            let Some(hit) = self
-                .all_dictionaries()
-                .into_iter()
-                .filter(|d| !d.is_secondary())
-                .find_map(|d| {
-                    d.lookup_exact(&exact)
-                        .into_iter()
-                        .find(|m| m.text == c.text)
-                })
-            else {
-                return false;
-            };
-            let word_score = self.word_log_prob(&hit, log_total)
-                + crate::ranking::path_weight_bonus(self.learner.weight(&c.text), count);
-            word_score > sentence_score
-        })
-    }
-
-    /// 整句与生成整句列表内部按选择记忆提拔：若靠后的整句或生成整句比首位选得更多
-    /// （三字及以上多 1 次即胜出，两字需选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次），
-    /// 取选择次数最高的一条挪到首位（平手保留原序）。
-    fn promote_chosen_sentence(
-        &self,
-        ordered: &mut Vec<Candidate>,
-        choice_of: &impl Fn(&str) -> u32,
-    ) {
-        let Some(lead) = ordered.first() else {
-            return;
-        };
-        let lead_choice = choice_of(&lead.text);
-        let lead_user_word = lead.kind == CandidateKind::Chinese && self.is_user_word(lead);
-        let mut best_index: Option<usize> = None;
-        let mut best_choice = lead_choice;
-        for (index, candidate) in ordered.iter().enumerate().skip(1) {
-            if !matches!(
-                candidate.kind,
-                CandidateKind::Sentence | CandidateKind::Generated
-            ) {
-                continue;
-            }
-            let chosen = choice_of(&candidate.text);
-            let chars = candidate.text.chars().count();
-            let eligible = if chars >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS {
-                chosen > lead_choice
-            } else {
-                chars == 2 && chosen >= CHOSEN_TWO_CHAR_WORD_MIN_CHOICES && chosen > lead_choice
-            };
-            if eligible && (!lead_user_word || chosen > lead_choice) && chosen > best_choice {
-                best_choice = chosen;
-                best_index = Some(index);
-            }
-        }
-        if let Some(index) = best_index {
-            let winner = ordered.remove(index);
-            ordered.insert(0, winner);
-        }
-    }
-
-    /// 词级首选（已确认覆盖整段输入）是否应留在本地整句前面：
-    /// 用户词只要选次不低于整句即优先；三字及以上词库词选得比整句多即优先；
-    /// 两字词库词至少选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次且多于整句时优先。
-    pub(super) fn chosen_word_beats_sentence(
-        &self,
-        candidate: &Candidate,
-        chosen: u32,
-        lead_choice: u32,
-    ) -> bool {
-        if candidate.kind != CandidateKind::Chinese {
-            return false;
-        }
-        if self.is_user_word(candidate) {
-            return chosen >= lead_choice;
-        }
-        let chars = candidate.text.chars().count();
-        if chars >= crate::engine::choice::CHOSEN_WORD_MIN_CHARS {
-            chosen > lead_choice
-        } else {
-            chars == 2 && chosen >= CHOSEN_TWO_CHAR_WORD_MIN_CHOICES && chosen > lead_choice
-        }
-    }
-}
-
-/// 选词模型重排完只留前 [`SENTENCE_CANDIDATES`] 条整句：词图交给模型的 [`CHOICE_SENTENCE_CANDIDATES`] 条多半只差一两个字，
-/// 全显示会把第一页的词挤走。没被模型排到前面的那些本来就只是给它比的。
-pub(in crate::engine) fn trim_sentence_alternates(items: &mut Vec<Candidate>) {
-    let mut kept = 0;
-    items.retain(|c| {
-        if c.kind != CandidateKind::Sentence {
-            return true;
-        }
-        kept += 1;
-        kept <= SENTENCE_CANDIDATES
-    });
 }

@@ -111,6 +111,22 @@ impl Engine {
             .any(|d| d.lookup_exact(&patterns).iter().any(|m| m.text == text))
     }
 
+    /// `text` 按这串音节是否在非用户词的主/附加词库里（不含 `user_words` 自造词与补充词库）。
+    pub(in crate::engine) fn in_non_user_primary_dictionary(
+        &self,
+        text: &str,
+        syllables: &[String],
+    ) -> bool {
+        let patterns: Vec<_> = syllables
+            .iter()
+            .map(|s| qingjian_dictionary::SyllablePattern::complete(s))
+            .collect();
+        std::iter::once(&self.dictionary)
+            .chain(self.extra_dictionaries.iter())
+            .filter(|d| !d.is_secondary())
+            .any(|d| d.lookup_exact(&patterns).iter().any(|m| m.text == text))
+    }
+
     /// 只要音节数正好等于位置数的词，主词库与用户词一起查（流式版本，避免前缀大查词分配临时大 `Vec`）。
     pub(in crate::engine) fn visit_exact_all<'a>(
         &'a self,
