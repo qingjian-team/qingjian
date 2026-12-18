@@ -237,6 +237,10 @@ pub struct GeneralConfig {
     /// 开着时家里有人打双拼、有人打全拼可以共用一份设置。
     pub shuangpin_full_pinyin: bool,
 
+    /// 双拼方案下始终允许简拼（#1324）：即使输入能完整解成双拼，也让单键声母/零声母简拼与完整双拼混合切分并参与排序。
+    /// 缺省关，仅在双拼断尾或首音节无法配对时回退简拼。
+    pub shuangpin_abbreviation: bool,
+
     /// 一段拼音分几次选完时，先选的词留在输入框里、整段选完才一起上屏，退格先撤回选择。缺省开；关掉是选了就上屏。
     pub hold_selections: bool,
 
@@ -363,6 +367,7 @@ impl Default for GeneralConfig {
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
             shuangpin_full_pinyin: false,
+            shuangpin_abbreviation: false,
             hold_selections: true,
             key_hint: KeyHintMode::default(),
             key_hint_opacity: DEFAULT_KEY_HINT_OPACITY,

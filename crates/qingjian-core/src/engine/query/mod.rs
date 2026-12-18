@@ -21,11 +21,13 @@ mod modes;
 mod nine_key;
 mod phonetic;
 mod result;
+mod shuangpin_abbr;
 mod snapshot;
 
 pub(in crate::engine) use converting::sentence_display_limit;
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 pub(in crate::engine) use nine_key::KeypadWordIndex;
+pub(in crate::engine) use shuangpin_abbr::shuangpin_abbr_reading_penalty;
 
 pub(crate) use english_mix::{EnglishHead, EnglishTail};
 pub use result::Query;

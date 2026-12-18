@@ -145,7 +145,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     Ok(out)
 }
 
-/// 双拼的三个细项：输入框、候选窗显示按键，同时用全拼。
+/// 双拼的四个细项：输入框、候选窗显示按键，同时用全拼，始终允许简拼。
 fn shuangpin(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let general = &page.settings.config.general;
     let mut rows = vec![toggle_info(
@@ -175,6 +175,15 @@ fn shuangpin(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         Some(tr("input.full_pinyin_info")),
         ("general", "shuangpin_full_pinyin"),
         general.shuangpin_full_pinyin,
+        false,
+    )?);
+    rows.push(toggle_info(
+        ui,
+        page,
+        tr("input.shuangpin_abbreviation"),
+        Some(tr("input.shuangpin_abbreviation_info")),
+        ("general", "shuangpin_abbreviation"),
+        general.shuangpin_abbreviation,
         false,
     )?);
     Ok(rows)

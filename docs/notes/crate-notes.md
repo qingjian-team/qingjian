@@ -67,7 +67,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 - 双拼解码带当前模糊音规则；自定义双拼一键多韵、零声母重键展开时每个位置最多留 `MAX_PATHS` 条读法按分数比，主读法管拼音行。学习键一律经 `Engine::choice_input_key` 解码成全拼，
   知意对齐（`choice_alignment_keys`）、评测归因（`diagnose_sentence`）也走解码后的全拼。`[general] shuangpin_full_pinyin` 开时走 `decode_mixed` 补全拼读法。
-- 双拼断尾纠错（`find_shuangpin_correction`）只在非法音节断尾或退化为纯声母时尝试，正常双拼不进这条路。
+- 双拼简拼与双拼+简拼混输（`engine/query/shuangpin_abbr.rs`）：纯简拼 `decode_initials` 经 `Layout::partial` 支持零声母首键（至少含一个声母键，排除纯元音 `ae`）；纯双拼断尾时默认走独立 `abbr_span_cache` 的字节偏移 DAG（只查非补充词库）补充高质量简拼/混拼兜底读法；`[general] shuangpin_abbreviation`（缺省关，#1324）开时即使纯双拼完整也产出简拼/混拼读法按省略代价竞争（2 键走 O(1) 纯简拼快速路径，首页先留头几个纯双拼单字再接高频简拼词；3 键以上走 DAG，落后最优路径过多的混拼读法直接剪枝）。
+- 双拼断尾纠错（`find_shuangpin_correction`）只在非法音节断尾或退化为纯声母时尝试，正常双拼不进这条路；默认关闭「始终允许简拼」时仅纯简拼整词可与断尾纠错比分，混拼让位给 1 步换位/邻键纠错。
 - 注音声调不进查询、只进排序：`zhuyin::tone` 按 `data/tones.tsv` 算声调代价，整句词图按 `TONE_PENALTY` 打折，格子缓存键带声调。纠错、英文尾段换过切分的不给声调。
   `Ctrl + 标点` 出全 / 半角标点（`punctuation_for`，#397），三端统一。
 

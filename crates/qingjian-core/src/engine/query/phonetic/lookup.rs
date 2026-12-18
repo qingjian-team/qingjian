@@ -87,6 +87,11 @@ impl Engine {
             .segmentations
             .iter()
             .any(|s| s.syllables.iter().all(|x| x.complete));
+        let shuangpin_has_complete = self.shuangpin.is_some()
+            && parsed
+                .readings
+                .iter()
+                .any(crate::engine::decoded::EngineDecoded::is_complete);
         // 盖住整段、不靠拆开音节读出的用户词（自造词、接受过的云端词）：(词, 拼音)
         let mut user_words: HashSet<(&'a str, &'a str)> = HashSet::new();
         // 混输（双拼同时接受全拼）时 `coverage` 按原始键数算，不同读法对应不同长度的全拼前缀；
@@ -123,14 +128,28 @@ impl Engine {
             let expanded = self.fuzzy.expand(&patterns);
             let positions = expanded.positions();
             // 纯简拼切分（所有音节均不完整，如 `d… sh…` 与 `d… s… h…`、`sh…` 与 `s… h…`）之间
-            // 没有拆开任何完整音节，不按音节数分档，交由上下文分与词频公平排序
+            // 没有拆开任何完整音节，不按音节数分档，交由上下文分与词频公平排序；
+            // 双拼多读法下无完整双拼读法（或均为含简拼读法）时，混拼与纯简拼也不按硬分档死压，
+            // 统一交由 `word_log_prob - shuangpin_abbr_penalty` 公平竞争（如 `wwum` 为什么 > 我为什么、`jsj` 计算机 > 窘境）
             let pure_abbreviated = patterns.iter().all(|p| !p.complete);
-            let abbreviated = if pure_abbreviated {
+            let shuangpin_abbr_fair = self.shuangpin.is_some()
+                && !shuangpin_has_complete
+                && patterns.iter().any(|p| !p.complete);
+            let abbreviated = if pure_abbreviated || shuangpin_abbr_fair {
                 0
             } else {
                 abbreviated_count(&patterns)
             };
-            let whole_split = clean && segmentation.syllables.iter().any(|x| !x.complete);
+            let shuangpin_abbr_penalty = if shuangpin_abbr_fair {
+                crate::engine::query::shuangpin_abbr_reading_penalty(segmentation, false)
+            } else {
+                0.0
+            };
+            // 双拼下能进入切分列表的含简拼读法来自断尾兜底或「始终允许简拼」，不是全拼把完整音节拆碎，
+            // 不标成 `split`，免得被 `arrange` 按全拼编辑距离扔到生僻单字之后
+            let whole_split = clean
+                && self.shuangpin.is_none()
+                && segmentation.syllables.iter().any(|x| !x.complete);
             if !whole_split && let Some(words) = self.learner.user_words() {
                 user_words.extend(
                     words
@@ -214,7 +233,7 @@ impl Engine {
                     expanded.penalty(hit.syllables())
                 } else {
                     0.0
-                };
+                } + shuangpin_abbr_penalty;
                 // `fan` 是 `fang` 的前缀，按前缀查到的 放 不带模糊音的扣分；当作 an-ang 的读法就该扣
                 if fuzzy_last
                     && let Some(syllable) = last_syllable
@@ -239,7 +258,7 @@ impl Engine {
                 };
                 scored.push(Scored {
                     hit,
-                    full_last: typed_last || fuzzy_last,
+                    full_last: !shuangpin_abbr_fair && (typed_last || fuzzy_last),
                     coverage: seg_coverage,
                     abbreviated,
                     weight: learned_weight.max(u32::from(user_word)),

@@ -443,22 +443,35 @@ impl Layout {
         Decoded::new(units, chars[index..].iter().collect())
     }
 
-    /// 简拼读法：每键当一个声母（`im` → `sh'm`）。有一个键不是声母键（元音、`'` 之外解不出的）就不是简拼。
+    /// 简拼读法：每键当一个声母或零声母首键（`im` → `sh'm`、`ab` → `a'b`、`eh` → `e'h`）。
+    /// 至少要包含一个声母键（纯元音串如 `ae` 不按简拼读），且每个非 `'` 键都必须能走 [`Self::partial`]。
     fn decode_initials(&self, chars: &[char]) -> Option<Vec<Unit>> {
         let mut units = Vec::with_capacity(chars.len());
+        let mut has_initial = false;
         for &key in chars {
             if key == '\'' {
                 units.push(Unit::separator());
                 continue;
             }
-            let initial = self.initial(key)?;
+            if self.initial(key).is_some() {
+                has_initial = true;
+            }
+            let partial = self.partial(key)?;
             units.push(Unit {
                 keys: key.to_string(),
-                pinyin: initial.to_owned(),
+                pinyin: partial,
                 complete: false,
             });
         }
-        Some(units)
+        has_initial.then_some(units)
+    }
+
+    /// 整串按纯简拼（每键一个声母或零声母首键）解码。至少包含一个声母键且不少于两个音节单元时返回 `Some`。
+    pub(crate) fn decode_initials_str(&self, keys: &str) -> Option<Decoded> {
+        let chars: Vec<char> = keys.chars().collect();
+        let units = self.decode_initials(&chars)?;
+        let syllable_count = units.iter().filter(|u| !u.is_separator()).count();
+        (syllable_count >= 2).then(|| Decoded::new(units, String::new()))
     }
 
     /// 落单的一键代表的前缀：声母键是声母；`a` `e` `o` 是元音本身（`a` 后面可能是 ai / an / ang / ao）；

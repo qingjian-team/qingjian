@@ -88,6 +88,8 @@ impl Host {
         self.engine
             .set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
         self.engine
+            .set_shuangpin_abbreviation(config.general.shuangpin_abbreviation);
+        self.engine
             .set_hold_selections(config.general.hold_selections);
         self.engine
             .set_context_memory(config.model.context_memory_seconds);

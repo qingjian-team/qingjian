@@ -315,6 +315,7 @@ impl Engine {
     /// 留着等知意分数的重排前快照也是按旧格子算的，一并作废。
     pub(super) fn forget_span_cache(&self) {
         self.span_cache.borrow_mut().clear();
+        self.abbr_span_cache.borrow_mut().clear();
         self.invalidate_choice_snapshot();
     }
 }

@@ -7,6 +7,7 @@ use crate::engine::decoded::EngineDecoded;
 use crate::engine::query::EnglishTail;
 use crate::engine::query::english_mix::MixedTailVerdict;
 use crate::engine::query::phonetic::phonetic_span;
+use crate::engine::query::shuangpin_abbr::shuangpin_abbr_reading_penalty;
 use crate::{CandidateList, Engine, ParseError, Query, Segmentation, Timings, correction};
 
 pub(super) enum ParseOutcome {
@@ -198,11 +199,27 @@ impl Engine {
             }
         };
         // 拼音「不像话」时试拼写纠错；纠正生效则按纠正后的切分查词，原串只用来记学习与显示。
-        // 混输时按最完整的那条切分判断，别被双拼读法留下的半截音节带偏（`women` 双拼读成
-        // wo'me'n…，会让英文词 women 排到 我们 前面）
+        // 混输时按最完整且盖满整段输入（`tail` 为空）的那条切分判断，别被双拼读法留下的半截音节带偏
+        // （`women` 双拼读成 wo'me'n… 会让英文词 women 排到 我们 前面），也别把断尾半截读法（`kdaf` 的 `kai`）当整段完整
+        let reading_covers_all = |index: usize| {
+            sources
+                .get(index)
+                .and_then(|source| readings.get(*source))
+                .is_none_or(|reading| reading.tail().is_empty())
+        };
         let judged = segmentations
             .iter()
-            .find(|segmentation| segmentation.syllables.iter().all(|x| x.complete))
+            .enumerate()
+            .find(|(index, segmentation)| {
+                reading_covers_all(*index) && segmentation.syllables.iter().all(|x| x.complete)
+            })
+            .or_else(|| {
+                segmentations
+                    .iter()
+                    .enumerate()
+                    .find(|(index, _)| reading_covers_all(*index))
+            })
+            .map(|(_, segmentation)| segmentation)
             .or_else(|| segmentations.first());
         let inner_unlikely = correction::unlikely_pinyin(judged, tail);
         let trailing_single = correction::trailing_single_letter(judged);
@@ -231,6 +248,7 @@ impl Engine {
         // 混输：主切分先看谁盖住的键多（只解出开头一个音节的读法不能当主切分，否则
         // `doubudui` 会由 `duo` 那半条读法当家、出 多 / 躲 / 朵），键数相同再比整句分数
         if mixed_readings && segmentations.len() > 1 {
+            let has_complete_reading = readings.iter().any(EngineDecoded::is_complete);
             let mut best = 0;
             let mut best_keys = 0;
             let mut best_score = f64::NEG_INFINITY;
@@ -243,9 +261,19 @@ impl Engine {
                     index,
                     segmentations[index].syllables.len(),
                 );
+                let penalty = if self.shuangpin.is_some() {
+                    shuangpin_abbr_reading_penalty(&segmentations[index], has_complete_reading)
+                } else {
+                    0.0
+                };
                 let score = self
-                    .convert_sentence(&segmentations[index].patterns(), correction.is_none())
-                    .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
+                    .convert_sentence_with(
+                        &segmentations[index].patterns(),
+                        correction.is_none(),
+                        true,
+                    )
+                    .filter(|conversion| !conversion.has_placeholder())
+                    .map_or(f64::NEG_INFINITY, |conversion| conversion.score - penalty);
                 if covered > best_keys || (covered == best_keys && score > best_score) {
                     best = index;
                     best_keys = covered;

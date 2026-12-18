@@ -1,6 +1,7 @@
 //! 注入与开关（词库的在 `dictionaries.rs`）：模糊音、双拼、翻译 / 学习 / 联想等 trait 实现的挂接，以及相应的只读访问。
 
 mod aux_code;
+mod decode;
 mod keypad;
 mod learning;
 mod readings;
@@ -15,7 +16,6 @@ use crate::candidate::Language;
 use crate::correction::TypoCosts;
 use crate::emoji::{EmojiTable, builtin, is_emoji};
 use crate::engine::Learner;
-use crate::engine::decoded::EngineDecoded;
 use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
 use crate::panel::PanelHistory;
@@ -25,7 +25,6 @@ use crate::traditional::{Traditional, TraditionalVariant};
 use qingjian_dictionary::{CodeTable, WordList};
 
 use crate::code_scheme::CodeScheme;
-use crate::engine::keys::marked_rest;
 use std::sync::Arc;
 
 impl Engine {
@@ -100,6 +99,18 @@ impl Engine {
 
     pub fn shuangpin_full_pinyin(&self) -> bool {
         self.shuangpin_full_pinyin
+    }
+
+    /// 双拼方案下是否始终允许简拼（`[general] shuangpin_abbreviation`，#1324）：
+    /// 缺省关，仅在双拼断尾或首音节无法配对时回退简拼；开着时即使输入能完整解成双拼，
+    /// 也允许单键简拼与完整双拼混合切分并参与候选与整句竞争。
+    pub fn set_shuangpin_abbreviation(&mut self, enabled: bool) {
+        self.shuangpin_abbreviation = enabled;
+        *self.correction_cache.borrow_mut() = None;
+    }
+
+    pub fn shuangpin_abbreviation(&self) -> bool {
+        self.shuangpin_abbreviation
     }
 
     /// `u` 模式候选旁要不要那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省要）。
@@ -326,54 +337,6 @@ impl Engine {
             return Some("u：码点查字、笔画与部件拆字");
         }
         None
-    }
-
-    /// 双拼开着时把一段键解成全拼；全拼下为 `None`，调用方原样用键。
-    pub(super) fn decode(&self, keys: &str) -> Option<EngineDecoded> {
-        if self.zhuyin {
-            Some(EngineDecoded::Zhuyin(crate::zhuyin::decode(keys)))
-        } else {
-            self.shuangpin
-                .as_deref()
-                .map(|layout| EngineDecoded::Shuangpin(layout.decode_fuzzy(keys, &self.fuzzy)))
-        }
-    }
-
-    /// 一段键的全部读法：纯双拼（含自定义双拼一键多韵展开）或注音，开了混输时还有全拼与两种打法交替的读法。
-    /// 第一条是主读法，拼音行、尾巴与上屏消耗都按它算；其余读法参与候选与整句比分数。
-    pub(super) fn decode_readings(&self, keys: &str) -> Vec<EngineDecoded> {
-        match (
-            self.zhuyin,
-            self.shuangpin.as_deref(),
-            self.shuangpin_full_pinyin,
-        ) {
-            (false, Some(layout), true) => layout
-                .decode_mixed(keys, &self.fuzzy)
-                .into_iter()
-                .map(EngineDecoded::Shuangpin)
-                .collect(),
-            (false, Some(layout), false) => layout
-                .decode_all_fuzzy(keys, &self.fuzzy)
-                .into_iter()
-                .map(EngineDecoded::Shuangpin)
-                .collect(),
-            _ => self.decode(keys).into_iter().collect(),
-        }
-    }
-
-    /// 光标后剩余拼音的显示形式：双拼先解码；能切就按音节用 `'` 连上，切不动就原样。
-    /// 只用形码时剩余段是编码，原样显示。
-    pub(super) fn marked_rest(&self, rest: &str) -> String {
-        if self.code_only() || (self.shuangpin.is_some() && self.shuangpin_raw_preedit) {
-            return rest.to_owned();
-        }
-        if self.nine_key {
-            return self.nine_key_rest(rest);
-        }
-        match self.decode(rest) {
-            Some(decoded) => decoded.marked(),
-            None => marked_rest(rest, self.fuzzy_trie.as_ref()),
-        }
     }
 
     /// 带上 emoji 表：表里的普通符号（`≈` `¥`）筛掉、改由符号表出，并上内置的口语叫法；内置的颜文字、符号表与它们的词一起启用。

@@ -221,6 +221,9 @@ impl Engine {
             |item| choice(item) > 0,
             near_typed,
         );
+        if self.shuangpin.is_some() && self.shuangpin_abbreviation && whole == first {
+            ranking::interleave_shuangpin_abbr_words(&mut scored, |item| choice(item) > 0);
+        }
         // 辅码态：词库候选逐个问「有没有以码段开头的码」，命中的按「完全匹配码 > 码长降序 >
         // 原词频序」排到前面（stable sort 保住 rank 排好的原序），无码的词与码段一个都没命中时
         // 的原候选在 `aux_code_weighting` 开启时一条不少地接在后面。

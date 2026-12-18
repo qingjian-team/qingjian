@@ -384,6 +384,8 @@ shuangpin_raw_preedit = false
 shuangpin_raw_window = false
 # 双拼方案下同时接受全拼：开着时打拼音也用全拼，同一段输入里两种打法可以混用（一边双拼一边全拼的人共用一份配置）
 shuangpin_full_pinyin = false
+# 双拼方案下始终允许简拼：缺省关（仅在双拼断尾或配不出音节时回退简拼）；开着时完整双拼码也允许单键简拼与双拼混合切分（如小鹤 jsji → 计算机）
+shuangpin_abbreviation = false
 # 一段拼音分几次选完时，先选的词留在输入框里、整段选完才一起上屏，退格先撤回最后一次选择；false 为选了就上屏
 hold_selections = true
 # 形码方案：留空或 off 为关，wubi86 为五笔（86 版），也可以写用户数据目录 schemes/ 下自己放的方案目录名。

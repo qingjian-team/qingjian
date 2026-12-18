@@ -76,6 +76,7 @@
 | 拼音 | 下拉：全拼 / 小鹤双拼 / 自然码 / 微软双拼 / 搜狗双拼 / 智能ABC / 小浪双拼 / 首道双拼 / 拼音加加 / 紫光双拼 / 大千注音 / 关（只用形码） | `general.scheme` | 双拼与注音下 v、u、i 是按键，表达式和问字改用 Shift + V、Shift + U 进 |
 | 输入框显示按键 | 开关，只在双拼时出现 | `general.shuangpin_raw_preedit` | 输入框里显示敲的字母，候选窗口里照旧是全拼 |
 | 同时用全拼 | 开关，只在双拼时出现 | `general.shuangpin_full_pinyin` | 开着时打全拼也出候选，同一段输入里两种打法可以混用 |
+| 始终允许简拼 | 开关，只在双拼时出现 | `general.shuangpin_abbreviation` | 能按完整双拼切分时也允许单键简拼与双拼混输 |
 | 零声母简写 | 开关，非全拼（且未开双拼同时用全拼）时变灰 | `general.zero_initial_abbreviation` | 全拼下用 a / e / o 代表零声母音节，如 aquan → 安全；可能与全拼重码 |
 | 五笔（86 版） | 开关 | `general.wubi` | 跟拼音同时开就是混输，五笔打全的词排在前面 |
 

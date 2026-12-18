@@ -146,6 +146,10 @@ pub struct Args {
     #[arg(long)]
     pub shuangpin_full_pinyin: bool,
 
+    /// 双拼方案下始终允许简拼（覆盖配置里的 `[general]` shuangpin_abbreviation）：完整双拼码也允许单键简拼混合切分
+    #[arg(long)]
+    pub shuangpin_abbreviation: bool,
+
     /// 九宫格方案：输入写数字键（`64426` → 你好），验证手机 9 键的候选与整句
     #[arg(long)]
     pub nine_key: bool,
