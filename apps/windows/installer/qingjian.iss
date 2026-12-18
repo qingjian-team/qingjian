@@ -1,4 +1,4 @@
-; 青简 Windows 输入法安装脚本（Inno Setup）。
+﻿; 青简 Windows 输入法安装脚本（Inno Setup）。
 ;
 ; 装到 Program Files\Qingjian（64 位），把 TSF DLL（64 位与 32 位各一份，见 README「安装布局」）、Server、设置程序与随包数据装在一起，
 ; 然后：① 给安装目录加 ALL APPLICATION PACKAGES 读+执行权限（UWP/AppContainer 应用——任务栏搜索、
@@ -93,7 +93,7 @@ Source: "{#Repo}\data\generated\english.qj";            DestDir: "{app}\data\gen
 Source: "{#Repo}\data\generated\english-ipa.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\vietnamese.qj";         DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\vietnamese-chinese.qj"; DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\reigns.tsv";          DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\reigns.tsv";            DestDir: "{app}\data\generated"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\dicts\idioms.qj";        DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
 Source: "{#Repo}\data\generated\dicts\general.qj";       DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
 ; 随包形码方案（五笔），Server 的 `dispatch::find_bundled_schemes` 在 data\generated\schemes 找

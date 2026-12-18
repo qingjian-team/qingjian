@@ -111,6 +111,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   英文模式下也插（#763），但只插不含汉字的，否则中文短语会在英文模式按空格直接上屏。时间变量（#800、#1171）在插入时展开，`stored_text` 找回带变量的原文。
 - `custom_phrase::merge_replacements` 把平台给的「输入码 → 短语」表（macOS 系统文本替换）并进来，Core 不管数据从哪来。
 - v 模式的剪贴板参数只在 `shortcut/clipboard.rs` 一处改写（`[general] v_mode_clipboard_cb` 缺省关）；Windows 用 `arboard` 读系统剪贴板，不读青简剪贴板的历史库，macOS、Linux 还是 `NoClipboard`。
+- v 模式日期的农历（`shortcut/lunar.rs`，换算只走 `lunar-lite`）与年号（`shortcut/reign.rs`）按输入精度给，插在前三条公历写法之后。年号表是 qingjian-dicts 的 `reigns`（八列 TSV，`dicts.lock` 装成 `data/generated/reigns.tsv`），壳在启动时 `Engine::load_reigns` 读一次，不热加载；Android 还没接。
+  改元边界与「第几年」都按农历年月判；同一天几个年号时 `主线` 列为 1 的先列。
 - 数量上限：`[general] emoji` / `kaomoji` / `symbols`（各 0–3，缺省 3 / 1 / 1，旧配置 emoji 的布尔读成 3 / 0）。emoji 表、颜文字、符号与 `words.tsv` 都在 `crates/qingjian-core/data/`，编进程序。
 - 中西文自动空格（`[general] auto_space`，缺省关）：上文取最近一条没退格的上屏末字，还没上屏过时用组句首键读到的应用前文，不知道上文就不补；
   上屏译词与连续选英文词的词间空格不看这个开关。

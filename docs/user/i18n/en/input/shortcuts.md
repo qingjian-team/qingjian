@@ -34,10 +34,25 @@ Start with `v`:
 | `vnow+4` / `vnow-4` | Four days from now / four days ago. `vnow;4` works too (semicolon or colon; without a sign it counts forward) |
 | `v1234.9.9-7` / `v1234.9.9+30` | Seven days before / thirty days after a given date. Only complete dates, and the offset sign must differ from the date separator |
 
-- A date is recognized as **a four-digit year + month + day**; if the year isn't four digits (`v98-3-8`) or the month and day aren't valid (`v1998-2-30`), it's treated as a calculation. A bare year and a year-month also need four digits (`v123` stays a calculation), while a full three-part date drops to three (`v755.4.1`). A date also gets lunar-calendar and reign-title forms at the precision you typed; the reign table ships with the app (see “Personalize → Reign table”).
+- A date is recognized as **a four-digit year + month + day**; if the year isn't four digits (`v98-3-8`) or the month and day aren't valid (`v1998-2-30`), it's treated as a calculation. A bare year and a year-month also need four digits (`v123` stays a calculation), while a full three-part date drops to three (`v755.4.1`). A date also gets lunar-calendar and reign-title forms, see “Lunar calendar and reign titles” below.
 - `-` and `/` can be either date separators or minus: `v1998-3-8` gives both the date forms and the calculation result, date first. Forms that can't be read (`v1-2-3`) are treated as a calculation.
 - After a `v`, digits and operators all go into the expression and are no longer used to pick or page; to pick the second item, use `↑` / `↓` and `Space`. `Enter` outputs what you typed as is.
 - English words starting with `v` (`very`) aren't affected and still get English candidates.
+
+### Lunar calendar and reign titles
+
+A date after `v` also gets lunar-calendar and reign-title forms at the precision you typed, after the first three Gregorian forms:
+
+| Input | Reign form | Lunar form |
+|---|---|---|
+| `v1632` (year) | 崇祯五年, 天聪六年 | 农历一六三二年 |
+| `v1910.2` (month) | 宣统元年腊月, 宣统二年正月 | 农历一九一〇年正月 |
+| `v1910.2.20` (day) | 宣统二年, 宣统二年正月十一 | 农历一九一〇年正月十一 |
+
+- A Gregorian month can span two or three lunar months; all of them are listed, each counted in its own lunar year.
+- Reign changes follow the lunar month: 1 May 1644 is still lunar March and belongs to Chongzhen 17; Shunzhi 1 starts in lunar April.
+- When several reigns share a day, those of the main Central Plains dynasties come first (`v755.4.1` gives Tianbao 14 before Daxing of Balhae); coexisting regimes and rebel reigns follow.
+- The reign table ships with the input method and runs from Jianyuan of the Western Han to Xuantong of the Qing. It is compiled from the Chinese Wikipedia list of Chinese era names and published under CC BY-SA 4.0, see [qingjian-dicts](https://github.com/qingjian-team/qingjian-dicts/tree/main/official/reigns/reigns).
 
 ## Timestamps
 

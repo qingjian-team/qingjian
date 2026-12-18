@@ -76,12 +76,6 @@ pub fn months_in(year: i16, month: u8) -> Vec<LunarDate> {
     months
 }
 
-/// 某个农历月在公历里的第一天。
-pub fn first_day(month: &LunarDate) -> Option<Date> {
-    let solar = lunar_lite::lunar_to_solar(LunarDate { day: 1, ..*month }).ok()?;
-    to_date(solar)
-}
-
 /// 农历月名：`十一月` / `十二月` 按习惯写「冬月」「腊月」，闰月照原样。
 pub fn month_name(month: &LunarDate) -> String {
     match month.chinese_month_name() {

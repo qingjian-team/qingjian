@@ -11,14 +11,14 @@ use jiff::tz::TimeZone;
 
 use super::numeral::chinese_lower;
 
+/// 农历与年号插在第几条之后：前面留给汉字与常见公历写法，星期、算式排在后面。
+const MIDDLE_FORM_INDEX: usize = 3;
+
 /// 表达式模式里敲的日期（`v1998-3-8`）：四位年份 + 月 + 日，分隔符 `-` / `/` / `.` 任意，
 /// 返回中文写法在前（一九九八年三月八日 / 1998年3月8日 / 1998-03-08）。
 ///
 /// **年份必须四位**，`v1-2-3` 这种才仍按算式算、不被当成 1 年 2 月 3 日；月日超出该月天数
 /// （`1998-2-30`）也不认，同样回落到算式。多于三段（`1998-3-8-1`）不是日期。
-/// 农历与年号插在第几条之后：前面留给汉字与常见公历写法，星期、算式排在后面。
-const MIDDLE_FORM_INDEX: usize = 3;
-
 pub fn input_date_forms(
     body: &str,
     now: &ZonedDateTime,
@@ -167,7 +167,7 @@ fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Optio
     let date = Date::new(year, month, day).ok()?;
     let has_month = parts.len() >= 2;
     let has_day = parts.len() >= 3;
-    // 农历与年号：精度与输入一一对应。农历总给（不需要表），年号要用户导入的表。
+    // 农历与年号：精度与输入一一对应。农历总给，年号要有随包的年号表。
     let precision = match (has_month, has_day) {
         (_, true) => super::lunar::Precision::Day,
         (true, false) => super::lunar::Precision::Month,
@@ -396,7 +396,7 @@ fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<
     ];
     let mut seen = std::collections::HashSet::new();
     forms.retain(|form| seen.insert(form.clone()));
-    // 年号写法（用户导入的表）：`rq` 与 `vnow` 也带，放在公历之后、算式之前
+    // 年号写法：`vnow` 带（`rq` 传的是 `None`），放在第一条公历写法之后
     if year > 0
         && let Some(table) = reigns
     {

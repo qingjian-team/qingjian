@@ -1,21 +1,23 @@
 //! 随包的年号表（qingjian-dicts `official/reigns/reigns`，CC BY-SA 4.0）。
 //!
-//! 这里只放「读表 + 换算」的代码；表由平台启动时读一次（[`Engine::load_reigns`]），
-//! 不接受用户导入，也不热加载。年号哪年起始、改元在哪个月是史实，成型的年号表要选
-//! 许可兼容的来源，随包的表从中文维基百科《中国年号列表》整理。
+//! 这里只放「读表 + 换算」的代码；表由平台启动时读一次（[`Engine::load_reigns`]）。
 //!
-//! 列（制表符分隔，首行可写表头）：
+//! 列（制表符分隔，`#` 开头的行是注释）：
 //!
 //! ```text
-//! 朝代  年号  君主  起年  起月  止年  止月
-//! 明    崇祯  思宗  1628  1     1644  3
+//! 时期  年号  君主          起年  起月  止年  止月  主线
+//! 明朝  崇祯  明思宗朱由检  1628  1     1644  3     1
+//! 明朝  永昌  李自成        1644  0     1645  5     0
 //! ```
 //!
-//! `起月` / `止月` 是改元与改元结束所在的**农历月份**；该年从年初就在位就写 1 与 12，
-//! 不知道也写 0（按整年在位处理）。月份是「不接受年粒度」的关键：改元多在农历月，
-//! `v1644.6` 已经入清，`v1644.2` 还在崇祯，没有月份就分不清。
+//! `起月` / `止月` 是改元与改元结束所在的**农历月份**，0 表示只知年份、按整年处理。
+//! 改元多在年中，`v1644.6` 已经入清，`v1644.2` 还在崇祯，没有月份就分不清。
+//! `主线` 为 1 的是中原主线王朝的年号：同一天有几个年号时先列它们，
+//! 并存政权、起义与自立的年号排在后面。
 //!
-//! 农历月日由 `lunar-lite` 算（依赖见 `occasions.rs`），这里只负责「公历日期 → 落在哪个年号的第几年」。
+//! 农历月日由 `lunar-lite` 算（见 `lunar.rs`），这里只负责「农历年月落在哪个年号的第几年」。
+//!
+//! [`Engine::load_reigns`]: crate::engine::Engine::load_reigns
 
 use jiff::civil::Date;
 use lunar_lite::LunarDate;
@@ -25,20 +27,22 @@ use super::lunar::{self, Precision};
 /// 一条年号记录。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reign {
-    /// 朝代，如「明」「清」。用于并列不同政权的同一公元年。
-    pub dynasty: String,
+    /// 年号表里这一行所在的朝代段落；起义与自立的年号记在发生时的朝代下，不是建号政权本身。
+    pub period: String,
     /// 年号，如「崇祯」「康熙」。
     pub title: String,
-    /// 君主，如「思宗」。可以为空。
+    /// 君主，如「明思宗朱由检」。可以为空。
     pub monarch: String,
-    /// 起年（年号纪年的年份；与农历年对齐）。
+    /// 起年（与农历年对齐）。
     pub start_year: i16,
-    /// 改元所在的农历月份，1..=12；0 表示从该年年初就在位。
+    /// 改元所在的农历月份，1..=12；0 表示按整年算。
     pub start_month: u8,
-    /// 止年（年号纪年的年份；与农历年对齐）。
+    /// 止年（与农历年对齐）。
     pub end_year: i16,
-    /// 该年号结束所在的农历月份，1..=12；0 表示到该年年底。
+    /// 该年号结束所在的农历月份，1..=12；0 表示按整年算。
     pub end_month: u8,
+    /// 中原主线王朝的年号，同一天有几个年号时排在前面。
+    pub main_line: bool,
 }
 
 /// 年号表。
@@ -47,8 +51,9 @@ pub struct ReignTable {
     rows: Vec<Reign>,
 }
 
-/// 解析一行时出的错。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 年号表里读不懂的一行。
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("reign table line {line}: {reason}")]
 pub struct LineError {
     /// 从 1 开始的行号。
     pub line: usize,
@@ -56,16 +61,8 @@ pub struct LineError {
     pub reason: String,
 }
 
-impl std::fmt::Display for LineError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "第 {} 行：{}", self.line, self.reason)
-    }
-}
-
-impl std::error::Error for LineError {}
-
 impl ReignTable {
-    /// 从 TSV 文本读表。空行与 `#` 开头的行跳过；首行是表头也跳过。
+    /// 从 TSV 文本读表。空行与 `#` 开头的行跳过。
     pub fn parse(text: &str) -> Result<Self, LineError> {
         let mut rows = Vec::new();
         for (index, raw) in text.lines().enumerate() {
@@ -75,47 +72,54 @@ impl ReignTable {
                 continue;
             }
             let fields: Vec<&str> = trimmed.split('\t').map(str::trim).collect();
-            // 首行常写成表头（第 4 列是「起年」而不是数字），直接跳过
-            if rows.is_empty() && fields.get(3).is_some_and(|f| f.parse::<i16>().is_err()) {
-                continue;
-            }
-            if fields.len() < 7 {
-                // 首行常写成表头，按列名放过
-                return Err(LineError {
-                    line,
-                    reason: format!(
-                        "要 7 列（朝代 年号 君主 起年 起月 止年 止月），这行有 {} 列",
-                        fields.len()
-                    ),
-                });
+            let error = |reason: String| LineError { line, reason };
+            if fields.len() != 8 {
+                return Err(error(format!("expected 8 columns, found {}", fields.len())));
             }
             if fields[1].is_empty() {
-                return Err(LineError {
-                    line,
-                    reason: "年号不能空".to_string(),
-                });
+                return Err(error("empty title".to_string()));
             }
-            let start_year = parse_year(fields[3], line)?;
-            let end_year = parse_year(fields[5], line)?;
-            let start_month = parse_month(fields[4], line)?;
-            let end_month = parse_month(fields[6], line)?;
+            let start_year =
+                parse_year(fields[3]).ok_or_else(|| error(format!("bad year {:?}", fields[3])))?;
+            let end_year =
+                parse_year(fields[5]).ok_or_else(|| error(format!("bad year {:?}", fields[5])))?;
+            let start_month = parse_month(fields[4])
+                .ok_or_else(|| error(format!("bad month {:?}", fields[4])))?;
+            let end_month = parse_month(fields[6])
+                .ok_or_else(|| error(format!("bad month {:?}", fields[6])))?;
+            let main_line = match fields[7] {
+                "1" => true,
+                "0" => false,
+                other => {
+                    return Err(error(format!(
+                        "main-line flag must be 0 or 1, found {other:?}"
+                    )));
+                }
+            };
             if end_year < start_year {
-                return Err(LineError {
-                    line,
-                    reason: format!("止年 {end_year} 早于起年 {start_year}"),
-                });
+                return Err(error(format!(
+                    "ends in {end_year}, before it starts in {start_year}"
+                )));
             }
             rows.push(Reign {
-                dynasty: fields[0].to_string(),
+                period: fields[0].to_string(),
                 title: fields[1].to_string(),
                 monarch: fields[2].to_string(),
                 start_year,
                 start_month,
                 end_year,
                 end_month,
+                main_line,
             });
         }
-        rows.sort_by_key(|row| (row.start_year, row.start_month, row.end_year));
+        rows.sort_by_key(|row| {
+            (
+                !row.main_line,
+                row.start_year,
+                row.start_month,
+                row.end_year,
+            )
+        });
         Ok(Self { rows })
     }
 
@@ -131,10 +135,10 @@ impl ReignTable {
 
     /// 按精度给年号写法，精度必须与输入对应：
     ///
-    /// - 只有年份：`民国三十八年`（同年可能有两朝，都列）
-    /// - 到月：`民国三十七年腊月`、`民国三十八年正月`（公历那个月横跨两到三个农历月就都给，
+    /// - 只有年份：`宣统二年`（同年有几个年号都列，主线的在前）
+    /// - 到月：`宣统元年腊月`、`宣统二年正月`（公历那个月横跨两到三个农历月就都给，
     ///   各自的年份按农历年算）
-    /// - 到日：`民国三十七年腊月十七`
+    /// - 到日：`宣统元年腊月初五`
     ///
     /// 改元前后的边界按 `起月` / `止月` 判，用农历年、农历月比较；
     /// 「第几年」按农历年算（见 `Reign::ordinal`），免得公历年初、春节之前的日期
@@ -149,9 +153,7 @@ impl ReignTable {
                     let Some(lunar_year) = lunar_year_of(&month) else {
                         continue;
                     };
-                    let Ok(lunar_month) = u8::try_from(month.month) else {
-                        continue;
-                    };
+                    let lunar_month = month.month;
                     for row in &self.rows {
                         if !row.covers(lunar_year, lunar_month) {
                             continue;
@@ -187,9 +189,7 @@ impl ReignTable {
         let Some(lunar_year) = i16::try_from(lunar.year).ok() else {
             return Vec::new();
         };
-        let Ok(lunar_month) = u8::try_from(lunar.month) else {
-            return Vec::new();
-        };
+        let lunar_month = lunar.month;
         let month_name = lunar::month_name(&lunar);
         let day_name = lunar.chinese_day_name();
 
@@ -265,24 +265,12 @@ fn dedupe(forms: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-fn parse_year(text: &str, line: usize) -> Result<i16, LineError> {
-    text.parse::<i16>().map_err(|_| LineError {
-        line,
-        reason: format!("年份认不出：{text}"),
-    })
+fn parse_year(text: &str) -> Option<i16> {
+    text.parse().ok()
 }
 
-fn parse_month(text: &str, line: usize) -> Result<u8, LineError> {
-    if text.is_empty() {
-        return Ok(0);
-    }
-    match text.parse::<u8>() {
-        Ok(month) if month <= 12 => Ok(month),
-        _ => Err(LineError {
-            line,
-            reason: format!("月份只能是 0..=12，这里是 {text}"),
-        }),
-    }
+fn parse_month(text: &str) -> Option<u8> {
+    text.parse().ok().filter(|month| *month <= 12)
 }
 
 /// 年序读法：1 是「元年」，其余按中文数字。
@@ -298,13 +286,13 @@ mod tests {
     use super::*;
     use jiff::civil::date;
 
-    const HEADER: &str = "朝代\t年号\t君主\t起年\t起月\t止年\t止月";
+    const HEADER: &str = "# 时期\t年号\t君主\t起年\t起月\t止年\t止月\t主线";
 
     fn table() -> ReignTable {
         let text = [
             HEADER,
-            "明\t崇祯\t思宗\t1628\t1\t1644\t3",
-            "清\t顺治\t世祖\t1644\t4\t1661\t1",
+            "明朝\t崇祯\t明思宗朱由检\t1628\t1\t1644\t3\t1",
+            "清朝\t顺治\t清世祖福临\t1644\t4\t1661\t1\t1",
         ]
         .join("\n");
         ReignTable::parse(&text).expect("表能读")
@@ -343,44 +331,32 @@ mod tests {
         assert_ne!(forms[0], forms[1], "到日那条要带月日：{forms:?}");
     }
 
-    /// 带民国那一行的小表：年号到日要按农历年算第几年。
+    /// 宣统一行的小表：年号到日要按农历年算第几年。
     fn modern_table() -> ReignTable {
-        let text = [HEADER, "民国\t民国\t—\t1912\t1\t1949\t9"].join("\n");
+        let text = [HEADER, "清朝\t宣统\t清逊帝溥仪\t1909\t0\t1911\t0\t1"].join("\n");
         ReignTable::parse(&text).expect("表能读")
     }
 
     #[test]
     fn day_form_counts_the_ordinal_in_the_lunar_year() {
-        // 1949-01-15 是戊子年腊月十七：农历年还是 1948，民国该是三十七年，
-        // 不能再拿公历 1949 算成三十八年
-        let forms = modern_table().forms(date(1949, 1, 15));
+        // 1910-01-15 是己酉年腊月初五：农历年还是 1909，是宣统元年，不是二年
+        let forms = modern_table().forms(date(1910, 1, 15));
         assert_eq!(
             forms,
-            vec![
-                "民国三十七年".to_string(),
-                "民国三十七年腊月十七".to_string()
-            ]
+            vec!["宣统元年".to_string(), "宣统元年腊月初五".to_string()]
         );
     }
 
     #[test]
     fn month_and_day_forms_agree_on_the_lunar_year() {
-        // 同一日期只差精度：到日说民国三十七年腊月十七，到月也说三十七年腊月
+        // 同一日期只差精度：到日说宣统元年腊月初五，到月也说元年腊月
         let table = modern_table();
-        let day = table.forms_at(date(1949, 1, 15), Precision::Day);
-        let month = table.forms_at(date(1949, 1, 15), Precision::Month);
+        let day = table.forms_at(date(1910, 1, 15), Precision::Day);
+        let month = table.forms_at(date(1910, 1, 15), Precision::Month);
+        assert!(day.iter().any(|form| form == "宣统元年腊月初五"), "{day:?}");
+        assert!(month.iter().any(|form| form == "宣统元年腊月"), "{month:?}");
         assert!(
-            day.iter().any(|form| form == "民国三十七年腊月十七"),
-            "{day:?}"
-        );
-        assert!(
-            month.iter().any(|form| form == "民国三十七年腊月"),
-            "{month:?}"
-        );
-        assert!(
-            !month
-                .iter()
-                .any(|form| form.starts_with("民国三十八年腊月")),
+            !month.iter().any(|form| form.starts_with("宣统二年腊月")),
             "到月不能把春节前算成下一年：{month:?}"
         );
     }
@@ -402,12 +378,38 @@ mod tests {
     fn bad_row_reports_the_line_and_why() {
         let text = [
             HEADER,
-            "明\t崇祯\t思宗\t1628\t1\t1644\t3",
-            "明\t\t思宗\t1650\t1\t1651\t1",
+            "明朝\t崇祯\t明思宗朱由检\t1628\t1\t1644\t3\t1",
+            "明朝\t\t明思宗朱由检\t1650\t1\t1651\t1\t1",
         ]
         .join("\n");
         let error = ReignTable::parse(&text).expect_err("年号空要报错");
         assert_eq!(error.line, 3);
-        assert!(error.reason.contains("年号"), "{}", error.reason);
+        assert!(error.reason.contains("title"), "{}", error.reason);
+    }
+
+    #[test]
+    fn main_line_reigns_come_first() {
+        // 755 年同时有唐的天宝与渤海的大兴：主线的天宝排第一，大兴还在
+        let text = [
+            HEADER,
+            "渤海以及东丹和定安\t大兴\t渤海文王大钦茂\t737\t0\t793\t0\t0",
+            "唐朝\t天宝\t唐玄宗李隆基\t742\t0\t756\t7\t1",
+        ]
+        .join("\n");
+        let forms = ReignTable::parse(&text)
+            .expect("表能读")
+            .forms(date(755, 4, 1));
+        assert!(forms[0].starts_with("天宝十四年"), "{forms:?}");
+        assert!(
+            forms.iter().any(|form| form.starts_with("大兴")),
+            "{forms:?}"
+        );
+    }
+
+    #[test]
+    fn rows_without_the_main_line_flag_are_rejected() {
+        let text = "明朝\t崇祯\t明思宗朱由检\t1628\t1\t1644\t3";
+        let error = ReignTable::parse(text).expect_err("少一列要报错");
+        assert_eq!(error.line, 1);
     }
 }

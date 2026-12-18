@@ -44,7 +44,7 @@ impl Engine {
 
     /// 设置年号表。空表等同没有。
     pub fn set_reigns(&mut self, table: crate::shortcut::ReignTable) {
-        *self.reigns.get_mut() = (!table.is_empty()).then_some(table);
+        self.reigns = (!table.is_empty()).then_some(table);
         self.invalidate_choice_snapshot();
     }
 

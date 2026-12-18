@@ -116,7 +116,7 @@ pub struct Engine {
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
     /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
-    reigns: std::cell::RefCell<Option<crate::shortcut::ReignTable>>,
+    reigns: Option<crate::shortcut::ReignTable>,
 
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
@@ -640,7 +640,7 @@ impl Engine {
             aux_weighting: false,
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
-            reigns: std::cell::RefCell::new(None),
+            reigns: None,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),
