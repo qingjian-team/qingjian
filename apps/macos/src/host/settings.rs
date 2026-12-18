@@ -254,6 +254,8 @@ impl Host {
                 self.settings.set_value("general", "candidate_font_size", 0);
                 self.settings
                     .set_value("general", "annotation_font_size", 0);
+                self.settings
+                    .set_value("general", "candidate_font_weight", 0);
             }
             (Setting::Animations, SettingValue::Bool(on)) => {
                 self.settings.set_bool("general", "animations", on);

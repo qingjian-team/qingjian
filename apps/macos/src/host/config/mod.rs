@@ -342,34 +342,28 @@ impl Host {
         self.apply_learning_language(&general);
     }
 
-    /// 激活期间的定时器每秒调一次：看配置文件，再看学习数据要不要落盘。
-    /// 学习数据原本只在停用输入法时保存，进程被 launchd 杀掉就丢一整段；现在最多丢 [`LEARNING_FLUSH_INTERVAL`] 这么久。
-    /// 配置里选的主题，盖上设置里的字号与动画开关。
+    /// 配置里选的主题，盖上设置里的字号、字重与动画开关。
     fn render_theme(&self, config: &Config) -> qingjian_render::Theme {
-        let general = &config.general;
-        let sizes = TextSizes {
-            candidate: general.candidate_font_size.get(),
-            annotation: general.annotation_font_size.get(),
-        };
-        self.themes
-            .resolve(general.theme_id(), false)
-            .with_text_sizes(sizes)
-            .with_user_font(!config.active_font().is_empty())
-            .with_animations(general.animations)
+        build_render_theme(&self.themes, config)
     }
 
+    /// 激活期间的定时器每秒调一次：看配置文件与主题目录，再看学习数据要不要落盘。
+    /// 学习数据每 [`LEARNING_FLUSH_INTERVAL`] 落一次盘，进程被 launchd 杀掉时最多丢这么久；
     /// 没有新数据时 flush 是空操作（各表按 dirty 位判断），不会每分钟碰一次磁盘。
     pub fn tick(&mut self) {
         self.reload_config_if_changed();
         // 用户主题目录里的 theme.json 改了就重读，当前主题当场换上（边改主题边看效果）
         if self.themes.refresh() {
             let config = self.settings.config().clone();
-            tracing::info!(id = config.general.theme_id(), "主题目录有变化，已重读");
+            tracing::info!(
+                id = config.general.theme_id(),
+                "theme directory changed, reloaded"
+            );
             self.window.set_render_theme(self.render_theme(&config));
         }
         let learned = self.engine.poll_glosses();
         if learned > 0 {
-            tracing::info!(learned, "释义兜底写入个人释义表");
+            tracing::info!(learned, "gloss fallback wrote personal glossary entries");
         }
         if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
             self.engine.flush_learning();
@@ -460,10 +454,70 @@ fn active_model_stamp(
     }
 }
 
+/// 按配置拼出渲染器主题：主题库里的基础主题叠加设置里的字号、候选字重、用户字体与动画开关。
+fn build_render_theme(
+    themes: &qingjian_render::ThemeLibrary,
+    config: &Config,
+) -> qingjian_render::Theme {
+    let general = &config.general;
+    let sizes = TextSizes {
+        candidate: general.candidate_font_size.get(),
+        annotation: general.annotation_font_size.get(),
+    };
+    themes
+        .resolve(general.theme_id(), false)
+        .with_text_sizes(sizes)
+        .with_candidate_weight(general.candidate_font_weight())
+        .with_user_font(!config.active_font().is_empty())
+        .with_animations(general.animations)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::next_word_key;
-    use qingjian_platform::{KeyCombo, ShortcutConfig};
+    use super::{build_render_theme, next_word_key};
+    use qingjian_platform::{Config, KeyCombo, ShortcutConfig};
+    use qingjian_render::{FontLibrary, Frame, Layout, Renderer, Row, ThemeLibrary};
+
+    #[test]
+    fn render_theme_applies_candidate_font_weight() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let themes = ThemeLibrary::load(None);
+        let frame = Frame {
+            rows: vec![Row::plain(0, "青简输入法")],
+            highlighted: Some(0),
+            ..Frame::default()
+        };
+
+        let mut regular_cfg = Config::default();
+        regular_cfg.general.candidate_font_weight = 400;
+        let mut bold_cfg = Config::default();
+        bold_cfg.general.candidate_font_weight = 600;
+
+        let mut renderer = Renderer::new(library);
+        let regular = renderer
+            .render(
+                &frame,
+                Layout::Horizontal,
+                &build_render_theme(&themes, &regular_cfg),
+                2.0,
+            )
+            .unwrap();
+        let bold = renderer
+            .render(
+                &frame,
+                Layout::Horizontal,
+                &build_render_theme(&themes, &bold_cfg),
+                2.0,
+            )
+            .unwrap();
+        assert_ne!(
+            regular.pixmap.data(),
+            bold.pixmap.data(),
+            "changing general.candidate_font_weight must change rendered macOS candidates"
+        );
+    }
 
     #[test]
     fn next_word_key_yields_to_existing_shortcuts_and_translation_digits() {

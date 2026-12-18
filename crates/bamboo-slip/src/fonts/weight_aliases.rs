@@ -116,4 +116,72 @@ mod tests {
             );
         }
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_han_keeps_primary_sc_family_and_varies_weight() {
+        use crate::canvas::Canvas;
+        use crate::color::Color;
+        use crate::fonts::FontLibrary;
+        use crate::text::font::{FontSpec, FontWeight};
+        use crate::text::{TextPainter, TextStyle};
+
+        let library = FontLibrary::system("zh-CN").unwrap();
+        let mut text = TextPainter::new(library);
+        let mut han_families = Vec::new();
+        let mut han_ink = Vec::new();
+        let mut latin_ink = Vec::new();
+        for weight in (100..=900).step_by(100) {
+            let mut style =
+                TextStyle::new(FontSpec::new(32.0, 40.0), 16.0, Color::rgb(0, 0, 0), 1.0);
+            style.weight = FontWeight(weight);
+            let f_han = text.trace_families("青简输入法自定义短语", &style);
+            let mut c_han = Canvas::new(400, 60).unwrap();
+            text.draw(&mut c_han, "青简输入法", &style, 0.0, 0.0);
+            let ink_han: u64 = c_han
+                .pixmap()
+                .pixels()
+                .iter()
+                .map(|p| u64::from(p.alpha()))
+                .sum();
+            let mut c_lat = Canvas::new(400, 60).unwrap();
+            text.draw(&mut c_lat, "Qingjian 123", &style, 0.0, 0.0);
+            let ink_lat: u64 = c_lat
+                .pixmap()
+                .pixels()
+                .iter()
+                .map(|p| u64::from(p.alpha()))
+                .sum();
+            han_families.push((weight, f_han));
+            han_ink.push((weight, ink_han));
+            latin_ink.push((weight, ink_lat));
+        }
+        // 所有字重汉字都落在同一个简体黑体字族（PingFang SC，找不到或画不出时兜底 Hiragino Sans GB）
+        let first_family = &han_families[0].1;
+        assert_eq!(
+            first_family.len(),
+            1,
+            "unexpected mixed families: {han_families:?}"
+        );
+        for (weight, families) in &han_families {
+            assert_eq!(families, first_family, "weight {weight} switched family");
+        }
+        // 细字重到粗字重墨水面积单调不减，且两端有明显差异
+        assert!(
+            han_ink.windows(2).all(|w| w[0].1 <= w[1].1),
+            "han ink decreased: {han_ink:?}"
+        );
+        assert!(
+            latin_ink.windows(2).all(|w| w[0].1 <= w[1].1),
+            "latin ink decreased: {latin_ink:?}"
+        );
+        assert!(
+            han_ink.last().unwrap().1 > han_ink.first().unwrap().1,
+            "han ink did not grow: {han_ink:?}"
+        );
+        assert!(
+            latin_ink.last().unwrap().1 > latin_ink.first().unwrap().1,
+            "latin ink did not grow: {latin_ink:?}"
+        );
+    }
 }
