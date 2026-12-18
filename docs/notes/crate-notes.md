@@ -486,7 +486,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
   方案变化会静默取消所有上下文的未提交输入，无关设置不取消。
 - 线上类型在 `qingjian_platform::protocol::linux`，不在 Server crate 里：前端不能为了用协议类型拖进 Engine 的依赖树（与 Windows DLL 同一条理由）。Fcitx5 插件的协议版本写死在 `qingjian.cpp` 的 OpenSession，要与 `PROTOCOL_VERSION` 同步。
 - 插件只转换事件（Shift / Ctrl 本身报成 VK `0x10` / `0x11`），中英切换、候选点击、分页与失焦提交都由 Server 决定；单击切换键在按下时记进 `switch_tap`，中间按了别的键、切换键按下前已有带该修饰键状态的普通键按下（同批事件的异步调度可能让字母事件先到）或失焦都作废；普通键抬起不影响快速打字后的单击切换。按需联想的组合键按字符匹配（`.` 的键码与 Delete 冲突）。
-- 没声明 `KeyEventOrderFix` 的 D-Bus 客户端走同步的 `key/native`：GTK4 输入模块的 `ForwardKey` 回调不处理事件，不能先接受再回送。整次等待 200 ms，排队与重入不续期，超时清队列重新握手；未消费的原事件交还框架，不用文字提交模拟按键。
+- 没声明 `KeyEventOrderFix` 的 D-Bus 客户端走同步的 `key/native`：GTK4 输入模块的 `ForwardKey` 回调不处理事件，不能先接受再回送。整次等待 500 ms（要盖住排队中的异步打字与首次握手），排队与重入不续期，超时清队列重新握手；未消费的原事件交还框架，不用文字提交模拟按键。
   真实 GTK3 / GTK4 回归：`QINGJIAN_WUBI_KEYS_TEST=1 QINGJIAN_GTK_VERSION=4.0 apps/linux/tests/wubi/session.sh fcitx5`。
 - 共用的 `ipc/connection.cpp` 记日志时 Fcitx5 用 `FCITX_WARN()`、Fcitx4 用 `FcitxLog(WARNING, ...)`；`FCITX_WARNING` 是旧版枚举值，不能当日志宏用。框架日志只记操作名、阶段、耗时、errno 这类白名单字段，不记按键、候选与上屏文本。
 - Fcitx5 配置入口经唯一的 `ExternalOption` 直接拉起青简设置（向上找同前缀的 `bin/qingjian-settings`，找不到按 PATH，不经 shell）。跳过中间页要上游 fcitx5-configtool `8b853b11a32a` 之后的版本，Ubuntu 24.04 自带的 5.1.4 仍显示中间页，验证要实际点。
