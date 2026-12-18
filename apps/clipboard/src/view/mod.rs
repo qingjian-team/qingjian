@@ -13,11 +13,11 @@ use bamboo_slip::{
 };
 use qingjian_clipboard::ClipItem;
 
-use crate::app::{ClipboardApp, MENU_EDIT, Message, now_millis};
+use crate::app::{CLIP_MENU_SAVE_PHRASE, ClipboardApp, MENU_EDIT, Message, PanelTab, now_millis};
 use crate::i18n::tr;
 use crate::palette::Palette;
 
-pub(crate) use card::row_key;
+pub(crate) use card::{phrase_key, row_key};
 
 const PANEL_PADDING: f32 = 10.0;
 
@@ -65,7 +65,17 @@ pub(super) fn text_node(
     ui.scene().node(layout, Visual::Text { text, style }, &[])
 }
 
-fn menu_items() -> [&'static str; 4] {
+fn clip_menu_items() -> [&'static str; 5] {
+    [
+        tr("menu.paste"),
+        tr("menu.copy"),
+        tr("menu.edit"),
+        tr("menu.save_phrase"),
+        tr("menu.delete"),
+    ]
+}
+
+fn phrase_menu_items() -> [&'static str; 4] {
     [
         tr("menu.paste"),
         tr("menu.copy"),
@@ -87,13 +97,28 @@ fn list(ui: &mut Ui<Message>, context: &Context, size: (u32, u32)) -> Result<Nod
     } else {
         card::Extent::Wide(size.0 as f32 - theme.px(PANEL_PADDING * 2.0))
     };
-    let mut cards = Vec::with_capacity(app.items.len());
-    for (index, item) in app.items.iter().enumerate() {
-        cards.push(card::card(ui, context, item, index, extent)?);
-    }
+    let mut cards = match app.tab {
+        PanelTab::Clip(_) => {
+            let mut out = Vec::with_capacity(app.items.len());
+            for (index, item) in app.items.iter().enumerate() {
+                out.push(card::card(ui, context, item, index, extent)?);
+            }
+            out
+        }
+        PanelTab::Phrases => {
+            let mut out = Vec::with_capacity(app.phrases.len());
+            for (index, phrase) in app.phrases.iter().enumerate() {
+                out.push(card::phrase_card(ui, context, phrase, index, extent)?);
+            }
+            out
+        }
+    };
     if cards.is_empty() {
         let hint = if app.search.text().is_empty() {
-            tr("panel.empty")
+            match app.tab {
+                PanelTab::Clip(_) => tr("panel.empty"),
+                PanelTab::Phrases => tr("phrases.empty"),
+            }
         } else {
             tr("panel.no_results")
         };
@@ -154,23 +179,39 @@ pub fn view(
         None => vec![toolbar::toolbar(ui, &context)?, list(ui, &context, size)?],
     };
     if let Some(menu) = &app.menu {
-        let items = menu_items();
-        let editable = app
-            .items
-            .get(menu.index)
-            .is_some_and(|item| item.kind.editable());
-        let disabled = [MENU_EDIT];
-        let icons = icons::menu_icons();
         let (x, y) = menu.position;
-        let node = Menu::new(
-            &items,
-            None,
-            (x, y, 0.0, 0.0),
-            (size.0 as f32, size.1 as f32),
-        )
-        .disabled(if editable { &[] } else { &disabled })
-        .icons(&icons)
-        .build(ui, theme, "menu", Message::MenuPick, Message::CloseMenu)?;
+        let node = match app.tab {
+            PanelTab::Clip(_) => {
+                let items = clip_menu_items();
+                let editable = app
+                    .items
+                    .get(menu.index)
+                    .is_some_and(|item| item.kind.editable());
+                let disabled = [MENU_EDIT, CLIP_MENU_SAVE_PHRASE];
+                let icons = icons::clip_menu_icons();
+                Menu::new(
+                    &items,
+                    None,
+                    (x, y, 0.0, 0.0),
+                    (size.0 as f32, size.1 as f32),
+                )
+                .disabled(if editable { &[] } else { &disabled })
+                .icons(&icons)
+                .build(ui, theme, "menu", Message::MenuPick, Message::CloseMenu)?
+            }
+            PanelTab::Phrases => {
+                let items = phrase_menu_items();
+                let icons = icons::phrase_menu_icons();
+                Menu::new(
+                    &items,
+                    None,
+                    (x, y, 0.0, 0.0),
+                    (size.0 as f32, size.1 as f32),
+                )
+                .icons(&icons)
+                .build(ui, theme, "menu", Message::MenuPick, Message::CloseMenu)?
+            }
+        };
         children.push(node);
     }
     let root = ui.scene().node(

@@ -6,17 +6,19 @@ use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, JustifyContent, NodeId, Size, Style,
 };
 use bamboo_slip::tiny_skia::Pixmap;
-use bamboo_slip::{BoxPaint, Color, Easing, Fill, Interact, RenderError, Ui, Visual, tooltip};
+use bamboo_slip::{
+    BoxPaint, Color, Easing, Fill, Interact, RenderError, Ui, Visual, WidgetTheme, tooltip,
+};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use qingjian_clipboard::{ClipItem, ClipKind};
+use qingjian_clipboard::{ClipItem, ClipKind, ClipPhrase, DEFAULT_PHRASE_GROUP};
 
-use super::body::body;
+use super::body::{body, plain_text_body};
 use super::icons::ActionGlyph;
 use super::{Context, app_name, gap, pad, text_node};
 use crate::app::Message;
 use crate::i18n::{tr, tr_args};
-use crate::palette::kind_color;
+use crate::palette::{kind_color, phrase_color};
 
 /// 卡片的宽（横排）与高（竖排）（点）。
 const CARD_WIDTH: f32 = 260.0;
@@ -45,6 +47,11 @@ pub(super) enum Extent {
 /// 这一条的 key：选中项滚进视野时按它找。
 pub(crate) fn row_key(item: &ClipItem) -> (&'static str, &str) {
     ("row", item.id.as_str())
+}
+
+/// 常用语卡片的 key。
+pub(crate) fn phrase_key(phrase: &ClipPhrase) -> (&'static str, &str) {
+    ("phrase", phrase.id.as_str())
 }
 
 /// 复制的时刻：一小时内按分钟，今天按小时，再早按日历算昨天、前天，今年写月日，更早带年份。
@@ -275,11 +282,55 @@ fn action(
     Ok(node)
 }
 
-fn footer(
+fn phrase_header(
     ui: &mut Ui<Message>,
     context: &Context,
-    item: &ClipItem,
+    phrase: &ClipPhrase,
+) -> Result<NodeId, RenderError> {
+    let theme = &context.theme;
+    let on_accent = Color::rgb(0xFF, 0xFF, 0xFF);
+    let kind = text_node(
+        ui,
+        tr("kind.phrase").to_owned(),
+        theme.text(theme.font.size, 600, on_accent),
+        Style::default(),
+    )?;
+    let time = text_node(
+        ui,
+        age(phrase.updated_at, context.now, &TimeZone::system()),
+        theme.text(theme.small, 400, on_accent),
+        Style::default(),
+    )?;
+    let left = column(ui, AlignItems::START, &[kind, time])?;
+    let mut right = Vec::new();
+    if phrase.group != DEFAULT_PHRASE_GROUP && !phrase.group.is_empty() {
+        right.push(text_node(
+            ui,
+            phrase.group.clone(),
+            theme.text(theme.small, 400, on_accent),
+            Style::default(),
+        )?);
+    }
+    let right = column(ui, AlignItems::END, &right)?;
+    ui.scene().node(
+        Style {
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::SPACE_BETWEEN,
+            align_items: AlignItems::CENTER,
+            padding: pad(theme, 6.0, 10.0),
+            ..Style::default()
+        },
+        Visual::solid(phrase_color(context.app.dark), 0.0),
+        &[left, right],
+    )
+}
+
+fn footer_bar(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    id: &str,
     index: usize,
+    summary: String,
 ) -> Result<NodeId, RenderError> {
     let theme = &context.theme;
     let secondary = theme.colors.secondary;
@@ -291,7 +342,7 @@ fn footer(
     )?;
     let count = text_node(
         ui,
-        measure(context, item),
+        summary,
         theme.text(theme.small, 400, secondary),
         Style::default(),
     )?;
@@ -300,7 +351,7 @@ fn footer(
         context,
         ActionGlyph::Paste,
         tr("menu.paste"),
-        ("paste", item.id.as_str()),
+        ("paste", id),
         Message::Paste(index),
     )?;
     let copy = action(
@@ -308,7 +359,7 @@ fn footer(
         context,
         ActionGlyph::Copy,
         tr("menu.copy"),
-        ("copy", item.id.as_str()),
+        ("copy", id),
         Message::Copy(index),
     )?;
     let buttons = ui.scene().node(
@@ -341,16 +392,8 @@ fn footer(
     )
 }
 
-pub(super) fn card(
-    ui: &mut Ui<Message>,
-    context: &Context,
-    item: &ClipItem,
-    index: usize,
-    extent: Extent,
-) -> Result<NodeId, RenderError> {
-    let theme = &context.theme;
-    let key = ui.key(row_key(item));
-    let (size, room) = match extent {
+fn card_size(theme: &WidgetTheme, extent: Extent) -> (Size<Dimension>, (f32, f32)) {
+    match extent {
         Extent::Tall(height) => (
             Size {
                 width: Dimension::length(theme.px(CARD_WIDTH)),
@@ -365,16 +408,19 @@ pub(super) fn card(
             },
             (width, theme.px(CARD_HEIGHT)),
         ),
-    };
-    let image_room = (
-        room.0 - theme.px(20.0),
-        (room.1 - theme.px(CHROME_HEIGHT)).max(theme.px(20.0)),
-    );
-    let children = [
-        header(ui, context, item)?,
-        body(ui, context, item, image_room)?,
-        footer(ui, context, item, index)?,
-    ];
+    }
+}
+
+fn card_shell(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    local_key: (&'static str, &str),
+    index: usize,
+    size: Size<Dimension>,
+    children: &[NodeId],
+) -> Result<NodeId, RenderError> {
+    let theme = &context.theme;
+    let key = ui.key(local_key);
     let colors = &theme.colors;
     let border = if index == context.app.selected {
         (theme.px(2.0), colors.accent)
@@ -396,7 +442,7 @@ pub(super) fn card(
             border: Some(border),
             radius,
         }),
-        &children,
+        children,
     )?;
     ui.scene().set_clip(node, radius);
     ui.fade(node, key, theme.hover, Easing::Ease);
@@ -408,6 +454,45 @@ pub(super) fn card(
             .on_secondary(move |position| Message::OpenMenu(index, position)),
     );
     Ok(node)
+}
+
+pub(super) fn card(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    item: &ClipItem,
+    index: usize,
+    extent: Extent,
+) -> Result<NodeId, RenderError> {
+    let theme = &context.theme;
+    let (size, room) = card_size(theme, extent);
+    let image_room = (
+        room.0 - theme.px(20.0),
+        (room.1 - theme.px(CHROME_HEIGHT)).max(theme.px(20.0)),
+    );
+    let children = [
+        header(ui, context, item)?,
+        body(ui, context, item, image_room)?,
+        footer_bar(ui, context, &item.id, index, measure(context, item))?,
+    ];
+    card_shell(ui, context, row_key(item), index, size, &children)
+}
+
+pub(super) fn phrase_card(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    phrase: &ClipPhrase,
+    index: usize,
+    extent: Extent,
+) -> Result<NodeId, RenderError> {
+    let (size, _) = card_size(&context.theme, extent);
+    let chars = phrase.text.chars().count();
+    let summary = tr_args("panel.characters", &[("count", &chars)]);
+    let children = [
+        phrase_header(ui, context, phrase)?,
+        plain_text_body(ui, context, &phrase.text)?,
+        footer_bar(ui, context, &phrase.id, index, summary)?,
+    ];
+    card_shell(ui, context, phrase_key(phrase), index, size, &children)
 }
 
 #[cfg(test)]

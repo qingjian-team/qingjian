@@ -1,6 +1,7 @@
 //! 面板的图标：Windows 上按钮用系统图标字体，别的平台没有这套字体，用自己画的；搜索框要 [`Icon`] 就自己画放大镜。
 
 mod menu_glyph;
+mod plus_glyph;
 mod search_glyph;
 
 use std::sync::Arc;
@@ -9,6 +10,7 @@ use bamboo_slip::Icon;
 
 use menu_glyph::MenuGlyph;
 
+pub(super) use plus_glyph::PlusGlyph;
 pub(super) use search_glyph::SearchGlyph;
 
 /// 卡片底栏按钮的图标。
@@ -38,8 +40,19 @@ impl ActionGlyph {
     }
 }
 
-/// 与 `menu_items` 同序。
-pub(super) fn menu_icons() -> [Arc<dyn Icon>; 4] {
+/// 与 `clip_menu_items` 同序。
+pub(super) fn clip_menu_icons() -> [Arc<dyn Icon>; 5] {
+    [
+        Arc::new(MenuGlyph::Paste),
+        Arc::new(MenuGlyph::Copy),
+        Arc::new(MenuGlyph::Edit),
+        Arc::new(MenuGlyph::SavePhrase),
+        Arc::new(MenuGlyph::Delete),
+    ]
+}
+
+/// 与 `phrase_menu_items` 同序。
+pub(super) fn phrase_menu_icons() -> [Arc<dyn Icon>; 4] {
     [
         Arc::new(MenuGlyph::Paste),
         Arc::new(MenuGlyph::Copy),

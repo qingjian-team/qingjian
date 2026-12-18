@@ -14,6 +14,7 @@ use bamboo_slip::{
 use super::ClipboardApp;
 use super::menu::OpenedMenu;
 use super::message::Message;
+use super::tab::PanelTab;
 use crate::link::Pairing;
 use crate::system;
 use crate::view;
@@ -163,11 +164,12 @@ impl App for ClipboardApp {
             Message::PasteSelected => self.paste(self.selected),
             Message::Paste(index) => self.paste(index),
             Message::Copy(index) => self.copy(index),
-            Message::Filter(filter) => {
-                self.filter = filter;
+            Message::SelectTab(tab) => {
+                self.tab = tab;
                 self.list_generation += 1;
                 self.reload();
             }
+            Message::NewPhrase => self.start_new_phrase(),
             Message::OpenMenu(index, position) => {
                 self.selected = index;
                 self.menu = Some(OpenedMenu { index, position });
@@ -224,8 +226,16 @@ impl App for ClipboardApp {
     }
 
     fn spotlight(&self) -> Option<Key> {
-        let item = self.items.get(self.selected)?;
-        Some(Key::ROOT.child(view::row_key(item)))
+        match self.tab {
+            PanelTab::Clip(_) => {
+                let item = self.items.get(self.selected)?;
+                Some(Key::ROOT.child(view::row_key(item)))
+            }
+            PanelTab::Phrases => {
+                let phrase = self.phrases.get(self.selected)?;
+                Some(Key::ROOT.child(view::phrase_key(phrase)))
+            }
+        }
     }
 
     /// 点到别处就收起。

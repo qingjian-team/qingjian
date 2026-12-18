@@ -8,7 +8,7 @@ use qingjian_clipboard_sync::record::content_id;
 use qingjian_clipboard_sync::{Record, RecordKind, Replica, Stamp, SyncError};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{ClipStore, SCHEMA_VERSION, SELECT_ITEM, read_item};
+use super::{ClipStore, SELECT_ITEM, read_item};
 use crate::capture::{Capture, FORMAT_PNG};
 use crate::error::ClipboardError;
 use crate::item::ClipItem;
@@ -66,7 +66,7 @@ pub(super) fn migrate_from_v2(connection: &Connection) -> Result<(), ClipboardEr
             params![sync_id, id],
         )?;
     }
-    connection.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+    connection.execute_batch("PRAGMA user_version = 3")?;
     Ok(())
 }
 
@@ -453,5 +453,6 @@ mod tests {
             store.stamps().unwrap()[0].id,
             Record::text("kept".into(), 0).stamp.id
         );
+        assert!(store.store.search_phrases("", 9).unwrap().is_empty());
     }
 }

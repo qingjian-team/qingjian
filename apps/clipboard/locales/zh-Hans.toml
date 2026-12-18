@@ -1,6 +1,7 @@
 [panel]
 paused = "已暂停记录"
 search = "搜索剪贴板"
+search_phrases = "搜索常用语"
 empty = "还没有内容，复制点什么吧"
 no_results = "没有找到"
 just_now = "刚刚"
@@ -25,6 +26,7 @@ rich = "富文本"
 code = "代码"
 image = "图片"
 files = "文件"
+phrase = "常用语"
 
 [filter]
 all = "全部"
@@ -32,12 +34,18 @@ text = "文本"
 code = "代码"
 image = "图片"
 files = "文件"
+phrases = "常用语"
 
 [menu]
 paste = "粘贴"
 copy = "复制"
 edit = "编辑"
+save_phrase = "存为常用语"
 delete = "删除"
+
+[phrases]
+add = "新增"
+empty = "还没有常用语，点「+」添加一条吧"
 
 [devices]
 button = "设备"

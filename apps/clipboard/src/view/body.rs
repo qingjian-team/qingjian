@@ -35,14 +35,14 @@ fn full_width() -> Size<Dimension> {
 fn text_lines(
     ui: &mut Ui<Message>,
     context: &Context,
-    item: &ClipItem,
+    text: &str,
 ) -> Result<Vec<NodeId>, RenderError> {
     let theme = &context.theme;
     let style = theme
         .text(theme.font.size, 400, theme.colors.text)
         .wrapped();
     let mut lines = Vec::new();
-    for line in item.text.lines().take(PREVIEW_LINES) {
+    for line in text.lines().take(PREVIEW_LINES) {
         let line: String = line
             .replace('\t', TAB)
             .chars()
@@ -228,7 +228,6 @@ pub(super) fn body(
     item: &ClipItem,
     image_room: (f32, f32),
 ) -> Result<NodeId, RenderError> {
-    let theme = &context.theme;
     let is_image = item.kind == ClipKind::Image;
     let children = match item.kind {
         ClipKind::Image => match context.app.thumbnails.get(&item.id) {
@@ -237,8 +236,28 @@ pub(super) fn body(
         },
         ClipKind::Code => code_lines(ui, context, item)?,
         ClipKind::Files => file_lines(ui, context, item)?,
-        ClipKind::Text | ClipKind::Rich => text_lines(ui, context, item)?,
+        ClipKind::Text | ClipKind::Rich => text_lines(ui, context, &item.text)?,
     };
+    body_container(ui, context, is_image, &children)
+}
+
+/// 纯文本卡片的正文区域，给常用语卡片复用。
+pub(super) fn plain_text_body(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    text: &str,
+) -> Result<NodeId, RenderError> {
+    let children = text_lines(ui, context, text)?;
+    body_container(ui, context, false, &children)
+}
+
+fn body_container(
+    ui: &mut Ui<Message>,
+    context: &Context,
+    centered: bool,
+    children: &[NodeId],
+) -> Result<NodeId, RenderError> {
+    let theme = &context.theme;
     let node = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Column,
@@ -248,12 +267,12 @@ pub(super) fn body(
                 width: LengthPercentageAuto::length(0.0),
                 height: LengthPercentageAuto::length(0.0),
             },
-            align_items: if is_image {
+            align_items: if centered {
                 AlignItems::CENTER
             } else {
                 AlignItems::START
             },
-            justify_content: if is_image {
+            justify_content: if centered {
                 JustifyContent::CENTER
             } else {
                 JustifyContent::START
@@ -262,7 +281,7 @@ pub(super) fn body(
             ..Style::default()
         },
         Visual::Group,
-        &children,
+        children,
     )?;
     ui.scene().set_clip(node, 0.0);
     Ok(node)

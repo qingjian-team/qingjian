@@ -521,7 +521,7 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 ## 青简剪贴板（qingjian-clipboard、apps/clipboard）
 
 - 独立进程：输入法只有在输入框有焦点时才收得到按键，全局呼出做不到；功能关着时也不占输入法的内存。
-- `ClipStore`：SQLite（`rusqlite` bundled），缺省在 `%LOCALAPPDATA%\Qingjian\clipboard\history.db`（v 模式的 `cb` 不读这里，它直接读系统剪贴板），上限 1000 条，一条最多 10 万字符。id 是设备 id + 序号；删除清空内容与格式、留删除标记，给多端同步用。版本 2 的库就地迁移（试用版的历史不丢），更旧的直接重建（没发布过）。
+- `ClipStore`：SQLite（`rusqlite` bundled），缺省在 `%LOCALAPPDATA%\Qingjian\clipboard\history.db`（v 模式的 `cb` 不读这里，它直接读系统剪贴板），上限 1000 条，一条最多 10 万字符。id 是设备 id + 序号；删除清空内容与格式、留删除标记，给多端同步用。版本 2、3 的库就地迁移（已有历史不丢），更旧的直接重建（没发布过）。版本 4 新增独立 `phrases` 表存常用语（字段对齐 `qingjian_learning::Phrase` 的 `text` / `group` / `code`，不受历史上限、容量淘汰、`--clear` 清空与同步影响）；面板筛选栏多出「常用语」标签，复用现有编辑页与卡片粘贴/复制路径，历史文字卡片右键可「存为常用语」。
 - 内容分文本、富文本、代码、图片、文件。HTML、RTF、文件列表存系统剪贴板的原始字节，写回时一字不差；图片存 PNG 加长边 640 的缩略图。同时有文字和图片时按文字记。重复靠内容指纹（FNV-1a，不含缩略图）。
 - 自己写剪贴板时用 `SELF_WRITE` 挡掉随后的变化通知，只把那一条挪到最前，图片不会重新编码一遍。来源程序取剪贴板主人窗口的进程，没有主人时看前台窗口。
 - 代码识别与高亮在 `qingjian-code`（从 core 搬出，core 用 `pub use` 转出 `code`），这样剪贴板不用带上引擎。
