@@ -185,6 +185,7 @@ impl Router {
             let stamp = ThemeLibrary::stamp(&dir);
             if stamp != self.config.themes_stamp {
                 self.config.themes_stamp = stamp;
+                self.config.refresh_candidate_skin();
                 self.candidates.configure(self.config.render_settings());
             }
         }

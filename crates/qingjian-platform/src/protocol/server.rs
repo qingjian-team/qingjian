@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::candidate_skin::CandidateSkin;
 use super::frame::Frame;
 use super::indicator::IndicatorState;
 use super::key::{CaretEdit, KeyOutcome};
@@ -12,7 +13,7 @@ use crate::config::{KeyCombo, SwitchKeys, ThirdInputMethod};
 /// 就得知道：单击切换键的判定在 `OnTestKeyUp` 里做，内置英文模式开关决定要不要登记语言栏按钮。
 /// 所以由 Server 读配置（它本来就在盯热加载）经协议下发，DLL 不读文件、不查 mtime——
 /// `%APPDATA%\Qingjian` 对 AppContainer 里的商店应用本来也读不到。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InputSettings {
     /// 可选标点切换键；Server 下发并由 DLL 热更新 TSF 保留键。
     #[serde(default)]
@@ -92,6 +93,11 @@ pub struct InputSettings {
     #[serde(default)]
     pub reverse_above: bool,
 
+    /// 主题派生的回退候选窗外观（配色 / 圆角 / 字体）；`None` 时 DLL 用内置浅深配色。
+    /// 只在 `renderer = "qingjian"` 且 Server 能解析主题时有值，旧 Server 不带这个字段。
+    #[serde(default)]
+    pub candidate_skin: Option<CandidateSkin>,
+
     /// 是否允许 DLL 写排查日志（`[general] log_level = "debug"` 时开启，缺省关）。
     /// 缺省关着时不落盘 `tsf.<日期>.log`，需要排查时切到调试级别热生效。
     #[serde(default)]
@@ -127,6 +133,7 @@ impl Default for InputSettings {
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
             reverse_above: false,
+            candidate_skin: None,
             tsf_log: false,
             zhuyin: false,
         }
@@ -147,7 +154,7 @@ mod tests {
             syllable_jump: true,
             ..InputSettings::default()
         };
-        let mut wire = serde_json::to_value(input).unwrap();
+        let mut wire = serde_json::to_value(&input).unwrap();
         assert_eq!(
             serde_json::from_value::<InputSettings>(wire.clone()).unwrap(),
             input
@@ -172,6 +179,7 @@ mod tests {
         assert!(old.toggle_traditional.is_none());
         assert!(old.english_candidates);
         assert!(!old.tsf_log);
+        assert!(old.candidate_skin.is_none());
         let new = InputSettings {
             toggle_traditional: Some(KeyCombo::TRADITIONAL_DEFAULT),
             english_candidates: false,
@@ -182,6 +190,42 @@ mod tests {
             serde_json::from_str::<InputSettings>(&serde_json::to_string(&new).unwrap()).unwrap(),
             new
         );
+    }
+
+    #[test]
+    fn candidate_skin_roundtrips_for_the_tsf_fallback_window() {
+        use crate::protocol::{CandidatePalette, CandidateSkin};
+
+        let palette = CandidatePalette {
+            background: 0xFAF9F8,
+            border: 0xE6DFDC,
+            text: 0x1F2328,
+            gloss: 0x4B5563,
+            pos: 0x6B7280,
+            index: 0x6B7280,
+            fresh: 0xA34912,
+            cloud: 0x315E8C,
+            highlight: 0xC22133,
+            highlight_text: 0xFFFFFF,
+            highlight_gloss: 0xFFE9EB,
+            highlight_pos: 0xFFE0E4,
+            highlight_index: 0xFFE0E4,
+            highlight_fresh: 0xFFEACB,
+            highlight_cloud: 0xDCEEFF,
+        };
+        let input = InputSettings {
+            candidate_skin: Some(CandidateSkin {
+                light: palette,
+                dark: palette,
+                corner_radius: 10,
+                font_family: Some("Microsoft YaHei".to_owned()),
+            }),
+            ..InputSettings::default()
+        };
+        let wire = serde_json::to_string(&input).unwrap();
+        let back: InputSettings = serde_json::from_str(&wire).unwrap();
+        assert_eq!(back, input);
+        assert_eq!(back.candidate_skin.unwrap().corner_radius, 10);
     }
 }
 

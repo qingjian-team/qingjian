@@ -308,7 +308,7 @@ impl TextService_Impl {
         if self.shared.text_box() && is_select_all(event) {
             return true;
         }
-        let input = self.input_settings.get().unwrap_or_default();
+        let input = self.input_settings.borrow().clone().unwrap_or_default();
         eats_key(
             event,
             self.shared.composing(),
@@ -442,7 +442,7 @@ impl TextService_Impl {
         if !self.shared.composing() || self.shared.translating() || self.shared.text_box() {
             return None;
         }
-        let input = self.input_settings.get().unwrap_or_default();
+        let input = self.input_settings.borrow().clone().unwrap_or_default();
         if !should_preflight_syllable_jump(&event, &input) {
             return None;
         }

@@ -117,7 +117,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         self.poll_timer.borrow_mut().take();
         // 切走输入法时敲了一半的拼音原样落定，再关会话。
         self.commit_pending();
-        self.input_settings.set(None);
+        *self.input_settings.borrow_mut() = None;
         if let Some(thread_mgr) = self.thread_mgr.borrow_mut().take()
             && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
         {

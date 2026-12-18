@@ -110,20 +110,21 @@ pub(super) fn draw_word(
     x: i32,
     baseline: i32,
     small_offset: i32,
+    highlighted: bool,
 ) -> i32 {
     let prefix = cloud_prefix_width(hdc, theme, row);
     let color = if row.cloud {
         draw_text(
             hdc,
             theme.annotation_font,
-            theme.cloud_color,
+            theme.cloud(highlighted),
             x,
             baseline + small_offset,
             CLOUD_GLYPH,
         );
-        theme.cloud_color
+        theme.cloud(highlighted)
     } else {
-        theme.text_color
+        theme.text(highlighted)
     };
     let mut width =
         prefix + draw_text(hdc, theme.text_font, color, x + prefix, baseline, &row.text);
@@ -131,7 +132,7 @@ pub(super) fn draw_word(
         width += draw_text(
             hdc,
             theme.annotation_font,
-            tone_color(theme, Tone::Code),
+            tone_color(theme, Tone::Code, highlighted),
             x + width,
             baseline + small_offset,
             code,
@@ -140,12 +141,12 @@ pub(super) fn draw_word(
     width
 }
 
-pub(super) fn tone_color(theme: &Theme, tone: Tone) -> COLORREF {
+pub(super) fn tone_color(theme: &Theme, tone: Tone, highlighted: bool) -> COLORREF {
     match tone {
-        Tone::Gloss => theme.gloss_color,
-        Tone::Fresh => theme.fresh_color,
-        Tone::Faint | Tone::Pos => theme.pos_color,
-        Tone::Code => theme.gloss_color,
+        Tone::Gloss => theme.gloss(highlighted),
+        Tone::Fresh => theme.fresh(highlighted),
+        Tone::Faint | Tone::Pos => theme.pos(highlighted),
+        Tone::Code => theme.gloss(highlighted),
     }
 }
 

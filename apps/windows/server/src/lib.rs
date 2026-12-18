@@ -4,6 +4,7 @@ pub mod assembly;
 pub mod clipboard_process;
 pub mod dispatch;
 pub mod error;
+pub mod fallback_skin;
 pub mod ipc;
 /// 英文候选朗读（Windows SAPI）；其他平台是空实现。
 pub mod speech;
