@@ -67,6 +67,7 @@ Create a `.txt` file in UTF-8 with one phrase per line: the content first, then 
 - The third column is the weight. It's optional and defaults to 10; values outside 1–999 count as 1 or 999.
 - The fourth column is a note, also optional, shown to the right of the candidate.
 - Lines starting with `#` are comments and aren't imported. A phrase can't contain line breaks here; add multi-line phrases in Settings.
+- Several phrases for one input code can go on one line: `vv: [ü, ǖ, ǘ]`, kept in that order; put content that contains a comma in quotes.
 - Rime's `custom_phrase.txt` is written this way and can be imported as it is.
 
 ## Ordering rules

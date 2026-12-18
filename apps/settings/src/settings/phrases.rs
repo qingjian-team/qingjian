@@ -194,7 +194,10 @@ impl Settings {
         let Some(source) = self
             .file_dialog()
             .set_title(tr("phrases.import_title"))
-            .add_filter(tr("phrases.file_filter"), &["tsv", "txt", "toml"])
+            .add_filter(
+                tr("phrases.file_filter"),
+                &["tsv", "txt", "yaml", "yml", "toml"],
+            )
             .add_filter(tr("import.all_files"), &["*"])
             .pick_file()
         else {

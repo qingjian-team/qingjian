@@ -280,6 +280,58 @@ fn chinese_glossary_imports_persists_and_clears() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn bracket_list_imports_multi_candidates_in_order() {
+    let source = "\
+# 一行多候选（#1323）
+---
+name: symbols_demo
+...
+vv: [ü, ǖ, ǘ, ǚ, ǜ, ṽ, ᵛ] # 行尾注释
+'sym': [\",\", \"a, b\", ']']
+v1: [①, ②]
+dup: [甲, 甲, 乙]
+恰纳加菜\tqnjl\t10\t\t与常规 TSV 混写
+";
+    let (phrases, skipped) = import_phrases(source).unwrap();
+    let vv: Vec<&str> = phrases
+        .iter()
+        .filter(|p| p.code == "vv")
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(vv, ["ü", "ǖ", "ǘ", "ǚ", "ǜ", "ṽ", "ᵛ"]);
+
+    let sym: Vec<&str> = phrases
+        .iter()
+        .filter(|p| p.code == "sym")
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(sym, [",", "a, b", "]"]);
+
+    let dup: Vec<&str> = phrases
+        .iter()
+        .filter(|p| p.code == "dup")
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(dup, ["甲", "乙"]);
+
+    let qnjl = phrases.iter().find(|p| p.code == "qnjl").unwrap();
+    assert_eq!(qnjl.text, "恰纳加菜");
+    assert_eq!(qnjl.comment.as_deref(), Some("与常规 TSV 混写"));
+
+    // v1 两条因含数字编码跳过，dup 重复的「甲」跳过
+    assert_eq!(skipped.len(), 3, "skipped = {skipped:?}");
+}
+
+#[test]
+fn bracket_list_keeps_hashes_quotes_and_trims_after_quoted_items() {
+    let source = "fh: [#, ＃, don't, x] # 注释 [a]\nyh: [\"a\" , 'b' ]\n没收尾: [a, b\n";
+    let (phrases, skipped) = import_phrases(source).unwrap();
+    let texts: Vec<&str> = phrases.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["#", "＃", "don't", "x", "a", "b"]);
+    assert_eq!(skipped.len(), 1);
+}
+
 /// 写进 `config.toml` 的短语并进独立文件，不会因为独立文件已经在了就被忽略或删掉。
 #[test]
 fn phrases_written_in_config_join_the_existing_store() {

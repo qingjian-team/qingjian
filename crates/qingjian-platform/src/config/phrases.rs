@@ -388,7 +388,8 @@ pub fn export_phrases(phrases: &[CustomPhrase]) -> String {
     )
 }
 
-/// 读短语文件（青简 6 列 TSV、青简 TOML `[[custom_phrases]]`、`文字<Tab>输入码` 2–5 列文本（Rime `custom_phrase.txt` 的写法））：
+/// 读短语文件（青简 6 列 TSV、青简 TOML `[[custom_phrases]]`、`文字<Tab>输入码` 2–5 列文本（Rime `custom_phrase.txt` 的写法），
+/// 以及一行多候选 `码: [a, b, c]`）：
 /// 返回读得出的短语，与写错跳过的每一条在哪、为什么（按文件顺序，界面语言写的，#857）。
 /// 整份配置文件不收：设置与短语各自导入，免得用户以为导了短语、设置也跟着变了。
 pub fn import_phrases(source: &str) -> Result<(Vec<CustomPhrase>, Vec<String>), String> {
@@ -454,6 +455,7 @@ fn split(
 }
 
 /// 「文字、Tab、输入码[、Tab、权重[、Tab、注释或位置[、Tab、注释]]]」一行一条，
+/// 亦支持一行多候选写法 `码: [a, b, c]`（按行内顺序生成同权重短语，#1323）；
 /// `#` 开头的行与 Rime 文件头（`---` 到 `...`）跳过，权重夹到 [`WEIGHTS`] 里。
 /// - 4 列：`文字\t编码\t权重\t注释`（若第 4 列形如 `pos=N` 且 `1..=9`，则解析为候选位置）；
 /// - 5 列：`文字\t编码\t权重\t位置(可空或1..9)\t注释`。
@@ -474,6 +476,20 @@ fn import_tsv(source: &str) -> Result<(Vec<CustomPhrase>, Vec<String>), String> 
             continue;
         }
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !line.contains('\t')
+            && let Some((code, values)) = parse_bracket_list_line(trimmed)
+        {
+            if values.is_empty() {
+                places.push((number + 1, trimmed.to_owned()));
+                items.push(Err(tr("phrases.empty").to_owned()));
+            } else {
+                for value in values {
+                    places.push((number + 1, value.clone()));
+                    items.push(Ok(CustomPhrase::new(&code, &value)));
+                }
+            }
             continue;
         }
         let mut fields = line.split('\t');
@@ -556,4 +572,102 @@ fn shortened(text: &str) -> String {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+/// 解析一行多候选写法：`码: [a, b, c]`（支持引号包裹含逗号或方括号的项与行尾 `#` 注释）。
+/// 不符合 `key: [...]` 结构时返回 `None`，交给常规 TSV 错误提示处理。
+fn parse_bracket_list_line(line: &str) -> Option<(String, Vec<String>)> {
+    let (raw_key, raw_rhs) = line.split_once(':')?;
+    let key = unquote_token(raw_key.trim());
+    let inner = raw_rhs.trim().strip_prefix('[')?;
+    let mut values = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut was_quoted = false;
+    let mut closed = false;
+    let mut chars = inner.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match quote {
+            Some('"') => match ch {
+                '\\' => match chars.next() {
+                    Some('n') => current.push('\n'),
+                    Some('r') => current.push('\r'),
+                    Some('t') => current.push('\t'),
+                    Some('\\') => current.push('\\'),
+                    Some('"') => current.push('"'),
+                    Some(other) => {
+                        current.push('\\');
+                        current.push(other);
+                    }
+                    None => current.push('\\'),
+                },
+                '"' => quote = None,
+                _ => current.push(ch),
+            },
+            Some('\'') => {
+                if ch == '\'' {
+                    if chars.peek() == Some(&'\'') {
+                        chars.next();
+                        current.push('\'');
+                    } else {
+                        quote = None;
+                    }
+                } else {
+                    current.push(ch);
+                }
+            }
+            Some(_) => unreachable!(),
+            None => match ch {
+                ',' => {
+                    push_bracket_item(&mut values, &mut current, &mut was_quoted);
+                }
+                // 列表到此为止：后面只剩空白或 `#` 注释的方括号才是结尾，别的是候选内容
+                ']' if ends_list(chars.clone()) => {
+                    closed = true;
+                    break;
+                }
+                // 引号闭合后到逗号之间的空白不是内容
+                _ if was_quoted && ch.is_whitespace() => {}
+                '"' | '\'' if !was_quoted && current.trim().is_empty() => {
+                    current.clear();
+                    quote = Some(ch);
+                    was_quoted = true;
+                }
+                _ => current.push(ch),
+            },
+        }
+    }
+    if quote.is_some() || !closed {
+        return None;
+    }
+    push_bracket_item(&mut values, &mut current, &mut was_quoted);
+    Some((key, values))
+}
+
+fn push_bracket_item(values: &mut Vec<String>, current: &mut String, was_quoted: &mut bool) {
+    let item = if *was_quoted {
+        std::mem::take(current)
+    } else {
+        std::mem::take(current).trim().to_owned()
+    };
+    *was_quoted = false;
+    if !item.is_empty() {
+        values.push(item);
+    }
+}
+
+fn unquote_token(token: &str) -> String {
+    if token.len() >= 2
+        && ((token.starts_with('"') && token.ends_with('"'))
+            || (token.starts_with('\'') && token.ends_with('\'')))
+    {
+        token[1..token.len() - 1].to_owned()
+    } else {
+        token.to_owned()
+    }
+}
+
+/// 方括号后面是不是只剩空白或 `#` 注释。
+fn ends_list(mut rest: impl Iterator<Item = char>) -> bool {
+    rest.find(|c| !c.is_whitespace()).is_none_or(|c| c == '#')
 }

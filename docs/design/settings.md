@@ -201,7 +201,7 @@ Windows 旧设置程序里「翻译选中文字」只能改修饰键，这里整
 新增、编辑在对话框里：输入码、候选位置（空或 1–9）、权重（1–999，新增时 10）、释义、内容（多行，回车换行，按框宽折行、最多 8 行高），「取消」「保存」，编辑时左边多一个「删除」（点两下）。
 保存时整张表交给 `Config::set_custom_phrases` 校验（输入码 1–32 个小写字母、权重在范围内、同码同内容不能重复），不过就在卡片里说原因、草稿留着；
 保存、开关、导入前都重读短语文件，打开编辑后这条在别处被改了，保存不覆盖。Esc 或「取消」扔掉草稿，换页也关掉卡片。
-短语存在配置同目录的 `custom-phrases.tsv`，导出的 `.tsv` 是同一种写法（`qingjian_platform::export_phrases_tsv`，能存多行短语），扩展名选 `.toml` 时导出 `[[custom_phrases]]`；导入两种都认，也认「文字<Tab>输入码[<Tab>权重]」的文本（Rime `custom_phrase.txt`），整份配置文件不收——设置在「高级」页另导；
+短语存在配置同目录的 `custom-phrases.tsv`，导出的 `.tsv` 是同一种写法（`qingjian_platform::export_phrases_tsv`，能存多行短语），扩展名选 `.toml` 时导出 `[[custom_phrases]]`；导入两种都认，也认「文字<Tab>输入码[<Tab>权重]」的文本（Rime `custom_phrase.txt`）与一行多候选 `码: [a, b]`，整份配置文件不收——设置在「高级」页另导；
 合并按 `custom_phrase::merge_imported`：接在后面、保留权重与开关，同码同文本的跳过，写错的条目跳过并计数。安卓的短语另存在 `PhraseBook`，还没接（见 todo）。
 表下面一行开关「也用系统的文本替换」（只 macOS，`general.system_text_replacements`）。
 
