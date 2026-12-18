@@ -7,11 +7,13 @@ use bamboo_slip::{
 use qingjian_core::{ENGLISH_CANDIDATES_MAX, Language, TraditionalVariant, learning_languages};
 use qingjian_platform::{EmojiCount, MAX_PAGE_SIZE, NumpadDigit};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_args};
 use crate::message::{Message, Popup};
 use crate::page_id::PageId;
+use crate::stats::group_digits;
 use crate::support::Feature;
 use crate::view::Page;
+use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
 
@@ -83,6 +85,7 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             general.show_english_pronunciation,
             false,
         )?,
+        chinese_gloss_row(ui, page)?,
     ];
     if Feature::NumpadDigit.here() {
         let numpad = choice(
@@ -312,4 +315,51 @@ fn translation_row(
         )?);
     }
     row.build(ui, theme)
+}
+
+/// 自定义中文词条释义表（UTF-8 TSV，`词条<Tab>释义`，独立于外语译文开关）。
+fn chinese_gloss_row(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let theme = &page.theme;
+    let count = page.settings.chinese_gloss_count;
+    let info = if count == 0 {
+        tr("candidates.chinese_gloss_empty_info").to_owned()
+    } else {
+        tr_args(
+            "candidates.chinese_gloss_count_info",
+            &[("n", &group_digits(count as u64))],
+        )
+    };
+    let import = Button::new(tr("candidates.chinese_gloss_import")).build(
+        ui,
+        theme,
+        "import-chinese-gloss",
+        Message::ImportChineseGloss,
+    )?;
+    let mut buttons = vec![import];
+    if count > 0 {
+        let clear = Button::new(if page.settings.chinese_gloss_clear_armed {
+            tr("candidates.chinese_gloss_clear_confirm")
+        } else {
+            tr("candidates.chinese_gloss_clear")
+        })
+        .build(ui, theme, "clear-chinese-gloss", Message::ClearChineseGloss)?;
+        buttons.push(clear);
+    }
+    let controls = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &buttons,
+    )?;
+    with_notice(
+        ui,
+        page,
+        SettingRow::new(tr("candidates.chinese_gloss"))
+            .info(&info)
+            .control(controls),
+        "chinese-gloss",
+    )
 }

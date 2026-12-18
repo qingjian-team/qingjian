@@ -289,18 +289,6 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Phrases,
-        "phrases.new_phrase",
-        "personalize/phrases",
-        "新增与编辑",
-    ),
-    (
-        PageId::Phrases,
-        "phrases.transfer",
-        "personalize/phrases",
-        "导入与导出",
-    ),
-    (
-        PageId::Phrases,
         "phrases.system_replacements",
         "personalize/phrases",
         "系统的文本替换（macOS）",
@@ -356,8 +344,6 @@ const INLINE: &[(PageId, &str)] = &[
     (PageId::Shortcuts, "shortcuts.highlight_keys"),
     (PageId::Shortcuts, "shortcuts.extra_candidate_navigation"),
     (PageId::Shortcuts, "shortcuts.enter_translation"),
-    (PageId::Phrases, "phrases.new_phrase"),
-    (PageId::Phrases, "phrases.transfer"),
     (PageId::Cloud, "cloud.api_key"),
     (PageId::Advanced, "advanced.transfer"),
     (PageId::Advanced, "advanced.verbose_log"),

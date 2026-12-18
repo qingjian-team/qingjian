@@ -7,7 +7,7 @@ mod config;
 mod fields;
 mod library;
 mod navigation;
-mod phrases;
+pub mod phrases;
 mod search;
 mod shortcuts;
 mod themes;
@@ -137,6 +137,18 @@ pub struct Settings {
     /// 开着的短语编辑卡片。
     pub phrase: Option<PhraseEditor>,
 
+    /// 自定义短语页内的搜索模式（模糊 / 精准）。
+    pub phrase_search_mode: crate::message::PhraseSearchMode,
+
+    /// 自定义短语列表当前页码（从 0 起）。
+    pub phrase_page: usize,
+
+    /// 已导入的自定义中文词条释义数。
+    pub chinese_gloss_count: usize,
+
+    /// 「清空中文释义表」点过一次、等再点一次确认。
+    pub chinese_gloss_clear_armed: bool,
+
     /// 统计页的数，进统计页时读。
     pub stats: Option<Stats>,
 
@@ -207,6 +219,7 @@ impl Settings {
             .map(Arc::new)
             .inspect_err(|error| tracing::warn!(%error, "logo 解析失败"))
             .ok();
+        let chinese_gloss_count = qingjian_platform::load_chinese_glossary(&path).len();
         Self {
             path,
             config,
@@ -242,6 +255,10 @@ impl Settings {
             remove_armed: None,
             paused_for_update: None,
             phrase: None,
+            phrase_search_mode: crate::message::PhraseSearchMode::default(),
+            phrase_page: 0,
+            chinese_gloss_count,
+            chinese_gloss_clear_armed: false,
             stats: None,
             stats_cloud: false,
             vocabulary: None,

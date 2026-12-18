@@ -27,6 +27,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
             };
             return (name, index);
         }
+        Popup::PhrasesTransfer => "phrases-transfer",
         Popup::Choice(local) => return (local, 0),
         Popup::Font => "font",
         Popup::Scheme => "scheme",
@@ -122,6 +123,9 @@ pub fn menu(
     };
     if let Popup::Entry(kind, index) = popup {
         return entry_menu(ui, page, (kind, index), rect, window);
+    }
+    if popup == Popup::PhrasesTransfer {
+        return phrases_transfer_menu(ui, page, rect, window);
     }
     let general = &page.settings.config.general;
     let strings = |values: Vec<String>| -> Vec<toml_edit::Value> {
@@ -276,8 +280,8 @@ pub fn menu(
                     .iter()
                     .position(|method| *method == general.double_shift_input),
             ),
-            // 上面已经交给 entry_menu；Choice 的菜单在建那一行时建
-            Popup::Entry(..) | Popup::Choice(_) => return Ok(None),
+            // 上面已经交给独立菜单；Choice 的菜单在建那一行时建
+            Popup::Entry(..) | Popup::PhrasesTransfer | Popup::Choice(_) => return Ok(None),
             Popup::Emoji | Popup::Kaomoji | Popup::Symbols => {
                 let (key, count) = match popup {
                     Popup::Emoji => ("emoji", general.emoji),
@@ -347,6 +351,26 @@ fn entry_menu(
     }
     items.push(tr("lists.remove"));
     messages.push(Message::Remove(kind, entry.stem.clone()));
+    Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 自定义短语页「…」菜单：导入、导出。
+fn phrases_transfer_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let items = [tr("phrases.import"), tr("phrases.export")];
+    let messages = [Message::ImportPhrases, Message::ExportPhrases];
     Menu::new(&items, None, rect, window)
         .build(
             ui,

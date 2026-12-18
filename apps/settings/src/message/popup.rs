@@ -28,6 +28,8 @@ pub enum Popup {
     ThirdInput,
     /// 导入的词库、码表那一行的「…」：第几本（[`crate::library::Library::imported`] 里的序号）的导出、移除。
     Entry(Kind, usize),
+    /// 自定义短语页「…」菜单：导入、导出。
+    PhrasesTransfer,
     /// 照 Windows 设置画时几选一的设置行用下拉框（不用分段），按它的本地名区分；菜单建行时当场建。
     Choice(&'static str),
 }

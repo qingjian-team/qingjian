@@ -18,6 +18,20 @@ use crate::shortcut::Shortcut;
 use crate::system::action::Action;
 use crate::vocabulary::{Filter, Format, Sort, View};
 
+/// 自定义短语页内的搜索模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PhraseSearchMode {
+    /// 模糊查找：输入码、正文或注释包含关键词。
+    #[default]
+    Fuzzy,
+    /// 精准查找：输入码完全等于关键词。
+    Exact,
+}
+
+impl PhraseSearchMode {
+    pub const ALL: [Self; 2] = [Self::Fuzzy, Self::Exact];
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Page(PageId),
@@ -61,12 +75,24 @@ pub enum Message {
     /// 卡片里的「删除」（第一下只是确认）。
     DeletePhrase,
     ClosePhrase,
+    /// 短语弹窗里步进调整候选位置（`+1` / `-1`；从 1 往下退回留空）。
+    StepPhrasePosition(i32),
+    /// 短语弹窗里步进调整权重（`+1` / `-1`，范围 1–999）。
+    StepPhraseWeight(i32),
     /// 列表里直接开关第 i 条。
     TogglePhrase(usize),
     /// 选文件导入短语，与已有的合并。
     ImportPhrases,
     /// 把短语存成一个文件。
     ExportPhrases,
+    /// 切换自定义短语页的模糊 / 精准查找模式。
+    PhraseSearchMode(PhraseSearchMode),
+    /// 自定义短语列表翻到第几页（从 0 起）。
+    PhrasePage(usize),
+    /// 导入自定义中文词条释义表（TSV）。
+    ImportChineseGloss,
+    /// 清空已导入的中文词条释义表（第一下确认）。
+    ClearChineseGloss,
     /// 选文件导入 `.qjt` / `.zip` 主题包。
     ImportTheme,
     /// 选文件导入设置（短语、密钥、状态条位置不动）。

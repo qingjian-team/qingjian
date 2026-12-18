@@ -24,10 +24,14 @@ impl Settings {
             FieldId::ApiKey => String::new(),
             FieldId::HalfWidthSymbols => self.config.general.half_width_symbols.clone(),
             FieldId::FuzzyCustom => self.config.fuzzy.custom.join(" "),
-            FieldId::VocabularySearch => String::new(),
+            FieldId::PhraseSearch | FieldId::VocabularySearch => String::new(),
             // 屏蔽词输入框每次都是空的，等这一条敲完再提交
             FieldId::BlockedWord => String::new(),
-            FieldId::PhraseCode | FieldId::PhraseWeight | FieldId::PhraseText => return,
+            FieldId::PhraseCode
+            | FieldId::PhraseWeight
+            | FieldId::PhrasePosition
+            | FieldId::PhraseComment
+            | FieldId::PhraseText => return,
         };
         self.fields.insert(id, TextEdit::new(value));
     }
@@ -68,7 +72,10 @@ impl Settings {
             FieldId::BlockedWord => self.change_blocked_word(&text, true),
             FieldId::PhraseCode
             | FieldId::PhraseWeight
+            | FieldId::PhrasePosition
+            | FieldId::PhraseComment
             | FieldId::PhraseText
+            | FieldId::PhraseSearch
             | FieldId::VocabularySearch => return,
             FieldId::ApiKey if text.is_empty() => {}
             // 密码框看不见内容，粘贴多了（带上了终端提示符、命令）用户发现不了

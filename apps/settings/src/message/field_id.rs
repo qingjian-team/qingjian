@@ -14,7 +14,11 @@ pub enum FieldId {
     FuzzyCustom,
     PhraseCode,
     PhraseWeight,
+    PhrasePosition,
+    PhraseComment,
     PhraseText,
+    /// 自定义短语页内搜索框，不存进配置。
+    PhraseSearch,
     /// 生词本页的搜索框，不存进配置。
     VocabularySearch,
 
@@ -23,13 +27,14 @@ pub enum FieldId {
 }
 
 impl FieldId {
-    /// 存进配置的那几个（短语的几个随卡片一起存）。
-    pub const ALL: [Self; 6] = [
+    /// 启动时自动初始化的输入框（短语编辑卡片的几个随弹窗生命周期创建与销毁）。
+    pub const ALL: [Self; 7] = [
         Self::BaseUrl,
         Self::Model,
         Self::ApiKey,
         Self::HalfWidthSymbols,
         Self::FuzzyCustom,
+        Self::PhraseSearch,
         Self::BlockedWord,
     ];
 
@@ -43,7 +48,10 @@ impl FieldId {
             Self::FuzzyCustom => "custom",
             Self::PhraseCode => "code",
             Self::PhraseWeight => "weight",
+            Self::PhrasePosition => "position",
+            Self::PhraseComment => "comment",
             Self::PhraseText => "text",
+            Self::PhraseSearch => "phrase-search",
             Self::VocabularySearch => "vocabulary-search",
             // 屏蔽词输入框不直接对应某个键（提交时整张表一起写）
             Self::BlockedWord => "blocked",

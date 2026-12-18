@@ -23,9 +23,23 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
     match config.filter(|path| path.exists()) {
         Some(path) => {
             std::fs::copy(path, &copy)?;
+            for extra in [
+                qingjian_platform::CUSTOM_PHRASES_FILE,
+                qingjian_platform::CHINESE_GLOSS_FILE,
+            ] {
+                let src = path.with_file_name(extra);
+                let dst = directory.join(extra);
+                if src.exists() {
+                    let _ = std::fs::copy(src, dst);
+                } else {
+                    let _ = std::fs::remove_file(dst);
+                }
+            }
         }
         None => {
             let _ = std::fs::remove_file(&copy);
+            let _ = std::fs::remove_file(directory.join(qingjian_platform::CUSTOM_PHRASES_FILE));
+            let _ = std::fs::remove_file(directory.join(qingjian_platform::CHINESE_GLOSS_FILE));
         }
     }
     let settings = Settings::load(copy);

@@ -37,6 +37,7 @@ impl App for Settings {
         let armed = self.armed.take();
         let remove_armed = self.remove_armed.take();
         let dict_remove_armed = self.dict_remove_armed.take();
+        let chinese_gloss_clear_armed = std::mem::take(&mut self.chinese_gloss_clear_armed);
         if !matches!(
             message,
             Message::Run(_)
@@ -52,6 +53,8 @@ impl App for Settings {
                 | Message::VocabularyExport(_)
                 | Message::ImportPhrases
                 | Message::ExportPhrases
+                | Message::ImportChineseGloss
+                | Message::ClearChineseGloss
         ) {
             self.notice = None;
         }
@@ -108,17 +111,45 @@ impl App for Settings {
                 }
             }
             Message::ClosePhrase => self.close_phrase(),
+            Message::StepPhrasePosition(delta) => self.step_phrase_position(delta),
+            Message::StepPhraseWeight(delta) => self.step_phrase_weight(delta),
             Message::TogglePhrase(index) => {
+                let shown = self.config.custom_phrases.get(index).cloned();
+                self.refresh_phrases();
                 let mut list = self.config.custom_phrases.clone();
-                if let Some(phrase) = list.get_mut(index) {
+                // 重读后这个位置换了别的短语就不动，页面上已经是新列表，再点一次即可
+                if let Some(phrase) = list.get_mut(index)
+                    && Some(&*phrase) == shown.as_ref()
+                {
                     phrase.enabled = !phrase.enabled;
                     self.write_phrases(&list).unwrap_or_else(|error| {
                         self.notice = Some(("phrases", error));
                     });
                 }
             }
-            Message::ImportPhrases => self.import_phrases(),
-            Message::ExportPhrases => self.export_phrases(),
+            Message::ImportPhrases => {
+                self.menu = None;
+                self.import_phrases();
+            }
+            Message::ExportPhrases => {
+                self.menu = None;
+                self.export_phrases();
+            }
+            Message::PhraseSearchMode(mode) => {
+                if self.phrase_search_mode != mode {
+                    self.phrase_search_mode = mode;
+                    self.phrase_page = 0;
+                }
+            }
+            Message::PhrasePage(page) => self.phrase_page = page,
+            Message::ImportChineseGloss => self.import_chinese_gloss(),
+            Message::ClearChineseGloss => {
+                if chinese_gloss_clear_armed {
+                    self.clear_chinese_gloss();
+                } else {
+                    self.chinese_gloss_clear_armed = true;
+                }
+            }
             Message::ImportTheme => self.import_theme(),
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
@@ -175,6 +206,9 @@ impl App for Settings {
                     && let Some(vocabulary) = self.vocabulary.as_mut()
                 {
                     vocabulary.page = 0;
+                }
+                if id == FieldId::PhraseSearch {
+                    self.phrase_page = 0;
                 }
                 if let Some(copied) = self
                     .fields

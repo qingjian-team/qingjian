@@ -4,17 +4,20 @@ order: 3
 description: "Typing a fixed phrase, address or long reply with a short input code, ordered by weight under the same code; phrases can be imported and exported; on macOS, the system's text replacements work too."
 ---
 
-In 设置 → 自定义短语 (Settings → Custom phrases), give a piece of text you use often an input code; when you type that code, the text comes first among the candidates.
+In 设置 → 自定义短语 (Settings → Custom phrases), give a piece of text you use often an input code; when you type that code, the text comes first among the candidates, or at the position you choose.
 
 ## Adding and editing
 
-Each phrase is a row on the page: an on/off switch (labelled with the input code), its weight, the first line of its content, and 编辑 (Edit); above the list are two rows, 新增… (Add…) and 导入、导出 (Import, export).
+Each phrase is a row on the page: its input code and the first line of its content, with the candidate position, weight and note below, and 编辑 (Edit) and an on/off switch on the right. There are 50 rows per page and room for up to 100,000 phrases.
+Above the list are a search box, 新增… (Add…) and ⋯ (import and export). When searching, 模糊 (Fuzzy) lists phrases whose code, content or note contains the text; 精准 (Exact) lists only phrases whose code is exactly that text.
 
 Adding and editing happen in a card that pops up:
 
 - **输入码 (Input code)**: 1–32 lowercase English letters, such as `dz`. No digits: while typing, digit keys pick candidates. To give a numbered symbol like ⑪ a code, spell it in letters, such as `yqsy`; circled numbers and circled ideographs (㊣) can also be found in the [symbol panel](../input/punctuation.md#Symbol-panel) by searching 序号 or 带圈汉字.
+- **候选位置 (Candidate position)**: leave it empty to come first; enter 1–9 to fix the phrase at that place among the candidates. If there are fewer candidates than that, it goes at the end.
 - **权重 (Weight)**: a whole number from 1 to 999, 10 for a new phrase. Under the same input code, heavier phrases come first; weights can be equal, and equal ones keep their order on the page.
-- **内容 (Content)**: can span several lines and contain spaces, addresses, long replies or punctuation, and is committed exactly as written. The box wraps to its width; for very long content it grows to at most 12 lines and then shows the lines around the cursor.
+- **内容 (Content)**: can span several lines and contain spaces, addresses, long replies or punctuation, and is committed exactly as written. The box wraps to its width; for very long content it grows to at most 8 lines and then shows the lines around the cursor.
+- **释义 / 备注 (Note)**: optional; shown to the right of the candidate and never committed.
 
 Click 保存 (Save) to apply; `Esc` or 取消 (Cancel) discards the changes. When editing, the card has 删除 (Delete) on its left, which needs two clicks to confirm.
 
@@ -41,18 +44,34 @@ To output braces as they are, double them: `{{year}}` gives `{year}`. Anything n
 
 ## Importing and exporting
 
-To move to another computer or keep a backup, click 导出… (Export…) in the 导入、导出 row to save all phrases (including switched-off ones) as a `.toml` file; on the other computer, click 导入… (Import…) and pick that file.
+To move to another computer or keep a backup, click 导出… (Export…) under ⋯ to save all phrases (including switched-off ones) as a `.tsv` file; on the other computer, click 导入… (Import…) under ⋯ and pick that file.
 
 - Imported phrases are added after your existing ones, keeping the weights and switches from the file; a phrase whose content already exists under the same input code is not added again, so importing the same file twice is harmless.
-- Plain text with one phrase per line as text, Tab, input code, Tab, weight (such as Rime's `custom_phrase.txt`) also works, for bringing phrases over from another input method; the weight is optional, and values outside 1–999 count as 1 or 999. This kind of text can't hold line breaks, so use the exported `.toml` for multi-line phrases.
+- You can also import a text file you write yourself; see [Writing a file to import](#Writing-a-file-to-import). `.toml` files exported earlier can still be imported.
 - The configuration file `config.toml` can't be imported here: settings and phrases are imported and exported separately, settings on the 高级 (Advanced) page; see [Moving to another computer](../advanced/data-files.md#Moving-to-another-computer).
-- Entries written wrongly in the file are skipped; afterwards the row says how many were added, how many already existed and how many were wrong, and points out the line of the first wrong one and what is wrong with it.
+- Entries written wrongly in the file are skipped; afterwards a line above the list says how many were added, how many already existed and how many were wrong, and points out the line of the first wrong one and what is wrong with it.
 
-The exported file uses the same `[[custom_phrases]]` format as the configuration file, so you can also edit it in a text editor.
+The exported `.tsv` has one phrase per line and can be edited in a text editor. Its columns are separated by Tabs, in this order: input code, content, weight, enabled (1 or 0), candidate position, comment; the last two can be empty. Within the content, write a line break as `\n`, a Tab as `\t` and a backslash as `\\`. The first line identifies the file; don't change or delete it.
+
+### Writing a file to import
+
+Create a `.txt` file in UTF-8 with one phrase per line: the content first, then the input code, with a `Tab` between them:
+
+```text
+北京市海淀区中关村大街 1 号	dz
+好的，收到	hd	20
+青简	qj	20	我在用的输入法
+```
+
+- The first column is the content and the second is the input code; both are required. Note that the order is the reverse of the exported `.tsv`, which puts the input code first.
+- The third column is the weight. It's optional and defaults to 10; values outside 1–999 count as 1 or 999.
+- The fourth column is a note, also optional, shown to the right of the candidate.
+- Lines starting with `#` are comments and aren't imported. A phrase can't contain line breaks here; add multi-line phrases in Settings.
+- Rime's `custom_phrase.txt` is written this way and can be imported as it is.
 
 ## Ordering rules
 
-- All phrases for an input code come before the ordinary candidates, and ordinary pinyin candidates follow; neither your typing habits nor the local sentence model moves a phrase. AI candidates come after the phrases.
+- Phrases without a candidate position come before the ordinary candidates, and ordinary pinyin candidates follow; a phrase with a position is inserted there, and when several share a position the heavier one comes first. Neither your typing habits nor the local sentence model moves a phrase. AI candidates come after the phrases.
 - If there are more phrases than fit on a page, they continue on the next page; you pick by the number on the current page.
 - The same input code can't have two phrases with the same content; on a conflict, the card explains why and keeps your draft.
 - Positions set before 0.3 become weights automatically: position 1 becomes 10, position 2 becomes 9, and so on, so the order stays the same.
