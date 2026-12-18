@@ -183,3 +183,29 @@ fn the_degree_sign_follows_its_single_character() {
     assert_eq!(items[du + 1].text, "°");
     assert_eq!(items[du + 1].kind, CandidateKind::Symbol);
 }
+
+#[test]
+fn greek_letter_names_that_are_not_pinyin_still_bring_their_symbols() {
+    let words = WordList::parse("iota\tiota\t2970\nupsilon\tupsilon\t2050\n").unwrap();
+    let mut engine = engine()
+        .with_english(words)
+        .with_emoji(EmojiTable::default());
+    for (input, symbol) in [("iota", "ι"), ("upsilon", "υ")] {
+        engine.set_input(input);
+        let items = engine.query().unwrap().candidates.items;
+        assert_eq!(items[0].text, input);
+        assert_eq!(items[0].kind, CandidateKind::English);
+        assert_eq!(items[1].text, symbol);
+        assert_eq!(items[1].kind, CandidateKind::Symbol);
+    }
+}
+
+#[test]
+fn the_pi_symbol_follows_the_word_pi_lv() {
+    let mut engine = engine().with_emoji(EmojiTable::default());
+    engine.set_input("yuanzhoulv");
+    let items = engine.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "圆周率");
+    assert_eq!(items[1].text, "π");
+    assert_eq!(items[1].kind, CandidateKind::Symbol);
+}
