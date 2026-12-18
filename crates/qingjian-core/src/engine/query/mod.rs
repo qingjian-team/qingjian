@@ -148,6 +148,11 @@ impl Engine {
                 .take(QuerySnapshot::MAX_CANDIDATES)
                 .map(|c| c.text.clone())
                 .collect(),
+            lead_is_private: query
+                .candidates
+                .items
+                .first()
+                .is_some_and(|c| self.is_private_name(&c.text)),
             lead_sentence: query
                 .candidates
                 .items

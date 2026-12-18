@@ -592,6 +592,7 @@ impl Engine {
             erased: 0,
             log_id,
             phrase,
+            skipped_penalty: None,
         };
         self.remember_commit(commit);
         self.take_held() + &traditional_text

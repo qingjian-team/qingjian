@@ -26,22 +26,24 @@ impl Engine {
         self.recording
             .push(Transition::new(self.chain.context(), text, times));
         if auto_word {
-            let threshold = if self.chain.same_buffer() {
+            let same_buffer = self.chain.same_buffer();
+            let threshold = if same_buffer {
                 AUTO_WORD_THRESHOLD_SAME_BUFFER
             } else {
                 AUTO_WORD_THRESHOLD
             };
-            self.try_auto_word(text, syllables, threshold);
+            self.try_auto_word(text, syllables, threshold, !same_buffer);
         }
         self.chain.advance(text, syllables, buffer_left);
     }
 
-    /// 上一个词 + 这个词合成用户词的条件见 [`AUTO_WORD_THRESHOLD`]。
+    /// 上一个词 + 这个词合成用户词的条件见 [`AUTO_WORD_THRESHOLD`]；`auto` 区分跨段系统自动造词与同段手动拼词。
     pub(in crate::engine) fn try_auto_word(
         &mut self,
         text: &str,
         syllables: &[String],
         threshold: u32,
+        auto: bool,
     ) {
         let Some(previous) = self.chain.previous().map(str::to_owned) else {
             return;
@@ -76,9 +78,14 @@ impl Engine {
         if self.knows_word(&candidate) {
             return;
         }
-        tracing::debug!(text = %candidate.text, "自动造词");
-        self.learner
-            .learn_word(&candidate.text, &candidate.syllables);
+        tracing::debug!(text = %candidate.text, auto, "learned auto user word from transition");
+        if auto {
+            self.learner
+                .learn_auto_word(&candidate.text, &candidate.syllables);
+        } else {
+            self.learner
+                .learn_word(&candidate.text, &candidate.syllables);
+        }
         self.learner.record(&candidate);
     }
 
@@ -96,6 +103,11 @@ impl Engine {
                     .iter()
                     .any(|hit| hit.text == candidate.text)
             })
+    }
+
+    /// 给定文本是否是用户词（按当前作用域或任意用户词条匹配，用于跳过首位用户词时触发隐式衰减）。
+    pub(in crate::engine) fn is_user_word_text(&self, text: &str) -> bool {
+        self.learner.has_user_word(text)
     }
 
     /// 主词库、用户词或已启用的自定义短语里是否已有这个词（同音节 / 同编码）。

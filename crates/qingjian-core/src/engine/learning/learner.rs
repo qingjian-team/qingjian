@@ -4,6 +4,23 @@ use super::Forgotten;
 use crate::candidate::Candidate;
 use crate::sentence::{Context, UserNgram};
 
+/// 一次跳过首位触发的隐式降权差值，供退格撤回时精确恢复（含词频原最后使用日期）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SkippedDelta {
+    /// 从当前输入串选择记忆扣掉的次数。
+    pub choice_delta: u32,
+    /// 从词频表扣掉的次数。
+    pub count_delta: u32,
+    /// 扣减前词频条目原本的最后使用日期（天），还原时用回它而非刷新成今天。
+    pub prev_last_used: u64,
+}
+
+impl SkippedDelta {
+    pub fn is_empty(self) -> bool {
+        self.choice_delta == 0 && self.count_delta == 0
+    }
+}
+
 /// 用户词频学习。
 pub trait Learner: Send {
     /// 用户上屏了某个候选。
@@ -58,8 +75,33 @@ pub trait Learner: Send {
         false
     }
 
-    /// 记一个词库里没有的词（来自云联想或以后的自动造词），带全拼音节；下次直接从本地出。
+    /// 记一个词库里没有的高意图用户词（用户逐字/逐词拼出或显式选中的云端词），带全拼音节；下次立即生效并排前。
     fn learn_word(&mut self, _text: &str, _syllables: &[String]) {}
+
+    /// 记一个系统自动合成的低意图用户词（整句顺带合成或跨段自动拼词）：
+    /// 权重低于高意图用户词与主词库、采用更短的时间衰减周期，多次复用后自动转正。
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        self.learn_word(text, syllables);
+    }
+
+    /// 该词是否是尚未转正的低意图系统自动造词。
+    fn is_auto_user_word(&self, _text: &str) -> bool {
+        false
+    }
+
+    /// 该文本是否已收入用户词表（无论高意图还是系统自动造词）。
+    fn has_user_word(&self, _text: &str) -> bool {
+        false
+    }
+
+    /// 轻量隐式负反馈：用户在同一串输入 `input` 下看到了排在首位的学习/用户词 `text`，
+    /// 但跳过它改选了别的词或拆字重选。返回本次实际扣掉的 [`SkippedDelta`]，供退格撤回时精确还原。
+    fn penalize_skipped(&mut self, _input: &str, _text: &str) -> SkippedDelta {
+        SkippedDelta::default()
+    }
+
+    /// 撤销一次 [`Self::penalize_skipped`]，精确补回被扣掉的选择记忆、词频与原最后使用日期。
+    fn restore_skipped(&mut self, _input: &str, _text: &str, _delta: SkippedDelta) {}
 
     /// 形码组词按方案键保存，编码不冒充拼音音节。
     fn learn_code_word(&mut self, _scheme: &str, _text: &str, _code: &str) {}

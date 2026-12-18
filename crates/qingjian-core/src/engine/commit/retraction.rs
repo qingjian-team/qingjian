@@ -152,6 +152,10 @@ impl Engine {
                 }
             }
         }
+        if let Some(penalty) = &last.skipped_penalty {
+            self.learner
+                .restore_skipped(&penalty.input, &penalty.text, penalty.delta);
+        }
     }
 }
 

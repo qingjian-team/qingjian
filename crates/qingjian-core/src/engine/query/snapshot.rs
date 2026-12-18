@@ -12,8 +12,11 @@ pub struct QuerySnapshot {
     /// 拼写纠错是否生效。
     pub corrected: bool,
 
-    /// 候选文本按顺序（只留前面一段，够定位选了第几个）。
+    /// 候选文本按顺序（只留前面一段，够定位选了第几个；已滤掉通讯录隐私名字）。
     pub candidates: Vec<String>,
+
+    /// 实际排在首位的候选是否是通讯录隐私名字：为真时 `candidates[0]` 实为第 2 位，不得把它当成被跳过的首位。
+    pub lead_is_private: bool,
 
     /// 排在最前的整句（整句或纯汉字生成整句），用来判断上屏的是不是用户另挑的备选整句。
     pub lead_sentence: Option<String>,

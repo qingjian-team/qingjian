@@ -463,3 +463,158 @@ fn choices_generalize_by_reading_key() {
     // 与撤销无关的记录还在：意义 / 上面（两条键）/ 该
     assert_eq!(learner.choice_count(), 4);
 }
+
+#[test]
+fn auto_user_words_tier_decay_and_promote_on_reuse() {
+    let dir = std::env::temp_dir().join(format!("qingjian-auto-tier-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("user.tsv");
+    let mut learner = FrequencyLearner::from_path(&path).unwrap();
+    let now = learner.today.get();
+
+    // 手动逐字造词（高意图，freq = 100）vs 系统自动造词（低意图，freq = 20）
+    learner.learn_word(
+        "青简输入",
+        &["qing".into(), "jian".into(), "shu".into(), "ru".into()],
+    );
+    learner.learn_auto_word(
+        "钢网说了",
+        &["gang".into(), "wang".into(), "shuo".into(), "le".into()],
+    );
+    assert!(!learner.is_auto_user_word("青简输入"));
+    assert!(learner.is_auto_user_word("钢网说了"));
+
+    let dict = learner.user_words().unwrap();
+    let manual_freq = dict.lookup(&["qing", "jian", "shu", "ru"], false)[0].frequency;
+    let auto_freq = dict.lookup(&["gang", "wang", "shuo", "le"], false)[0].frequency;
+    assert_eq!(manual_freq, USER_WORD_FREQUENCY);
+    assert_eq!(auto_freq, AUTO_USER_WORD_FREQUENCY);
+    assert!(manual_freq > auto_freq);
+
+    // 落盘重读保留层级
+    learner.flush();
+    let mut reloaded = FrequencyLearner::from_path(&path).unwrap();
+    assert!(!reloaded.is_auto_user_word("青简输入"));
+    assert!(reloaded.is_auto_user_word("钢网说了"));
+
+    // 14 天快衰减（仅系统自动造词）vs 90 天常规衰减（手动高意图自造词，即便 count < 3 也走 90 天）
+    reloaded.counts.insert(
+        "钢网说了".into(),
+        Decay::from_parts(4, now.saturating_sub(28)),
+    );
+    reloaded.counts.insert(
+        "青简输入".into(),
+        Decay::from_parts(2, now.saturating_sub(28)),
+    );
+    reloaded.counts.insert(
+        "普通词".into(),
+        Decay::from_parts(4, now.saturating_sub(28)),
+    );
+    // 28 天是 14 天半衰期的 2 个周期（4 -> 1），而 90 天半衰期约剩 80%（2 -> 2, 4 -> 3）
+    assert_eq!(reloaded.weight("钢网说了"), 1);
+    assert_eq!(
+        reloaded.weight("青简输入"),
+        2,
+        "手动造的高意图词即便未满 3 次也走 90 天常规衰减"
+    );
+    assert!(reloaded.weight("普通词") >= 3);
+
+    // 手工编辑低词频 3 列行（不带 auto 第 4 列）重读后不应被误判为自动造词
+    let words_path = path.with_file_name("user-words.tsv");
+    let mut raw = std::fs::read_to_string(&words_path).unwrap();
+    raw.push_str("林致远\tlin zhi yuan\t5\n");
+    std::fs::write(&words_path, raw).unwrap();
+    let hand_edited = FrequencyLearner::from_path(&path).unwrap();
+    assert!(hand_edited.has_user_word("林致远"));
+    assert!(
+        !hand_edited.is_auto_user_word("林致远"),
+        "手工编辑的低词频 3 列行不应被误判成系统自动造词"
+    );
+    assert!(hand_edited.is_auto_user_word("钢网说了"));
+
+    // 显式复用满 AUTO_WORD_PROMOTE_COUNT (3) 次自动转正
+    let cand = Candidate {
+        text: "钢网说了".into(),
+        kind: qingjian_core::CandidateKind::Chinese,
+        syllables: vec!["gang".into(), "wang".into(), "shuo".into(), "le".into()],
+        reading: None,
+        translation: None,
+        aux_code: None,
+    };
+    reloaded.counts.remove("钢网说了");
+    for _ in 0..AUTO_WORD_PROMOTE_COUNT {
+        reloaded.record(&cand);
+    }
+    assert!(!reloaded.is_auto_user_word("钢网说了"));
+    let promoted_freq = reloaded
+        .user_words()
+        .unwrap()
+        .lookup(&["gang", "wang", "shuo", "le"], false)[0]
+        .frequency;
+    assert_eq!(promoted_freq, USER_WORD_FREQUENCY);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn skip_decay_weakens_mislearned_user_word_within_two_skips_and_recovers_on_repick() {
+    let mut learner = FrequencyLearner::default();
+    learner.learn_word(
+        "钢网说了",
+        &["gang".into(), "wang".into(), "shuo".into(), "le".into()],
+    );
+    let cand = Candidate {
+        text: "钢网说了".into(),
+        kind: qingjian_core::CandidateKind::Chinese,
+        syllables: vec!["gang".into(), "wang".into(), "shuo".into(), "le".into()],
+        reading: None,
+        translation: None,
+        aux_code: None,
+    };
+    for _ in 0..4 {
+        learner.record(&cand);
+    }
+    for _ in 0..3 {
+        learner.record_choice("gangwangshuole", "gangwangshuole", "钢网说了");
+    }
+
+    // 简拼跳过只衰减简拼下的选择，不误伤全局词频
+    learner.record_choice("gwsl", "", "钢网说了");
+    learner.record_choice("gwsl", "", "钢网说了");
+    let abbr_delta = learner.penalize_skipped("gwsl", "钢网说了");
+    assert_eq!(abbr_delta.choice_delta, 1);
+    assert_eq!(abbr_delta.count_delta, 0);
+    assert_eq!(learner.choice_weight("gwsl", "钢网说了"), 1);
+    assert_eq!(learner.weight("钢网说了"), 4);
+
+    // 28 天前的旧词条跳过再还原：必须用回原来的 last_used，不得刷新成今天导致词变强
+    let old_day = decay::today().saturating_sub(28);
+    learner
+        .counts
+        .insert("钢网说了".into(), Decay::from_parts(4, old_day));
+    let before_weight = learner.weight("钢网说了");
+    let delta = learner.penalize_skipped("gangwangshuole", "钢网说了");
+    assert_eq!((delta.choice_delta, delta.count_delta), (2, 2));
+    assert_eq!(delta.prev_last_used, old_day);
+    assert_eq!(learner.choice_weight("gangwangshuole", "钢网说了"), 1);
+    learner.restore_skipped("gangwangshuole", "钢网说了", delta);
+    assert_eq!(learner.choice_weight("gangwangshuole", "钢网说了"), 3);
+    assert_eq!(learner.counts["钢网说了"].last_used, old_day);
+    assert_eq!(learner.weight("钢网说了"), before_weight);
+
+    // 连续两次跳过（按今天）：choices 3 -> 1 -> 0, count 4 -> 2 -> 1，词条本身仍保留（不拉黑）
+    learner
+        .counts
+        .insert("钢网说了".into(), Decay::from_parts(4, decay::today()));
+    learner.penalize_skipped("gangwangshuole", "钢网说了");
+    learner.penalize_skipped("gangwangshuole", "钢网说了");
+    assert_eq!(learner.choice_weight("gangwangshuole", "钢网说了"), 0);
+    assert_eq!(learner.weight("钢网说了"), 1);
+    assert!(learner.has_user_word("钢网说了"));
+
+    // 再选回即恢复
+    learner.record(&cand);
+    learner.record_choice("gangwangshuole", "gangwangshuole", "钢网说了");
+    assert_eq!(learner.choice_weight("gangwangshuole", "钢网说了"), 1);
+    assert_eq!(learner.weight("钢网说了"), 2);
+}

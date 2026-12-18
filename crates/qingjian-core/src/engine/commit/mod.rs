@@ -20,7 +20,7 @@ mod transition;
 
 pub(super) use chain::CommitChain;
 pub use last::LastCommit;
-pub(super) use last::{BufferPhrase, Choice};
+pub(super) use last::{BufferPhrase, Choice, SkippedPenalty};
 pub use transition::Transition;
 
 impl Engine {
@@ -128,6 +128,17 @@ impl Engine {
         .then(|| self.sentence_words(candidate))
         .flatten();
         // 用户是否显式挑了备选整句（对照最近一次查询里排在最前的整句，排在它前面的词不算）：用于按自选权重记转移
+        let skipped_lead = self.last_query.borrow().as_ref().and_then(|snapshot| {
+            (snapshot.scope == self.composition.scope() && !snapshot.lead_is_private)
+                .then(|| {
+                    snapshot
+                        .candidates
+                        .first()
+                        .filter(|lead| lead.as_str() != candidate.text)
+                        .cloned()
+                })
+                .flatten()
+        });
         let picked_non_lead = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
             snapshot.scope == self.composition.scope()
                 && snapshot
@@ -135,6 +146,37 @@ impl Engine {
                     .as_ref()
                     .is_some_and(|lead| lead != &candidate.text)
         });
+        // 首位被跳过的词是不是用户自造词（用于跳过自造词改选后续真整句时触发 Skip Decay 并记住真整句选择）
+        let skipped_user_word = skipped_lead.as_deref().is_some_and(|lead| {
+            self.learner.user_words().is_some() && self.is_user_word_text(lead)
+        });
+        // 轻量隐式负反馈（Skip Decay）：同串拼音下首位展示的是学习/用户词，但用户跳过它改选了其他候选或拆字重选。
+        // 以词定字（`picked_char`）是从首位词里挑字，不算跳过首位。
+        let mut skipped_penalty = None;
+        if !picked_char
+            && let Some(lead) = skipped_lead.as_deref()
+            && matches!(
+                candidate.kind,
+                CandidateKind::Chinese
+                    | CandidateKind::Sentence
+                    | CandidateKind::Generated
+                    | CandidateKind::Cloud
+            )
+        {
+            let scope_key = self.choice_input_key(self.composition.scope());
+            if scope_key.len() >= 2
+                && (skipped_user_word || self.learner.choice_weight(&scope_key, lead) > 0)
+            {
+                let delta = self.learner.penalize_skipped(&scope_key, lead);
+                if !delta.is_empty() {
+                    skipped_penalty = Some(SkippedPenalty {
+                        input: scope_key,
+                        text: lead.to_owned(),
+                        delta,
+                    });
+                }
+            }
+        }
         // 下面每条路都可能改学习数据，格子候选的排序跟着变
         self.forget_span_cache();
         // 一段拼音里的第一个词：记下整段的学习键，整段分几次选完时合起来看（见 [`Self::finish_buffer`]）；
@@ -170,13 +212,14 @@ impl Engine {
                 let input = picked_syllable.unwrap_or(input);
                 self.learner
                     .record_choice(&input, &reading, &candidate.text);
-                // 收下首选也记的话，刚打过的同音字会挡住下一次要的字
+                // 收下首选也记的话，刚打过的同音字会挡住下一次要的字；首位是私密通讯录名字时往后翻选单字也算改选
                 let corrected_lead = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
                     snapshot.scope == self.composition.scope()
-                        && snapshot
-                            .candidates
-                            .first()
-                            .is_some_and(|lead| lead != &candidate.text)
+                        && (snapshot.lead_is_private
+                            || snapshot
+                                .candidates
+                                .first()
+                                .is_some_and(|lead| lead != &candidate.text))
                 });
                 if corrected_lead
                     && candidate.syllables.len() == 1
@@ -404,17 +447,18 @@ impl Engine {
         let phrase = if buffer_left {
             None
         } else if split {
-            self.finish_buffer(BUFFER_PHRASE_MAX_CHARS)
+            self.finish_buffer_with(BUFFER_PHRASE_MAX_CHARS, false)
         } else if matches!(
             candidate.kind,
             CandidateKind::Sentence | CandidateKind::Generated
-        ) && self
-            .chain
-            .buffer_words()
-            .iter()
-            .all(|(text, _)| text.chars().count() > 1)
+        ) && self.chain.buffer_words().len() >= 2
+            && self
+                .chain
+                .buffer_words()
+                .iter()
+                .all(|(text, _)| text.chars().count() > 1)
         {
-            self.finish_buffer(SENTENCE_WORD_MAX_CHARS)
+            self.finish_buffer_with(SENTENCE_WORD_MAX_CHARS, true)
         } else {
             None
         };
@@ -426,7 +470,7 @@ impl Engine {
             CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
         );
         if !recorded_choice
-            && picked_non_lead
+            && (picked_non_lead || skipped_user_word)
             && !buffer_left
             && phrase.is_none()
             && matches!(
@@ -484,6 +528,7 @@ impl Engine {
                 erased: 0,
                 log_id,
                 phrase,
+                skipped_penalty,
             }
         } else {
             let mut plain = LastCommit::plain(&candidate.text);

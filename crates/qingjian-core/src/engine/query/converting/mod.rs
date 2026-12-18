@@ -159,9 +159,11 @@ impl Engine {
                     });
                 }
                 let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
-                let deferred_matches_lead = deferred_lead_word
-                    .as_deref()
-                    .is_some_and(|word| items.get(position).is_some_and(|c| c.text == word));
+                let deferred_matches_lead = deferred_lead_word.as_deref().is_some_and(|word| {
+                    items
+                        .get(position)
+                        .is_some_and(|c| c.text == word && choice_of(&c.text) >= lead_choice)
+                });
                 let word_first = deferred_matches_lead
                     || items.get(position).is_some_and(|c| {
                         c.syllables.len() == best.syllables.len()
@@ -544,6 +546,14 @@ impl Engine {
                 && self.prefix_extended_word_beats_sentence(items, best, conversion.score)
             {
                 return (Vec::new(), None);
+            }
+            // 未配对的个人单字 n-gram 拼句（如 `youpan → 有盘`）不得压过静态明显占优的主词库整词（`U盘`）：
+            // 让主词库整词稳居首位，单字拼句仍可排在其后备选而非直接蒸发
+            if first
+                && let Some(primary_word) =
+                    self.learned_chars_hijack_primary_word(items, best, &conversion)
+            {
+                deferred_lead_word = Some(primary_word);
             }
             // 整段本来就是一个词时不出整句；但路径靠敲错变体把整段读成的一个词（`meiganxi` → 没关系）是噪声信道的判断，
             // 词级查询按原样查不到它，作为普通词候选插到最前。只读了一部分（末尾没打完的音节没算进去）的不插。

@@ -14,7 +14,7 @@ mod learner;
 mod muted;
 
 pub use forgotten::Forgotten;
-pub use learner::{Learner, NoLearner};
+pub use learner::{Learner, NoLearner, SkippedDelta};
 pub(super) use muted::MutedLearner;
 
 impl Engine {
@@ -176,12 +176,10 @@ impl Engine {
             source,
             InputSource::Raw | InputSource::Voice | InputSource::FollowUp
         ) {
-            let first = self
-                .last_query
-                .borrow()
-                .as_ref()
-                .and_then(|snapshot| snapshot.candidates.first().map(|top| top == text))
-                .unwrap_or(false);
+            let first = self.last_query.borrow().as_ref().is_some_and(|snapshot| {
+                !snapshot.lead_is_private
+                    && snapshot.candidates.first().is_some_and(|top| top == text)
+            });
             usage.choices = 1;
             usage.first_choices = u64::from(first);
             usage.edited = u64::from(edited);

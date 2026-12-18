@@ -1,10 +1,12 @@
 //! `Learner` trait 的实现：Engine 上屏 / 撤销 / 删候选时调进来的记账。
 
 use super::decay::Decay;
-use super::{FrequencyLearner, MAX_CHOICE_ENTRIES, MAX_DEMOTION, RAW_MARK};
+use super::{
+    AUTO_WORD_PROMOTE_COUNT, FrequencyLearner, MAX_CHOICE_ENTRIES, MAX_DEMOTION, RAW_MARK,
+};
 use foldhash::HashMap;
 use qingjian_core::sentence::{Context, UserNgram};
-use qingjian_core::{Candidate, Forgotten, Learner};
+use qingjian_core::{Candidate, Forgotten, Learner, SkippedDelta};
 use qingjian_dictionary::{CodeTable, Dictionary, WordList};
 
 /// 这次选择要不要在读音键上另记一份：换个打法（`wod` / 双拼对全拼读音）也认账。
@@ -52,18 +54,26 @@ impl Learner for FrequencyLearner {
     fn record(&mut self, candidate: &Candidate) {
         self.tick();
         let now = self.today.get();
-        self.counts
+        let entry = self
+            .counts
             .entry(candidate.text.clone())
-            .or_insert_with(|| Decay::from_parts(0, now))
-            .record(1, now);
+            .or_insert_with(|| Decay::from_parts(0, now));
+        entry.record(1, now);
+        let count = entry.count;
         self.dirty = true;
+        // 低意图系统自动造词被用户复用满阈值后自动转正为高意图用户词
+        if count >= AUTO_WORD_PROMOTE_COUNT && self.auto_words.remove(&candidate.text) {
+            self.words_dirty = true;
+            self.rebuild_words();
+            tracing::debug!(text = %candidate.text, count, "auto user word promoted to manual tier");
+        }
         tracing::debug!(text = %candidate.text, "记录用户选择");
     }
 
     fn weight(&self, text: &str) -> u32 {
         self.counts
             .get(text)
-            .map_or(0, |entry| self.effective(entry))
+            .map_or(0, |entry| self.effective_word(text, entry))
     }
 
     fn has_weights(&self) -> bool {
@@ -137,12 +147,140 @@ impl Learner for FrequencyLearner {
             return;
         }
         let pinyin = syllables.join(" ");
-        if self.words.insert(text.to_owned(), pinyin) == Some(syllables.join(" ")) {
+        let promoted = self.auto_words.remove(text);
+        let changed = self.words.insert(text.to_owned(), pinyin.clone()) != Some(pinyin);
+        if !changed && !promoted {
             return;
         }
         self.words_dirty = true;
         self.rebuild_words();
-        tracing::debug!(text, ?syllables, "记录用户词");
+        tracing::debug!(text, ?syllables, "recorded manual user word");
+    }
+
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        if text.is_empty() || syllables.is_empty() {
+            return;
+        }
+        // 已作为高意图用户词存在时不降级
+        if self.words.contains_key(text) && !self.auto_words.contains(text) {
+            return;
+        }
+        let pinyin = syllables.join(" ");
+        let inserted_auto = self.auto_words.insert(text.to_owned());
+        let changed = self.words.insert(text.to_owned(), pinyin.clone()) != Some(pinyin);
+        if !changed && !inserted_auto {
+            return;
+        }
+        self.words_dirty = true;
+        self.rebuild_words();
+        tracing::debug!(text, ?syllables, "recorded auto user word");
+    }
+
+    fn is_auto_user_word(&self, text: &str) -> bool {
+        self.auto_words.contains(text)
+    }
+
+    fn has_user_word(&self, text: &str) -> bool {
+        self.words.contains_key(text)
+    }
+
+    fn penalize_skipped(&mut self, input: &str, text: &str) -> SkippedDelta {
+        if input.is_empty() || text.is_empty() {
+            return SkippedDelta::default();
+        }
+        let user_pinyin = self.words.get(text).cloned();
+        let is_user_word = user_pinyin.is_some();
+        // 非用户词的两字普通词库词单次跳过不打穿两字门槛，避免正常改选误伤常用两字词
+        if !is_user_word && text.chars().count() < 3 {
+            return SkippedDelta::default();
+        }
+        self.tick();
+        let mut choice_delta = 0;
+        let mut count_delta = 0;
+        let mut prev_last_used = 0;
+        // 1. 衰减该输入串下被跳过词的选择计数（减半，1 → 0 移除），让误学词 2–3 次内自然让位
+        if let Some(texts) = self.choices.get_mut(input) {
+            if let Some(count) = texts.get_mut(text) {
+                let prev = *count;
+                let next = prev / 2;
+                choice_delta = prev - next;
+                if next == 0 {
+                    texts.remove(text);
+                } else {
+                    *count = next;
+                }
+                self.choices_dirty = true;
+            }
+            if texts.is_empty() {
+                self.choices.remove(input);
+            }
+        }
+        // 2. 仅当本次跳过发生在用户词自己的完整拼音（如 `gangwangshuole` 跳过 `钢网说了`）时，
+        // 才同步减半其全局词频；简拼场景（如 `ss` 跳过 `屎山` 改选 `所示`）只减简拼下的选择记忆，
+        // 绝不误伤全拼 `shishan` 下的全局词频。
+        let matches_full_pinyin = user_pinyin
+            .as_deref()
+            .is_some_and(|pinyin| pinyin.split_whitespace().collect::<String>() == input);
+        if matches_full_pinyin && let Some(entry) = self.counts.get_mut(text) {
+            let prev = entry.count;
+            let next = prev / 2;
+            count_delta = prev - next;
+            prev_last_used = entry.last_used;
+            if next == 0 {
+                self.counts.remove(text);
+            } else {
+                entry.count = next;
+            }
+            self.dirty = true;
+        }
+        tracing::debug!(
+            input,
+            text,
+            is_user_word,
+            choice_delta,
+            count_delta,
+            prev_last_used,
+            "penalized skipped lead candidate"
+        );
+        SkippedDelta {
+            choice_delta,
+            count_delta,
+            prev_last_used,
+        }
+    }
+
+    fn restore_skipped(&mut self, input: &str, text: &str, delta: SkippedDelta) {
+        if input.is_empty() || text.is_empty() || delta.is_empty() {
+            return;
+        }
+        if delta.choice_delta > 0 {
+            let entry = self
+                .choices
+                .entry(input.to_owned())
+                .or_default()
+                .entry(text.to_owned())
+                .or_insert(0);
+            *entry = entry.saturating_add(delta.choice_delta);
+            self.choices_dirty = true;
+        }
+        if delta.count_delta > 0 {
+            self.counts
+                .entry(text.to_owned())
+                .and_modify(|e| {
+                    e.count = e.count.saturating_add(delta.count_delta);
+                    e.last_used = delta.prev_last_used;
+                })
+                .or_insert_with(|| Decay::from_parts(delta.count_delta, delta.prev_last_used));
+            self.dirty = true;
+        }
+        tracing::debug!(
+            input,
+            text,
+            choice_delta = delta.choice_delta,
+            count_delta = delta.count_delta,
+            prev_last_used = delta.prev_last_used,
+            "restored skipped lead penalty on retraction"
+        );
     }
 
     fn user_words(&self) -> Option<&Dictionary> {
@@ -242,6 +380,7 @@ impl Learner for FrequencyLearner {
             ..Forgotten::default()
         };
         if self.words.remove(text).is_some() {
+            self.auto_words.remove(text);
             forgotten.user_word = true;
             self.words_dirty = true;
             self.rebuild_words();

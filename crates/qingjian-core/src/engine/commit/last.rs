@@ -1,4 +1,5 @@
 use super::Transition;
+use crate::engine::learning::SkippedDelta;
 
 /// 一次「输入串 → 文本」的选择记录：撤销时按它退回 [`crate::Learner::record_choice`]。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +59,17 @@ pub struct LastCommit {
 
     /// 整段拼音上屏完时记的「整段 → 合成词」选择，撤销时一并退回。
     pub phrase: Option<BufferPhrase>,
+
+    /// 跳过首位学习词触发的隐式降权（Skip Decay），退格撤销时按差值还原。
+    pub skipped_penalty: Option<SkippedPenalty>,
+}
+
+/// 一次跳过首位触发的隐式降权差值，供退格撤回时精确恢复。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedPenalty {
+    pub input: String,
+    pub text: String,
+    pub delta: SkippedDelta,
 }
 
 /// 一段拼音上屏完（分几次选完，或一次选中的短整句）时对整段记的学习，见 `Engine::finish_buffer`。
@@ -90,6 +102,7 @@ impl LastCommit {
             erased: 0,
             log_id: 0,
             phrase: None,
+            skipped_penalty: None,
         }
     }
 

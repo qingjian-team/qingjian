@@ -475,7 +475,8 @@ impl Engine {
                 match candidate.kind {
                     CandidateKind::Chinese => {
                         candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS
-                            || self.is_user_word(candidate)
+                            || (self.is_user_word(candidate)
+                                && !self.learner.is_auto_user_word(&candidate.text))
                     }
                     CandidateKind::Sentence => {
                         candidate.text.chars().count() >= CHOSEN_WORD_MIN_CHARS

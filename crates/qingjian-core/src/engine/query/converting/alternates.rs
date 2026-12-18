@@ -74,7 +74,8 @@ impl Engine {
     }
 
     /// 词级首选（已确认覆盖整段输入）是否应留在本地整句前面：
-    /// 用户词只要选次不低于整句即优先；三字及以上词库词选得比整句多即优先；
+    /// 高意图用户词（用户逐字造词 / 云端词）选次不低于整句即优先（立即生效）；
+    /// 低意图系统自动造词、三字及以上词库词需选得比整句多才优先；
     /// 两字词库词至少选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次且多于整句时优先。
     pub(in crate::engine::query) fn chosen_word_beats_sentence(
         &self,
@@ -85,7 +86,7 @@ impl Engine {
         if candidate.kind != CandidateKind::Chinese {
             return false;
         }
-        if self.is_user_word(candidate) {
+        if self.is_user_word(candidate) && !self.learner.is_auto_user_word(&candidate.text) {
             return chosen >= lead_choice;
         }
         let chars = candidate.text.chars().count();
@@ -93,6 +94,61 @@ impl Engine {
             chosen > lead_choice
         } else {
             chars == 2 && chosen >= CHOSEN_TWO_CHAR_WORD_MIN_CHOICES && chosen > lead_choice
+        }
+    }
+
+    /// 个人 n-gram 单字拼句防劫持（`youpan → 有盘` 压过未选过的词库整词 `U盘`）：
+    /// 当短输入（2–3 音节）的最优路径全由单字拼成、个人 n-gram 从未见过该路径上的任何相邻词对、
+    /// 用户也没在该串下选过这条整句，而纯静态模型下原本命中一个非用户主词库整词（`word_count == 1`）
+    /// 且静态分明显领先单字拼句（`>= 3.0` nat，约 20 倍概率优势）时，
+    /// 不让单字 unigram 泄漏出来的整句把高频主词库整词（如 `U盘` / `合适` / `始终` / `优化`）挤下首位；
+    /// 而对静态本就势均力敌的常见口语双字（如 `驱邪` vs `去写`、`业态` vs `也太`）仍放行个人习惯。
+    pub(super) fn learned_chars_hijack_primary_word(
+        &self,
+        items: &[Candidate],
+        best: &crate::Segmentation,
+        conversion: &Conversion,
+    ) -> Option<String> {
+        /// 主词库整词相对单字拼句的纯静态领先门槛（nat）：超过该分差（约 20× 静态优势）才拦截未配对的个人单字泄漏。
+        const STATIC_WORD_OVER_CHARS_MARGIN: f64 = 3.0;
+
+        let len = best.syllables.len();
+        if !(2..=3).contains(&len)
+            || conversion.altered()
+            || conversion.word_count() < 2
+            || !conversion.words.iter().all(|w| w.text.chars().count() == 1)
+        {
+            return None;
+        }
+        let ngram = self.learner.user_ngram()?;
+        let keys = best.joined("");
+        if self.learner.choice_weight(&keys, &conversion.text) > 0 {
+            return None;
+        }
+        let has_seen_pair = conversion
+            .words
+            .windows(2)
+            .any(|pair| ngram.pair(Some(&pair[0].text), &pair[1].text) > 0);
+        if has_seen_pair {
+            return None;
+        }
+        let has_whole_primary_word = items.iter().any(|c| {
+            c.kind == CandidateKind::Chinese
+                && c.syllables.len() == len
+                && self.in_non_user_primary_dictionary(&c.text, &c.syllables)
+        });
+        if !has_whole_primary_word {
+            return None;
+        }
+        let static_best = self.convert_sentence_static_guarded(best, false, false)?;
+        if !static_best.has_placeholder()
+            && static_best.word_count() == 1
+            && self.in_non_user_primary_dictionary(&static_best.text, &static_best.syllables)
+            && static_best.static_score - conversion.static_score >= STATIC_WORD_OVER_CHARS_MARGIN
+        {
+            Some(static_best.text)
+        } else {
+            None
         }
     }
 

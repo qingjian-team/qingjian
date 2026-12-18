@@ -237,6 +237,170 @@ fn choice_window_keeps_trailing_whole_word_behind_sentence_pool() {
 }
 
 #[test]
+fn unpaired_learned_single_chars_do_not_outrank_primary_dict_word() {
+    // 个人 n-gram 只有未配对的单字频次（`X → 盘` 与 `<s> → 有`，无 `有 → 盘`）时，
+    // 单字拼出的整句「有盘」不得压过静态明显占优的主词库整词「U盘」。
+    struct MixedLearner {
+        ngram: crate::sentence::UserNgram,
+    }
+    impl Learner for MixedLearner {
+        fn record(&mut self, _candidate: &crate::Candidate) {}
+        fn weight(&self, _text: &str) -> u32 {
+            0
+        }
+        fn user_ngram(&self) -> Option<&crate::sentence::UserNgram> {
+            Some(&self.ngram)
+        }
+    }
+    let dict = Dictionary::parse("U盘\tyou pan\t50000\n有\tyou\t80000\n盘\tpan\t5000\n").unwrap();
+    let mut ngram = crate::sentence::UserNgram::default();
+    ngram.record_times(
+        crate::sentence::Context {
+            previous: None,
+            earlier: None,
+        },
+        "有",
+        50,
+    );
+    for _ in 0..30 {
+        ngram.record_times(
+            crate::sentence::Context {
+                previous: Some("看"),
+                earlier: None,
+            },
+            "盘",
+            2,
+        );
+    }
+    let mut engine = Engine::new(dict).with_learner(Box::new(MixedLearner { ngram }));
+    engine.set_input("youpan");
+    let top = engine.query().unwrap().candidates.items[0].text.clone();
+    assert_eq!(
+        top, "U盘",
+        "未配对的个人单字 n-gram 不得把主词库整词 U盘 挤下首位"
+    );
+
+    // 一旦用户确实连续打过「有 → 盘」，则允许「有盘」胜出
+    let mut paired_ngram = crate::sentence::UserNgram::default();
+    paired_ngram.record_times(
+        crate::sentence::Context {
+            previous: None,
+            earlier: None,
+        },
+        "有",
+        50,
+    );
+    paired_ngram.record_times(
+        crate::sentence::Context {
+            previous: Some("有"),
+            earlier: None,
+        },
+        "盘",
+        50,
+    );
+    let dict2 = Dictionary::parse("U盘\tyou pan\t50000\n有\tyou\t80000\n盘\tpan\t5000\n").unwrap();
+    let mut engine2 = Engine::new(dict2).with_learner(Box::new(MixedLearner {
+        ngram: paired_ngram,
+    }));
+    engine2.set_input("youpan");
+    let top2 = engine2.query().unwrap().candidates.items[0].text.clone();
+    assert_eq!(top2, "有盘");
+}
+
+#[test]
+fn skipping_mislearned_user_word_demotes_it_and_promotes_real_sentence() {
+    use std::collections::HashMap;
+    struct SkipLearner {
+        words: Dictionary,
+        counts: HashMap<String, u32>,
+        choices: HashMap<(String, String), u32>,
+    }
+    impl Learner for SkipLearner {
+        fn record(&mut self, candidate: &crate::Candidate) {
+            *self.counts.entry(candidate.text.clone()).or_default() += 1;
+        }
+        fn weight(&self, text: &str) -> u32 {
+            self.counts.get(text).copied().unwrap_or(0)
+        }
+        fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
+            *self
+                .choices
+                .entry((input.to_owned(), text.to_owned()))
+                .or_default() += 1;
+        }
+        fn choice_weight(&self, input: &str, text: &str) -> u32 {
+            self.choices
+                .get(&(input.to_owned(), text.to_owned()))
+                .copied()
+                .unwrap_or(0)
+        }
+        fn user_words(&self) -> Option<&Dictionary> {
+            Some(&self.words)
+        }
+        fn has_user_word(&self, text: &str) -> bool {
+            text == "钢网说了"
+        }
+        fn penalize_skipped(&mut self, input: &str, text: &str) -> crate::engine::SkippedDelta {
+            let mut choice_delta = 0;
+            let mut count_delta = 0;
+            if let Some(c) = self.choices.get_mut(&(input.to_owned(), text.to_owned())) {
+                let prev = *c;
+                *c /= 2;
+                choice_delta = prev - *c;
+            }
+            if let Some(w) = self.counts.get_mut(text) {
+                let prev = *w;
+                *w /= 2;
+                count_delta = prev - *w;
+            }
+            crate::engine::SkippedDelta {
+                choice_delta,
+                count_delta,
+                prev_last_used: 0,
+            }
+        }
+        fn restore_skipped(&mut self, input: &str, text: &str, delta: crate::engine::SkippedDelta) {
+            if delta.choice_delta > 0 {
+                *self
+                    .choices
+                    .entry((input.to_owned(), text.to_owned()))
+                    .or_default() += delta.choice_delta;
+            }
+            if delta.count_delta > 0 {
+                *self.counts.entry(text.to_owned()).or_default() += delta.count_delta;
+            }
+        }
+    }
+    let dict = Dictionary::parse(
+        "刚\tgang\t50000\n忘\twang\t40000\n说了\tshuo le\t60000\n钢网\tgang wang\t2000\n",
+    )
+    .unwrap();
+    let mut counts = HashMap::new();
+    counts.insert("钢网说了".to_owned(), 4);
+    let mut choices = HashMap::new();
+    choices.insert(("gangwangshuole".to_owned(), "钢网说了".to_owned()), 3);
+    let learner = SkipLearner {
+        words: Dictionary::parse("钢网说了\tgang wang shuo le\t100\n").unwrap(),
+        counts,
+        choices,
+    };
+    let mut engine = Engine::new(dict).with_learner(Box::new(learner));
+
+    // 连续两次跳过首位误学自造词「钢网说了」，改选第 2 位真整句「刚忘说了」
+    for _ in 0..2 {
+        engine.set_input("gangwangshuole");
+        let items = engine.query().unwrap().candidates.items;
+        assert_eq!(items[0].text, "钢网说了");
+        let real = items.into_iter().find(|c| c.text == "刚忘说了").unwrap();
+        engine.commit(&real);
+    }
+    // 第 3 次输入「刚忘说了」已自动夺回首位
+    engine.set_input("gangwangshuole");
+    let top = engine.query().unwrap().candidates.items[0].text.clone();
+    assert_eq!(top, "刚忘说了", "跳过 2 次后误学自造词应自动退位");
+}
+
+#[test]
 fn personal_ngram_boost_on_lead_does_not_prune_valid_static_alternate() {
     struct BoostedNgramLearner {
         ngram: crate::sentence::UserNgram,
@@ -291,6 +455,94 @@ fn personal_ngram_boost_on_lead_does_not_prune_valid_static_alternate() {
 }
 
 #[test]
+fn choice_model_scores_demoted_single_char_sentence_fairly_against_primary_word() {
+    struct UnpairedNgramLearner {
+        ngram: crate::sentence::UserNgram,
+    }
+    impl Learner for UnpairedNgramLearner {
+        fn record(&mut self, _candidate: &crate::Candidate) {}
+        fn weight(&self, _text: &str) -> u32 {
+            0
+        }
+        fn user_ngram(&self) -> Option<&crate::sentence::UserNgram> {
+            Some(&self.ngram)
+        }
+    }
+
+    struct NeutralChoice;
+    impl ChoiceModel for NeutralChoice {
+        fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
+            (syllables.concat() == keys).then(|| vec![1; syllables.len()])
+        }
+        fn letter_units(&self, _keys: &str) -> Vec<u32> {
+            vec![1]
+        }
+        fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
+            vec![0.0; texts.len()]
+        }
+    }
+
+    struct StaticModel;
+    impl crate::sentence::LanguageModel for StaticModel {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "U盘") => Some(-7.0),
+                (None, "有") => Some(-4.5),
+                (Some("有"), "盘") | (None, "盘") => Some(-6.5),
+                _ => None,
+            }
+        }
+        fn is_empty(&self) -> bool {
+            false
+        }
+    }
+
+    let dict = Dictionary::parse("U盘\tyou pan\t50000\n有\tyou\t80000\n盘\tpan\t5000\n").unwrap();
+    let mut ngram = crate::sentence::UserNgram::default();
+    ngram.record_times(
+        crate::sentence::Context {
+            previous: None,
+            earlier: None,
+        },
+        "有",
+        100,
+    );
+    ngram.record_times(
+        crate::sentence::Context {
+            previous: Some("一"),
+            earlier: None,
+        },
+        "盘",
+        100,
+    );
+    // 防劫持护栏把主词库词「U盘」放回首位、单字整句「有盘」退至次位后，
+    // 选词重排中次位整句不再享半价负 LM 折扣，模型概率持平时「U盘」稳居首位。
+    let mut engine = Engine::new(dict)
+        .with_language_model(Box::new(StaticModel))
+        .with_learner(Box::new(UnpairedNgramLearner { ngram }));
+    engine.set_choice_model(Some(Arc::new(NeutralChoice)));
+    engine.set_input("youpan");
+    let _ = engine.query().unwrap();
+    settle(&mut engine);
+    let texts: Vec<String> = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .map(|c| c.text)
+        .collect();
+    assert_eq!(
+        texts[0], "U盘",
+        "选词模型概率持平时，退至次位的单字整句不得靠半价 LM 折扣反超首位主词库词: {texts:?}"
+    );
+    assert_eq!(
+        texts[1], "有盘",
+        "被拦下的单字整句仍应留在次位供备选: {texts:?}"
+    );
+}
+
+#[test]
 fn trailing_single_initial_user_word_does_not_vaporize_sentence() {
     // 末尾只敲到落单声母（`gangwangshuol`）且仅命中用户自造词时不得早退，
     // 仍应继续生成真整句「刚忘说了」放在前排，避免用户词蒸发真整句。
@@ -319,4 +571,184 @@ fn trailing_single_initial_user_word_does_not_vaporize_sentence() {
         texts.iter().take(2).any(|text| text == "刚忘说了"),
         "末尾落单声母下仅命中用户自造词时不得蒸发真整句「刚忘说了」: {texts:?}"
     );
+}
+
+#[test]
+fn pick_char_does_not_penalize_lead_and_backspace_restores_skipped_penalty() {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct State {
+        counts: HashMap<String, u32>,
+        choices: HashMap<(String, String), u32>,
+    }
+    struct ObservableSkipLearner {
+        words: Dictionary,
+        state: Arc<Mutex<State>>,
+    }
+    impl Learner for ObservableSkipLearner {
+        fn record(&mut self, candidate: &crate::Candidate) {
+            *self
+                .state
+                .lock()
+                .unwrap()
+                .counts
+                .entry(candidate.text.clone())
+                .or_default() += 1;
+        }
+        fn unrecord(&mut self, text: &str) {
+            if let Some(c) = self.state.lock().unwrap().counts.get_mut(text) {
+                *c = c.saturating_sub(1);
+            }
+        }
+        fn weight(&self, text: &str) -> u32 {
+            self.state
+                .lock()
+                .unwrap()
+                .counts
+                .get(text)
+                .copied()
+                .unwrap_or(0)
+        }
+        fn record_choice(&mut self, input: &str, _reading: &str, text: &str) {
+            *self
+                .state
+                .lock()
+                .unwrap()
+                .choices
+                .entry((input.to_owned(), text.to_owned()))
+                .or_default() += 1;
+        }
+        fn unrecord_choice(&mut self, input: &str, _reading: &str, text: &str) {
+            if let Some(c) = self
+                .state
+                .lock()
+                .unwrap()
+                .choices
+                .get_mut(&(input.to_owned(), text.to_owned()))
+            {
+                *c = c.saturating_sub(1);
+            }
+        }
+        fn choice_weight(&self, input: &str, text: &str) -> u32 {
+            self.state
+                .lock()
+                .unwrap()
+                .choices
+                .get(&(input.to_owned(), text.to_owned()))
+                .copied()
+                .unwrap_or(0)
+        }
+        fn user_words(&self) -> Option<&Dictionary> {
+            Some(&self.words)
+        }
+        fn has_user_word(&self, text: &str) -> bool {
+            text == "钢网说了"
+        }
+        fn penalize_skipped(&mut self, input: &str, text: &str) -> crate::engine::SkippedDelta {
+            let mut state = self.state.lock().unwrap();
+            let mut choice_delta = 0;
+            let mut count_delta = 0;
+            if let Some(c) = state.choices.get_mut(&(input.to_owned(), text.to_owned())) {
+                let prev = *c;
+                *c /= 2;
+                choice_delta = prev - *c;
+            }
+            if let Some(w) = state.counts.get_mut(text) {
+                let prev = *w;
+                *w /= 2;
+                count_delta = prev - *w;
+            }
+            crate::engine::SkippedDelta {
+                choice_delta,
+                count_delta,
+                prev_last_used: 0,
+            }
+        }
+        fn restore_skipped(&mut self, input: &str, text: &str, delta: crate::engine::SkippedDelta) {
+            let mut state = self.state.lock().unwrap();
+            if delta.choice_delta > 0 {
+                *state
+                    .choices
+                    .entry((input.to_owned(), text.to_owned()))
+                    .or_default() += delta.choice_delta;
+            }
+            if delta.count_delta > 0 {
+                *state.counts.entry(text.to_owned()).or_default() += delta.count_delta;
+            }
+        }
+    }
+
+    let dict = Dictionary::parse(
+        "刚\tgang\t50000\n忘\twang\t40000\n说了\tshuo le\t60000\n钢网\tgang wang\t2000\n",
+    )
+    .unwrap();
+    let state = Arc::new(Mutex::new(State::default()));
+    {
+        let mut s = state.lock().unwrap();
+        s.counts.insert("钢网说了".to_owned(), 4);
+        s.choices
+            .insert(("gangwangshuole".to_owned(), "钢网说了".to_owned()), 3);
+    }
+    let learner = ObservableSkipLearner {
+        words: Dictionary::parse("钢网说了\tgang wang shuo le\t100\n").unwrap(),
+        state: Arc::clone(&state),
+    };
+    let mut engine = Engine::new(dict).with_learner(Box::new(learner));
+
+    // 1. 以词定字（pick_char）从首位词挑出首字：不得把首位词当「跳过」降权
+    engine.set_input("gangwangshuole");
+    let items = engine.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "钢网说了");
+    let picked = engine.pick_char(&items[0], 0).unwrap();
+    engine.commit(&picked);
+    {
+        let s = state.lock().unwrap();
+        assert_eq!(
+            s.choices
+                .get(&("gangwangshuole".to_owned(), "钢网说了".to_owned())),
+            Some(&3),
+            "以词定字不应触发 Skip Decay"
+        );
+        assert_eq!(s.counts.get("钢网说了"), Some(&4));
+    }
+
+    // 2. 误选第 2 位「刚忘说了」触发降权后，立刻退格删掉并重选回「钢网说了」，原权重应完整还原
+    engine.clear();
+    engine.set_input("gangwangshuole");
+    let items = engine.query().unwrap().candidates.items;
+    let lead = items[0].clone();
+    let second = items.into_iter().find(|c| c.text == "刚忘说了").unwrap();
+    engine.commit(&second);
+    {
+        let s = state.lock().unwrap();
+        assert_eq!(
+            s.choices
+                .get(&("gangwangshuole".to_owned(), "钢网说了".to_owned())),
+            Some(&1)
+        );
+        assert_eq!(s.counts.get("钢网说了"), Some(&2));
+    }
+    for _ in 0..4 {
+        engine.note_backspace();
+    }
+    engine.set_input("gangwangshuole");
+    let _ = engine.query().unwrap();
+    engine.commit(&lead);
+    {
+        let s = state.lock().unwrap();
+        // 还原回 3 再加上本次选回 +1 = 4；词频还原回 4 再 +1 = 5
+        assert_eq!(
+            s.choices
+                .get(&("gangwangshuole".to_owned(), "钢网说了".to_owned())),
+            Some(&4),
+            "退格撤回后被误扣的选择权重应精确还原"
+        );
+        assert_eq!(
+            s.counts.get("钢网说了"),
+            Some(&5),
+            "退格撤回后被误扣的词频应精确还原"
+        );
+    }
 }

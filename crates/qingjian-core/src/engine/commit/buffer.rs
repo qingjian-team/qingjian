@@ -12,6 +12,16 @@ impl Engine {
     /// 不超过 `max_chars` 字就记成用户词，下次整段或它的简拼打出来直接排第一（整句也是：
     /// `xiaomingqulexuexiao` 逐字选出 晓铭去了学校，之后 `xmqlxx` 也出它）。返回记下的选择，撤销时退回。
     pub(in crate::engine) fn finish_buffer(&mut self, max_chars: usize) -> Option<BufferPhrase> {
+        self.finish_buffer_with(max_chars, false)
+    }
+
+    /// 同 [`Self::finish_buffer`]；`auto` 为真时按低意图系统自动造词入库（整句一次按空格顺带合成），
+    /// 为假时按高意图用户自造词入库（用户逐字/逐词挑出，立即生效并高权重保活）。
+    pub(in crate::engine) fn finish_buffer_with(
+        &mut self,
+        max_chars: usize,
+        auto: bool,
+    ) -> Option<BufferPhrase> {
         // 这段拼音中途改过输入（组句里退格、删音节）：用户换过主意，前后的词不是一次连续
         // 输入选出来的，整段合成词作废（issue #1024）
         if self.chain.edited() {
@@ -53,9 +63,14 @@ impl Engine {
         let created = !self.knows_word(&candidate)
             && self.learner.choice_weight(&key, &candidate.text) >= AUTO_WORD_THRESHOLD_SAME_BUFFER;
         if created {
-            tracing::debug!(text = %candidate.text, "buffer phrase learned as a user word");
-            self.learner
-                .learn_word(&candidate.text, &candidate.syllables);
+            tracing::debug!(text = %candidate.text, auto, "buffer phrase learned as a user word");
+            if auto {
+                self.learner
+                    .learn_auto_word(&candidate.text, &candidate.syllables);
+            } else {
+                self.learner
+                    .learn_word(&candidate.text, &candidate.syllables);
+            }
             // 逐字选出来就是用户要的这个词：算选过一次，排序与整句词图里都有它的选择加分
             self.learner.record(&candidate);
         }

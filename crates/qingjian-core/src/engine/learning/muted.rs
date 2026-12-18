@@ -1,6 +1,6 @@
 use qingjian_dictionary::{CodeTable, Dictionary, WordList};
 
-use super::{Forgotten, Learner};
+use super::{Forgotten, Learner, SkippedDelta};
 use crate::candidate::Candidate;
 use crate::sentence::{Context, UserNgram};
 
@@ -115,6 +115,34 @@ impl Learner for MutedLearner {
     fn learn_word(&mut self, text: &str, syllables: &[String]) {
         if !self.muted() {
             self.inner.learn_word(text, syllables);
+        }
+    }
+
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        if !self.muted() {
+            self.inner.learn_auto_word(text, syllables);
+        }
+    }
+
+    fn is_auto_user_word(&self, text: &str) -> bool {
+        self.inner.is_auto_user_word(text)
+    }
+
+    fn has_user_word(&self, text: &str) -> bool {
+        self.inner.has_user_word(text)
+    }
+
+    fn penalize_skipped(&mut self, input: &str, text: &str) -> SkippedDelta {
+        if !self.muted() {
+            self.inner.penalize_skipped(input, text)
+        } else {
+            SkippedDelta::default()
+        }
+    }
+
+    fn restore_skipped(&mut self, input: &str, text: &str, delta: SkippedDelta) {
+        if !self.muted() {
+            self.inner.restore_skipped(input, text, delta);
         }
     }
 

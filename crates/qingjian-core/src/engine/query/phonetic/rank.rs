@@ -41,9 +41,16 @@ impl Engine {
         } = lookup_out;
 
         // 盖住整段的用户词当作在这串键下选过一次（自造词选一次之后用简拼 `ss` 的 屎山 也排在前面），
-        // 只取用得最多的几个：简拼能对上十几个自造词，全提上来又会把单字挤到几页之后
+        // 只取用得最多的几个：简拼能对上十几个自造词，全提上来又会把单字挤到几页之后；高意图用户词优先于系统自动造词
         let mut lifted: Vec<(&str, &str)> = user_words.into_iter().collect();
-        lifted.sort_by_key(|&(text, pinyin)| (Reverse(self.learner.weight(text)), text, pinyin));
+        lifted.sort_by_key(|&(text, pinyin)| {
+            (
+                self.learner.is_auto_user_word(text),
+                Reverse(self.learner.weight(text)),
+                text,
+                pinyin,
+            )
+        });
         lifted.truncate(ranking::USER_WORDS_BEFORE_SINGLES);
 
         let start = Instant::now();
