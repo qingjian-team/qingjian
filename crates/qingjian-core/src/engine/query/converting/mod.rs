@@ -173,6 +173,19 @@ impl Engine {
                 for (offset, candidate) in ordered.into_iter().enumerate() {
                     items.insert((position + offset).min(items.len()), candidate);
                 }
+                // 句末英文尾段虽然在静态比分里落败，但该英文词在用户的个人英文词表里至少用过 2 次
+                // 且满足长尾/缩写资格时，补一条混输整句到第 2 位作为备选，方便一键选中并记住该中英组合。
+                if let Some(tail) = english_tail
+                    && tail.personal_fallback
+                    && tail.competes_with_correction
+                    && let Some(head_segs) = self.segment_for_english_tail(&keys[..tail.head_len])
+                    && let Some(head) = self.sentence_segmentation(&head_segs, typos)
+                    && let Some(mixed) = self.mixed_sentence(head, tail, typos)
+                    && !items.iter().any(|c| c.text == mixed.text)
+                {
+                    let insert_at = (leading_english(items) + 1).min(items.len());
+                    items.insert(insert_at, mixed);
+                }
             }
         }
     }

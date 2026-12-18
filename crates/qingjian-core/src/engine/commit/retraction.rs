@@ -80,6 +80,9 @@ impl Engine {
         let Some(index) = self.recent_commits.iter().rposition(|c| {
             c.is_erased()
                 && (c.same_input(input)
+                    || c.phrase
+                        .as_ref()
+                        .is_some_and(|p| !p.key.is_empty() && p.key == input)
                     || (!reading.is_empty() && c.input == reading)
                     || (!syllables.is_empty()
                         && !is_retyped(&c.input, input)

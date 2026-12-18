@@ -68,7 +68,7 @@ pub fn suggest(
 }
 
 /// 词表里的写法按敲的大小写调整：全大写就全大写，首字母大写就首字母大写，其余照词表（iPhone 仍是 iPhone）。
-fn adapt_case(word: &str, typed: &str) -> String {
+pub(crate) fn adapt_case(word: &str, typed: &str) -> String {
     let mut chars = typed.chars();
     let first_upper = chars.next().is_some_and(|c| c.is_ascii_uppercase());
     let rest_upper = typed.len() >= 2 && typed.chars().all(|c| !c.is_ascii_lowercase());
@@ -85,6 +85,20 @@ fn adapt_case(word: &str, typed: &str) -> String {
     } else {
         word.to_owned()
     }
+}
+
+/// 中英混输里按用户显式 Shift 敲出的大小写适配英文词：
+/// - 未敲任何大写（全小写）：原样保留词表/个人表规范写法（`id` → `ID`、`iphone` → `iPhone`）；
+/// - 敲了大写且与词表字母序列完全同形（如 `wodeId` / `wodeID` / `woyongMAC` / `GitHubzhanghao`）：
+///   直接尊重用户主动按 Shift 敲出的精确大小写；否则回退到 [`adapt_case`]。
+pub(crate) fn adapt_mixed_case(word: &str, typed: &str) -> String {
+    if !typed.bytes().any(|b| b.is_ascii_uppercase()) {
+        return word.to_owned();
+    }
+    if typed.eq_ignore_ascii_case(word) {
+        return typed.to_owned();
+    }
+    adapt_case(word, typed)
 }
 
 #[cfg(test)]

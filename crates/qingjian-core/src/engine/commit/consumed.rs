@@ -75,9 +75,9 @@ impl Engine {
             let tail_key = self.choice_input_key(&keys[head.head_len..]);
             return (keys.len(), format!("{}{tail_key}", &keys[..head.head_len]));
         }
-        // 双拼句末中英混输（`woderust` → 我的rust）：候选音节最后一项是尾段英文原字母，
-        // 上屏吃掉整段双拼头 + 英文尾，学习键记为「头段解码全拼 + 英文尾」。
-        if self.shuangpin.is_some()
+        // 句末中英混输（`woderust` → 我的rust、`duanhash` → 短hash）：候选音节最后一项是尾段英文原字母，
+        // 上屏吃掉整段拼音头 + 英文尾，学习键记为「头段全拼 + 英文尾」（不落入整段纠错对齐）。
+        if !self.zhuyin
             && candidate.kind == crate::candidate::CandidateKind::Sentence
             && let Some(tail) = self.split_english_tail(keys)
             && candidate

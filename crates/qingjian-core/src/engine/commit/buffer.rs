@@ -84,4 +84,48 @@ impl Engine {
             created,
         })
     }
+
+    /// 同一段输入分几次选完、以英文词结尾（如 `duanhash` 先选 `短` 再选 `hash`）：
+    /// 若前面选的中文音节拼上这个英文词正好等于整段学习键，把 `("duanhash", "短hash")` 记入选择记忆，
+    /// 下次直接敲 `duanhash` 时中英混输即可直接胜出并沿用该中文写法；退格撤回时一并退掉。
+    pub(in crate::engine) fn finish_mixed_english_buffer(
+        &mut self,
+        english_word: &str,
+    ) -> Option<BufferPhrase> {
+        if self.chain.edited() || english_word.is_empty() {
+            return None;
+        }
+        let words = self.chain.buffer_words();
+        if words.is_empty() {
+            return None;
+        }
+        let key = self.chain.buffer_key().to_owned();
+        if key.is_empty() {
+            return None;
+        }
+        let chinese_syllables: String = words
+            .iter()
+            .flat_map(|(_, s)| s.iter().map(String::as_str))
+            .collect();
+        let expected_key = format!("{chinese_syllables}{}", english_word.to_ascii_lowercase());
+        if expected_key != key {
+            return None;
+        }
+        let chinese_text: String = words.iter().map(|(t, _)| t.as_str()).collect();
+        let mixed_text = format!("{chinese_text}{english_word}");
+        if mixed_text.chars().count() > crate::engine::BUFFER_PHRASE_MAX_CHARS {
+            return None;
+        }
+        self.learner.record_choice(&key, "", &mixed_text);
+        tracing::debug!(key, text = %mixed_text, "recorded mixed chinese-english choice from buffer");
+        Some(BufferPhrase {
+            key,
+            choice: Choice {
+                reading: String::new(),
+                text: mixed_text,
+                abbreviation: String::new(),
+            },
+            created: false,
+        })
+    }
 }

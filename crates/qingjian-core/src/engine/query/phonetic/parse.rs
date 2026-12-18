@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use crate::correction::Correction;
 use crate::engine::decoded::EngineDecoded;
 use crate::engine::query::EnglishTail;
+use crate::engine::query::english_mix::MixedTailVerdict;
 use crate::engine::query::phonetic::phonetic_span;
 use crate::{CandidateList, Engine, ParseError, Query, Segmentation, Timings, correction};
 
@@ -66,14 +67,23 @@ impl Engine {
         // 末尾是英文词（`woxiangxuehaorust` / 双拼 `woderust`）：拼音候选与整句只按头段算，尾段整个跟在整句后面。
         // 整段也能读成拼音时（`database`、`…rust` 当简拼）两种读法比分，英文赢了才按头段算，
         // 输了整段按拼音读、英文读法排在拼音整句后面
-        let english_tail = if !self.zhuyin {
+        let mut english_tail = if !self.zhuyin {
             self.split_english_tail(keys)
         } else {
             None
         };
-        let head_wins = english_tail
-            .as_ref()
-            .is_some_and(|t| !t.competes || self.mixed_beats_plain(keys, t));
+        let head_wins = match english_tail.as_mut() {
+            Some(tail) if !tail.competes => true,
+            Some(tail) => match self.compare_mixed_tail(keys, tail) {
+                MixedTailVerdict::Wins => true,
+                MixedTailVerdict::CloseLoss => false,
+                MixedTailVerdict::ClearLoss => {
+                    tail.personal_fallback = false;
+                    false
+                }
+            },
+            None => false,
+        };
         // 开头是英文词、后接完整拼音（`firefoxliulanqi` → Firefox浏览器、`githubvhhc` → GitHub账号）：
         // 句末英文未胜出且不在辅码筛词态时尝试，胜出则走独立分支，避免把尾段拼音词裸放到头段导致上屏消费错位
         if !head_wins

@@ -368,6 +368,7 @@ impl Engine {
         if candidate.kind != CandidateKind::Code {
             self.chain.clear_code_words();
         }
+        let mut mixed_english_phrase = None;
         match candidate.kind {
             CandidateKind::Code => {
                 self.record_word(
@@ -435,8 +436,13 @@ impl Engine {
                 }
                 None => self.chain.reset(),
             },
-            CandidateKind::English
-            | CandidateKind::Shortcut
+            CandidateKind::English => {
+                if split && !buffer_left {
+                    mixed_english_phrase = self.finish_mixed_english_buffer(&candidate.text);
+                }
+                self.chain.reset();
+            }
+            CandidateKind::Shortcut
             | CandidateKind::Custom(_)
             | CandidateKind::Emoji
             | CandidateKind::Kaomoji
@@ -444,7 +450,9 @@ impl Engine {
         }
         // 这段拼音上屏完了：分几次选完的合起来看；一次选中的整句或生成整句只把由多个多字词拼成的短句
         // （陌生词 交易中心 = 交易 + 中心）合成用户词，带单字的（想开发、未侵权）不进用户词表，避免词表膨胀
-        let phrase = if buffer_left {
+        let phrase = if mixed_english_phrase.is_some() {
+            mixed_english_phrase
+        } else if buffer_left {
             None
         } else if split {
             self.finish_buffer_with(BUFFER_PHRASE_MAX_CHARS, false)
@@ -469,6 +477,11 @@ impl Engine {
             candidate.kind,
             CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
         );
+        let max_choice_chars = if candidate.text.bytes().any(|b| b.is_ascii_alphabetic()) {
+            BUFFER_PHRASE_MAX_CHARS
+        } else {
+            SENTENCE_WORD_MAX_CHARS
+        };
         if !recorded_choice
             && (picked_non_lead || skipped_user_word)
             && !buffer_left
@@ -478,7 +491,7 @@ impl Engine {
                 CandidateKind::Sentence | CandidateKind::Generated
             )
             && !input.is_empty()
-            && candidate.text.chars().count() <= SENTENCE_WORD_MAX_CHARS
+            && candidate.text.chars().count() <= max_choice_chars
         {
             self.learner
                 .record_choice(&input, &reading, &candidate.text);
@@ -486,14 +499,15 @@ impl Engine {
         }
         self.punctuation.note_committed(&candidate.text);
         self.note_text(&candidate.text);
-        let learned = matches!(
-            candidate.kind,
-            CandidateKind::Chinese
-                | CandidateKind::Code
-                | CandidateKind::Cloud
-                | CandidateKind::Sentence
-                | CandidateKind::Generated
-        );
+        let learned = phrase.is_some()
+            || matches!(
+                candidate.kind,
+                CandidateKind::Chinese
+                    | CandidateKind::Code
+                    | CandidateKind::Cloud
+                    | CandidateKind::Sentence
+                    | CandidateKind::Generated
+            );
         // 自动空格补在上屏文本里，退格撤销按补过空格的字数数；自定义短语与快捷候选是用户 / 规则给定的原文，不改
         let verbatim = matches!(
             candidate.kind,
