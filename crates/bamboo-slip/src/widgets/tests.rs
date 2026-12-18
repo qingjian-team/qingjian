@@ -797,3 +797,85 @@ fn revealing_into_a_scroller_keeps_clear_of_its_obscured_top() {
     let (_, top, _, _) = interaction.rect(row).unwrap();
     assert!((top - 50.0).abs() < 0.5, "row at {top}");
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum StepMsg {
+    Edit(Edit),
+    Dec,
+    Inc,
+}
+
+/// 步进框打开 `editable(true)` 时支持点击直接键盘输入，且 ↑↓ 键仍能冒泡步进；
+/// 关掉 `editable(false)` 时退回只读步进，键盘输入文字不会生效。
+#[test]
+fn stepper_editable_toggle_controls_direct_typing_while_preserving_arrows() {
+    let mut text = TextPainter::new(FontLibrary::system("en").unwrap());
+    for editable in [true, false] {
+        let mut interaction = Interaction::<StepMsg>::new();
+        let edit = TextEdit::new("10");
+        let theme = WidgetTheme::new(WidgetColors::LIGHT, 1.0);
+        let mut ui = Ui::new(&interaction);
+        let root = crate::Stepper::new("10")
+            .width(180.0)
+            .editable(editable)
+            .build_editable(
+                &mut ui,
+                &theme,
+                "weight",
+                &edit,
+                StepMsg::Edit,
+                crate::StepperActions {
+                    decrease: StepMsg::Dec,
+                    increase: StepMsg::Inc,
+                    commit: None,
+                    cancel: None,
+                },
+            )
+            .unwrap();
+        let (mut scene, elements) = ui.finish();
+        layout(&mut scene, root, &mut text);
+        interaction.attach(&scene, root, elements).unwrap();
+
+        let stepper_key = Key::ROOT.child("weight");
+        let inc_key = stepper_key.child("increase");
+        let (ix, iy, iw, ih) = interaction.rect(inc_key).unwrap();
+        interaction.handle(&Event::PointerMoved {
+            x: ix + iw / 2.0,
+            y: iy + ih / 2.0,
+        });
+        interaction.handle(&Event::PointerDown);
+        assert_eq!(
+            interaction.handle(&Event::PointerUp).messages,
+            vec![StepMsg::Inc]
+        );
+
+        let target = if editable {
+            Key::ROOT.child((stepper_key, "input"))
+        } else {
+            stepper_key
+        };
+        let (x, y, w, h) = interaction.rect(target).unwrap();
+        interaction.handle(&Event::PointerMoved {
+            x: x + w / 2.0,
+            y: y + h / 2.0,
+        });
+        interaction.handle(&Event::PointerDown);
+        interaction.handle(&Event::PointerUp);
+
+        let typed = interaction.handle(&Event::Text(TextInput::Insert("5".to_owned())));
+        if editable {
+            assert_eq!(
+                typed.messages,
+                vec![StepMsg::Edit(Edit::Text(TextInput::Insert("5".to_owned())))]
+            );
+        } else {
+            assert!(typed.messages.is_empty());
+        }
+
+        let up = interaction.handle(&Event::Key(KeyPress::new(
+            KeyCode::ArrowUp,
+            Modifiers::default(),
+        )));
+        assert_eq!(up.messages, vec![StepMsg::Inc]);
+    }
+}

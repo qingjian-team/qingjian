@@ -70,7 +70,7 @@ pub use select::Select;
 pub use selector_bar::SelectorBar;
 pub use setting_row::SettingRow;
 pub use slider::Slider;
-pub use stepper::Stepper;
+pub use stepper::{Stepper, StepperActions};
 pub use suggestions::{Suggestion, Suggestions};
 pub use switch::Switch;
 pub use text_field::{Edit, Flow, FlowTarget, TextEdit, TextField, TextFlow};

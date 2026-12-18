@@ -55,6 +55,9 @@ pub struct TextField<'a> {
     /// 胶囊形圆角（Windows 11 标题栏正中的搜索框）。
     pill: bool,
 
+    /// 裸输入区：不画自己的底色、边框与聚焦下划线，交给外层复合控件（如 Fluent 步进框）统一绘制。
+    bare: bool,
+
     /// 多行时至少显示几行高（字多了往下长）。
     rows: usize,
 
@@ -76,6 +79,7 @@ impl<'a> TextField<'a> {
             icon: None,
             filled: false,
             pill: false,
+            bare: false,
             rows: 3,
             max_rows: None,
             disabled: false,
@@ -136,6 +140,15 @@ impl<'a> TextField<'a> {
     /// 胶囊形圆角（半圆两端，标题栏搜索框用）。
     pub fn pill(self) -> Self {
         Self { pill: true, ..self }
+    }
+
+    /// 裸输入区：外层复合控件自己负责边框与聚焦样式。
+    pub(crate) fn bare(self) -> Self {
+        Self {
+            bare: true,
+            width: None,
+            ..self
+        }
     }
 
     /// 多行（编辑状态要是 [`TextEdit::multiline`]）至少几行高。
@@ -263,8 +276,10 @@ impl<'a> TextField<'a> {
         } else {
             theme.px(theme.radius)
         };
-        let underline = theme.input_underline;
-        let paint = if self.pill {
+        let underline = theme.input_underline && !self.bare;
+        let paint = if self.bare {
+            Visual::Group
+        } else if self.pill {
             let fill = if focused {
                 colors.surface
             } else if state.hovered {
@@ -334,7 +349,9 @@ impl<'a> TextField<'a> {
                 &[],
             )?);
         }
-        let horizontal = if self.pill {
+        let horizontal = if self.bare {
+            4.0
+        } else if self.pill {
             14.0
         } else if self.filled {
             9.0
@@ -343,17 +360,31 @@ impl<'a> TextField<'a> {
         };
         let node = ui.scene().node(
             Style {
-                padding: padding(theme, vertical, horizontal),
+                padding: if self.bare {
+                    Rect {
+                        left: taffy::LengthPercentage::length(theme.px(11.0)),
+                        right: taffy::LengthPercentage::length(theme.px(4.0)),
+                        top: taffy::LengthPercentage::length(0.0),
+                        bottom: taffy::LengthPercentage::length(0.0),
+                    }
+                } else {
+                    padding(theme, vertical, horizontal)
+                },
                 size: size(self.width.map(|width| theme.px(width)), height),
                 min_size: Size {
-                    width: LengthPercentageAuto::auto(),
+                    width: if self.bare {
+                        LengthPercentageAuto::length(0.0)
+                    } else {
+                        LengthPercentageAuto::auto()
+                    },
                     height: LengthPercentageAuto::length(min_height),
                 },
                 max_size: Size {
                     width: LengthPercentageAuto::auto(),
                     height: max_height,
                 },
-                flex_shrink: 0.0,
+                flex_grow: if self.bare { 1.0 } else { 0.0 },
+                flex_shrink: if self.bare { 1.0 } else { 0.0 },
                 align_items: if multiline {
                     AlignItems::STRETCH
                 } else {
@@ -364,7 +395,9 @@ impl<'a> TextField<'a> {
             paint,
             &children,
         )?;
-        ui.fade(node, key, theme.hover, Easing::Ease);
+        if !self.bare {
+            ui.fade(node, key, theme.hover, Easing::Ease);
+        }
         if underline || self.pill {
             ui.scene().set_clip(node, radius);
         }
