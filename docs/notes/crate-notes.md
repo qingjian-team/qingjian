@@ -111,8 +111,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **自定义短语与快捷写法**
 
-- 短语按权重排（`weight` 1–999，缺省 10），`CandidateLayout` 按名次固定格子；0.3 之前的 `position`（1–9）读成 `11 − position`，保存时原地改写。
-  英文模式下也插（#763），但只插不含汉字的，否则中文短语会在英文模式按空格直接上屏。时间变量（#800、#1171）在插入时展开，`stored_text` 找回带变量的原文。
+- 短语支持权重（`weight` 1–999，缺省 10）、可选候选位置（`position` 1–9，留空排首位按权重降序；指定位置时按组插到对应 1-based 槽位，超出当前候选数顺延末尾不留空槽）与可选中文注释（`comment`），上限 `MAX_PHRASES`（10 万条）；`Engine` 内部按 `code` / `text` 建 O(1) 哈希索引，校验与去重均为 O(N)。
+  英文模式下也插（#763），但只插不含汉字的，否则中文短语会在英文模式按空格直接上屏。时间变量（#800、#1171）在插入时展开，`stored_text` 按展开文本反查带变量的原文，时间已经走过的按去掉数字与星期后的样子找。
+  0.3 之前只写 `position` 不写 `weight` 的条目读成权重 `11 − position`，不当固定候选位置。
+- `ChineseGlossary`：独立于外语学习译文的中文词条释义表（UTF-8 TSV，`词条<Tab>释义`），按简体词条 O(1) 查并填入 `Candidate::comment`（自定义短语自带 `comment` 优先，繁体输出开着时顺手转繁），关闭外语译文时同样展示。
 - `custom_phrase::merge_replacements` 把平台给的「输入码 → 短语」表（macOS 系统文本替换）并进来，Core 不管数据从哪来。
 - v 模式的剪贴板参数只在 `shortcut/clipboard.rs` 一处改写（`[general] v_mode_clipboard_cb` 缺省关）；Windows 用 `arboard` 读系统剪贴板，不读青简剪贴板的历史库，macOS、Linux 还是 `NoClipboard`。
 - v 模式日期的农历（`shortcut/lunar.rs`，换算只走 `lunar-lite`）与年号（`shortcut/reign.rs`）按输入精度给，插在前三条公历写法之后。年号表是 qingjian-dicts 的 `reigns`（八列 TSV，`dicts.lock` 装成 `data/generated/reigns.tsv`），壳在启动时 `Engine::load_reigns` 读一次，不热加载；Android 还没接。
@@ -283,7 +285,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-platform
 
-- `Config`：TOML 配置，首次运行写模板，`set_value` 用 toml_edit 原地改键保留注释（分节写成 `code.wubi86` 就是嵌套表）。导出导入（`config::transfer`）去掉 `[[custom_phrases]]`、`predict.api_key`、`status_bar.x/y`，导入时这几项保留本机原值；短语导入读不成 TOML 时按 Rime `custom_phrase.txt` 读。
+- `Config`：TOML 配置，首次运行写模板，`set_value` 用 toml_edit 原地改键保留注释（分节写成 `code.wubi86` 就是嵌套表）。导出导入（`config::transfer`）去掉 `[[custom_phrases]]`、`predict.api_key`、`status_bar.x/y`，导入时这几项保留本机原值。
+  自定义短语独立存于配置同目录 `custom-phrases.tsv`（6 列带转义 TSV，O(N) 读写，读到 `config.toml` 里的 `[[custom_phrases]]` 就并进来再移走，写错的条目与写错的行都留原处，文件读不了时拒绝保存），导入认青简 TSV、青简 TOML、「文字<Tab>输入码」2–5 列文本（Rime `custom_phrase.txt`）；自定义中文词条释义表存于同目录 `chinese-gloss.tsv`，三端热加载均独立监听这两个文件。
 - 按键配置：上屏键 `[shortcut] commit_candidate` / `commit_raw`（`CommitKeys::route`，Windows 与 Linux 共用，macOS 还没接；注音缺声调时空格仍先补一声，#1264）；
   二三候选直选 `[shortcut] select_second` / `select_third`（`QuickSelectKeys`，三端共用，两项相同时都失效，双拼占用 `;` 与辅码触发优先）；中英切换 `[shortcut] switch_mode` 与 `[general] english_mode`。
   只在组句时拿走的组合键（单字模式、按词跳、以词定字）的有效值由 `ShortcutConfig::single_chars_key` / `next_word_key` / `pick_char_key` 给，三个桌面壳共用：撞上别的组合键或「译词修饰键 + 数字」时让给对方，以词定字另让开单字模式、按词跳与所有翻页键。

@@ -140,6 +140,9 @@ pub struct Host {
     /// 用户 `glossaries/` 的文件快照：设置页下载装上释义表不改配置，靠它发现新表并重装。
     glossary_files: Vec<(PathBuf, Option<std::time::SystemTime>, u64)>,
 
+    /// 用户自定义中文词条释义表 `chinese-gloss.tsv` 的上次修改时间。
+    chinese_gloss_mtime: Option<std::time::SystemTime>,
+
     /// 候选词后面带上辅码（配置 `[general] aux_code_show`）。
     pub aux_code_show: bool,
 

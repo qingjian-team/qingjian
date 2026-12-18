@@ -48,6 +48,8 @@ impl Router {
             applied_config: config.clone(),
             scheme_files: Vec::new(),
             last_mtime: mtime(&config_path),
+            phrases_mtime: mtime(&qingjian_platform::phrases_path(&config_path)),
+            chinese_gloss_mtime: mtime(&qingjian_platform::chinese_gloss_path(&config_path)),
             config_path,
             last_check: Instant::now(),
             root,

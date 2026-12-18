@@ -93,6 +93,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     engine
         .set_custom_phrases(config.custom_phrases.clone())
         .map_err(std::io::Error::other)?;
+    engine.set_chinese_glossary(qingjian_platform::load_chinese_glossary(&config_path));
     let usage_path = user.records().join(qingjian_predict::API_USAGE_FILE);
     assembly::attach_cloud(&mut engine, &config.predict, Some(usage_path));
     engine.log_session(env!("CARGO_PKG_VERSION"), "linux");

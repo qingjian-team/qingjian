@@ -35,6 +35,7 @@ impl Host {
             crate::imk::synthetic::request_access();
         }
         self.apply_custom_phrases(&config);
+        self.reload_chinese_glossary_if_changed(force);
         self.engine.set_mode_keys(config.shortcut.mode);
         self.engine.set_chinese_first(config.general.chinese_first);
         self.engine
@@ -237,7 +238,7 @@ impl Host {
         super::clipboard_process::sync(config.clipboard.enabled);
     }
 
-    /// 配置里的自定义短语，`[general] system_text_replacements` 开着时再并上系统的文本替换，一起推给 Engine。
+    /// 配置文件里的自定义短语，`[general] system_text_replacements` 开着时再并上系统的文本替换，一起推给 Engine。
     fn apply_custom_phrases(&mut self, config: &qingjian_platform::Config) {
         let phrases = if config.general.system_text_replacements {
             qingjian_core::custom_phrase::merge_replacements(
@@ -252,6 +253,23 @@ impl Host {
         if let Err(error) = self.engine.set_custom_phrases(phrases) {
             tracing::warn!(%error, "自定义短语配置未应用");
         }
+    }
+
+    /// 独立中文词条释义表 `chinese-gloss.tsv` 变化时热加载到引擎。
+    fn reload_chinese_glossary_if_changed(&mut self, force: bool) {
+        let Some(config_path) = self.settings.path().map(std::path::Path::to_path_buf) else {
+            return;
+        };
+        let current = std::fs::metadata(qingjian_platform::chinese_gloss_path(&config_path))
+            .and_then(|meta| meta.modified())
+            .ok();
+        if !force && current == self.chinese_gloss_mtime {
+            return;
+        }
+        self.chinese_gloss_mtime = current;
+        let glossary = qingjian_platform::load_chinese_glossary(&config_path);
+        tracing::info!(count = glossary.len(), "chinese glossary loaded");
+        self.engine.set_chinese_glossary(glossary);
     }
 
     /// 重读系统的文本替换（激活输入法时调，系统设置里改过就能跟上）；列表变了才重新套用短语。
@@ -305,6 +323,7 @@ impl Host {
             self.apply_config(false);
         }
         self.reload_aux_codes_if_changed();
+        self.reload_chinese_glossary_if_changed(false);
         if code_word_files() != self.code_word_files {
             let config = self.settings.config().clone();
             self.apply_scheme(&config);

@@ -124,6 +124,8 @@ impl Router {
         dirs: DataDirs,
     ) {
         let last_mtime = mtime(&config_path);
+        let phrases_mtime = mtime(&qingjian_platform::phrases_path(&config_path));
+        let chinese_gloss_mtime = mtime(&qingjian_platform::chinese_gloss_path(&config_path));
         let code_files = dirs.code_snapshot();
         let code_word_files = dirs.code_word_snapshot();
         let dictionary_files = dirs.dict_snapshot();
@@ -142,6 +144,8 @@ impl Router {
             code_files,
             code_word_files,
             last_mtime,
+            phrases_mtime,
+            chinese_gloss_mtime,
             applied_predict: config.predict.clone(),
             applied_dictionaries: config.dictionaries.clone(),
             applied_aux_code: config.aux_code.clone(),
@@ -198,6 +202,18 @@ impl Router {
             reload.last_mtime = current;
             changed
         };
+        let phrases_changed = {
+            let current = mtime(&qingjian_platform::phrases_path(&reload.config_path));
+            let changed = current != reload.phrases_mtime;
+            reload.phrases_mtime = current;
+            changed
+        };
+        let chinese_gloss_changed = {
+            let current = mtime(&qingjian_platform::chinese_gloss_path(&reload.config_path));
+            let changed = current != reload.chinese_gloss_mtime;
+            reload.chinese_gloss_mtime = current;
+            changed
+        };
         // 用户 `codes/` 或 `schemes/` 下的文件增删或更新（设置页刚导入 / 移除一张码表、改了辅码方案）：不必等配置改动，下一拍就生效
         let codes_changed = {
             let current = reload.dirs.code_snapshot();
@@ -215,8 +231,21 @@ impl Router {
         if codes_changed {
             self.reload_aux_codes();
         }
+        if chinese_gloss_changed {
+            self.engine
+                .set_chinese_glossary(qingjian_platform::load_chinese_glossary(&path));
+            tracing::info!("chinese glossary reloaded");
+        }
         self.reload_model_if_files_changed();
         if !config_changed {
+            if phrases_changed {
+                let phrases = qingjian_platform::load_phrases(&path);
+                if let Err(error) = self.engine.set_custom_phrases(phrases) {
+                    tracing::warn!(%error, "failed to reload custom phrases");
+                } else {
+                    tracing::info!("custom phrases reloaded");
+                }
+            }
             if words_changed && let Ok(config) = Config::load(&path) {
                 self.reload_schemes(&config);
             }

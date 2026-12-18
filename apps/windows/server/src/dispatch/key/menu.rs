@@ -190,11 +190,20 @@ impl Router {
         }
     }
 
-    /// 配置文件里的自定义短语；没有配置文件（测试）或读不了时为空。
+    /// 自定义短语文件里的列表；没有配置文件（测试）或文件不存在时为空。
+    /// 直接 O(N) 读独立 `custom-phrases.tsv`，避免右键菜单反复解析整份 `config.toml`。
     pub(super) fn configured_phrases(&self) -> Vec<qingjian_core::CustomPhrase> {
         self.config_path()
-            .and_then(|path| Config::load(path).ok())
-            .map(|config| config.custom_phrases)
+            .map(|path| {
+                let store = qingjian_platform::phrases_path(path);
+                if store.exists() {
+                    qingjian_platform::load_phrases(path)
+                } else {
+                    Config::load(path)
+                        .map(|config| config.custom_phrases)
+                        .unwrap_or_default()
+                }
+            })
             .unwrap_or_default()
     }
 

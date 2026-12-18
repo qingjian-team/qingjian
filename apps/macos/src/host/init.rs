@@ -185,6 +185,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             code_word_files: Vec::new(),
             dictionary_files: Vec::new(),
             glossary_files: glossary_files(),
+            chinese_gloss_mtime: None,
             aux_code_show: false,
             dictionary_list: Vec::new(),
             learning_language,

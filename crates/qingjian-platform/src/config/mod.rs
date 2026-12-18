@@ -3,11 +3,13 @@ mod apps;
 mod auto_phrase;
 mod aux_code;
 mod candidate_renderer;
+mod chinese_gloss;
 mod clipboard;
 mod code_rules;
 mod commit_key;
 mod dictionaries;
 mod emoji_count;
+mod file;
 mod font_size;
 mod general;
 mod highlight_keys;
@@ -42,6 +44,7 @@ use qingjian_predict::PredictConfig;
 use serde::{Deserialize, Serialize};
 use toml_edit::DocumentMut;
 
+use self::file::write_file;
 use crate::error::ConfigError;
 
 pub use appearance::Appearance;
@@ -52,6 +55,10 @@ pub use apps::{
 pub use auto_phrase::AutoPhraseConfig;
 pub use aux_code::AuxCodeConfig;
 pub use candidate_renderer::CandidateRenderer;
+pub use chinese_gloss::{
+    CHINESE_GLOSS_FILE, chinese_gloss_path, clear_chinese_glossary, import_chinese_glossary,
+    load_chinese_glossary,
+};
 pub use clipboard::{
     CLIPBOARD_HISTORY_LIMITS, ClipboardConfig, ClipboardEdge, DEFAULT_CLIPBOARD_EXCLUDED_APPS,
 };
@@ -75,7 +82,10 @@ pub use model::{LocalModel, LocalModelConfig, ModelFilesStamp, ZhiyiTier, model_
 pub use modifiers::Modifiers;
 pub use numpad_digit::NumpadDigit;
 pub use page_keys::PageKeys;
-pub use phrases::{export_phrases, import_phrases};
+pub use phrases::{
+    CUSTOM_PHRASES_FILE, export_phrases, export_phrases_tsv, import_phrases, load_phrases,
+    phrases_path,
+};
 pub use preedit_mode::PreeditMode;
 pub use quick_select::QuickSelectKeys;
 pub use scheme::{Scheme, scheme_label, scheme_name};
@@ -404,12 +414,14 @@ system_text_replacements = true
 # 在菜单栏显示「中 / 英」状态项；false 时隐藏，仍可从系统输入源菜单打开设置；只有 macOS 用
 menubar_indicator = true
 
-# 自定义短语示例：取消下面各行注释后启用；同一个输入码下按权重从高到低排在普通候选前面。
+# 自定义短语示例：取消下面各行注释后启用，读到后会挪进同目录的 custom-phrases.tsv；同一个输入码下按权重从高到低排在普通候选前面。
 # [[custom_phrases]]
 # code = "ww"       # 输入码：1–32 个小写英文字母
 # text = "；"       # 原样上屏的文本，可包含空格与换行；{year} {month} {day} {hour} {minute} {second} {weekday} 换成当前时间，{{ }} 是花括号本身
 # weight = 10       # 权重：1–999，可以相同，相同的按文件里的先后
 # enabled = true    # 是否启用
+# position = 2      # 可不写：固定在第几个候选（1–9），要同时写 weight
+# comment = "备注"  # 可不写：显示在候选右侧的说明
 
 [auto_phrase]
 # 五笔连续上屏首次即组词；不影响拼音和双拼的学习规则，关闭不删除已有词
@@ -587,12 +599,14 @@ impl Config {
         self.general.font.trim()
     }
 
-    /// 读配置。文件不存在按默认值；存在但解析失败报错，不要静默吞掉用户的笔误。
+    /// 读配置。文件不存在按默认值（同时加载同目录 `custom-phrases.tsv`）；存在但解析失败报错，不要静默吞掉用户的笔误。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let source = match std::fs::read_to_string(path) {
             Ok(source) => source,
             Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
+                let mut config = Self::default();
+                phrases::load_or_migrate(path, &mut config);
+                return Ok(config);
             }
             Err(source) => {
                 return Err(ConfigError::Read {
@@ -601,10 +615,11 @@ impl Config {
                 });
             }
         };
-        let config: Self = toml::from_str(&source).map_err(|source| ConfigError::Parse {
+        let mut config: Self = toml::from_str(&source).map_err(|source| ConfigError::Parse {
             path: path.to_owned(),
             source: Box::new(source),
         })?;
+        phrases::load_or_migrate(path, &mut config);
         // 配置或环境变量里的密钥登记给日志掩码；各进程都从这里加载配置，登记在这一处就够
         if let Some(key) = config.predict.resolve_api_key() {
             crate::logs::secrets::register(&key);
@@ -761,19 +776,6 @@ fn section_table<'a>(document: &'a mut DocumentMut, section: &str) -> &'a mut to
         table = table[part].as_table_mut().expect("刚确认过是表");
     }
     table
-}
-
-fn write_file(path: &Path, text: &str) -> Result<(), ConfigError> {
-    let write = || {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        qingjian_core::storage::write_atomic_str(path, text)
-    };
-    write().map_err(|source| ConfigError::Write {
-        path: path.to_owned(),
-        source,
-    })
 }
 
 #[cfg(test)]

@@ -97,6 +97,12 @@ at_most = "最多 {n} 个"
 space = "空格"
 enter = "回车"
 
+[data_file]
+unreadable = "读不了 {path}，没有保存：{error}"
+
+[gloss_file]
+empty = "没有读到「词条<Tab>释义」一行一条的内容"
+
 [phrase_file]
 empty = "文件里没有自定义短语"
 is_config = "这是配置文件，不是短语文件；设置在「高级」页导入，短语请先在另一台电脑上导出"

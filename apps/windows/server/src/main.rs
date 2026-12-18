@@ -236,6 +236,9 @@ fn main() -> ExitCode {
     if let Err(error) = engine.set_custom_phrases(config.custom_phrases.clone()) {
         tracing::warn!(%error, "custom phrase config not applied");
     }
+    if let Some(path) = config_path() {
+        engine.set_chinese_glossary(qingjian_platform::load_chinese_glossary(&path));
+    }
     // 拼音侧与形码侧在 `configure_schemes` 里一起装配（双拼 / 注音 / 混输都在那）
     engine.set_traditional(config.general.traditional());
     engine.set_learning(config.general.learning);

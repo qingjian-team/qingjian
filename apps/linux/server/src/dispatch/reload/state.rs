@@ -33,6 +33,12 @@ pub(crate) struct ConfigReload {
     /// 上次看到的 mtime。
     pub(super) last_mtime: Option<SystemTime>,
 
+    /// 上次看到的 `custom-phrases.tsv` mtime。
+    pub(super) phrases_mtime: Option<SystemTime>,
+
+    /// 上次看到的 `chinese-gloss.tsv` mtime。
+    pub(super) chinese_gloss_mtime: Option<SystemTime>,
+
     /// 随包数据根目录（释义表、随包领域词库在它下面）。
     pub(super) root: PathBuf,
 

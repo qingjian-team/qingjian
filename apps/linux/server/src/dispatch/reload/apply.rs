@@ -13,6 +13,17 @@ impl Router {
             self.apply_config(config);
             tracing::info!("configuration reloaded");
         }
+        if let Some(phrases) = prepared.custom_phrases {
+            if let Err(error) = self.engine.set_custom_phrases(phrases) {
+                tracing::warn!(%error, "invalid custom phrases, keeping previous phrases");
+            } else {
+                tracing::info!("custom phrases reloaded");
+            }
+        }
+        if let Some(glossary) = prepared.chinese_glossary {
+            self.engine.set_chinese_glossary(glossary);
+            tracing::info!("chinese glossary reloaded");
+        }
         if let Some(schemes) = prepared.schemes {
             self.apply_prepared_schemes(schemes);
         }

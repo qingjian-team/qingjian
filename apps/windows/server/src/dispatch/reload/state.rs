@@ -114,6 +114,12 @@ pub(crate) struct ConfigReload {
     /// 上次看到的 mtime。
     pub(super) last_mtime: Option<SystemTime>,
 
+    /// 上次看到的 `custom-phrases.tsv` mtime：单独改短语时不重解析 `config.toml`。
+    pub(super) phrases_mtime: Option<SystemTime>,
+
+    /// 上次看到的 `chinese-gloss.tsv` mtime：导入或清空中文词条释义表时热重装。
+    pub(super) chinese_gloss_mtime: Option<SystemTime>,
+
     /// 已应用的 `[predict]`。
     pub(super) applied_predict: PredictConfig,
 

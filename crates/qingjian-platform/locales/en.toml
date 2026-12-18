@@ -97,6 +97,12 @@ at_most = "Up to {n}"
 space = "Space"
 enter = "Return"
 
+[data_file]
+unreadable = "Can't read {path}, so nothing was saved: {error}"
+
+[gloss_file]
+empty = "No “word<Tab>gloss” lines were found"
+
 [phrase_file]
 empty = "The file has no custom phrases"
 is_config = "This is a configuration file, not a phrase file; import settings on the Advanced page, and export the phrases on the other computer first"

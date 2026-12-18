@@ -14,6 +14,10 @@ pub(super) struct PreparedReload {
     pub(super) state: ConfigReload,
     /// 成功解析的新配置；解析失败时保留正在使用的配置。
     pub(super) config: Option<Config>,
+    /// 单独变化后的自定义短语列表。
+    pub(super) custom_phrases: Option<Vec<qingjian_core::CustomPhrase>>,
+    /// 单独变化后的中文词条释义表。
+    pub(super) chinese_glossary: Option<qingjian_core::ChineseGlossary>,
     /// 已经读好的双拼布局和形码码表。
     pub(super) schemes: Option<PreparedScheme>,
     /// 已读好的附加词库；空数组表示清除。
@@ -43,6 +47,21 @@ impl PreparedReload {
             None
         };
         state.last_mtime = current;
+        let current_phrases = mtime(&qingjian_platform::phrases_path(&state.config_path));
+        let custom_phrases = if config.is_none() && current_phrases != state.phrases_mtime {
+            Some(qingjian_platform::load_phrases(&state.config_path))
+        } else {
+            None
+        };
+        state.phrases_mtime = current_phrases;
+        let current_chinese_gloss =
+            mtime(&qingjian_platform::chinese_gloss_path(&state.config_path));
+        let chinese_glossary = if current_chinese_gloss != state.chinese_gloss_mtime {
+            Some(qingjian_platform::load_chinese_glossary(&state.config_path))
+        } else {
+            None
+        };
+        state.chinese_gloss_mtime = current_chinese_gloss;
         if let Some(config) = &config {
             state.applied_config = config.clone();
         }
@@ -127,6 +146,8 @@ impl PreparedReload {
         Self {
             state,
             config,
+            custom_phrases,
+            chinese_glossary,
             schemes,
             dictionaries,
             english,
