@@ -66,6 +66,10 @@ pub(super) fn align(table: &ChaiziTable, split: &Split, body: &str) -> Option<Hi
         readings.push(list);
     }
 
+    let start = skip_separators(body, 0);
+    if start == body.len() {
+        return None;
+    }
     let mut best: Option<Best> = None;
     walk(
         table,
@@ -74,7 +78,7 @@ pub(super) fn align(table: &ChaiziTable, split: &Split, body: &str) -> Option<Hi
         body,
         State {
             part: 0,
-            pos: 0,
+            pos: start,
             strokes: 0,
             readings: 0,
             partial: 0,
@@ -87,7 +91,7 @@ pub(super) fn align(table: &ChaiziTable, split: &Split, body: &str) -> Option<Hi
     if best.partial > 0 && best.partial == best.readings {
         return None;
     }
-    if best.pos == 0 {
+    if best.pos == start {
         return None;
     }
     let tier = if best.strokes == 0 {
@@ -133,9 +137,10 @@ fn walk(
         };
         for form in forms.into_iter().flatten() {
             if rest.starts_with(form) {
+                let next_pos = skip_separators(body, state.pos + form.len());
                 advance(
                     Best {
-                        pos: state.pos + form.len(),
+                        pos: next_pos,
                         strokes: state.strokes,
                         readings: state.readings + 1,
                         complete: state.part + 1 == parts.len(),
@@ -151,7 +156,7 @@ fn walk(
                     body,
                     State {
                         part: state.part + 1,
-                        pos: state.pos + form.len(),
+                        pos: next_pos,
                         strokes: state.strokes,
                         readings: state.readings + 1,
                         partial: state.partial,
@@ -168,9 +173,10 @@ fn walk(
                     if !form.starts_with(&rest[..cut]) {
                         break;
                     }
+                    let next_pos = skip_separators(body, state.pos + cut);
                     advance(
                         Best {
-                            pos: state.pos + cut,
+                            pos: next_pos,
                             strokes: state.strokes,
                             readings: state.readings + 1,
                             complete: false,
@@ -186,7 +192,7 @@ fn walk(
                         body,
                         State {
                             part: state.part + 1,
-                            pos: state.pos + cut,
+                            pos: next_pos,
                             strokes: state.strokes,
                             readings: state.readings + 1,
                             partial: state.partial + 1,
@@ -207,9 +213,10 @@ fn walk(
                 break;
             }
             eaten = offset + expected.len_utf8();
+            let next_pos = skip_separators(body, state.pos + eaten);
             advance(
                 Best {
-                    pos: state.pos + eaten,
+                    pos: next_pos,
                     strokes: state.strokes + 1,
                     readings: state.readings,
                     complete: state.part + 1 == parts.len(),
@@ -220,6 +227,7 @@ fn walk(
             );
         }
         if eaten > 0 {
+            let next_pos = skip_separators(body, state.pos + eaten);
             walk(
                 table,
                 parts,
@@ -227,7 +235,7 @@ fn walk(
                 body,
                 State {
                     part: state.part + 1,
-                    pos: state.pos + eaten,
+                    pos: next_pos,
                     strokes: state.strokes + 1,
                     readings: state.readings,
                     partial: state.partial,
@@ -236,6 +244,14 @@ fn walk(
             );
         }
     }
+}
+
+/// 跳过部件边界处的隔音符 `'`：支持手动切分部件（如 `umu'mu'mu` → 森、`uxi'an` 拆 `xi + an`）。
+fn skip_separators(body: &str, mut pos: usize) -> usize {
+    while body.as_bytes().get(pos) == Some(&b'\'') {
+        pos += 1;
+    }
+    pos
 }
 
 /// 记下一个候选（只在这里比较，`State` 本身不参与排序）。

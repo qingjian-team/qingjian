@@ -289,7 +289,7 @@ impl ChaiziTable {
         let mut scored: Vec<(Hit, u32)> = Vec::new();
         if let Some(bucket) = body
             .chars()
-            .next()
+            .find(|&ch| ch != '\'')
             .and_then(|lead| self.by_first.get(&lead))
         {
             for index in bucket {
@@ -299,18 +299,24 @@ impl ChaiziTable {
                 }
             }
         }
-        // 整串全是笔画键：再按整字笔顺找一遍，正序在前、倒序在后
-        if body.chars().all(is_stroke) {
+        // 整串全是笔画键（允许夹带手动切分符 `'`）：再按整字笔顺找一遍，正序在前、倒序在后
+        let stripped_strokes: String = body.chars().filter(|&ch| ch != '\'').collect();
+        if !stripped_strokes.is_empty() && stripped_strokes.chars().all(is_stroke) {
             // 只看「整字笔顺」这一轮有没有对上：scored 里可能已经有部件读音的命中
             let exact = scored.len();
-            self.collect_strokes(body, Tier::Stroke, &mut scored);
-            let reversed: String = body.chars().rev().collect();
-            if reversed != body {
+            self.collect_strokes(&stripped_strokes, Tier::Stroke, &mut scored);
+            let reversed: String = stripped_strokes.chars().rev().collect();
+            if reversed != stripped_strokes {
                 self.collect_strokes(&reversed, Tier::Reversed, &mut scored);
             }
             // 一笔没错的都没有时，才去找「错了一两笔」的字：有对的就不拿错的挤在前面
             if scored.len() == exact {
-                self.collect_fuzzy_strokes(body, &mut scored);
+                self.collect_fuzzy_strokes(&stripped_strokes, &mut scored);
+            }
+            if stripped_strokes.len() != body.len() {
+                for (hit, _) in &mut scored[exact..] {
+                    hit.consumed = body.len();
+                }
             }
         }
         scored.sort_by_key(sort_key);
@@ -415,8 +421,10 @@ impl ChaiziTable {
         }
     }
 
-    /// 老的「整串读音」口径：`umumu` → 部件读音连写 `mumu` 的整串或前缀。
+    /// 老的「整串读音」口径：`umumu` / `umu'mu` → 部件读音连写 `mumu` 的整串或前缀。
     pub fn has_reading_match(&self, keys: &str) -> bool {
+        let stripped: String = keys.chars().filter(|&ch| ch != '\'').collect();
+        let keys = stripped.as_str();
         if keys.is_empty() {
             return false;
         }

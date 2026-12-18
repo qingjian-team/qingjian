@@ -205,6 +205,10 @@ impl Engine {
             }),
         };
         let mut abbreviation = String::new();
+        // U 模式拆字候选带标准拼音（如 `umumumu → 森 [sen]`）：吃掉整段输入，同时按它的标准读音记词频、
+        // 选择记忆与高权重转移，并保留上下文链（不把正常打字链截断）；其它快捷候选（算式 / 日期 / 码点）不学。
+        let chaizi_learned =
+            candidate.kind == CandidateKind::Shortcut && !candidate.syllables.is_empty();
         let (consumed, input) = match candidate.kind {
             CandidateKind::Chinese => {
                 self.learner.record(candidate);
@@ -274,6 +278,15 @@ impl Engine {
             // 模型直接生成的整句可能夹杂英文（`yongdockerbushuhenfangbian`），按整个作用域消耗；
             // 纯汉字且音节对齐的切词与短句选择记忆在下方统一写入
             CandidateKind::Generated => self.whole_scope(),
+            CandidateKind::Shortcut if chaizi_learned => {
+                self.learner.record(candidate);
+                let (consumed, _) = self.whole_scope();
+                if !reading.is_empty() {
+                    self.learner
+                        .record_choice(&reading, &reading, &candidate.text);
+                }
+                (consumed, reading.clone())
+            }
             // 英文词与快捷候选对应整段作用域；选中的英文词记次数并进个人英文词表，下次同样的前缀它靠前。
             // 若命中「英文头 + 拼音尾」且用户只选了英文头本身（`firefoxliulanqi` 选 Firefox），只吃英文头、留尾段拼音继续选
             CandidateKind::English | CandidateKind::Shortcut | CandidateKind::Custom(_) => {
@@ -436,6 +449,15 @@ impl Engine {
                 }
                 None => self.chain.reset(),
             },
+            CandidateKind::Shortcut if chaizi_learned => {
+                self.record_word(
+                    &candidate.text,
+                    &candidate.syllables,
+                    EXPLICIT_TRANSITION_WEIGHT,
+                    true,
+                    buffer_left,
+                );
+            }
             CandidateKind::English => {
                 if split && !buffer_left {
                     mixed_english_phrase = self.finish_mixed_english_buffer(&candidate.text);
@@ -459,12 +481,11 @@ impl Engine {
         } else if matches!(
             candidate.kind,
             CandidateKind::Sentence | CandidateKind::Generated
-        ) && self.chain.buffer_words().len() >= 2
-            && self
-                .chain
-                .buffer_words()
-                .iter()
-                .all(|(text, _)| text.chars().count() > 1)
+        ) && self
+            .chain
+            .buffer_words()
+            .iter()
+            .all(|(text, _)| text.chars().count() > 1)
         {
             self.finish_buffer_with(SENTENCE_WORD_MAX_CHARS, true)
         } else {
@@ -473,10 +494,11 @@ impl Engine {
         // 用户显式挑出非首选的短整句或生成整句（不超过 SENTENCE_WORD_MAX_CHARS 字）且未由 `finish_buffer` 记过选择时，
         // 统一记入 `user-choices`（同键串下记住纠偏选择，退格撤销时一并撤回）；默认上屏的首选整句不写 `user-choices`，
         // 避免误按空格发出的错整句（如 版本好 / 开发这）反过来挡住用户后续手选的正确整词或备选整句
-        let mut recorded_choice = matches!(
-            candidate.kind,
-            CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
-        );
+        let mut recorded_choice = chaizi_learned
+            || matches!(
+                candidate.kind,
+                CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
+            );
         let max_choice_chars = if candidate.text.bytes().any(|b| b.is_ascii_alphabetic()) {
             BUFFER_PHRASE_MAX_CHARS
         } else {
@@ -499,7 +521,8 @@ impl Engine {
         }
         self.punctuation.note_committed(&candidate.text);
         self.note_text(&candidate.text);
-        let learned = phrase.is_some()
+        let learned = chaizi_learned
+            || phrase.is_some()
             || matches!(
                 candidate.kind,
                 CandidateKind::Chinese
@@ -527,10 +550,11 @@ impl Engine {
                 english_tail: crate::spacing::trailing_spaced_word(&text).map(str::to_owned),
                 input,
                 syllables: candidate.syllables.clone(),
-                chosen: matches!(
-                    candidate.kind,
-                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
-                )
+                chosen: (chaizi_learned
+                    || matches!(
+                        candidate.kind,
+                        CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
+                    ))
                 .then(|| candidate.text.clone()),
                 choice: recorded_choice.then(|| Choice {
                     reading: reading.clone(),

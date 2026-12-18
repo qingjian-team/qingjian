@@ -643,7 +643,7 @@ impl Engine {
             return false;
         }
         let body = self.modes().question_body(text, self.zhuyin);
-        let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic())
+        let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic() || b == b'\'')
             && (crate::chaizi::has_match(body)
                 || self
                     .shuangpin_chaizi_decoded(body)

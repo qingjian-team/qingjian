@@ -359,32 +359,41 @@ const CHAIZI_LIMIT: usize = 50;
 fn chaizi_candidates(keys: &str, stroke_hint: bool) -> Vec<Candidate> {
     crate::chaizi::lookup(keys, CHAIZI_LIMIT)
         .into_iter()
-        .map(|hit| Candidate {
-            text: hit.ch.to_string(),
-            kind: CandidateKind::Shortcut,
-            syllables: Vec::new(),
-            // 设置里关掉「u 模式笔顺提示」（`[general] u_mode_stroke_hint`）时整行小字都不要。
-            // 笔画打错位的那一批（`Tier::Fuzzy`）旁边给标准笔顺，让用户照着补对；
-            // 那是纯文本，不夹任何标记字符。
-            reading: if !stroke_hint {
-                None
-            } else if hit.tier == crate::chaizi::Tier::Fuzzy {
-                crate::chaizi::strokes_of(hit.ch)
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        Some(qingjian_dictionary::marked(
-                            hit.reading,
-                            crate::zhuyin::tone::usual(hit.ch, hit.reading),
-                        ))
-                    })
+        .map(|hit| {
+            let syllables = if !hit.reading.is_empty()
+                && hit.reading.bytes().all(|b| b.is_ascii_alphabetic())
+            {
+                vec![hit.reading.to_owned()]
             } else {
-                Some(qingjian_dictionary::marked(
-                    hit.reading,
-                    crate::zhuyin::tone::usual(hit.ch, hit.reading),
-                ))
-            },
-            translation: None,
-            aux_code: None,
+                Vec::new()
+            };
+            Candidate {
+                text: hit.ch.to_string(),
+                kind: CandidateKind::Shortcut,
+                syllables,
+                // 设置里关掉「u 模式笔顺提示」（`[general] u_mode_stroke_hint`）时整行小字都不要。
+                // 笔画打错位的那一批（`Tier::Fuzzy`）旁边给标准笔顺，让用户照着补对；
+                // 那是纯文本，不夹任何标记字符。
+                reading: if !stroke_hint {
+                    None
+                } else if hit.tier == crate::chaizi::Tier::Fuzzy {
+                    crate::chaizi::strokes_of(hit.ch)
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            Some(qingjian_dictionary::marked(
+                                hit.reading,
+                                crate::zhuyin::tone::usual(hit.ch, hit.reading),
+                            ))
+                        })
+                } else {
+                    Some(qingjian_dictionary::marked(
+                        hit.reading,
+                        crate::zhuyin::tone::usual(hit.ch, hit.reading),
+                    ))
+                },
+                translation: None,
+                aux_code: None,
+            }
         })
         .collect()
 }

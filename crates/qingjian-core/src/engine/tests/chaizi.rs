@@ -320,3 +320,70 @@ fn a_slightly_wrong_stroke_order_still_finds_the_character() {
     engine.set_input("uhpzhhsn");
     assert_eq!(first_texts(&engine, 1), ["甫"]);
 }
+
+/// 手动隔音符 `'` 切分部件也能正常识别（如 `umu'mu'mu` → 森），并作为部件边界避免跨部件粘连。
+#[test]
+fn manual_apostrophe_splits_work_in_u_mode() {
+    let mut engine = engine();
+    engine.set_input("umu'mu'mu");
+    assert_eq!(first_texts(&engine, 1), ["森"]);
+
+    // 读音 + 隔音符 + 笔画混输、以及末尾刚敲完隔音符
+    engine.set_input("umu'hspn");
+    assert_eq!(first_texts(&engine, 1), ["林"]);
+    engine.set_input("uh's'p'n");
+    assert_eq!(first_texts(&engine, 1), ["木"]);
+    engine.set_input("umu'mu'");
+    assert_eq!(first_texts(&engine, 1), ["林"]);
+
+    // 部件读音内部强插隔音符不算合法部件（`m'u` 不应拆成 `mu`）
+    engine.set_input("um'u'm'u");
+    assert!(
+        !texts_of(&engine).contains(&"林".to_owned()),
+        "部件内部插入隔音符不应误匹配"
+    );
+}
+
+/// U 模式拆字上屏按标准读音记词频、选择记忆与高权重转移，且退格可完整撤销。
+#[test]
+fn chaizi_commit_learns_reading_and_retracts_on_backspace() {
+    let dict = Dictionary::parse("森\tsen\t10\n椮\tsen\t1000\n").unwrap();
+    let mut engine = Engine::new(dict).with_learner(Box::new(WordLearner::default()));
+
+    engine.set_input("umu'mu'mu");
+    let sen = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "森")
+        .expect("应识别出 森");
+    assert_eq!(sen.syllables, vec!["sen"]);
+    assert_eq!(engine.commit(&sen), "森");
+
+    // 之后正常打 `sen`，刚用 U 模式拆出的「森」已记入选择记忆，压过高频同音字
+    engine.set_input("sen");
+    assert_eq!(first_texts(&engine, 1), ["森"]);
+
+    // 退格删掉刚上屏的「森」并改打 `sen` 选「椮」：触发撤回，退掉「森」的选择记录
+    engine.clear();
+    engine.note_backspace();
+    engine.set_input("sen");
+    let shen = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "椮")
+        .expect("应有 椮");
+    engine.commit(&shen);
+    assert_eq!(
+        engine.learner.choice_weight("sen", "森"),
+        0,
+        "退格撤回后 U 模式记下的选择记录应归零"
+    );
+    engine.set_input("sen");
+    assert_eq!(first_texts(&engine, 1), ["椮"]);
+}
