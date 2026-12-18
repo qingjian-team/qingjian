@@ -119,6 +119,9 @@ pub struct RouterConfig {
     /// 大千注音（`[general]` zhuyin）。
     pub zhuyin: bool,
 
+    /// 翻页用的标点键在继续输入时留在组句里（`[general] page_punct_inline`）。
+    pub page_punct_inline: bool,
+
     /// 按应用的设置（`[apps]`），按宿主 exe 名认。
     pub apps: AppsConfig,
 
@@ -283,6 +286,7 @@ impl From<&Config> for RouterConfig {
             english_pair_punctuation: config.general.english_pair_punctuation,
             punct_commits: config.general.punct_commits,
             zhuyin: config.general.is_zhuyin(),
+            page_punct_inline: config.general.page_punct_inline,
             apps: config.apps.clone(),
             translation_keys: {
                 let (first, second) = config.shortcut.translation_keys();

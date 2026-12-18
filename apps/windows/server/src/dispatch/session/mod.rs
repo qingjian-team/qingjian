@@ -77,6 +77,7 @@ impl Router {
         self.grid = None;
         self.translation = None;
         self.pending_selection = None;
+        self.pending_page_punct.clear();
         self.sentence = None;
         self.notice = None;
         self.highlight = 0;

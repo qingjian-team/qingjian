@@ -91,11 +91,13 @@ pub enum Feature {
     Pronounce,
     /// 组句时取高亮候选第一个 / 最后一个字的快捷键。
     PickChar,
+    /// 用逗号 / 句号翻页后继续输入时，把翻页按下的标点留在组句里。
+    PagePunctInline,
 }
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -139,6 +141,7 @@ impl Feature {
         Self::VerticalReverseAbove,
         Self::Pronounce,
         Self::PickChar,
+        Self::PagePunctInline,
     ];
 
     /// 当前平台显示这一项。
@@ -217,6 +220,8 @@ impl Feature {
             Self::CandidateFontWeight => [Yes, Yes, No],
             Self::VerticalReverseAbove => [Yes, Yes, No],
             Self::PairPunctuation => [Yes, Yes, Todo],
+            // 组句的翻页与标点分流在 Windows Server，macOS / Linux 壳还没接
+            Self::PagePunctInline => [Todo, Yes, Todo],
         }
     }
 
@@ -267,6 +272,7 @@ impl Feature {
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
             Self::PickChar => "以词定字快捷键",
+            Self::PagePunctInline => "翻页标点留在组句里",
         }
     }
 
@@ -334,6 +340,7 @@ impl Feature {
                 (PageId::Language, "language.pair_punctuation"),
                 (PageId::Language, "language.english_pair_punctuation"),
             ],
+            Self::PagePunctInline => &[(PageId::Language, "language.page_punct_inline")],
             Self::SwitchKeyCombos
             | Self::SystemCtrlSpace
             | Self::EnglishPunctuation

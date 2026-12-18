@@ -197,6 +197,10 @@ pub struct GeneralConfig {
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
     pub punct_commits: bool,
 
+    /// 用逗号 / 句号这类标点当翻页键时，翻页后若继续输入拼音而不是选词，就把这期间按下的标点
+    /// 原样留在组句里（`ceshi.ceshi`，与 Windows 原生拼音一致）。缺省开；关掉则翻页键始终只翻页。
+    pub page_punct_inline: bool,
+
     /// 辅码输入模式：`trigger`（引导键，缺省）或 `direct`（双拼下免引导键直接辅码，全拼自动回退引导键）。
     /// 用字符串不用枚举：退回旧版本或写错时仅该项回缺省，不让整份配置解析失败。
     pub aux_code_mode: String,
@@ -353,6 +357,7 @@ impl Default for GeneralConfig {
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
             punct_commits: false,
+            page_punct_inline: true,
             aux_code_mode: "trigger".to_owned(),
             aux_code_key: qingjian_core::DEFAULT_AUX_CODE_KEY.to_string(),
             aux_code_gather_key: qingjian_core::DEFAULT_AUX_GATHER_KEY.to_string(),

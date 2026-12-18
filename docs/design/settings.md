@@ -150,6 +150,7 @@ macOS 的切换键是 Caps Lock，由系统决定，所以不显示「切换键�
 | 中文标点 | 分段：全角 / 半角 | `general.full_width_punctuation` | 全部 |
 | 英文标点 | 分段：半角 / 全角 | `general.english_full_width_punctuation` | Windows、Linux |
 | 标点先上屏候选 | 开关，说明：nihao, 一气打完「你好，」 | `general.punct_commits` | 全部 |
+| 翻页标点留在组句里 | 开关（缺省开），说明：用逗号、句号翻页后继续打拼音时保留标点（如 ceshi.ceshi）；选词仍只翻页 | `general.page_punct_inline` | Windows |
 
 **状态条**（只有 Windows）：悬浮状态条，开关，`status_bar.enabled`。以前放在「候选窗口」页，可它显示和切换的是中 / 英与标点。
 

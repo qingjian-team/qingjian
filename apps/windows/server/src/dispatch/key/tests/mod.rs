@@ -129,6 +129,86 @@ pub(super) fn compose(router: &mut Router, text: &str, modifiers: KeyModifiers) 
     }
 }
 
+/// 翻页键里的逗号 / 句号先照常翻页；若下一键继续打拼音而不是选词，就把标点补进组句
+///（`ceshi.ceshi`，与 Windows 原生拼音一致），进入英文直输段后整段原样上屏。
+#[test]
+fn page_key_punctuation_stays_inline_when_composition_continues() {
+    let mut router = router(9);
+    router.config.page_keys = (',', '.');
+    let normal = KeyModifiers::default();
+    compose(&mut router, "ni", normal);
+    let (outcome, commit, _) = key(&mut router, 0xBE, Some('.'), normal);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert!(commit.is_none());
+    compose(&mut router, "hao", normal);
+    let frame = router.current_frame();
+    let preedit: String = frame
+        .preedit
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    assert_eq!(preedit, "ni.hao");
+    assert_eq!(frame.candidates.items.len(), 1);
+    assert_eq!(frame.candidates.items[0].text, "ni.hao");
+    let (_, commit, frame) = key(&mut router, 0x20, Some(' '), normal);
+    assert_eq!(commit.as_deref(), Some("ni.hao "));
+    assert!(frame.is_empty());
+}
+
+/// 翻页后用数字选页上的候选时，刚才的标点只是翻页键，不留在组句里。
+#[test]
+fn page_key_punctuation_only_pages_when_a_candidate_is_picked() {
+    let engine = Engine::new(
+        Dictionary::parse("你\tni\t100\n呢\tni\t90\n泥\tni\t80\n逆\tni\t70\n").unwrap(),
+    );
+    let mut router = Router::new(
+        engine,
+        RouterConfig {
+            page_size: 2,
+            page_keys: (',', '.'),
+            ..Default::default()
+        },
+    );
+    router.handle(ClientMessage::OpenSession {
+        session: SessionId(1),
+        app: None,
+        protocol: PROTOCOL_VERSION,
+    });
+    let normal = KeyModifiers::default();
+    compose(&mut router, "ni", normal);
+    let (_, commit, frame) = key(&mut router, 0xBE, Some('.'), normal);
+    assert!(commit.is_none());
+    assert_eq!(frame.page, 1);
+    let (_, commit, frame) = key(&mut router, 0x31, Some('1'), normal);
+    assert_eq!(commit.as_deref(), Some("泥"));
+    let preedit: String = frame
+        .preedit
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    assert!(!preedit.contains('.'));
+    assert!(frame.candidates.items.is_empty());
+}
+
+/// 关掉 `[general] page_punct_inline` 后，翻页键继续输入也不会把标点补进组句。
+#[test]
+fn page_key_punctuation_can_stay_page_only() {
+    let mut router = router(9);
+    router.config.page_keys = (',', '.');
+    router.config.page_punct_inline = false;
+    let normal = KeyModifiers::default();
+    compose(&mut router, "ni", normal);
+    key(&mut router, 0xBE, Some('.'), normal);
+    compose(&mut router, "hao", normal);
+    let preedit: String = router
+        .current_frame()
+        .preedit
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    assert_eq!(preedit, "ni'hao");
+}
+
 #[test]
 fn tab_and_backtab_page_boundaries_and_current_page_selection() {
     for size in [1, 4, 5, 9] {

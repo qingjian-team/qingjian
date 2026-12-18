@@ -436,6 +436,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 
 - 云联想：自动入口走防抖，`[shortcut] predict`（缺省 Ctrl+Alt+J）由 TSF 保留键转发到显式入口，都受云联想总开关约束；手动结果用前置布局，自动结果用末尾布局。
 - 用量：CloudPredictor、CloudGlossFiller 与设置页测试连接共用一个 `records/api-usage.json`。
+- 标点当翻页键（`[general] page_keys = ",."`）：翻页后若下一键继续打拼音，Windows Server 在 `apply_key` 里把上一键取走的 `pending_page_punct` 补进组句，进入英文直输段（`ceshi.ceshi`）；下一键是选词 / 移动 / 快捷键则直接丢弃。由 `[general] page_punct_inline`（缺省开）控制，算式 / 问字 / 辅码 / 注音不留。
 - 本地整句模型：停键防抖 30 ms，后台结果到了直接叫醒工人循环（`Work::Wake`），不等轮询（`dispatch/rescore/`）。
 - `[general] numpad_digit`：`select`（缺省）小键盘数字选候选，`direct` 送进缓冲区原样上屏。
 - 输入方案在启动与热加载各装配一次（`dispatch/schemes.rs`）；选了形码却找不到方案时警告并按拼音跑（配置说五笔、引擎还在拼音是静默错位，宁可吵）。辅码按键分流在 `dispatch/key/input.rs`，规则与 macOS 一致。
