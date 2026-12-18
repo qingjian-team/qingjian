@@ -38,7 +38,7 @@ impl Router {
                 let info = self.sessions.get_mut(&session)?;
                 let was_active = info.active;
                 info.active = focused;
-                info.switch_tap = None;
+                info.clear_switch_state();
                 info.display_frame = None;
                 info.last_frame = None;
                 if !focused && self.focused == Some(session) {
@@ -75,7 +75,7 @@ impl Router {
                 }
                 let info = self.sessions.get_mut(&session)?;
                 info.active = false;
-                info.switch_tap = None;
+                info.clear_switch_state();
                 info.display_frame = None;
                 info.last_frame = None;
                 self.flush_learning();
@@ -138,19 +138,42 @@ impl Router {
                 let keys = self.config.switch_keys();
                 let info = self.sessions.get_mut(&session)?;
                 if release {
-                    if info.switch_tap == Some(event.virtual_key) {
-                        info.switch_tap = None;
-                        commit = self.toggle_english(session);
-                        switched = Some(self.sessions[&session].english);
-                        outcome = KeyOutcome::Consumed;
+                    // 只有单击切换键本身的抬起才可能切换；普通键抬起不消费待定状态
+                    // （打完字母还没松手就点 Shift 的快速输入仍需切换）。
+                    if info.switch_down == Some(event.virtual_key) {
+                        info.switch_down = None;
+                        if info.switch_tap.take() == Some(event.virtual_key) {
+                            commit = self.toggle_english(session);
+                            switched = Some(self.sessions[&session].english);
+                            outcome = KeyOutcome::Consumed;
+                        }
+                    } else if info.switch_tap_blocked == Some(event.virtual_key) {
+                        info.switch_tap_blocked = None;
                     }
                 } else if keys.ctrl_alt_space && codes::is_ctrl_alt_space(&event) {
-                    info.switch_tap = None;
+                    info.clear_switch_state();
                     commit = self.toggle_english(session);
                     switched = Some(self.sessions[&session].english);
                     outcome = KeyOutcome::Consumed;
                 } else {
-                    info.switch_tap = codes::switch_tap(keys, &event);
+                    let tap = codes::switch_tap(keys, &event);
+                    if let Some(vk) = tap {
+                        info.switch_down = Some(vk);
+                        if info.switch_tap_blocked == Some(vk) {
+                            info.switch_tap_blocked = None;
+                            info.switch_tap = None;
+                        } else {
+                            info.switch_tap = Some(vk);
+                        }
+                    } else {
+                        if !codes::is_tap_modifier(event.virtual_key)
+                            && let Some(modifier) = codes::pressed_switch_modifier(keys, &event)
+                            && info.switch_down != Some(modifier)
+                        {
+                            info.switch_tap_blocked = Some(modifier);
+                        }
+                        info.switch_tap = None;
+                    }
                     event.modifiers.english_mode = info.english;
                     if !codes::is_tap_modifier(event.virtual_key)
                         && !self.engine.composition().is_empty()
@@ -251,7 +274,7 @@ impl Router {
 
     fn discard_session(&mut self, session: SessionId) {
         let info = self.sessions.get_mut(&session).expect("known session");
-        info.switch_tap = None;
+        info.clear_switch_state();
         info.display_frame = None;
         info.last_frame = None;
         info.composed = None;

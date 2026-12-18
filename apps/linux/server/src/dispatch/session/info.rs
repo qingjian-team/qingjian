@@ -21,6 +21,12 @@ pub(crate) struct SessionInfo {
     /// 按下、还没松开的单击切换键（Shift / Ctrl 的虚拟键码）；中间按了别的键就作废。
     pub(crate) switch_tap: Option<u32>,
 
+    /// 当前按下的单击切换键（即使已作废也保留到抬起）：用来识别事件先于切换键按下到达的乱序。
+    pub(crate) switch_down: Option<u32>,
+
+    /// 切换键按下前就已经带着该修饰键按下的普通键，使随后到达的切换键按下不算单击。
+    pub(crate) switch_tap_blocked: Option<u32>,
+
     /// 最近的框架能力，首次报告前为未知。
     pub(crate) capabilities: Option<qingjian_platform::protocol::linux::Capabilities>,
 
@@ -50,6 +56,8 @@ impl SessionInfo {
             app,
             english,
             switch_tap: None,
+            switch_down: None,
+            switch_tap_blocked: None,
             capabilities: None,
             disabled: false,
             active: true,
@@ -62,5 +70,11 @@ impl SessionInfo {
             highlight: 0,
             navigated: false,
         }
+    }
+
+    pub(crate) fn clear_switch_state(&mut self) {
+        self.switch_tap = None;
+        self.switch_down = None;
+        self.switch_tap_blocked = None;
     }
 }
