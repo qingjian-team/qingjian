@@ -187,6 +187,7 @@ pub(crate) fn as_candidates_with(texts: Vec<(String, Option<String>)>) -> Vec<Ca
             reading: label,
             translation: None,
             aux_code: None,
+            comment: None,
         })
         .collect()
 }

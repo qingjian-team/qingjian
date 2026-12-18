@@ -36,10 +36,8 @@ fn blocked_words_also_hide_longer_words_containing_them() {
 #[test]
 fn blocked_words_leave_custom_phrases_alone() {
     let phrase = crate::CustomPhrase {
-        code: "sg".to_owned(),
-        text: "搜狗".to_owned(),
         weight: 1,
-        enabled: true,
+        ..crate::CustomPhrase::new("sg", "搜狗")
     };
     let mut engine = engine_with("搜狗\tsou gou\t9000\n");
     engine.set_custom_phrases(vec![phrase]).unwrap();

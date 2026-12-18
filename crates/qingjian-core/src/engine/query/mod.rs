@@ -57,11 +57,7 @@ impl Engine {
             let mut query = match self.query_inner() {
                 Ok(query) => query,
                 Err(error) => {
-                    if !self
-                        .custom_phrases
-                        .iter()
-                        .any(|p| p.enabled && p.code == self.composition.scope())
-                    {
+                    if !self.has_enabled_custom_phrase(self.composition.scope()) {
                         return Err(error);
                     }
                     Query::custom_only(
@@ -229,6 +225,7 @@ pub(super) fn chinese_candidate(item: &Scored<'_>, aux_code: Option<&str>) -> Ca
         reading: None,
         translation: None,
         aux_code: aux_code.map(str::to_owned),
+        comment: None,
     }
 }
 

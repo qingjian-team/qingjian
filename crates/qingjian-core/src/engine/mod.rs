@@ -158,8 +158,17 @@ pub struct Engine {
     /// 成对符号开关：中文与日文模式一份、英文模式一份（见 [`Self::pair_punctuation`]）。
     pair_punctuation: (bool, bool),
 
-    /// 用户定义的短语，按输入码精确匹配、按权重排在最前。
+    /// 用户定义的短语，按输入码精确匹配、按位置与权重插入候选。
     custom_phrases: Vec<crate::CustomPhrase>,
+
+    /// 启用中的自定义短语按输入码索引（`code -> custom_phrases 下标`），保持 O(1) 查询。
+    custom_phrases_by_code: std::collections::HashMap<String, Vec<usize>>,
+
+    /// 启用中的自定义短语按文本索引（`text -> custom_phrases 下标`），供 `knows_word` O(1) 判定。
+    custom_phrases_by_text: std::collections::HashMap<String, Vec<usize>>,
+
+    /// 可选的中文词条释义表（`简体词条 -> 中文释义`），独立于外语学习译文。
+    chinese_glossary: crate::ChineseGlossary,
 
     /// 屏蔽词：候选文本里含有其中任何一个就整条丢掉。自定义短语不过这一关。
     blocked: Vec<String>,
@@ -660,6 +669,9 @@ impl Engine {
             half_width_symbols: Vec::new(),
             pair_punctuation: (true, false),
             custom_phrases: Vec::new(),
+            custom_phrases_by_code: std::collections::HashMap::new(),
+            custom_phrases_by_text: std::collections::HashMap::new(),
+            chinese_glossary: crate::ChineseGlossary::new(),
             blocked: Vec::new(),
             contacts: None,
             english_in_chinese: true,

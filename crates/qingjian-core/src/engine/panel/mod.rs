@@ -125,6 +125,7 @@ impl Engine {
                         reading: Some(word.text.clone()),
                         translation: None,
                         aux_code: None,
+                        comment: None,
                     }));
                 }
             }

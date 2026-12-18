@@ -167,6 +167,7 @@ impl Engine {
                 reading: None,
                 translation: None,
                 aux_code: show_code.then(|| s.hit.pinyin.to_owned()),
+                comment: None,
             })
             .collect();
         let query = Query {

@@ -281,13 +281,19 @@ impl PhrasesPage {
         Ok(self.selected.get())
     }
 
-    /// 表单里填的这一条；权重不是范围内的整数时报错。
+    /// 表单里填的这一条；权重不是范围内的整数时报错，保留原有位置与注释字段。
     pub fn draft(&self) -> Result<CustomPhrase, String> {
+        let original = self
+            .selected
+            .get()
+            .and_then(|i| self.original.borrow().get(i).cloned());
         Ok(CustomPhrase {
             code: self.code.stringValue().to_string(),
             text: self.text.string().to_string(),
             weight: parse_weight(&self.weight.stringValue().to_string())?,
             enabled: self.enabled.state() == NSControlStateValueOn,
+            position: original.as_ref().and_then(|p| p.position),
+            comment: original.and_then(|p| p.comment),
         })
     }
 }

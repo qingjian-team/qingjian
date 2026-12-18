@@ -290,6 +290,7 @@ fn ranked_common(uses: &[PanelUse]) -> Vec<PanelSection> {
                         reading: None,
                         translation: None,
                         aux_code: None,
+                        comment: None,
                     })
                 })
                 .collect(),
@@ -309,6 +310,7 @@ mod tests {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         }
     }
 

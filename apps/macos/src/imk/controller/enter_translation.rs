@@ -73,6 +73,7 @@ mod tests {
                 }],
             )),
             aux_code: None,
+            comment: None,
         }
     }
 

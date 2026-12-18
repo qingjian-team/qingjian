@@ -228,6 +228,7 @@ impl Engine {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         })
     }
 
@@ -271,6 +272,7 @@ impl Engine {
                 reading: None,
                 translation: None,
                 aux_code: None,
+                comment: None,
             });
         }
         // 附带英文头本身：选它只吃掉英文头，剩余拼音留在缓冲区继续组句

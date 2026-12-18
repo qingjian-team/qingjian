@@ -150,6 +150,7 @@ fn commits_with_a_translation_become_encounters_and_sentences_go_to_the_cloud() 
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     engine.set_input("xiankaifa");
     engine.commit(&sentence);
@@ -278,6 +279,7 @@ fn unannotated_commit_records_vocab_example_and_encounter() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     engine.set_input("kf");
     engine.commit(&custom);

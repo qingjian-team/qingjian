@@ -79,6 +79,8 @@ impl Settings {
             text: field(FieldId::PhraseText),
             weight: parse_weight(&field(FieldId::PhraseWeight))?,
             enabled: editor.enabled,
+            position: editor.original.as_ref().and_then(|p| p.position),
+            comment: editor.original.as_ref().and_then(|p| p.comment.clone()),
         })
     }
 

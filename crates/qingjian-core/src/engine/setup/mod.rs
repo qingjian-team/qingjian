@@ -47,12 +47,30 @@ impl Engine {
             .collect();
     }
 
-    /// 原子更新自定义短语，非法规则保持旧值。
+    /// 原子更新自定义短语并同步重建 O(1) 输入码/文本索引，非法规则保持旧值。
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;
+        let mut by_code: std::collections::HashMap<String, Vec<usize>> =
+            std::collections::HashMap::new();
+        let mut by_text: std::collections::HashMap<String, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, phrase) in phrases.iter().enumerate() {
+            if !phrase.enabled {
+                continue;
+            }
+            by_code.entry(phrase.code.clone()).or_default().push(index);
+            by_text.entry(phrase.text.clone()).or_default().push(index);
+        }
         self.custom_phrases = phrases;
+        self.custom_phrases_by_code = by_code;
+        self.custom_phrases_by_text = by_text;
         self.invalidate_choice_snapshot();
         Ok(())
+    }
+
+    /// 替换中文词条释义表（独立于外语学习译文，给任意中文单字或短语展示释义）。
+    pub fn set_chinese_glossary(&mut self, glossary: crate::ChineseGlossary) {
+        self.chinese_glossary = glossary;
     }
 
     /// 设内置双拼方案，`None` 回到全拼。

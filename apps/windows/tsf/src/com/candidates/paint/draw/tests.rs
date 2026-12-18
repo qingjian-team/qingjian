@@ -22,6 +22,7 @@ fn frame(layout: LayoutMode, columns: usize) -> Frame {
                     reading: None,
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 })
                 .collect(),
         },
@@ -85,6 +86,7 @@ fn a_frame_saves_a_png() {
                     reading: None,
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 })
                 .collect(),
         },

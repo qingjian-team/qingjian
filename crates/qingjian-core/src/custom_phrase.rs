@@ -1,6 +1,7 @@
 //! 自定义短语配置及共享校验、预览；由 Core 匹配，平台负责编辑与展示。
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::RangeInclusive;
 
 use jiff::ZonedDateTime;
@@ -19,7 +20,13 @@ pub const DEFAULT_WEIGHT: u32 = 10;
 /// 权重的取值范围。
 pub const WEIGHTS: RangeInclusive<u32> = 1..=999;
 
-/// 按原始输入码匹配的文本；同一个输入码下按权重从高到低排在普通候选前面。
+/// 可选候选位置的取值范围（1–9，留空表示排在首位并按权重排序）。
+pub const POSITIONS: RangeInclusive<usize> = 1..=9;
+
+/// 自定义短语条数上限（10 万条级别，防止异常大文件耗尽内存）。
+pub const MAX_PHRASES: usize = 100_000;
+
+/// 按原始输入码匹配的文本；留空 `position` 时按权重从高到低排在普通候选前面，指定 `position` 时插到对应候选位。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "StoredPhrase")]
 pub struct CustomPhrase {
@@ -34,9 +41,17 @@ pub struct CustomPhrase {
 
     /// 是否启用。
     pub enabled: bool,
+
+    /// 可选的候选位置（1–9）；`None` 表示自动排在首位（按权重降序），超出当前候选数时顺延末尾不留空槽。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+
+    /// 可选的中文释义或备注，画在候选词右侧（独立于外语学习译文）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
-/// 配置里的一条：0.3 之前写的是固定位置 `position`（1–9），读进来换成权重，第 1 位最高。
+/// 配置里的一条。只写 `position` 不写 `weight` 的是 0.3 之前的条目，那时的位置只表示先后：换成权重，第 1 位最高，不当固定候选位置。
 #[derive(Deserialize)]
 struct StoredPhrase {
     code: String,
@@ -45,23 +60,36 @@ struct StoredPhrase {
     position: Option<u32>,
     #[serde(default = "enabled")]
     enabled: bool,
+    #[serde(default)]
+    comment: Option<String>,
 }
 
 impl TryFrom<StoredPhrase> for CustomPhrase {
     type Error = String;
 
     fn try_from(stored: StoredPhrase) -> Result<Self, String> {
+        let position = match stored.position {
+            Some(pos @ 1..=9) => stored.weight.map(|_| pos as usize),
+            Some(_) => return Err(tr("phrases.position").into()),
+            None => None,
+        };
         let weight = match (stored.weight, stored.position) {
             (Some(weight), _) => weight,
-            (None, Some(position @ 1..=9)) => DEFAULT_WEIGHT + 1 - position,
+            (None, Some(pos @ 1..=9)) => DEFAULT_WEIGHT + 1 - pos,
             (None, Some(_)) => return Err(tr("phrases.position").into()),
             (None, None) => DEFAULT_WEIGHT,
         };
+        let comment = stored
+            .comment
+            .map(|c| c.trim().to_owned())
+            .filter(|c| !c.is_empty());
         Ok(Self {
             code: stored.code,
             text: stored.text,
             weight,
             enabled: stored.enabled,
+            position,
+            comment,
         })
     }
 }
@@ -164,20 +192,59 @@ fn weight_error() -> String {
     )
 }
 
-/// 保存和加载使用同一校验，不覆盖冲突条目。
+/// `shown` 是不是带时间变量的 `text` 在别的时刻展开出来的样子：数字与星期几不比，其余逐字相同。
+pub(crate) fn expanded_earlier(text: &str, shown: &str, now: &ZonedDateTime) -> bool {
+    let shape = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !c.is_ascii_digit() && !"一二三四五六日".contains(*c))
+            .collect()
+    };
+    let current = expand_variables(text, now);
+    current != text && shape(&current) == shape(shown)
+}
+
+/// 设置界面里填的候选位置：留空表示自动排首位（`None`），否则须是 [`POSITIONS`]（1–9）里的整数。
+pub fn parse_position(input: &str) -> Result<Option<usize>, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    trimmed
+        .parse::<usize>()
+        .ok()
+        .filter(|pos| POSITIONS.contains(pos))
+        .map(Some)
+        .ok_or_else(|| tr("phrases.position").into())
+}
+
+/// 校验单条自定义短语的字段是否合法（不含跨条重复与总数上限）。
+pub fn validate_phrase(phrase: &CustomPhrase) -> Result<(), String> {
+    if !valid_code(&phrase.code) {
+        return Err(tr_args("phrases.code", &[("max", &MAX_CODE_LEN)]));
+    }
+    if !WEIGHTS.contains(&phrase.weight) {
+        return Err(weight_error());
+    }
+    if let Some(pos) = phrase.position
+        && !POSITIONS.contains(&pos)
+    {
+        return Err(tr("phrases.position").into());
+    }
+    if phrase.text.is_empty() {
+        return Err(tr("phrases.empty").into());
+    }
+    Ok(())
+}
+
+/// 保存和加载使用同一校验，不覆盖冲突条目；单次线性扫描 O(N)。
 pub fn validate_phrases(phrases: &[CustomPhrase]) -> Result<(), String> {
-    let mut seen = std::collections::BTreeSet::new();
+    if phrases.len() > MAX_PHRASES {
+        return Err(tr_args("phrases.limit", &[("max", &MAX_PHRASES)]));
+    }
+    let mut seen: HashSet<(&str, &str)> = HashSet::with_capacity(phrases.len());
     for phrase in phrases {
-        if !valid_code(&phrase.code) {
-            return Err(tr_args("phrases.code", &[("max", &MAX_CODE_LEN)]));
-        }
-        if !WEIGHTS.contains(&phrase.weight) {
-            return Err(weight_error());
-        }
-        if phrase.text.is_empty() {
-            return Err(tr("phrases.empty").into());
-        }
-        if !seen.insert((&phrase.code, &phrase.text)) {
+        validate_phrase(phrase)?;
+        if !seen.insert((phrase.code.as_str(), phrase.text.as_str())) {
             return Err(tr_args("phrases.duplicate", &[("code", &phrase.code)]));
         }
     }
@@ -197,11 +264,15 @@ pub fn merge_replacements<'a>(
     replacements: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Vec<CustomPhrase> {
     let mut phrases = base.to_vec();
+    let mut seen: HashSet<(String, String)> = phrases
+        .iter()
+        .map(|p| (p.code.clone(), p.text.clone()))
+        .collect();
     for (code, text) in replacements {
-        if !valid_code(code) || text.is_empty() {
+        if phrases.len() >= MAX_PHRASES || !valid_code(code) || text.is_empty() {
             continue;
         }
-        if phrases.iter().any(|p| p.code == code && p.text == text) {
+        if !seen.insert((code.to_owned(), text.to_owned())) {
             continue;
         }
         phrases.push(CustomPhrase::new(code, text));
@@ -209,18 +280,20 @@ pub fn merge_replacements<'a>(
     phrases
 }
 
-/// 导入的短语并进现有列表：原样接在后面（保留权重与开关），已有同码同文本的跳过。返回合并结果与新加了几条。
+/// 导入的短语并进现有列表：原样接在后面（保留权重、位置、注释与开关），已有同码同文本的跳过。
+/// 返回合并结果与新加了几条；O(N + M) 线性去重。
 pub fn merge_imported(
     base: &[CustomPhrase],
     imported: impl IntoIterator<Item = CustomPhrase>,
 ) -> (Vec<CustomPhrase>, usize) {
     let mut phrases = base.to_vec();
+    let mut seen: HashSet<(String, String)> = phrases
+        .iter()
+        .map(|p| (p.code.clone(), p.text.clone()))
+        .collect();
     let mut added = 0;
     for phrase in imported {
-        if phrases
-            .iter()
-            .any(|p| p.code == phrase.code && p.text == phrase.text)
-        {
+        if !seen.insert((phrase.code.clone(), phrase.text.clone())) {
             continue;
         }
         phrases.push(phrase);
@@ -231,11 +304,19 @@ pub fn merge_imported(
 
 /// 候选菜单里的「置顶」：让 `text` 成为输入码 `code` 下排第一的短语。权重取这个码别的短语里最高的加一
 /// （封顶 999，没有别的就用缺省权重），并挪到同码短语的最前面，权重打平也是它先。已有同码同文本的就改那条。
-/// 已经是唯一最高的返回 `false`，列表不动。
+/// 固定在第 1 位的短语排在没有位置的前面，码下有这样的短语时置顶的也固定到第 1 位，否则清掉位置。
+/// 已经排第一时返回 `false`，列表不动。
 pub fn pin(phrases: &mut Vec<CustomPhrase>, code: &str, text: &str) -> bool {
+    let others = |p: &&CustomPhrase| p.enabled && p.code == code && p.text != text;
+    let slot = phrases
+        .iter()
+        .filter(others)
+        .any(|p| p.position == Some(1))
+        .then_some(1);
     let top = phrases
         .iter()
-        .filter(|p| p.enabled && p.code == code && p.text != text)
+        .filter(others)
+        .filter(|p| p.position == slot)
         .map(|p| p.weight)
         .max();
     let existing = phrases
@@ -244,7 +325,10 @@ pub fn pin(phrases: &mut Vec<CustomPhrase>, code: &str, text: &str) -> bool {
     let mut phrase = match existing {
         Some(index) => {
             let phrase = &phrases[index];
-            if phrase.enabled && top.is_none_or(|top| phrase.weight > top) {
+            if phrase.enabled
+                && phrase.position == slot
+                && top.is_none_or(|top| phrase.weight > top)
+            {
                 return false;
             }
             phrases.remove(index)
@@ -254,6 +338,7 @@ pub fn pin(phrases: &mut Vec<CustomPhrase>, code: &str, text: &str) -> bool {
     if let Some(top) = top {
         phrase.weight = (top + 1).min(*WEIGHTS.end());
     }
+    phrase.position = slot;
     phrase.enabled = true;
     let first = phrases.iter().position(|p| p.code == code);
     phrases.insert(first.unwrap_or(phrases.len()), phrase);
@@ -268,13 +353,15 @@ pub fn unpin(phrases: &mut Vec<CustomPhrase>, code: &str, text: &str) -> bool {
 }
 
 impl CustomPhrase {
-    /// 缺省权重、启用的一条。
+    /// 缺省权重、启用、无固定位置、无注释的一条。
     pub fn new(code: &str, text: &str) -> Self {
         Self {
             code: code.to_owned(),
             text: text.to_owned(),
             weight: DEFAULT_WEIGHT,
             enabled: true,
+            position: None,
+            comment: None,
         }
     }
 
@@ -432,6 +519,9 @@ mod tests {
         assert_eq!(read("position = 3\nweight = 50").unwrap().weight, 50);
         assert_eq!(read("").unwrap().weight, DEFAULT_WEIGHT);
         assert!(read("position = 10").is_err());
+        // 老条目的位置只换成权重；写了权重的才是固定候选位置
+        assert_eq!(read("position = 3").unwrap().position, None);
+        assert_eq!(read("position = 3\nweight = 50").unwrap().position, Some(3));
         assert!(!read("enabled = false").unwrap().enabled);
     }
 
@@ -462,6 +552,19 @@ mod tests {
         assert!(unpin(&mut phrases, "qj", "前几"));
         assert!(!unpin(&mut phrases, "qj", "前几"));
         assert_eq!(phrases.len(), 4);
+    }
+
+    #[test]
+    fn pinning_goes_before_a_phrase_fixed_at_the_first_slot() {
+        let mut phrases = vec![CustomPhrase {
+            position: Some(1),
+            weight: 20,
+            ..CustomPhrase::new("qj", "前进")
+        }];
+        assert!(pin(&mut phrases, "qj", "前几"));
+        assert_eq!(phrases[0].text, "前几");
+        assert_eq!((phrases[0].position, phrases[0].weight), (Some(1), 21));
+        assert!(!pin(&mut phrases, "qj", "前几"));
     }
 
     #[test]

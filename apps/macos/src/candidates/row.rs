@@ -99,6 +99,12 @@ impl Row {
                 }
             }
         }
+        if let Some(comment) = candidate.comment.as_ref() {
+            if !annotation.is_empty() {
+                annotation.push((" · ".to_owned(), Tone::Separator));
+            }
+            annotation.push((comment.clone(), Tone::Gloss));
+        }
         // 英文候选自己的音标也排在译文之后，前面补一个空格与译文分开
         if let Some(reading) = english_ipa {
             if !annotation.is_empty() {
@@ -148,6 +154,7 @@ mod tests {
                 }],
             )),
             aux_code: None,
+            comment: None,
         }
     }
 

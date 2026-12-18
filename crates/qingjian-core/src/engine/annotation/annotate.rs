@@ -7,18 +7,25 @@ use crate::candidate::{CandidateKind, CandidateList, Language, Translation};
 use crate::engine::Engine;
 
 impl Engine {
-    /// 给候选补上译文。与 [`Self::query`] 分开调用，平台层可以先画候选再补画译文。
+    /// 给候选补上译文与中文词条释义。与 [`Self::query`] 分开调用，平台层可以先画候选再补画译文。
     pub fn annotate(&self, list: &mut CandidateList) -> AnnotationReport {
         let start = Instant::now();
         let mut hits = 0;
         for candidate in &mut list.items {
             // 繁体输出开着时按简体原文查：释义表的键是简体
             let simplified = self.traditional.restore(&candidate.text);
-            candidate.translation = self.displayed_translation(
-                candidate.kind,
-                simplified.as_deref().unwrap_or(&candidate.text),
-            );
-            hits += usize::from(candidate.translation.is_some());
+            let lookup_key = simplified.as_deref().unwrap_or(&candidate.text);
+            candidate.translation = self.displayed_translation(candidate.kind, lookup_key);
+            // 中文词条释义独立于外语学习译文：自定义短语自带注释优先，否则查中文释义表
+            if let Some(comment) = &mut candidate.comment {
+                *comment = self.traditional.convert(comment);
+            } else if candidate.kind != CandidateKind::English
+                && !self.chinese_glossary.is_empty()
+                && let Some(gloss) = self.chinese_glossary.get(lookup_key)
+            {
+                candidate.comment = Some(self.traditional.convert(gloss));
+            }
+            hits += usize::from(candidate.translation.is_some() || candidate.comment.is_some());
         }
         AnnotationReport {
             total: list.items.len(),

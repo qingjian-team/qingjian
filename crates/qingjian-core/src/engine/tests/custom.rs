@@ -26,6 +26,7 @@ fn custom_positions_survive_normal_candidates_and_cloud() {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         }]);
         assert_eq!(layout.candidate(1).unwrap().text, "；");
     }
@@ -288,6 +289,7 @@ fn pinned_custom_phrase_prevents_duplicate_user_word() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
 
     // 分次手选「青」+「简」拼出「青简」，达到自动造词阈值；因已有同码自定义短语，不应再写进用户词表
@@ -343,5 +345,114 @@ fn pinned_custom_phrase_prevents_duplicate_user_word() {
     assert!(
         e.is_user_word(&probe),
         "停用自定义短语后应可正常造进用户词表"
+    );
+}
+
+#[test]
+fn custom_phrase_optional_position_inserts_at_slot_and_clamps_to_end() {
+    let dict =
+        Dictionary::parse("开发\tkai fa\t5000\n开饭\tkai fan\t3000\n开\tkai\t4000\n发\tfa\t4000\n")
+            .unwrap();
+    let mut e = Engine::new(dict);
+    let mut pos2_low = phrase("kaifa", 10, "第二位低权");
+    pos2_low.position = Some(2);
+    let mut pos2_high = phrase("kaifa", 30, "第二位高权");
+    pos2_high.position = Some(2);
+    let mut pos9 = phrase("kaifa", 10, "顺延末尾");
+    pos9.position = Some(9);
+
+    e.set_custom_phrases(vec![pos2_low, pos2_high, pos9])
+        .unwrap();
+    e.set_input("kaifa");
+    let items = e.query().unwrap().candidates.items;
+    let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
+    // 第 1 位保持普通候选「开发」，第 2、3 位按同位权重降序放「第二位高权」「第二位低权」，pos=9 超出候选数顺延末尾不留空槽
+    assert_eq!(texts[0], "开发", "{texts:?}");
+    assert_eq!(texts[1], "第二位高权", "{texts:?}");
+    assert_eq!(texts[2], "第二位低权", "{texts:?}");
+    assert_eq!(texts.last().copied(), Some("顺延末尾"), "{texts:?}");
+
+    // 布局层不会因 pos=9 留出中间空槽
+    let layout = CandidateLayout::new(items, 5, 0);
+    assert!(
+        layout
+            .cells()
+            .iter()
+            .all(|c| !matches!(c, crate::Cell::Empty)),
+        "顺延末尾后不应产生空槽"
+    );
+}
+
+#[test]
+fn custom_phrase_comment_and_chinese_glossary_annotate_without_foreign_translator() {
+    let dict = Dictionary::parse("恰纳加菜\tqia na jia cai\t1000\n敲\tqiao\t5000\n").unwrap();
+    let mut e = Engine::new(dict);
+
+    let mut gloss = crate::ChineseGlossary::new();
+    gloss.insert("敲", "从高处向下打");
+    gloss.insert("恰纳加菜", "词典默认释义");
+    e.set_chinese_glossary(gloss);
+
+    let mut custom = phrase("qnjc", 10, "恰纳加菜");
+    custom.comment = Some("〔~ 土耳其的一个地方，特洛伊遗址所在地〕".to_owned());
+    e.set_custom_phrases(vec![custom]).unwrap();
+
+    // 默认未开启外语学习（NoTranslator）时，自定义短语自带注释优先展示
+    e.set_input("qnjc");
+    let mut query = e.query().unwrap();
+    e.annotate(&mut query.candidates);
+    assert_eq!(query.candidates.items[0].text, "恰纳加菜");
+    assert_eq!(
+        query.candidates.items[0].comment.as_deref(),
+        Some("〔~ 土耳其的一个地方，特洛伊遗址所在地〕")
+    );
+
+    // 普通中文单字命中中文词条释义表，同样独立于外语学习开关展示
+    e.set_input("qiao");
+    let mut query = e.query().unwrap();
+    e.annotate(&mut query.candidates);
+    let qiao = query
+        .candidates
+        .items
+        .iter()
+        .find(|c| c.text == "敲")
+        .unwrap();
+    assert_eq!(qiao.comment.as_deref(), Some("从高处向下打"));
+}
+
+#[test]
+fn stored_text_finds_variable_template_even_with_custom_position() {
+    let dict = Dictionary::parse("测试\tce shi\t5000\n").unwrap();
+    let mut e = Engine::new(dict);
+    let mut timed = phrase("ceshi", 10, "{year}年");
+    timed.position = Some(2);
+    e.set_custom_phrases(vec![timed]).unwrap();
+    e.set_input("ceshi");
+    let items = e.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "测试");
+    assert_eq!(items[1].kind, CandidateKind::Custom(2));
+    assert_eq!(
+        e.pin_target(&items[1]),
+        Some(("ceshi".to_owned(), "{year}年".to_owned()))
+    );
+}
+
+#[test]
+fn stored_text_finds_the_template_after_the_clock_moves_on() {
+    let mut e = Engine::new(Dictionary::parse("测试\tce shi\t5000\n").unwrap());
+    e.set_custom_phrases(vec![
+        phrase("ceshi", 20, "固定文字"),
+        phrase("ceshi", 10, "{hour}:{minute}:{second} 星期{weekday}"),
+    ])
+    .unwrap();
+    e.set_input("ceshi");
+    let mut shown = e.query().unwrap().candidates.items[1].clone();
+    shown.text = "1:02:03 星期一".to_owned();
+    assert_eq!(
+        e.pin_target(&shown),
+        Some((
+            "ceshi".to_owned(),
+            "{hour}:{minute}:{second} 星期{weekday}".to_owned()
+        ))
     );
 }

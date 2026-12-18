@@ -70,15 +70,27 @@ impl From<&Candidate> for DisplayCandidate {
         let (gloss, gloss_pos, gloss_text, gloss_reading, fresh) = match first_sense {
             Some(sense) => {
                 let pos = sense.part_of_speech.map(|p| p.abbreviation().to_owned());
-                let text = match &pos {
+                let mut text = match &pos {
                     Some(abbr) => format!("{abbr} {}", sense.text),
                     None => sense.text.clone(),
                 };
+                let mut gloss_text = sense.text.clone();
+                if let Some(comment) = candidate.comment.as_deref().filter(|c| !c.is_empty()) {
+                    text.push_str(" · ");
+                    text.push_str(comment);
+                    gloss_text.push_str(" · ");
+                    gloss_text.push_str(comment);
+                }
                 let reading = sense.reading.clone().filter(|r| !r.is_empty());
-                (text, pos, sense.text.clone(), reading, sense.fresh)
+                (text, pos, gloss_text, reading, sense.fresh)
             }
-            None => match candidate.reading.as_deref().filter(|r| !r.is_empty()) {
-                Some(reading) => (reading.to_owned(), None, reading.to_owned(), None, false),
+            None => match candidate
+                .comment
+                .as_deref()
+                .filter(|c| !c.is_empty())
+                .or_else(|| candidate.reading.as_deref().filter(|r| !r.is_empty()))
+            {
+                Some(note) => (note.to_owned(), None, note.to_owned(), None, false),
                 None => (String::new(), None, String::new(), None, false),
             },
         };

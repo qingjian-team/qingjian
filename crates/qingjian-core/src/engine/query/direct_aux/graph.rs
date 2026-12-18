@@ -455,6 +455,7 @@ impl Engine {
                     reading: None,
                     translation: None,
                     aux_code: display_aux.clone(),
+                    comment: None,
                 },
                 display_aux,
             ));
@@ -512,6 +513,7 @@ impl Engine {
             reading: None,
             translation: None,
             aux_code,
+            comment: None,
         }
     }
 

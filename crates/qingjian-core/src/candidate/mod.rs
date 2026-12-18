@@ -48,4 +48,9 @@ pub struct Candidate {
     /// 壳按 `[general] aux_code_show` 决定要不要显示。
     #[serde(default)]
     pub aux_code: Option<String>,
+
+    /// 候选附带的中文释义或自定义短语备注（如 `〔~ 土耳其的一个地方，特洛伊遗址所在地〕`）。
+    /// 独立于外语学习译文 [`Self::translation`]：即使关闭外语学习也能展示，开启时两者并存。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }

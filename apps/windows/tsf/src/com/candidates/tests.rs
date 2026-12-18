@@ -182,6 +182,7 @@ fn window_renders_a_candidate_frame() {
                     reading: None,
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 },
                 Candidate {
                     text: "拟好".to_owned(),
@@ -190,6 +191,7 @@ fn window_renders_a_candidate_frame() {
                     reading: None,
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 },
             ],
         },

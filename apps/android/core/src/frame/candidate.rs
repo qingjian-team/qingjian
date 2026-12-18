@@ -54,14 +54,23 @@ impl FrameCandidate {
 
 impl From<&Candidate> for FrameCandidate {
     fn from(candidate: &Candidate) -> Self {
+        let mut senses: Vec<FrameSense> = candidate
+            .translation
+            .iter()
+            .flat_map(|translation| translation.senses())
+            .map(FrameSense::from)
+            .collect();
+        if let Some(comment) = candidate.comment.as_deref().filter(|c| !c.is_empty()) {
+            senses.push(FrameSense {
+                pos: None,
+                text: comment.to_owned(),
+                reading: None,
+                fresh: false,
+            });
+        }
         Self {
             text: candidate.text.clone(),
-            senses: candidate
-                .translation
-                .iter()
-                .flat_map(|translation| translation.senses())
-                .map(FrameSense::from)
-                .collect(),
+            senses,
             forgettable: candidate.kind.forgettable(),
             cloud: candidate.kind == CandidateKind::Cloud,
             contact: false,

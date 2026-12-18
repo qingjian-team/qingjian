@@ -128,6 +128,20 @@ pub(crate) fn from_candidate(
             }
         }
     }
+    if let Some(comment) = candidate.comment.as_ref() {
+        if !annotation.is_empty() {
+            annotation.push(Seg {
+                text: " · ".to_owned(),
+                tone: Tone::Pos,
+                sense: None,
+            });
+        }
+        annotation.push(Seg {
+            text: comment.clone(),
+            tone: Tone::Gloss,
+            sense: None,
+        });
+    }
     if let Some(reading) = english_ipa {
         if !annotation.is_empty() {
             annotation.push(Seg {
@@ -174,6 +188,7 @@ mod tests {
                 }],
             )),
             aux_code: None,
+            comment: None,
         }
     }
 

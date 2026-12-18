@@ -24,6 +24,7 @@ weight = "El peso debe ser un número entero entre {min} y {max}"
 code = "El código debe tener entre 1 y {max} letras minúsculas, sin números (las teclas numéricas eligen candidatos)"
 empty = "La frase personalizada no puede estar vacía"
 duplicate = "El código {code} ya tiene esta frase"
+limit = "Se admiten hasta {max} frases personalizadas"
 
 [forget]
 user_word = "Se eliminó la palabra de usuario «{text}»"

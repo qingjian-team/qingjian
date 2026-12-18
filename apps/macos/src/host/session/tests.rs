@@ -12,6 +12,7 @@ fn candidates(count: usize) -> Vec<Candidate> {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         })
         .collect()
 }

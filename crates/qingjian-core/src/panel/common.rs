@@ -51,6 +51,7 @@ fn belongs(group: PanelGroup, text: &str) -> bool {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     kind == wanted && item_ems(&probe) <= NARROW_EMS
 }

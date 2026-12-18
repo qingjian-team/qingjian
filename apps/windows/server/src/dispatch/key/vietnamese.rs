@@ -151,5 +151,6 @@ fn vietnamese_candidate(text: &str, translation: Option<qingjian_core::Translati
         reading: None,
         translation,
         aux_code: None,
+        comment: None,
     }
 }

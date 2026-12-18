@@ -374,6 +374,7 @@ fn picking_a_char_consumes_the_whole_word() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     for (index, expected) in [(0, "交"), (1, "易"), (3, "心")] {
         let mut engine = jiaoyi_engine();
@@ -401,6 +402,7 @@ fn picking_a_char_needs_one_syllable_per_character() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     assert!(
         engine.pick_char(&candidate, 0).is_none(),
@@ -496,6 +498,7 @@ fn picking_a_char_does_not_carry_the_word_translation() {
             }],
         )),
         aux_code: None,
+        comment: None,
     };
     let single = engine.pick_char(&candidate, 0).expect("交");
     assert_eq!(single.text, "交");

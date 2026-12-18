@@ -147,5 +147,6 @@ fn translate_candidate(text: String) -> Candidate {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     }
 }

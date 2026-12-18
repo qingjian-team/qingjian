@@ -52,6 +52,7 @@ impl Engine {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         };
         let reading = reading_key(candidate.syllables.iter().map(String::as_str));
         self.learner.record_choice(&key, &reading, &candidate.text);

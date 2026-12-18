@@ -74,6 +74,7 @@ impl Engine {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         };
         if self.knows_word(&candidate) {
             return;
@@ -129,17 +130,22 @@ impl Engine {
             return true;
         }
         let full_code = syllables.concat();
-        self.custom_phrases.iter().any(|phrase| {
-            if !phrase.enabled || phrase.text != candidate.text {
-                return false;
-            }
-            if phrase.code == full_code {
-                return true;
-            }
-            self.shuangpin.as_deref().is_some_and(|layout| {
-                let decoded = layout.decode_fuzzy(&phrase.code, &self.fuzzy);
-                decoded.is_complete() && decoded.pinyin().split('\'').eq(syllables.iter().copied())
+        self.custom_phrases_by_text
+            .get(&candidate.text)
+            .is_some_and(|indices| {
+                indices.iter().any(|&idx| {
+                    let Some(phrase) = self.custom_phrases.get(idx) else {
+                        return false;
+                    };
+                    if phrase.code == full_code {
+                        return true;
+                    }
+                    self.shuangpin.as_deref().is_some_and(|layout| {
+                        let decoded = layout.decode_fuzzy(&phrase.code, &self.fuzzy);
+                        decoded.is_complete()
+                            && decoded.pinyin().split('\'').eq(syllables.iter().copied())
+                    })
+                })
             })
-        })
     }
 }

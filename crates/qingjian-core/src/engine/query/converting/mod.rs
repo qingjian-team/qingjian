@@ -459,6 +459,7 @@ impl Engine {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         })
     }
 
@@ -665,6 +666,7 @@ impl Engine {
                 reading: None,
                 translation: None,
                 aux_code: None,
+                comment: None,
             });
         }
         (out, deferred_lead_word)

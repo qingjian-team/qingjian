@@ -172,6 +172,7 @@ impl Engine {
                             reading: None,
                             translation: None,
                             aux_code,
+                            comment: None,
                         }
                     })
                 })
@@ -366,6 +367,7 @@ impl Engine {
                             reading: None,
                             translation: None,
                             aux_code,
+                            comment: None,
                         },
                         consumed,
                     ));

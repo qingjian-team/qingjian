@@ -9,6 +9,7 @@ pub use qingjian_code as code;
 pub mod calculation;
 pub mod candidate;
 pub mod chaizi;
+pub mod chinese_glossary;
 pub mod code_scheme;
 pub mod composition;
 pub mod contacts;
@@ -41,6 +42,7 @@ pub mod vietnamese;
 pub mod voice;
 pub mod zhuyin;
 
+pub use chinese_glossary::ChineseGlossary;
 pub use custom_phrase::CustomPhrase;
 
 pub use calculation::{CalculationCompletion, calculation_completions, may_end_calculation};

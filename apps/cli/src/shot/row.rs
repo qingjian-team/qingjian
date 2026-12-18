@@ -35,6 +35,12 @@ pub fn from_candidate(position: usize, candidate: &Candidate) -> Row {
             }
         }
     }
+    if let Some(comment) = candidate.comment.as_ref() {
+        if !annotation.is_empty() {
+            annotation.push((" · ".to_owned(), Tone::Separator));
+        }
+        annotation.push((comment.clone(), Tone::Gloss));
+    }
     Row {
         index: (position + 1).to_string(),
         text: candidate.text.clone(),

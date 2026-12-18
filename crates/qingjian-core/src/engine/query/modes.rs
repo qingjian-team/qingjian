@@ -91,6 +91,7 @@ impl Engine {
                     reading: None,
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 }),
         );
         Query {
@@ -185,6 +186,7 @@ impl Engine {
                         reading: None,
                         translation: None,
                         aux_code: None,
+                        comment: None,
                     }],
                 },
                 scope.to_owned(),
@@ -287,6 +289,7 @@ impl Engine {
             reading: self.english_pronunciation(word),
             translation: None,
             aux_code: None,
+            comment: None,
         }
     }
 
@@ -397,6 +400,7 @@ fn chaizi_candidates(keys: &str, stroke_hint: bool) -> Vec<Candidate> {
                 },
                 translation: None,
                 aux_code: None,
+                comment: None,
             }
         })
         .collect()

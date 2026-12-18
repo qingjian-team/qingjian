@@ -8,6 +8,7 @@ fn candidate(text: &str) -> Candidate {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     }
 }
 
@@ -128,6 +129,7 @@ fn unrecord_reverses_each_kind_of_record() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     learner.record(&candidate);
     learner.record_choice("kaifa", "", "开放");
@@ -561,6 +563,7 @@ fn auto_user_words_tier_decay_and_promote_on_reuse() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     reloaded.counts.remove("钢网说了");
     for _ in 0..AUTO_WORD_PROMOTE_COUNT {
@@ -590,6 +593,7 @@ fn skip_decay_weakens_mislearned_user_word_within_two_skips_and_recovers_on_repi
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     for _ in 0..4 {
         learner.record(&cand);

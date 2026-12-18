@@ -283,6 +283,13 @@ void Engine::render(Session *session, const nlohmann::json &frame) {
             if (!annotation.empty()) senses.push_back({index, 0});
             if (sense.value("fresh", false)) annotation += " · 生";
         }
+        if (auto comment = item.find("comment"); comment != item.end() && comment->is_string()) {
+            const auto &text_comment = comment->get_ref<const std::string &>();
+            if (!text_comment.empty()) {
+                if (!annotation.empty()) annotation += " · ";
+                annotation += text_comment;
+            }
+        }
         if (item.at("kind") == "Cloud") annotation = "☁ " + annotation;
         word.strWord = ::strdup(item.at("text").get_ref<const std::string &>().c_str());
         word.strExtra = ::strdup(annotation.c_str());

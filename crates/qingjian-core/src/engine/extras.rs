@@ -37,59 +37,107 @@ impl Engine {
                 reading: None,
                 translation: None,
                 aux_code: None,
+                comment: None,
             },
         };
         items.insert(at.min(items.len()), candidate);
     }
 
-    /// 精确匹配自定义输入码时，数字键应选择候选。
+    /// 精确匹配自定义输入码时，数字键应选择候选（O(1) 哈希索引查询）。
     pub(super) fn has_custom_phrase(&self) -> bool {
-        !self.english_mode
-            && self
-                .custom_phrases
-                .iter()
-                .any(|p| p.enabled && p.code == self.composition.scope())
+        !self.english_mode && self.has_enabled_custom_phrase(self.composition.scope())
     }
 
-    /// 所有普通候选完成排序后，这个输入码的短语按权重从高到低占最前面几位（权重相同的按列表顺序），
-    /// 后面跟短语同字的候选去掉，免得同一个词出两遍。
+    /// 指定输入码下是否有至少一条启用的自定义短语（O(1)）。
+    pub(super) fn has_enabled_custom_phrase(&self, scope: &str) -> bool {
+        self.custom_phrases_by_code.contains_key(scope)
+    }
+
+    /// 所有普通候选完成排序后，按位置与权重插入当前输入码下的自定义短语，
+    /// 后面跟短语同字的普通候选去掉，免得同一个词出两遍：
+    /// - 未指定 `position`（`None`）的短语按权重从高到低排在最前面；
+    /// - 指定 `position`（1–9）的短语按 `(position, Reverse(weight))` 分组插入对应 1-based 槽位，
+    ///   超出当前候选数时顺延末尾不留空槽；
+    /// - 插入完成后按实际下标刷新每个自定义短语的 `CandidateKind::Custom(idx + 1)`。
     ///
     /// 英文模式下只出内容不含汉字的短语：`dont` → `don't` 该生效，但中文短语（含在中文模式里右键
     /// 「置顶」按拼音加的那条，如 `he` → 和）在英文模式按空格上屏就是中文，与英文候选的语义冲突（#763）。
     /// 时间变量（`{year}` 这类）在这里按当时的时间换掉，候选窗显示与上屏的是同一串。
     pub(super) fn insert_custom_phrases(&self, items: &mut Vec<Candidate>) {
+        let phrases = self.scope_phrases();
+        if phrases.is_empty() {
+            return;
+        }
         let now = jiff::ZonedDateTime::now();
-        let texts: Vec<String> = self
-            .scope_phrases()
+        let expanded: Vec<(String, &CustomPhrase)> = phrases
             .into_iter()
-            .map(|phrase| expand_variables(&phrase.text, &now).into_owned())
+            .map(|phrase| (expand_variables(&phrase.text, &now).into_owned(), phrase))
             .collect();
-        items.retain(|c| !texts.contains(&c.text));
-        items.splice(
-            0..0,
-            texts.into_iter().enumerate().map(|(i, text)| Candidate {
-                text,
-                kind: CandidateKind::Custom(i + 1),
-                syllables: Vec::new(),
-                reading: None,
-                translation: None,
-                aux_code: None,
-            }),
-        );
+        let dedup: std::collections::HashSet<&str> =
+            expanded.iter().map(|(text, _)| text.as_str()).collect();
+        items.retain(|c| !dedup.contains(c.text.as_str()));
+
+        let make_candidate = |(text, phrase): (String, &CustomPhrase)| Candidate {
+            text,
+            kind: CandidateKind::Custom(1),
+            syllables: Vec::new(),
+            reading: None,
+            translation: None,
+            aux_code: None,
+            comment: phrase.comment.clone(),
+        };
+
+        let mut head = Vec::new();
+        let mut positioned: Vec<(usize, Candidate)> = Vec::new();
+        for (text, phrase) in expanded {
+            let pos = phrase.position;
+            let candidate = make_candidate((text, phrase));
+            match pos {
+                None => head.push(candidate),
+                Some(pos) => positioned.push((pos, candidate)),
+            }
+        }
+        if !head.is_empty() {
+            items.splice(0..0, head);
+        }
+        // `positioned` 已按 `(pos, Reverse(weight))` 排好序，按相同 `pos` 分组整段插入以保持同位权重降序。
+        let mut cursor = 0;
+        while cursor < positioned.len() {
+            let pos = positioned[cursor].0;
+            let mut end = cursor + 1;
+            while end < positioned.len() && positioned[end].0 == pos {
+                end += 1;
+            }
+            let target = pos.saturating_sub(1).min(items.len());
+            let group = positioned[cursor..end].iter().map(|(_, c)| c.clone());
+            items.splice(target..target, group);
+            cursor = end;
+        }
+        for (i, candidate) in items.iter_mut().enumerate() {
+            if matches!(candidate.kind, CandidateKind::Custom(_)) {
+                candidate.kind = CandidateKind::Custom(i + 1);
+            }
+        }
     }
 
-    /// 当前输入码下出候选的短语，按出现的先后：权重从高到低，相同的按列表顺序。第 i 个就是 `CandidateKind::Custom(i + 1)`。
+    /// 当前输入码下出候选的短语（O(1) 哈希索引取回）：先排无固定位置（按权重降序），
+    /// 再排指定位置的（按位置升序、同位置按权重降序），平手保持列表序。
     pub(super) fn scope_phrases(&self) -> Vec<&CustomPhrase> {
-        let mut phrases: Vec<_> = self
-            .custom_phrases
+        let Some(indices) = self.custom_phrases_by_code.get(self.composition.scope()) else {
+            return Vec::new();
+        };
+        let mut phrases: Vec<&CustomPhrase> = indices
             .iter()
-            .filter(|p| {
-                p.enabled
-                    && p.code == self.composition.scope()
-                    && (!self.english_mode || !p.text.chars().any(crate::sentence::is_han))
-            })
+            .filter_map(|&idx| self.custom_phrases.get(idx))
+            .filter(|p| !self.english_mode || !p.text.chars().any(crate::sentence::is_han))
             .collect();
-        phrases.sort_by_key(|p| std::cmp::Reverse(p.weight));
+        phrases.sort_by_key(|p| {
+            (
+                p.position.is_some(),
+                p.position.unwrap_or(0),
+                std::cmp::Reverse(p.weight),
+            )
+        });
         phrases
     }
 
@@ -425,6 +473,7 @@ fn insert_following(
                     reading: Some(word.clone()),
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 },
             );
             index += 1;

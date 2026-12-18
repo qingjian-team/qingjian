@@ -446,6 +446,7 @@ mod tests {
             reading: None,
             translation: None,
             aux_code: None,
+            comment: None,
         }
     }
 

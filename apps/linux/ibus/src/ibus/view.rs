@@ -83,6 +83,10 @@ fn candidate_labels(frame: &Frame) -> Vec<String> {
                 }
                 label.push_str(&sense.text);
             }
+            if let Some(comment) = &candidate.comment {
+                label.push_str("  ");
+                label.push_str(comment);
+            }
             label
         })
         .collect()
@@ -132,6 +136,7 @@ mod tests {
             syllables: Vec::new(),
             reading: None,
             translation: None,
+            comment: None,
             aux_code: None,
         }
     }
