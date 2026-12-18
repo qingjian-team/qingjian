@@ -89,8 +89,20 @@ pub enum Message {
     PhraseSearchMode(PhraseSearchMode),
     /// 自定义短语列表翻到第几页（从 0 起）。
     PhrasePage(usize),
+    /// 进出「候选 → 中文词条释义」内嵌管理视图。
+    ChineseGlossView(bool),
+    /// 中文词条释义列表翻页（从 0 起）。
+    GlossPage(usize),
+    /// 打开新增（`None`）或编辑（`Some(word)`）中文词条释义弹窗。
+    OpenGloss(Option<String>),
+    SaveGloss,
+    /// 弹窗里的「删除」（第一下确认，第二下删）。
+    DeleteGloss,
+    CloseGloss,
     /// 导入自定义中文词条释义表（TSV）。
     ImportChineseGloss,
+    /// 导出自定义中文词条释义表（TSV）。
+    ExportChineseGloss,
     /// 清空已导入的中文词条释义表（第一下确认）。
     ClearChineseGloss,
     /// 选文件导入 `.qjt` / `.zip` 主题包。

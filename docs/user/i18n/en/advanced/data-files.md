@@ -21,6 +21,8 @@ At the top:
 | File | Contents | Includes what you typed |
 |---|---|---|
 | `config.toml` | Settings; see [Editing the configuration file](config-file.md) | No |
+| `custom-phrases.tsv` | Custom phrases; see [Custom phrases](../personalize/phrases.md) | Phrases you entered |
+| `chinese-gloss.tsv` | Chinese glosses you imported or entered; see [Chinese glosses](../learning/translation.md#Chinese-glosses) | Words and glosses you entered |
 | `.env` | The AI service key, only once you've entered one; readable only by your user account | No |
 
 `learning/`: what the input method has learned from your typing.

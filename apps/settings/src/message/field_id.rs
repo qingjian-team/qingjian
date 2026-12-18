@@ -19,6 +19,11 @@ pub enum FieldId {
     PhraseText,
     /// 自定义短语页内搜索框，不存进配置。
     PhraseSearch,
+    /// 中文词条释义页内搜索框，不存进配置。
+    GlossSearch,
+    /// 中文词条释义弹窗里的词条与释义输入框。
+    GlossWord,
+    GlossText,
     /// 生词本页的搜索框，不存进配置。
     VocabularySearch,
 
@@ -27,14 +32,15 @@ pub enum FieldId {
 }
 
 impl FieldId {
-    /// 启动时自动初始化的输入框（短语编辑卡片的几个随弹窗生命周期创建与销毁）。
-    pub const ALL: [Self; 7] = [
+    /// 启动时自动初始化的输入框（短语与释义编辑卡片的几个随弹窗生命周期创建与销毁）。
+    pub const ALL: [Self; 8] = [
         Self::BaseUrl,
         Self::Model,
         Self::ApiKey,
         Self::HalfWidthSymbols,
         Self::FuzzyCustom,
         Self::PhraseSearch,
+        Self::GlossSearch,
         Self::BlockedWord,
     ];
 
@@ -52,6 +58,9 @@ impl FieldId {
             Self::PhraseComment => "comment",
             Self::PhraseText => "text",
             Self::PhraseSearch => "phrase-search",
+            Self::GlossSearch => "gloss-search",
+            Self::GlossWord => "gloss-word",
+            Self::GlossText => "gloss-text",
             Self::VocabularySearch => "vocabulary-search",
             // 屏蔽词输入框不直接对应某个键（提交时整张表一起写）
             Self::BlockedWord => "blocked",

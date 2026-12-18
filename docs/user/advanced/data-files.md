@@ -21,6 +21,8 @@ description: 青简数据文件夹的位置、每个文件记的是什么、搬�
 | 文件 | 内容 | 含输入内容 |
 |---|---|---|
 | `config.toml` | 设置，见 [直接编辑配置文件](config-file.md) | 否 |
+| `custom-phrases.tsv` | 自定义短语，见 [自定义短语](../personalize/phrases.md) | 你填的短语 |
+| `chinese-gloss.tsv` | 自己导入或填写的中文释义，见 [中文词条释义](../learning/translation.md#中文词条释义) | 你填的词与释义 |
 | `.env` | AI 服务的密钥，填写后才有；只有当前账户可读 | 否 |
 
 `learning/`：输入法从你打字里学到的。

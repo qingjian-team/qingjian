@@ -120,6 +120,17 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
     )?;
     click(&mut runner, Key::ROOT.child("phrase-cancel"))?;
 
+    click(
+        &mut runner,
+        Key::ROOT.child("nav").child(PageId::Candidates),
+    )?;
+    click(&mut runner, Key::ROOT.child("manage-chinese-gloss"))?;
+    shot(&mut runner, "候选：中文词条释义管理视图")?;
+    click(&mut runner, Key::ROOT.child("add-chinese-gloss"))?;
+    shot(&mut runner, "中文词条释义：点「新增」弹出编辑卡片")?;
+    click(&mut runner, Key::ROOT.child("gloss-cancel"))?;
+    click(&mut runner, Key::ROOT.child("chinese-gloss-back"))?;
+
     click(&mut runner, Key::ROOT.child("nav").child(PageId::Advanced))?;
     click(&mut runner, Key::ROOT.child("clear-input-log"))?;
     shot(&mut runner, "高级：点一下清空，按钮变成确认")?;

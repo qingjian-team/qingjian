@@ -5,6 +5,7 @@ mod app;
 mod clipboard;
 mod config;
 mod fields;
+pub mod gloss;
 mod library;
 mod navigation;
 pub mod phrases;
@@ -146,6 +147,18 @@ pub struct Settings {
     /// 已导入的自定义中文词条释义数。
     pub chinese_gloss_count: usize,
 
+    /// 「候选」页是否正处于中文词条释义管理子视图。
+    pub chinese_gloss_open: bool,
+
+    /// 中文词条释义管理子视图的有序词条缓存（进子视图 / 修改时刷新）。
+    pub chinese_gloss_entries: Vec<(String, String)>,
+
+    /// 中文词条释义列表当前页码（从 0 起）。
+    pub chinese_gloss_page: usize,
+
+    /// 开着的中文词条释义编辑弹窗。
+    pub gloss_editor: Option<gloss::GlossEditor>,
+
     /// 「清空中文释义表」点过一次、等再点一次确认。
     pub chinese_gloss_clear_armed: bool,
 
@@ -258,6 +271,10 @@ impl Settings {
             phrase_search_mode: crate::message::PhraseSearchMode::default(),
             phrase_page: 0,
             chinese_gloss_count,
+            chinese_gloss_open: false,
+            chinese_gloss_entries: Vec::new(),
+            chinese_gloss_page: 0,
+            gloss_editor: None,
             chinese_gloss_clear_armed: false,
             stats: None,
             stats_cloud: false,

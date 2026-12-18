@@ -18,6 +18,9 @@ use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
 
 pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    if page.settings.chinese_gloss_open && !page.expand_all {
+        return super::chinese_gloss::chinese_gloss(ui, page);
+    }
     let theme = &page.theme;
     let config = &page.settings.config;
     let general = &config.general;
@@ -329,37 +332,18 @@ fn chinese_gloss_row(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, Render
             &[("n", &group_digits(count as u64))],
         )
     };
-    let import = Button::new(tr("candidates.chinese_gloss_import")).build(
+    let manage = Button::new(tr("candidates.chinese_gloss_manage")).build(
         ui,
         theme,
-        "import-chinese-gloss",
-        Message::ImportChineseGloss,
-    )?;
-    let mut buttons = vec![import];
-    if count > 0 {
-        let clear = Button::new(if page.settings.chinese_gloss_clear_armed {
-            tr("candidates.chinese_gloss_clear_confirm")
-        } else {
-            tr("candidates.chinese_gloss_clear")
-        })
-        .build(ui, theme, "clear-chinese-gloss", Message::ClearChineseGloss)?;
-        buttons.push(clear);
-    }
-    let controls = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &buttons,
+        "manage-chinese-gloss",
+        Message::ChineseGlossView(true),
     )?;
     with_notice(
         ui,
         page,
         SettingRow::new(tr("candidates.chinese_gloss"))
             .info(&info)
-            .control(controls),
+            .control(manage),
         "chinese-gloss",
     )
 }

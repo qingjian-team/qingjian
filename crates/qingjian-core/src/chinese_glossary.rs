@@ -44,6 +44,22 @@ impl ChineseGlossary {
         self.entries.insert(word.to_owned(), gloss.to_owned());
     }
 
+    /// 删除一条词条释义，存在且已删时返回 `true`。
+    pub fn remove(&mut self, word: &str) -> bool {
+        self.entries.remove(word.trim()).is_some()
+    }
+
+    /// 按词条字典序返回全部 `(词条, 释义)`，供设置页分页展示与检索。
+    pub fn sorted_entries(&self) -> Vec<(String, String)> {
+        let mut pairs: Vec<(String, String)> = self
+            .entries
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        pairs
+    }
+
     /// 解析 UTF-8 TSV（`词条<Tab>释义`）：返回解析出的释义表与跳过的无效行数。
     /// 同一词条在文件里多次出现时保留后者（后写覆盖前写，方便追加修订）。
     pub fn parse_tsv(source: &str) -> (Self, usize) {
@@ -182,5 +198,20 @@ mod tests {
         let (reloaded, skipped2) = ChineseGlossary::parse_tsv(&dumped);
         assert_eq!(skipped2, 0);
         assert_eq!(reloaded, glossary);
+
+        assert_eq!(
+            glossary.sorted_entries(),
+            vec![
+                (
+                    "恰纳加菜".to_owned(),
+                    "〔~ 土耳其的一个地方，特洛伊遗址所在地〕".to_owned()
+                ),
+                ("敲".to_owned(), "叩击".to_owned()),
+                ("青简".to_owned(), "中文输入法".to_owned()),
+            ]
+        );
+        assert!(glossary.remove("敲"));
+        assert!(!glossary.remove("不存在"));
+        assert_eq!(glossary.len(), 2);
     }
 }

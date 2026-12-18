@@ -58,6 +58,16 @@ pub fn import_chinese_glossary(
     Ok((changed, skipped, current.len()))
 }
 
+/// 保存中文词条释义表到同目录 `chinese-gloss.tsv`；表为空时自动清理文件，现有文件读不了时不覆盖。
+pub fn save_chinese_glossary(config_path: &Path, glossary: &ChineseGlossary) -> Result<(), String> {
+    let path = chinese_gloss_path(config_path);
+    read_existing(&path)?;
+    if glossary.is_empty() {
+        return clear_chinese_glossary(config_path);
+    }
+    write_file(&path, &glossary.to_tsv()).map_err(|e| e.to_string())
+}
+
 /// 清空已导入的中文词条释义表。
 pub fn clear_chinese_glossary(config_path: &Path) -> Result<(), String> {
     let path = chinese_gloss_path(config_path);

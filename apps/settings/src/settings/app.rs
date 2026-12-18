@@ -54,6 +54,7 @@ impl App for Settings {
                 | Message::ImportPhrases
                 | Message::ExportPhrases
                 | Message::ImportChineseGloss
+                | Message::ExportChineseGloss
                 | Message::ClearChineseGloss
         ) {
             self.notice = None;
@@ -142,7 +143,30 @@ impl App for Settings {
                 }
             }
             Message::PhrasePage(page) => self.phrase_page = page,
-            Message::ImportChineseGloss => self.import_chinese_gloss(),
+            Message::ChineseGlossView(open) => self.set_chinese_gloss_view(open),
+            Message::GlossPage(page) => self.chinese_gloss_page = page,
+            Message::OpenGloss(word) => self.open_gloss(word),
+            Message::SaveGloss => self.save_gloss(false),
+            Message::DeleteGloss => {
+                let confirmed = self
+                    .gloss_editor
+                    .as_ref()
+                    .is_some_and(|editor| editor.confirm_delete);
+                if confirmed {
+                    self.save_gloss(true);
+                } else if let Some(editor) = self.gloss_editor.as_mut() {
+                    editor.confirm_delete = true;
+                }
+            }
+            Message::CloseGloss => self.close_gloss(),
+            Message::ImportChineseGloss => {
+                self.menu = None;
+                self.import_chinese_gloss();
+            }
+            Message::ExportChineseGloss => {
+                self.menu = None;
+                self.export_chinese_gloss();
+            }
             Message::ClearChineseGloss => {
                 if chinese_gloss_clear_armed {
                     self.clear_chinese_gloss();
@@ -209,6 +233,9 @@ impl App for Settings {
                 }
                 if id == FieldId::PhraseSearch {
                     self.phrase_page = 0;
+                }
+                if id == FieldId::GlossSearch {
+                    self.chinese_gloss_page = 0;
                 }
                 if let Some(copied) = self
                     .fields

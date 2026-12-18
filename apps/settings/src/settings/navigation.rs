@@ -16,6 +16,10 @@ impl Settings {
         self.page = page;
         self.recording = None;
         self.close_phrase();
+        self.set_chinese_gloss_view(false);
+        if page == PageId::Candidates {
+            self.reload_chinese_gloss();
+        }
         if page == PageId::Dictionaries {
             self.library = Library::scan();
         }

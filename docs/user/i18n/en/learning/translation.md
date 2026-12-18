@@ -20,6 +20,13 @@ Each candidate has at most one gloss on its right, with the part of speech. Choo
 - Candidates with no gloss are left blank, with no placeholder. The bundled glossary covers the whole dictionary; with AI services on, words missing from it can also [get a gloss filled in automatically](../cloud/sentence-translation.md#Filling-in-glosses-automatically).
 - The Linux candidate panel shows only the first gloss.
 
+## Chinese glosses
+
+Give candidates your own notes in Chinese under 中文词条释义 (Chinese gloss table) in 设置 → 候选 (Settings → Candidates). They don't depend on the learning language and still show when 译文 (Gloss) is set to 不显示 (Don't show).
+
+- 管理… (Manage…) lets you add, edit, delete and search entries. 导入… (Import…) and 导出… (Export…) use UTF-8 text with one "word, Tab, gloss" per line; when importing, the file wins for a word you already have.
+- A custom phrase with its own note shows that note instead; see [Custom phrases](../personalize/phrases.md).
+
 ## New words
 
 **Orange glosses are new words**: the gloss has been in the candidate window fewer than three times when you committed text. After three times it turns grey on its own, with no icons and no pop-ups.

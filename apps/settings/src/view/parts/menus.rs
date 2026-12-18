@@ -28,6 +28,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
             return (name, index);
         }
         Popup::PhrasesTransfer => "phrases-transfer",
+        Popup::ChineseGlossTransfer => "chinese-gloss-transfer",
         Popup::Choice(local) => return (local, 0),
         Popup::Font => "font",
         Popup::Scheme => "scheme",
@@ -126,6 +127,9 @@ pub fn menu(
     }
     if popup == Popup::PhrasesTransfer {
         return phrases_transfer_menu(ui, page, rect, window);
+    }
+    if popup == Popup::ChineseGlossTransfer {
+        return chinese_gloss_transfer_menu(ui, page, rect, window);
     }
     let general = &page.settings.config.general;
     let strings = |values: Vec<String>| -> Vec<toml_edit::Value> {
@@ -281,7 +285,10 @@ pub fn menu(
                     .position(|method| *method == general.double_shift_input),
             ),
             // 上面已经交给独立菜单；Choice 的菜单在建那一行时建
-            Popup::Entry(..) | Popup::PhrasesTransfer | Popup::Choice(_) => return Ok(None),
+            Popup::Entry(..)
+            | Popup::PhrasesTransfer
+            | Popup::ChineseGlossTransfer
+            | Popup::Choice(_) => return Ok(None),
             Popup::Emoji | Popup::Kaomoji | Popup::Symbols => {
                 let (key, count) = match popup {
                     Popup::Emoji => ("emoji", general.emoji),
@@ -371,6 +378,29 @@ fn phrases_transfer_menu(
 ) -> Result<Option<NodeId>, RenderError> {
     let items = [tr("phrases.import"), tr("phrases.export")];
     let messages = [Message::ImportPhrases, Message::ExportPhrases];
+    Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 中文词条释义管理页「…」菜单：导入、导出。
+fn chinese_gloss_transfer_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let items = [
+        tr("candidates.chinese_gloss_import"),
+        tr("candidates.chinese_gloss_export"),
+    ];
+    let messages = [Message::ImportChineseGloss, Message::ExportChineseGloss];
     Menu::new(&items, None, rect, window)
         .build(
             ui,

@@ -4,6 +4,7 @@ pub mod about;
 pub mod advanced;
 pub mod appearance;
 pub mod candidates;
+pub mod chinese_gloss;
 pub mod cloud;
 pub mod dictionaries;
 pub mod experimental;

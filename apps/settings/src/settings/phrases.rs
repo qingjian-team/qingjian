@@ -7,8 +7,7 @@ use qingjian_core::custom_phrase::{
     validate_phrases,
 };
 use qingjian_platform::{
-    Config, clear_chinese_glossary, export_phrases, export_phrases_tsv, import_chinese_glossary,
-    import_phrases, load_chinese_glossary, load_phrases, phrases_path,
+    Config, export_phrases, export_phrases_tsv, import_phrases, load_phrases, phrases_path,
 };
 
 use super::Settings;
@@ -190,7 +189,7 @@ impl Settings {
         })
     }
 
-    /// 选一个导出的短语文件（青简导出的 TSV、TOML，或`文字<Tab>输入码` 的文本），短语并进现有的；同码同文本的不重复加。
+    /// 选一个导出的短语文件（青简导出的 TSV、TOML，或 `文字<Tab>输入码` 的文本），短语并进现有的；同码同文本的不重复加。
     pub(super) fn import_phrases(&mut self) {
         let Some(source) = self
             .file_dialog()
@@ -282,49 +281,6 @@ impl Settings {
         Config::set_custom_phrases(&self.path, list)?;
         self.config.custom_phrases = list.to_vec();
         Ok(())
-    }
-
-    /// 导入自定义中文词条释义表（`词条<Tab>释义` UTF-8 TSV），与已有表合并。
-    pub(super) fn import_chinese_gloss(&mut self) {
-        let Some(source) = self
-            .file_dialog()
-            .set_title(tr("candidates.chinese_gloss_import_title"))
-            .add_filter(tr("candidates.chinese_gloss_filter"), &["tsv", "txt"])
-            .add_filter(tr("import.all_files"), &["*"])
-            .pick_file()
-        else {
-            return;
-        };
-        let result = std::fs::read_to_string(&source)
-            .map_err(|error| tr_args("phrases.cant_read", &[("error", &error)]))
-            .and_then(|text| import_chinese_glossary(&self.path, &text))
-            .map(|(changed, skipped, total)| {
-                self.chinese_gloss_count = total;
-                let mut summary = tr_args(
-                    "candidates.chinese_gloss_imported",
-                    &[("n", &changed), ("total", &total)],
-                );
-                if skipped > 0 {
-                    summary.push_str(&tr_args(
-                        "candidates.chinese_gloss_skipped",
-                        &[("n", &skipped)],
-                    ));
-                }
-                summary
-            });
-        self.notice = Some(("chinese-gloss", result.unwrap_or_else(|error| error)));
-    }
-
-    /// 清空已导入的中文词条释义表。
-    pub(super) fn clear_chinese_gloss(&mut self) {
-        let notice = match clear_chinese_glossary(&self.path) {
-            Ok(()) => {
-                self.chinese_gloss_count = load_chinese_glossary(&self.path).len();
-                tr("candidates.chinese_gloss_cleared").to_owned()
-            }
-            Err(error) => tr_args("phrases.cant_write", &[("error", &error)]),
-        };
-        self.notice = Some(("chinese-gloss", notice));
     }
 }
 

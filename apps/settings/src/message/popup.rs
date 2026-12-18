@@ -30,6 +30,8 @@ pub enum Popup {
     Entry(Kind, usize),
     /// 自定义短语页「…」菜单：导入、导出。
     PhrasesTransfer,
+    /// 中文词条释义管理页「…」菜单：导入、导出。
+    ChineseGlossTransfer,
     /// 照 Windows 设置画时几选一的设置行用下拉框（不用分段），按它的本地名区分；菜单建行时当场建。
     Choice(&'static str),
 }

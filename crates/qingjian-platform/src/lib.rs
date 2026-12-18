@@ -39,7 +39,7 @@ pub use config::{
     UpdateChannel, UpdateConfig, ZhiyiTier, chinese_gloss_path, clear_chinese_glossary,
     export_phrases, export_phrases_tsv, export_settings, import_chinese_glossary, import_phrases,
     import_settings, load_chinese_glossary, load_phrases, model_dir_stamp, phrases_path,
-    scheme_label, scheme_name, slot_label,
+    save_chinese_glossary, scheme_label, scheme_name, slot_label,
 };
 pub use error::ConfigError;
 pub use scheme::{PreparedScheme, SchemeMeta, SchemeSlot};
