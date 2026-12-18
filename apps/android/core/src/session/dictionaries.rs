@@ -3,11 +3,11 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use qingjian_dictionary::{Dictionary, GENERAL_DICTIONARY};
+use qingjian_dictionary::{Dictionary, GENERAL_DICTIONARY, select_extra_dictionaries};
 
 use super::Session;
 use crate::options::InputOptions;
-use crate::store::dictionaries::{domains_dir, files, mine};
+use crate::store::dictionaries::{domains_dir, downloaded_dir, files, imported_dir};
 
 /// 挂着的一本：路径、修改时间、大小。同名重新导入时间与大小会变，据此重挂。
 pub(super) type Mounted = (std::path::PathBuf, Option<SystemTime>, u64);
@@ -15,22 +15,16 @@ pub(super) type Mounted = (std::path::PathBuf, Option<SystemTime>, u64);
 impl Session {
     /// 交设置时调：按开关列出该挂的文件，与上次挂的一样就不动；坏文件只记日志、跳过。
     pub(super) fn sync_dictionaries(&mut self, options: &InputOptions) {
-        // 通用词库缺省开着、关掉才记进 disabled；别的领域词库缺省关着
-        let domains = files(&domains_dir(&self.data_dir))
+        let selected = select_extra_dictionaries(
+            files(&domains_dir(&self.data_dir)),
+            files(&downloaded_dir(&self.user_dir)),
+            files(&imported_dir(&self.user_dir)),
+            |id| !options.disabled_dictionaries.iter().any(|d| d == id),
+            |id| options.domains.iter().any(|d| d == id),
+        );
+        let wanted: Vec<Mounted> = selected
             .into_iter()
-            .filter(|(id, _)| {
-                if id == GENERAL_DICTIONARY {
-                    !options.disabled_dictionaries.iter().any(|d| d == id)
-                } else {
-                    options.domains.iter().any(|d| d == id)
-                }
-            });
-        let imported = mine(&self.user_dir)
-            .into_iter()
-            .filter(|(id, _)| !options.disabled_dictionaries.iter().any(|d| d == id));
-        let wanted: Vec<Mounted> = domains
-            .chain(imported)
-            .map(|(_, path)| mounted(path))
+            .map(|item| mounted(item.path))
             .collect();
         if wanted == self.dictionaries {
             return;

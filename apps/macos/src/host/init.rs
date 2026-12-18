@@ -95,11 +95,15 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             .with_vocabulary_tracker(Box::new(vocabulary));
     }
     // 附加词库：随包的领域词库 + 用户导入的、设置里下载的
-    let user_dicts = user_dict_dirs();
-    let user_dicts: Vec<&std::path::Path> = user_dicts.iter().map(PathBuf::as_path).collect();
+    let custom_dicts = paths::dicts_dir();
+    let downloaded_dicts = paths::downloaded_dicts_dir();
+    let custom_dirs: Vec<&std::path::Path> = custom_dicts.iter().map(PathBuf::as_path).collect();
+    let download_dirs: Vec<&std::path::Path> =
+        downloaded_dicts.iter().map(PathBuf::as_path).collect();
     engine.set_extra_dictionaries(extra_dictionaries::load(
         paths::bundled_dicts_dir().as_deref(),
-        &user_dicts,
+        &custom_dirs,
+        &download_dirs,
         &settings.config().dictionaries,
     ));
     engine.set_blocked_words(settings.config().dictionaries.blocked.clone());

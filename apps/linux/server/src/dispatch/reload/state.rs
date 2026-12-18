@@ -116,11 +116,12 @@ impl ConfigReload {
 
     /// 按已应用的 `[dictionaries]` 装配附加词库，目录与启动装配同款。
     pub(super) fn load_dictionaries(&self) -> Vec<Dictionary> {
-        let user_dicts = self.user.extra_dict_dirs();
-        let user_dicts: Vec<&std::path::Path> = user_dicts.iter().map(PathBuf::as_path).collect();
+        let custom_dir = self.user.custom_dicts();
+        let download_dir = self.user.downloaded_dicts();
         let dictionaries = extra_dictionaries::load(
             Some(&self.root.join("data/generated/dicts")),
-            &user_dicts,
+            &[custom_dir.as_path()],
+            &[download_dir.as_path()],
             &self.applied_dictionaries,
         );
         tracing::info!(count = dictionaries.len(), "附加词库已热重装");

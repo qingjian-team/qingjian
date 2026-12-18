@@ -114,10 +114,16 @@ impl Host {
     /// 按当前配置重新加载附加词库（导入、移除、开关、下载之后）。
     pub fn reload_dictionaries(&mut self) {
         let config = self.settings.config().dictionaries.clone();
-        let user_dirs = user_dict_dirs();
-        let borrowed: Vec<&std::path::Path> = user_dirs.iter().map(PathBuf::as_path).collect();
-        let loaded =
-            extra_dictionaries::load(paths::bundled_dicts_dir().as_deref(), &borrowed, &config);
+        let custom = paths::dicts_dir();
+        let downloads = paths::downloaded_dicts_dir();
+        let custom_dirs: Vec<&std::path::Path> = custom.iter().map(PathBuf::as_path).collect();
+        let download_dirs: Vec<&std::path::Path> = downloads.iter().map(PathBuf::as_path).collect();
+        let loaded = extra_dictionaries::load(
+            paths::bundled_dicts_dir().as_deref(),
+            &custom_dirs,
+            &download_dirs,
+            &config,
+        );
         tracing::info!(count = loaded.len(), "附加词库已装配");
         self.engine.set_extra_dictionaries(loaded);
         self.engine.set_blocked_words(config.blocked.clone());

@@ -7,7 +7,7 @@ use qingjian_core::{
     CodeScheme, GlossFiller, Language, NoTranslator, Predictor, ShuangpinScheme, SurroundingText,
     TraditionalVariant,
 };
-use qingjian_dictionary::{CodeTable, Dictionary, GENERAL_DICTIONARY};
+use qingjian_dictionary::{CodeTable, Dictionary, GENERAL_DICTIONARY, select_extra_dictionaries};
 use qingjian_learning::PhraseBook;
 use qingjian_translate::{Glossary, LayeredTranslator, PersonalGlossary, downloaded_glossary};
 
@@ -219,29 +219,27 @@ impl InputSession {
         let Some(data_dir) = &self.data_dir else {
             return;
         };
-        let domain_files = list_qj_files(&data_dir.join("dicts"))
-            .into_iter()
-            .filter(|(id, _)| {
-                if id == GENERAL_DICTIONARY {
-                    !options.disabled_dictionaries.iter().any(|d| d == id)
-                } else {
-                    options.domains.iter().any(|d| d == id)
-                }
-            });
-        let user_files = self
+        let bundled = list_qj_files(&data_dir.join("dicts"));
+        let (custom, downloads) = self
             .user_dir
             .as_ref()
             .map(|user_dir| {
-                let mut all = list_qj_files(&user_dir.join("dicts"));
-                all.extend(list_qj_files(&user_dir.join("downloads").join("dicts")));
-                all
+                (
+                    list_qj_files(&user_dir.join("dicts")),
+                    list_qj_files(&user_dir.join("downloads").join("dicts")),
+                )
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let selected = select_extra_dictionaries(
+            bundled,
+            downloads,
+            custom,
+            |id| !options.disabled_dictionaries.iter().any(|d| d == id),
+            |id| options.domains.iter().any(|d| d == id),
+        );
+        let wanted: Vec<MountedFile> = selected
             .into_iter()
-            .filter(|(id, _)| !options.disabled_dictionaries.iter().any(|d| d == id));
-        let wanted: Vec<MountedFile> = domain_files
-            .chain(user_files)
-            .map(|(_, path)| mounted_sig(path))
+            .map(|item| mounted_sig(item.path))
             .collect();
         self.engine.set_blocked_words(options.blocked.clone());
         if wanted == self.dictionaries {

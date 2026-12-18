@@ -142,11 +142,15 @@ pub(crate) struct ConfigReload {
 impl ConfigReload {
     /// 按上次有效配置装配词库，不把用户目录中的学习数据当作词库。
     pub(super) fn load_dictionaries(&self) -> Vec<Dictionary> {
-        let user_dicts = self.dirs.extra_dict_dirs();
-        let user_dicts: Vec<&std::path::Path> = user_dicts.iter().map(PathBuf::as_path).collect();
+        let custom_dir = self.dirs.user.as_ref().map(UserDirs::custom_dicts);
+        let download_dir = self.dirs.user.as_ref().map(UserDirs::downloaded_dicts);
+        let custom_dirs: Vec<&std::path::Path> = custom_dir.iter().map(PathBuf::as_path).collect();
+        let download_dirs: Vec<&std::path::Path> =
+            download_dir.iter().map(PathBuf::as_path).collect();
         let dictionaries = extra_dictionaries::load(
             self.dirs.bundled_dicts.as_deref(),
-            &user_dicts,
+            &custom_dirs,
+            &download_dirs,
             &self.applied_dictionaries,
         );
         tracing::info!(count = dictionaries.len(), "附加词库已热重装");

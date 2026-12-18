@@ -1,12 +1,13 @@
 //! 附加词库：随包的领域词库（`Resources/dicts/`，按 `[dictionaries] domains` 挑）与用户目录里导入的、下载的 `.qj`（或 TSV）
-//! 文件（`custom/dicts/` 与 `downloads/dicts/`，按 `[dictionaries] disabled` 过滤），加载后一起接到 Engine 上。
-//! 通用大词库（[`GENERAL_DICTIONARY`]）不管在哪都标成补充词库（排序低主词库一档，见 `Dictionary::set_secondary`）；随包的那本缺省打开、列进 `disabled` 才关。
+//! 文件（`custom/dicts/` 与 `downloads/dicts/`，按 `[dictionaries] disabled` 过滤），经 [`select_extra_dictionaries`]
+//! 统一去重择新后一起接到 Engine 上。
+//! 通用大词库（`general`）无论来自随包、下载还是 `custom/` 都标成补充词库（排序低主词库一档，见 `Dictionary::set_secondary`）且不双挂；随包的那本缺省打开、列进 `disabled` 才关。
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::DictionariesConfig;
-use qingjian_dictionary::{Dictionary, GENERAL_DICTIONARY};
+use qingjian_dictionary::{Dictionary, select_extra_dictionaries};
 
 /// 目录里能加载的扩展名，靠前的优先：同名的 `.qj` 与 `.tsv` 只取 `.qj`（开发目录里两者并存）。
 const EXTENSIONS: [&str; 2] = ["qj", "tsv"];
@@ -50,62 +51,48 @@ pub fn list(dir: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-/// 加载没被关掉的词库：先随包领域词库，再用户目录（导入的、下载的）。坏文件只记日志、跳过：一本词库坏了不能拖垮输入法。
-/// 随包里有通用大词库时，用户目录里同名的那本（从下载列表装的）不再加载，免得同一批词挂两份。
+/// 加载没被关掉的词库：随包领域词库、下载目录词库、用户自定义导入词库。坏文件只记日志、跳过：一本词库坏了不能拖垮输入法。
+///
+/// 去重与版本规则由 [`select_extra_dictionaries`] 统一实现（桌面、iOS、Android 共用）：
+/// - `download_dirs`：跳过残留 `base.qj`，与随包同名时遵循同一开关并按 `.qj` 版本择新；
+/// - `custom_dirs`：用户自行导入的词库按自身开关加载（不因与随包同名或无版本号跳过），
+///   保留 `general` 补充词库标记并与 `download_dirs` 同名副本以及随包 `general` 去重。
 pub fn load(
     bundled_dir: Option<&Path>,
-    user_dirs: &[&Path],
+    custom_dirs: &[&Path],
+    download_dirs: &[&Path],
     config: &DictionariesConfig,
 ) -> Vec<Dictionary> {
-    let mut loaded = Vec::new();
-    let mut bundled_general = false;
-    if let Some(dir) = bundled_dir {
-        for (stem, path) in list(dir) {
-            if stem == GENERAL_DICTIONARY {
-                bundled_general = true;
-                if config.is_enabled(&stem) {
-                    loaded.extend(open(&stem, &path));
-                }
-                continue;
-            }
-            if !config.is_domain_enabled(&stem) {
-                tracing::debug!(name = %stem, "bundled domain dictionary off, skipped");
-                continue;
-            }
-            loaded.extend(open(&stem, &path));
-        }
-    }
-    for dir in user_dirs {
-        for (stem, path) in list(dir) {
-            if !config.is_enabled(&stem) {
-                tracing::debug!(name = %stem, "extra dictionary disabled, skipped");
-                continue;
-            }
-            if bundled_general && stem == GENERAL_DICTIONARY {
-                tracing::debug!(file = %path.display(), "general dictionary is bundled, user copy skipped");
-                continue;
-            }
-            loaded.extend(open(&stem, &path));
-        }
-    }
-    loaded
+    let bundled = bundled_dir.map(list).unwrap_or_default();
+    let downloads: Vec<(String, PathBuf)> = download_dirs.iter().flat_map(|d| list(d)).collect();
+    let custom: Vec<(String, PathBuf)> = custom_dirs.iter().flat_map(|d| list(d)).collect();
+    select_extra_dictionaries(
+        bundled,
+        downloads,
+        custom,
+        |id| config.is_enabled(id),
+        |id| config.is_domain_enabled(id),
+    )
+    .into_iter()
+    .filter_map(|item| open(&item.id, &item.path, item.secondary))
+    .collect()
 }
 
-fn open(stem: &str, path: &Path) -> Option<Dictionary> {
+fn open(stem: &str, path: &Path, secondary: bool) -> Option<Dictionary> {
     match Dictionary::from_path(path) {
         Ok(mut dictionary) => {
-            dictionary.set_secondary(stem == GENERAL_DICTIONARY);
+            dictionary.set_secondary(secondary);
             tracing::info!(
                 name = %dictionary.metadata().map_or(stem, |m| m.name.as_str()),
                 file = %path.display(),
                 entries = dictionary.len(),
                 license = %dictionary.metadata().map_or("", |m| m.license.as_str()),
-                "附加词库已加载"
+                "extra dictionary loaded"
             );
             Some(dictionary)
         }
         Err(error) => {
-            tracing::warn!(file = %path.display(), %error, "附加词库加载失败，跳过");
+            tracing::warn!(file = %path.display(), %error, "failed to load extra dictionary, skipped");
             None
         }
     }
@@ -114,6 +101,7 @@ fn open(stem: &str, path: &Path) -> Option<Dictionary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qingjian_dictionary::GENERAL_DICTIONARY;
 
     #[test]
     fn list_prefers_packed_over_tsv_with_same_stem() {
@@ -165,7 +153,7 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("law.tsv"), "合同法\the tong fa\t10\n").unwrap();
 
-        let loaded = load(None, &[dir.as_path()], &DictionariesConfig::default());
+        let loaded = load(None, &[], &[dir.as_path()], &DictionariesConfig::default());
         let secondary: Vec<bool> = loaded.iter().map(Dictionary::is_secondary).collect();
         assert_eq!(secondary, [true, false]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -190,6 +178,7 @@ mod tests {
 
         let loaded = load(
             Some(&bundled),
+            &[],
             &[user.as_path()],
             &DictionariesConfig::default(),
         );
@@ -200,9 +189,158 @@ mod tests {
             disabled: vec![GENERAL_DICTIONARY.to_owned()],
             ..DictionariesConfig::default()
         };
-        let loaded = load(Some(&bundled), &[user.as_path()], &off);
+        let loaded = load(Some(&bundled), &[], &[user.as_path()], &off);
         let secondary: Vec<bool> = loaded.iter().map(Dictionary::is_secondary).collect();
         assert_eq!(secondary, [false]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn write_versioned_qj(path: &Path, line: &str, version: &str) {
+        let dict = Dictionary::parse(line).unwrap();
+        let meta = qingjian_format::Metadata {
+            name: path.file_stem().unwrap().to_str().unwrap().to_owned(),
+            version: version.to_owned(),
+            ..Default::default()
+        };
+        dict.write_qj(path, &meta).unwrap();
+    }
+
+    /// 旧版下载目录残留的 `base.qj` 不得再作为附加词库叠加到随包主词库上。
+    #[test]
+    fn skips_stale_downloaded_base_dictionary() {
+        let root = std::env::temp_dir().join(format!("qingjian-stale-base-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let downloads = root.join("downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        write_versioned_qj(
+            &downloads.join("base.qj"),
+            "我得到\two dei dao\t50\n",
+            "1.0.0",
+        );
+        write_versioned_qj(
+            &downloads.join("law.qj"),
+            "合同法\the tong fa\t10\n",
+            "1.0.0",
+        );
+
+        let loaded = load(
+            None,
+            &[],
+            &[downloads.as_path()],
+            &DictionariesConfig::default(),
+        );
+        assert_eq!(loaded.len(), 1);
+        assert!(
+            loaded[0]
+                .lookup(&["he", "tong", "fa"], false)
+                .iter()
+                .any(|m| m.text == "合同法")
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 随包通用词库与领域词库同名冲突时只挂一份：旧版下载副本跳过，严格更新的下载副本替换随包版。
+    #[test]
+    fn deduplicates_bundled_and_downloaded_dicts_by_version() {
+        let root =
+            std::env::temp_dir().join(format!("qingjian-version-dedup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (bundled, downloads) = (root.join("bundled"), root.join("downloads"));
+        std::fs::create_dir_all(&bundled).unwrap();
+        std::fs::create_dir_all(&downloads).unwrap();
+
+        write_versioned_qj(
+            &bundled.join(format!("{GENERAL_DICTIONARY}.qj")),
+            "随包旧词\tsui bao jiu ci\t10\n",
+            "1.0.1",
+        );
+        write_versioned_qj(
+            &downloads.join(format!("{GENERAL_DICTIONARY}.qj")),
+            "下载新词\txia zai xin ci\t10\n",
+            "1.0.2",
+        );
+        write_versioned_qj(
+            &bundled.join("idioms.qj"),
+            "新版成语\txin ban cheng yu\t10\n",
+            "1.0.2",
+        );
+        write_versioned_qj(
+            &downloads.join("idioms.qj"),
+            "旧版成语\tjiu ban cheng yu\t10\n",
+            "1.0.1",
+        );
+
+        let config = DictionariesConfig {
+            domains: vec!["idioms".to_owned()],
+            ..DictionariesConfig::default()
+        };
+        let loaded = load(Some(&bundled), &[], &[downloads.as_path()], &config);
+        assert_eq!(loaded.len(), 2, "同名词库不得双挂");
+        let general = loaded.iter().find(|d| d.is_secondary()).unwrap();
+        assert!(
+            !general
+                .lookup(&["xia", "zai", "xin", "ci"], false)
+                .is_empty(),
+            "严格更新的下载版 general 应替换随包版"
+        );
+        assert!(
+            general
+                .lookup(&["sui", "bao", "jiu", "ci"], false)
+                .is_empty()
+        );
+
+        let idioms = loaded.iter().find(|d| !d.is_secondary()).unwrap();
+        assert!(
+            !idioms
+                .lookup(&["xin", "ban", "cheng", "yu"], false)
+                .is_empty(),
+            "随包版 idioms 更新，应跳过旧版下载副本"
+        );
+        assert!(
+            idioms
+                .lookup(&["jiu", "ban", "cheng", "yu"], false)
+                .is_empty()
+        );
+
+        // 随包领域词库未启用时，下载目录里的同名旧副本也不得绕过开关被加载
+        let off_domains = DictionariesConfig {
+            domains: Vec::new(),
+            ..DictionariesConfig::default()
+        };
+        let loaded_off = load(Some(&bundled), &[], &[downloads.as_path()], &off_domains);
+        assert_eq!(loaded_off.len(), 1);
+        assert!(loaded_off[0].is_secondary());
+
+        // 用户放在 custom/dicts/ 里的同名词库（如无版本号的 idioms.tsv、base.tsv），
+        // 即使随包领域词库关着或与随包同名，也必须正常加载，不得被静默跳过
+        let custom = root.join("custom");
+        std::fs::create_dir_all(&custom).unwrap();
+        std::fs::write(
+            custom.join("idioms.tsv"),
+            "自定义成语\tzi ding yi cheng yu\t10\n",
+        )
+        .unwrap();
+        std::fs::write(
+            custom.join("base.tsv"),
+            "自定义基础\tzi ding yi ji chu\t10\n",
+        )
+        .unwrap();
+        let loaded_custom = load(
+            Some(&bundled),
+            &[custom.as_path()],
+            &[downloads.as_path()],
+            &off_domains,
+        );
+        assert_eq!(loaded_custom.len(), 3, "custom/ 里的导入词库一律应加载");
+        assert!(loaded_custom.iter().any(|d| {
+            !d.lookup(&["zi", "ding", "yi", "cheng", "yu"], false)
+                .is_empty()
+        }));
+        assert!(loaded_custom.iter().any(|d| {
+            !d.lookup(&["zi", "ding", "yi", "ji", "chu"], false)
+                .is_empty()
+        }));
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }
