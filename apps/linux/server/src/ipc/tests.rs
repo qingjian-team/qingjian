@@ -1,5 +1,5 @@
 //! 真实连接处理器与 Router 的资源回收；不增加产品诊断消息。
-use super::{Request, connection::serve_connection};
+use super::{Work, connection::serve_connection};
 use crate::dispatch::{Router, RouterConfig};
 use qingjian_core::Engine;
 use qingjian_dictionary::Dictionary;
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 #[test]
 fn close_and_disconnect_reclaim_every_router_session() {
-    let (sender, receiver) = mpsc::sync_channel::<Request>(128);
+    let (sender, receiver) = mpsc::sync_channel::<Work>(128);
     let count = Arc::new(AtomicUsize::new(0));
     let observed = count.clone();
     let worker = thread::spawn(move || {
@@ -24,7 +24,10 @@ fn close_and_disconnect_reclaim_every_router_session() {
             Engine::new(Dictionary::parse("你\tni\t100\n").unwrap()),
             RouterConfig::default(),
         );
-        for (message, reply) in receiver {
+        for work in receiver {
+            let Work::Request((message, reply)) = work else {
+                continue;
+            };
             let response = router.handle_linux(message);
             observed.store(router.session_count(), Ordering::SeqCst);
             let _ = reply.send(response);

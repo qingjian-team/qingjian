@@ -1,5 +1,5 @@
 //! 同用户连接内复用独立会话，拒绝未协商输入，关闭通知不产生回包。
-use super::{NEXT_SESSION, Request, dispatch, dispatch_json, session::Session};
+use super::{NEXT_SESSION, Work, dispatch, dispatch_json, session::Session};
 use qingjian_platform::protocol::linux::{
     DisplayAcknowledged, DisplayIdentity, LINUX_UI_PROTOCOL, LinuxEvent,
 };
@@ -14,11 +14,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
-pub(super) fn serve_connection(
-    mut stream: UnixStream,
-    sender: SyncSender<Request>,
-    settings: Value,
-) {
+pub(super) fn serve_connection(mut stream: UnixStream, sender: SyncSender<Work>, settings: Value) {
     if !peer_is_owner(&stream) {
         return;
     }

@@ -6,6 +6,8 @@
 //! 一次送去后台，[`Engine::poll_rescoring`] 收到结果后再查一次，这时全部路径的分都在缓存里，排序自然换成重排后的。
 //! 按键回调永远不等模型：先按词级模型出候选，模型的意见晚几十毫秒到。
 
+use std::time::Duration;
+
 use crate::Engine;
 use crate::engine::keys::take_last_chars;
 use crate::sentence::{Conversion, GenerationMode};
@@ -22,6 +24,17 @@ pub(crate) use cache::NeuralCache;
 pub use wake::Wake;
 pub(crate) use wake::WakeSlot;
 pub(crate) use worker::RescoreWorker;
+
+/// 本地整句 / 选词模型停键后的防抖时长（全平台桌面壳共用唯一事实源）：
+/// 要短到停键后很快换好首选，又要让连着敲（键间隔百来毫秒）时两轮在下一键前算完、不排队；
+/// 后台线程排队时只算最新一条，敲得再快也不会越积越多。
+pub const RESCORE_DEBOUNCE: Duration = Duration::from_millis(30);
+
+/// 本地模型兜底轮询间隔：后台线程算完会通过 [`Wake`] 立即叫醒壳，轮询只在唤醒未触发时兜底。
+pub const RESCORE_POLL_INTERVAL: Duration = Duration::from_millis(20);
+
+/// 本地模型单轮最长等待时长；后台线程异常卡住时兜底收手。
+pub const RESCORE_MAX_WAIT: Duration = Duration::from_secs(2);
 
 /// 缓存与后台线程共享的单次生成结果：`(前文, 按键, 输入模式, 带分候选列表)`。
 pub(super) type GeneratedEntry = (String, String, GenerationMode, Vec<(String, f64)>);

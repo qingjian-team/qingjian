@@ -8,13 +8,18 @@ mod connection;
 mod session;
 use connection::serve_connection;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::thread;
 use std::time::Instant;
 
-/// 主线程请求队列；容量有限，损坏客户端不能无限占用内存。
+/// 主线程工作项：客户端请求或本地模型结果到达的唤醒信号；容量有限，损坏客户端不能无限占用内存。
 type Request = (serde_json::Value, mpsc::Sender<Option<serde_json::Value>>);
+pub(super) enum Work {
+    Request(Request),
+    Wake,
+}
 static STOP: AtomicBool = AtomicBool::new(false);
 const MAX_CLIENT_CONNECTIONS: usize = 64;
 static CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
@@ -73,7 +78,11 @@ pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
 pub fn serve_socket(path: impl AsRef<Path>, router: &mut Router) -> io::Result<()> {
     let listener = bind_socket(path.as_ref())?;
     let settings = router.display_settings();
-    let (sender, receiver) = mpsc::sync_channel::<Request>(128);
+    let (sender, receiver) = mpsc::sync_channel::<Work>(128);
+    let wake_sender = sender.clone();
+    router.set_rescoring_wake(Arc::new(move || {
+        let _ = wake_sender.try_send(Work::Wake);
+    }));
     thread::spawn(move || {
         for stream in listener.incoming() {
             match stream {
@@ -107,10 +116,14 @@ pub fn serve_socket(path: impl AsRef<Path>, router: &mut Router) -> io::Result<(
             continue;
         }
         match receiver.recv_timeout(due - now) {
-            Ok((message, reply)) => {
+            Ok(Work::Request((message, reply))) => {
                 let _ = reply.send(router.handle_linux(message));
                 // 处理完消息节拍可能变短了（按键起了防抖）：到点时间只提前不推后
                 due = due.min(Instant::now() + router.next_tick());
+            }
+            Ok(Work::Wake) => {
+                router.tick();
+                due = Instant::now() + router.next_tick();
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
@@ -120,20 +133,20 @@ pub fn serve_socket(path: impl AsRef<Path>, router: &mut Router) -> io::Result<(
     Ok(())
 }
 
-fn dispatch(sender: &SyncSender<Request>, message: ClientMessage) -> Option<ServerMessage> {
+fn dispatch(sender: &SyncSender<Work>, message: ClientMessage) -> Option<ServerMessage> {
     let (reply, receiver) = mpsc::channel();
     sender
-        .send((serde_json::to_value(message).ok()?, reply))
+        .send(Work::Request((serde_json::to_value(message).ok()?, reply)))
         .ok()?;
     serde_json::from_value(receiver.recv().ok().flatten()?).ok()
 }
 
 fn dispatch_json(
-    sender: &SyncSender<Request>,
+    sender: &SyncSender<Work>,
     message: serde_json::Value,
 ) -> Option<serde_json::Value> {
     let (reply, receiver) = mpsc::channel();
-    sender.send((message, reply)).ok()?;
+    sender.send(Work::Request((message, reply))).ok()?;
     receiver.recv().ok().flatten()
 }
 

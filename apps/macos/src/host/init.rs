@@ -151,6 +151,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     let preferences = PreferencesWindow::new(mtm, &languages, version, &info.build);
     let monitor = PredictMonitor::new(mtm);
     let watch = ConfigWatch::new(mtm);
+    engine.set_rescoring_wake(Some(super::model::rescoring_wake()));
     let mode_switch = ModeSwitch::default();
     let osd = ModeOsd::new(mtm);
     HOST.with(|host| {

@@ -4,15 +4,11 @@
 
 use std::time::{Duration, Instant};
 
-/// 停键多久才请求重排：要短到停键后很快换好首选，又要让连着敲（键间隔百来毫秒）时出字、打分两轮在下一键前算完、不排队。
-/// 后台线程排队时只算最新一条，敲得再快也不会越积越多。
-pub(super) const DEBOUNCE: Duration = Duration::from_millis(30);
-
-/// 轮询间隔：模型一次几十毫秒。
-pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-/// 最长等多久；后台线程卡住时兜底。
-pub(super) const MAX_WAIT: Duration = Duration::from_secs(2);
+/// 全平台桌面壳共用同一份节拍常量（唯一事实源在 `qingjian-core`）。
+pub(super) use qingjian_core::{
+    RESCORE_DEBOUNCE as DEBOUNCE, RESCORE_MAX_WAIT as MAX_WAIT,
+    RESCORE_POLL_INTERVAL as POLL_INTERVAL,
+};
 
 /// 重排的进行态。
 #[derive(Debug, Default)]

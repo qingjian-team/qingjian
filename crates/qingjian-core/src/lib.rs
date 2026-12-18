@@ -63,9 +63,10 @@ pub use engine::{
     InputLogEntry, InputLogger, InputSource, Learner, LevelCount, MarkedKind, MarkedSegment,
     ModeKeys, NEURAL_MARGIN, NEURAL_WEIGHT, NoGlossFiller, NoInputLogger, NoLearner, NoPredictor,
     NoTranslator, NoUsageMeter, NoVocabularyTracker, Prediction, PredictionKind, PredictionPolicy,
-    PredictionRequest, Predictor, QUESTION_PREFIX, Query, RESCORE_CONTEXT_CHARS, RawPreedit,
-    SkippedDelta, SurroundingText, Timings, Translator, Usage, UsageMeter, UsageSummary,
-    VocabularySummary, VocabularyTracker, Wake, book_scale, is_valid_aux_code_key,
+    PredictionRequest, Predictor, QUESTION_PREFIX, Query, RESCORE_CONTEXT_CHARS, RESCORE_DEBOUNCE,
+    RESCORE_MAX_WAIT, RESCORE_POLL_INTERVAL, RawPreedit, SkippedDelta, SurroundingText, Timings,
+    Translator, Usage, UsageMeter, UsageSummary, VocabularySummary, VocabularyTracker, Wake,
+    book_scale, is_valid_aux_code_key,
 };
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};

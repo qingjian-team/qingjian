@@ -1,17 +1,14 @@
 //! 本地整句模型的两个节拍：停键后的防抖（到点才把整句路径送去后台打分）与结果轮询。
 //! Server 没有定时器，主循环按 [`RescoreState::next_deadline`] 给的时长等消息，超时就来一次 `tick`；
-//! 常数与 macOS 壳的 `RescoreMonitor`、Windows Server 的同名模块相同。
+//! 常数与 macOS 壳的 `RescoreMonitor`、Windows Server 的同名模块共用 `qingjian-core` 唯一事实源，
+//! 后台算完还会通过 `Work::Wake` 立即叫醒主循环。
 
 use std::time::{Duration, Instant};
 
-/// 停键多久才请求重排：比一般的击键间隔短，连着敲时不请求。
-pub(super) const DEBOUNCE: Duration = Duration::from_millis(80);
-
-/// 轮询间隔：模型一次几十毫秒。
-pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-/// 最长等多久；后台线程卡住时兜底。
-pub(super) const MAX_WAIT: Duration = Duration::from_secs(2);
+pub(super) use qingjian_core::{
+    RESCORE_DEBOUNCE as DEBOUNCE, RESCORE_MAX_WAIT as MAX_WAIT,
+    RESCORE_POLL_INTERVAL as POLL_INTERVAL,
+};
 
 /// 重排的进行态。
 #[derive(Debug, Default)]

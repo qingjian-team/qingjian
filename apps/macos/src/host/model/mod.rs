@@ -1,11 +1,14 @@
 //! 本地整句模型：后台加载、停顿后请求重排、结果到了重画当前页。
 //!
-//! 按键回调里永远只跑词级模型；模型的意见在停键 80 毫秒后请求、二三十毫秒后到，只换候选窗口里的整句候选，
+//! 按键回调里永远只跑词级模型；模型的意见在停键防抖后请求、后台算完直接唤醒主线程重画当前页，
 //! 用户翻过页或动过高亮就不打扰。前文优先用应用里光标前的文字（`refresh` 每次查询前给 Engine），应用给不出退回本会话历史。
 
 use std::sync::Arc;
 use std::sync::mpsc::{TryRecvError, channel};
 
+use block2::RcBlock;
+use objc2_foundation::NSOperationQueue;
+use qingjian_core::Wake;
 use qingjian_core::sentence::SentenceScorer;
 use qingjian_neural::zhiyi::ChoiceScorer;
 use qingjian_neural::{CharScorer, NeuralError, P2cScorer};
@@ -247,8 +250,24 @@ impl Host {
             self.session.layout.set_cloud(cloud);
         }
         self.render();
-        // 结果到的时候用户可能又敲了键、新的防抖还没到点，上面的 stop() 把它一起清了；
-        // 这次查询要是又记下了要打分 / 生成的，再起一轮，否则最后这段按键永远不请求（Linux 的 requery_rescored 同理）
-        self.schedule_rescoring();
+        // 这次查询又记下了一批要算的（知意出字回来后整句变了，新的一页还要选词打分；或前文在结果回来前换过）：
+        // 用户还停着，不再白等第二轮防抖，直接发起下一轮请求（与 Windows / Linux 对齐）
+        if self.engine.rescoring_pending() && self.engine.request_rescoring() {
+            self.rescore.start_polling();
+        } else {
+            self.schedule_rescoring();
+        }
     }
+}
+
+/// 后台模型线程算完结果时的唤醒回调：投递到主队列立刻收结果重画，省掉两轮轮询等待。
+pub(super) fn rescoring_wake() -> Wake {
+    Arc::new(|| {
+        let block = RcBlock::new(|| {
+            crate::host::with(|h| h.poll_rescoring());
+        });
+        unsafe {
+            NSOperationQueue::mainQueue().addOperationWithBlock(&block);
+        }
+    })
 }

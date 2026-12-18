@@ -71,7 +71,7 @@ pub use prediction::{
 
 pub use query::Query;
 pub use raw::RawPreedit;
-pub use rescoring::Wake;
+pub use rescoring::{RESCORE_DEBOUNCE, RESCORE_MAX_WAIT, RESCORE_POLL_INTERVAL, Wake};
 pub use session::EngineSession;
 pub use statistics::{BOOKS, Book, NoUsageMeter, Usage, UsageMeter, UsageSummary, book_scale};
 pub use timings::Timings;

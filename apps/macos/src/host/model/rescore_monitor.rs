@@ -1,20 +1,18 @@
 //! 本地整句模型的三个定时器：等后台加载接上、停键后的防抖（到点才把整句路径送去后台打分）与结果轮询（到了就重画，平时不占 CPU）。
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSTimer};
+use qingjian_core::{RESCORE_DEBOUNCE, RESCORE_MAX_WAIT, RESCORE_POLL_INTERVAL};
 
-/// 停键多久才请求重排：比一般的击键间隔短，连着敲时不请求。
-const DEBOUNCE: f64 = 0.08;
+/// 停键多久才请求重排（与 Windows / Linux 共用 `qingjian-core` 唯一事实源）。
+const DEBOUNCE: f64 = RESCORE_DEBOUNCE.as_secs_f64();
 
-/// 轮询间隔：模型一次二三十毫秒。
-const POLL_INTERVAL: f64 = 0.02;
-
-/// 最长等多久；后台线程卡住时兜底。
-const MAX_WAIT: Duration = Duration::from_secs(2);
+/// 兜底轮询间隔：后台算完会经 `set_rescoring_wake` 直接在主线程唤醒，轮询只做兜底。
+const POLL_INTERVAL: f64 = RESCORE_POLL_INTERVAL.as_secs_f64();
 
 /// 等模型加载的间隔：加载要几百毫秒到几秒，接上晚几十毫秒无妨。
 const LOAD_INTERVAL: f64 = 0.1;
@@ -120,7 +118,8 @@ impl RescoreMonitor {
     }
 
     pub fn expired(&self) -> bool {
-        self.since.is_some_and(|since| since.elapsed() > MAX_WAIT)
+        self.since
+            .is_some_and(|since| since.elapsed() > RESCORE_MAX_WAIT)
     }
 }
 
