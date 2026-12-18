@@ -3,16 +3,13 @@
 use jiff::civil::{Date, Weekday};
 use lunar_lite::{LunarDate, SolarDate, SolarTerm, current_solar_term, solar_term_datetime};
 
+/// 换算只留一份：`shortcut::lunar` 里的那两个函数。
 fn solar_date(day: SolarDate) -> Date {
-    Date::new(day.year as i16, day.month as i8, day.day as i8).expect("现代历法日期合法")
+    super::lunar::to_date(day).expect("现代历法日期合法")
 }
 
 fn lunar_lite_date(date: Date) -> SolarDate {
-    SolarDate {
-        year: date.year().into(),
-        month: date.month() as u8,
-        day: date.day() as u8,
-    }
+    super::lunar::from_date(date)
 }
 
 /// 农历日期对应的公历日期。

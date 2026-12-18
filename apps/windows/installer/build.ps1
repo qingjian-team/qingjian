@@ -50,6 +50,7 @@ $data = @(
     'data\generated\english-ipa.qj',
     'data\generated\vietnamese.qj',
     'data\generated\vietnamese-chinese.qj',
+    'data\generated\reigns.tsv',
     'data\generated\dicts\idioms.qj',
     'data\generated\dicts\general.qj',
     'data\generated\schemes\wubi86.qj',

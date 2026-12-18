@@ -42,6 +42,31 @@ impl Engine {
         self.blocked.len() != before
     }
 
+    /// 设置年号表。空表等同没有。
+    pub fn set_reigns(&mut self, table: crate::shortcut::ReignTable) {
+        self.reigns = (!table.is_empty()).then_some(table);
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 读随包年号表（启动时读一次；之后不热加载）。读不出来或格式坏只记日志，年号功能留空。
+    pub fn load_reigns(&mut self, path: impl AsRef<std::path::Path>) {
+        let path = path.as_ref();
+        match std::fs::read_to_string(path) {
+            Ok(text) => match crate::shortcut::ReignTable::parse(&text) {
+                Ok(table) => {
+                    tracing::info!(path = %path.display(), rows = table.len(), "reign table loaded");
+                    self.set_reigns(table);
+                }
+                Err(error) => {
+                    tracing::warn!(path = %path.display(), %error, "reign table rejected");
+                }
+            },
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "reign table unreadable");
+            }
+        }
+    }
+
     /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。
     pub fn set_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
         self.extra_dictionaries = dictionaries;

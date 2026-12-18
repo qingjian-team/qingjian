@@ -100,6 +100,10 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     let custom_dirs: Vec<&std::path::Path> = custom_dicts.iter().map(PathBuf::as_path).collect();
     let download_dirs: Vec<&std::path::Path> =
         downloaded_dicts.iter().map(PathBuf::as_path).collect();
+    // 随包年号表（qingjian-dicts official/reigns）：启动时读一次，不热加载
+    if let Ok(path) = paths::resource("reigns.tsv") {
+        engine.load_reigns(&path);
+    }
     engine.set_extra_dictionaries(extra_dictionaries::load(
         paths::bundled_dicts_dir().as_deref(),
         &custom_dirs,

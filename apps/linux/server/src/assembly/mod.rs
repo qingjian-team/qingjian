@@ -70,6 +70,10 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         &download_dirs,
         &spec.dictionaries,
     ));
+    // 随包年号表（qingjian-dicts official/reigns）：启动时读一次，不热加载
+    if let Some(path) = &spec.bundled_reigns {
+        engine.load_reigns(path);
+    }
     engine.set_blocked_words(spec.dictionaries.blocked.clone());
     engine.set_base_words(spec.dictionaries.base);
     if let Some(glossary) = spec

@@ -115,6 +115,9 @@ pub struct Engine {
     /// 剪贴板文本的来源；壳注入，Core 不碰系统接口。缺省什么也读不到。
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
+    /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
+    reigns: Option<crate::shortcut::ReignTable>,
+
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
@@ -637,6 +640,7 @@ impl Engine {
             aux_weighting: false,
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
+            reigns: None,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),

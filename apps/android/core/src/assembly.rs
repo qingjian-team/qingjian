@@ -49,6 +49,10 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
     if let Some(table) = load_emoji(data_dir) {
         engine = engine.with_emoji(table);
     }
+    let reigns = data_dir.join("reigns.tsv");
+    if reigns.is_file() {
+        engine.load_reigns(&reigns);
+    }
     if let Some(files) = LanguageModelFiles::find_lite(data_dir) {
         let started = Instant::now();
         match files.load() {

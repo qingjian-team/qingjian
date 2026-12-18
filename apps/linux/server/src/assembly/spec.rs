@@ -32,6 +32,9 @@ pub struct AssemblySpec {
     /// 随包领域词库目录。
     pub bundled_dicts_dir: Option<PathBuf>,
 
+    /// 随包年号表（随包根 `data/generated/reigns.tsv`）。
+    pub bundled_reigns: Option<PathBuf>,
+
     /// `[dictionaries]` 配置。
     pub dictionaries: DictionariesConfig,
 
@@ -53,6 +56,7 @@ impl AssemblySpec {
             emoji: Vec::new(),
             language_model: None,
             bundled_dicts_dir: None,
+            bundled_reigns: None,
             dictionaries: DictionariesConfig::default(),
             user: None,
             input_log: false,

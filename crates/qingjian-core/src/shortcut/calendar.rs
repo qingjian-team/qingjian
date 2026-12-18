@@ -11,25 +11,36 @@ use jiff::tz::TimeZone;
 
 use super::numeral::chinese_lower;
 
+/// 农历与年号插在第几条之后：前面留给汉字与常见公历写法，星期、算式排在后面。
+const MIDDLE_FORM_INDEX: usize = 3;
+
 /// 表达式模式里敲的日期（`v1998-3-8`）：四位年份 + 月 + 日，分隔符 `-` / `/` / `.` 任意，
 /// 返回中文写法在前（一九九八年三月八日 / 1998年3月8日 / 1998-03-08）。
 ///
 /// **年份必须四位**，`v1-2-3` 这种才仍按算式算、不被当成 1 年 2 月 3 日；月日超出该月天数
 /// （`1998-2-30`）也不认，同样回落到算式。多于三段（`1998-3-8-1`）不是日期。
-pub fn input_date_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+pub fn input_date_forms(
+    body: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&super::reign::ReignTable>,
+) -> Option<Vec<String>> {
     // 先试 `now` 及其偏移（`vnow`、`vnow+4`、`vnow;-4`），再试「日期 ± 天数」，最后普通日期
-    now_forms(body, now)
-        .or_else(|| shift_by_days(body))
-        .or_else(|| date_forms_of(body))
+    now_forms(body, now, reigns)
+        .or_else(|| shift_by_days(body, reigns))
+        .or_else(|| date_forms_of(body, reigns))
 }
 
 /// `vnow`：今天；`vnow+4` / `vnow-4` / `vnow;-4` 是相对今天加减天数。
 ///
 /// 候选格式与 `rq` 一致。
-fn now_forms(body: &str, now: &ZonedDateTime) -> Option<Vec<String>> {
+fn now_forms(
+    body: &str,
+    now: &ZonedDateTime,
+    reigns: Option<&super::reign::ReignTable>,
+) -> Option<Vec<String>> {
     let days = parse_now_offset(body.strip_prefix("now")?)?;
     let moved = now.date().checked_add(jiff::Span::new().days(days)).ok()?;
-    Some(date_forms_for(moved))
+    Some(date_forms_for(moved, reigns))
 }
 
 /// `now` 后面的偏移：空（今天）、`+4`、`-4`，前面可以隔一个分号或冒号（`;4`、`;-4`、`：-4`）。
@@ -60,7 +71,7 @@ fn parse_now_offset(rest: &str) -> Option<i64> {
 ///
 /// 只认完整年月日（三段）—— 加减到天才有意义。年份要求正数：公元前那个负号
 /// 既像前缀又像减号，而且与我们用的天文纪年差一年，不在这里算。
-fn shift_by_days(body: &str) -> Option<Vec<String>> {
+fn shift_by_days(body: &str, reigns: Option<&super::reign::ReignTable>) -> Option<Vec<String>> {
     let (head, days) = split_day_offset(body)?;
     // 偏移的减号不能和日期的分隔符撞车：`1998-3-8-1` 到底是「四段日期」还是
     // 「1998-3-8 减一天」，分不开。按既有约定（多于三段不是日期）交给算式。
@@ -79,12 +90,10 @@ fn shift_by_days(body: &str) -> Option<Vec<String>> {
     let date = jiff::civil::Date::new(year, month, day).ok()?;
     let moved = date.checked_add(jiff::Span::new().days(days)).ok()?;
     // 归一化成点分隔再走普通日期解析，输出与 `v1998.3.8` 完全同一套写法
-    date_forms_of(&format!(
-        "{}.{}.{}",
-        moved.year(),
-        moved.month(),
-        moved.day()
-    ))
+    date_forms_of(
+        &format!("{}.{}.{}", moved.year(), moved.month(), moved.day()),
+        reigns,
+    )
 }
 
 /// 末尾的 `+N` / `-N`（天数）与它前面的日期部分。
@@ -103,7 +112,7 @@ fn split_day_offset(body: &str) -> Option<(&str, i64)> {
     Some((head, signed))
 }
 
-fn date_forms_of(body: &str) -> Option<Vec<String>> {
+fn date_forms_of(body: &str, reigns: Option<&super::reign::ReignTable>) -> Option<Vec<String>> {
     // 负号开头是公元前：`-221.6.1`、`-210`
     let (negative, rest) = match body.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -133,7 +142,7 @@ fn date_forms_of(body: &str) -> Option<Vec<String>> {
     if year == 0 || year.unsigned_abs() > 9999 {
         return None;
     }
-    // 门槛按段数分：单年份与年月都要四位（`v1632` 查崇祯五年，`v123` 仍按算式），
+    // 门槛按段数分：单年份与年月都要四位（`v123` 仍按算式），
     // 三段完整日期放到三位（`v755.4.1` 是天宝十四年）
     if !negative {
         // 单年份与年月都要四位（`v1632` 能查崇祯五年，`v123` 仍是纯数字）；
@@ -158,6 +167,16 @@ fn date_forms_of(body: &str) -> Option<Vec<String>> {
     let date = Date::new(year, month, day).ok()?;
     let has_month = parts.len() >= 2;
     let has_day = parts.len() >= 3;
+    // 农历与年号：精度与输入一一对应。农历总给，年号要有随包的年号表。
+    let precision = match (has_month, has_day) {
+        (_, true) => super::lunar::Precision::Day,
+        (true, false) => super::lunar::Precision::Month,
+        (false, false) => super::lunar::Precision::Year,
+    };
+    let mut calendars = super::lunar::forms(date, precision);
+    if let Some(table) = reigns {
+        calendars.extend(table.forms_at(date, precision));
+    }
     // 中文明文：前二一〇年 / 二月 / 一日，按实际段数拼
     let middle = if has_day {
         format!(
@@ -290,6 +309,9 @@ fn date_forms_of(body: &str) -> Option<Vec<String>> {
         }
     }
     forms.dedup();
+    // 农历与年号别抢第一格、也别掉到第二页：排在前几条公历写法之后
+    let at = forms.len().min(MIDDLE_FORM_INDEX);
+    forms.splice(at..at, calendars);
     Some(forms)
 }
 /// 年份的读法：正数原样，负数写成「前221」。
@@ -307,7 +329,7 @@ fn era_prefix(year: i16) -> &'static str {
 }
 
 /// 年份逐位读：`1998` → 一九九八，`2006` → 二〇〇六（年份里的零按日期惯例写「〇」）。
-fn chinese_year(year: i16) -> String {
+pub(super) fn chinese_year(year: i16) -> String {
     const DIGITS: [&str; 10] = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
     // 公元前：负号不进逐位读法，写成「前二二一」
     if year < 0 {
@@ -324,10 +346,10 @@ fn chinese_year(year: i16) -> String {
 ///
 /// 打出「日期」时只有前三种跟在词后，独立输入 `rq` 时整组排在词库候选前面。
 pub fn date_forms(now: &ZonedDateTime) -> Vec<String> {
-    date_forms_for(now.date())
+    date_forms_for(now.date(), None)
 }
 
-fn date_forms_for(date: Date) -> Vec<String> {
+fn date_forms_for(date: Date, reigns: Option<&super::reign::ReignTable>) -> Vec<String> {
     let (year, month, day) = (date.year(), date.month(), date.day());
     let weekday = weekday_name(date.weekday());
     let weekday_long = weekday_long_name(date.weekday());
@@ -374,6 +396,14 @@ fn date_forms_for(date: Date) -> Vec<String> {
     ];
     let mut seen = std::collections::HashSet::new();
     forms.retain(|form| seen.insert(form.clone()));
+    // 年号写法：`vnow` 带（`rq` 传的是 `None`），放在第一条公历写法之后
+    if year > 0
+        && let Some(table) = reigns
+    {
+        let era = table.forms(date);
+        let at = forms.len().min(1);
+        forms.splice(at..at, era);
+    }
     forms
 }
 
