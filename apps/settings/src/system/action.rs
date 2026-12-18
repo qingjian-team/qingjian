@@ -26,6 +26,9 @@ pub enum Action {
     OpenRepository,
     /// 官网的下载页。
     OpenDownload,
+    /// 把青简加入 Windows 输入法列表并设为默认（当前用户）。
+    #[cfg(windows)]
+    SetDefaultIme,
 }
 
 impl Action {
@@ -38,6 +41,8 @@ impl Action {
             Self::OpenConfig | Self::OpenDataDir => "config",
             Self::OpenWebsite | Self::OpenRepository => "links",
             Self::OpenDownload => "update",
+            #[cfg(windows)]
+            Self::SetDefaultIme => "default-ime",
         }
     }
 
@@ -60,6 +65,9 @@ impl Action {
             Self::OpenWebsite => open(WEBSITE_URL).map(|()| String::new()),
             Self::OpenRepository => open(REPOSITORY_URL).map(|()| String::new()),
             Self::OpenDownload => open(qingjian_update::DOWNLOAD_URL).map(|()| String::new()),
+            #[cfg(windows)]
+            Self::SetDefaultIme => crate::system::default_ime::set_default()
+                .map(|()| tr("action.default_ime_set").to_owned()),
         };
         match result {
             Ok(message) => (!message.is_empty()).then_some(message),
