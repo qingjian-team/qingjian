@@ -146,7 +146,9 @@ impl Router {
                         if info.switch_tap.take() == Some(event.virtual_key) {
                             commit = self.toggle_english(session);
                             switched = Some(self.sessions[&session].english);
-                            outcome = KeyOutcome::Consumed;
+                            // 切换照做，但这次抬起不吃（保持 Passthrough）：切换键是修饰键，
+                            // GNOME Wayland 只对通过输入法过滤的事件更新 text-input 客户端的
+                            // 修饰键状态；吃掉抬起会让客户端里的 Shift / Ctrl 一直按着。
                         }
                     } else if info.switch_tap_blocked == Some(event.virtual_key) {
                         info.switch_tap_blocked = None;

@@ -67,8 +67,23 @@ fn control_tap_switches_only_when_chosen_and_alone() {
         "Passthrough"
     );
     let release = key_with(&mut router, 1, CONTROL, None, ctrl, true);
-    assert_eq!(release["outcome"], "Consumed");
+    assert_eq!(release["outcome"], "Passthrough");
     assert_eq!(release["commit"], "ni");
+    assert!(english(&mut router));
+}
+
+#[test]
+fn switch_key_release_is_left_to_the_application() {
+    // 单击切换键的按下、抬起都放行；切换结果（english）仍随抬起那一下带回。
+    let mut router = router_with(config(&[SwitchKey::Shift]));
+    assert!(!english(&mut router));
+    assert_eq!(
+        key(&mut router, 1, SHIFT, None, false)["outcome"],
+        "Passthrough"
+    );
+    let release = key(&mut router, 1, SHIFT, None, true);
+    assert_eq!(release["outcome"], "Passthrough");
+    assert_eq!(release["english"], json!(true));
     assert!(english(&mut router));
 }
 
@@ -176,7 +191,7 @@ fn shift_tap_after_fast_letter_still_switches() {
         "Passthrough"
     );
     let release = key(&mut router, 1, SHIFT, None, true);
-    assert_eq!(release["outcome"], "Consumed");
+    assert_eq!(release["outcome"], "Passthrough");
     assert_eq!(release["english"], json!(true));
     assert!(english(&mut router));
 }
