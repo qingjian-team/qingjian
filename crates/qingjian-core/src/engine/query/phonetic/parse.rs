@@ -169,6 +169,9 @@ impl Engine {
                 let mut items = Vec::new();
                 self.insert_english(&mut items, true, false, false);
                 self.insert_shortcuts(&mut items, keys);
+                // 整段拼不成拼音、只剩英文词的回落路径也要配符号：`iota` / `upsilon`
+                // 拼不成拼音，但英文词表里有，同样的希腊字母名不能只有它们没符号。
+                self.insert_emoji(&mut items);
                 if items.is_empty() {
                     return Err(error);
                 }
