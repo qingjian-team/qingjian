@@ -492,6 +492,71 @@ impl Layout {
         let lead = leads.next()?;
         leads.all(|c| c == lead).then(|| lead.to_string())
     }
+
+    /// 双拼两键 `(first, second)` 一处物理敲错（音节内两键换位，或单键物理邻键替换）后仍合法的全拼音节变体，
+    /// 排除 `orig_syllable` 自身，同变体去重保留最低代价类别。供整句词图邻键容错与上屏对齐共用。
+    pub(crate) fn typo_variants(
+        &self,
+        first: char,
+        second: char,
+        orig_syllable: &str,
+    ) -> Vec<(String, crate::correction::TypoKind)> {
+        use crate::correction::TypoKind;
+
+        let orig = canonical_syllable(orig_syllable);
+        let mut found: Vec<(String, TypoKind)> = Vec::new();
+        let mut push_pair = |a: char, b: char, kind: TypoKind| {
+            for syllable in self.syllables(a, b) {
+                if canonical_syllable(&syllable) == orig {
+                    continue;
+                }
+                match found.iter_mut().find(|(t, _)| t == &syllable) {
+                    Some(existing) => {
+                        if kind.cost() < existing.1.cost() {
+                            existing.1 = kind;
+                        }
+                    }
+                    None => found.push((syllable, kind)),
+                }
+            }
+        };
+
+        if first != second {
+            push_pair(second, first, TypoKind::Transpose);
+        }
+        let extra = self.uses_semicolon().then_some(';');
+        for candidate in ('a'..='z').chain(extra) {
+            if candidate != first && shuangpin_adjacent(first, candidate) {
+                push_pair(candidate, second, TypoKind::Substitute);
+            }
+            if candidate != second && shuangpin_adjacent(second, candidate) {
+                push_pair(first, candidate, TypoKind::Substitute);
+            }
+        }
+        found
+    }
+
+    /// 双拼下 `intended_syllable` 是否是 `typed_syllable` 敲错一键（音节内换位或物理邻键替换）的结果。
+    pub(crate) fn is_typo_variant(&self, typed_syllable: &str, intended_syllable: &str) -> bool {
+        let Some([first, second]) = self.encode(typed_syllable) else {
+            return false;
+        };
+        let target = canonical_syllable(intended_syllable);
+        self.typo_variants(first, second, typed_syllable)
+            .into_iter()
+            .any(|(text, _)| canonical_syllable(&text) == target)
+    }
+}
+
+/// QWERTY 物理邻键（补上微软 / 搜狗 / 紫光双拼 `;` 键与其相邻的 `l` / `p`）。
+pub(crate) fn shuangpin_adjacent(a: char, b: char) -> bool {
+    if a == ';' {
+        return matches!(b, 'l' | 'p');
+    }
+    if b == ';' {
+        return matches!(a, 'l' | 'p');
+    }
+    crate::correction::typo::adjacent(a, b)
 }
 
 /// 普通话里有的韵母：自己成音节，或接在某个声母后成音节（`v` `ve` 这类全拼键盘写法也算）。

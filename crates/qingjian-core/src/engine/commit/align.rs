@@ -121,6 +121,16 @@ impl Engine {
         if self.fuzzy.is_variant(rest, syllable) {
             steps.push((rest.len(), false));
         }
+        // 双拼的每一段都是 `'` 隔开的单独完整音节：整段是邻键敲错变体（如小鹤 `womg` 解成 `wo'meng` 选 我们）时
+        // 先吃满整段，不能按前缀 `exact` 只吃 `men` 把 `g` 留在缓冲区
+        if rest != syllable
+            && self
+                .shuangpin
+                .as_deref()
+                .is_some_and(|layout| layout.is_typo_variant(rest, syllable))
+        {
+            steps.push((rest.len(), true));
+        }
         let exact = rest.get(..syllable.len()).is_some_and(|typed| {
             typed == syllable
                 || qingjian_dictionary::canonical_syllable(typed)

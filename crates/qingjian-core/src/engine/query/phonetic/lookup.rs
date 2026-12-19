@@ -16,6 +16,7 @@ pub(super) struct LookupOutput<'a> {
     pub scored: Vec<Scored<'a>>,
     pub user_words: HashSet<(&'a str, &'a str)>,
     pub mixed_choices: HashMap<(&'a str, &'a str), u32>,
+    pub mixed_abbr_choices: HashMap<(&'a str, &'a str), u32>,
     pub whole: usize,
     pub first: usize,
     pub clean: bool,
@@ -97,6 +98,7 @@ impl Engine {
         // 混输（双拼同时接受全拼）时 `coverage` 按原始键数算，不同读法对应不同长度的全拼前缀；
         // 上屏记的是解码全拼，这里按每条读法的全拼前缀查好选择权重，避免拿双拼原键去查全拼记录而查不到。
         let mut mixed_choices: HashMap<(&'a str, &'a str), u32> = HashMap::new();
+        let mut mixed_abbr_choices: HashMap<(&'a str, &'a str), u32> = HashMap::new();
         let allow_stream_compact = !parsed.mixed_readings && aux_code.is_none();
 
         for (index, segmentation) in parsed.segmentations.iter().enumerate() {
@@ -171,6 +173,11 @@ impl Engine {
             let has_user_words = !user_words.is_empty();
             let has_alternatives = positions.iter().any(|p| p.len() > 1);
             let mixed_key = parsed.mixed_readings.then(|| segmentation.joined(""));
+            let mixed_abbr_key = mixed_key
+                .as_deref()
+                .filter(|_| segmentation.syllables.iter().any(|s| !s.complete))
+                .map(|key| format!("{ABBREVIATION_CHOICE_PREFIX}{key}"))
+                .filter(|key| self.learner.has_choices_for(key));
             let seg_coverage = covered_keys(count, segmentation.letters());
             let should_keep_stream = |item: &Scored<'_>| {
                 let is_first_single =
@@ -212,6 +219,15 @@ impl Engine {
                     let weight = self.learner.choice_weight(key, hit.text);
                     if weight > 0 {
                         let entry = mixed_choices.entry((hit.text, hit.pinyin)).or_insert(0);
+                        *entry = (*entry).max(weight);
+                    }
+                }
+                if let Some(abbr_key) = mixed_abbr_key.as_deref() {
+                    let weight = self.learner.choice_weight(abbr_key, hit.text);
+                    if weight > 0 {
+                        let entry = mixed_abbr_choices
+                            .entry((hit.text, hit.pinyin))
+                            .or_insert(0);
                         *entry = (*entry).max(weight);
                     }
                 }
@@ -374,6 +390,7 @@ impl Engine {
             scored,
             user_words,
             mixed_choices,
+            mixed_abbr_choices,
             whole,
             first,
             clean,

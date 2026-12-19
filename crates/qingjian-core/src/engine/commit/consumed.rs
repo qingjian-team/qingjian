@@ -141,19 +141,38 @@ impl Engine {
         (keys.len(), input)
     }
 
-    /// 选了一个多音节词时它的简拼记录键（[`ABBREVIATION_CHOICE_PREFIX`] + 各音节首字母）：用全拼选过的词，
-    /// 下次打简拼也排在前面（`shishan` 选过 屎山，`ss` 也排它在前）。和真在简拼下的选择分开记：
-    /// 在 `zj` 下选过 自己 的不被全拼选的 直接 盖过，`cd` 原样上屏的英文也不被全拼选的 才对 挤到后面。
-    /// 只有全拼这样记：双拼、注音、九宫格的同一串键是别的意思；不足两个音节或就是敲的那串键时为空串。
+    /// 选了一个多音节词时它的简拼记录键（[`ABBREVIATION_CHOICE_PREFIX`] + 各音节简拼前缀）：
+    /// - 全拼取各音节首字母（`shishan` 选过 屎山 → `^ss`，下次打 `ss` 排在前）；
+    /// - 双拼取各音节声母（`zh`/`ch`/`sh` 保留两字母，其余取首字母：`uiuj` 选过 屎山 → `^shsh`，
+    ///   `kdfa` 选过 开发 → `^kf`），与全部双拼方案的简拼解码串逐位一致，非翘舌词与全拼互通。
+    ///
+    /// 和真在简拼下的选择分开记：在 `zj` 下选过 自己 的不被全拼选的 直接 盖过，`cd` 原样上屏的英文也不被挤到后面。
+    /// 注音、九宫格或不足两个音节、或本来就是按简拼敲的时返回空串。
     pub(in crate::engine) fn abbreviation_key(&self, syllables: &[String], input: &str) -> String {
-        if syllables.len() < 2 || self.shuangpin.is_some() || self.zhuyin || self.nine_key {
+        if syllables.len() < 2 || self.zhuyin || self.nine_key {
             return String::new();
         }
-        let key: String = syllables.iter().filter_map(|s| s.chars().next()).collect();
-        if key == input {
+        let key: String = if self.shuangpin.is_some() {
+            syllables
+                .iter()
+                .filter_map(|s| shuangpin_syllable_abbr(s))
+                .collect()
+        } else {
+            syllables.iter().filter_map(|s| s.chars().next()).collect()
+        };
+        if key.is_empty() || key == input {
             String::new()
         } else {
             format!("{ABBREVIATION_CHOICE_PREFIX}{key}")
         }
+    }
+}
+
+/// 双拼反哺简拼用的单音节前缀：翘舌保留 `zh`/`ch`/`sh`（与全部双拼方案简拼解码后的声母串一致），其余取首字母。
+fn shuangpin_syllable_abbr(syllable: &str) -> Option<&str> {
+    if syllable.starts_with("zh") || syllable.starts_with("ch") || syllable.starts_with("sh") {
+        syllable.get(..2)
+    } else {
+        syllable.chars().next().map(|ch| &syllable[..ch.len_utf8()])
     }
 }

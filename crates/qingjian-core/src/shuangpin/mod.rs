@@ -18,5 +18,6 @@ mod unit;
 pub use decoded::Decoded;
 pub use key_hint::{KeyCap, KeyHint, KeyState};
 pub use layout::Layout;
+pub(crate) use layout::shuangpin_adjacent;
 pub use scheme::Scheme;
 pub use unit::Unit;

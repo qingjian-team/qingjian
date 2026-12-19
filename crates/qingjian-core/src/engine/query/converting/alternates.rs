@@ -265,4 +265,105 @@ impl Engine {
             word_score > sentence_score
         })
     }
+
+    /// 双拼完整输入先跑低成本的原样整句路径，再按原样质量决定是否展开物理邻键容错：
+    /// - 原样不可信（如 `njhc` 全散单字、无模型/主词库多字词）：不锁定原样，由下游全位置展开邻键救回首位；
+    /// - 原样就是单个流畅多字词（如 `nihv → 你会`）：零额外开销直接跳过；
+    /// - 原样是含单字或模型未知词缝隙的多词长句（如 `我们 男 好`）：仅在弱位展开邻键找第 2 位备选，
+    ///   既复用原样词图缓存控住延迟，又避免误改流畅多字词、且不挤掉次优精确整句。
+    pub(super) fn shuangpin_as_typed_and_alternate(
+        &self,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+        wanted: usize,
+        abbr_lattice: bool,
+        precomputed_as_typed: &mut Option<Vec<Conversion>>,
+    ) -> (bool, Option<Conversion>) {
+        let paths = if !abbr_lattice {
+            self.sentence_paths(patterns, false, false, wanted)
+        } else {
+            self.sentence_paths(patterns, false, false, 1)
+        };
+        let lead_ok = paths
+            .first()
+            .is_some_and(|path| self.shuangpin_as_typed_credible(path));
+        let corrected = if lead_ok {
+            let lead = &paths[0];
+            let weak_mask = self.shuangpin_weak_positions(lead, patterns.len());
+            if weak_mask.iter().any(|&w| w) {
+                self.sentence_paths_masked(patterns, true, false, 1, Some(&weak_mask))
+                    .into_iter()
+                    .next()
+                    .filter(|path| path.altered() && !path.has_placeholder())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if !abbr_lattice {
+            *precomputed_as_typed = Some(paths);
+        }
+        (lead_ok, corrected)
+    }
+
+    /// 双拼原样整句是否可信：不含占位符、至少含一个语言模型或主词库认识的多字词，
+    /// 且单字词均在语言模型（无模型时主词库）里认识；补充词库多字词（如 `答不上来`、`张哥`）
+    /// 不拖垮整句可信度，避免流畅长句被邻键误改，其所在位置仍会作为弱位接受第 2 位备选检验。
+    fn shuangpin_as_typed_credible(&self, path: &Conversion) -> bool {
+        let known = |text: &str, syllables: &[String]| {
+            if self.language_model.is_empty() {
+                self.in_primary_dictionary(text, syllables)
+            } else {
+                self.language_model.log_prob(None, text).is_some()
+                    || (text.chars().count() >= 2 && self.in_primary_dictionary(text, syllables))
+            }
+        };
+        !path.has_placeholder()
+            && path
+                .words
+                .iter()
+                .any(|word| word.text.chars().count() >= 2 && known(&word.text, &word.syllables))
+            && path
+                .words
+                .iter()
+                .all(|word| word.text.chars().count() >= 2 || known(&word.text, &word.syllables))
+    }
+
+    /// 双拼原样路径中可能藏着邻键误触的弱位掩码：
+    /// 单个多字词（如 `你会`/`计算机`）全为假；多词长句中只标记单字词或语言模型未知词所在的音节位置。
+    fn shuangpin_weak_positions(&self, path: &Conversion, len: usize) -> Vec<bool> {
+        let mut mask = vec![false; len];
+        if path.word_count() <= 1 {
+            return mask;
+        }
+        let mut pos = 0usize;
+        for word in &path.words {
+            let span = word.syllables.len();
+            let weak = word.text.chars().count() == 1
+                || (!self.language_model.is_empty()
+                    && self.language_model.log_prob(None, &word.text).is_none());
+            if weak {
+                for slot in mask.iter_mut().take((pos + span).min(len)).skip(pos) {
+                    *slot = true;
+                }
+            }
+            pos += span;
+        }
+        mask
+    }
+
+    /// 接了生成器时把双拼的邻键纠错备选从词图整句里取出来，不进联合排序：生成器按敲的拼音打分、
+    /// 不知道它改过键，会把它排到原样整句前面。调用方截到展示上限后再把它放在第 3 位，不挤掉生成器排第 2 的那条。
+    pub(super) fn take_shuangpin_corrected(
+        &self,
+        sentences: &mut Vec<Candidate>,
+        generating: bool,
+    ) -> Option<Candidate> {
+        if self.shuangpin.is_none() || !generating {
+            return None;
+        }
+        let corrected = self.corrected_alternates.borrow();
+        let index = sentences.iter().position(|c| corrected.contains(&c.text))?;
+        Some(sentences.remove(index))
+    }
 }

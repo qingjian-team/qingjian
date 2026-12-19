@@ -269,7 +269,7 @@ impl Engine {
                 let score = self
                     .convert_sentence_with(
                         &segmentations[index].patterns(),
-                        correction.is_none(),
+                        correction.is_none() && self.shuangpin.is_none(),
                         true,
                     )
                     .filter(|conversion| !conversion.has_placeholder())

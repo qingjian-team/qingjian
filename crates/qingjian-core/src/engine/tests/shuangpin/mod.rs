@@ -3,6 +3,7 @@
 use super::*;
 
 mod abbreviation;
+mod typo;
 
 #[test]
 fn shuangpin_decodes_keys_before_lookup_and_shows_full_pinyin() {

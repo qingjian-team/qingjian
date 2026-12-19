@@ -2,7 +2,7 @@
 
 use crate::engine::Learner;
 use crate::engine::keys::reads_as_typed;
-use crate::shuangpin::Layout;
+use crate::shuangpin::{Layout, shuangpin_adjacent};
 use crate::{Correction, Engine, correction, parser};
 
 impl Engine {
@@ -355,15 +355,4 @@ impl Engine {
         );
         Some(found)
     }
-}
-
-/// QWERTY 物理邻键（补上微软 / 搜狗双拼 `;` 键与其相邻的 `l` / `p`）。
-fn shuangpin_adjacent(a: char, b: char) -> bool {
-    if a == ';' {
-        return matches!(b, 'l' | 'p');
-    }
-    if b == ';' {
-        return matches!(a, 'l' | 'p');
-    }
-    correction::typo::adjacent(a, b)
 }

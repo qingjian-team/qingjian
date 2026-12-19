@@ -90,6 +90,8 @@ impl Engine {
                     model_keys,
                 } = self.generated_sentence_candidates(best, keys, !typos, tail_empty, &sentences);
                 let mut sentences = sentences;
+                let corrected_alternate =
+                    self.take_shuangpin_corrected(&mut sentences, !generated.is_empty());
                 let mut ordered: Vec<Candidate> = Vec::new();
                 let mixed = !generated.is_empty();
                 let can_fuse = gen_clean
@@ -157,6 +159,14 @@ impl Engine {
                         kept += 1;
                         kept <= limit
                     });
+                }
+                if let Some(alternate) = corrected_alternate
+                    && !items
+                        .iter()
+                        .chain(&ordered)
+                        .any(|c| c.text == alternate.text)
+                {
+                    ordered.insert(ordered.len().min(2), alternate);
                 }
                 let lead_choice = ordered.first().map_or(0, |s| choice_of(&s.text));
                 let deferred_matches_lead = deferred_lead_word.as_deref().is_some_and(|word| {
@@ -328,7 +338,14 @@ impl Engine {
         let abbr_lattice = self.is_ambiguous_abbreviated(best);
         let mut precomputed_as_typed: Option<Vec<Conversion>> = None;
         let mut precomputed_typo_paths: Option<Vec<Conversion>> = None;
-        let (as_typed, corrected) = if typos && reads_as_typed(best) {
+        let (as_typed, corrected) = if typos && reads_as_typed(best) && self.shuangpin.is_some() {
+            self.shuangpin_as_typed_and_alternate(
+                &patterns,
+                wanted,
+                abbr_lattice,
+                &mut precomputed_as_typed,
+            )
+        } else if typos && reads_as_typed(best) {
             let raw_corrected = match precomputed_typos {
                 Some(conversion) => conversion,
                 None => self
@@ -410,13 +427,19 @@ impl Engine {
             translation: None,
             aux_code: None,
         };
-        // 原样那条撞上词级候选、整句一条都不出时，备选跟在词级首选后面
+        // 原样那条撞上词级候选、整句一条都不出时，备选跟在词级首选后面；
+        // 双拼保留原样次优整句（`wanted + 1`），免得邻键备选把第 2 条精确整句挤出前三
         if out.is_empty() {
             let position = (leading_english(items) + 1).min(items.len());
             items.insert(position, candidate);
         } else {
             out.insert(1, candidate);
-            out.truncate(wanted.max(2));
+            let keep = if self.shuangpin.is_some() {
+                wanted.max(2) + 1
+            } else {
+                wanted.max(2)
+            };
+            out.truncate(keep);
         }
         (out, deferred_lead_word)
     }
@@ -713,8 +736,19 @@ impl Engine {
         whole: bool,
         want: usize,
     ) -> Vec<Conversion> {
+        self.sentence_paths_masked(patterns, typos, whole, want, None)
+    }
+
+    pub(super) fn sentence_paths_masked(
+        &self,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+        typos: bool,
+        whole: bool,
+        want: usize,
+        typo_mask: Option<&[bool]>,
+    ) -> Vec<Conversion> {
         let dictionaries = self.all_dictionaries();
-        let expanded = self.expand_positions(patterns, typos);
+        let expanded = self.expand_positions_masked(patterns, typos, typo_mask);
         let k = if self.reranks_paths() {
             RESCORE_PATHS.max(want)
         } else {

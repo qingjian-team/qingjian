@@ -321,7 +321,23 @@ impl Engine {
             let has_primary_exact = dictionaries
                 .iter()
                 .any(|d| !d.lookup_exact_alt(&positions).is_empty());
-            if has_primary_exact {
+            let abbr_key = format!(
+                "{}{}",
+                crate::engine::ABBREVIATION_CHOICE_PREFIX,
+                seg.joined("")
+            );
+            let has_chosen_secondary = !has_primary_exact
+                && self.learner.has_choices_for(&abbr_key)
+                && self
+                    .all_dictionaries()
+                    .into_iter()
+                    .filter(|d| d.is_secondary())
+                    .any(|d| {
+                        d.lookup_exact_alt(&positions)
+                            .iter()
+                            .any(|hit| self.learner.choice_weight(&abbr_key, hit.text) > 0)
+                    });
+            if has_primary_exact || has_chosen_secondary {
                 results.push((EngineDecoded::Shuangpin(pure), f64::NEG_INFINITY));
             }
         }
