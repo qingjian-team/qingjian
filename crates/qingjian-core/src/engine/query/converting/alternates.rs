@@ -33,6 +33,24 @@ pub(super) fn has_oov_single_char(conversion: &Conversion, model: &dyn LanguageM
 const CHOSEN_TWO_CHAR_WORD_MIN_CHOICES: u32 = 2;
 
 impl Engine {
+    pub(super) fn correction_candidate(&self, conversion: Conversion) -> Candidate {
+        self.corrected_alternates
+            .borrow_mut()
+            .push(conversion.text.clone());
+        Candidate {
+            kind: if conversion.word_count() >= 2 {
+                CandidateKind::Sentence
+            } else {
+                CandidateKind::Chinese
+            },
+            text: conversion.text,
+            syllables: conversion.syllables,
+            reading: None,
+            translation: None,
+            aux_code: None,
+        }
+    }
+
     /// 整句与生成整句列表内部按选择记忆提拔：若靠后的整句或生成整句比首位选得更多
     /// （三字及以上多 1 次即胜出，两字需选满 [`CHOSEN_TWO_CHAR_WORD_MIN_CHOICES`] 次），
     /// 取选择次数最高的一条挪到首位（平手保留原序）。
@@ -339,10 +357,7 @@ impl Engine {
         let mut pos = 0usize;
         for word in &path.words {
             let span = word.syllables.len();
-            let weak = word.text.chars().count() == 1
-                || (!self.language_model.is_empty()
-                    && self.language_model.log_prob(None, &word.text).is_none());
-            if weak {
+            if self.is_weak_word(word) {
                 for slot in mask.iter_mut().take((pos + span).min(len)).skip(pos) {
                     *slot = true;
                 }
