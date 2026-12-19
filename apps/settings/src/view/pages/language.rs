@@ -189,7 +189,48 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         out.push(section_title(ui, theme, tr("language.section_menubar"))?);
         out.push(group(ui, theme, &[indicator])?);
     }
+    #[cfg(windows)]
+    out.extend(default_ime_section(ui, page)?);
     Ok(out)
+}
+
+/// Windows 系统集成：把青简加入当前用户的输入法列表并设为默认。
+#[cfg(windows)]
+fn default_ime_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    use bamboo_slip::{Button, paragraph};
+
+    use crate::system::action::Action;
+    use crate::system::default_ime;
+
+    let theme = &page.theme;
+    let status = default_ime::status();
+    let state = if status.is_default {
+        tr("language.default_ime_is_default")
+    } else if status.enabled {
+        tr("language.default_ime_enabled")
+    } else {
+        tr("language.default_ime_missing")
+    };
+    let info = format!("{} {}", tr("language.default_ime_info"), state);
+    let info = paragraph(ui, theme, &info, None)?;
+    let button = Button::new(tr("language.set_default_ime")).build(
+        ui,
+        theme,
+        "set-default-ime",
+        Message::Run(Action::SetDefaultIme),
+    )?;
+    let row = with_notice(
+        ui,
+        page,
+        SettingRow::new(tr("language.default_ime"))
+            .below(info)
+            .control(button),
+        "default-ime",
+    )?;
+    Ok(vec![
+        section_title(ui, theme, tr("language.section_system"))?,
+        group(ui, theme, &[row])?,
+    ])
 }
 
 /// 「英文模式」开关下面的细项：切换键、默认英文与按应用记、英文模式也给候选（下面挂「只在写字的应用里给」）。
