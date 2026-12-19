@@ -93,10 +93,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 自动上屏与顶字：纯形码用 `auto_commit` / `top`，混输单独用 `mixed_auto_commit` / `mixed_top`（缺省关）；五笔恰好 4 码才判唯一。`composing_code()` 只认纯形码，壳据此让标点先上屏高亮候选、空码时清掉编码。
 - 纯形码下拼音那套靠 `ModeKeys::LETTERLESS` 与 `active_correction` 返回 `None` 关掉；译词、生词、输入日志与学习照常。
 
-**辅码**（`engine/aux_code.rs`、`engine/query/direct_aux.rs`，设计见 `docs/design/aux-code.md`）
+**辅码**（`engine/aux_code.rs`、`engine/query/direct_aux/`，设计见 `docs/design/aux-code.md`）
 
 - 两种模式 `[general] aux_code_mode`：引导键（缺省）与双拼直接辅码（全拼自动回退引导键）。引导键模式的码段 `Engine.aux_code` 不进 `Composition`，
-  `[general] aux_code_keep_empty`（缺省开）决定删空后停在辅码态；直接辅码与聚拢键（`aux_code_gather_key`，缺省 `/`）留在 `Composition` 里，在音节-辅码 DAG 上联合求解，最优路径没用辅码边时回落普通双拼。
+  `[general] aux_code_keep_empty`（缺省开）决定删空后停在辅码态；直接辅码与聚拢键（`aux_code_gather_key`，缺省 `/`）留在 `Composition` 里，在音节-辅码 DAG 上联合求解（单条 3 键辅码边扣 `DIRECT_AUX_PENALTY`，多字词库词同时命中 ≥2 条未锁定辅码边经 `aux_word_relief` 只收 1 份代价；最优路径未用辅码边时回落普通双拼，若存在覆盖整段的直接辅码词库整词则不挤占首选地补到第 2 位；确定辅码切分后沿该音节 + 逐字辅码约束跑多前驱 N-best，接通选词模型字分布与辅码过滤后的 P2C 生成融合，选词重排仅比较吃满整段作用域的辅码候选）。
 - 截断到 `MAX_CANDIDATES` 之前先筛出命中码的候选（#1195）；`[general] aux_code_weighting`（缺省关）关着是过滤、开着是加权（不命中的接在后面，提示候选与补尾只在加权模式下走）。码段非空时跳过整句、英文、快捷、emoji、自定义短语与云联想。
 
 **拼音行**

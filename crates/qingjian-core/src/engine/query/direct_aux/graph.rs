@@ -7,10 +7,11 @@ use std::collections::HashSet;
 use qingjian_dictionary::{Match, SyllablePattern};
 
 use super::{DIRECT_AUX_PENALTY, DirectEdge, LOCKED_FALLBACK_PENALTY, TRAILING_PARTIAL_PENALTY};
+use crate::engine::choice::char_emission;
 use crate::engine::{Learner, MAX_CANDIDATES, RESCORE_PATHS};
 use crate::parser::{Segmentation, Syllable};
 use crate::ranking::FUZZY_PENALTY;
-use crate::sentence::{self, LatticeEdge, LatticePath, SearchInput};
+use crate::sentence::{self, Conversion, LatticeEdge, LatticePath, SearchInput};
 use crate::shuangpin::Layout;
 use crate::{Candidate, CandidateKind, Engine, parser};
 
@@ -232,6 +233,7 @@ impl Engine {
             |_, _| 0.0,
         )
         .with_aux_codes(&self.aux_codes)
+        .with_aux_word_relief(DIRECT_AUX_PENALTY)
         .with_limits(self.search_limits);
         let beam = self.search_limits.beam_width;
         let mut paths = sentence::convert_lattice_paths_detailed(
@@ -245,6 +247,75 @@ impl Engine {
         // 结构均衡代价不视作敲错
         for path in &mut paths {
             path.conversion.penalty = 0.0;
+        }
+        paths
+    }
+
+    /// 确定直接辅码最优切分 `lead_edges` 后，沿该固定音节 + 逐字辅码约束跑标准多前驱 N-best Viterbi：
+    /// 接通选词模型字分布（`char_emission`）、整句多路径束搜索（不仅差末词）与同长度神经重排。
+    pub(super) fn direct_aux_nbest_conversions(
+        &self,
+        lead_edges: &[&DirectEdge],
+        relax_locked: bool,
+        want: usize,
+    ) -> Vec<Conversion> {
+        let patterns: Vec<SyllablePattern<'_>> = lead_edges
+            .iter()
+            .map(|e| {
+                if e.complete {
+                    SyllablePattern::complete(&e.pinyin)
+                } else {
+                    SyllablePattern::prefix(&e.pinyin)
+                }
+            })
+            .collect();
+        let aux_constraints: Vec<Option<&str>> = lead_edges
+            .iter()
+            .map(|e| {
+                if relax_locked && e.locked {
+                    None
+                } else {
+                    e.aux.as_deref()
+                }
+            })
+            .collect();
+        let dictionaries = self.all_dictionaries();
+        let expanded = self.fuzzy.expand(&patterns);
+        let k = if self.reranks_paths() {
+            RESCORE_PATHS.max(want)
+        } else {
+            want
+        };
+        let table = self.char_table(&patterns);
+        let emission = |start: usize, text: &str, syllables: &[String]| {
+            table.as_deref().map_or(0.0, |table| {
+                char_emission(table, &patterns, start, text, syllables)
+            })
+        };
+        let input = SearchInput::new(
+            &dictionaries,
+            &*self.language_model,
+            self.personal(),
+            |text| self.learner.weight(text),
+            |index, syllable| expanded.cost(index, syllable),
+        )
+        .with_aux_codes(&self.aux_codes)
+        .with_aux_constraints(&aux_constraints)
+        .with_emission(&emission)
+        .with_limits(self.search_limits);
+        let mut paths = sentence::convert_paths(
+            &input,
+            &expanded.positions(),
+            true,
+            k,
+            &mut self.span_cache.borrow_mut(),
+        );
+        paths.retain(|p| !p.has_placeholder());
+        if paths.len() > 1 && self.reranks_paths() {
+            let floor = paths[0].score - self.neural_margin;
+            paths.retain(|p| p.score >= floor);
+            let pinyin_keys: String = lead_edges.iter().map(|e| e.pinyin.as_str()).collect();
+            self.rescore_paths(&mut paths, &pinyin_keys);
         }
         paths
     }
@@ -444,7 +515,7 @@ impl Engine {
         }
     }
 
-    fn matches_span_aux(&self, word: &str, aux_span: &[Option<&str>]) -> bool {
+    pub(super) fn matches_span_aux(&self, word: &str, aux_span: &[Option<&str>]) -> bool {
         let mut chars = word.chars();
         for opt_prefix in aux_span {
             let Some(ch) = chars.next() else {
@@ -459,6 +530,28 @@ impl Engine {
             }
         }
         chars.next().is_none()
+    }
+
+    /// 6 键 `3+3`（如 `ABxCDy`，含 `ABx'CDy`）被强 3 字纯音码（`2+2+2`）在束宽内挤掉时，
+    /// 直接查一次精确 `3+3` 双字词库整词，供调用方不挤占首选地补在第 2 位。
+    pub(super) fn direct_aux_six_key_word_alt(
+        &self,
+        direct_edges: &[Vec<DirectEdge>],
+        trimmed: &str,
+    ) -> Option<Candidate> {
+        let first = direct_edges
+            .first()?
+            .iter()
+            .find(|e| e.aux.is_some() && !e.locked && e.to < trimmed.len())?;
+        let second = direct_edges
+            .get(first.to)?
+            .iter()
+            .find(|e| e.aux.is_some() && !e.locked && e.to == trimmed.len())?;
+        let log_total = (self.total_frequency() as f64).max(1.0).ln();
+        self.lookup_direct_span(&[first, second], true, log_total)
+            .into_iter()
+            .next()
+            .map(|(cand, _)| cand)
     }
 }
 

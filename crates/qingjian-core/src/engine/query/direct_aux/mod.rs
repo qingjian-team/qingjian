@@ -26,9 +26,13 @@ use crate::sentence::{self, SentenceWord};
 use crate::{Candidate, CandidateKind, CandidateList, Engine, ParseError, Query, Timings};
 
 /// 未锁定的 3 键直接辅码边（2 键双拼 + 1 键辅码）的长度均衡代价：
-/// `3+3`（2 音节）比 `2+2+2`（3 音节）少一次 bigram 转移（约 +6～+10）；每条 3 键边扣这个代价后，
-/// 正常 3 字双拼整句稳居首选，同时有意敲出的 `3+3` 词/句仍能胜过无意义的 3 音节乱切。
-pub(super) const DIRECT_AUX_PENALTY: f64 = 5.0;
+/// 单个 3 键边扣这个代价，平衡少一次音节转移的天然分差；多字词库词同时满足 ≥2 个未锁定辅码边
+/// （如双字词 `ABxCDy` 的 `3+3`）时通过 `aux_word_relief` 只收一份代价，避免真双字词被无意义的 3 音节乱切压垮，
+/// 同时把两字拆成散单字的偶然 `3+3` 仍按两条边计罚（`7.0`），保住长句正常双拼不误触发。
+pub(super) const DIRECT_AUX_PENALTY: f64 = 3.5;
+
+/// 纯音码最优路径略胜直接辅码整词时，允许把该直接辅码整词补到第 2 位备选的最大分差（nat）。
+const DIRECT_AUX_ALT_MAX_GAP: f64 = 6.0;
 
 /// 句末落单 1 键残缺声母边的代价：高于 [`DIRECT_AUX_PENALTY`]，使 3 键 `nir` / 5 键 `nirhc`
 /// 的完整直接辅码切分优先于带残缺音节的切分，同时 4 键 `nihc`（0 代价）稳胜 `3+1`（两项之和）。
@@ -42,6 +46,9 @@ pub(super) const LOCKED_FALLBACK_PENALTY: f64 = 12.0;
 pub(in crate::engine) struct DirectAuxSnapshot {
     pub scope: String,
     pub consumptions: Vec<(String, CandidateKind, Vec<String>, usize)>,
+    /// 本次查询是否以直接辅码为主路径：`true` 时选词重排只比吃满整段作用域的辅码候选，
+    /// `false` 时仅表示在标准双拼结果里顺带插了第 2 位直接辅码备选词（选词重排跳过它、其余按标准双拼排）。
+    pub strict_choice_filter: bool,
 }
 
 /// 直接辅码字节偏移 DAG 上的一条逻辑音节边。
@@ -131,13 +138,67 @@ impl Engine {
             return self.query_phonetic_standard(keys, rest, start);
         }
 
-        let lead_edges =
-            resolve_path_edges(&direct_edges, &paths[0], self.fuzzy_edge_map(&direct_edges));
+        let fuzzy_map = self.fuzzy_edge_map(&direct_edges);
+        let lead_edges = resolve_path_edges(&direct_edges, &paths[0], fuzzy_map.clone());
         let uses_aux = lead_edges.iter().any(|edge| edge.aux.is_some());
 
-        // 最优路径完全没用辅码边、输入也不含聚拢锁：退回标准双拼管线，零回归
+        // 最优路径完全没用辅码边、输入也不含聚拢锁：退回标准双拼管线（零回归）；
+        // 若词图里同时存在覆盖整段的直接辅码词库整词（如 6 键 `3+3` 双字词与 3 字强词撞码），
+        // 把它不挤占首选地补到第 2 位，并登记精确消费量，避免用户敲了双字辅码却完全看不到该词。
         if !has_gather_lock && !uses_aux {
-            return self.query_phonetic_standard(keys, rest, start);
+            let lead_score = paths[0].conversion.score;
+            let alt_word = paths[1..]
+                .iter()
+                .find_map(|path| {
+                    if path.end != trimmed.len()
+                        || path.conversion.has_placeholder()
+                        || path.conversion.word_count() != 1
+                        || lead_score - path.conversion.score > DIRECT_AUX_ALT_MAX_GAP
+                    {
+                        return None;
+                    }
+                    let edges = resolve_path_edges(&direct_edges, path, fuzzy_map.clone());
+                    let used = edges.iter().any(|edge| edge.aux.is_some());
+                    used.then(|| {
+                        let aux_code = self
+                            .aux_show
+                            .then(|| self.matching_code(&path.conversion.text, ""))
+                            .flatten()
+                            .map(Cow::into_owned);
+                        Candidate {
+                            text: path.conversion.text.clone(),
+                            kind: CandidateKind::Chinese,
+                            syllables: path.conversion.syllables.clone(),
+                            reading: None,
+                            translation: None,
+                            aux_code,
+                        }
+                    })
+                })
+                .or_else(|| self.direct_aux_six_key_word_alt(&direct_edges, trimmed));
+            let mut query = self.query_phonetic_standard(keys, rest, start)?;
+            if let Some(alt) = alt_word
+                && !query
+                    .candidates
+                    .items
+                    .iter()
+                    .any(|item| item.text == alt.text)
+            {
+                let insert_at = usize::from(!query.candidates.items.is_empty());
+                let record = (
+                    alt.text.clone(),
+                    alt.kind,
+                    alt.syllables.clone(),
+                    keys.len(),
+                );
+                query.candidates.items.insert(insert_at, alt);
+                *self.direct_aux_consumptions.borrow_mut() = DirectAuxSnapshot {
+                    scope: keys.to_owned(),
+                    consumptions: vec![record],
+                    strict_choice_filter: false,
+                };
+            }
+            return Ok(query);
         }
 
         // 双拼 + 全拼混输开启且未显式聚拢锁字：全拼整段切得完且整句得分更高时让全拼胜出（如 `beijing`）
@@ -150,23 +211,6 @@ impl Engine {
 
         let parse = start.elapsed();
         let lookup_start = Instant::now();
-
-        // 神经重打分：有多条直接辅码路径时保留重排能力
-        if paths.len() > 1 && self.reranks_paths() {
-            let floor = paths[0].conversion.score - self.neural_margin;
-            paths.retain(|p| p.conversion.score >= floor);
-            let mut conversions: Vec<sentence::Conversion> =
-                paths.iter().map(|p| p.conversion.clone()).collect();
-            let pinyin_keys: String = lead_edges.iter().map(|e| e.pinyin.as_str()).collect();
-            self.rescore_paths(&mut conversions, &pinyin_keys);
-            let mut reordered = Vec::with_capacity(conversions.len());
-            for conv in conversions {
-                if let Some(pos) = paths.iter().position(|p| p.conversion.text == conv.text) {
-                    reordered.push(paths.remove(pos));
-                }
-            }
-            paths = reordered;
-        }
 
         let lead_end = paths[0].end;
         let tail = &trimmed[lead_end..];
@@ -285,45 +329,132 @@ impl Engine {
             } else {
                 1
             };
+            // 沿确定的 `lead_edges` 跑多前驱 N-best（带知意字分布 emission 与同长度神经重排），
+            // 避免 DAG 单前驱回溯只剩末词变化、拿不到句中同音备选。
+            let nbest = self.direct_aux_nbest_conversions(
+                &lead_edges,
+                relaxed_locked,
+                wanted_sentences.max(if self.generates_sentences() {
+                    crate::engine::rescoring::FUSION_RESCORED
+                } else {
+                    1
+                }),
+            );
             let mut sentence_cands: Vec<(Candidate, usize)> = Vec::new();
-            for (rank, path) in paths.iter().enumerate() {
-                if sentence_cands.len() >= wanted_sentences {
-                    break;
-                }
-                if path.conversion.has_placeholder() {
-                    if rank == 0 {
+            let push_conversion =
+                |conv: &sentence::Conversion,
+                 consumed: usize,
+                 out: &mut Vec<(Candidate, usize)>| {
+                    if conv.has_placeholder() || out.iter().any(|(c, _)| c.text == conv.text) {
+                        return;
+                    }
+                    let kind = if conv.word_count() >= 2 {
+                        CandidateKind::Sentence
+                    } else {
+                        CandidateKind::Chinese
+                    };
+                    let aux_code = self
+                        .aux_show
+                        .then(|| self.matching_code(&conv.text, ""))
+                        .flatten()
+                        .map(Cow::into_owned);
+                    out.push((
+                        Candidate {
+                            text: conv.text.clone(),
+                            kind,
+                            syllables: conv.syllables.clone(),
+                            reading: None,
+                            translation: None,
+                            aux_code,
+                        },
+                        consumed,
+                    ));
+                };
+            if !nbest.is_empty() {
+                let cap = wanted_sentences.max(if self.generates_sentences() {
+                    crate::engine::rescoring::FUSION_RESCORED
+                } else {
+                    1
+                });
+                for conv in &nbest {
+                    if sentence_cands.len() >= cap {
                         break;
                     }
-                    continue;
+                    push_conversion(conv, offset + lead_end, &mut sentence_cands);
                 }
-                let kind = if path.conversion.word_count() >= 2 {
-                    CandidateKind::Sentence
-                } else {
-                    CandidateKind::Chinese
-                };
-                if sentence_cands
-                    .iter()
-                    .any(|(c, _)| c.text == path.conversion.text)
-                {
-                    continue;
+            } else {
+                for (rank, path) in paths.iter().enumerate() {
+                    if sentence_cands.len() >= wanted_sentences {
+                        break;
+                    }
+                    if path.conversion.has_placeholder() {
+                        if rank == 0 {
+                            break;
+                        }
+                        continue;
+                    }
+                    push_conversion(&path.conversion, offset + path.end, &mut sentence_cands);
                 }
-                let aux_code = self
-                    .aux_show
-                    .then(|| self.matching_code(&path.conversion.text, ""))
-                    .flatten()
-                    .map(Cow::into_owned);
-                sentence_cands.push((
-                    Candidate {
-                        text: path.conversion.text.clone(),
-                        kind,
-                        syllables: path.conversion.syllables.clone(),
-                        reading: None,
-                        translation: None,
-                        aux_code,
-                    },
-                    offset + path.end,
-                ));
             }
+
+            // 接了生成器（含章·通变）且整段解完时，用解码全拼生成并严格按逐字辅码约束过滤后，
+            // 与辅码词图 N-best 联合打分排序：既不违背任何辅码，又发挥通变对句中非辅码音节的纠偏能力。
+            if self.generates_sentences()
+                && tail.is_empty()
+                && lead_edges.iter().all(|e| e.complete)
+                && !sentence_cands.is_empty()
+            {
+                let aux_constraints: Vec<Option<&str>> = lead_edges
+                    .iter()
+                    .map(|e| {
+                        if relaxed_locked && e.locked {
+                            None
+                        } else {
+                            e.aux.as_deref()
+                        }
+                    })
+                    .collect();
+                let raw_sentences: Vec<Candidate> =
+                    sentence_cands.iter().map(|(c, _)| c.clone()).collect();
+                let mut generated = self.generated_sentence_candidates(
+                    &segmentations[0],
+                    keys,
+                    false,
+                    true,
+                    &raw_sentences,
+                );
+                generated
+                    .candidates
+                    .retain(|(c, _)| self.matches_span_aux(&c.text, &aux_constraints));
+                if generated.clean {
+                    let mut dummy_items: Vec<Candidate> = Vec::new();
+                    let lead_syllables: Vec<String> =
+                        lead_edges.iter().map(|e| e.pinyin.clone()).collect();
+                    let fused = self.fuse_generated_and_lattice(
+                        &mut dummy_items,
+                        0,
+                        &segmentations[0],
+                        &generated.model_keys,
+                        generated.mode,
+                        generated.candidates,
+                        raw_sentences,
+                        !generated.lead,
+                    );
+                    if !fused.is_empty() {
+                        sentence_cands = fused
+                            .into_iter()
+                            .take(wanted_sentences)
+                            .map(|mut cand| {
+                                if cand.syllables.is_empty() {
+                                    cand.syllables = lead_syllables.clone();
+                                }
+                                (cand, offset + lead_end)
+                            })
+                            .collect();
+                    }
+                }
+            }
+            sentence_cands.truncate(wanted_sentences);
 
             // 若词级整词命中且与首条路径文本相同，保留整词（Chinese）顺序并把其他整词紧跟其后；
             // 若首条路径是整句，且用户显式选过某个整词压过整句，则整词排在整句前
@@ -438,6 +569,7 @@ impl Engine {
         *self.direct_aux_consumptions.borrow_mut() = DirectAuxSnapshot {
             scope: keys.to_owned(),
             consumptions,
+            strict_choice_filter: true,
         };
 
         Ok(Query {
@@ -480,20 +612,33 @@ impl Engine {
         let direct_edges = self.build_direct_aux_edges(trimmed, layout);
         let want = CHOICE_SENTENCE_CANDIDATES.max(SENTENCE_CANDIDATES);
         let paths = self.direct_aux_lattice_paths(trimmed, &direct_edges, want, false);
-        paths
-            .into_iter()
+        if let Some(found) = paths
+            .iter()
             .find(|path| path.conversion.text == text)
-            .map(|path| path.conversion.words)
-            .or_else(|| {
-                if self.aux_weighting && trimmed.contains(self.aux_gather_key) {
-                    self.direct_aux_lattice_paths(trimmed, &direct_edges, want, true)
-                        .into_iter()
-                        .find(|path| path.conversion.text == text)
-                        .map(|path| path.conversion.words)
-                } else {
-                    None
-                }
-            })
+            .map(|path| path.conversion.words.clone())
+        {
+            return Some(found);
+        }
+        if let Some(lead) = paths.first() {
+            let lead_edges =
+                resolve_path_edges(&direct_edges, lead, self.fuzzy_edge_map(&direct_edges));
+            if lead_edges.len() >= 2
+                && let Some(found) = self
+                    .direct_aux_nbest_conversions(&lead_edges, false, want)
+                    .into_iter()
+                    .find(|conv| conv.text == text)
+            {
+                return Some(found.words);
+            }
+        }
+        if self.aux_weighting && trimmed.contains(self.aux_gather_key) {
+            self.direct_aux_lattice_paths(trimmed, &direct_edges, want, true)
+                .into_iter()
+                .find(|path| path.conversion.text == text)
+                .map(|path| path.conversion.words)
+        } else {
+            None
+        }
     }
 
     /// 兜底消费计算：当调用方未先查 `query()` 直接 `commit()` 时，按直接辅码 DAG 匹配候选并算字节数。

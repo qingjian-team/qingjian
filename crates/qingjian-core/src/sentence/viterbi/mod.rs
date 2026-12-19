@@ -185,10 +185,32 @@ where
         for end in start + 1..=n.min(start + MAX_WORD_SYLLABLES) {
             let span = &positions[start..end];
             let span_tones = input.tones.get(start..end).unwrap_or(&[]);
+            let span_aux = input.aux_constraints.get(start..end).unwrap_or(&[]);
+            let has_aux = !input.aux_codes.is_empty() && span_aux.iter().any(Option::is_some);
             let limit = span_limit(span, &limits);
-            let (hits, has_longer) = cache.get_or_insert_step_toned(span, span_tones, || {
-                span_candidates_with_step(input, span, start, span_tones, limit + EMITTED_SPAN_POOL)
-            });
+            let (hits, has_longer) = if has_aux {
+                cache.get_or_insert_step(SpanCache::aux_key(span, span_aux), || {
+                    span_candidates_with_step(
+                        input,
+                        span,
+                        start,
+                        span_tones,
+                        span_aux,
+                        limit + EMITTED_SPAN_POOL,
+                    )
+                })
+            } else {
+                cache.get_or_insert_step_toned(span, span_tones, || {
+                    span_candidates_with_step(
+                        input,
+                        span,
+                        start,
+                        span_tones,
+                        &[],
+                        limit + EMITTED_SPAN_POOL,
+                    )
+                })
+            };
             if !hits.is_empty() {
                 any = true;
                 for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
@@ -403,7 +425,7 @@ where
     W: Fn(&str) -> u32,
     C: Fn(usize, &str) -> f64,
 {
-    span_candidates_with_step(input, span, start, tones, limit).0
+    span_candidates_with_step(input, span, start, tones, &[], limit).0
 }
 
 /// 同 [`span_candidates`]，同时合并全部词库的 `has_longer`，供词图扩展在无更长词时提前剪枝。
@@ -412,6 +434,7 @@ fn span_candidates_with_step<W, C>(
     span: &[Vec<SyllablePattern<'_>>],
     start: usize,
     tones: &[Option<u8>],
+    aux_span: &[Option<&str>],
     limit: usize,
 ) -> (Vec<SpanWord>, bool)
 where
@@ -420,6 +443,7 @@ where
 {
     let alternatives = span.iter().any(|p| p.len() > 1);
     let has_tones = tones.iter().any(Option::is_some);
+    let filter_aux = !input.aux_codes.is_empty() && aux_span.iter().any(Option::is_some);
     // 得分先算好再排：单字母简拼的格子能命中几千条，比较器里每次查两张表会让排序占掉十几毫秒
     // 词频 0 的生僻字不进词图，用户自己选过的除外：`keneng` 按 `ken eng` 切时有了 鞥 就会读出 肯鞥，压过敲错边读出的 可能
     let mut has_longer = false;
@@ -434,6 +458,9 @@ where
         let longer = dictionary.visit_exact_alt_step(span, |m| {
             let seen = (input.weight)(m.text) + input.personal.count(m.text);
             if m.frequency == 0 && seen == 0 {
+                return;
+            }
+            if filter_aux && !lattice::matches_word_aux(input.aux_codes, m.text, aux_span) {
                 return;
             }
             let penalty = if !alternatives {

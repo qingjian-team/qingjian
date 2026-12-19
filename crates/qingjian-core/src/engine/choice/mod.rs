@@ -162,11 +162,27 @@ impl Engine {
         // （如 `buxuya` 的「不需要」、`yaobuya` 的「要不要」）挤出重排窗口，这里先预留紧随整句块后的可对齐词级候选。
         let window = self.choice_tier.window();
         let corrected = self.corrected_alternates.borrow();
+        let direct_aux = self.direct_aux_consumptions.borrow();
+        let direct_aux_active = direct_aux.scope == scope && !direct_aux.consumptions.is_empty();
         let align_candidate = |candidate: &Candidate| -> Option<Vec<u32>> {
             if corrected.contains(&candidate.text)
                 || self.learner.demotion(scope, &candidate.text) > 0
             {
                 return None;
+            }
+            if direct_aux_active {
+                let recorded = direct_aux.consumptions.iter().find(|(t, k, s, _)| {
+                    t == &candidate.text && *k == candidate.kind && s == &candidate.syllables
+                });
+                if direct_aux.strict_choice_filter {
+                    // 直接辅码主路径下只比吃满整段作用域的辅码命中候选，避免 3 键单字后的 2 键普通单字反超辅码命中
+                    if !recorded.is_some_and(|(_, _, _, consumed)| *consumed == scope.len()) {
+                        return None;
+                    }
+                } else if recorded.is_some() {
+                    // 标准双拼里顺带插入的第 2 位直接辅码备选词不参与音码重排
+                    return None;
+                }
             }
             match candidate.kind {
                 CandidateKind::English
@@ -406,7 +422,10 @@ impl Engine {
         }
         if self.direct_aux_active() {
             let snapshot = self.direct_aux_consumptions.borrow();
-            if snapshot.scope == scope && !snapshot.consumptions.is_empty() {
+            if snapshot.strict_choice_filter
+                && snapshot.scope == scope
+                && !snapshot.consumptions.is_empty()
+            {
                 return items.iter().find_map(|candidate| {
                     if !matches!(
                         candidate.kind,

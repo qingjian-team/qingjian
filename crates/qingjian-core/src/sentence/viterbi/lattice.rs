@@ -137,6 +137,7 @@ where
             start,
             1,
             0.0,
+            0,
             &mut span,
             &mut aux_span,
             &mut edge_path,
@@ -220,11 +221,13 @@ struct ExpandContext<'ctx, 'g, 'b, W, C> {
     any: &'ctx mut bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn expand<'ctx, 'g, 'b, W, C>(
     ctx: &mut ExpandContext<'ctx, 'g, 'b, W, C>,
     vertex: usize,
     depth: usize,
     edge_penalty: f64,
+    paid_aux_edges: usize,
     span: &mut Vec<Vec<SyllablePattern<'g>>>,
     aux_span: &mut Vec<Option<&'g str>>,
     edge_path: &mut Vec<(usize, usize)>,
@@ -238,6 +241,16 @@ fn expand<'ctx, 'g, 'b, W, C>(
         aux_span.push(edge.aux);
         edge_path.push((vertex, edge_index));
         let penalty_sum = edge_penalty + edge.penalty;
+        let paid_aux = paid_aux_edges + usize::from(edge.aux.is_some() && edge.penalty > 0.0);
+        // 多音节词库词同时命中 ≥2 条未锁定直接辅码边（如双字词 `ABxCDy` 的 `3+3`）时，
+        // 偶然撞车的概率极低，只收一条辅码边的均衡代价，其余额外辅码边按 `aux_word_relief` 减免
+        // （不减免模糊音等非辅码代价；两字拆成两个散单字仍按两条边全额计罚）。
+        let effective_penalty = if depth >= 2 && paid_aux >= 2 && ctx.input.aux_word_relief > 0.0 {
+            let relief = (paid_aux - 1) as f64 * ctx.input.aux_word_relief;
+            (penalty_sum - relief).max(0.0)
+        } else {
+            penalty_sum
+        };
         let limit = lattice_span_limit(span, &limits);
         let compute = || span_candidates_step(ctx.input, span, aux_span, limit + EMITTED_SPAN_POOL);
         // 没有辅码约束时按格子模式查缓存（复用键缓冲，命中零分配）；带辅码的格子另起一串键
@@ -269,12 +282,12 @@ fn expand<'ctx, 'g, 'b, W, C>(
                     ctx.input.personal,
                     fallback,
                 );
-                let penalty = ctx.nodes[ctx.start][back].penalty + hit.penalty + penalty_sum;
+                let penalty = ctx.nodes[ctx.start][back].penalty + hit.penalty + effective_penalty;
                 ctx.nodes[edge.to].push(Node {
                     start: ctx.start,
                     text: hit.text.clone(),
                     syllables: hit.syllables.clone(),
-                    score: score + bonus - hit.penalty - hit.tone - hit.reading - penalty_sum
+                    score: score + bonus - hit.penalty - hit.tone - hit.reading - effective_penalty
                         + emitted,
                     back,
                     placeholder: false,
@@ -296,6 +309,7 @@ fn expand<'ctx, 'g, 'b, W, C>(
                 edge.to,
                 depth + 1,
                 penalty_sum,
+                paid_aux,
                 span,
                 aux_span,
                 edge_path,
@@ -365,7 +379,7 @@ where
 }
 
 /// 逐字校验 `word` 是否满足 `aux_span` 中每个非空位置的辅码前缀约束。
-fn matches_word_aux(
+pub(super) fn matches_word_aux(
     aux_codes: &[Arc<dyn AuxCodeLookup>],
     word: &str,
     aux_span: &[Option<&str>],

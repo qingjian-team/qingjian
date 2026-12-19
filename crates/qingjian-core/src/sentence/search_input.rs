@@ -29,8 +29,14 @@ pub struct SearchInput<'a, W, C> {
     /// 注音每个位置敲的声调（与音节位置对齐，可以更短；全拼 / 双拼为空）。
     pub tones: &'a [Option<u8>],
 
-    /// 辅码表（双拼直接辅码 DAG 词图逐字校验辅码前缀用；空表示不做辅码校验）。
+    /// 辅码表（双拼直接辅码词图逐字校验辅码前缀用；空表示不做辅码校验）。
     pub aux_codes: &'a [Arc<dyn AuxCodeLookup>],
+
+    /// 与音节位置对齐的逐字辅码前缀约束（供固定切分下的多路径 Viterbi 过滤，空表示不约束）。
+    pub aux_constraints: &'a [Option<&'a str>],
+
+    /// DAG 词图里多音节词库词同时满足 ≥2 个未锁定直接辅码边时，每条额外辅码边减免的代价（默认 0）。
+    pub aux_word_relief: f64,
 
     /// 选词模型按音节出的字分布给词的分，加在路径上，也决定格子名额外多收哪几个词；没有模型时恒 0。
     pub emission: Emission<'a>,
@@ -59,6 +65,8 @@ where
             cost,
             tones: &[],
             aux_codes: &[],
+            aux_constraints: &[],
+            aux_word_relief: 0.0,
             emission: NO_EMISSION,
             limits: SearchLimits::DEFAULT,
         }
@@ -70,6 +78,20 @@ where
 
     pub fn with_aux_codes(self, aux_codes: &'a [Arc<dyn AuxCodeLookup>]) -> Self {
         Self { aux_codes, ..self }
+    }
+
+    pub fn with_aux_constraints(self, aux_constraints: &'a [Option<&'a str>]) -> Self {
+        Self {
+            aux_constraints,
+            ..self
+        }
+    }
+
+    pub fn with_aux_word_relief(self, aux_word_relief: f64) -> Self {
+        Self {
+            aux_word_relief,
+            ..self
+        }
     }
 
     pub fn with_emission(self, emission: Emission<'a>) -> Self {
