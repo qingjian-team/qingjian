@@ -4,11 +4,11 @@
 //! 圆角边缘按到弧线的距离给覆盖度，圆角才不是硬台阶。预乘 alpha 的位图要求 RGB 先乘上 alpha，
 //! 这一步也在 [`Canvas::finish`] 里做。
 
-use windows::Win32::Foundation::{COLORREF, E_FAIL, E_INVALIDARG, HWND, POINT, SIZE};
+use windows::Win32::Foundation::{COLORREF, E_FAIL, E_INVALIDARG, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, CreateRoundRectRgn, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, FillRgn, HBITMAP, HDC, HGDIOBJ, SelectObject,
+    DeleteDC, DeleteObject, FillRect, FillRgn, HBITMAP, HDC, HGDIOBJ, SelectObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{Error, Result};
@@ -71,6 +71,19 @@ impl Canvas {
 
     /// 铺底：一圈描边套着背景色，圆角与窗口一致。
     pub(crate) fn fill_background(&mut self, background: COLORREF, border: COLORREF, radius: i32) {
+        // 先整张铺成描边色：GDI 的圆角区域与 finish() 的圆弧覆盖度在弧线上会差半个像素，
+        // 没被圆角区域画到的边缘像素若是黑的，会在圆角外沿露出一圈黑边；铺成描边色后这些像素就是描边的过渡。
+        unsafe {
+            let rect = RECT {
+                left: 0,
+                top: 0,
+                right: self.width,
+                bottom: self.height,
+            };
+            let brush = CreateSolidBrush(border);
+            FillRect(self.memdc, &rect, brush);
+            let _ = DeleteObject(brush.into());
+        }
         fill_round_rect(self.memdc, (0, 0, self.width, self.height), border, radius);
         if self.width > 2 && self.height > 2 {
             fill_round_rect(
@@ -195,5 +208,42 @@ impl Canvas {
 
     pub(crate) fn size(&self) -> (i32, i32) {
         (self.width, self.height)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::COLORREF;
+
+    use super::Canvas;
+
+    fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
+        COLORREF(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16))
+    }
+
+    /// 圆角弧线上被部分覆盖的像素不能是黑色：GDI 的圆角区域比 finish() 的覆盖度小半像素，
+    /// 没铺描边色时那里会露出一圈黑边。
+    #[test]
+    fn rounded_fringe_uses_border_color_not_black() {
+        let mut canvas = Canvas::new(48, 48).expect("canvas");
+        let border = rgb(0xE6, 0xDF, 0xDC);
+        let background = rgb(0xFA, 0xF9, 0xF8);
+        canvas.fill_background(background, border, 10);
+        canvas.finish(10);
+        let mut partial = 0;
+        for pixel in canvas.pixels().as_chunks::<4>().0 {
+            let alpha = pixel[3];
+            if alpha > 0 && alpha < 255 {
+                partial += 1;
+                assert!(
+                    pixel[0] > 0 && pixel[1] > 0 && pixel[2] > 0,
+                    "fringe pixel is black: {pixel:?}"
+                );
+            }
+        }
+        assert!(
+            partial > 0,
+            "expected partial-alpha pixels on the rounded edge"
+        );
     }
 }
