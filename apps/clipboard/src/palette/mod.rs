@@ -66,3 +66,12 @@ pub fn kind_color(kind: ClipKind, dark: bool) -> Color {
         (ClipKind::Files, true) => Color::rgb(0x2F, 0x4E, 0x6E),
     }
 }
+
+/// 常用语卡片标题栏的颜色，同样配白字、压低饱和度。
+pub fn phrase_color(dark: bool) -> Color {
+    if dark {
+        Color::rgb(0x63, 0x3A, 0x4E)
+    } else {
+        Color::rgb(0x8A, 0x4F, 0x6B)
+    }
+}

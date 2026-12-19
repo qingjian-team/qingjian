@@ -5,6 +5,7 @@ mod edge;
 mod error;
 mod item;
 mod kind;
+mod phrase;
 mod settings;
 mod store;
 
@@ -17,5 +18,6 @@ pub use edge::{Edge, WorkArea};
 pub use error::ClipboardError;
 pub use item::ClipItem;
 pub use kind::{ClipFilter, ClipKind};
+pub use phrase::{ClipPhrase, DEFAULT_PHRASE_GROUP};
 pub use settings::{ClipSettings, Hotkey};
 pub use store::{ClipStore, ImageDecoder, StoreReplica};

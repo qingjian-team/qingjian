@@ -1,7 +1,8 @@
 //! [`Message`]：面板上发生的事。
 
 use bamboo_slip::Edit;
-use qingjian_clipboard::ClipFilter;
+
+use super::tab::PanelTab;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -18,7 +19,10 @@ pub enum Message {
     /// 只放上剪贴板，不粘贴。
     Copy(usize),
 
-    Filter(ClipFilter),
+    SelectTab(PanelTab),
+
+    /// 打开编辑页新建一条常用语。
+    NewPhrase,
 
     /// 在这个位置（像素）给这一条开右键菜单。
     OpenMenu(usize, (f32, f32)),

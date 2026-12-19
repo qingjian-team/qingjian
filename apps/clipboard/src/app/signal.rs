@@ -4,6 +4,7 @@ use bamboo_slip::{TextEdit, WindowCommand};
 use qingjian_clipboard::ClipFilter;
 use qingjian_clipboard_sync::{ReceivedItem, SyncEvent};
 
+use super::tab::PanelTab;
 use super::{ClipboardApp, now_millis, system_accent};
 use crate::link::Pairing;
 use crate::system::{self, Payload, Signal};
@@ -16,7 +17,7 @@ impl ClipboardApp {
                     tracing::warn!(%error, "clipboard record failed");
                 }
                 self.link.changed();
-                if self.visible && self.editing.is_none() {
+                if self.visible && self.editing.is_none() && matches!(self.tab, PanelTab::Clip(_)) {
                     self.reload();
                 }
             }
@@ -61,7 +62,7 @@ impl ClipboardApp {
                 self.held_key = held_key;
                 self.accent = system_accent();
                 self.search = TextEdit::new("");
-                self.filter = ClipFilter::All;
+                self.tab = PanelTab::Clip(ClipFilter::All);
                 self.list_generation += 1;
                 self.reload();
                 let (x, y, width, height) = self.edge.rect(area, scale);
@@ -107,7 +108,7 @@ impl ClipboardApp {
                 if let Some(newest) = newest {
                     self.put_on_clipboard(&newest);
                 }
-                if self.visible && self.editing.is_none() {
+                if self.visible && self.editing.is_none() && matches!(self.tab, PanelTab::Clip(_)) {
                     self.reload();
                 }
             }
