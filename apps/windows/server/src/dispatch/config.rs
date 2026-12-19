@@ -1,5 +1,5 @@
 use qingjian_core::TraditionalVariant;
-use qingjian_platform::protocol::KeyModifiers;
+use qingjian_platform::protocol::{CandidateSkin, KeyModifiers};
 use qingjian_platform::{
     Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
     KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
@@ -59,6 +59,9 @@ pub struct RouterConfig {
 
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     pub reverse_above: bool,
+
+    /// 主题派生的 TSF 进程内候选窗外观；`renderer = "system"` 时为 `None`。
+    pub candidate_skin: Option<CandidateSkin>,
 
     /// 开启译文显示时横排固定预留译文行高度（`!config.general.learning_language_off()`）。
     pub keep_annotation_line: bool,
@@ -226,6 +229,17 @@ impl RouterConfig {
         self.layout == LayoutMode::Horizontal && self.highlight_keys == HighlightKeys::LeftRight
     }
 
+    /// 按当前渲染设置重算主题派生的回退外观（主题文件或渲染相关的配置改了之后调用）。
+    pub fn refresh_candidate_skin(&mut self) {
+        self.candidate_skin = crate::fallback_skin::resolve(
+            self.renderer,
+            &self.theme,
+            &self.font,
+            self.font_sizes,
+            self.candidate_weight,
+        );
+    }
+
     /// 交给 UI 线程的画法。
     pub fn render_settings(&self) -> RenderSettings {
         RenderSettings {
@@ -244,7 +258,7 @@ impl RouterConfig {
 
 impl From<&Config> for RouterConfig {
     fn from(config: &Config) -> Self {
-        Self {
+        let mut router = Self {
             page_size: config.general.page_size(),
             cloud_slots: config.predict.slots,
             cloud_enabled: config.predict.enabled,
@@ -264,6 +278,7 @@ impl From<&Config> for RouterConfig {
             candidate_weight: config.general.candidate_font_weight(),
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
+            candidate_skin: None,
             keep_annotation_line: !config.general.learning_language_off(),
             themes_stamp: 0,
             preedit: config.general.preedit,
@@ -320,7 +335,9 @@ impl From<&Config> for RouterConfig {
                 config.general.key_hint_size.clamp(60, 150),
             ),
             log_level: config.general.log_level,
-        }
+        };
+        router.refresh_candidate_skin();
+        router
     }
 }
 

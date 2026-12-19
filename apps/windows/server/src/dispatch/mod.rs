@@ -279,6 +279,7 @@ impl Router {
             annotation_font_size: self.config.font_sizes.1,
             candidate_weight: self.config.candidate_weight,
             reverse_above: self.config.reverse_above,
+            candidate_skin: self.config.candidate_skin.clone(),
             tsf_log: self.config.log_level == LogLevel::Debug,
             zhuyin: self.config.zhuyin,
         }

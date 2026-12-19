@@ -122,7 +122,7 @@ pub struct TextService {
 
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
-    input_settings: Cell<Option<InputSettings>>,
+    input_settings: RefCell<Option<InputSettings>>,
 
     /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
     conversion_guard_until: Cell<Option<Instant>>,
@@ -251,7 +251,7 @@ impl TextService {
             next_word_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
-            input_settings: Cell::new(None),
+            input_settings: RefCell::new(None),
             conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),

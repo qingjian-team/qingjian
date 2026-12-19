@@ -86,12 +86,14 @@ pub(super) fn draw_matrix(
                 theme.corner_radius / 2,
             );
         }
+        // 高亮行上的字用高亮专用前景色（主题可能是红底白字）。
+        let highlighted = i == view.highlight;
         let small_offset = small_offset(hdc, theme, text_height);
         if !row.index.is_empty() {
             draw_text(
                 hdc,
                 theme.index_font,
-                theme.index_color,
+                theme.index(highlighted),
                 x,
                 baseline + small_offset,
                 &row.index,
@@ -106,6 +108,7 @@ pub(super) fn draw_matrix(
             x + cells.index_width + index_gap,
             baseline,
             small_offset,
+            highlighted,
         );
         // 空位不点
         if !row.index.is_empty() || !text.is_empty() {
@@ -156,7 +159,7 @@ pub(super) fn draw_matrix(
             hdc,
             theme,
             &seg.text,
-            tone_color(theme, seg.tone),
+            tone_color(theme, seg.tone, false),
             x,
             info_top,
             budget,

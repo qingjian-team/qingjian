@@ -73,7 +73,8 @@ impl TextService_Impl {
         if connected && self.shared.foreground() {
             if self
                 .input_settings
-                .get()
+                .borrow()
+                .as_ref()
                 .is_some_and(|input| input.restore_mode)
             {
                 self.sync_mode_from_server();

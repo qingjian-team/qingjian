@@ -8,6 +8,7 @@
 //! 不复制 Core 的排序 / 词库逻辑：候选直接用 [`qingjian_core::CandidateList`]，preedit 分段用
 //! [`PreeditSegment`]（Core 内部的 `MarkedSegment` 的可序列化镜像，避免协议耦合 Core 的内部枚举）。
 
+mod candidate_skin;
 mod client;
 mod codec;
 mod indicator;
@@ -37,6 +38,7 @@ pub mod key;
 /// 线上类型不按平台裁掉：Linux Server 在 macOS 上也要编得过（Mac 上的提交钩子对整个 workspace 跑 clippy）。
 pub mod linux;
 
+pub use candidate_skin::{CandidatePalette, CandidateSkin};
 pub use client::{CandidateHit, ClientMessage};
 pub use codec::{CodecError, read_message, write_message};
 pub use frame::{Frame, PreeditKind, PreeditSegment};
