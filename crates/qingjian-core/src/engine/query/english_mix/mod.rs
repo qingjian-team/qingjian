@@ -1,6 +1,7 @@
 //! 拼音夹英文词的整句（中英混输）：句末英文见 [`tail`]，句首英文见 [`head`]；这里放两边共用的英文词概率、缩写识别、残缺音节通道省略代价与按方案切分。
 
 use crate::engine::ENGLISH_ZIPF_FLOOR;
+use crate::sentence::Conversion;
 use crate::{Engine, Segmentation};
 
 mod head;
@@ -123,32 +124,61 @@ pub(super) fn plain_partial_omission_penalty(
 
 impl Engine {
     /// 按当前输入方案（全拼或双拼）切分一段拼音，供英文尾比分、补回纯拼音候选与上屏对齐共用。
+    ///
+    /// 双拼有多条读法（同时接受全拼、自定义双拼一键多韵）时，有完整读法就滤掉残缺的，
+    /// 并把 [`Self::best_shuangpin_reading`] 挑出的那条放到首位：下游只在和首位音节数相同的切分里比分。
     pub(in crate::engine) fn segment_for_english_tail(
         &self,
         text: &str,
     ) -> Option<Vec<Segmentation>> {
         if let Some(layout) = self.shuangpin.as_deref() {
-            let readings = if self.shuangpin_full_pinyin {
-                layout.decode_mixed(text, &self.fuzzy)
-            } else {
-                vec![layout.decode_fuzzy(text, &self.fuzzy)]
-            };
+            let (readings, best) = self.best_shuangpin_reading(layout, text)?;
+            let has_complete = readings
+                .iter()
+                .any(|r| r.is_complete() && !r.pinyin().is_empty());
             let mut segs: Vec<Segmentation> = Vec::new();
-            for reading in readings {
-                if !reading.tail().is_empty() {
+            let mut best_seg = None;
+            for (index, reading) in readings.iter().enumerate() {
+                if !reading.tail().is_empty() || (has_complete && !reading.is_complete()) {
                     continue;
                 }
-                if let Some(seg) = reading.segmentation()
-                    && !segs
-                        .iter()
-                        .any(|existing| existing.syllables == seg.syllables)
-                {
+                let Some(seg) = reading.segmentation() else {
+                    continue;
+                };
+                let position = segs
+                    .iter()
+                    .position(|existing| existing.syllables == seg.syllables);
+                if index == best {
+                    best_seg = Some(position.unwrap_or(segs.len()));
+                }
+                if position.is_none() {
                     segs.push(seg);
                 }
+            }
+            if let Some(best_seg) = best_seg {
+                segs.swap(0, best_seg);
             }
             return (!segs.is_empty()).then_some(segs);
         }
         self.segment(text).ok()
+    }
+
+    /// 中英混输比分用的纯静态整句转换。双拼的切分已由 [`Self::segment_for_english_tail`] 把最优读法放在首位，
+    /// 直接转它；全拼在打平的切分里挑。
+    pub(super) fn best_static_conversion<'s>(
+        &self,
+        segmentations: &'s [Segmentation],
+        whole: bool,
+    ) -> Option<(&'s Segmentation, Conversion)> {
+        let best = if self.shuangpin.is_some() {
+            segmentations.first()?
+        } else {
+            self.sentence_segmentation(segmentations, true)?
+        };
+        Some((
+            best,
+            self.convert_sentence_static_guarded(best, true, whole)?,
+        ))
     }
 }
 

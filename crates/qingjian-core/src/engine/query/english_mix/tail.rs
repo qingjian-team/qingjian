@@ -121,11 +121,8 @@ impl Engine {
         {
             return None;
         }
-        let (competes, unlikely) = if let Some(layout) = shuangpin {
-            let full_decoded = layout.decode_fuzzy(scope, &self.fuzzy);
-            let full_complete = full_decoded.is_complete() && !full_decoded.pinyin().is_empty();
-            let mixed_complete = self.shuangpin_full_pinyin && self.is_fully_segmentable(scope);
-            let complete = full_complete || mixed_complete;
+        let (competes, unlikely) = if shuangpin.is_some() {
+            let complete = self.shuangpin_mixed_is_complete(scope);
             (complete, !complete)
         } else {
             let full = self.segment(scope).ok();
@@ -160,26 +157,25 @@ impl Engine {
             {
                 return None;
             }
-            let tail_is_pinyin = match shuangpin {
-                Some(layout) => layout.decode_fuzzy(tail, &self.fuzzy).is_complete(),
-                None => parser::is_fully_segmentable(tail),
-            };
+            let tail_is_shuangpin = shuangpin
+                .is_some_and(|layout| layout.decode_fuzzy(tail, &self.fuzzy).is_complete());
+            let tail_is_full_pinyin = (shuangpin.is_none() || self.shuangpin_full_pinyin)
+                && parser::is_fully_segmentable(tail);
             // 双拼的尾段能完整解成双拼就不切：4 个键已是两个完整音节（`male` = ma le、`make` = ma ke），
-            // 不像全拼 4 个字母常常只够一个音节；全拼下 3 字母全大写缩写（如 `API` 可切 `a + pi`）
-            // 放行进入 `mixed_beats_plain` 公平比分，普通中文拼音仍以高静态分稳守。
-            if tail_is_pinyin
-                && (shuangpin.is_some() || (len < MIN_PINYIN_LIKE_TAIL_LETTERS && !known_acronym))
+            // 不像全拼 4 个字母常常只够一个音节；开启 `shuangpin_full_pinyin` 时，能完整切全拼的短尾段
+            // （如 `meiyou` 的 you、`tamen` 的 men、`nameduo` 的 duo）与纯全拼同口径拦掉，
+            // ≥4 字母（database / chang / women）或 3 字母全大写缩写（API）放行进入公平比分。
+            if tail_is_shuangpin
+                || (tail_is_full_pinyin && (len < MIN_PINYIN_LIKE_TAIL_LETTERS && !known_acronym))
             {
                 return None;
             }
+            let tail_is_pinyin = tail_is_shuangpin || tail_is_full_pinyin;
             let head = &scope[..head_len];
-            let head_valid = match shuangpin {
-                Some(layout) => {
-                    let decoded = layout.decode_fuzzy(head, &self.fuzzy);
-                    (decoded.is_complete() && !decoded.pinyin().is_empty())
-                        || (self.shuangpin_full_pinyin && self.is_fully_segmentable(head))
-                }
-                None => self.is_fully_segmentable(head),
+            let head_valid = if shuangpin.is_some() {
+                self.shuangpin_mixed_is_complete(head)
+            } else {
+                self.is_fully_segmentable(head)
             };
             if !head_valid {
                 return None;
@@ -224,11 +220,7 @@ impl Engine {
         segmentations: &'s [Segmentation],
         whole: bool,
     ) -> Option<(&'s Segmentation, Conversion)> {
-        let best = self.sentence_segmentation(segmentations, true)?;
-        Some((
-            best,
-            self.convert_sentence_static_guarded(best, true, whole)?,
-        ))
+        self.best_static_conversion(segmentations, whole)
     }
 
     pub(in crate::engine) fn mixed_score_against_correction(&self, scope: &str) -> Option<f64> {

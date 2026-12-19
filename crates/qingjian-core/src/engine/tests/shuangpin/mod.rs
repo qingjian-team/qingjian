@@ -3,6 +3,7 @@
 use super::*;
 
 mod abbreviation;
+mod full_pinyin;
 mod typo;
 
 #[test]

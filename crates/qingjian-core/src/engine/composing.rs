@@ -708,7 +708,7 @@ impl Engine {
         // 整段能读成「拼音头 + 英文尾」的（`woxiangxuexirust`）不学：那是我们没给对候选、用户放弃了，
         // 把整串学成英文词会反过来堵掉混输那条路
         let english_word = looks_like_english_word(&raw, self.english_mode)
-            && (self.english_mode || self.decode(&raw).is_none_or(|d| !d.is_complete()))
+            && (self.english_mode || !self.shuangpin_mixed_is_complete(&raw))
             && (self.english_mode || self.split_english_tail(&raw).is_none());
         if english_word {
             self.learner.learn_english(&raw);

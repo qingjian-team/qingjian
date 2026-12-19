@@ -65,11 +65,8 @@ impl Engine {
         {
             return None;
         }
-        let (competes, unlikely) = if let Some(layout) = shuangpin {
-            let full_decoded = layout.decode_fuzzy(scope, &self.fuzzy);
-            let full_complete = full_decoded.is_complete() && !full_decoded.pinyin().is_empty();
-            let mixed_complete = self.shuangpin_full_pinyin && self.is_fully_segmentable(scope);
-            let complete = full_complete || mixed_complete;
+        let (competes, unlikely) = if shuangpin.is_some() {
+            let complete = self.shuangpin_mixed_is_complete(scope);
             (complete, !complete)
         } else {
             let full = self.segment(scope).ok();
@@ -116,7 +113,10 @@ impl Engine {
                     return None;
                 }
                 let head_is_pinyin = match shuangpin {
-                    Some(layout) => layout.decode_fuzzy(head, &self.fuzzy).is_complete(),
+                    Some(layout) => {
+                        layout.decode_fuzzy(head, &self.fuzzy).is_complete()
+                            || (self.shuangpin_full_pinyin && parser::is_fully_segmentable(head))
+                    }
                     None => parser::is_fully_segmentable(head),
                 };
                 // 开头本身能读成拼音的不切（`changju` 的 chang、`sizeyunsuan` 的 size、`qingjiansurufa` 的 qingjian）：
@@ -125,13 +125,10 @@ impl Engine {
                     return None;
                 }
                 let tail = &scope[head_len..];
-                let tail_valid = match shuangpin {
-                    Some(layout) => {
-                        let decoded = layout.decode_fuzzy(tail, &self.fuzzy);
-                        (decoded.is_complete() && !decoded.pinyin().is_empty())
-                            || (self.shuangpin_full_pinyin && self.is_fully_segmentable(tail))
-                    }
-                    None => self.is_fully_segmentable(tail),
+                let tail_valid = if shuangpin.is_some() {
+                    self.shuangpin_mixed_is_complete(tail)
+                } else {
+                    self.is_fully_segmentable(tail)
                 };
                 if !tail_valid {
                     return None;
@@ -164,13 +161,12 @@ impl Engine {
             return false;
         }
         let convert_from = |segmentations: &[Segmentation], whole: bool| {
-            let best = self.sentence_segmentation(segmentations, true)?;
+            let (best, conversion) = self.best_static_conversion(segmentations, whole)?;
             let abbr_penalty = if self.shuangpin.is_none() {
                 plain_partial_omission_penalty(best, None)
             } else {
                 0.0
             };
-            let conversion = self.convert_sentence_static_guarded(best, true, whole)?;
             Some((conversion, abbr_penalty))
         };
         let Some(tail_segmentations) = self.segment_for_english_tail(&scope[head.head_len..])
@@ -295,7 +291,7 @@ impl Engine {
         self.insert_keyword_shortcuts(&mut items);
         let rank = rank_start.elapsed();
 
-        let tail_display = if let Some(decoded) = self.decode(tail_keys) {
+        let tail_display = if let Some(decoded) = self.best_decoded(tail_keys) {
             decoded.marked()
         } else {
             tail_best.spelled()

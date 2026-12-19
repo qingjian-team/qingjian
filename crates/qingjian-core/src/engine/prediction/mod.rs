@@ -166,8 +166,8 @@ impl Engine {
                 after,
             )
         };
-        // 双拼：问云端用的是解出来的全拼，不是敲的键
-        let decoded = self.decode(pinyin_source);
+        // 双拼：问云端用的是解出来的全拼，不是敲的键；开了全拼混输时取最优读法，避免把全拼输入按双拼残读
+        let decoded = self.best_decoded(pinyin_source);
         let pinyin_source: &str = decoded.as_ref().map_or(pinyin_source, |d| d.pinyin());
         let letters = pinyin_source.chars().filter(|c| *c != '\'').count();
         if letters < MIN_PREDICTION_LETTERS {
@@ -486,7 +486,7 @@ impl Engine {
     /// 只留下拼音对得上的云端词：汉字逐字配拼音，英文逐词配原文，拼音与输入的编辑距离在容许范围内
     /// （简拼不算错，允许少量错字 / 漏字 / 多字，纠错就靠这个）。模型偶尔会给出根本不是这个拼音的词，这些不进候选。
     pub(super) fn validate_cloud_words(&self, words: &mut Vec<CloudWord>) {
-        let decoded = self.decode(self.composition.scope());
+        let decoded = self.best_decoded(self.composition.scope());
         let typed = decoded
             .as_ref()
             .map_or(self.composition.scope(), |d| d.pinyin());
@@ -676,7 +676,7 @@ impl Engine {
             return None;
         }
         let chars: Vec<String> = candidate.text.chars().map(String::from).collect();
-        let decoded = self.decode(self.composition.scope());
+        let decoded = self.best_decoded(self.composition.scope());
         let typed = decoded
             .as_ref()
             .map_or(self.composition.scope(), |d| d.pinyin());

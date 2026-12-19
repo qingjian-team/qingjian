@@ -351,6 +351,9 @@ pub struct Engine {
     /// 双拼简拼/混拼 DAG 专用的格子候选缓存（只查非补充词库与更紧上限，避免与主 [`Self::span_cache`] 混用污染）。
     abbr_span_cache: std::cell::RefCell<sentence::SpanCache>,
 
+    /// 双拼多读法与最优读法，按键串缓存；整句得分跟着学习数据变，与 [`Self::span_cache`] 一起清。
+    mixed_readings: std::cell::RefCell<setup::mixed_cache::MixedReadings>,
+
     /// 短语级语言模型（知意的三元 n-gram）：选词重排里给整段候选打 ln P，没接时用二元模型逐词累加。
     phrase_model: Option<std::sync::Arc<dyn sentence::PhraseModel>>,
 
@@ -688,6 +691,7 @@ impl Engine {
             correction_cache: std::cell::RefCell::new(None),
             span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
             abbr_span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
+            mixed_readings: std::cell::RefCell::default(),
             phrase_model: None,
             recent_commits: Vec::new(),
             recent_picks: choice::RecentPicks::default(),

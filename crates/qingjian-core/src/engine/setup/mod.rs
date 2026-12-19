@@ -4,6 +4,7 @@ mod aux_code;
 mod decode;
 mod keypad;
 mod learning;
+pub(in crate::engine) mod mixed_cache;
 mod readings;
 
 use super::EMOJI_TOTAL;
@@ -67,6 +68,7 @@ impl Engine {
         }
         self.shuangpin = layout;
         *self.correction_cache.borrow_mut() = None;
+        self.mixed_readings.borrow_mut().clear();
     }
 
     pub fn shuangpin(&self) -> Option<&Layout> {
@@ -95,6 +97,7 @@ impl Engine {
     pub fn set_shuangpin_full_pinyin(&mut self, enabled: bool) {
         self.shuangpin_full_pinyin = enabled;
         *self.correction_cache.borrow_mut() = None;
+        self.mixed_readings.borrow_mut().clear();
     }
 
     pub fn shuangpin_full_pinyin(&self) -> bool {

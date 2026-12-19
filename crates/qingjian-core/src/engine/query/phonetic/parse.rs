@@ -100,7 +100,7 @@ impl Engine {
             .then(|| {
                 english_tail
                     .as_ref()
-                    .and_then(|t| self.decode(&keys[..t.head_len]))
+                    .and_then(|t| self.best_decoded(&keys[..t.head_len]))
             })
             .flatten();
         let parsed = match (decoded, &english_tail) {

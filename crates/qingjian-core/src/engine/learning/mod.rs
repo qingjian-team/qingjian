@@ -316,6 +316,7 @@ impl Engine {
     pub(super) fn forget_span_cache(&self) {
         self.span_cache.borrow_mut().clear();
         self.abbr_span_cache.borrow_mut().clear();
+        self.mixed_readings.borrow_mut().clear();
         self.invalidate_choice_snapshot();
     }
 }

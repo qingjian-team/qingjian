@@ -50,8 +50,8 @@ impl Engine {
         {
             return None;
         }
-        // 双拼同时接受全拼时，整段已是合法完整全拼就不纠
-        if self.shuangpin_full_pinyin && self.is_fully_segmentable(scope) {
+        // 双拼同时接受全拼时，整段已是合法完整全拼或双拼+全拼混输就不纠
+        if self.shuangpin_full_pinyin && self.shuangpin_mixed_is_complete(scope) {
             return None;
         }
         let orig = layout.decode_fuzzy(scope, &self.fuzzy);

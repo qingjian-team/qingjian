@@ -134,7 +134,7 @@ impl Engine {
     /// 整段作用域对应的候选（英文词、云端词、快捷候选）：吃掉全部键，学习键是整段全拼。
     pub(in crate::engine) fn whole_scope(&self) -> (usize, String) {
         let keys = self.composition.scope();
-        let input = match self.decode(keys) {
+        let input = match self.best_decoded(keys) {
             Some(decoded) => choice_key(decoded.pinyin(), decoded.pinyin().len()),
             None => choice_key(keys, keys.len()),
         };

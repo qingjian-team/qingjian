@@ -151,7 +151,7 @@ impl Engine {
     /// 双拼 / 注音在整段解干净时用解码后的全拼（与 `consumed_by` / `whole_scope` 存的一致），
     /// 全拼或解不完的输入照原样去掉 `'`。
     pub(in crate::engine) fn choice_input_key(&self, scope: &str) -> String {
-        if let Some(decoded) = self.decode(scope)
+        if let Some(decoded) = self.best_decoded(scope)
             && decoded.tail().is_empty()
             && !decoded.pinyin().is_empty()
         {
