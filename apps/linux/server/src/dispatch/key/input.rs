@@ -11,6 +11,28 @@ impl Router {
     /// 功能键靠键码，其余靠字符。组句中修饰键 + 数字是快捷键；带 Ctrl / Alt / Win 而没配到快捷键的键归应用。
     /// 表达式模式里 Shift + 数字打的是 `^ * ( )`，不当快捷键。
     pub(crate) fn apply_key(&mut self, event: &KeyEvent) -> Effect {
+        // 以词定字：组句中按快捷键取高亮候选的第一个字，带 Shift 取最后一个字。
+        // 这一下把整段拼音吃掉（取字用的是这个词的读音），所以不必再问剩下的拼音怎么处理。
+        if self.composing()
+            && self
+                .config
+                .pick_char
+                .is_some_and(|combo| codes::matches_pick_char(combo, event))
+        {
+            let Some(candidate) = self.layout_candidate(self.highlight) else {
+                return Effect::Navigated;
+            };
+            let index = if event.modifiers.shift {
+                candidate.text.chars().count().saturating_sub(1)
+            } else {
+                0
+            };
+            // 取不出字（云端词、字数与音节数对不上）就吃掉这一下，别把组合键漏给应用
+            let Some(single) = self.engine.pick_char(&candidate, index) else {
+                return Effect::Changed(None);
+            };
+            return Effect::Changed(Some(self.engine.commit(&single)));
+        }
         if let Some(effect) = self.apply_commit_key(event) {
             return effect;
         }
