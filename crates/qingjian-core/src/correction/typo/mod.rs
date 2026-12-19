@@ -34,6 +34,30 @@ pub fn is_variant(typed: &str, intended: &str) -> bool {
     kind(typed, intended).is_some()
 }
 
+/// 音节末三键里有一处相邻换位，敲出来的音节不合法，但去掉最后一键就合法（`mian` → `main` → `mai`）。
+/// 末键可能被原样切分划到下一个音节；这类换位不进只收合法音节的词图变体表。
+pub(crate) fn is_boundary_transpose(typed: &str, intended: &str) -> bool {
+    let Some((head, tail)) = typed.split_at_checked(typed.len().saturating_sub(3)) else {
+        return false;
+    };
+    let [first, second, last] = tail.as_bytes() else {
+        return false;
+    };
+    let transposed = match intended.as_bytes().strip_prefix(head.as_bytes()) {
+        Some(tail) => {
+            (first != second && tail == [*second, *first, *last])
+                || (second != last && tail == [*first, *last, *second])
+        }
+        None => false,
+    };
+    transposed
+        && parser::is_syllable(intended)
+        && !parser::is_syllable(typed)
+        && typed
+            .get(..typed.len() - 1)
+            .is_some_and(parser::is_syllable)
+}
+
 /// 把 `typed` 敲成 `intended` 属于哪类敲错；不是一处敲错返回 `None`。
 pub fn kind(typed: &str, intended: &str) -> Option<TypoKind> {
     variants(typed)
