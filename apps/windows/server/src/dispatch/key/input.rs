@@ -12,6 +12,9 @@ impl Router {
     /// 功能键靠键码，其余靠字符。组句中修饰键 + 数字是快捷键；带 Ctrl / Alt / Win 而没配到快捷键的键归应用。
     /// 表达式模式里 Shift + 数字打的是 `^ * ( )`，不当快捷键。
     pub(crate) fn apply_key(&mut self, event: &KeyEvent) -> Effect {
+        // 上一键用标点翻页留下的标点：只有这一键仍在输入拼音才会用上，其余路径（选词、方向键、
+        // 快捷键、放行）直接把它丢掉。
+        let paged_punct = std::mem::take(&mut self.pending_page_punct);
         if event.modifiers.vietnamese_mode {
             return self.apply_vietnamese(event);
         }
@@ -236,7 +239,7 @@ impl Router {
         let effect = if english && !question {
             self.apply_english(c, english_candidates, event)
         } else {
-            self.apply_chinese(c, event)
+            self.apply_chinese(c, event, paged_punct)
         };
         with_prefix(flushed, effect, c)
     }
@@ -420,7 +423,7 @@ impl Router {
     /// 中文模式：字母进拼音。缺省 Shift 大写是临时打英文——组句中先把拼音原样上屏、字母交给应用；
     /// 配 `[general] shift_letter = "compose"` 时大写也收进缓冲区（Core 按小写匹配、原样上屏时还原大小写）。
     /// 没在组句时的其他字符走全角标点；组句中会转全角的标点先上屏高亮候选再补标点，其余符号仍进英文直输段（见 apply_printable）。
-    fn apply_chinese(&mut self, c: char, event: &KeyEvent) -> Effect {
+    fn apply_chinese(&mut self, c: char, event: &KeyEvent, paged_punct: String) -> Effect {
         // 注音模式下小键盘数字与运算符直接出数字 / 半角符号，不被大千键位吞掉（#397）。
         if self.engine.is_zhuyin_mode() && codes::is_keypad(event.virtual_key) {
             if !self.composing() {
@@ -448,6 +451,13 @@ impl Router {
             if c.is_ascii_uppercase() && self.engine.in_aux() {
                 self.engine.clear_aux();
             }
+            // 上一键用 `.` / `,` 翻了页，这一键继续打拼音：把翻页时按下的标点补进组句
+            //（`ceshi.ceshi`，与 Windows 原生拼音一致），进入英文直输段后整段原样上屏。
+            if c.is_ascii_alphabetic() && !paged_punct.is_empty() {
+                for mark in paged_punct.chars() {
+                    self.engine.push(mark);
+                }
+            }
             return Effect::Changed(self.push_letter(c));
         }
         if c.is_ascii_uppercase() {
@@ -458,7 +468,7 @@ impl Router {
         if !self.composing() {
             return self.apply_punctuation(c, event);
         }
-        self.apply_printable(c, event)
+        self.apply_printable(c, event, paged_punct)
     }
 
     /// 字母进缓冲区，带上形码的规则：满码再敲字母先把高亮候选顶上屏，满码空码再敲字母清空错码重起（#1001），
@@ -581,7 +591,7 @@ impl Router {
     /// 会转全角的标点上屏高亮候选再补标点，其余符号进英文直输段；已在直输段里就一律追加。
     /// 表达式模式（`v1+2`）里数字和运算符进算式；问字模式敲的还可能是码点（`u4e00`、`u+1f600`），数字与 `+` 进缓冲区；
     /// 微软 / 搜狗双拼的 `;` 是 ing 键，末尾有落单声母时进缓冲区。
-    fn apply_printable(&mut self, c: char, event: &KeyEvent) -> Effect {
+    fn apply_printable(&mut self, c: char, event: &KeyEvent, mut paged_punct: String) -> Effect {
         let expression = self.engine.expression_mode();
         if self.engine.expression_input(c)
             || (self.engine.unicode_entry() && (c.is_ascii_digit() || c == '+'))
@@ -665,6 +675,19 @@ impl Router {
             && (!matches!(c, '-' | '=') || self.can_page(step))
         {
             self.page(step);
+            // 逗号 / 句号这类标点当翻页键：先照常翻页。下一键如果还在打拼音，apply_key 会把这些标点
+            // 补进组句（`ceshi.ceshi`，Windows 原生拼音的做法）；下一键选词 / 移动 / 做别的就丢弃。
+            // 算式、问字、辅码、注音里标点不留在组句里。
+            if self.config.page_punct_inline
+                && punctuation::converts(c)
+                && !expression
+                && !self.engine.question_mode()
+                && !self.engine.in_aux()
+                && !self.engine.is_zhuyin_mode()
+            {
+                paged_punct.push(c);
+                self.pending_page_punct = paged_punct;
+            }
             return Effect::Navigated;
         }
         if c == ' ' {

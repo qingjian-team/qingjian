@@ -87,6 +87,10 @@ pub struct Router {
     /// 这一键要 DLL 对文档做的成对符号编辑（#928），随这次 `KeyResult` 带走。
     pending_caret: Option<CaretEdit>,
 
+    /// 组句中用标点当翻页键时按下的标点：下一键继续输入拼音就把它们留在组句里，
+    /// 选了候选 / 翻别的页 / 做别的操作就丢弃（见 `apply_key`）。
+    pending_page_punct: String,
+
     /// 整句补全（preedit 右侧、Tab 上屏）；缓冲变化时清空。
     sentence: Option<String>,
 
@@ -214,6 +218,7 @@ impl Router {
             clicked: None,
             selection_seq: 0,
             pending_caret: None,
+            pending_page_punct: String::new(),
             sentence: None,
             notice: None,
             candidate_translation: None,

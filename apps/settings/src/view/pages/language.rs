@@ -115,6 +115,17 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         general.punct_commits,
         false,
     )?));
+    if Feature::PagePunctInline.here() {
+        rows.push(Branch::leaf(toggle_info(
+            ui,
+            page,
+            tr("language.page_punct_inline"),
+            Some(tr("language.page_punct_inline_info")),
+            ("general", "page_punct_inline"),
+            general.page_punct_inline,
+            false,
+        )?));
+    }
     if Feature::PairPunctuation.here() {
         let pair = toggle_info(
             ui,
