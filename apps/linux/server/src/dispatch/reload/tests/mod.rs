@@ -1,6 +1,7 @@
 //! 改 `config.toml` / 用户 `custom/dicts/` 后，下一次 tick 就进入正在运行的 Router。
 
 mod auto_phrase;
+mod model;
 mod nonblocking;
 mod schemes;
 

@@ -8,10 +8,12 @@ use qingjian_dictionary::Dictionary;
 use qingjian_platform::code_tables::AuxCodeSources;
 use qingjian_platform::{
     Config, DictionariesConfig, LocalModelConfig, ModelFilesStamp, UserDirs, code_schemes,
-    extra_dictionaries, model_dir_stamp,
+    extra_dictionaries,
 };
 use qingjian_predict::PredictConfig;
 use qingjian_translate::DOWNLOADED_DIR;
+
+use crate::dispatch::ModelDirs;
 
 /// 热加载状态。
 #[derive(Clone)]
@@ -107,11 +109,12 @@ impl ConfigReload {
         extra_dictionaries::snapshot(&self.user.downloads().join(DOWNLOADED_DIR))
     }
 
-    /// 本地模型路径与目录文件快照。
-    pub(super) fn model_snapshot(&self) -> (Option<PathBuf>, ModelFilesStamp) {
-        let path = crate::dispatch::find_model(Some(&self.user.models()), &self.root);
-        let stamp = path.as_deref().map(model_dir_stamp).unwrap_or_default();
-        (path, stamp)
+    /// 本地模型的下载目录与随包根目录。
+    pub(super) fn model_dirs(&self) -> ModelDirs {
+        ModelDirs {
+            downloaded: Some(self.user.models()),
+            bundled_root: self.root.clone(),
+        }
     }
 
     /// 按已应用的 `[dictionaries]` 装配附加词库，目录与启动装配同款。

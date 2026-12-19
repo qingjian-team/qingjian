@@ -16,16 +16,15 @@ mod translate;
 use self::composed::Composed;
 pub use self::config::RouterConfig;
 use self::reload::{ConfigReload, ReloadTask};
-pub use self::rescore::find_model;
+pub use self::rescore::{ModelDirs, find_model};
 use self::rescore::{ModelLoader, RescoreState};
 use self::session::SessionInfo;
 use self::translate::Translation;
 use qingjian_core::Engine;
 use qingjian_platform::logs::CompositionTrace;
 use qingjian_platform::protocol::{ClientMessage, ServerMessage, SessionId};
-use qingjian_platform::{Scheme, SchemeSlot};
+use qingjian_platform::{LocalModelConfig, ModelFilesStamp, Scheme, SchemeSlot};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// 学习数据落盘间隔（与 macOS 壳一致）；Server 没有定时器，借消息节拍与主循环的 tick 看时间。
@@ -74,11 +73,20 @@ pub struct Router {
     /// 最近一次学习落盘的时刻。
     last_flush: Instant,
 
-    /// 本地整句模型（`.qjm` 或三件套目录）；没有模型文件为 `None`。
-    model_path: Option<PathBuf>,
+    /// 本地模型（下载目录与随包根）。
+    model_dirs: ModelDirs,
+
+    /// 已应用的 `[model]` 配置（热加载时比对有没有变）。
+    applied_model: LocalModelConfig,
+
+    /// 已应用模型目录的一级文件快照（检测原地下载 / 更新）。
+    applied_model_stamp: ModelFilesStamp,
 
     /// 进行中的模型加载；加载完接到 Engine 上就清掉。
     model_loader: Option<ModelLoader>,
+
+    /// 当前组句期间缓存的应用光标前文（保留跨鼠标选词的上下文，组句结束清掉）。
+    surrounding_before: Option<String>,
 
     /// 重排的防抖 / 轮询进行态。
     rescore: RescoreState,
@@ -118,8 +126,11 @@ impl Router {
             notice: None,
             display_revision: 0,
             last_flush: Instant::now(),
-            model_path: None,
+            model_dirs: ModelDirs::default(),
+            applied_model: LocalModelConfig::default(),
+            applied_model_stamp: Vec::new(),
             model_loader: None,
+            surrounding_before: None,
             rescore: RescoreState::default(),
             reload: None,
             reload_task: None,

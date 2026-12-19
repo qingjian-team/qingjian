@@ -102,7 +102,7 @@ Windows 后台的启动、受控退出及 Rust panic 位置都写入现有 `serv
 
 ## 换用自己的本地整句模型
 
-本地整句模型含章·通变在 macOS 与 Windows 上从「设置 → 实验功能」下载到下面的目录，Linux 版随包附带。要换用自己训练的模型，把 `hanzhang-tongbian-small.qjm` 放进下面的目录，重启输入法后优先使用：
+本地整句模型含章·通变在 macOS、Windows 与 Linux 上均可从「设置 → 实验功能」下载到下面的目录（Linux 版另随包附带一份，下载目录优先）。要换用自己训练的模型，把 `hanzhang-tongbian-small.qjm` 放进下面的目录，重启输入法后优先使用：
 
 - **macOS**：`~/Library/Application Support/Qingjian/downloads/models/hanzhang-tongbian/`
 - **Windows**：`%LOCALAPPDATA%\Qingjian\downloads\models\hanzhang-tongbian\`
