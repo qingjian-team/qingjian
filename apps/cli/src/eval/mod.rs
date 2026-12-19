@@ -27,7 +27,7 @@ use crate::zhiyi::Reranker;
 pub use report::Report;
 
 use pair::Pair;
-use transcribe::Transcriber;
+use transcribe::{CharReadings, Transcriber};
 
 /// 跑一遍评测集，返回报告；`save` 给了就把用到的句子集写成三列文件。
 pub fn run(
@@ -69,6 +69,10 @@ pub fn run(
                 })
         })
         .transpose()?;
+    let char_readings = engine.shuangpin().is_some().then(|| {
+        let dictionaries = std::iter::once(engine.dictionary()).chain(engine.extra_dictionaries());
+        CharReadings::new(dictionaries)
+    });
     for (index, pair) in pairs.iter().enumerate() {
         let row = evaluate(
             engine,
@@ -76,6 +80,7 @@ pub fn run(
             &mut report,
             show_misses,
             reranker.as_deref_mut(),
+            char_readings.as_ref(),
         );
         if let Some(writer) = &mut writer {
             writeln!(writer, "{row}").map_err(|source| EvalError::Write {
@@ -152,6 +157,7 @@ fn evaluate(
     report: &mut Report,
     show_misses: usize,
     reranker: Option<&mut Reranker>,
+    char_readings: Option<&CharReadings>,
 ) -> serde_json::Value {
     report.total += 1;
     engine.clear();
@@ -162,7 +168,8 @@ fn evaluate(
     let input = if nine_key {
         keypad_codes(&pair.pinyin, engine.keypad())
     } else if let Some(layout) = engine.shuangpin() {
-        shuangpin_codes(&pair.pinyin, layout).unwrap_or_else(|| pair.pinyin.clone())
+        shuangpin_codes(&pair.text, &pair.pinyin, layout, char_readings)
+            .unwrap_or_else(|| pair.pinyin.clone())
     } else {
         pair.pinyin.clone()
     };
@@ -277,16 +284,37 @@ fn keypad_codes(pinyin: &str, keypad: Keypad) -> String {
     keypad.codes(&pinyin.to_ascii_lowercase())
 }
 
-/// 冻结集里的全拼切分成完整音节后编码成双拼按键序列。
-fn shuangpin_codes(pinyin: &str, layout: &qingjian_core::ShuangpinLayout) -> Option<String> {
+/// 冻结集里的全拼编码成双拼按键序列：优先按原文逐字对齐音节，避免无分隔全拼贪心切错
+///（如 `keneng → ken'eng`、`tiqianganxie → ti'qiang'an'xie`）；词库缺字时退回字数匹配的切分。
+fn shuangpin_codes(
+    text: &str,
+    pinyin: &str,
+    layout: &qingjian_core::ShuangpinLayout,
+    char_readings: Option<&CharReadings>,
+) -> Option<String> {
+    if let Some(aligned) = char_readings.and_then(|r| r.align(text, pinyin))
+        && let Some(keys) = encode_shuangpin_syllables(&aligned, layout)
+    {
+        return Some(keys);
+    }
+    let char_count = text.chars().count();
     let segs = qingjian_core::parser::segment(&pinyin.to_ascii_lowercase()).ok()?;
     let seg = segs
         .iter()
-        .find(|s| s.syllables.iter().all(|x| x.complete))
+        .find(|s| s.syllables.len() == char_count && s.syllables.iter().all(|x| x.complete))
+        .or_else(|| segs.iter().find(|s| s.syllables.iter().all(|x| x.complete)))
         .or_else(|| segs.first())?;
-    let mut keys = String::with_capacity(seg.syllables.len() * 2);
-    for syllable in &seg.syllables {
-        let [a, b] = layout.encode(&syllable.text)?;
+    let syllables: Vec<&str> = seg.syllables.iter().map(|s| s.text.as_str()).collect();
+    encode_shuangpin_syllables(&syllables, layout)
+}
+
+fn encode_shuangpin_syllables<S: AsRef<str>>(
+    syllables: &[S],
+    layout: &qingjian_core::ShuangpinLayout,
+) -> Option<String> {
+    let mut keys = String::with_capacity(syllables.len() * 2);
+    for syllable in syllables {
+        let [a, b] = layout.encode(syllable.as_ref())?;
         keys.push(a);
         keys.push(b);
     }
@@ -295,13 +323,54 @@ fn shuangpin_codes(pinyin: &str, layout: &qingjian_core::ShuangpinLayout) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::keypad_codes;
+    use super::{CharReadings, keypad_codes, shuangpin_codes};
     use qingjian_core::nine_key::Keypad;
+    use qingjian_core::shuangpin::Scheme;
+    use qingjian_dictionary::Dictionary;
 
     #[test]
     fn keypad_codes_map_letters_and_skip_separators() {
         assert_eq!(keypad_codes("ku'guan", Keypad::Nine), "584826");
         assert_eq!(keypad_codes("NiHao", Keypad::Nine), "64426");
         assert_eq!(keypad_codes("Ni'hao", Keypad::Fourteen), "BUGAO");
+    }
+
+    #[test]
+    fn shuangpin_codes_uses_text_alignment_over_greedy_pinyin_split() {
+        let sample = "\
+可\tke\t1000\n\
+能\tneng\t1000\n\
+肯\tken\t500\n\
+提\tti\t800\n\
+前\tqian\t900\n\
+感\tgan\t900\n\
+谢\txie\t900\n\
+的\tde\t2000\n\
+那\tna\t1500\n\
+";
+        let dictionary = Dictionary::parse(sample).unwrap();
+        let readings = CharReadings::new([&dictionary]);
+        let layout = Scheme::Xiaohe.layout();
+
+        // 小鹤：ke=ke, neng=ng → keng（不再贪心切成 ken'eng → kfeg）
+        assert_eq!(
+            shuangpin_codes("可能", "keneng", layout, Some(&readings)).as_deref(),
+            Some("keng")
+        );
+        // 小鹤：ti=ti, qian=qm, gan=gj, xie=xp → tiqmgjxp（不再切成 ti'qiang'an'xie → tiqlanxp）
+        assert_eq!(
+            shuangpin_codes("提前感谢", "tiqianganxie", layout, Some(&readings)).as_deref(),
+            Some("tiqmgjxp")
+        );
+        // 小鹤：de=de, na=na → dena（不再切成 den'a → dfaa）
+        assert_eq!(
+            shuangpin_codes("的那", "dena", layout, Some(&readings)).as_deref(),
+            Some("dena")
+        );
+        // 词库缺字时退回到字数匹配的拼音切分：xi'an (2 字) → xi + an → xian
+        assert_eq!(
+            shuangpin_codes("西安", "xian", layout, Some(&readings)).as_deref(),
+            Some("xian")
+        );
     }
 }
