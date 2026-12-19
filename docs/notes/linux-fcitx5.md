@@ -34,7 +34,7 @@ CTest 的 `real-server` 实际运行 Rust Server 并通过 InputContext 输入�
 
 ## 协议与状态
 
-同用户 Unix socket，长度前缀为 4 字节小端，单消息上限 16 MiB。Fcitx5 后台线程每次收发共用 5 s 截止时间，每 20 ms 检查退出取消；这不是 UI 等待时间。同步兼容接口保留 200 ms；框架按键仅对声明 `KeyEventOrderFix` 的 `dbus` 前端普通输入键走异步 `filterAndAccept() + forwardKey()`，而 `ibus`、`wayland`、`wayland_v2`（#1254）、`xim`、无 `KeyEventOrderFix` 的 `dbus`（GTK4）以及 `Ctrl`/`Alt`/`Super`/`Hyper` 快捷键统一复用同一 FIFO 队列经 `nativeKey` 同步返回消费结果（最长等 200 ms），避免 `forwardKey` 丢键、丢修饰键或丢失原事件时间戳。
+同用户 Unix socket，长度前缀为 4 字节小端，单消息上限 16 MiB。Fcitx5 后台线程每次收发共用 5 s 截止时间，每 20 ms 检查退出取消；这不是 UI 等待时间。同步兼容接口保留 500 ms；框架按键仅对声明 `KeyEventOrderFix` 的 `dbus` 前端普通输入键走异步 `filterAndAccept() + forwardKey()`，而 `ibus`、`wayland`、`wayland_v2`（#1254）、`xim`、无 `KeyEventOrderFix` 的 `dbus`（GTK4）以及 `Ctrl`/`Alt`/`Super`/`Hyper` 快捷键统一复用同一 FIFO 队列经 `nativeKey` 同步返回消费结果（最长等 500 ms），避免 `forwardKey` 丢键、丢修饰键或丢失原事件时间戳。
 插件后台独占一条连接，每个 InputContext 分配独立、递增的 session ID。主线程保存最多 1024 项待发送事件，每次只有一个在途事务，通过 `EventDispatcher` 按顺序应用响应；后台不访问 InputContext。按下、抬起、候选点击、选区回答与显示确认使用同一队列，显示确认与选区回答先于后续按键，Poll 仅在空闲时发。焦点、重置、隐私或上下文销毁使旧按键、点击与响应失效；仍存活上下文的 Focus / Capabilities / Reset / Deactivate 边界事实继续按序送达，防止快速切回后残留旧组句，过期边界响应不展示。退出时取消等待再回收线程。
 每个会话先 `OpenSession` 校验共享协议版本（`PROTOCOL_VERSION`），再协商 `LinuxHello` v3，携带 session/generation/context，返回会话编号和既有预编辑设置。
 首次能力确认前不接受输入；握手与能力状态逐会话保存。同一连接支持超过 64 个上下文，64 条连接的资源保护不限制单连接会话数。

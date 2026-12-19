@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
     }
     resume.join();
     assert(filtered);
-    assert(elapsed < std::chrono::milliseconds(280));
+    assert(elapsed < std::chrono::milliseconds(600));
     assert(shutdown < std::chrono::milliseconds(100));
     assert(input.committed.empty());
     assert(input.preedit().empty());
