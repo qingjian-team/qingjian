@@ -143,6 +143,7 @@ fn aux_scheme_entry(scheme: AuxSchemeEntry) -> Entry {
     Entry {
         stem: scheme.id,
         name: scheme.label,
+        bundled: scheme.bundled,
         entries: table.as_ref().map_or(0, AuxCodeTable::len),
         license: scheme.meta.license,
         version: String::new(),
@@ -179,6 +180,7 @@ fn code_words_entry(stem: String, path: &Path, scheme: &str) -> Entry {
         license: String::new(),
         version: String::new(),
         broken: table.is_err(),
+        bundled: false,
     }
 }
 
@@ -200,6 +202,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                     license: metadata.map_or_else(String::new, |m| m.license.clone()),
                     version: metadata.map_or_else(String::new, |m| m.version.clone()),
                     entries: dictionary.len(),
+                    bundled: false,
                     broken: false,
                     stem,
                 }
@@ -212,6 +215,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                     entries: 0,
                     license: String::new(),
                     version: String::new(),
+                    bundled: false,
                     broken: true,
                 }
             }
@@ -228,6 +232,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                 entries: info.entries,
                 license: info.license,
                 version: String::new(),
+                bundled: false,
                 broken: info.broken,
             }
         }

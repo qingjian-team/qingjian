@@ -67,16 +67,28 @@ pub fn entry_row(
         }
         None => checkbox,
     };
+    // 「随包 / 导入」只对码表有意义：词库页里随包领域词库单独一节，
+    // 在线下载的词库也不该被标成「导入」。
+    let source = if kind == Kind::CodeTable {
+        Some(if entry.bundled {
+            tr("lists.bundled")
+        } else {
+            tr("lists.imported")
+        })
+    } else {
+        None
+    };
     let detail = if entry.broken {
         tr("lists.broken").to_owned()
-    } else if entry.license.is_empty() {
-        count(entry.entries)
     } else {
-        format!(
-            "{} · {}",
-            count(entry.entries),
-            license_label(&entry.license)
-        )
+        let mut parts = vec![count(entry.entries)];
+        if !entry.license.is_empty() {
+            parts.push(license_label(&entry.license));
+        }
+        if let Some(source) = source {
+            parts.push(source.to_owned());
+        }
+        parts.join(" · ")
     };
     let detail = text(ui, page, &detail)?;
     let mut trailing = vec![detail];
@@ -147,7 +159,17 @@ fn native_row(
         } else {
             license_label(&entry.license)
         };
-        format!("{} · {}", count(entry.entries), license)
+        let mut parts = vec![count(entry.entries), license];
+        // 「随包 / 导入」只对码表有意义，与 `entry_row` 的 Plain 分支同一口径：
+        // 词库页里随包领域词库单独一节，在线下载的词库也不该被标成「导入」。
+        if kind == Kind::CodeTable {
+            parts.push(if entry.bundled {
+                tr("lists.bundled").to_owned()
+            } else {
+                tr("lists.imported").to_owned()
+            });
+        }
+        parts.join(" · ")
     };
     let mut controls = Vec::new();
     if let Some((on, message)) = toggle {

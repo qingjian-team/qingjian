@@ -26,3 +26,7 @@ tracing-subscriber.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# 测试里校验生成的 scheme.toml 能被解析
+toml.workspace = true
