@@ -1,12 +1,11 @@
 //! 文件扫描、配置解析、词库和方案读取都在后台完成。
 
-use std::path::PathBuf;
-
 use qingjian_core::{Language, NoTranslator, Translator};
 use qingjian_dictionary::Dictionary;
-use qingjian_platform::{Config, LocalModelConfig, PreparedScheme, SchemeSlot};
+use qingjian_platform::{Config, PreparedScheme, SchemeSlot};
 use qingjian_predict::API_USAGE_FILE;
 
+use super::model::PreparedModel;
 use super::{ConfigReload, mtime};
 use crate::assembly::{self, CloudServices};
 
@@ -23,8 +22,8 @@ pub(super) struct PreparedReload {
     pub(super) english: Option<Box<dyn Translator>>,
     /// 学习语言或释义表变化后的替换器。
     pub(super) translator: Option<Box<dyn Translator>>,
-    /// 需要启动、重载或卸载的本地模型配置及当前解析到的模型路径。
-    pub(super) model: Option<(LocalModelConfig, Option<PathBuf>)>,
+    /// 需要启动、重载、换档或卸载的本地模型变更。
+    pub(super) model: Option<PreparedModel>,
     /// 已初始化的云服务，包括从磁盘读取的用量记录。
     pub(super) cloud: Option<CloudServices>,
 }
@@ -93,13 +92,28 @@ impl PreparedReload {
         } else {
             None
         };
-        let (model_path, model_files) = state.model_snapshot();
+        let model_dirs = state.model_dirs();
+        let model_files = model_dirs.stamp(&state.applied_config.model);
         let model_changed = state.applied_config.model != state.applied_model
             || (state.applied_config.model.enabled && model_files != state.model_files);
-        state.model_files = model_files;
-        let model = model_changed.then(|| (state.applied_config.model.clone(), model_path));
-        if let Some((model, _)) = &model {
-            state.applied_model = model.clone();
+        let needs_reload = !state
+            .applied_config
+            .model
+            .loads_same_model(&state.applied_model)
+            || (state.applied_config.model.enabled && model_files != state.model_files);
+        state.model_files = model_files.clone();
+        let model = model_changed.then(|| {
+            let files = (needs_reload && state.applied_config.model.enabled)
+                .then(|| model_dirs.resolve(&state.applied_config.model))
+                .flatten();
+            PreparedModel {
+                config: state.applied_config.model.clone(),
+                files,
+                stamp: model_files,
+            }
+        });
+        if let Some(model) = &model {
+            state.applied_model = model.config.clone();
         }
         let cloud = if state.applied_config.predict != state.applied_predict {
             state.applied_predict = state.applied_config.predict.clone();

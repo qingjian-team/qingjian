@@ -100,7 +100,7 @@ One file per day, kept for 7 days. What you type isn't recorded by default, only
 
 ## Using your own local sentence model
 
-On macOS and Windows, the local sentence model Hanzhang Tongbian is downloaded under 设置 → 实验功能 (Settings → Experimental features) into the folders below; the Linux version bundles it. To use a model you've trained yourself, put `hanzhang-tongbian-small.qjm` into the folder below; after the input method restarts, it's used first:
+On macOS, Windows and Linux, the local sentence model Hanzhang Tongbian can be downloaded under 设置 → 实验功能 (Settings → Experimental features) into the folders below (the Linux version also bundles a copy, with the downloaded folder taking precedence). To use a model you've trained yourself, put `hanzhang-tongbian-small.qjm` into the folder below; after the input method restarts, it's used first:
 
 - **macOS**: `~/Library/Application Support/Qingjian/downloads/models/hanzhang-tongbian/`
 - **Windows**: `%LOCALAPPDATA%\Qingjian\downloads\models\hanzhang-tongbian\`
