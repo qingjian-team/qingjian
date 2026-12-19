@@ -1,8 +1,8 @@
 //! Linux 首版按键与候选配置。
 use qingjian_platform::protocol::KeyModifiers;
 use qingjian_platform::{
-    Appearance, AppsConfig, CommitKeys, Config, KeyCombo, LayoutMode, PreeditMode, QuickSelectKeys,
-    SwitchKeys,
+    Appearance, AppsConfig, CommitKeys, Config, KeyCombo, LayoutMode, PAGE_KEY_OPTIONS,
+    PreeditMode, QuickSelectKeys, SwitchKeys,
 };
 
 /// Router 要用的配置项，与 macOS 壳的 `Host` 字段对齐。
@@ -22,6 +22,10 @@ pub struct RouterConfig {
 
     /// 组句中按需调用 AI 的组合键（`[shortcut] predict`）。
     pub predict: KeyCombo,
+
+    /// 以词定字的快捷键（`[shortcut] pick_char`）：取高亮候选的第一个字，带 Shift 取最后一个字。
+    /// 缺省关；撞了组合键、或那个键是翻页键时不用。
+    pub pick_char: Option<KeyCombo>,
 
     /// 组句时上屏高亮候选与原样上屏字母的键（`[shortcut] commit_candidate` / `commit_raw`）。
     pub commit_keys: CommitKeys,
@@ -112,6 +116,7 @@ impl From<&Config> for RouterConfig {
             },
             cloud_enabled: config.predict.enabled,
             predict: config.shortcut.predict,
+            pick_char: pick_char_key(config),
             commit_keys: config.shortcut.commit_keys(),
             quick_select: config.shortcut.quick_select_keys(),
             separator_key: config.shortcut.separator_key(),
@@ -141,4 +146,36 @@ impl Default for RouterConfig {
     fn default() -> Self {
         Self::from(&Config::default())
     }
+}
+
+/// 以词定字的有效组合键：与已占用的快捷键、译词数字键或翻页键撞了时不用。
+///
+/// 缺省翻页键是 `[` `]`；用户自己换了哪一组（以及 `extra_page_keys` 里开了哪些），
+/// 这个快捷键就都不能再用那一组里的字符，规则与 Windows 壳一致。
+fn pick_char_key(config: &Config) -> Option<KeyCombo> {
+    let shortcut = &config.shortcut;
+    let combo = shortcut.pick_char?;
+    let others = [
+        Some(shortcut.translate_selection),
+        Some(shortcut.translate_panel),
+        Some(shortcut.predict),
+        Some(shortcut.clipboard),
+        shortcut.toggle_traditional,
+        shortcut.toggle_punctuation,
+        shortcut.single_chars,
+        shortcut.next_word,
+    ];
+    let (first, second) = shortcut.translation_keys();
+    let translation =
+        combo.key.is_ascii_digit() && (combo.modifiers == first || combo.modifiers == second);
+    if translation || others.contains(&Some(combo)) {
+        return None;
+    }
+    let (previous, next) = config.general.page_keys();
+    let extra_page_hit = PAGE_KEY_OPTIONS
+        .iter()
+        .filter(|pair| shortcut.extra_page_keys.contains(pair))
+        .flat_map(|pair| pair.chars())
+        .any(|c| c == combo.key);
+    (combo.key != previous && combo.key != next && !extra_page_hit).then_some(combo)
 }
