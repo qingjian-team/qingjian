@@ -78,9 +78,14 @@ impl Engine {
             || !mixed_choices.is_empty()
             || !mixed_abbr_choices.is_empty()
             || stream_has_choice;
+        // 有不拆音节、盖住整段的词时，拆开完整音节产生的短前缀（`gongfang` → `g…` 个/给、`g… o` 乖哦）
+        // 不继承单/双字母选词记录；没有这种词时拆开的读法本来就当词排（见 `ranking::arrange`），照常认记录
+        let worded = scored
+            .iter()
+            .any(|item| !item.split && item.coverage >= whole);
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
         let choice = |item: &Scored<'_>| {
-            if !any_choice_possible {
+            if !any_choice_possible || (worded && item.split && item.coverage < whole) {
                 return 0;
             }
             let covered = if shuangpin_corrected {
@@ -138,12 +143,13 @@ impl Engine {
             .max(u32::from(user_word));
             chosen.saturating_mul(CHOICE_TIERS) + by_full_pinyin.min(CHOICE_TIERS - 1)
         };
-        // 多音节输入时首音节的单字单独排、单独留名额：简拼 `ss` 读得出几万个两字词，合在一起预选会把单字全砍掉
+        // 多音节输入时首音节的单字（含次优完整切分的更短首音节如 `fangan` 的 `fan`）单独排、单独留名额：
+        // 简拼 `ss` 读得出几万个两字词，合在一起预选会把单字全砍掉；且不能让短首音节单字挤进词组占位
         let mut singles = Vec::new();
         if whole > first {
             let (chars, rest): (Vec<_>, Vec<_>) = scored
                 .into_iter()
-                .partition(|item| item.coverage == first && item.hit.text.chars().count() == 1);
+                .partition(|item| item.coverage <= first && item.hit.text.chars().count() == 1);
             singles = chars;
             scored = rest;
         }

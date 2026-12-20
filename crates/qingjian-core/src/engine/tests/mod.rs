@@ -43,6 +43,7 @@ mod shuangpin;
 mod single_chars;
 mod spacing;
 mod spelling;
+mod split_reading;
 mod traditional;
 mod umlaut;
 mod vocabulary;

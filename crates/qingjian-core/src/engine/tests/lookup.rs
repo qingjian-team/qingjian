@@ -135,7 +135,7 @@ fn texts_in(dictionary: &str, input: &str) -> Vec<String> {
         .collect()
 }
 
-fn position(all: &[String], text: &str) -> usize {
+pub(super) fn position(all: &[String], text: &str) -> usize {
     all.iter()
         .position(|t| t == text)
         .unwrap_or_else(|| panic!("{text} 不在候选里：{all:?}"))

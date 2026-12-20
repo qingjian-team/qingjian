@@ -288,3 +288,120 @@ fn chosen_first_syllable_chars_stay_after_prefix_words_in_multi_syllable_input()
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["那就", "那就只能", "那", "拿", "哪", "纳", "娜"]);
 }
+
+#[test]
+fn split_prefix_with_prior_choice_stays_in_split_behind_whole_secondary_and_singles() {
+    // `gongfang`：拆碎首音节产生的短前缀（`g… o` 乖哦、`g…` 个/给）即便命中单/双字母历史，
+    // 也不应绕过 `split` 沉底、抢占第一行或排到盖住整段的补充词库词（功放）与首音节单字前面
+    let split_prefix = |text, coverage| Scored {
+        hit: hit(text, "", 100, false),
+        full_last: true,
+        coverage,
+        abbreviated: 1,
+        weight: 0,
+        penalty: 0.0,
+        tone_cost: 0,
+        split: true,
+    };
+    let mut items = vec![
+        candidate("工坊", 8, false),
+        candidate("攻防", 8, false),
+        candidate("工房", 8, false),
+        candidate("公方", 8, false),
+        candidate("公房", 8, false),
+        candidate("功放", 8, true),
+        split_prefix("乖哦", 2),
+        split_prefix("个", 1),
+        split_prefix("给", 1),
+        candidate("共", 4, false),
+        candidate("公", 4, false),
+    ];
+    arrange(
+        &mut items,
+        8,
+        8,
+        4,
+        true,
+        |item| matches!(item.hit.text, "乖哦" | "个" | "给"),
+        |_| false,
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(
+        texts,
+        [
+            "工坊", "攻防", "工房", "公方", "公房", "功放", "共", "公", "乖哦", "个", "给"
+        ]
+    );
+}
+
+#[test]
+fn split_whole_word_with_prior_choice_remains_promoted() {
+    // 盖住整段的拆读词（如在 `shishan` 下明确选过的 是啥呢）仍可凭本串选择留在前面
+    let split_whole = Scored {
+        split: true,
+        ..candidate("是啥呢", 7, false)
+    };
+    let mut items = vec![
+        candidate("石山", 7, false),
+        split_whole,
+        candidate("是", 3, false),
+    ];
+    arrange(
+        &mut items,
+        7,
+        7,
+        3,
+        true,
+        |item| item.hit.text == "是啥呢",
+        |_| false,
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts, ["石山", "是啥呢", "是"]);
+}
+
+#[test]
+fn shorter_alternate_first_syllable_single_char_stays_in_singles() {
+    // `fangan`（`fang an` / `fan gan`，first = 4）：次优切分的短首音节单字（`fan` 的 凡/反，cov = 3）
+    // 应归入单字段，不能占多字词名额或靠历史插到 方 前面
+    let mut items = vec![
+        candidate("方案", 6, false),
+        candidate("反感", 6, false),
+        candidate("方", 4, false),
+        candidate("放", 4, false),
+        candidate("反", 3, false),
+        candidate("凡", 3, false),
+    ];
+    arrange(
+        &mut items,
+        6,
+        6,
+        4,
+        true,
+        |item| item.hit.text == "反",
+        |_| false,
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts, ["方案", "反感", "方", "放", "反", "凡"]);
+}
+
+#[test]
+fn first_syllable_single_char_from_split_reading_stays_in_singles() {
+    // 正好读满首音节的单字即使只从拆开的切法读出（split），也留在单字段，不沉到拆读后面
+    let split_first = Scored {
+        split: true,
+        ..candidate("明", 4, false)
+    };
+    let mut items = vec![
+        candidate("明天", 7, false),
+        candidate("命题", 7, false),
+        split_first,
+        candidate("名", 4, false),
+        Scored {
+            split: true,
+            ..candidate("米", 2, false)
+        },
+    ];
+    arrange(&mut items, 7, 7, 4, true, |_| false, |_| false);
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts, ["明天", "命题", "明", "名", "米"]);
+}

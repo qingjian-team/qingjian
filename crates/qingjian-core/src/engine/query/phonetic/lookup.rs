@@ -88,6 +88,14 @@ impl Engine {
             .segmentations
             .iter()
             .any(|s| s.syllables.iter().all(|x| x.complete));
+        // 至少有一种切法前面的音节全是完整的（仅末音节可能还没打完，如 `gong f…`、`kai f…`、`dao shi h…`）：
+        // 这种输入下，别条切法把前面完整音节拆碎产生的不完整前缀（`g…` 个/给、`g… o` 乖哦、`d…` 的）
+        // 同样属于拆开音节的读法，不应伪装成正常前缀或借单字母学习记录抢占首页
+        let has_unsplit_prefix = parsed.segmentations.iter().any(|s| {
+            s.syllables[..s.syllables.len().saturating_sub(1)]
+                .iter()
+                .all(|x| x.complete)
+        });
         let shuangpin_has_complete = self.shuangpin.is_some()
             && parsed
                 .readings
@@ -302,13 +310,17 @@ impl Engine {
                         abbreviated_count(prefix)
                     };
                     let prefix_coverage = covered_keys(prefix_len, prefix_letters);
+                    let prefix_split = whole_split
+                        || (self.shuangpin.is_none()
+                            && has_unsplit_prefix
+                            && prefix.iter().any(|p| !p.complete));
                     let key = pattern_key(prefix);
                     if !parsed.mixed_readings {
                         if !emitted_prefixes.insert((
                             key,
                             prefix_coverage,
                             abbreviated,
-                            whole_split,
+                            prefix_split,
                         )) {
                             continue;
                         }
@@ -341,7 +353,7 @@ impl Engine {
                                 penalty,
                                 tone_cost,
                                 // 拆开的读法的前缀也算拆开的（`shi sha n` 的 是啥）；同一个词从全是完整音节的切法也命中时那条排在前面
-                                split: whole_split,
+                                split: prefix_split,
                             });
                             if allow_stream_compact && scored.len() >= next_compact_at {
                                 compact_stream_scored(
@@ -374,7 +386,7 @@ impl Engine {
                                     hit.syllables(),
                                     &parsed.tones,
                                 ),
-                                split: whole_split,
+                                split: prefix_split,
                             });
                         }
                     }

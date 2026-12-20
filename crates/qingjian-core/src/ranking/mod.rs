@@ -204,21 +204,26 @@ pub fn arrange(
         defer_altered_chars(items, whole, &chosen);
     }
     let single =
-        |item: &Scored<'_>| several && item.coverage == first && item.hit.text.chars().count() == 1;
+        |item: &Scored<'_>| several && item.coverage <= first && item.hit.text.chars().count() == 1;
+    let first_single = |item: &Scored<'_>| single(item) && item.coverage == first;
     // 选过的词（第二项为真）照 `rank` 的位置留在整词里：不提到最前面，也不被名额挤到单字后面；
-    // 多音节输入的首音节单字始终归 `singles`，避免曾选过的单字插到前缀词之前（1 拿 2 那就只能 3 哪）
+    // 正好读满首音节的单字始终归 `singles`，哪怕来自拆开的切法；比首音节短的拆读（`gongfang` 拆出的
+    // `g…` 个/给、`g… o` 乖哦）归 `split`，不借单/双字母旧选词记录绕过沉底；次优切分的短首音节单字
+    // （`fangan` 的 `fan` 凡）归 `singles`，不插到词与前缀词之前
     let mut words = Vec::with_capacity(items.len());
     let mut guesses = Vec::new();
     let mut prefixes = Vec::new();
     let mut singles = Vec::new();
     let mut split = Vec::new();
     for item in items.drain(..) {
-        if single(&item) {
+        if first_single(&item) {
+            singles.push(item);
+        } else if item.split && worded && (item.coverage < whole || !chosen(&item)) {
+            split.push(item);
+        } else if single(&item) {
             singles.push(item);
         } else if chosen(&item) {
             words.push((item, true));
-        } else if item.split && worded {
-            split.push(item);
         } else if item.coverage < whole && item.coverage < complete {
             prefixes.push((item, false));
         } else if item.coverage < whole {
