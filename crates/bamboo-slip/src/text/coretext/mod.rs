@@ -1,5 +1,5 @@
-//! Apple CoreText 文字测绘与栅格化后端（iOS 默认后端；macOS 上也编译以跑单测）。
-//! 原生支持 iOS 27+ 苹方 `hvgl` 轮廓与 Apple Color Emoji `emjc` 位图，并按字节上限控制缓存内存。
+//! Apple CoreText 文字测绘与栅格化后端（iOS 默认后端；macOS 上作为缺字按需回退与 `hvgl` 栅格兜底）。
+//! 原生支持 Apple 苹方 `hvgl` 轮廓与 Apple Color Emoji `emjc` 位图，并按字节上限控制缓存内存。
 //!
 //! 所有权约定：名字带 `Create` / `Copy` 的调用返回的引用归调用方，各自 `CFRelease` 一次；`Get` 返回的是借用，不释放。
 //! 下面的 `unsafe` 调用只要守住这条、且不把已释放的引用再传进去就是安全的，逐处不再重复说明。
@@ -10,6 +10,8 @@ mod font_key;
 mod metrics_key;
 mod raster_key;
 mod sys;
+#[cfg(target_os = "macos")]
+mod system_fallback_font;
 
 #[cfg(test)]
 mod tests;
@@ -32,6 +34,11 @@ use self::sys::{
     kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks, kCTFontAttributeName,
     kCTFontFamilyNameAttribute, kCTForegroundColorAttributeName, kCTLanguageAttributeName,
 };
+#[cfg(target_os = "macos")]
+use self::sys::{
+    CFRange, CFURLCopyFileSystemPath, CFURLRef, CTFontCopyAttribute, CTFontCreateForString,
+    kCTFontURLAttribute,
+};
 use crate::canvas::Canvas;
 use crate::color::Color;
 use crate::text::coretext::cached_raster::CachedRaster;
@@ -43,10 +50,14 @@ use crate::text::coretext::cf::utf8_range_to_utf16;
 use crate::text::coretext::font_key::FontKey;
 use crate::text::coretext::metrics_key::MetricsKey;
 use crate::text::coretext::raster_key::RasterKey;
+#[cfg(target_os = "macos")]
+pub(crate) use crate::text::coretext::system_fallback_font::SystemFallbackFont;
 use crate::text::{TextSize, TextStyle, draw_decoration};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 use std::ptr;
 use tiny_skia::Pixmap;
 
@@ -114,6 +125,7 @@ impl CoreTextBackend {
     }
 
     /// 注册主题自带字体文件到当前进程，并记下它声明的字族名。
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub(crate) fn register_font_file(&mut self, path: &Path) -> bool {
         let Some(path_str) = path.to_str() else {
             return false;
@@ -165,6 +177,7 @@ impl CoreTextBackend {
         added
     }
 
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub(crate) fn has_family(&self, name: &str) -> bool {
         if self
             .registered_families
@@ -248,6 +261,7 @@ impl CoreTextBackend {
         size
     }
 
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub(crate) fn char_edges(
         &mut self,
         text: &str,
@@ -278,6 +292,7 @@ impl CoreTextBackend {
         edges
     }
 
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub(crate) fn draw(
         &mut self,
         canvas: &mut Canvas,
@@ -349,15 +364,91 @@ impl CoreTextBackend {
         out
     }
 
-    fn draw_plain(
+    /// 按指定基线位置绘制单字/字簇（供 macOS `cosmic-text` 缺字且 `swash` 无法栅格化的 `hvgl` 字体兜底），
+    /// 复用光栅缓存，不画行下划线（由外层行绘制统一负责）。
+    #[cfg(target_os = "macos")]
+    pub(crate) fn draw_at_baseline(
         &mut self,
         canvas: &mut Canvas,
         text: &str,
         style: &TextStyle,
         family: Option<&str>,
         x: f32,
-        y: f32,
-    ) -> f32 {
+        baseline_y: f32,
+    ) {
+        if text.is_empty() {
+            return;
+        }
+        let Some(raster) = self.cached_plain_raster(text, style, family) else {
+            return;
+        };
+        let draw_x = (x - raster.pad_x).round() as i32;
+        let draw_y = (baseline_y - raster.ascent - raster.pad_y).round() as i32;
+        canvas.composite(draw_x, draw_y, &raster.pixmap);
+    }
+
+    /// 问 macOS CoreText 级联回退：哪个系统/用户字体能画 `ch`；落到 `.LastResort` 说明系统也没有。
+    #[cfg(target_os = "macos")]
+    pub(crate) fn fallback_font_for_char(
+        &mut self,
+        ch: char,
+        family: Option<&str>,
+    ) -> Option<SystemFallbackFont> {
+        let base = self.font_for(family, 16.0, 400, false);
+        if base.is_null() {
+            return None;
+        }
+        let mut utf8 = [0u8; 4];
+        let text = ch.encode_utf8(&mut utf8);
+        let text_cf = cf_string(text);
+        if text_cf.is_null() {
+            return None;
+        }
+        let range = CFRange {
+            location: 0,
+            length: ch.len_utf16() as CFIndex,
+        };
+        let resolved = unsafe { CTFontCreateForString(base, text_cf, range) };
+        unsafe { CFRelease(text_cf) };
+        if resolved.is_null() {
+            return None;
+        }
+        let fam_cf = unsafe { CTFontCopyFamilyName(resolved) };
+        let fam = if fam_cf.is_null() {
+            None
+        } else {
+            let name = cf_string_to_rust(fam_cf);
+            unsafe { CFRelease(fam_cf) };
+            name
+        };
+        let Some(fam) = fam.filter(|name| name != ".LastResort" && name != "LastResort") else {
+            unsafe { CFRelease(resolved) };
+            return None;
+        };
+        let url_cf = unsafe { CTFontCopyAttribute(resolved, kCTFontURLAttribute) } as CFURLRef;
+        let path = if url_cf.is_null() {
+            None
+        } else {
+            let path_cf = unsafe { CFURLCopyFileSystemPath(url_cf, K_CF_URL_POSIX_PATH_STYLE) };
+            unsafe { CFRelease(url_cf) };
+            if path_cf.is_null() {
+                None
+            } else {
+                let s = cf_string_to_rust(path_cf);
+                unsafe { CFRelease(path_cf) };
+                s.map(PathBuf::from)
+            }
+        };
+        unsafe { CFRelease(resolved) };
+        Some(SystemFallbackFont { family: fam, path })
+    }
+
+    fn cached_plain_raster(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        family: Option<&str>,
+    ) -> Option<&CachedRaster> {
         let key = RasterKey {
             text: text.to_owned(),
             family: family.map(str::to_owned),
@@ -367,9 +458,7 @@ impl CoreTextBackend {
             rgba: [style.color.r, style.color.g, style.color.b, style.color.a],
         };
         if !self.raster_cache.contains_key(&key) {
-            let Some(raster) = self.rasterize_line(text, style, family, &[]) else {
-                return 0.0;
-            };
+            let raster = self.rasterize_line(text, style, family, &[])?;
             let bytes = raster.pixmap.data().len();
             if self.raster_cache_bytes + bytes > MAX_RASTER_CACHE_BYTES {
                 self.raster_cache.clear();
@@ -378,16 +467,29 @@ impl CoreTextBackend {
             self.raster_cache_bytes += bytes;
             self.raster_cache.insert(key.clone(), raster);
         }
+        self.raster_cache.get(&key)
+    }
 
-        let Some(raster) = self.raster_cache.get(&key) else {
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    fn draw_plain(
+        &mut self,
+        canvas: &mut Canvas,
+        text: &str,
+        style: &TextStyle,
+        family: Option<&str>,
+        x: f32,
+        y: f32,
+    ) -> f32 {
+        let Some(raster) = self.cached_plain_raster(text, style, family) else {
             return 0.0;
         };
         let baseline_y = y + compute_baseline(style.line_height, raster.ascent, raster.descent);
         let draw_x = (x - raster.pad_x).round() as i32;
         let draw_y = (baseline_y - raster.ascent - raster.pad_y).round() as i32;
+        let advance = raster.advance;
         canvas.composite(draw_x, draw_y, &raster.pixmap);
-        draw_decoration(canvas, style, x, Some((baseline_y, raster.advance)));
-        raster.advance
+        draw_decoration(canvas, style, x, Some((baseline_y, advance)));
+        advance
     }
 
     fn font_for(

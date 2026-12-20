@@ -150,12 +150,38 @@ impl TextPainter {
             let gamma = *gamma_table(&mut self.gamma_tables, style.gamma);
             let mut active_color = style.color;
             let mut active_table = premultiply_table_gamma(active_color, &gamma);
+            #[cfg(target_os = "macos")]
+            let family = self.resolved_family(style).map(str::to_owned);
             let mut width = 0.0_f32;
             let mut last_line: Option<(f32, f32)> = None;
             for run in self.buffer.layout_runs() {
                 // 每个字形画完把它那份字距累加到后面所有字形的 x 上
                 let mut tracked = 0.0_f32;
                 for glyph in run.glyphs {
+                    #[cfg(target_os = "macos")]
+                    if let Some(cluster) = self.coretext_cluster(run.text, glyph) {
+                        let draw_x = x + tracked + glyph.x;
+                        let baseline_y = y + run.line_y;
+                        let color = glyph
+                            .color_opt
+                            .map_or(style.color, |c| Color::rgba(c.r(), c.g(), c.b(), c.a()));
+                        let mut ct_style = *style;
+                        ct_style.color = color;
+                        let ct = self.coretext_fallback.get_or_insert_with(|| {
+                            crate::text::coretext::CoreTextBackend::new(&self.locale)
+                        });
+                        let ct_width = ct.measure(cluster, &ct_style, family.as_deref()).width;
+                        tracked += ct_width - glyph.w;
+                        ct.draw_at_baseline(
+                            canvas,
+                            cluster,
+                            &ct_style,
+                            family.as_deref(),
+                            draw_x,
+                            baseline_y,
+                        );
+                        continue;
+                    }
                     let physical = physical_glyph(glyph, x + tracked, y);
                     tracked +=
                         tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style);
@@ -239,12 +265,32 @@ impl TextPainter {
         }
         let gamma = *gamma_table(&mut self.gamma_tables, style.gamma);
         let table = premultiply_table_gamma(style.color, &gamma);
+        #[cfg(target_os = "macos")]
+        let family = self.resolved_family(style).map(str::to_owned);
         let mut max_width = 0.0_f32;
         let mut last_line: Option<(f32, f32)> = None;
         for run in &shaped.runs {
             let mut tracked = 0.0_f32;
             let line_y_round = run.line_y.round() as i32;
             for item in &run.glyphs {
+                #[cfg(target_os = "macos")]
+                if let Some(cluster) = item.fallback_text.as_deref() {
+                    let draw_x = x + tracked + item.glyph.x;
+                    let baseline_y = y + run.line_y;
+                    tracked += item.tracking;
+                    let ct = self.coretext_fallback.get_or_insert_with(|| {
+                        crate::text::coretext::CoreTextBackend::new(&self.locale)
+                    });
+                    ct.draw_at_baseline(
+                        canvas,
+                        cluster,
+                        style,
+                        family.as_deref(),
+                        draw_x,
+                        baseline_y,
+                    );
+                    continue;
+                }
                 let physical = physical_glyph(&item.glyph, x + tracked, y);
                 tracked += item.tracking;
                 if is_colr_font(
@@ -309,11 +355,22 @@ impl TextPainter {
         width: f32,
         color: Color,
     ) {
+        #[cfg(target_os = "macos")]
+        let family = self.resolved_family(style).map(str::to_owned);
         let mut path = tiny_skia::PathBuilder::new();
         for run in self.buffer.layout_runs() {
             let baseline = y + run.line_y.round();
             let mut tracked = 0.0_f32;
             for glyph in run.glyphs {
+                #[cfg(target_os = "macos")]
+                if let Some(cluster) = self.coretext_cluster(run.text, glyph) {
+                    let ct = self.coretext_fallback.get_or_insert_with(|| {
+                        crate::text::coretext::CoreTextBackend::new(&self.locale)
+                    });
+                    let ct_width = ct.measure(cluster, style, family.as_deref()).width;
+                    tracked += ct_width - glyph.w;
+                    continue;
+                }
                 let physical = physical_glyph(glyph, x + tracked, y);
                 let origin_x = x + tracked + glyph.x + glyph.font_size * glyph.x_offset;
                 let origin_y = baseline + glyph.y - glyph.font_size * glyph.y_offset;
@@ -349,6 +406,11 @@ impl TextPainter {
             let baseline = y + run.line_y.round();
             let mut tracked = 0.0_f32;
             for item in &run.glyphs {
+                #[cfg(target_os = "macos")]
+                if item.fallback_text.is_some() {
+                    tracked += item.tracking;
+                    continue;
+                }
                 let glyph = &item.glyph;
                 let physical = physical_glyph(glyph, x + tracked, y);
                 let origin_x = x + tracked + glyph.x + glyph.font_size * glyph.x_offset;

@@ -5,8 +5,8 @@ use crate::color::Color;
 use crate::text::coretext::sys;
 use crate::text::coretext::sys::{
     CFDictionaryCreate, CFIndex, CFNumberCreate, CFRange, CFRelease, CFStringCreateWithBytes,
-    CFStringGetCString, CFStringRef, CFTypeRef, CGColorCreate, CGColorSpaceRef, CGFloat,
-    CTFontCreateCopyWithAttributes, CTFontDescriptorCreateWithAttributes, CTFontRef,
+    CFStringGetCString, CFStringGetLength, CFStringRef, CFTypeRef, CGColorCreate, CGColorSpaceRef,
+    CGFloat, CTFontCreateCopyWithAttributes, CTFontDescriptorCreateWithAttributes, CTFontRef,
     K_CF_NUMBER_FLOAT64_TYPE, K_CF_NUMBER_UINT32_TYPE, K_CF_STRING_ENCODING_UTF8,
     K_CT_FONT_TRAIT_ITALIC, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks,
     kCTFontSymbolicTrait, kCTFontTraitsAttribute, kCTFontWeightTrait,
@@ -139,7 +139,15 @@ pub(in crate::text::coretext) fn cf_string(s: &str) -> CFStringRef {
 }
 
 pub(in crate::text::coretext) fn cf_string_to_rust(cf: CFStringRef) -> Option<String> {
-    let mut buf = [0u8; 256];
+    let utf16_len = unsafe { CFStringGetLength(cf) };
+    if utf16_len < 0 {
+        return None;
+    }
+    let cap = (utf16_len as usize)
+        .saturating_mul(4)
+        .saturating_add(1)
+        .max(256);
+    let mut buf = vec![0u8; cap];
     let ok = unsafe {
         CFStringGetCString(
             cf,

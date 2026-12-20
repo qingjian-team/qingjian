@@ -138,6 +138,8 @@ impl TextPainter {
         wrap: Option<f32>,
     ) -> ShapedText {
         self.shape(text, style, wrap);
+        #[cfg(target_os = "macos")]
+        let family = self.resolved_family(style).map(str::to_owned);
         let mut width = 0.0_f32;
         let mut baseline = None;
         let mut lines = 0_u16;
@@ -148,12 +150,29 @@ impl TextPainter {
             let mut tracked = 0.0_f32;
             let mut glyphs = Vec::with_capacity(run.glyphs.len());
             for glyph in run.glyphs {
+                #[cfg(target_os = "macos")]
+                if let Some(cluster) = self.coretext_cluster(run.text, glyph) {
+                    let ct = self.coretext_fallback.get_or_insert_with(|| {
+                        crate::text::coretext::CoreTextBackend::new(&self.locale)
+                    });
+                    let ct_width = ct.measure(cluster, style, family.as_deref()).width;
+                    let tracking = ct_width - glyph.w;
+                    tracked += tracking;
+                    glyphs.push(ShapedGlyph {
+                        glyph: glyph.clone(),
+                        tracking,
+                        fallback_text: Some(cluster.into()),
+                    });
+                    continue;
+                }
                 let tracking =
                     tracking_px(&self.font_system, &mut self.tracking, glyph.font_id, style);
                 tracked += tracking;
                 glyphs.push(ShapedGlyph {
                     glyph: glyph.clone(),
                     tracking,
+                    #[cfg(target_os = "macos")]
+                    fallback_text: None,
                 });
             }
             width = width.max(run.line_w + tracked);
@@ -237,6 +256,7 @@ impl TextPainter {
             );
         }
         self.buffer.shape_until_scroll(&mut self.font_system, false);
+        self.resolve_missing_glyphs(style);
     }
 
     /// 每个字形用的字族名（相邻相同的合并），拿来核对中日字形与 emoji 回退到了哪家字体。
@@ -249,9 +269,23 @@ impl TextPainter {
         #[cfg(not(target_os = "ios"))]
         {
             self.shape(text, style, None);
+            #[cfg(target_os = "macos")]
+            let family = self.resolved_family(style).map(str::to_owned);
             let mut names: Vec<String> = Vec::new();
             for run in self.buffer.layout_runs() {
                 for glyph in run.glyphs {
+                    #[cfg(target_os = "macos")]
+                    if let Some(cluster) = self.coretext_cluster(run.text, glyph) {
+                        let ct = self.coretext_fallback.get_or_insert_with(|| {
+                            crate::text::coretext::CoreTextBackend::new(&self.locale)
+                        });
+                        for name in ct.trace_families(cluster, style, family.as_deref()) {
+                            if names.last() != Some(&name) {
+                                names.push(name);
+                            }
+                        }
+                        continue;
+                    }
                     let name = self
                         .font_system
                         .db()

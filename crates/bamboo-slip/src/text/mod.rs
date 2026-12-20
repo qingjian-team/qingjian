@@ -2,9 +2,11 @@
 
 #[cfg(not(target_os = "ios"))]
 mod colrv1;
-#[cfg(any(target_os = "ios", all(target_os = "macos", test)))]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 mod coretext;
 mod decoration;
+#[cfg(not(target_os = "ios"))]
+mod fallback;
 pub mod font;
 mod locale;
 #[cfg(not(target_os = "ios"))]
@@ -256,6 +258,18 @@ pub struct TextPainter {
     #[cfg(not(target_os = "ios"))]
     colr_cache: HashMap<ColrKey, Option<colrv1::ColrBitmap>>,
 
+    /// 缺字时已向系统回退链查过的字符（正负缓存：系统也没有的字不再重复查）。
+    #[cfg(not(target_os = "ios"))]
+    fallback_checked: HashSet<char>,
+
+    /// macOS 缺字按需回退与 `hvgl` 栅格兜底（懒初始化，正常字零开销）。
+    #[cfg(target_os = "macos")]
+    coretext_fallback: Option<coretext::CoreTextBackend>,
+
+    /// macOS 上 CoreText 能画、但 `swash` 画不出来（如 `PingFangUI.ttc` 私有 `hvgl` 轮廓）的字符集合。
+    #[cfg(target_os = "macos")]
+    coretext_fallback_chars: HashSet<char>,
+
     /// iOS 上由系统 CoreText 负责测绘与栅格化（支持 hvgl 苹方与 emjc Emoji，不加载系统 TTC）。
     #[cfg(target_os = "ios")]
     coretext: coretext::CoreTextBackend,
@@ -300,6 +314,11 @@ impl TextPainter {
                 colr_fonts: HashMap::new(),
                 colr_palettes: HashMap::new(),
                 colr_cache: HashMap::new(),
+                fallback_checked: HashSet::new(),
+                #[cfg(target_os = "macos")]
+                coretext_fallback: None,
+                #[cfg(target_os = "macos")]
+                coretext_fallback_chars: HashSet::new(),
             }
         }
     }
@@ -310,6 +329,10 @@ impl TextPainter {
         #[cfg(not(target_os = "ios"))]
         {
             self.cache = SwashCache::new();
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(ct) = &mut self.coretext_fallback {
+            ct.clear_caches();
         }
         #[cfg(target_os = "ios")]
         self.coretext.clear_caches();
@@ -350,7 +373,7 @@ impl TextPainter {
         }
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
     fn resolved_family(&self, style: &TextStyle) -> Option<&str> {
         self.resolved
             .get(usize::from(style.family.0))
@@ -375,7 +398,17 @@ impl TextPainter {
         }
         if added {
             #[cfg(not(target_os = "ios"))]
-            self.weight_aliases.refresh(self.font_system.db_mut());
+            {
+                self.weight_aliases.refresh(self.font_system.db_mut());
+                self.fallback_checked.clear();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                self.coretext_fallback_chars.clear();
+                if let Some(ct) = &mut self.coretext_fallback {
+                    ct.clear_caches();
+                }
+            }
             self.families = None;
             self.clear_shaped();
         }
@@ -453,5 +486,105 @@ mod tests {
             );
             assert!(total > 0.0);
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_missing_glyph_falls_back_to_system_font_and_hvgl_raster() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut painter = TextPainter::new(library);
+        let style = TextStyle::new(FontSpec::new(28.0, 34.0), 14.0, Color::rgb(0, 0, 0), 1.0);
+
+        // 1) 普通轮廓系统字体按需加载：`𝄞` 在 Apple Symbols.ttf，初次整形缺字后自动加载并重塑出字形
+        let music_families = painter.trace_families("𝄞", &style);
+        assert!(
+            music_families.iter().any(|f| f.contains("Symbol")),
+            "𝄞 应按需加载 Apple Symbols：{music_families:?}"
+        );
+
+        // 2) 扩展 G 生僻字（`𰻝` U+30EDD / `𰻞` U+30EDE）在 macOS 26+ 位于私有 hvgl 表的 PingFangUI.ttc，
+        //    经 CoreText 兜底后能区分字形（非同款豆腐块），且宽度与正常汉字一致不挤字
+        let face_w = painter.measure("面", &style).width;
+        let biang_w = painter.measure("𰻝", &style).width;
+        let phrase_w = painter.measure("𰻝𰻝面", &style).width;
+        assert!(
+            biang_w >= face_w * 0.85,
+            "𰻝 宽度过窄（疑似退回豆腐块）：biang={biang_w}, face={face_w}"
+        );
+        assert!(
+            phrase_w >= face_w * 2.7,
+            "𰻝𰻝面 总宽应接近三个汉字（避免叠字）：phrase={phrase_w}, face={face_w}"
+        );
+        let edges = painter.char_edges("𰻝𰻝面", &style);
+        assert_eq!(edges.len(), 4);
+        assert!(edges[0] < edges[1] && edges[1] < edges[2] && edges[2] < edges[3]);
+        assert!((edges[3] - phrase_w).abs() < 0.01);
+
+        let mut c1 = Canvas::new(64, 48).unwrap();
+        let mut c2 = Canvas::new(64, 48).unwrap();
+        painter.draw(&mut c1, "𰻝", &style, 4.0, 4.0);
+        painter.draw(&mut c2, "𰻞", &style, 4.0, 4.0);
+        let p1 = c1.into_pixmap();
+        let p2 = c2.into_pixmap();
+        assert!(p1.data().iter().any(|&b| b != 0), "𰻝 应画出像素");
+        assert!(p2.data().iter().any(|&b| b != 0), "𰻞 应画出像素");
+        assert_ne!(
+            p1.data(),
+            p2.data(),
+            "𰻝 与 𰻞 画出的位图应不同（不能都是同一张豆腐块）"
+        );
+
+        // 3) 彩色富文本路径同样走 CoreText 兜底且保留各自颜色
+        let mut rich = Canvas::new(160, 48).unwrap();
+        let red = Color::rgb(220, 30, 30);
+        let blue = Color::rgb(20, 90, 220);
+        let biang_len = "𰻝".len();
+        painter.draw_colored(
+            &mut rich,
+            "𰻝面",
+            &style,
+            (4.0, 4.0),
+            None,
+            &[(0..biang_len, red), (biang_len.."𰻝面".len(), blue)],
+        );
+        let rich_pix = rich.into_pixmap();
+        let has_red = rich_pix
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] > 120 && px[0] > px[2].saturating_add(40));
+        let has_blue = rich_pix
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] > 120 && px[2] > px[0].saturating_add(40));
+        assert!(
+            has_red && has_blue,
+            "富文本下 𰻝（红）与 面（蓝）都应正确着色"
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_missing_glyph_falls_back_to_system_font() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut painter = TextPainter::new(library);
+        let style = TextStyle::new(FontSpec::new(24.0, 30.0), 12.0, Color::rgb(0, 0, 0), 1.0);
+        // 泰文不在预载的字体清单里：按需回退到系统里能画它的字体，而不是落在界面字体上画成方块
+        let families = painter.trace_families("\u{0E01}", &style);
+        assert!(
+            families.iter().all(|family| family != "Segoe UI"),
+            "ก 应回退到能画泰文的系统字体：{families:?}"
+        );
+        let mut canvas = Canvas::new(120, 48).unwrap();
+        let w = painter.draw(&mut canvas, "\u{0E01}", &style, 4.0, 4.0);
+        assert!(w > 0.0);
+        assert!(canvas.into_pixmap().data().iter().any(|&b| b != 0));
     }
 }

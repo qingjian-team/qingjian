@@ -42,6 +42,14 @@ impl TextPainter {
             self.font_system = font_system;
             self.cache = SwashCache::new();
             self.tracking.clear();
+            self.fallback_checked.clear();
+            #[cfg(target_os = "macos")]
+            {
+                self.coretext_fallback_chars.clear();
+                if let Some(ct) = &mut self.coretext_fallback {
+                    ct.set_locale(locale);
+                }
+            }
             self.families = None;
             self.clear_shaped();
             self.locale = locale.to_owned();

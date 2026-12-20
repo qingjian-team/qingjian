@@ -56,6 +56,7 @@ unsafe extern "C" {
         encoding: CFStringEncoding,
         is_external_representation: u8,
     ) -> CFStringRef;
+    pub(super) fn CFStringGetLength(the_string: CFStringRef) -> CFIndex;
     pub(super) fn CFStringGetCString(
         the_string: CFStringRef,
         buffer: *mut u8,
@@ -68,6 +69,8 @@ unsafe extern "C" {
         path_style: CFIndex,
         is_directory: u8,
     ) -> CFURLRef;
+    #[cfg(target_os = "macos")]
+    pub(super) fn CFURLCopyFileSystemPath(an_url: CFURLRef, path_style: CFIndex) -> CFStringRef;
     pub(super) fn CFNumberCreate(
         allocator: CFAllocatorRef,
         the_type: i32,
@@ -111,6 +114,8 @@ unsafe extern "C" {
     pub(super) static kCTFontWeightTrait: CFStringRef;
     pub(super) static kCTFontSymbolicTrait: CFStringRef;
     pub(super) static kCTFontFamilyNameAttribute: CFStringRef;
+    #[cfg(target_os = "macos")]
+    pub(super) static kCTFontURLAttribute: CFStringRef;
 
     pub(super) fn CTFontCreateUIFontForLanguage(
         ui_type: u32,
@@ -122,6 +127,14 @@ unsafe extern "C" {
         size: CGFloat,
         matrix: *const c_void,
     ) -> CTFontRef;
+    #[cfg(target_os = "macos")]
+    pub(super) fn CTFontCreateForString(
+        current_font: CTFontRef,
+        string: CFStringRef,
+        range: CFRange,
+    ) -> CTFontRef;
+    #[cfg(target_os = "macos")]
+    pub(super) fn CTFontCopyAttribute(font: CTFontRef, attribute: CFStringRef) -> CFTypeRef;
     pub(super) fn CTFontCreateCopyWithAttributes(
         font: CTFontRef,
         size: CGFloat,
