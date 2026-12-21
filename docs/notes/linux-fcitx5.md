@@ -49,7 +49,7 @@ Fcitx5 的 `AltTriggerKeys`（缺省 `Shift_L`）在 PreInputMethod 阶段处理
 销毁上下文时撤销安全引用并排队 CloseSession，由事件循环延迟发送，不阻塞析构，也不关闭其他会话。
 共享连接故障先让全部会话失效，再清理各自显示；清理回调期间不重连。
 
-LinuxEvent 转发能力、按下 / 释放、焦点、停用原因、客户端预编辑事实、带帧身份的候选点击和翻页。按键事件可带应用前后文；旧插件省略此字段时 Server 仍可解析。焦点恢复与候选点击不会复用旧前后文。
+LinuxEvent 转发能力、按下 / 释放、焦点、停用原因、客户端预编辑事实、带帧身份的候选点击和翻页。按键事件可带应用前后文；旧插件省略此字段时 Server 仍可解析。焦点恢复不会复用旧前后文；候选点击不向云联想复用旧前后文，仅在部分上屏后仍有未完成组句时将刚上屏的字追加到当前组句的本地重排前文缓存。
 选区翻译使用 `[shortcut] translate_selection`（Linux 缺省 `Alt + Shift + T`）；新插件在按键事件标记 `selection_supported`，Server 只向支持的插件返回 `RequestSelection`，兼容旧插件。插件从有效的 `surroundingText()` 读取最多 500 字选区并回 `LinuxEvent::Selection`。评审候选无预编辑，返回帧的 `translation_pending` 让插件在「翻译中…」期间轮询；提交前再次核对选区文字和光标位置。焦点、隐私、Reset、停用会取消翻译。
 以词定字使用 `[shortcut] pick_char`（缺省关，组句中按下取高亮候选首字，叠 `Shift` 取末字并结束整段拼音），沿既有修饰键同步路径（`nativeKey` + `mapKey`）上送 Server，配置热加载即时生效。
 空能力是普通输入；Sensitive 可组句但不学习、不记输入文本；Password / Disable 优先禁用并丢弃输入。
@@ -70,12 +70,12 @@ Fcitx5 用它绘制候选注释，旧 Server 没有该字段时仍显示 `text`�
 
 ## 本地整句模型
 
-Server 启动时按 `[model] enabled`（缺省关）在后台线程加载模型并预热，`find_model` 优先找 `~/.local/share/qingjian/downloads/models/hanzhang-tongbian/` 与随包的 `resources/data/models/hanzhang-tongbian/`；含章·知微已下线，不再回退。改了 `[model]` 由配置热加载在后台加载或卸载。
+Server 启动时按 `[model]`（`enabled` 缺省关、`name` 可选 `tongbian` 或 `zhiyi`、`zhiyi_model` 与 `zhiyi_tier`）在后台线程加载模型并预热：`tongbian` 优先找 `~/.local/share/qingjian/downloads/models/hanzhang-tongbian/` 与随包的 `resources/data/models/hanzhang-tongbian/`；`zhiyi` 从 `~/.local/share/qingjian/downloads/models/<zhiyi_model>/` 加载 safetensors 模型（走 `qingjian-neural` 的 `zhiyi` 纯 Rust 推理，不依赖 ONNX Runtime），缺失时退回仅按词库与内置语言模型排序；含章·知微已下线，不再回退。改了 `[model]` 或原地下载更新模型文件时由配置热加载在后台切换或重载，仅调整 `zhiyi_tier` 时原地生效、不重载模型权重。
 
-配置热加载在 `dispatch/reload`（对齐 Windows Server）：主循环 `tick` 每秒看一次 `config.toml` 的 mtime 与用户 `dicts/` 快照，变了就重读，重设的项与 `main.rs` 启动时一致；解析失败保持原配置。例外：`[general] preedit` 在会话握手时交给插件、`input_log` 只在装配时接，这两样改了仍要重启服务。
-节拍与 Windows Server 的 `dispatch/rescore` 相同：缓冲变化后起 80 ms 防抖，到点把整句路径送去后台打分，每 20 ms 收一次，最长等 2 s；
+配置热加载在 `dispatch/reload`（对齐 Windows Server）：主循环 `tick` 每秒看一次 `config.toml` 的 mtime、用户 `dicts/` 与当前启用模型目录的文件快照，变了就重读，重设的项与 `main.rs` 启动时一致；解析失败保持原配置。例外：`[general] preedit` 在会话握手时交给插件、`input_log` 只在装配时接，这两样改了仍要重启服务。
+节拍与 Windows / macOS 共用 `RESCORE_DEBOUNCE`（30 ms）防抖：缓冲变化后起防抖，到点把整句路径或选词候选送去后台打分，结果就绪后经 `set_rescoring_wake` 即时唤醒主循环并在下一轮仍缺分时直发（20 ms 轮询兜底，最长等 2 s）；
 结果到了只在用户还看着第一页、没动过高亮时重建候选布局，下一次 `Poll` 回的帧就是新顺序。主循环按 `Router::next_tick` 的绝对到点时间等消息，空闲时一秒一次落盘学习。
-模型在后台接上时用户正在组句，Server 补查一次攒下整句路径再起防抖，这一轮不错过重排。前文用本会话最近上屏的字，首版不读应用光标前文。
+模型在后台接上时用户正在组句，Server 补查一次并触发当前轮重排，这一轮不错过。前文优先使用插件随按键上报的 `surrounding.before`（部分上屏且组句未结束时追加保留，清空组句、失焦或进入私密 / 密码输入时清除）；应用未提供前文时自动回退本会话最近上屏的字（`[model] context_memory_seconds`）。
 
 ## 路径和排错
 

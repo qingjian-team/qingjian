@@ -43,6 +43,7 @@ impl Router {
                 info.last_frame = None;
                 if !focused && self.focused == Some(session) {
                     self.end_translation();
+                    self.stop_rescoring();
                     self.engine.note_displayed(std::iter::empty());
                     self.engine.cancel_prediction();
                 }
@@ -189,6 +190,7 @@ impl Router {
                         }
                         outcome = KeyOutcome::Consumed;
                     } else {
+                        let was_empty = self.engine.composition().is_empty();
                         let effect = if codes::is_tap_modifier(event.virtual_key) {
                             Effect::Passthrough
                         } else {
@@ -196,6 +198,21 @@ impl Router {
                         };
                         match effect {
                             Effect::Changed(text) => {
+                                if !self.engine.composition().is_empty() {
+                                    // 只在起组句那一键采应用光标前文（与 macOS / Windows 对齐）：
+                                    // Qt6 / Wayland 等应用把行内拼音写进文本缓冲后，`surroundingText()` 会带上当前 preedit，
+                                    // 组句中途反复覆盖会把原始拼音塞给模型、破坏上下文重排。
+                                    if was_empty {
+                                        self.set_surrounding_before(
+                                            surrounding.as_ref().map(|item| item.before.as_str()),
+                                        );
+                                    }
+                                    if let Some(committed) =
+                                        text.as_deref().filter(|committed| !committed.is_empty())
+                                    {
+                                        self.append_surrounding_before(committed);
+                                    }
+                                }
                                 self.recompose(surrounding);
                                 commit = text;
                                 outcome = KeyOutcome::Consumed;
@@ -220,6 +237,11 @@ impl Router {
                         let offset = self.highlight / self.config.page_size * self.config.page_size;
                         commit = self.commit_index(offset + index);
                         if commit.is_some() {
+                            if let Some(text) = commit.as_deref().filter(|text| !text.is_empty())
+                                && !self.engine.composition().is_empty()
+                            {
+                                self.append_surrounding_before(text);
+                            }
                             self.recompose(None);
                             outcome = KeyOutcome::Consumed;
                         }

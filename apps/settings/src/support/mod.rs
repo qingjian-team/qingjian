@@ -198,8 +198,7 @@ impl Feature {
             Self::ShowTones => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateDiffHighlight => [Yes, Yes, No],
-            // Windows、Linux 的服务进程还没接知意；没有 GPU 时 CPU 上打分要发烫，先只开 macOS（Metal）
-            Self::ExperimentalModels => [Yes, Yes, Todo],
+            Self::ExperimentalModels => [Yes, Yes, Yes],
             Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
             // 壳要注入读系统剪贴板的 `Source`，目前只有 Windows 接了
@@ -389,6 +388,18 @@ mod tests {
             Status::Supported
         );
         assert_eq!(Feature::PickChar.status(Platform::Linux), Status::Supported);
+    }
+
+    #[test]
+    fn linux_supports_experimental_models_without_auto_tier() {
+        assert_eq!(
+            Feature::ExperimentalModels.status(Platform::Linux),
+            Status::Supported
+        );
+        assert_eq!(
+            Feature::ZhiyiAutoTier.status(Platform::Linux),
+            Status::Planned
+        );
     }
 
     /// `docs/plan/todo.md` 里「设置项的平台缺口」下的条目与表里的「待实现」一一对应。
