@@ -118,7 +118,7 @@ impl Host {
         self.punctuation_keys = config.shortcut.toggle_punctuation;
         self.predict_keys = config.shortcut.predict;
         self.translate_panel_keys = config.shortcut.translate_panel;
-        self.next_word_keys = next_word_key(&config.shortcut);
+        self.next_word_keys = config.shortcut.next_word_key();
         self.syllable_jump = config.shortcut.syllable_jump;
         self.quick_select = config.shortcut.quick_select_keys();
         self.separator_key = config.shortcut.separator_key();
@@ -413,22 +413,6 @@ impl Host {
     }
 }
 
-/// 按词跳的有效组合键：与已占用的其他组合键或「译词修饰键 + 数字」冲突时禁用，让给原功能。
-fn next_word_key(shortcut: &qingjian_platform::ShortcutConfig) -> Option<KeyCombo> {
-    let combo = shortcut.next_word?;
-    let others = [
-        Some(shortcut.translate_selection),
-        Some(shortcut.translate_panel),
-        Some(shortcut.predict),
-        Some(shortcut.clipboard),
-        shortcut.toggle_punctuation,
-    ];
-    let (first, second) = shortcut.translation_keys();
-    let translation =
-        combo.key.is_ascii_digit() && (combo.modifiers == first || combo.modifiers == second);
-    (!translation && !others.contains(&Some(combo))).then_some(combo)
-}
-
 /// 用户 `custom/code_dicts/` 的快照，只 stat。
 fn code_word_files() -> Vec<(std::path::PathBuf, Option<std::time::SystemTime>, u64)> {
     paths::custom_dir()
@@ -476,8 +460,8 @@ fn build_render_theme(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_render_theme, next_word_key};
-    use qingjian_platform::{Config, KeyCombo, ShortcutConfig};
+    use super::build_render_theme;
+    use qingjian_platform::Config;
     use qingjian_render::{FontLibrary, Frame, Layout, Renderer, Row, ThemeLibrary};
 
     #[test]
@@ -519,24 +503,5 @@ mod tests {
             bold.pixmap.data(),
             "changing general.candidate_font_weight must change rendered macOS candidates"
         );
-    }
-
-    #[test]
-    fn next_word_key_yields_to_existing_shortcuts_and_translation_digits() {
-        let mut shortcut = ShortcutConfig::default();
-        assert_eq!(next_word_key(&shortcut), Some(KeyCombo::NEXT_WORD_DEFAULT));
-
-        shortcut.next_word = Some(shortcut.predict);
-        assert_eq!(next_word_key(&shortcut), None);
-
-        let (first, _) = shortcut.translation_keys();
-        shortcut.next_word = Some(KeyCombo {
-            modifiers: first,
-            key: '1',
-        });
-        assert_eq!(next_word_key(&shortcut), None);
-
-        shortcut.next_word = None;
-        assert_eq!(next_word_key(&shortcut), None);
     }
 }

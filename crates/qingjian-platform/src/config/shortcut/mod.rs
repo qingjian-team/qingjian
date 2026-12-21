@@ -9,6 +9,8 @@ use super::modifiers::Modifiers;
 use super::quick_select::QuickSelectKeys;
 use super::switch_key::SwitchKeys;
 
+mod composing;
+
 /// 配置文件 `[shortcut]` 分节：前缀模式键（Core 的 [`ModeKeys`]）加壳层的修饰键组合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
