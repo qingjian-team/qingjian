@@ -77,7 +77,7 @@ pub struct ShortcutConfig {
     /// 缺省开；已启用的显式组合键（单字模式、按词跳、Emacs 候选键等）优先；未匹配到音节时交还应用。
     pub syllable_jump: bool,
 
-    /// 以词定字（Windows 用）：组句中按下取高亮候选的第一个字，带 Shift 取最后一个字。
+    /// 以词定字（Windows、Linux 用）：组句中按下取高亮候选的第一个字，带 Shift 取最后一个字。
     /// 缺省关（空串）：这是要额外记的组合键，不给用户硬塞。不能与翻页键撞。
     #[serde(with = "super::optional_key_combo")]
     pub pick_char: Option<KeyCombo>,

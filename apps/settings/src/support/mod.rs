@@ -212,7 +212,7 @@ impl Feature {
             Self::SingleChars => [Todo, Yes, Todo],
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],
-            Self::PickChar => [Todo, Yes, Todo],
+            Self::PickChar => [Todo, Yes, Yes],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateFontWeight => [Yes, Yes, No],
             Self::VerticalReverseAbove => [Yes, Yes, No],
@@ -379,6 +379,16 @@ mod tests {
         assert_eq!(Feature::Schemes.status(Platform::Linux), Status::Supported);
         assert_eq!(Feature::AuxCode.status(Platform::Linux), Status::Planned);
         assert_eq!(Feature::KeyHint.status(Platform::Linux), Status::Planned);
+    }
+
+    #[test]
+    fn pick_char_is_supported_on_windows_and_linux() {
+        assert_eq!(Feature::PickChar.status(Platform::MacOs), Status::Planned);
+        assert_eq!(
+            Feature::PickChar.status(Platform::Windows),
+            Status::Supported
+        );
+        assert_eq!(Feature::PickChar.status(Platform::Linux), Status::Supported);
     }
 
     /// `docs/plan/todo.md` 里「设置项的平台缺口」下的条目与表里的「待实现」一一对应。
