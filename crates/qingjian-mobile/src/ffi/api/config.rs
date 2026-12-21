@@ -217,21 +217,23 @@ pub unsafe extern "C" fn qj_mobile_set_language(
     })
 }
 
-/// 开关左手单手排布与长按出大写偏好。
+/// 切换面板常用手排布（0=标准，1=左手便捷，2=右手便捷）与长按出大写偏好。
 ///
 /// # Safety
 /// `handle` 必须有效。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qj_mobile_set_layout_prefs(
     handle: *mut QjMobileHandle,
-    left_thumb: u8,
+    thumb_side: u8,
     long_press_upper: u8,
 ) {
     ffi_guard("qj_mobile_set_layout_prefs", || {
         let Some(handle) = (unsafe { handle.as_mut() }) else {
             return;
         };
-        handle.keyboard.set_left_thumb(left_thumb != 0);
+        handle
+            .keyboard
+            .set_thumb_side(crate::ThumbSide::from_u8(thumb_side));
         let mut cfg = handle.keyboard.gesture_config();
         cfg.long_press_upper = long_press_upper != 0;
         handle.keyboard.set_gesture_config(cfg);

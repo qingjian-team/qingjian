@@ -101,6 +101,7 @@ impl MobileKeyboard {
             }
             PanelHit::ClipCommitImage(path) => {
                 commands.push(ShellCommand::CommitImage(path));
+                self.close_panel();
             }
             PanelHit::ClipSaveImage(path) => {
                 commands.push(ShellCommand::SaveImage(path));

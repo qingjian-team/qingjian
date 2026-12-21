@@ -192,6 +192,16 @@ impl MobileKeyboard {
                 };
                 (items, initial, true)
             }
+            KeyAction::Letter {
+                ch,
+                flick: Some(hint),
+            } => {
+                let items = vec![
+                    ChoiceItem::simple(hint.clone()),
+                    ChoiceItem::simple(ch.to_string()),
+                ];
+                (items, 0, true)
+            }
             KeyAction::NineKeyDigit(digit) => {
                 let (choices, initial): (Vec<String>, usize) = if *digit == '1' {
                     (
@@ -233,9 +243,16 @@ impl MobileKeyboard {
                     .collect();
                 let hint_idx = list.len();
                 list.push(hint.clone());
+                let upper_start = list.len();
                 list.extend(letters.chars().map(|c| c.to_ascii_uppercase().to_string()));
+                let initial = if self.gesture.config().long_press_upper && upper_start < list.len()
+                {
+                    upper_start
+                } else {
+                    hint_idx
+                };
                 let items = list.into_iter().map(ChoiceItem::simple).collect();
-                (items, hint_idx, false)
+                (items, initial, false)
             }
             _ => return false,
         };

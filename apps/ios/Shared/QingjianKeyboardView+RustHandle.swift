@@ -101,7 +101,7 @@ extension QingjianKeyboardView {
         )
         qj_mobile_set_layout_prefs(
             handle,
-            SharedStore.leftThumb ? 1 : 0,
+            SharedStore.thumbSideCode,
             SharedStore.longPressUpper ? 1 : 0
         )
         if let csv = SharedStore.toolbarCsv {

@@ -33,6 +33,13 @@ enum SharedStore {
         ("dafeiyu", "大肥鱼"),
     ]
 
+    /// 面板常用手排布选项（对齐 Rust `ThumbSide` 与 Android `Settings.Arrangement`）。
+    static let arrangementOptions: [(key: String, name: String)] = [
+        ("STANDARD", "默认"),
+        ("LEFT_THUMB", "左手便捷"),
+        ("RIGHT_THUMB", "右手便捷"),
+    ]
+
     /// 主键盘布局列表。
     static let layoutOptions: [(key: String, name: String)] = [
         ("QWERTY", "26 键全拼"),
@@ -110,6 +117,7 @@ enum SharedStore {
     static let fullscreenAdaptKey = "qingjian.fullscreen_adapt"
     static let keepChineseKey = "qingjian.keep_chinese"
     static let leftThumbKey = "qingjian.left_thumb"
+    static let arrangementKey = "qingjian.arrangement"
     static let toolbarCsvKey = "qingjian.toolbar_csv"
     static let fullWidthPunctKey = "qingjian.full_width_punct"
     static let englishCandidatesKey = "qingjian.english_candidates"

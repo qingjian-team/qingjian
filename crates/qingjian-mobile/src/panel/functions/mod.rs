@@ -41,8 +41,8 @@ pub(in crate::panel) const FUNCTION_FEATURES: [(FunctionFeature, FeatureVisual, 
     ),
     (
         FunctionFeature::LeftThumb,
-        FeatureVisual::Glyph("左"),
-        "左手布局",
+        FeatureVisual::Glyph("手"),
+        "常用手",
     ),
     (
         FunctionFeature::Resize,
@@ -125,27 +125,34 @@ pub fn draw_functions_panel(
             let cy = top + (row as f32 + 0.5) * cell_h;
             let on = match feat {
                 FunctionFeature::Traditional => traditional,
-                FunctionFeature::LeftThumb => layout.left_thumb,
+                FunctionFeature::LeftThumb => layout.thumb_side.is_active(),
                 FunctionFeature::GameKeyboard => toggles.game_keyboard == Some(true),
                 _ => false,
             };
+            let dynamic_glyph = matches!(feat, FunctionFeature::LeftThumb)
+                .then(|| layout.thumb_side.feature_glyph());
+            let label = if matches!(feat, FunctionFeature::LeftThumb) {
+                layout.thumb_side.feature_label()
+            } else {
+                *label
+            };
             let color = if on { palette.brand } else { palette.text };
-            match visual {
-                FeatureVisual::Icon(icon) => {
-                    draw_panel_icon(canvas, *icon, cx, cy - 12.0 * scale, 30.0 * scale, color);
-                }
-                FeatureVisual::Glyph(glyph) => {
-                    let gstyle =
-                        text_style(24.0, scale, FontWeight(600), color, palette.text_gamma);
-                    let gsz = painter.measure(glyph, &gstyle);
-                    painter.draw(
-                        canvas,
-                        glyph,
-                        &gstyle,
-                        cx - gsz.width * 0.5,
-                        cy - 12.0 * scale - gsz.height * 0.5,
-                    );
-                }
+            let glyph = dynamic_glyph.or(match visual {
+                FeatureVisual::Glyph(g) => Some(*g),
+                FeatureVisual::Icon(_) => None,
+            });
+            if let Some(glyph) = glyph {
+                let gstyle = text_style(24.0, scale, FontWeight(600), color, palette.text_gamma);
+                let gsz = painter.measure(glyph, &gstyle);
+                painter.draw(
+                    canvas,
+                    glyph,
+                    &gstyle,
+                    cx - gsz.width * 0.5,
+                    cy - 12.0 * scale - gsz.height * 0.5,
+                );
+            } else if let FeatureVisual::Icon(icon) = visual {
+                draw_panel_icon(canvas, *icon, cx, cy - 12.0 * scale, 30.0 * scale, color);
             }
             if on {
                 draw_check_badge(canvas, cx + 18.0 * scale, cy - 26.0 * scale, scale, palette);
@@ -352,9 +359,14 @@ pub fn functions_accessibility_nodes(
             };
             let on = match feat {
                 FunctionFeature::Traditional => traditional,
-                FunctionFeature::LeftThumb => layout.left_thumb,
+                FunctionFeature::LeftThumb => layout.thumb_side.is_active(),
                 FunctionFeature::GameKeyboard => toggles.game_keyboard == Some(true),
                 _ => false,
+            };
+            let label = if matches!(feat, FunctionFeature::LeftThumb) {
+                layout.thumb_side.feature_label()
+            } else {
+                *label
             };
             push(label, rect, on);
         }

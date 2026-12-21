@@ -147,6 +147,10 @@ impl MobileKeyboard {
                             commands.extend(self.session.commit_text_raw(&item));
                         }
                     }
+                    ActivePanel::Clipboard { .. } => {
+                        commands.extend(self.session.commit_text_raw(&item));
+                        self.close_panel();
+                    }
                     _ => {
                         commands.extend(self.session.commit_text_raw(&item));
                     }

@@ -190,17 +190,19 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetLangua
     if has_commands { JNI_TRUE } else { JNI_FALSE }
 }
 
-/// 同步左手单手排布与「长按字母键默认出大写」偏好。
+/// 同步面板常用手排布（0=标准，1=左手便捷，2=右手便捷）与「长按字母键默认出大写」偏好。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetLayoutPrefs<'local>(
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
     handle: jlong,
-    left_thumb: jboolean,
+    thumb_side: jint,
     long_press_upper: jboolean,
 ) {
     let _ = with_handle(handle, |h| {
-        h.keyboard.set_left_thumb(left_thumb == JNI_TRUE);
+        let side = u8::try_from(thumb_side).unwrap_or(0);
+        h.keyboard
+            .set_thumb_side(qingjian_mobile::ThumbSide::from_u8(side));
         let mut cfg = h.keyboard.gesture_config();
         cfg.long_press_upper = long_press_upper == JNI_TRUE;
         h.keyboard.set_gesture_config(cfg);

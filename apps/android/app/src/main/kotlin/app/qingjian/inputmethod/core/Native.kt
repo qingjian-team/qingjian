@@ -379,7 +379,7 @@ internal object Native {
 
     external fun mobileSetLayoutPrefs(
         handle: Long,
-        leftThumb: Boolean,
+        thumbSide: Int,
         longPressUpper: Boolean,
     )
 

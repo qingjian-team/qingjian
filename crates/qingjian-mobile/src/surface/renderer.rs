@@ -448,7 +448,7 @@ impl KeyboardSurface {
             chinese_mode: frame.layout.metrics.chinese_mode,
             language: frame.language,
             partner: frame.partner,
-            left_thumb: frame.layout.left_thumb,
+            thumb_side: frame.layout.thumb_side,
             full_width_punct: frame.layout.metrics.full_width_punct,
             needs_globe_key: frame.layout.metrics.needs_globe_key,
             return_label: frame.return_label.to_owned(),

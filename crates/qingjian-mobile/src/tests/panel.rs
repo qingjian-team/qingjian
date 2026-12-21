@@ -497,3 +497,148 @@ fn panel_repeat_and_haptic_hold_for_edit_catalog_and_space_cursor() {
         drag.commands
     );
 }
+
+#[test]
+fn thumb_side_three_state_cycle_and_panel_mirroring() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let w = kb.layout().width_px as f32;
+
+    // 1) 功能面板「常用手」磁贴三态循环：None → Left → Right → None
+    kb.set_panel(ActivePanel::functions(0));
+    let _ = kb.render();
+    let tile_std = kb
+        .accessibility_nodes()
+        .into_iter()
+        .find(|n| n.label == "常用手")
+        .expect("默认应显示常用手磁贴");
+    let tx = tile_std.x + tile_std.width * 0.5;
+    let ty = tile_std.y + tile_std.height * 0.5;
+
+    let to_left = tap_at(&mut kb, 1, tx, ty, 50);
+    assert_eq!(kb.layout().thumb_side, crate::ThumbSide::Left);
+    assert_eq!(
+        to_left,
+        vec![ShellCommand::SetSetting {
+            key: "arrangement".to_owned(),
+            value: "LEFT_THUMB".to_owned(),
+        }]
+    );
+    assert!(
+        kb.accessibility_nodes().iter().any(|n| n.label == "左手"),
+        "切到左手后磁贴应显示「左手」"
+    );
+
+    let to_right = tap_at(&mut kb, 2, tx, ty, 120);
+    assert_eq!(kb.layout().thumb_side, crate::ThumbSide::Right);
+    assert_eq!(
+        to_right,
+        vec![ShellCommand::SetSetting {
+            key: "arrangement".to_owned(),
+            value: "RIGHT_THUMB".to_owned(),
+        }]
+    );
+    assert!(
+        kb.accessibility_nodes().iter().any(|n| n.label == "右手"),
+        "切到右手后磁贴应显示「右手」"
+    );
+
+    // 2) 右手排布下：面板顶栏返回镜像到右上，点返回能关闭面板
+    let back_right = kb
+        .accessibility_nodes()
+        .into_iter()
+        .find(|n| n.label == "返回")
+        .expect("功能面板返回按钮");
+    assert!(
+        back_right.x > w * 0.5,
+        "右手排布下功能面板返回键应在右上角: x={}, w={w}",
+        back_right.x
+    );
+    let _ = tap_at(
+        &mut kb,
+        3,
+        back_right.x + back_right.width * 0.5,
+        back_right.y + back_right.height * 0.5,
+        180,
+    );
+    assert_eq!(*kb.active_panel(), ActivePanel::None);
+
+    // 3) 右手排布下：符号面板分类列与返回在右侧，删除/锁定操作列在左侧
+    kb.set_panel(ActivePanel::catalog(CatalogKind::Symbols));
+    let _ = kb.render();
+    let sym_nodes = kb.accessibility_nodes();
+    let sym_cat = sym_nodes
+        .iter()
+        .find(|n| n.role == crate::AccessibilityRole::SideItem)
+        .expect("右手符号分类项");
+    let sym_del = sym_nodes
+        .iter()
+        .find(|n| n.label == "删除")
+        .expect("右手符号删除键");
+    let sym_back = sym_nodes
+        .iter()
+        .find(|n| n.label == "返回")
+        .expect("右手符号返回键");
+    assert!(
+        sym_cat.x > w * 0.5 && sym_back.x > w * 0.5,
+        "右手排布下符号分类与返回应在右侧: cat.x={}, back.x={}, w={w}",
+        sym_cat.x,
+        sym_back.x
+    );
+    assert!(
+        sym_del.x < w * 0.5,
+        "右手排布下符号删除操作列应镜像到左侧: del.x={}, w={w}",
+        sym_del.x
+    );
+    let _ = tap_at(
+        &mut kb,
+        4,
+        sym_back.x + sym_back.width * 0.5,
+        sym_back.y + sym_back.height * 0.5,
+        240,
+    );
+    assert_eq!(*kb.active_panel(), ActivePanel::None);
+
+    // 4) 左手排布下：候选展开网格侧栏（返回/删除/重输）与收起键镜像到左侧
+    kb.set_thumb_side(crate::ThumbSide::Left);
+    let (xn, yn) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'n', .. }));
+    let (xi, yi) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'i', .. }));
+    tap_at(&mut kb, 5, xn, yn, 300);
+    tap_at(&mut kb, 6, xi, yi, 340);
+    kb.set_panel(ActivePanel::candidate_grid());
+    let _ = kb.render();
+    let left_grid_nodes = kb.accessibility_nodes();
+    let grid_back = left_grid_nodes
+        .iter()
+        .find(|n| n.label == "返回")
+        .expect("候选网格返回键");
+    assert!(
+        grid_back.x < w * 0.5,
+        "左手排布下候选网格侧栏返回键应在左侧: x={}, w={w}",
+        grid_back.x
+    );
+
+    // 5) 再切一次回到 None
+    kb.set_thumb_side(crate::ThumbSide::Right);
+    kb.set_panel(ActivePanel::functions(0));
+    let _ = kb.render();
+    let tile_right = kb
+        .accessibility_nodes()
+        .into_iter()
+        .find(|n| n.label == "右手")
+        .expect("右手磁贴");
+    let to_std = tap_at(
+        &mut kb,
+        7,
+        tile_right.x + tile_right.width * 0.5,
+        tile_right.y + tile_right.height * 0.5,
+        420,
+    );
+    assert_eq!(kb.layout().thumb_side, crate::ThumbSide::None);
+    assert_eq!(
+        to_std,
+        vec![ShellCommand::SetSetting {
+            key: "arrangement".to_owned(),
+            value: "STANDARD".to_owned(),
+        }]
+    );
+}

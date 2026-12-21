@@ -311,6 +311,113 @@ fn long_press_choice_popup_nine_key_letter_and_vertical_language() {
 }
 
 #[test]
+fn fourteen_key_long_press_upper_and_non_ms_shuangpin_semicolon_hint() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    // 1) 14 键长按遵守 long_press_upper 开关（#990 ②）
+    kb.set_mode(KeyboardMode::FourteenKey);
+    let (px, py) = find_key_center(&kb, |a| matches!(a, KeyAction::PairKey { code: 'Q', .. }));
+    let mut cfg = kb.gesture_config();
+    cfg.long_press_upper = true;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: px,
+        y: py,
+        time_ms: 100,
+    });
+    let _ = kb.on_tick(520);
+    let popup_upper = kb.choice_popup().expect("14 键长按应弹出候选气泡");
+    let hl_idx = popup_upper.highlighted.expect("应有默认高亮项");
+    assert_eq!(
+        popup_upper.items[hl_idx].title, "Q",
+        "开启长按出大写时 14 键默认应高亮大写字母 Q"
+    );
+    let up_upper = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Up,
+        x: px,
+        y: py,
+        time_ms: 560,
+    });
+    assert_eq!(
+        up_upper.commands,
+        vec![ShellCommand::CommitText("Q".to_owned())]
+    );
+
+    cfg.long_press_upper = false;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Down,
+        x: px,
+        y: py,
+        time_ms: 700,
+    });
+    let _ = kb.on_tick(1120);
+    let popup_hint = kb.choice_popup().expect("14 键长按气泡");
+    let hl_hint = popup_hint.highlighted.expect("默认高亮角标");
+    assert_eq!(
+        popup_hint.items[hl_hint].title, "1",
+        "关闭长按出大写时 14 键默认应高亮角标 1"
+    );
+    let _ = kb.on_touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Cancel,
+        x: px,
+        y: py,
+        time_ms: 1150,
+    });
+
+    // 2) 微软以外用 `;` 的双拼方案，第二排 `;` 键带 `：` 上滑/长按角标（#990 ②）
+    let _ = kb.set_shuangpin("ziguang", false, true);
+    kb.set_mode(KeyboardMode::Shuangpin);
+    let semi_key = kb
+        .layout()
+        .keys
+        .iter()
+        .find(|k| matches!(k.action, KeyAction::Letter { ch: ';', .. }))
+        .expect("非微软双拼应保留 ; 键")
+        .clone();
+    assert_eq!(
+        semi_key.sub_label.as_deref(),
+        Some("："),
+        "非微软双拼 ; 键应提供 ： 角标"
+    );
+    let sx = semi_key.x + semi_key.width * 0.5;
+    let sy = semi_key.y + semi_key.height * 0.5;
+    let _ = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Down,
+        x: sx,
+        y: sy,
+        time_ms: 1300,
+    });
+    let _ = kb.on_tick(1720);
+    let semi_popup = kb.choice_popup().expect("非微软双拼 ; 键长按应弹出气泡");
+    assert_eq!(
+        semi_popup
+            .items
+            .iter()
+            .map(|i| i.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["：", ";"]
+    );
+    let semi_up = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Up,
+        x: sx,
+        y: sy,
+        time_ms: 1760,
+    });
+    assert_eq!(
+        semi_up.commands,
+        vec![ShellCommand::CommitText("：".to_owned())]
+    );
+}
+
+#[test]
 fn nine_key_separator_pushes_apostrophe_and_qwerty_shift_becomes_separator_while_composing() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 

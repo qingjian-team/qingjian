@@ -5,7 +5,7 @@
 use bamboo_slip::tiny_skia::PathBuilder;
 use bamboo_slip::{Canvas, Color, FamilyId, FontSpec, FontWeight, TextPainter, TextStyle};
 
-use crate::layout::KeyboardLayout;
+use crate::layout::{KeyboardLayout, ThumbSide};
 use crate::surface::icons::{PanelIcon, draw_panel_icon, fill_circle};
 use crate::theme::MobilePalette;
 
@@ -32,34 +32,48 @@ pub fn header_card_rect(layout: &KeyboardLayout) -> PanelRect {
     }
 }
 
-/// 面板表头左端图标点击区（返回 / 完成对勾）。
+/// 面板表头主返回/完成图标点击区：标准与左手便捷在左上，右手便捷镜像到右上（#990）。
 pub fn header_left_rect(layout: &KeyboardLayout) -> PanelRect {
+    let bw = HEADER_BACK_WIDTH_PT * layout.scale;
+    let x = if layout.thumb_side == ThumbSide::Right {
+        (layout.width_px as f32 - bw).max(0.0)
+    } else {
+        0.0
+    };
     PanelRect {
-        x: 0.0,
+        x,
         y: 0.0,
-        w: HEADER_BACK_WIDTH_PT * layout.scale,
+        w: bw,
         h: layout.strip_height_px,
     }
 }
 
-/// 面板表头右端图标点击区（设置 / 清空 / 添加）。
+/// 面板表头次动作图标点击区（设置 / 清空 / 添加）：标准与左手便捷在右上，右手便捷镜像到左上。
 pub fn header_right_icon_rect(layout: &KeyboardLayout) -> PanelRect {
     let rw = HEADER_BACK_WIDTH_PT * layout.scale;
-    let w = layout.width_px as f32;
+    let x = if layout.thumb_side == ThumbSide::Right {
+        0.0
+    } else {
+        (layout.width_px as f32 - rw).max(0.0)
+    };
     PanelRect {
-        x: (w - rw).max(0.0),
+        x,
         y: 0.0,
         w: rw,
         h: layout.strip_height_px,
     }
 }
 
-/// 面板表头右端文字动作点击区（如「恢复默认」）。
+/// 面板表头次动作文字点击区（如「恢复默认」）：标准与左手便捷在右上，右手便捷镜像到左上。
 pub fn header_right_text_rect(layout: &KeyboardLayout) -> PanelRect {
     let rw = HEADER_RESET_WIDTH_PT * layout.scale;
-    let w = layout.width_px as f32;
+    let x = if layout.thumb_side == ThumbSide::Right {
+        0.0
+    } else {
+        (layout.width_px as f32 - rw).max(0.0)
+    };
     PanelRect {
-        x: (w - rw).max(0.0),
+        x,
         y: 0.0,
         w: rw,
         h: layout.strip_height_px,
@@ -74,11 +88,16 @@ pub fn header_tab_rects(layout: &KeyboardLayout, count: usize, right_wide: bool)
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let card = header_card_rect(layout);
-    let left = HEADER_BACK_WIDTH_PT * scale;
-    let right_pad = if right_wide {
+    let back_pad = HEADER_BACK_WIDTH_PT * scale;
+    let action_pad = if right_wide {
         HEADER_RESET_WIDTH_PT * scale
     } else {
         HEADER_BACK_WIDTH_PT * scale
+    };
+    let (left, right_pad) = if layout.thumb_side == ThumbSide::Right {
+        (action_pad, back_pad)
+    } else {
+        (back_pad, action_pad)
     };
     let right = (w - right_pad).max(left + 1.0);
     let each = (right - left) / count as f32;
@@ -122,7 +141,6 @@ pub fn draw_panel_header(
     right_text: Option<&str>,
 ) {
     let scale = layout.scale;
-    let w = layout.width_px as f32;
     let card = header_card_rect(layout);
     let radius = 14.0 * scale;
 
@@ -138,7 +156,7 @@ pub fn draw_panel_header(
     canvas.fill_round_rect(card.x, card.y, card.w, card.h, radius, palette.key);
 
     let cy = card.y + card.h * 0.5;
-    let back_w = HEADER_BACK_WIDTH_PT * scale;
+    let back_rect = header_left_rect(layout);
     let left_color = if left_icon == PanelIcon::Back {
         palette.text
     } else {
@@ -147,7 +165,7 @@ pub fn draw_panel_header(
     draw_panel_icon(
         canvas,
         left_icon,
-        back_w * 0.5,
+        back_rect.x + back_rect.w * 0.5,
         cy,
         24.0 * scale,
         left_color,
@@ -191,16 +209,17 @@ pub fn draw_panel_header(
     }
 
     if let Some(icon) = right_icon {
+        let rr = header_right_icon_rect(layout);
         draw_panel_icon(
             canvas,
             icon,
-            w - back_w * 0.5,
+            rr.x + rr.w * 0.5,
             cy,
             24.0 * scale,
             palette.gloss,
         );
     } else if let Some(text) = right_text {
-        let rw = HEADER_RESET_WIDTH_PT * scale;
+        let rr = header_right_text_rect(layout);
         let style = text_style(
             14.0,
             scale,
@@ -213,7 +232,7 @@ pub fn draw_panel_header(
             canvas,
             text,
             &style,
-            w - rw * 0.5 - sz.width * 0.5,
+            rr.x + (rr.w - sz.width) * 0.5,
             cy - sz.height * 0.5,
         );
     }

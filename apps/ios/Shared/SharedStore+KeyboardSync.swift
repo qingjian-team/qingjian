@@ -138,7 +138,9 @@ extension SharedStore {
         case "traditional":
             traditional = truthy
         case "arrangement":
-            leftThumb = (value == "LEFT_THUMB")
+            if value == "STANDARD" || value == "LEFT_THUMB" || value == "RIGHT_THUMB" {
+                arrangement = value
+            }
         case "haptic":
             haptic = truthy
         case "key_popup":

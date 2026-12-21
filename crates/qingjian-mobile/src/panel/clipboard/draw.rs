@@ -85,7 +85,11 @@ pub fn draw_clipboard_panel(
     let summary = if showing_phrases {
         format!("共 {} 条常用语，打输入码可直接出", data.phrases.len())
     } else if clear_armed {
-        "再点一次右上角清空全部剪贴板".to_owned()
+        if layout.thumb_side == crate::layout::ThumbSide::Right {
+            "再点一次左上角清空全部剪贴板".to_owned()
+        } else {
+            "再点一次右上角清空全部剪贴板".to_owned()
+        }
     } else if clipboard_limit > 0 {
         format!("共 {}/{} 条", data.clips.len(), clipboard_limit)
     } else {

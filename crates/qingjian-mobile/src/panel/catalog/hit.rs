@@ -45,13 +45,13 @@ pub(in crate::panel) fn hit_catalog_panel(
         return None;
     }
 
-    if let Some(back) = geom.left_back
+    if let Some(back) = geom.column_back
         && back.contains(px, py)
     {
         return Some(PanelHit::Close);
     }
 
-    if !geom.left_column && geom.bottom_key.contains(px, py) {
+    if !geom.side_column && geom.bottom_key.contains(px, py) {
         return Some(if geom.symbols {
             PanelHit::Close
         } else {
@@ -78,10 +78,10 @@ pub(in crate::panel) fn hit_catalog_panel(
     }
 
     if geom.symbols && geom.side.contains(px, py) {
-        let side_slots = catalog_side_rects(geom.side, geom.left_column);
+        let side_slots = catalog_side_rects(geom.side, geom.side_column);
         for (i, rect) in side_slots.into_iter().enumerate() {
             if rect.contains(px, py) {
-                let logical = if geom.left_column { i + 1 } else { i };
+                let logical = if geom.side_column { i + 1 } else { i };
                 return Some(match logical {
                     0 => PanelHit::Close,
                     1 => PanelHit::Backspace,

@@ -11,6 +11,7 @@ import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.keyboard.acceptsInlineSuggestions
+import app.qingjian.inputmethod.keyboard.closePanel
 import app.qingjian.inputmethod.keyboard.openFunctionsPanel
 import app.qingjian.inputmethod.keyboard.setContacts
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
@@ -80,7 +81,15 @@ internal fun QingjianInputMethodService.createRustInputView(
         onHidden = { rustKeyboard?.onStripStateChanged?.invoke() },
     )
     rustNotice = noticeBar
-    val preview = RustImagePreview(this, palette, onSave = ::saveImage, onSend = ::commitImage)
+    val preview = RustImagePreview(
+        this,
+        palette,
+        onSave = ::saveImage,
+        onSend = { path ->
+            commitImage(path)
+            view.closePanel()
+        },
+    )
     rustPreview = preview
     val refreshRustSuggestions = {
         val noticeVisible = noticeBar.view.visibility == View.VISIBLE

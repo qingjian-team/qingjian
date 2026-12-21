@@ -263,10 +263,11 @@
     <string name="follow_ups_title">上屏后联想</string>
     <string name="follow_ups_note">选完一个词，候选条接着给可能跟在后面的词，点一下直接上屏；先按你自己常接的，再按常见搭配</string>
     <string name="spelling_correction_note">拼音敲错时给纠正后的候选；敲的拼音照原样读得通时，纠正只排在后面当备选</string>
-    <string name="arrangement_title">布局</string>
+    <string name="arrangement_title">常用手布局</string>
     <string name="arrangement_standard">默认</string>
     <string name="arrangement_left_thumb">左手便捷</string>
-    <string name="arrangement_note">左手便捷：符号面板的分类竖排在左边、返回在左下角，左手大拇指够得着</string>
+    <string name="arrangement_right_thumb">右手便捷</string>
+    <string name="arrangement_note">按常用手调整面板返回与符号分类位置：左手便捷放左侧，右手便捷镜像到右侧</string>
     <string name="enter_sends_message_title">回车键发送消息</string>
     <string name="enter_sends_message_note">聊天框里回车键写「发送」，按下就发出去，不再换行</string>
 

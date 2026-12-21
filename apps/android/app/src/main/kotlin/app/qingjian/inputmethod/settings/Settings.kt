@@ -112,10 +112,11 @@ data class Settings(
     enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI }
 
     /**
-     * 键位排法。改了按键位置的放进另一套，缺省那套一直不变（肌肉记忆）：
-     * [LEFT_THUMB] 让左手大拇指顺手：符号面板分类列放左边、「返回」在左下角。
+     * 面板与按键的常用手排布。缺省那套一直不变（肌肉记忆）：
+     * - [LEFT_THUMB] 让左手大拇指顺手：符号面板分类列与「返回」在左、展开候选侧栏在左。
+     * - [RIGHT_THUMB] 让右手大拇指顺手：面板顶栏「返回」镜像到右上、符号面板分类列与「返回」在右。
      */
-    enum class Arrangement { STANDARD, LEFT_THUMB }
+    enum class Arrangement { STANDARD, LEFT_THUMB, RIGHT_THUMB }
 
     companion object {
         const val KEY_LAYOUT = "layout"

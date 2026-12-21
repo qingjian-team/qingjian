@@ -1,7 +1,7 @@
 //! 键区底图缓存的键：布局、配色与开关都一样才复用。
 
 use crate::gesture::ShiftState;
-use crate::layout::KeyboardMode;
+use crate::layout::{KeyboardMode, ThumbSide};
 use crate::session::InputLanguage;
 use crate::theme::MobilePalette;
 
@@ -17,7 +17,7 @@ pub(in crate::surface) struct BaseCacheKey {
     pub(in crate::surface) chinese_mode: bool,
     pub(in crate::surface) language: InputLanguage,
     pub(in crate::surface) partner: InputLanguage,
-    pub(in crate::surface) left_thumb: bool,
+    pub(in crate::surface) thumb_side: ThumbSide,
     pub(in crate::surface) full_width_punct: bool,
     pub(in crate::surface) needs_globe_key: bool,
     pub(in crate::surface) return_label: String,

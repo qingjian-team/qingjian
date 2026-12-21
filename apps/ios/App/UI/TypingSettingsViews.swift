@@ -271,14 +271,15 @@ struct KeyboardSettingsView: View {
 
                 Toggle("按键气泡", isOn: binding(get: { SharedStore.keyPopup }, set: { SharedStore.keyPopup = $0 }))
 
-                Picker("布局", selection: binding(get: { SharedStore.leftThumb }, set: { SharedStore.leftThumb = $0 })) {
-                    Text("默认").tag(false)
-                    Text("左手便捷").tag(true)
+                Picker("常用手布局", selection: binding(get: { SharedStore.arrangement }, set: { SharedStore.arrangement = $0 })) {
+                    ForEach(SharedStore.arrangementOptions, id: \.key) { opt in
+                        Text(opt.name).tag(opt.key)
+                    }
                 }
             } header: {
                 Text("按键")
             } footer: {
-                Text("左手便捷：符号面板的分类竖排在左边、返回在左下角，左手大拇指够得着。")
+                Text("按常用手调整面板返回与符号分类位置：左手便捷放左侧，右手便捷镜像到右侧。")
             }
 
             Section {

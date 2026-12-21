@@ -96,8 +96,8 @@ pub(in crate::panel) fn catalog_row_height(
     }
 }
 
-pub(in crate::panel) fn catalog_side_rects(side: PanelRect, left_column: bool) -> Vec<PanelRect> {
-    let slots = if left_column { 2 } else { 3 };
+pub(in crate::panel) fn catalog_side_rects(side: PanelRect, side_column: bool) -> Vec<PanelRect> {
+    let slots = if side_column { 2 } else { 3 };
     let h = (side.h / slots as f32).max(1.0);
     (0..slots)
         .map(|i| PanelRect {
@@ -117,7 +117,7 @@ pub(in crate::panel) fn catalog_category_rects(
     scale: f32,
     palette: &MobilePalette,
 ) -> (Vec<PanelRect>, f32) {
-    if geom.left_column {
+    if geom.side_column {
         column_tab_rects(geom.bottom_tabs, labels.len(), scroll_px, scale)
     } else {
         pill_tab_rects(painter, geom.bottom_tabs, labels, scroll_px, scale, palette)
@@ -216,7 +216,7 @@ pub fn catalog_tabs_scroll_axis(
     let geom = catalog_geometry(layout, *kind);
     geom.bottom_tabs
         .contains(px, py)
-        .then_some(geom.left_column)
+        .then_some(geom.side_column)
 }
 
 /// 计算目录面板分类页签栏的最大可滚动偏移（像素）。

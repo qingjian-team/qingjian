@@ -36,11 +36,11 @@ impl MobileKeyboard {
                     });
                 }
                 FunctionFeature::LeftThumb => {
-                    let next = !self.layout_spec.left_thumb;
-                    self.set_left_thumb(next);
+                    let next = self.layout_spec.thumb_side.next();
+                    self.set_thumb_side(next);
                     commands.push(ShellCommand::SetSetting {
                         key: "arrangement".to_owned(),
-                        value: if next { "LEFT_THUMB" } else { "STANDARD" }.to_owned(),
+                        value: next.setting_value().to_owned(),
                     });
                 }
                 FunctionFeature::Resize => self.start_resize(),

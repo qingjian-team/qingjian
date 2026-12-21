@@ -132,7 +132,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
     )
     Native.mobileSetLayoutPrefs(
         h,
-        current.arrangement == Settings.Arrangement.LEFT_THUMB,
+        current.arrangement.ordinal,
         current.longPressUpper,
     )
     Native.mobileSetLanguage(

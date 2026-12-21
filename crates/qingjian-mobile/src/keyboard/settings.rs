@@ -166,12 +166,12 @@ impl MobileKeyboard {
         self.session.set_english_candidates(enabled);
     }
 
-    /// 开关左手单手排布。
-    pub fn set_left_thumb(&mut self, left_thumb: bool) {
-        if self.layout_spec.left_thumb == left_thumb {
+    /// 切换面板常用手排布（标准 / 左手便捷 / 右手便捷）。
+    pub fn set_thumb_side(&mut self, thumb_side: crate::layout::ThumbSide) {
+        if self.layout_spec.thumb_side == thumb_side {
             return;
         }
-        self.layout_spec.left_thumb = left_thumb;
+        self.layout_spec.thumb_side = thumb_side;
         self.rebuild_layout();
     }
 

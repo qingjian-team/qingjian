@@ -4,6 +4,70 @@ use qingjian_core::ShuangpinScheme;
 
 use crate::session::InputLanguage;
 
+/// 面板常用手排布（与 Android `Settings.Arrangement` / iOS `SharedStore.arrangement` 一一对应）：
+/// - `None`（0）：标准默认排布（符号分类在底、表头返回在左、候选展开操作列在右）
+/// - `Left`（1）：左手便捷（符号分类竖列与返回在左、候选展开操作列在左、表头返回在左）
+/// - `Right`（2）：右手便捷（符号分类竖列与返回在右、表头返回镜像到右上、功能操作列在左）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ThumbSide {
+    #[default]
+    None,
+    Left,
+    Right,
+}
+
+impl ThumbSide {
+    /// 壳层传来的编号，认不出的按标准。
+    pub fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Left,
+            2 => Self::Right,
+            _ => Self::None,
+        }
+    }
+
+    /// 功能面板里点一下切到的下一档。
+    pub fn next(self) -> Self {
+        match self {
+            Self::None => Self::Left,
+            Self::Left => Self::Right,
+            Self::Right => Self::None,
+        }
+    }
+
+    /// 是否偏向某只手（功能面板按钮亮起）。
+    pub fn is_active(self) -> bool {
+        self != Self::None
+    }
+
+    /// 写回壳层设置 `arrangement` 的值。
+    pub fn setting_value(self) -> &'static str {
+        match self {
+            Self::None => "STANDARD",
+            Self::Left => "LEFT_THUMB",
+            Self::Right => "RIGHT_THUMB",
+        }
+    }
+
+    /// 功能面板按钮下的文字。
+    pub fn feature_label(self) -> &'static str {
+        match self {
+            Self::None => "常用手",
+            Self::Left => "左手",
+            Self::Right => "右手",
+        }
+    }
+
+    /// 功能面板按钮上的字。
+    pub fn feature_glyph(self) -> &'static str {
+        match self {
+            Self::None => "手",
+            Self::Left => "左",
+            Self::Right => "右",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutSpec {
     /// 回车键文案（如「换行」「发送」「搜索」）。
@@ -21,8 +85,8 @@ pub struct LayoutSpec {
     /// 点按语言键切到的另一侧配对语言。
     pub partner: InputLanguage,
 
-    /// 左手单手排布。
-    pub left_thumb: bool,
+    /// 面板常用手排布（标准 / 左手便捷 / 右手便捷）。
+    pub thumb_side: ThumbSide,
 
     /// 候选字号缩放百分比（默认 100；小 88 / 标准 100 / 大 115 / 特大 130）。
     pub text_scale_pct: u16,
@@ -61,7 +125,7 @@ impl Default for LayoutSpec {
             shuangpin_hints: true,
             language: InputLanguage::Chinese,
             partner: InputLanguage::English,
-            left_thumb: false,
+            thumb_side: ThumbSide::None,
             text_scale_pct: 100,
             key_text_scale_pct: 100,
         }

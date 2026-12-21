@@ -18,4 +18,4 @@ pub use keyboard::{KeyboardLayout, STRIP_HEIGHT_PT};
 pub use metrics::SurfaceMetrics;
 pub use mode::KeyboardMode;
 pub use side::SideSlot;
-pub use spec::LayoutSpec;
+pub use spec::{LayoutSpec, ThumbSide};

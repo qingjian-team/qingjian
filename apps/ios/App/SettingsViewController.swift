@@ -234,7 +234,13 @@ final class SettingsViewController: UITableViewController {
                     current: { "\(SharedStore.heightPercent)" },
                     apply: { if let v = Int($0) { SharedStore.heightPercent = v } }
                 ),
-                .toggle(title: "左手单手排布", get: { SharedStore.leftThumb }, set: { SharedStore.leftThumb = $0 }),
+                .picker(
+                    title: "常用手布局",
+                    detail: { SharedStore.arrangementOptions.first(where: { $0.key == SharedStore.arrangement })?.name ?? "默认" },
+                    options: SharedStore.arrangementOptions,
+                    current: { SharedStore.arrangement },
+                    apply: { SharedStore.arrangement = $0 }
+                ),
             ],
             // Section 2: 输入与候选
             [

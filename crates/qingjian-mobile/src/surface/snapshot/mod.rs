@@ -242,7 +242,7 @@ pub(in crate::surface) fn panel_snapshot(
         voice_sig,
         primary_mode: frame.primary_mode,
         language: frame.language,
-        left_thumb: frame.layout.left_thumb,
+        thumb_side: frame.layout.thumb_side,
         palette: *frame.palette,
         width_px,
         height_px,

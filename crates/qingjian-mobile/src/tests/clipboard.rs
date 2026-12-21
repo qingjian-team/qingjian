@@ -22,7 +22,7 @@ fn clipboard_phrases_and_pieces_sweep_select_end_to_end() {
     let mut kb = MobileKeyboard::open(&data_dir, Some(&dir), SurfaceMetrics::default(), false)
         .expect("open mobile keyboard with user_dir");
 
-    // 1) 打开剪贴板面板并渲染，点击第一张卡片上屏
+    // 1) 打开剪贴板面板并渲染，点击第一张卡片上屏并自动关闭面板（#1020）
     kb.set_panel(ActivePanel::clipboard(false));
     let dirty = kb.render().expect("clipboard render");
     assert!(!dirty.is_empty());
@@ -35,8 +35,15 @@ fn clipboard_phrases_and_pieces_sweep_select_end_to_end() {
         commit,
         vec![ShellCommand::CommitText("hello world".to_owned())]
     );
+    assert_eq!(
+        *kb.active_panel(),
+        ActivePanel::None,
+        "点击剪贴板条目上屏后应自动关闭面板 (#1020)"
+    );
 
-    // 2) 对第一条卡片左滑过 35% 宽触发删除，发出 ClipboardChanged
+    // 2) 重新打开剪贴板面板，对第一条卡片左滑过 35% 宽触发删除，发出 ClipboardChanged
+    kb.set_panel(ActivePanel::clipboard(false));
+    let _ = kb.render().expect("clipboard reopen render");
     let w = kb.layout().width_px as f32;
     kb.on_touch(TouchEvent {
         id: 2,
@@ -139,5 +146,137 @@ fn clipboard_limit_truncates_and_multiline_expands_height() {
         expanded_max > collapsed_max,
         "多行剪贴板展开后卡片总高度应显著增加: collapsed={collapsed_max}, expanded={expanded_max}"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn panel_auto_close_for_clipboard_phrases_images_while_emoji_and_locked_symbols_stay_open() {
+    let dir = std::env::temp_dir().join(format!(
+        "qj-mobile-clip-autoclose-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut history = qingjian_learning::ClipboardHistory::open(&dir);
+    history.add_image(&[0x89, 0x50, 0x4E, 0x47], "png").unwrap();
+    drop(history);
+
+    let mut store = qingjian_learning::PhraseBook::open(&dir);
+    store.add("收到，马上处理", "", "").unwrap();
+    drop(store);
+
+    let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample");
+    let mut kb = MobileKeyboard::open(&data_dir, Some(&dir), SurfaceMetrics::default(), false)
+        .expect("open mobile keyboard with user_dir");
+
+    let strip_h = kb.layout().strip_height_px;
+    let scale = kb.layout().scale;
+    let first_card_y = strip_h + (22.0 + 4.0 + 20.0) * scale;
+
+    // 1) 常用语面板点选条目上屏后自动关闭（#1020）
+    kb.set_panel(ActivePanel::clipboard(true));
+    let _ = kb.render().expect("phrases render");
+    let phrase_cmds = tap_at(&mut kb, 1, 60.0 * scale, first_card_y, 10);
+    assert_eq!(
+        phrase_cmds,
+        vec![ShellCommand::CommitText("收到，马上处理".to_owned())]
+    );
+    assert_eq!(
+        *kb.active_panel(),
+        ActivePanel::None,
+        "点选常用语条目上屏后应自动关闭面板 (#1020)"
+    );
+
+    // 2) 剪贴板图片条目点击直接发送并自动关闭（#1020）
+    kb.set_panel(ActivePanel::clipboard(false));
+    let _ = kb.render().expect("clipboard image render");
+    let img_cmds = tap_at(&mut kb, 2, 60.0 * scale, first_card_y + 24.0 * scale, 60);
+    assert!(
+        img_cmds
+            .iter()
+            .any(|c| matches!(c, ShellCommand::CommitImage(_))),
+        "点击图片剪贴板条目应发出 CommitImage: {img_cmds:?}"
+    );
+    assert_eq!(
+        *kb.active_panel(),
+        ActivePanel::None,
+        "点击图片剪贴板发送后应自动关闭面板 (#1020)"
+    );
+
+    // 3) 表情面板上屏后保持打开
+    kb.set_panel(ActivePanel::catalog(crate::panel::CatalogKind::Emoji));
+    let _ = kb.render().expect("emoji render");
+    let grid_x = kb.layout().width_px as f32 * 0.3;
+    let grid_y = strip_h + 70.0 * scale;
+    let emoji_cmds = tap_at(&mut kb, 3, grid_x, grid_y, 120);
+    assert!(
+        emoji_cmds
+            .iter()
+            .any(|c| matches!(c, ShellCommand::CommitText(_))),
+        "点击表情应上屏: {emoji_cmds:?}"
+    );
+    assert!(
+        matches!(
+            kb.active_panel(),
+            ActivePanel::Catalog {
+                kind: crate::panel::CatalogKind::Emoji,
+                ..
+            }
+        ),
+        "表情面板点选后应保持打开"
+    );
+
+    // 4) 符号面板未锁定时点选后自动关闭，锁定时保持打开
+    kb.set_panel(ActivePanel::catalog(crate::panel::CatalogKind::Symbols));
+    let _ = kb.render().expect("symbols render");
+    let sym_cmds = tap_at(&mut kb, 4, grid_x, grid_y, 180);
+    assert!(
+        sym_cmds.iter().any(|c| matches!(
+            c,
+            ShellCommand::CommitText(_) | ShellCommand::CommitPair { .. }
+        )),
+        "点击符号应上屏: {sym_cmds:?}"
+    );
+    assert_eq!(
+        *kb.active_panel(),
+        ActivePanel::None,
+        "符号面板未锁定时点选后应关闭"
+    );
+
+    kb.set_panel(ActivePanel::catalog(crate::panel::CatalogKind::Symbols));
+    let _ = kb.render().expect("symbols render 2");
+    let lock_btn = kb
+        .accessibility_nodes()
+        .into_iter()
+        .find(|n| n.label.contains("锁定"))
+        .expect("lock button");
+    let _ = tap_at(
+        &mut kb,
+        5,
+        lock_btn.x + lock_btn.width * 0.5,
+        lock_btn.y + lock_btn.height * 0.5,
+        240,
+    );
+    let sym_cmds2 = tap_at(&mut kb, 6, grid_x, grid_y, 300);
+    assert!(
+        sym_cmds2.iter().any(|c| matches!(
+            c,
+            ShellCommand::CommitText(_) | ShellCommand::CommitPair { .. }
+        )),
+        "锁定后点击符号仍应上屏: {sym_cmds2:?}"
+    );
+    assert!(
+        matches!(
+            kb.active_panel(),
+            ActivePanel::Catalog {
+                kind: crate::panel::CatalogKind::Symbols,
+                locked: true,
+                ..
+            }
+        ),
+        "符号面板锁定时点选后应保持打开"
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }

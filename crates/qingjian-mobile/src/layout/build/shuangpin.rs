@@ -80,10 +80,10 @@ pub(in crate::layout) fn build_shuangpin(
 
     let uses_semicolon = scheme.uses_semicolon();
     let microsoft = scheme.key() == "microsoft";
-    let middle_chars = if uses_semicolon && !microsoft {
-        "asdfghjkl;"
+    let (middle_chars, middle_hints) = if uses_semicolon && !microsoft {
+        ("asdfghjkl;", format!("{MIDDLE_HINTS_ZH}："))
     } else {
-        "asdfghjkl"
+        ("asdfghjkl", MIDDLE_HINTS_ZH.to_owned())
     };
     let shift_key = if uses_semicolon && microsoft {
         make_sp_key(';', Some('⇧'), 1.5, KeyAction::SemicolonShift)
@@ -105,7 +105,7 @@ pub(in crate::layout) fn build_shuangpin(
 
     let rows = vec![
         sp_row("qwertyuiop", TOP_HINTS),
-        sp_row(middle_chars, MIDDLE_HINTS_ZH),
+        sp_row(middle_chars, &middle_hints),
         row2,
         build_qwerty_bottom_row(metrics, spec),
     ];

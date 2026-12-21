@@ -171,9 +171,10 @@ uint32_t qj_mobile_set_language(
     uint8_t keep_chinese
 );
 
+/* thumb_side: 0=标准, 1=左手便捷, 2=右手便捷 */
 void qj_mobile_set_layout_prefs(
     QjMobileHandle *handle,
-    uint8_t left_thumb,
+    uint8_t thumb_side,
     uint8_t long_press_upper
 );
 

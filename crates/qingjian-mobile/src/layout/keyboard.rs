@@ -71,8 +71,8 @@ pub struct KeyboardLayout {
     /// 九宫格 / 数字键盘左侧栏容器区域 `(x, y, width, height)`；全键盘为 `None`。
     pub side_bounds: Option<SideBounds>,
 
-    /// 是否启用左手单手排布（影响目录面板分类栏与返回键位置）。
-    pub left_thumb: bool,
+    /// 面板常用手排布（影响目录面板分类栏、候选展开操作列与各面板表头返回键位置）。
+    pub thumb_side: crate::layout::ThumbSide,
 }
 
 impl KeyboardLayout {
@@ -139,7 +139,7 @@ impl KeyboardLayout {
             strip_height_px,
             keys,
             side_bounds,
-            left_thumb: spec.left_thumb,
+            thumb_side: spec.thumb_side,
         }
     }
 

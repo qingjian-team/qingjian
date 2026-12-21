@@ -240,9 +240,9 @@ pub(in crate::panel) fn draw_catalog_panel(
             geom.side.h,
             palette.function_key,
         );
-        let side_slots = catalog_side_rects(geom.side, geom.left_column);
-        let first = usize::from(!geom.left_column);
-        if !geom.left_column {
+        let side_slots = catalog_side_rects(geom.side, geom.side_column);
+        let first = usize::from(!geom.side_column);
+        if !geom.side_column {
             let r = side_slots[0];
             let style = text_style(
                 16.0,
@@ -293,7 +293,7 @@ pub(in crate::panel) fn draw_catalog_panel(
         .iter()
         .position(|&idx| idx == category_idx)
         .unwrap_or(0);
-    if geom.left_column {
+    if geom.side_column {
         canvas.fill_rect(
             geom.bottom_tabs.x,
             geom.bottom_tabs.y,
@@ -311,7 +311,7 @@ pub(in crate::panel) fn draw_catalog_panel(
             scale,
             palette,
         );
-        if let Some(back) = geom.left_back {
+        if let Some(back) = geom.column_back {
             canvas.fill_rect(
                 back.x + 12.0 * scale,
                 back.y,

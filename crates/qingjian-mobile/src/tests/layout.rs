@@ -3,7 +3,7 @@
 use bamboo_slip::{TouchEvent, TouchPhase};
 
 use crate::panel::{ActivePanel, CatalogKind};
-use crate::{KeyAction, KeyboardMode, ShellCommand, SurfaceMetrics};
+use crate::{KeyAction, KeyboardMode, ShellCommand, SurfaceMetrics, ThumbSide};
 
 use super::{find_key_center, sample_keyboard, tap_at};
 
@@ -192,7 +192,7 @@ fn japanese_romaji_symbols_subpage_and_left_thumb_catalog() {
         "默认排布符号分类栏应在底部横排: y={}",
         default_first_cat.y
     );
-    kb.set_left_thumb(true);
+    kb.set_thumb_side(ThumbSide::Left);
     kb.set_panel(ActivePanel::catalog(CatalogKind::Symbols));
     let left_rail_nodes = kb.accessibility_nodes();
     let left_first_cat = left_rail_nodes

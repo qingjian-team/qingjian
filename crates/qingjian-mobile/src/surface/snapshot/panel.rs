@@ -1,7 +1,7 @@
 //! 覆盖面板快照。
 
 use crate::gesture::ChoicePopupSig;
-use crate::layout::KeyboardMode;
+use crate::layout::{KeyboardMode, ThumbSide};
 use crate::panel::{CatalogKind, EditTile, QuickToggles, ToolbarTool};
 use crate::session::InputLanguage;
 use crate::theme::MobilePalette;
@@ -31,7 +31,7 @@ pub(in crate::surface) struct PanelSnapshot {
     pub(in crate::surface) voice_sig: (bool, bool, u8, u64),
     pub(in crate::surface) primary_mode: KeyboardMode,
     pub(in crate::surface) language: InputLanguage,
-    pub(in crate::surface) left_thumb: bool,
+    pub(in crate::surface) thumb_side: ThumbSide,
     pub(in crate::surface) palette: MobilePalette,
     pub(in crate::surface) width_px: u32,
     pub(in crate::surface) height_px: u32,

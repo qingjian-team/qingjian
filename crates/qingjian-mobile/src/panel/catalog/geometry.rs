@@ -1,6 +1,6 @@
 //! 符号与表情面板的整体几何。
 
-use crate::layout::KeyboardLayout;
+use crate::layout::{KeyboardLayout, ThumbSide};
 use crate::panel::CatalogKind;
 use crate::panel::catalog::layout::CATALOG_BOTTOM_KEY_PT;
 use crate::panel::catalog::layout::CATALOG_BOTTOM_PT;
@@ -9,12 +9,12 @@ use crate::panel::rect::PanelRect;
 
 pub(in crate::panel) struct CatalogGeometry {
     pub(in crate::panel) symbols: bool,
-    pub(in crate::panel) left_column: bool,
+    pub(in crate::panel) side_column: bool,
     pub(in crate::panel) grid: PanelRect,
     pub(in crate::panel) side: PanelRect,
     pub(in crate::panel) bottom_tabs: PanelRect,
     pub(in crate::panel) bottom_key: PanelRect,
-    pub(in crate::panel) left_back: Option<PanelRect>,
+    pub(in crate::panel) column_back: Option<PanelRect>,
 }
 
 pub(in crate::panel) fn catalog_geometry(
@@ -28,13 +28,24 @@ pub(in crate::panel) fn catalog_geometry(
     let bottom_h = CATALOG_BOTTOM_PT * scale;
     let bottom_key_w = CATALOG_BOTTOM_KEY_PT * scale;
     let symbols = kind == CatalogKind::Symbols;
-    let left_column = symbols && layout.left_thumb;
+    let side_column = symbols && layout.thumb_side != ThumbSide::None;
     let side_w = w / CATALOG_SIDE_FRACTION;
 
-    if left_column {
+    if side_column {
+        let right_thumb = layout.thumb_side == ThumbSide::Right;
+        let tabs_x = if right_thumb {
+            (w - side_w).max(0.0)
+        } else {
+            0.0
+        };
+        let action_x = if right_thumb {
+            0.0
+        } else {
+            (w - side_w).max(0.0)
+        };
         CatalogGeometry {
             symbols,
-            left_column,
+            side_column,
             grid: PanelRect {
                 x: side_w,
                 y: 0.0,
@@ -42,13 +53,13 @@ pub(in crate::panel) fn catalog_geometry(
                 h,
             },
             side: PanelRect {
-                x: w - side_w,
+                x: action_x,
                 y: 0.0,
                 w: side_w,
                 h,
             },
             bottom_tabs: PanelRect {
-                x: 0.0,
+                x: tabs_x,
                 y: 0.0,
                 w: side_w,
                 h: (h - bottom_h).max(1.0),
@@ -59,8 +70,8 @@ pub(in crate::panel) fn catalog_geometry(
                 w: 0.0,
                 h: 0.0,
             },
-            left_back: Some(PanelRect {
-                x: 0.0,
+            column_back: Some(PanelRect {
+                x: tabs_x,
                 y: (h - bottom_h).max(0.0),
                 w: side_w,
                 h: bottom_h,
@@ -69,7 +80,7 @@ pub(in crate::panel) fn catalog_geometry(
     } else if symbols {
         CatalogGeometry {
             symbols,
-            left_column,
+            side_column,
             grid: PanelRect {
                 x: 0.0,
                 y: 0.0,
@@ -94,12 +105,12 @@ pub(in crate::panel) fn catalog_geometry(
                 w: bottom_key_w,
                 h: bottom_h,
             },
-            left_back: None,
+            column_back: None,
         }
     } else {
         CatalogGeometry {
             symbols,
-            left_column,
+            side_column,
             grid: PanelRect {
                 x: 0.0,
                 y: header_h,
@@ -124,7 +135,7 @@ pub(in crate::panel) fn catalog_geometry(
                 w: bottom_key_w,
                 h: bottom_h,
             },
-            left_back: None,
+            column_back: None,
         }
     }
 }

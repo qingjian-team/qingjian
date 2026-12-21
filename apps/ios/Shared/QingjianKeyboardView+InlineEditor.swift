@@ -225,6 +225,9 @@ extension QingjianKeyboardView {
             guard let self else { return }
             self.delegate?.keyboard(self, commitImagePath: imgPath)
             self.dismissImagePreview()
+            if let handle = self.handle, qj_mobile_close_panel(handle) != 0 {
+                self.renderIfNeeded(force: false)
+            }
         }
         addSubview(overlay)
         imagePreviewOverlay = overlay
