@@ -60,6 +60,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] punct_commits` | 输入法切换 → 标点先上屏候选 | `true` / `false` |
 | `[general] menubar_indicator` | 输入法切换 → 菜单栏 → 显示中 / 英状态项 | `true`（缺省）/ `false`，隐藏菜单栏的「中 / 英」状态项（仅 macOS） |
 | `[general] preedit` | 外观 → 拼音显示位置 | `both`、`inline`、`window` |
+| `[general] grid_page_keys_by_row` | 外观 → 矩阵展开后翻页键逐行移动（不翻整屏） | `true` / `false`（缺省）；横排矩阵已展开时翻页键改为每次上下移动一行而不是一次翻一整屏（macOS、Windows） |
 | `[general] page_keys` | 快捷键 → 翻页键 | `"[]"`、`",."`、`"-="` |
 | `[shortcut] extra_page_keys` | 快捷键 → 额外翻页键 | 列表，如 `["[]", ",.", "-="]`，缺省为空 |
 | `[shortcut] extra_candidate_navigation` | 快捷键 → Emacs 风格候选键（macOS） | `false`（默认）或 `true` |

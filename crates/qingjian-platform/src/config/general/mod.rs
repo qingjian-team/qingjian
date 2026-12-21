@@ -90,6 +90,10 @@ pub struct GeneralConfig {
     /// 缺省关：翻页键照旧整页翻（#805）。
     pub grid_page_keys: bool,
 
+    /// 矩阵展开后翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）每次逐行移动，而不是一次翻一整屏（#846）。
+    /// 缺省关：展开后翻页键一次翻一屏（6 行）。
+    pub grid_page_keys_by_row: bool,
+
     /// 竖排的候选窗口放在光标上方时（下方放不下）候选倒着排，1 在最下面、紧挨输入行。缺省关：1 总在最上面。
     pub vertical_reverse_above: bool,
 
@@ -325,6 +329,7 @@ impl Default for GeneralConfig {
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,
+            grid_page_keys_by_row: false,
             vertical_reverse_above: false,
             renderer: CandidateRenderer::default(),
             font: String::new(),

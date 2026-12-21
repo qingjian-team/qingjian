@@ -52,6 +52,7 @@ The macOS and Windows versions are in beta with nearly the same features; keys f
 | Custom themes | ✓ | ✓ | — | — |
 | Expanding horizontal layout into rows | ✓ | ✓ | — | — |
 | Paging keys expand horizontal layout | ✓ | ✓ | — | — |
+| Page keys step one row when expanded | ✓ | ✓ | — | — |
 | Tones on the pinyin line | ✓ | ✓ | — | — |
 | Floating status bar | — | ✓ | — | — |
 

@@ -310,7 +310,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 贴着输入行摆时按 `Rendered::visible_overhang` 避让投影：只算看得见的那几行，按位图留边算会隔出一行空白（#757）。`Rendered::hits` 是点击区域，壳只在这些区域收鼠标、其余穿透。
 - 拼音行另出 `Rendered.preedit`（各字之间那道缝的 x），壳点拼音行时按最近的缝调 Core 的 `move_cursor_to_marked` 挪光标（Android；九宫格挪光标的读法保留见 core `nine_key`）。
 - 候选文字显示截断在 `renderer/build/clip.rs`（换行画成 `↵`、超宽加「…」），只改画出来的，壳按序号上屏不受影响。次选差异字 `Row::diff` 只在主题写了 `diff` 颜色时分色；Windows 的 GDI 退路不画。
-- 横排矩阵：视口在 Core `candidate::layout::Grid`，方向键走法在 `candidate::arrows::route`（两个壳只记焦点、执行它给的动作）；`[general] horizontal_grid` 与 `grid_page_keys`（#805）缺省关。
+- 横排矩阵：视口在 Core `candidate::layout::Grid`，方向键走法在 `candidate::arrows::route`（两个壳只记焦点、执行它给的动作）；`[general] horizontal_grid`、`grid_page_keys`（#805）与 `grid_page_keys_by_row`（#846）缺省关。
 - 字体（坑最多的一块）：
   - fontdb 按平台清单只加载几个字体文件、不扫系统；文件要过轮廓检查（`glyf` / `CFF ` / `CFF2`）。macOS 26+ 的苹方是私有 `hvgl` 轮廓，swash 读不出，跳过、简体回退到 Songti.ttc。
   - 清单之外的字靠按需回退（`text/fallback.rs`）：整形出 `glyph_id == 0` 时问一次系统回退链（macOS `CTFontCreateForString`，含用户自装字体；Windows `IDWriteFontFallback::MapCharacters` 只认系统按文字预设的名单，它给的字体画不出时再在系统字体集合里找第一个有这个字的，用户自装的补充字库靠这一步），能画的字体文件装进 fontdb 重新整形；每个字只问一次（正负都缓存），换 locale 或装新字体时清掉。macOS 上回退到 `hvgl` 字体（扩展 G 生僻字在 PingFangUI.ttc 里）时这个字交给 CoreText 测宽、画位图贴在基线上。

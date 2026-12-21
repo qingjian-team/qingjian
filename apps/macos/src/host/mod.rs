@@ -254,6 +254,9 @@ pub struct Host {
     /// 横排时翻页键也把单行展开成矩阵（配置 `[general] grid_page_keys`，缺省关）。
     pub grid_page_keys: bool,
 
+    /// 横排矩阵展开后翻页键每次逐行移动而不是翻整屏（配置 `[general] grid_page_keys_by_row`，缺省关）。
+    pub grid_page_keys_by_row: bool,
+
     /// 候选高亮由哪对方向键移动（配置 `[shortcut] highlight_keys`）。
     pub highlight_keys: HighlightKeys,
 

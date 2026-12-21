@@ -223,6 +223,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             reverse_above: false,
             horizontal_grid: false,
             grid_page_keys: false,
+            grid_page_keys_by_row: false,
             highlight_keys: HighlightKeys::default(),
             extra_candidate_navigation: false,
             english_candidates: true,

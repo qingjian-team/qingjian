@@ -158,6 +158,7 @@ impl Host {
             self.grid_page_keys = config.general.grid_page_keys;
             self.session.collapse();
         }
+        self.grid_page_keys_by_row = config.general.grid_page_keys_by_row;
         self.window.set_font(config.active_font());
         self.themes.refresh();
         self.window.set_render_theme(self.render_theme(&config));

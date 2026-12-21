@@ -36,6 +36,8 @@ pub enum Feature {
     HorizontalGrid,
     /// 横排时翻页键也展开成多行。
     GridPageKeys,
+    /// 横排矩阵展开后翻页键逐行移动。
+    GridPageKeysByRow,
     /// 组句时上屏候选与上屏字母的键可以换。
     CommitKeys,
     /// macOS 回车优先上屏译词。
@@ -95,7 +97,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -110,6 +112,7 @@ impl Feature {
         Self::MenubarIndicator,
         Self::HorizontalGrid,
         Self::GridPageKeys,
+        Self::GridPageKeysByRow,
         Self::CommitKeys,
         Self::EnterTranslation,
         Self::ExtraPageKeys,
@@ -178,6 +181,7 @@ impl Feature {
             Self::MenubarIndicator => [Yes, No, No],
             Self::HorizontalGrid => [Yes, Yes, Todo],
             Self::GridPageKeys => [Yes, Yes, Todo],
+            Self::GridPageKeysByRow => [Yes, Yes, Todo],
             // macOS 的空格走 insertText、回车走 insertNewline:，要另接
             Self::CommitKeys => [Todo, Yes, Yes],
             Self::EnterTranslation => [Yes, Todo, Todo],
@@ -237,6 +241,7 @@ impl Feature {
             Self::MenubarIndicator => "菜单栏中 / 英状态项",
             Self::HorizontalGrid => "横排时 ↑ / ↓ 展开成多行",
             Self::GridPageKeys => "横排时翻页键展开成多行",
+            Self::GridPageKeysByRow => "横排矩阵展开后翻页键逐行移动",
             Self::CommitKeys => "上屏键自定义",
             Self::EnterTranslation => "回车优先上屏译词",
             Self::ExtraPageKeys => "额外翻页键",
@@ -339,6 +344,7 @@ impl Feature {
             | Self::StatusBar
             | Self::HorizontalGrid
             | Self::GridPageKeys
+            | Self::GridPageKeysByRow
             | Self::ApiUsage
             | Self::ExperimentalModels
             | Self::ZhiyiAutoTier
