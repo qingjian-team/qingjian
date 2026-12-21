@@ -272,12 +272,18 @@ impl Engine {
         let mut forgotten = match candidate.kind {
             CandidateKind::Chinese
             | CandidateKind::Code
-            | CandidateKind::Cloud
             | CandidateKind::Sentence
             | CandidateKind::Generated => self.learner.forget(&candidate.text),
+            CandidateKind::Cloud => {
+                let mut f = self.learner.forget(&candidate.text);
+                self.learner.block_cloud(&candidate.text);
+                f.cloud_blocked = true;
+                f
+            }
             CandidateKind::English => Forgotten {
                 user_word: self.learner.forget_english(&candidate.text),
                 learning: false,
+                cloud_blocked: false,
             },
             CandidateKind::Shortcut
             | CandidateKind::Custom(_)
@@ -299,6 +305,26 @@ impl Engine {
             tracing::debug!(text = %candidate.text, ?forgotten, "删除候选");
         }
         forgotten
+    }
+
+    /// 这个候选是否存在可忘掉的用户词或学习记录（供移动端长按区分「删除」与「降权」）。
+    pub fn has_learning_record(&self, candidate: &Candidate) -> bool {
+        match candidate.kind {
+            CandidateKind::Cloud => true,
+            CandidateKind::Chinese
+            | CandidateKind::Code
+            | CandidateKind::English
+            | CandidateKind::Sentence
+            | CandidateKind::Generated => {
+                let text = self.stored_text(candidate);
+                self.learner.has_learning(&text) || self.learner.weight(&text) > 0
+            }
+            CandidateKind::Shortcut
+            | CandidateKind::Custom(_)
+            | CandidateKind::Emoji
+            | CandidateKind::Kaomoji
+            | CandidateKind::Symbol => false,
+        }
     }
 
     /// 把学习数据与输入日志落盘。壳在停用输入法时调，激活期间也可以定时调（进程被杀时少丢）：

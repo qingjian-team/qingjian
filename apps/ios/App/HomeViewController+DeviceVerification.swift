@@ -27,17 +27,21 @@ extension HomeViewController {
         let savedLayout = SharedStore.keyboardLayout
         let savedLang = SharedStore.language
         let savedTrad = SharedStore.traditional
+        let savedHapticLevel = SharedStore.hapticLevel
         let userDir = SharedStore.userDataDirectory()
         let clipFile = userDir?.appendingPathComponent("clipboard.jsonl")
         let phraseFile = userDir?.appendingPathComponent("phrases.tsv")
+        let demotedFile = userDir?.appendingPathComponent("user-demoted.tsv")
         let clipBackup = clipFile.flatMap { try? Data(contentsOf: $0) }
         let phraseBackup = phraseFile.flatMap { try? Data(contentsOf: $0) }
+        let demotedBackup = demotedFile.flatMap { try? Data(contentsOf: $0) }
 
         defer {
             SharedStore.heightPercent = savedHeight
             SharedStore.keyboardLayout = savedLayout
             SharedStore.language = savedLang
             SharedStore.traditional = savedTrad
+            SharedStore.hapticLevel = savedHapticLevel
             if let clipFile {
                 if let clipBackup {
                     try? clipBackup.write(to: clipFile, options: .atomic)
@@ -52,6 +56,13 @@ extension HomeViewController {
                     try? FileManager.default.removeItem(at: phraseFile)
                 }
             }
+            if let demotedFile {
+                if let demotedBackup {
+                    try? demotedBackup.write(to: demotedFile, options: .atomic)
+                } else {
+                    try? FileManager.default.removeItem(at: demotedFile)
+                }
+            }
             embeddedKeyboard.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: savedTrad)
         }
 
@@ -60,6 +71,7 @@ extension HomeViewController {
         SharedStore.language = "CHINESE"
         SharedStore.traditional = false
         SharedStore.heightPercent = 100
+        SharedStore.hapticLevel = 2
         syncPreferencesToEmbedded()
 
         let kb = embeddedKeyboard
@@ -489,6 +501,90 @@ extension HomeViewController {
             drift < 3.0 && kb.debugClipThumbCacheCount == 0 && fpAfterMemWarn < peakFp,
             String(format: "c1=%.2fMB c10=%.2fMB drift=%+.2fMB peak=%.2fMB offscreen_memwarn=%.2fMB recover=%.2fMB", cycleFps.first ?? 0, cycleFps.last ?? 0, drift, peakFp, fpAfterMemWarn, fpAfterRecover)
         )
+
+        // 6A: 上屏后联想出现时，首次退格直接收起联想并删掉刚上屏的字（issue #1344）
+        let savedFollowUps = SharedStore.followUps
+        SharedStore.followUps = true
+        syncPreferencesToEmbedded()
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["n", "i"] { _ = tapKey(ch) }
+        _ = tapKey("空格")
+        for ch in ["h", "a", "o"] { _ = tapKey(ch) }
+        _ = tapKey("空格")
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["n", "i"] { _ = tapKey(ch) }
+        _ = tapKey("空格")
+        let committedBeforeBs = textView.text ?? ""
+        let followUpsShown = !kb.debugNodeRects().filter { $0.role == "candidate" }.isEmpty
+        _ = tapKey("删除")
+        let textAfterOneBs = textView.text ?? ""
+        let followUpsCleared = kb.debugNodeRects().filter { $0.role == "candidate" }.isEmpty
+        SharedStore.followUps = savedFollowUps
+        check(
+            "6A_followup_backspace_1344",
+            !committedBeforeBs.isEmpty && followUpsShown && textAfterOneBs.isEmpty && followUpsCleared,
+            "before='\(committedBeforeBs)' followUps=\(followUpsShown) after='\(textAfterOneBs)' cleared=\(followUpsCleared)"
+        )
+
+        // 6B: 未学过的系统词库词长按降权 + 候选展开网格长按菜单（issue #1018）
+        let savedLearnForDemote = SharedStore.learningLanguage
+        SharedStore.learningLanguage = "off"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["t", "i", "a", "n", "q", "i"] { _ = tapKey(ch) }
+        let candsBefore = kb.debugNodeRects().filter { $0.role == "candidate" }
+        var stripDemoteOk = false
+        var stripDemoteDetail = "no_candidate"
+        if let second = candsBefore.first(where: { $0.label == "天启" }) ?? candsBefore.dropFirst().first {
+            let cx = second.x + second.w * 0.5
+            let cy = second.y + second.h * 0.5
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 401, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: cx, yPx: cy, timeMs: t)
+            t += 450
+            let hold = kb.debugTick(nowMs: t)
+            let popupY = 62.0 * scale + 25.0 * scale
+            t += 40
+            _ = kb.debugSendTouch(pointerId: 401, phase: QjTouchPhase(QJ_TOUCH_MOVE), xPx: cx, yPx: popupY, timeMs: t)
+            t += 40
+            _ = kb.debugSendTouch(pointerId: 401, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: cx, yPx: popupY, timeMs: t)
+            let notice = kb.debugBannerText ?? ""
+            let demotedContent = demotedFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            stripDemoteOk = (hold.haptic & UInt8(QJ_HAPTIC_HOLD)) != 0
+                && notice.contains(second.label)
+                && demotedContent.contains(second.label)
+            stripDemoteDetail = "word='\(second.label)' notice='\(notice.trimmingCharacters(in: .whitespaces))' persisted=\(demotedContent.contains(second.label))"
+        }
+        // 打开候选展开网格并长按第一格验证展开页长按气泡
+        var gridLongPressOk = false
+        var gridDetail = "no_expand"
+        if let expand = kb.debugNodeRects().first(where: { $0.label.contains("展开") }) {
+            let ex = expand.x + expand.w * 0.5
+            let ey = expand.y + expand.h * 0.5
+            t += 60
+            _ = kb.debugSendTouch(pointerId: 402, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: ex, yPx: ey, timeMs: t)
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 402, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: ex, yPx: ey, timeMs: t)
+            if let gridCand = kb.debugNodeRects().first(where: { $0.role == "candidate" }) {
+                let gx = gridCand.x + gridCand.w * 0.5
+                let gy = gridCand.y + gridCand.h * 0.5
+                t += 60
+                _ = kb.debugSendTouch(pointerId: 403, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: gx, yPx: gy, timeMs: t)
+                t += 450
+                let hold = kb.debugTick(nowMs: t)
+                gridLongPressOk = (hold.haptic & UInt8(QJ_HAPTIC_HOLD)) != 0 && hold.needs_render != 0
+                gridDetail = "gridWord='\(gridCand.label)' hold_haptic=\(hold.haptic) needs_render=\(hold.needs_render)"
+                t += 30
+                _ = kb.debugSendTouch(pointerId: 403, phase: QjTouchPhase(QJ_TOUCH_CANCEL), xPx: gx, yPx: gy, timeMs: t)
+            }
+            kb.debugClosePanel()
+        }
+        SharedStore.learningLanguage = savedLearnForDemote
+        kb.suspendSession()
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check("6B_demote_and_grid_longpress_1018", stripDemoteOk && gridLongPressOk, "\(stripDemoteDetail) | \(gridDetail)")
 
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")
         fflush(stdout)

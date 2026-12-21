@@ -120,6 +120,9 @@ pub struct MobileKeyboard {
     /// 工具栏 / 展开按钮按下追踪（防止按下就触发又重复在抬手触发）。
     strip_button_pointer: Option<u64>,
 
+    /// 候选条按下那一刻锁定的候选 `(pointer_id, index, word)`，防止按下到抬手间候选变动造成误选（issue #1330）。
+    strip_press_candidate: Option<(u64, usize, String)>,
+
     /// 拼音行拖动移光标状态 `(pointer_id, last_caret)`。
     preedit_drag: Option<(u64, Option<usize>)>,
 
@@ -173,6 +176,9 @@ pub struct MobileKeyboard {
 
     /// Emoji 面板长按待触发肤色气泡 `(pointer_id, emoji, down_x, down_y, down_ms)`。
     emoji_long_press: Option<(u64, String, f32, f32, u64)>,
+
+    /// 候选展开网格长按待触发候选菜单 `(pointer_id, candidate_index, down_x, down_y, down_ms)`（issue #1018）。
+    grid_candidate_long_press: Option<(u64, usize, f32, f32, u64)>,
 
     /// 面板内可连发按键（编辑板方向键/删键、目录面板删键）的长按连发状态。
     panel_repeat: Option<PanelRepeat>,
@@ -280,6 +286,7 @@ impl MobileKeyboard {
             clipboard_cache: ClipboardData::default(),
             panel_drag: None,
             strip_button_pointer: None,
+            strip_press_candidate: None,
             preedit_drag: None,
             choice_popup: None,
             toolbar_tools: ToolbarTool::DEFAULT.to_vec(),
@@ -298,6 +305,7 @@ impl MobileKeyboard {
             base_direct_input: false,
             voice_hold_pointer: None,
             emoji_long_press: None,
+            grid_candidate_long_press: None,
             panel_repeat: None,
             clip_image_long_press: None,
             clip_preview_pointer: None,
@@ -331,6 +339,11 @@ impl MobileKeyboard {
     /// 当前输入会话只读引用。
     pub fn session(&self) -> &InputSession {
         &self.session
+    }
+
+    #[cfg(test)]
+    pub(crate) fn session_mut(&mut self) -> &mut InputSession {
+        &mut self.session
     }
 
     /// 当前应同步到宿主 `setComposingText` 的组合预览串（拆词面板打开时返回当前选词预览，否则返回会话拼音串）。

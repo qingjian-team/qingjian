@@ -99,6 +99,26 @@ fn demotions_add_up_undo_and_round_trip() {
 }
 
 #[test]
+fn cloud_blocked_words_round_trip() {
+    let dir = std::env::temp_dir().join("qingjian-user-cloud-blocked-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("user.tsv");
+    let _ = std::fs::remove_file(dir.join(USER_CLOUD_BLOCKED_FILE));
+
+    let mut learner = FrequencyLearner::from_path(&path).unwrap();
+    assert!(learner.block_cloud("天琦"));
+    assert!(!learner.block_cloud("天琦"));
+    assert!(learner.is_cloud_blocked("天琦"));
+    assert!(!learner.is_cloud_blocked("今天天气真好"));
+    learner.flush();
+
+    let reloaded = FrequencyLearner::from_path(&path).unwrap();
+    assert_eq!(reloaded.cloud_blocked_count(), 1);
+    assert!(reloaded.is_cloud_blocked("天琦"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn unrecord_reverses_each_kind_of_record() {
     let mut learner = FrequencyLearner::default();
     let candidate = Candidate {

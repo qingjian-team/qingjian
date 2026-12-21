@@ -9,8 +9,10 @@ mod language;
 mod refresh;
 mod typing;
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use qingjian_core::{
     CandidateList, Engine, Language, RomajiComposer, ShapeDecoder, ShuangpinScheme,
@@ -28,6 +30,9 @@ const MAX_CANDIDATES: usize = 60;
 
 /// 上屏后候选条最多展示几个下一词联想（与安卓 `FOLLOW_UP_COUNT` 同值）。
 const FOLLOW_UP_COUNT: usize = 8;
+
+/// 晚到云联想插入后的误触保护期（ms）：刚出现瞬间落下的点击忽略，不误选也不正向学习（issue #1330）。
+const CLOUD_TAP_GUARD: Duration = Duration::from_millis(350);
 
 fn tail_chars(text: &str, max_chars: usize) -> &str {
     match text.char_indices().rev().nth(max_chars) {
@@ -160,6 +165,9 @@ pub struct InputSession {
     /// 云端整句补全插进候选列表的位置（选中走 `accept_prediction`）。
     sentence_at: Option<usize>,
 
+    /// 最近一次自动云联想插入的时间戳与候选下标范围（用于短保护期防刚出现就被误点学习，issue #1330）。
+    cloud_inserted: Option<(Instant, Range<usize>)>,
+
     /// 本段组句已上报给 `engine.note_displayed` 的候选下标快照（避免重复克隆与计数）。
     last_noted_indices: Vec<usize>,
 
@@ -233,6 +241,7 @@ impl InputSession {
             tools_open: false,
             surrounding: None,
             sentence_at: None,
+            cloud_inserted: None,
             last_noted_indices: Vec::new(),
             swipe_decoder: Box::new(ShapeDecoder),
             swipe_pinyin: OnceLock::new(),
@@ -253,6 +262,18 @@ impl InputSession {
     /// 是否处于隐私禁止学习态。
     pub fn private_input(&self) -> bool {
         self.private_input
+    }
+
+    /// 第 `index` 个候选是否正处于刚插入云联想的误触保护期内（issue #1330）。
+    pub fn is_cloud_tap_guarded(&self, index: usize) -> bool {
+        self.cloud_inserted
+            .as_ref()
+            .is_some_and(|(at, range)| range.contains(&index) && at.elapsed() < CLOUD_TAP_GUARD)
+    }
+
+    #[cfg(test)]
+    pub fn expire_cloud_tap_guard(&mut self) {
+        self.cloud_inserted = None;
     }
 
     /// 是否正在组句（拼音或日语罗马音缓冲非空）。

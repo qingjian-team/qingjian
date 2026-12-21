@@ -32,6 +32,7 @@ At the top:
 | `user-code-words.tsv` | Automatic code phrases by scheme (scheme key, word, code) | Consecutive words and codes |
 | `user-choices.tsv` | Words picked for a given stretch of pinyin | Pinyin and words you picked |
 | `user-demoted.tsv` | Words demoted from the candidate right-click menu (which letters, which word, how many times) | Pinyin and words |
+| `user-cloud-blocked.tsv` | Deleted cloud suggestions, which cloud suggestions no longer offer | Words and sentences |
 | `user-days.tsv` and other `*-days.tsv` | When the entries in the tables above were last used | No |
 | `user-english.tsv` | English words committed as typed | English words |
 | `user-typos.tsv` | Spelling corrections you accepted (what you typed and what you meant) | Pinyin syllables |

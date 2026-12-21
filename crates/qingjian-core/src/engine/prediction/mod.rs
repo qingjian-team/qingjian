@@ -31,7 +31,8 @@ pub use script::translation_target;
 pub use surrounding_text::SurroundingText;
 
 use super::{
-    Engine, MIN_PREDICTION_LETTERS, PREDICTION_CANDIDATE_HINTS, SENTENCE_WORD_MAX_CHARS, query,
+    Engine, Learner, MIN_PREDICTION_LETTERS, PREDICTION_CANDIDATE_HINTS, SENTENCE_WORD_MAX_CHARS,
+    query,
 };
 use crate::candidate::Candidate;
 use crate::engine::commit::LastCommit;
@@ -439,6 +440,17 @@ impl Engine {
             if let Some(pending) = self.pending_predictions.remove(&prediction.sequence) {
                 if self.answer_panel_translation(prediction.sequence, &prediction.sentence) {
                     continue;
+                }
+                // 屏蔽词与云联想删除表对非翻译类云端返回一律生效（issue #1331）
+                if !is_translation(pending.kind) {
+                    let suppressed = |text: &str| {
+                        self.blocked.iter().any(|word| text.contains(word.as_str()))
+                            || self.learner.is_cloud_blocked(text)
+                    };
+                    prediction.words.retain(|word| !suppressed(&word.text));
+                    if prediction.sentence.as_deref().is_some_and(suppressed) {
+                        prediction.sentence = None;
+                    }
                 }
                 // 问字的答案、翻译的译文和敲的拼音本来就对不上，只有组句联想的云端词要校验
                 if pending.kind == PredictionKind::Question {

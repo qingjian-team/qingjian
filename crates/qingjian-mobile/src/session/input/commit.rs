@@ -1,7 +1,7 @@
 //! 上屏：选候选与译词、上屏符号与原样文字、语音结果、落定与回车，候选的释义与遗忘。
 
-use qingjian_core::PairEdit;
 use qingjian_core::shortcut::expression_char;
+use qingjian_core::{CandidateKind, PairEdit};
 
 use crate::layout::KeyboardMode;
 use crate::session::ShellCommand;
@@ -253,21 +253,61 @@ impl InputSession {
             .collect()
     }
 
-    /// 第 `index` 个候选是否可忘掉/删除（用户词、学过的词；词库内置未学词与云整句不可删）。
-    pub fn candidate_forgettable(&self, index: usize) -> bool {
-        if self.kana.is_some() || self.sentence_at == Some(index) {
-            return false;
+    /// 第 `index` 个候选长按气泡末尾的操作按钮文案 `(主文案, 副说明)`：
+    /// - 云联想词/整句：删除（不再推荐），写入本地云端屏蔽表（issue #1331）
+    /// - 已有用户词/学习记录：删除（不再优先），忘掉学习
+    /// - 未学过的系统词库词：降权（往后挪），写入本地降权表（issue #1018）
+    pub fn candidate_action_label(&self, index: usize) -> Option<(&'static str, &'static str)> {
+        if self.kana.is_some() {
+            return None;
         }
-        self.raw_candidates
-            .items
-            .get(index)
-            .is_some_and(|candidate| candidate.kind.forgettable())
+        let candidate = self.raw_candidates.items.get(index)?;
+        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(index) {
+            Some(("删除", "不再推荐"))
+        } else if candidate.kind.forgettable() && self.engine.has_learning_record(candidate) {
+            Some(("删除", "不再优先"))
+        } else if self.engine.demotable(candidate) {
+            Some(("降权", "往后挪"))
+        } else {
+            None
+        }
     }
 
-    /// 遗忘/删除第 `index` 个候选的学习记录或用户词，返回可展示给用户的提示文案。
+    /// 第 `index` 个候选是否支持长按删除或降权。
+    pub fn candidate_forgettable(&self, index: usize) -> bool {
+        self.candidate_action_label(index).is_some()
+    }
+
+    /// 遗忘/删除或降权第 `index` 个候选，返回可展示给用户的提示文案并立即落盘。
     pub fn forget_candidate(&mut self, index: usize) -> Option<String> {
         let candidate = self.raw_candidates.items.get(index)?.clone();
+        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(index) {
+            let forgotten = self.engine.forget(&candidate);
+            let notice = forgotten.describe(&candidate.text);
+            self.engine.flush_learning();
+            self.raw_candidates.items.remove(index);
+            self.sentence_at = match self.sentence_at {
+                Some(at) if at == index => None,
+                Some(at) if at > index => Some(at - 1),
+                other => other,
+            };
+            self.cloud_inserted = None;
+            self.rebuild_display_candidates();
+            return (!notice.is_empty()).then_some(notice);
+        }
         let forgotten = self.engine.forget(&candidate);
+        if !forgotten.is_nothing() {
+            let notice = forgotten.describe(&candidate.text);
+            self.engine.flush_learning();
+            self.refresh();
+            return (!notice.is_empty()).then_some(notice);
+        }
+        if self.engine.demotable(&candidate) {
+            self.engine.demote(&candidate);
+            self.engine.flush_learning();
+            self.refresh();
+            return Some(format!("已降低「{}」的优先级", candidate.text));
+        }
         let notice = forgotten.describe(&candidate.text);
         self.refresh();
         (!notice.is_empty()).then_some(notice)

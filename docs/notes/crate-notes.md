@@ -170,7 +170,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 用户侧落盘。各表的格式、上限与常数依据在各自类型的 `///` 里；与排序相关的常数（`CHOICE_TIERS`、`WORDS_BEFORE_ALL_SINGLE_CHARS`、`USER_WORDS_BEFORE_SINGLES` 等）在 core 的 `ranking/`、`engine/query/phonetic/` 与 `engine/choice/`。
 
 - `FrequencyLearner` 的各张表：`user.tsv`（选择次数）、`user-choices.tsv`（按输入串记的选择）、`user-words.tsv`（用户词，主词库同格式）、`user-english.tsv`（个人英文词）、
-  `user-typos.tsv`（个人敲错表）、`user-ngram.tsv`（个人二元 + 三元，整句与词级排序里与静态模型插值）、`user-demoted.tsv`（右键降权，私密与关学习时照记）、`learning/user-code-words.tsv`（形码自造词，按方案分）。
+  `user-typos.tsv`（个人敲错表）、`user-ngram.tsv`（个人二元 + 三元，整句与词级排序里与静态模型插值）、`user-demoted.tsv`（右键降权，私密与关学习时照记）、`user-cloud-blocked.tsv`（删掉的云联想词句，云联想再给同一词句时滤掉）、`learning/user-code-words.tsv`（形码自造词，按方案分）。
 - 选择记忆的泛化在**记录侧**做：除字面键外在读音键上另记一份（双拼、简拼选的，全拼再打也认账），单字母简拼不泛化；查询只看字面键，短串不带走长串下的选择。
   全拼选多音节词时另按简拼记一份（键 `^` + 各音节首字母），排序里比真在那串键下选的轻得多，中英文谁在前也不看它。
 - 所有盖住整段的候选（词库词、用户词、词图整句、通变生成整句）共用 `user-choices` 这一套选择记忆。默认上屏的首选整句不写 `user-choices`，免得误按空格的错句反过来压住后来的手选。

@@ -28,6 +28,7 @@ duplicate = "入力コード {code} にはこのフレーズがすでにあり�
 [forget]
 user_word = "ユーザー単語「{text}」を削除しました"
 learning = "「{text}」の学習記録を消去しました"
+cloud = "「{text}」を削除しました。今後はクラウド予測に表示されません"
 nothing = "「{text}」には学習記録がないため、削除するものはありません"
 
 [panel]

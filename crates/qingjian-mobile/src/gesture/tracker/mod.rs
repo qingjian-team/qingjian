@@ -214,6 +214,13 @@ impl GestureTracker {
         self.highlighted_candidate
     }
 
+    /// 是否有手指正按在候选条上（用于阻止晚到云联想在手指下方插队挪位，issue #1330）。
+    pub fn has_strip_pointer(&self) -> bool {
+        self.pointers
+            .values()
+            .any(|target| matches!(target, PointerTarget::Strip { .. }))
+    }
+
     /// 当前候选条水平滚动偏移（像素）。
     pub fn candidate_scroll_px(&self) -> f32 {
         self.candidate_scroll_px

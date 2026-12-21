@@ -46,6 +46,10 @@ impl CodeWords {
         skipped
     }
 
+    pub fn contains(&self, text: &str) -> bool {
+        self.words.keys().any(|(_, word)| word == text)
+    }
+
     pub fn learn(&mut self, scheme: &str, text: &str, code: &str) {
         if !valid(scheme, text, code) {
             return;

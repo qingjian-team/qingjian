@@ -41,6 +41,7 @@ impl MobileKeyboard {
         self.panel_drag = None;
         self.panel_repeat = None;
         self.emoji_long_press = None;
+        self.grid_candidate_long_press = None;
         self.clip_image_long_press = None;
         self.clip_preview_pointer = None;
         self.pieces_long_press = None;
@@ -186,6 +187,10 @@ impl MobileKeyboard {
             earliest = Some(earliest.map_or(delay, |e| e.min(delay)));
         }
         if let Some((_, _, _, _, start_ms)) = &self.emoji_long_press {
+            let delay = start_ms.saturating_add(350).saturating_sub(now_ms).max(1);
+            earliest = Some(earliest.map_or(delay, |e| e.min(delay)));
+        }
+        if let Some((_, _, _, _, start_ms)) = &self.grid_candidate_long_press {
             let delay = start_ms.saturating_add(350).saturating_sub(now_ms).max(1);
             earliest = Some(earliest.map_or(delay, |e| e.min(delay)));
         }

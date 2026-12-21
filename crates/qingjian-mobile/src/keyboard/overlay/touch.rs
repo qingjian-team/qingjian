@@ -135,6 +135,7 @@ impl MobileKeyboard {
         {
             self.panel_drag = None;
             self.emoji_long_press = None;
+            self.grid_candidate_long_press = None;
             if matches!(hit, PanelHit::Backspace) {
                 self.apply_panel_backspace(false, &mut fb.commands);
             } else {
@@ -342,6 +343,30 @@ impl MobileKeyboard {
             } else {
                 self.clip_image_long_press = None;
             }
+            // 候选展开网格按下候选格时预约长按菜单（译词 / 删除 / 降权，issue #1018）
+            if matches!(self.panel, ActivePanel::CandidateGrid { .. })
+                && let Some(PanelHit::SelectCandidate(index)) = hit_test_panel(
+                    &self.layout,
+                    &self.panel,
+                    self.session.candidates(),
+                    &self.catalog_cache,
+                    &self.clipboard_cache,
+                    self.surface.painter_mut(),
+                    &self.palette,
+                    self.has_selection,
+                    self.quick_toggles.game_keyboard.is_some(),
+                    self.layout_spec.text_scale(),
+                    event.x,
+                    event.y,
+                )
+                && (!self.session.candidate_senses(index).is_empty()
+                    || self.session.candidate_forgettable(index))
+            {
+                self.grid_candidate_long_press =
+                    Some((event.id, index, event.x, event.y, event.time_ms));
+            } else {
+                self.grid_candidate_long_press = None;
+            }
         }
     }
 
@@ -388,6 +413,12 @@ impl MobileKeyboard {
         {
             self.emoji_long_press = None;
         }
+        if let Some((pid, _, dx0, dy0, _)) = self.grid_candidate_long_press
+            && pid == event.id
+            && ((event.x - dx0).abs() >= slop || (event.y - dy0).abs() >= slop)
+        {
+            self.grid_candidate_long_press = None;
+        }
         if let Some(drag) = self.panel_drag.take() {
             return self.panel_drag_move(drag, event, slop, fb);
         }
@@ -401,6 +432,7 @@ impl MobileKeyboard {
         fb: &mut PanelFeedback,
     ) {
         self.emoji_long_press = None;
+        self.grid_candidate_long_press = None;
         self.clip_image_long_press = None;
         self.pieces_long_press = None;
         if let ActivePanel::Edit { pressed, .. } = &mut self.panel
@@ -551,6 +583,7 @@ impl MobileKeyboard {
         fb: &mut PanelFeedback,
     ) {
         self.emoji_long_press = None;
+        self.grid_candidate_long_press = None;
         self.clip_image_long_press = None;
         self.pieces_long_press = None;
         if let ActivePanel::Edit { pressed, .. } = &mut self.panel

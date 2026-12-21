@@ -8,17 +8,22 @@ pub struct Forgotten {
 
     /// 清掉了对它的学习：选择次数、按输入串记的选择、个人 n-gram 里与它有关的转移。
     pub learning: bool,
+
+    /// 它是云联想给出的词句，已记入本地云端屏蔽表，后续云联想不再推荐（issue #1331）。
+    pub cloud_blocked: bool,
 }
 
 impl Forgotten {
     /// 什么都没清（词库里的词或整句，没学过）。
     pub fn is_nothing(&self) -> bool {
-        !self.user_word && !self.learning
+        !self.user_word && !self.learning && !self.cloud_blocked
     }
 
     /// 删完给用户看的一句话（显示在拼音行旁）。
     pub fn describe(&self, text: &str) -> String {
-        if self.user_word {
+        if self.cloud_blocked {
+            tr_args("forget.cloud", &[("text", &text)])
+        } else if self.user_word {
             tr_args("forget.user_word", &[("text", &text)])
         } else if self.learning {
             tr_args("forget.learning", &[("text", &text)])

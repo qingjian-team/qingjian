@@ -1,5 +1,7 @@
 //! 上屏之后接着给的东西：云联想、补全、联系人信息、下一词联想与撤销条。
 
+use std::time::Instant;
+
 use qingjian_core::{CandidateList, CloudWord, calculation_completions, email_completions};
 
 use crate::session::DisplayCandidate;
@@ -15,6 +17,15 @@ impl InputSession {
             && self.engine.prediction_policy().automatic
             && !self.engine.composition().is_empty()
             && self.kana.is_none()
+    }
+
+    /// 丢弃当前就绪的晚到云联想结果（用户已在操作候选条/已滚动/已展开时不挪动候选，issue #1330）。
+    pub fn discard_prediction(&mut self) {
+        self.engine.poll_glosses();
+        if self.tools_open || !self.engine.prediction_enabled() {
+            return;
+        }
+        let _ = self.engine.poll_prediction();
     }
 
     /// 轮询云联想结果并插入候选条（在本地首选之后），有新结果返回 true。
@@ -46,7 +57,8 @@ impl InputSession {
             return false;
         }
         self.engine.annotate(&mut words);
-        let mut at = usize::from(!self.raw_candidates.items.is_empty());
+        let start = usize::from(!self.raw_candidates.items.is_empty());
+        let mut at = start;
         if let Some(text) = sentence {
             let candidate = CloudWord {
                 text,
@@ -60,6 +72,9 @@ impl InputSession {
         for word in words.items {
             self.raw_candidates.items.insert(at, word);
             at += 1;
+        }
+        if !self.engine.question_mode() && at > start {
+            self.cloud_inserted = Some((Instant::now(), start..at));
         }
         self.rebuild_display_candidates();
         true

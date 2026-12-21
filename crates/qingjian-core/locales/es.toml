@@ -28,6 +28,7 @@ duplicate = "El código {code} ya tiene esta frase"
 [forget]
 user_word = "Se eliminó la palabra de usuario «{text}»"
 learning = "Se olvidó lo aprendido sobre «{text}»"
+cloud = "Se eliminó «{text}»; las predicciones en la nube ya no la sugerirán"
 nothing = "«{text}» no tiene registros de aprendizaje; no hay nada que eliminar"
 
 [panel]

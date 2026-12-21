@@ -32,7 +32,28 @@ impl MobileKeyboard {
         match action {
             GestureAction::ShiftChanged => (true, false),
             GestureAction::SelectCandidate(index) => {
-                commands.extend(self.session.select_candidate(index));
+                let resolved = if let Some((_, down_idx, expected_word)) =
+                    self.strip_press_candidate.take()
+                    && down_idx == index
+                {
+                    match self.session.candidates().get(index) {
+                        Some(cand) if cand.word == expected_word => Some(index),
+                        _ => self
+                            .session
+                            .candidates()
+                            .iter()
+                            .position(|cand| cand.word == expected_word),
+                    }
+                } else {
+                    Some(index)
+                };
+                let Some(target) = resolved else {
+                    return (false, false);
+                };
+                if self.session.is_cloud_tap_guarded(target) {
+                    return (false, false);
+                }
+                commands.extend(self.session.select_candidate(target));
                 self.gesture.reset_candidate_scroll();
                 self.candidates_dirty = true;
                 (true, false)

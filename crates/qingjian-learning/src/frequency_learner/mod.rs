@@ -1,3 +1,4 @@
+mod cloud_blocked;
 mod code_words;
 mod decay;
 mod demotions;
@@ -7,7 +8,7 @@ mod phrase_tests;
 mod tables;
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use decay::{DEFAULT_HALF_LIFE_DAYS, Decay};
 use foldhash::HashMap;
@@ -47,6 +48,9 @@ const USER_CHOICES_FILE: &str = "user-choices.tsv";
 
 /// 候选菜单里降权的词，与词频文件同目录：`输入串\t词\t降了几次`。
 const USER_DEMOTED_FILE: &str = "user-demoted.tsv";
+
+/// 用户主动删除的云联想词句，与词频文件同目录：每行一条（issue #1331）。
+const USER_CLOUD_BLOCKED_FILE: &str = "user-cloud-blocked.tsv";
 
 /// 一个词在一个输入串下最多降几次。
 const MAX_DEMOTION: u32 = 99;
@@ -138,6 +142,12 @@ pub struct FrequencyLearner {
 
     /// 降权表自上次保存后是否有变化。
     demoted_dirty: bool,
+
+    /// 用户主动删除的云联想词句集合（后续云联想返回同文时直接过滤，issue #1331）。
+    cloud_blocked: BTreeSet<String>,
+
+    /// 云联想屏蔽表自上次保存后是否有变化。
+    cloud_blocked_dirty: bool,
 }
 
 impl Default for FrequencyLearner {
@@ -164,6 +174,8 @@ impl Default for FrequencyLearner {
             typos_dirty: false,
             demoted: HashMap::default(),
             demoted_dirty: false,
+            cloud_blocked: BTreeSet::new(),
+            cloud_blocked_dirty: false,
         }
     }
 }
@@ -298,6 +310,10 @@ impl FrequencyLearner {
             let skipped = learner.load_demoted(&source);
             note_skipped(&demoted_path, skipped);
         }
+        let cloud_blocked_path = Self::cloud_blocked_path(&path);
+        if let Some(source) = read_text_lossy(&cloud_blocked_path)? {
+            learner.load_cloud_blocked(&source);
+        }
         learner.path = Some(path);
         Ok(learner)
     }
@@ -320,6 +336,7 @@ impl FrequencyLearner {
             Self::typos_path(frequency_path),
             Self::typos_days_path(frequency_path),
             Self::demoted_path(frequency_path),
+            Self::cloud_blocked_path(frequency_path),
         ]
     }
 
@@ -382,6 +399,7 @@ impl FrequencyLearner {
             || self.choices_dirty
             || self.typos_dirty
             || self.demoted_dirty
+            || self.cloud_blocked_dirty
     }
 }
 

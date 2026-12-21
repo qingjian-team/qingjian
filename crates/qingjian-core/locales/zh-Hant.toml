@@ -28,6 +28,7 @@ duplicate = "輸入碼 {code} 下已經有這條短語"
 [forget]
 user_word = "已刪除使用者詞「{text}」"
 learning = "已忘掉對「{text}」的學習記錄"
+cloud = "已刪除「{text}」，雲聯想不再推薦"
 nothing = "「{text}」沒有學習記錄，沒什麼可刪"
 
 [panel]

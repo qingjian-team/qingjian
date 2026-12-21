@@ -42,8 +42,8 @@
 
 - 由 Rust 渲染器（`qingjian-render` 的 `Layout::Strip`）按设置里的主题画成位图贴上（见下文「外观」），与桌面候选窗同一套主题；`bamboo-slip` 通过 `skrifa` 原生栅格化 Android 13+ 的 COLRv1 彩色 emoji 并加载 `NotoColorEmojiFlags.ttf`（国旗），不再需要壳在词的位置上用 Canvas 补画。
   真机结果见 [design/rendering.md](../design/rendering.md)「Android 候选条」。
-- 长按候选弹气泡：左右排开译词，滑到哪条抬手上屏，对应桌面端修饰键 + 数字。删得掉的候选（Core `CandidateKind::forgettable`）末尾多一项「删除」（`Session::forget`，对应桌面端 ⇧ + 数字），结果用 toast 提示；
-  没有译文时气泡里只有「删除」，不预选，得往上滑进气泡才算，免得长按松手误删。
+- 长按候选弹气泡：左右排开译词，滑到哪条抬手上屏，对应桌面端修饰键 + 数字。末尾的操作项由 `InputSession::candidate_action_label` 定：云联想词句「删除 / 不再推荐」（记进云联想屏蔽表），学过的词「删除 / 不再优先」（`Engine::forget`），没学过的词库词「降权 / 往后挪」（`Engine::demote`），结果用提示条显示；展开的候选网格里长按也弹这个气泡；
+  没有译文时气泡里只有这一项，不预选，得往上滑进气泡才算，免得长按松手误删。
 - 右端 ⌄ 展开全部候选：盖住键盘，按字宽排、每行撑满、上下滑，右列 返回 / 删除 / 重输。
 - 分次选词留在组句里（Core 的 `hold_selections`，键盘设置开关，缺省开）：选词没吃完拼音时 `commit` 回空串，留着的词经 `Query::marked_text` 显示在拼音前面，退格由 Core 撤回、回车 `take_raw` 带上留着的词。
   空格在有候选时只选首选（留着就接着选），没有候选才原样上屏；标点、符号这类「顶首选」要结束组句，壳选首选后若还在组句就 `commitRaw`，留着的词连同剩下的拼音一起落下。

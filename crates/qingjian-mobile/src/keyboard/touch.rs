@@ -32,6 +32,14 @@ impl MobileKeyboard {
                 self.session.pinyin_choices(),
                 self.session.is_composing(),
             );
+            if event.phase == TouchPhase::Down && self.layout.in_strip(event.y) {
+                self.strip_press_candidate = self.gesture.highlighted_candidate().and_then(|idx| {
+                    self.session
+                        .candidates()
+                        .get(idx)
+                        .map(|c| (event.id, idx, c.word.clone()))
+                });
+            }
             if matches!(event.phase, TouchPhase::Up | TouchPhase::Cancel)
                 && self.voice_hold_pointer == Some(event.id)
             {
@@ -43,6 +51,14 @@ impl MobileKeyboard {
                 let (changed, hold) = self.apply_action(action, &mut commands);
                 needs_render |= changed;
                 haptic_hold |= hold;
+            }
+            if matches!(event.phase, TouchPhase::Up | TouchPhase::Cancel)
+                && self
+                    .strip_press_candidate
+                    .as_ref()
+                    .is_some_and(|(id, _, _)| *id == event.id)
+            {
+                self.strip_press_candidate = None;
             }
             if self.candidates_dirty {
                 self.ensure_candidate_slots();
@@ -135,6 +151,21 @@ impl MobileKeyboard {
                     self.layout.height_px as f32,
                     scale,
                 );
+                return TouchOutcome {
+                    haptic: self.quick_toggles.haptic,
+                    haptic_hold: self.quick_toggles.haptic,
+                    needs_render: true,
+                    commands: Vec::new(),
+                    next_tick_ms: None,
+                };
+            }
+        }
+        if let Some((pid, index, dx, dy, start_ms)) = self.grid_candidate_long_press
+            && now_ms.saturating_sub(start_ms) >= 340
+        {
+            self.grid_candidate_long_press = None;
+            self.panel_drag = None;
+            if self.open_grid_candidate_choice_popup(pid, index, dx, dy) {
                 return TouchOutcome {
                     haptic: self.quick_toggles.haptic,
                     haptic_hold: self.quick_toggles.haptic,

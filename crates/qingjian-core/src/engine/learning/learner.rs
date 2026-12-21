@@ -174,6 +174,21 @@ pub trait Learner: Send {
         0
     }
 
+    /// 记入云联想屏蔽表：用户主动删除一条云端词或整句后，后续云联想返回同文时直接过滤（issue #1331）。
+    fn block_cloud(&mut self, _text: &str) -> bool {
+        false
+    }
+
+    /// `text` 是否在云联想屏蔽表中。
+    fn is_cloud_blocked(&self, _text: &str) -> bool {
+        false
+    }
+
+    /// `text` 在学习数据里是否有用户词、词频、选择或个人英文记录（供移动端长按区分「删除」与「降权」）。
+    fn has_learning(&self, _text: &str) -> bool {
+        false
+    }
+
     /// 把学习数据落盘。壳在退出或停用输入法时调用；内存实现留空即可。
     ///
     /// 失败只记日志不返回错误：输入优先于学习，持久化失败不该影响壳的流程。

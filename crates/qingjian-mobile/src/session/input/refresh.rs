@@ -28,6 +28,7 @@ impl InputSession {
         self.preedit_at_press = None;
         self.surrounding = None;
         self.sentence_at = None;
+        self.cloud_inserted = None;
         self.last_noted_indices.clear();
         self.engine.note_displayed(std::iter::empty());
         self.preedit.clear();
@@ -98,6 +99,7 @@ impl InputSession {
         self.after_commit = None;
         self.after_contact = None;
         self.sentence_at = None;
+        self.cloud_inserted = None;
         self.last_noted_indices.clear();
         if let Some(kana) = &self.kana {
             self.raw_candidates.items.clear();

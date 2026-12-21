@@ -227,6 +227,18 @@ impl Learner for MutedLearner {
         self.inner.demotion(input, text)
     }
 
+    fn block_cloud(&mut self, text: &str) -> bool {
+        self.inner.block_cloud(text)
+    }
+
+    fn is_cloud_blocked(&self, text: &str) -> bool {
+        self.inner.is_cloud_blocked(text)
+    }
+
+    fn has_learning(&self, text: &str) -> bool {
+        self.inner.has_learning(text)
+    }
+
     fn flush(&mut self) {
         self.inner.flush();
     }

@@ -32,6 +32,7 @@ description: 青简数据文件夹的位置、每个文件记的是什么、搬�
 | `user-code-words.tsv` | 按方案保存的形码自动组词（三列：方案键、词、编码） | 连续输入过的词与编码 |
 | `user-choices.tsv` | 某段拼音下选过的词 | 拼音与选过的词 |
 | `user-demoted.tsv` | 候选右键菜单里降权的词（哪段字母、哪个词、降了几次） | 拼音与词 |
+| `user-cloud-blocked.tsv` | 删掉的云联想词句，云联想不再推荐 | 词句 |
 | `user-days.tsv` 等 `*-days.tsv` | 上面几张表的最近使用日 | 否 |
 | `user-english.tsv` | 原样上屏过的英文词 | 英文词 |
 | `user-typos.tsv` | 被接受的拼写纠正（敲成了什么、本意是什么） | 拼音音节 |
