@@ -89,6 +89,10 @@ pub(crate) struct Shared {
     /// 同一上下文里保留到换输入框或失焦，确保连续输入下一段时的首键同样静音。
     private: Cell<bool>,
 
+    /// 当前输入框起组句时读到过光标前的字：之后读到空前文才当作文档清空了（见 [`crate::com::edit::surrounding_to_report`]）。
+    /// 换输入框或失焦时清掉。
+    context_readable: Cell<bool>,
+
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
 
@@ -162,6 +166,7 @@ impl Shared {
             anchor_retries: Cell::new(0),
             context_reported: Cell::new(false),
             private: Cell::new(false),
+            context_readable: Cell::new(false),
             text_box: Cell::new(false),
             syllable_jump_mask: Cell::new(0),
             translating: Cell::new(false),
@@ -208,6 +213,7 @@ impl Shared {
         };
         if !same {
             self.private.set(false);
+            self.context_readable.set(false);
             // 换了文档或输入框：上一个输入框的位置在这里没有意义。
             self.anchor.set(None);
             self.reset_anchor_retry();
@@ -297,6 +303,14 @@ impl Shared {
         }
         self.anchor_retries.set(next);
         true
+    }
+
+    pub(crate) fn context_readable(&self) -> bool {
+        self.context_readable.get()
+    }
+
+    pub(crate) fn set_context_readable(&self) {
+        self.context_readable.set(true);
     }
 
     pub(crate) fn context_reported(&self) -> bool {
@@ -515,6 +529,7 @@ impl Shared {
         self.composing.set(false);
         self.text_box.set(false);
         self.syllable_jump_mask.set(0);
+        self.context_reported.set(false);
         self.translating.set(false);
         // 失焦 / 断线 / 应用终止组句：这段的位置与补报都已无意义。
         self.anchor.set(None);

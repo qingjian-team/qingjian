@@ -12,5 +12,5 @@ pub(crate) use self::anchor::{
 };
 pub(crate) use self::anchor_retry::request_anchor_retry;
 pub(crate) use self::selection::request_selection;
-pub(crate) use self::surrounding::{InputContext, input_context};
+pub(crate) use self::surrounding::{InputContext, input_context, surrounding_to_report};
 pub(crate) use self::update::{request_pair_backspace, request_update};

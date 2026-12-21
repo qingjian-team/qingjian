@@ -153,6 +153,7 @@ impl Engine {
     /// 删得比记着的几次上屏加起来还多说明在改别处，全忘掉。
     pub fn note_backspace(&mut self) {
         self.chain.clear_code_words();
+        self.history.pop_char();
         let Some(commit) = self
             .recent_commits
             .iter_mut()

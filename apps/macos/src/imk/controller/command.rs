@@ -36,6 +36,13 @@ impl QingjianInputController {
                 };
             } else if selector == sel!(deleteWordBackward:)
                 || selector == sel!(deleteToBeginningOfLine:)
+            {
+                // 按词 / 按行删除无法确定删了几个字：清空当前框的本地历史避免把已删文本喂给模型
+                host::with(|h| {
+                    h.engine.break_chain();
+                    h.engine.enter_input_box();
+                });
+            } else if selector == sel!(deleteForward:)
                 || selector == sel!(moveLeft:)
                 || selector == sel!(moveRight:)
                 || selector == sel!(moveUp:)

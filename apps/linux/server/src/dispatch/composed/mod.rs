@@ -18,9 +18,18 @@ impl Router {
         self.sentence = None;
         if self.engine.composition().is_empty() {
             self.composed = None;
+            self.engine.set_rescoring_context(None);
             self.engine.cancel_prediction();
             self.stop_rescoring();
             return;
+        }
+        if self.composed.is_none() {
+            self.engine.set_rescoring_context(
+                surrounding
+                    .as_ref()
+                    .filter(|s| !s.before.is_empty())
+                    .map(|s| s.before.clone()),
+            );
         }
         self.attach_loaded_model();
         let built = self.engine.query().ok().map(|mut query| {

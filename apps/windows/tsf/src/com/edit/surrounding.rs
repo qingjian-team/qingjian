@@ -13,15 +13,16 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::Interface;
 
-/// 往前读多少字（与 macOS 壳的 `RESCORE_LOOKBACK` 一致）。
-const LOOKBACK: i32 = 64;
+/// 往前读多少字（与 macOS 壳的 `RESCORE_LOOKBACK` 一致：知意英文最多看 192 字符，中文由 Engine 再按上限截）。
+const LOOKBACK: i32 = 192;
 
 /// 起组句时对输入框的判断：私密不私密，以及不私密时光标前的文字。
 pub(crate) struct InputContext {
     /// 输入范围声明了私密 / 密码 / PIN（[`SECRET_SCOPES`]）：不读前文，Server 侧不学不记不发云端。
     pub(crate) private: bool,
 
-    /// 当前选区起点之前最多 [`LOOKBACK`] 个 UTF-16 单元的文本。私密、没有选区、读不到时为 `None`。
+    /// 当前选区起点之前最多 [`LOOKBACK`] 个 UTF-16 单元的文本；插入点在文档开头时是空串。
+    /// 私密、没有选区、读不到时为 `None`。
     pub(crate) before: Option<String>,
 }
 
@@ -45,19 +46,27 @@ pub(crate) fn input_context(context: &ITfContext, ec: u32) -> InputContext {
     }
 }
 
-/// `range`（已折成插入点）之前最多 [`LOOKBACK`] 个 UTF-16 单元的文本；读不到 / 为空是 `None`。
+/// `range`（已折成插入点）之前最多 [`LOOKBACK`] 个 UTF-16 单元的文本；插入点前没有字是空串，读不到是 `None`。
+/// 不给文本的宿主也可能报「往前挪了 0」，空串可不可信由调用方按这个输入框以前读到过字没有来定。
 fn text_before_caret(context: &ITfContext, ec: u32, range: ITfRange) -> Option<String> {
     let _ = context;
     let mut shifted = 0i32;
     unsafe { range.ShiftStart(ec, -LOOKBACK, &mut shifted, std::ptr::null()) }.ok()?;
     if shifted == 0 {
-        return None;
+        return Some(String::new());
     }
     let mut buf = [0u16; LOOKBACK as usize];
     let mut fetched = 0u32;
     unsafe { range.GetText(ec, 0, &mut buf, &mut fetched) }.ok()?;
     let text = String::from_utf16_lossy(&buf[..fetched as usize]);
     (!text.is_empty()).then_some(text)
+}
+
+/// 起组句时读到的前文里该送给 Server 的那份，`readable` 是这个输入框以前读到过字。
+/// 读到字照送；读到空串只在 `readable` 时当真（文档被清空了），否则按读不到算，Server 退回本会话历史：
+/// 不给文本的宿主读出来总是空的，当真会把历史也一并丢掉。
+pub(crate) fn surrounding_to_report(before: Option<String>, readable: bool) -> Option<String> {
+    before.filter(|text| !text.is_empty() || readable)
 }
 
 /// 选区折成起点（插入点）。
@@ -134,5 +143,25 @@ fn input_scopes(
         let list = std::slice::from_raw_parts(scopes, count as usize).to_vec();
         CoTaskMemFree(Some(scopes.cast()));
         Ok(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::surrounding_to_report;
+
+    /// 读到字照送；读到空串只在这个输入框以前读到过字时送（文档清空了），否则不送、Server 用会话历史；读不到不送。
+    #[test]
+    fn empty_before_counts_only_where_text_was_read_before() {
+        assert_eq!(
+            surrounding_to_report(Some("常识".to_owned()), false).as_deref(),
+            Some("常识")
+        );
+        assert_eq!(
+            surrounding_to_report(Some(String::new()), true).as_deref(),
+            Some("")
+        );
+        assert_eq!(surrounding_to_report(Some(String::new()), false), None);
+        assert_eq!(surrounding_to_report(None, true), None);
     }
 }

@@ -564,6 +564,13 @@ impl QingjianInputController {
             return true;
         }
         if command || control {
+            // 组句外放行给应用的编辑 / 选区 / 删行快捷键会改写光标前文，清空本地历史避免喂脏上文
+            if !composing && is_context_breaking_shortcut(command, control, typed.as_deref()) {
+                host::with(|h| {
+                    h.engine.break_chain();
+                    h.engine.enter_input_box();
+                });
+            }
             return false;
         }
         let keypad = is_keypad_key(key);
@@ -577,6 +584,22 @@ impl QingjianInputController {
 /// macOS 小键盘键码（数字 `0`–`9` 与 `. * + / - =`）：注音模式下不吃成音节键（#397）。
 fn is_keypad_key(key: u16) -> bool {
     matches!(key, 65 | 67 | 69 | 75 | 78 | 81 | 82..=89 | 91 | 92)
+}
+
+/// 组句外放行给应用的 Command / Control 快捷键是否会改动文本或挪动光标（如 ⌘A / ⌘V / ⌘X / ⌘Z、⌃A / ⌃E / ⌃K）。
+fn is_context_breaking_shortcut(command: bool, control: bool, typed: Option<&str>) -> bool {
+    let Some(key) = typed
+        .and_then(|s| s.chars().next())
+        .map(|c| c.to_ascii_lowercase())
+    else {
+        return false;
+    };
+    (command && matches!(key, 'a' | 'v' | 'x' | 'z'))
+        || (control
+            && matches!(
+                key,
+                'a' | 'b' | 'd' | 'e' | 'f' | 'h' | 'k' | 'n' | 'p' | 'u' | 'w'
+            ))
 }
 
 /// 组句中高亮还在第一个时，哪一个方向键拿来打开符号面板（126 为 ↑，125 为 ↓）。
@@ -603,7 +626,31 @@ pub(super) fn vertical_arrow_step(down: bool, candidates_reversed: bool) -> isiz
 
 #[cfg(test)]
 mod reversed_arrow_tests {
-    use super::{Focus, is_panel_trigger_key, vertical_arrow_step};
+    use super::{Focus, is_context_breaking_shortcut, is_panel_trigger_key, vertical_arrow_step};
+
+    #[test]
+    fn context_breaking_shortcuts_match_edits_and_ignore_readonly_commands() {
+        for key in ["a", "v", "x", "z", "Z"] {
+            assert!(
+                is_context_breaking_shortcut(true, false, Some(key)),
+                "Cmd+{key}"
+            );
+        }
+        for key in ["a", "b", "d", "e", "f", "h", "k", "n", "p", "u", "w"] {
+            assert!(
+                is_context_breaking_shortcut(false, true, Some(key)),
+                "Ctrl+{key}"
+            );
+        }
+        for key in ["c", "s", "f", "t", "r"] {
+            assert!(
+                !is_context_breaking_shortcut(true, false, Some(key)),
+                "Cmd+{key}"
+            );
+        }
+        assert!(!is_context_breaking_shortcut(false, false, Some("a")));
+        assert!(!is_context_breaking_shortcut(true, false, None));
+    }
 
     #[test]
     fn normal_order_opens_panel_on_up_and_steps_down_forward() {

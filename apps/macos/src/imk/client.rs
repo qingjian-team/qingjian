@@ -92,32 +92,24 @@ impl<'a> TextClient<'a> {
         }
     }
 
-    /// 读光标附近的文本给联想当上下文：marked text 之前 `before` 个字符、之后 `after` 个字符。
-    /// 应用不支持 `attributedSubstringFromRange:`（不少 Electron / 终端）时返回 `None`，由 Core 退回本地历史。
+    /// 读光标附近的文本给联想与本地模型当上下文：marked text 之前 `before` 个字符、之后 `after` 个字符。
+    ///
+    /// 不少非原生 AppKit 应用（Chrome / Electron / Zed / Qt / Firefox）只实现 `NSTextInputClient`
+    /// 而不实现 `IMKTextInput` 的 `-length`（会返回 `0` 或 `-1`），但 `selectedRange` 与
+    /// `attributedSubstringFromRange:` 仍可用；因此仅当 `length` 为正且不小于光标位置时才用它截断，
+    /// 不再因为 `length == 0` 直接放弃。若 `length <= 0` 且光标也在 0（无法区分空框与终端占位桩 `{0, 0}`）
+    /// 且不读后文时仍返回 `None`，由 Core 安全退回本地历史。不知道长度又要读后文时，后文读不到或读出空串
+    /// 也返回 `None`：成对符号的退格与跳过要分清「读不到」与「读到空」。
     pub fn surrounding_text(&self, before: usize, after: usize) -> Option<SurroundingText> {
-        let (length, selected, marked): (usize, NSRange, NSRange) = unsafe {
+        let (raw_len, selected, marked): (isize, NSRange, NSRange) = unsafe {
             (
                 msg_send![self.object, length],
                 msg_send![self.object, selectedRange],
                 msg_send![self.object, markedRange],
             )
         };
-        if selected.location == NSNotFound as usize || length == 0 {
-            return None;
-        }
-        // 组句中光标在 marked text 里；上下文以 marked text 为界
-        let (start, end) = if marked.location == NSNotFound as usize {
-            (selected.location, selected.location + selected.length)
-        } else {
-            (marked.location, marked.location + marked.length)
-        };
-        let start = start.min(length);
-        let end = end.min(length);
-        let before_range = NSRange::new(
-            start.saturating_sub(before),
-            start - start.saturating_sub(before),
-        );
-        let after_range = NSRange::new(end, after.min(length - end));
+        let (before_range, after_range, has_known_len) =
+            surrounding_ranges(raw_len, selected, marked, before, after)?;
         let read = |range: NSRange| -> Option<String> {
             if range.length == 0 {
                 return Some(String::new());
@@ -126,9 +118,19 @@ impl<'a> TextClient<'a> {
                 unsafe { msg_send![self.object, attributedSubstringFromRange: range] };
             text.map(|t| t.string().to_string())
         };
+        let before_text = read(before_range)?;
+        let after_text = after_text_or_unknown(has_known_len, after, read(after_range))?;
+        tracing::debug!(
+            raw_len,
+            selected_loc = selected.location,
+            marked_loc = marked.location,
+            before_chars = before_text.chars().count(),
+            after_chars = after_text.chars().count(),
+            "surrounding_text read"
+        );
         Some(SurroundingText {
-            before: read(before_range)?,
-            after: read(after_range)?,
+            before: before_text,
+            after: after_text,
         })
     }
 
@@ -147,5 +149,143 @@ impl<'a> TextClient<'a> {
             let _: Option<Retained<NSDictionary>> = msg_send![self.object, attributesForCharacterIndex: 0usize, lineHeightRectangle: &mut rect];
         }
         rect
+    }
+}
+
+/// 根据 IMK 返回的 `length` / `selectedRange` / `markedRange` 推算前文与后文的 `NSRange`。
+/// 返回 `(before_range, after_range, has_known_len)`；无法可靠定位时返回 `None`。
+fn surrounding_ranges(
+    raw_len: isize,
+    selected: NSRange,
+    marked: NSRange,
+    before: usize,
+    after: usize,
+) -> Option<(NSRange, NSRange, bool)> {
+    let not_found = NSNotFound as usize;
+    if selected.location == not_found {
+        return None;
+    }
+    // 组句中光标在 marked text 里；上下文以 marked text 为界
+    let (mut start, mut end) = if marked.location == not_found {
+        (
+            selected.location,
+            selected.location.saturating_add(selected.length),
+        )
+    } else {
+        (
+            marked.location,
+            marked.location.saturating_add(marked.length),
+        )
+    };
+    // 比光标位置还短的 `length` 不可信（有的应用只报当前段落），当作不知道长度
+    let known_len = (raw_len > 0)
+        .then_some(raw_len as usize)
+        .filter(|&len| len != not_found && len >= end);
+    if let Some(len) = known_len {
+        start = start.min(len);
+        end = end.min(len);
+        let before_start = start.saturating_sub(before);
+        let before_range = NSRange::new(before_start, start - before_start);
+        let after_range = NSRange::new(end, after.min(len.saturating_sub(end)));
+        return Some((before_range, after_range, true));
+    }
+    // `length <= 0`（Chrome / Electron / Zed / Qt 等未实现 IMK `length`）：
+    // 若 `start == 0` 且不读后文，无法区分「真在框首」和「不支持的占位桩 `{0, 0}`」，退回本地历史。
+    if start == 0 && after == 0 {
+        return None;
+    }
+    let before_start = start.saturating_sub(before);
+    let before_range = NSRange::new(before_start, start - before_start);
+    let after_range = NSRange::new(end, after);
+    Some((before_range, after_range, false))
+}
+
+/// 光标后文：长度已知时照读；不知道长度又要读后文时，读不到或读出空串都算「读不到」（`None`），
+/// 让成对符号的退格与跳过走它们自己的兜底；不读后文时是空串。
+fn after_text_or_unknown(
+    has_known_len: bool,
+    after: usize,
+    read: Option<String>,
+) -> Option<String> {
+    if has_known_len {
+        read
+    } else if after == 0 {
+        Some(String::new())
+    } else {
+        read.filter(|text| !text.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{after_text_or_unknown, surrounding_ranges};
+    use objc2_foundation::{NSNotFound, NSRange};
+
+    #[test]
+    fn native_app_with_length_clamps_before_and_after() {
+        let nf = NSNotFound as usize;
+        let (b, a, known) =
+            surrounding_ranges(20, NSRange::new(10, 0), NSRange::new(nf, 0), 128, 5)
+                .expect("native range");
+        assert!(known);
+        assert_eq!(b, NSRange::new(0, 10));
+        assert_eq!(a, NSRange::new(10, 5));
+    }
+
+    #[test]
+    fn non_appkit_app_with_zero_or_negative_length_still_reads_before_cursor() {
+        let nf = NSNotFound as usize;
+        for raw_len in [0isize, -1isize] {
+            let (b, a, known) =
+                surrounding_ranges(raw_len, NSRange::new(10, 0), NSRange::new(nf, 0), 128, 0)
+                    .expect("chrome/zed/electron range");
+            assert!(!known);
+            assert_eq!(b, NSRange::new(0, 10));
+            assert_eq!(a, NSRange::new(10, 0));
+        }
+    }
+
+    #[test]
+    fn zero_length_at_origin_without_after_falls_back_to_history() {
+        let nf = NSNotFound as usize;
+        assert!(surrounding_ranges(0, NSRange::new(0, 0), NSRange::new(nf, 0), 128, 0).is_none());
+        assert!(surrounding_ranges(0, NSRange::new(nf, 0), NSRange::new(nf, 0), 128, 0).is_none());
+    }
+
+    #[test]
+    fn composing_uses_marked_range_boundary_even_when_length_is_zero() {
+        let (b, a, known) = surrounding_ranges(0, NSRange::new(15, 0), NSRange::new(10, 5), 64, 0)
+            .expect("marked range");
+        assert!(!known);
+        assert_eq!(b, NSRange::new(0, 10));
+        assert_eq!(a, NSRange::new(15, 0));
+    }
+
+    #[test]
+    fn length_shorter_than_the_cursor_is_treated_as_unknown() {
+        let nf = NSNotFound as usize;
+        let (b, a, known) =
+            surrounding_ranges(5, NSRange::new(100, 0), NSRange::new(nf, 0), 128, 5)
+                .expect("cursor beyond reported length");
+        assert!(!known);
+        assert_eq!(b, NSRange::new(0, 100));
+        assert_eq!(a, NSRange::new(100, 5));
+    }
+
+    #[test]
+    fn unreadable_after_text_without_known_length_is_unknown() {
+        // 成对符号的退格与跳过要分清「读不到」与「读到空」：读不到时走它们自己的兜底
+        assert_eq!(after_text_or_unknown(false, 2, None), None);
+        assert_eq!(after_text_or_unknown(false, 2, Some(String::new())), None);
+        assert_eq!(
+            after_text_or_unknown(false, 2, Some("）".to_owned())),
+            Some("）".to_owned())
+        );
+        assert_eq!(after_text_or_unknown(false, 0, None), Some(String::new()));
+        assert_eq!(
+            after_text_or_unknown(true, 2, Some(String::new())),
+            Some(String::new())
+        );
+        assert_eq!(after_text_or_unknown(true, 2, None), None);
     }
 }

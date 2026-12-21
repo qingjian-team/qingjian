@@ -24,7 +24,7 @@ pub(crate) use self::shared::Shared;
 use self::sink::CompositionSink;
 use super::edit::{
     AnchorSource, InputContext, caret_rect, input_context, measured_rect, mouse_screen_rect,
-    pick_anchor, plausible,
+    pick_anchor, plausible, surrounding_to_report,
 };
 use super::key::inject::{
     caret_by_keys, press_arrow, press_backspace, press_backspace_and_delete, press_delete,
@@ -89,9 +89,18 @@ pub(crate) fn apply(
         }
         (None, _) => {}
     }
-    // 一段组句里只问一次输入框状态。行内模式看组句刚起；`preedit = window` 模式应用里根本没有组句，
-    // 得另用一个标记，否则每敲一键都要重读一遍光标前文、重报一次私密状态。
-    let report_input = !shared.has_composition() && !shared.context_reported();
+    if commit.is_some() {
+        // 上屏会改写光标前文（含半截上屏）：清掉本段已报标记，让剩余组句或下一段重读新前文。
+        shared.set_context_reported(false);
+    }
+    // 一段组句里只问一次输入框状态：只在真正组句中（`shared.composing()`）才读并置位。
+    // 词整段上屏或组句外打标点时 `shared.composing()` 为 false，若在此置位，Server 会因缓冲为空丢弃上报，
+    // 紧接着下一词起组句又会因 `context_reported` 仍为 true 跳过前文读取。
+    let report_input = should_report_input_context(
+        shared.composing(),
+        shared.has_composition(),
+        shared.context_reported(),
+    );
     if report_input {
         shared.set_context_reported(true);
     }
@@ -125,7 +134,10 @@ pub(crate) fn apply(
     if let Some(InputContext { private, before }) = input {
         shared.set_private(private);
         report_privacy(engine, private);
-        if let Some(before) = before {
+        if before.as_deref().is_some_and(|text| !text.is_empty()) {
+            shared.set_context_readable();
+        }
+        if let Some(before) = surrounding_to_report(before, shared.context_readable()) {
             report_surrounding(engine, before);
         }
     }
@@ -156,7 +168,7 @@ fn report_privacy(engine: &SharedClient, private: bool) {
     }
 }
 
-/// 把光标前文送给 Server；引擎正被别处借着（罕见）就算了，Server 退回会话历史。
+/// 把光标前文送给 Server（空串表示光标前确实没字）；引擎正被别处借着（罕见）就算了，Server 退回会话历史。
 fn report_surrounding(engine: &SharedClient, before: String) {
     let chars = before.chars().count();
     if let Ok(mut guard) = engine.try_borrow_mut()
@@ -407,9 +419,31 @@ fn should_delete_pair_closer(
     }
 }
 
+/// 本拍编辑会话是否需要读取输入框私密状态与光标前文：
+/// 仅在真正处于组句中、尚未建立行内组句且本段尚未上报过时读取，避免整段上屏与组句外标点误置标记。
+fn should_report_input_context(
+    composing: bool,
+    has_composition: bool,
+    context_reported: bool,
+) -> bool {
+    composing && !has_composition && !context_reported
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{NextChar, should_delete_pair_closer};
+    use super::{NextChar, should_delete_pair_closer, should_report_input_context};
+
+    #[test]
+    fn reports_input_context_only_when_composing_and_unreported() {
+        // 新起一段组句（行内或窗口模式）：尚未上报，必须读取
+        assert!(should_report_input_context(true, false, false));
+        // 同一段组句后续按键（行内已有组句 / 窗口模式已上报）：不重复读
+        assert!(!should_report_input_context(true, true, true));
+        assert!(!should_report_input_context(true, false, true));
+        // 整段上屏结束组句、组句外打标点：composing 为 false，绝不误读误置位
+        assert!(!should_report_input_context(false, false, false));
+        assert!(!should_report_input_context(false, false, true));
+    }
 
     #[test]
     fn deletes_pair_closer_only_when_in_flight_matched_or_short_blind_window() {

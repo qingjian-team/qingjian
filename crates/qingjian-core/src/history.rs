@@ -157,6 +157,26 @@ impl InputHistory {
         self.entries.values().all(|entry| entry.text.is_empty())
     }
 
+    /// 退格删掉当前应用最近记下的最后一个字符（用于不支持读取光标前文的应用保持同步）。
+    pub fn pop_char(&mut self) {
+        self.pop_char_at(Instant::now());
+    }
+
+    fn pop_char_at(&mut self, now: Instant) {
+        let Some(entry) = self.entries.get_mut(&self.application) else {
+            return;
+        };
+        if self
+            .fresh_for
+            .is_some_and(|fresh| now.duration_since(entry.last) > fresh)
+        {
+            entry.text.clear();
+            return;
+        }
+        entry.text.pop();
+        entry.last = now;
+    }
+
     /// 焦点进了另一个输入框：当前应用从头记。
     pub fn forget_current(&mut self) {
         self.entries.remove(&self.application);
@@ -254,5 +274,23 @@ mod tests {
         assert_eq!(history.text(), "");
         history.set_application(Some("app1"));
         assert_eq!(history.text(), "字");
+    }
+
+    #[test]
+    fn pop_char_removes_last_character_and_respects_staleness() {
+        let mut history = InputHistory::default();
+        let start = Instant::now();
+        history.record_at("这是一个词", start);
+        history.pop_char_at(start);
+        assert_eq!(history.recent_at(20, start), "这是一个");
+        for _ in 0..10 {
+            history.pop_char_at(start);
+        }
+        assert_eq!(history.recent_at(20, start), "");
+
+        history.record_at("旧内容", start);
+        let later = start + Duration::from_secs(DEFAULT_FRESH_SECONDS + 1);
+        history.pop_char_at(later);
+        assert_eq!(history.text(), "");
     }
 }

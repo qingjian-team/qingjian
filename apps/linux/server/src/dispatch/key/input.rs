@@ -65,6 +65,11 @@ impl Router {
             return Effect::Changed(Some(format!("{prefix}{mark}")));
         }
         if event.modifiers.has_command_key() {
+            // 组句外放行给应用的编辑 / 选区 / 整词删快捷键会改写光标前文，清空本地历史避免喂脏上文（对齐 macOS / Windows 壳）
+            if !self.composing() && is_context_breaking_shortcut(event) {
+                self.engine.break_chain();
+                self.engine.enter_input_box();
+            }
             return Effect::Passthrough;
         }
         let Some(c) = event.character.filter(|c| !c.is_control()) else {
@@ -176,6 +181,8 @@ impl Router {
             // 回车交给应用：文本流里是一个段落边界（macOS 壳同样记）
             if event.virtual_key == codes::RETURN {
                 self.engine.note_passthrough('\n');
+            } else if event.virtual_key == codes::DELETE {
+                self.engine.break_chain();
             }
             return Effect::Passthrough;
         }
@@ -488,6 +495,20 @@ impl Router {
     }
 }
 
+/// 组句外放行给应用的 Ctrl 编辑快捷键是否会改动光标前文（`Ctrl+A/V/X/Y/Z`、`Ctrl+Backspace/Delete`，含带 Shift 的重做/纯文本粘贴）。
+fn is_context_breaking_shortcut(event: &KeyEvent) -> bool {
+    let chord = event.modifiers.chord();
+    if !(chord.ctrl && !chord.alt && !chord.win) {
+        return false;
+    }
+    matches!(
+        event.virtual_key,
+        codes::BACK | codes::DELETE | 0x41 | 0x56 | 0x58 | 0x59 | 0x5A
+    ) || event
+        .character
+        .is_some_and(|c| matches!(c.to_ascii_lowercase(), 'a' | 'v' | 'x' | 'y' | 'z'))
+}
+
 /// 大千注音 `Ctrl + 标点` 对应的半角标点键（兼容 X11/Wayland 虚拟键码与 ASCII 字符）。
 fn zhuyin_ctrl_punct_key(event: &KeyEvent) -> Option<char> {
     match event.virtual_key {
@@ -500,5 +521,40 @@ fn zhuyin_ctrl_punct_key(event: &KeyEvent) -> Option<char> {
         _ => event
             .character
             .filter(|c| matches!(c, ',' | '.' | ';' | '/' | '\'' | '-')),
+    }
+}
+
+#[cfg(test)]
+mod context_shortcut_tests {
+    use qingjian_platform::protocol::KeyModifiers;
+
+    use super::*;
+
+    fn ctrl_event(vk: u32, shift: bool) -> KeyEvent {
+        KeyEvent {
+            virtual_key: vk,
+            character: None,
+            modifiers: KeyModifiers {
+                ctrl: true,
+                shift,
+                ..KeyModifiers::default()
+            },
+            repeat: false,
+        }
+    }
+
+    #[test]
+    fn context_breaking_shortcuts_match_edits_and_ignore_readonly_commands() {
+        for vk in [codes::BACK, codes::DELETE, 0x41, 0x56, 0x58, 0x59, 0x5A] {
+            assert!(is_context_breaking_shortcut(&ctrl_event(vk, false)));
+        }
+        assert!(is_context_breaking_shortcut(&ctrl_event(0x56, true)));
+        assert!(is_context_breaking_shortcut(&ctrl_event(0x5A, true)));
+        for vk in [0x43, 0x53, 0x46] {
+            assert!(!is_context_breaking_shortcut(&ctrl_event(vk, false)));
+        }
+        let mut alt_ctrl = ctrl_event(0x41, false);
+        alt_ctrl.modifiers.alt = true;
+        assert!(!is_context_breaking_shortcut(&alt_ctrl));
     }
 }

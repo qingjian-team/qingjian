@@ -107,8 +107,20 @@ fn the_shell_context_wins_over_session_history() {
     assert_eq!(engine.rescoring_context(), "屏的历史");
     engine.set_rescoring_context(Some("应用里光标前的文本".to_owned()));
     assert_eq!(engine.rescoring_context(), "前的文本");
+    // 应用说光标前没字（文档清空了）也算数，不退回历史
+    engine.set_rescoring_context(Some(String::new()));
+    assert_eq!(engine.rescoring_context(), "");
     engine.set_rescoring_context(None);
     assert_eq!(engine.rescoring_context(), "屏的历史");
+}
+
+#[test]
+fn note_backspace_keeps_local_history_context_synced() {
+    let mut engine = engine().with_sentence_scorer(Box::new(Prefers("开放")), None, None, Some(10));
+    engine.history_mut().record("这是一个词");
+    assert_eq!(engine.rescoring_context(), "这是一个词");
+    engine.note_backspace();
+    assert_eq!(engine.rescoring_context(), "这是一个");
 }
 
 #[test]

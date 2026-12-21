@@ -135,15 +135,14 @@ impl Router {
         self.engine.set_rescoring_context(None);
     }
 
-    /// DLL 送来聚焦会话的光标前文：给 Engine 当前文，缓存里按旧前文记的「要打分的」作废，重新攒一次并重新计时。
+    /// DLL 送来聚焦会话的光标前文（空串是光标前确实没字，不退回会话历史）：给 Engine 当前文，缓存里按旧前文记的「要打分的」作废，重新攒一次并重新计时。
     /// 组句已经结束 / 不是聚焦会话的丢掉。
     pub(super) fn set_surrounding(&mut self, session: SessionId, text: String) {
         if self.focused != Some(session) || self.engine.composition().is_empty() {
             return;
         }
         self.surrounding_before = text.clone();
-        self.engine
-            .set_rescoring_context((!text.is_empty()).then_some(text));
+        self.engine.set_rescoring_context(Some(text));
         if matches!(self.composed, Some(Composed::Candidates { .. })) {
             // 查一次只为按新前文重新记下要打分的文本，候选顺序此刻不变
             let _ = self.engine.query();
