@@ -231,6 +231,9 @@ impl Engine {
                 if scope == shortcut::UUID_KEYWORD {
                     items.extend(self.generated_candidates(shortcut::UUID_KEYWORD, ""));
                 }
+                // `u` 开头的英文词（`upsilon`）走的是问字模式，不经过拼音的附加候选；
+                // 词表里有它，符号表里也有它，这里同样把配给它的符号补上。
+                self.insert_emoji(&mut items);
                 (CandidateList { items }, tail)
             }
         };
