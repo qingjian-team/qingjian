@@ -1,6 +1,7 @@
 [panel]
 paused = "Recording paused"
 search = "Search clipboard"
+search_phrases = "Search phrases"
 empty = "Nothing here yet. Copy something first."
 no_results = "No results"
 just_now = "Just now"
@@ -25,6 +26,7 @@ rich = "Rich text"
 code = "Code"
 image = "Image"
 files = "Files"
+phrase = "Phrase"
 
 [filter]
 all = "All"
@@ -32,12 +34,18 @@ text = "Text"
 code = "Code"
 image = "Images"
 files = "Files"
+phrases = "Phrases"
 
 [menu]
 paste = "Paste"
 copy = "Copy"
 edit = "Edit"
+save_phrase = "Save as phrase"
 delete = "Delete"
+
+[phrases]
+add = "Add"
+empty = "No phrases yet. Click + to create one."
 
 [devices]
 button = "Devices"

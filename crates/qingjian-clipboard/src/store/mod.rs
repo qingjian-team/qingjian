@@ -1,6 +1,7 @@
 //! [`ClipStore`]：剪贴板历史存在 SQLite 里。每条有全局 id、设备 id、修改时刻与删除标记；
 //! 删除只清空内容、留下标记，同步时别的设备才知道这条删了。
 
+mod phrases;
 mod sync;
 #[cfg(test)]
 mod tests;
@@ -21,13 +22,14 @@ use crate::kind::{ClipFilter, ClipKind};
 /// 整个历史最多占多少（字节），超了从最旧的删起，最新的一条总留着。
 const MAX_STORED_BYTES: i64 = 512 * 1024 * 1024;
 
-/// 表结构的版本。版本 2 的库就地迁移，更旧的直接重建。
-const SCHEMA_VERSION: i64 = 3;
+/// 表结构的版本。版本 2、3 的库就地迁移，更旧的直接重建。
+const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = "
 DROP TABLE IF EXISTS items;
 DROP TABLE IF EXISTS formats;
 DROP TABLE IF EXISTS meta;
+DROP TABLE IF EXISTS phrases;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE items (
     id TEXT PRIMARY KEY,
@@ -92,8 +94,12 @@ impl ClipStore {
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version == 2 {
             sync::migrate_from_v2(&connection)?;
+            phrases::migrate_from_v3(&connection)?;
+        } else if version == 3 {
+            phrases::migrate_from_v3(&connection)?;
         } else if version != SCHEMA_VERSION {
             connection.execute_batch(SCHEMA)?;
+            connection.execute_batch(phrases::CREATE_PHRASES)?;
             connection.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
         }
         let saved: Option<String> = connection

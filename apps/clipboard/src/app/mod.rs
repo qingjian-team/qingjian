@@ -6,6 +6,7 @@ mod items;
 mod menu;
 mod message;
 mod signal;
+mod tab;
 mod window;
 
 use std::collections::HashMap;
@@ -17,7 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bamboo_slip::tiny_skia::Pixmap;
 use bamboo_slip::{Accent, FamilyId, TextEdit, WindowCommand};
 use qingjian_clipboard::{
-    ClipFilter, ClipItem, ClipKind, ClipSettings, ClipStore, Edge, FORMAT_FILE_SIZE,
+    ClipFilter, ClipItem, ClipKind, ClipPhrase, ClipSettings, ClipStore, Edge, FORMAT_FILE_SIZE,
     FORMAT_THUMBNAIL, format_size,
 };
 
@@ -25,8 +26,9 @@ use crate::link::{Pairing, SyncLink};
 use crate::system::{self, Neon, Signal};
 
 pub use editing::Editing;
-pub use menu::{MENU_EDIT, OpenedMenu};
+pub use menu::{CLIP_MENU_SAVE_PHRASE, MENU_EDIT, OpenedMenu};
 pub use message::Message;
+pub use tab::PanelTab;
 
 /// 面板最多列多少条，再多靠搜索。
 const SHOWN_ITEMS: usize = 200;
@@ -49,9 +51,11 @@ pub struct ClipboardApp {
 
     pub(crate) search: TextEdit,
 
-    pub(crate) filter: ClipFilter,
+    pub(crate) tab: PanelTab,
 
     pub(crate) items: Vec<ClipItem>,
+
+    pub(crate) phrases: Vec<ClipPhrase>,
 
     pub(crate) selected: usize,
 
@@ -148,8 +152,9 @@ impl ClipboardApp {
             watch: Some(watch),
             signals: None,
             search: TextEdit::new(""),
-            filter: ClipFilter::All,
+            tab: PanelTab::Clip(ClipFilter::All),
             items: Vec::new(),
+            phrases: Vec::new(),
             selected: 0,
             menu: None,
             editing: None,
@@ -172,18 +177,29 @@ impl ClipboardApp {
     }
 
     fn reload(&mut self) {
-        self.items = self
-            .store
-            .search(self.search.text(), self.filter, SHOWN_ITEMS)
-            .inspect_err(|error| tracing::warn!(%error, "clipboard search failed"))
-            .unwrap_or_default();
         self.selected = 0;
         self.menu = None;
-        // 删掉、清空了的缩略图不留在内存里
-        let items = &self.items;
-        self.thumbnails
-            .retain(|id, _| items.iter().any(|item| item.id == *id));
-        self.load_assets();
+        match self.tab {
+            PanelTab::Clip(filter) => {
+                self.items = self
+                    .store
+                    .search(self.search.text(), filter, SHOWN_ITEMS)
+                    .inspect_err(|error| tracing::warn!(%error, "clipboard search failed"))
+                    .unwrap_or_default();
+                // 删掉、清空了的缩略图不留在内存里
+                let items = &self.items;
+                self.thumbnails
+                    .retain(|id, _| items.iter().any(|item| item.id == *id));
+                self.load_assets();
+            }
+            PanelTab::Phrases => {
+                self.phrases = self
+                    .store
+                    .search_phrases(self.search.text(), SHOWN_ITEMS)
+                    .inspect_err(|error| tracing::warn!(%error, "phrase search failed"))
+                    .unwrap_or_default();
+            }
+        }
     }
 
     /// 卡片要用的缩略图与图标放在内存里，建树时不碰磁盘。
@@ -228,8 +244,15 @@ impl ClipboardApp {
         }
     }
 
+    fn active_len(&self) -> usize {
+        match self.tab {
+            PanelTab::Clip(_) => self.items.len(),
+            PanelTab::Phrases => self.phrases.len(),
+        }
+    }
+
     fn move_selection(&mut self, forward: bool) {
-        let last = self.items.len().saturating_sub(1);
+        let last = self.active_len().saturating_sub(1);
         self.selected = if forward {
             (self.selected + 1).min(last)
         } else {
