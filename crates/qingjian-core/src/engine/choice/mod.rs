@@ -62,6 +62,16 @@ const ENGLISH_RANK_LOG_PROB: [f64; 5] = [-0.171, -3.02, -3.02, -4.561, -5.659];
 /// 语言模型不认识的字（同文本切词）。
 const UNKNOWN_LOG_PROB: f64 = -18.5;
 
+/// 首位为未学过词库词时，至少有这么多汉字前文才放宽静态词频位置先验与二元 LM 权重，
+/// 避免把单字/空前文噪音误当真实语境。
+const UNLEARNED_CONTEXT_MIN_HAN: usize = 2;
+
+/// 未学过词库词且有真实中文前文时，敲出读音那一组的语言模型与位置先验缩放（其他读法不缩，见 `rerank_choices`）：
+/// 完整位置先验（-3.37 nat）本为保护个人学习设，静态词频下会压死知意按长程语境判出的同音词；
+/// 保留 0.25 位置先验（-0.84 nat）作防噪平局保护、0.7 语言模型分兼顾局部搭配，已学词仍保持完整先验。
+const UNLEARNED_CONTEXT_LM_SCALE: f64 = 0.7;
+const UNLEARNED_CONTEXT_PRIOR_SCALE: f64 = 0.25;
+
 impl Engine {
     /// 接上或卸掉选词模型（后台线程随之起停）。
     pub fn set_choice_model(&mut self, model: Option<Arc<dyn ChoiceModel>>) {
@@ -315,6 +325,20 @@ impl Engine {
                 .filter(|c| c.kind == CandidateKind::Sentence)
                 .count()
         };
+        let lead_learned = !english
+            && (self.learner.choice_weight(&keys, &lead.text) > 0
+                || self.learner.weight(&lead.text) > 0);
+        // 首位是未学过的词库词且有真实中文前文时，首位顺序只反映静态词频而非个人习惯，放宽先验权重让模型按语境裁决；
+        // 已学词仍保持完整位置先验保护个人选择习惯。
+        let unlearned_word_with_context = !english
+            && lead.kind == CandidateKind::Chinese
+            && !lead_learned
+            && request
+                .context
+                .chars()
+                .filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c))
+                .count()
+                >= UNLEARNED_CONTEXT_MIN_HAN;
         let scores: Vec<ChoiceScore> = (0..whole.len())
             .map(|k| {
                 let rank = whole[k].0;
@@ -351,12 +375,24 @@ impl Engine {
                     } else {
                         rank
                     };
-                    (
-                        scale * lm,
-                        scale
-                            * profile.rank_weight
-                            * CHINESE_RANK_LOG_PROB[prior_rank.min(WINDOW - 1)],
-                    )
+                    // 只放宽敲出读音的这一组：组内先后只是静态词频，先验缩到 0.25、语言模型分缩到 0.7 让模型按语境挑；
+                    // 其他读法与补全（`jiasha` 读成 加上、`taowa` 读成 逃亡）保持满额语言模型分与完整先验，
+                    // 两边尺度不同是有意的：放宽后仍要护住用户敲的读音，不让模型借语境把猜测词顶上来
+                    if unlearned_word_with_context && aligned(k) {
+                        (
+                            UNLEARNED_CONTEXT_LM_SCALE * lm,
+                            UNLEARNED_CONTEXT_PRIOR_SCALE
+                                * profile.rank_weight
+                                * CHINESE_RANK_LOG_PROB[prior_rank.min(WINDOW - 1)],
+                        )
+                    } else {
+                        (
+                            scale * lm,
+                            scale
+                                * profile.rank_weight
+                                * CHINESE_RANK_LOG_PROB[prior_rank.min(WINDOW - 1)],
+                        )
+                    }
                 };
                 ChoiceScore {
                     text: request.texts[k].clone(),

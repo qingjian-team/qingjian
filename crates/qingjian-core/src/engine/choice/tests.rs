@@ -786,3 +786,102 @@ fn shuangpin_aligns_decoded_pinyin_for_choice_reranking_and_chosen_long_word() {
     settle(&mut long_engine);
     assert_eq!(first_texts(&long_engine)[0], "未侵权吗");
 }
+
+/// 温和偏爱模型：比首位多 2.0 logit，足以跨过未学词放宽后的 0.25 位置先验（~0.84 nat），
+/// 但跨不过已学词的完整位置先验（~3.37 nat）。
+struct MildlyPrefers(&'static str, f32);
+
+impl ChoiceModel for MildlyPrefers {
+    fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
+        (syllables.concat() == keys).then(|| vec![1; syllables.len()])
+    }
+
+    fn letter_units(&self, _keys: &str) -> Vec<u32> {
+        vec![1]
+    }
+
+    fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
+        texts
+            .iter()
+            .map(|t| if *t == self.0 { self.1 } else { 0.0 })
+            .collect()
+    }
+}
+
+#[test]
+fn unlearned_word_with_context_relaxes_rank_prior_but_learned_word_keeps_it() {
+    let mut engine =
+        Engine::new(Dictionary::parse("尝试\tchang shi\t9000\n常识\tchang shi\t1000\n").unwrap())
+            .with_learner(Box::<Choices>::default());
+    engine.set_choice_model(Some(Arc::new(MildlyPrefers("常识", 2.0))));
+
+    // 无前文时保持完整位置先验（-3.37 nat）：2.0 logit 差不足以推翻词频首位
+    engine.set_input("changshi");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "尝试");
+
+    // 给了 ≥2 汉字的真实前文且首位未学过：位置先验缩到 0.25，模型按语境把「常识」推到首位
+    engine.set_rescoring_context(Some("最基本的生活".to_owned()));
+    engine.set_input("changshi");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "常识");
+    let scores = engine.last_choice_scores();
+    assert!(
+        (scores[1].prior - UNLEARNED_CONTEXT_PRIOR_SCALE * CHINESE_RANK_LOG_PROB[1]).abs() < 1e-6,
+        "{scores:?}"
+    );
+
+    // 用户实际选过首位「尝试」后，已学词恢复完整位置先验保护个人选择习惯
+    let first_word = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .find(|c| c.text == "尝试")
+        .unwrap();
+    engine.commit(&first_word);
+
+    engine.set_rescoring_context(Some("最基本的生活".to_owned()));
+    engine.set_input("changshi");
+    settle(&mut engine);
+    assert_eq!(first_texts(&engine)[0], "尝试");
+    let scores = engine.last_choice_scores();
+    assert!(
+        (scores[1].prior - CHINESE_RANK_LOG_PROB[1]).abs() < 1e-6,
+        "{scores:?}"
+    );
+}
+
+#[test]
+fn unlearned_context_relaxation_only_touches_the_typed_reading() {
+    // 放宽只缩敲出读音（`sheng pi`）那一组；其他读法与补全（`生平`）保持满额语言模型分与完整先验，护住敲的读音
+    let mut engine = Engine::new(
+        Dictionary::parse("生僻\tsheng pi\t9000\n生皮\tsheng pi\t100\n生平\tsheng ping\t500\n")
+            .unwrap(),
+    );
+    engine.set_phrase_model(Some(Arc::new(FlatPhraseModel)));
+    engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![("生平", 1.0)]))));
+    engine.set_rescoring_context(Some("这个字比较".to_owned()));
+    engine.set_input("shengpi");
+    assert_eq!(first_texts(&engine)[0], "生僻");
+    settle(&mut engine);
+    let scores = engine.last_choice_scores();
+    let score = |text: &str| scores.iter().find(|s| s.text == text).unwrap();
+    let (aligned, other) = (score("生皮"), score("生平"));
+    assert!(
+        (aligned.language_model - UNLEARNED_CONTEXT_LM_SCALE * other.language_model).abs() < 1e-9,
+        "{scores:?}"
+    );
+    assert!(
+        (aligned.prior
+            - UNLEARNED_CONTEXT_PRIOR_SCALE * CHINESE_RANK_LOG_PROB[aligned.rank.min(WINDOW - 1)])
+        .abs()
+            < 1e-9,
+        "{scores:?}"
+    );
+    assert!(
+        (other.prior - CHINESE_RANK_LOG_PROB[other.rank.min(WINDOW - 1)]).abs() < 1e-9,
+        "{scores:?}"
+    );
+}
