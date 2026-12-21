@@ -24,7 +24,14 @@ extension SharedStore {
 
     static var haptic: Bool {
         get { bool(forKey: hapticKey, defaultValue: true) }
-        set { defaults.set(newValue, forKey: hapticKey) }
+        set {
+            defaults.set(newValue, forKey: hapticKey)
+            if !newValue {
+                defaults.set(0, forKey: hapticLevelKey)
+            } else if defaults.object(forKey: hapticLevelKey) != nil && defaults.integer(forKey: hapticLevelKey) == 0 {
+                defaults.set(2, forKey: hapticLevelKey)
+            }
+        }
     }
 
     static var keyPopup: Bool {
@@ -432,7 +439,7 @@ extension SharedStore {
         set {
             let clamped = max(0, min(3, newValue))
             defaults.set(clamped, forKey: hapticLevelKey)
-            haptic = clamped > 0
+            defaults.set(clamped > 0, forKey: hapticKey)
         }
     }
 
