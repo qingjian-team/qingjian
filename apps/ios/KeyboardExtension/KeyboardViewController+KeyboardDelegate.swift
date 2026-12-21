@@ -13,6 +13,13 @@ extension KeyboardViewController {
         textDocumentProxy.insertText(text)
     }
 
+    func keyboard(_ view: QingjianKeyboardView, commitMarkedText text: String) {
+        beforeBackspaceSnapshot = nil
+        let utf16Len = text.utf16.count
+        textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: utf16Len, length: 0))
+        textDocumentProxy.unmarkText()
+    }
+
     func keyboard(_ view: QingjianKeyboardView, setMarkedText text: String) {
         let utf16Len = text.utf16.count
         textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: utf16Len, length: 0))
@@ -307,16 +314,34 @@ extension KeyboardViewController {
         case "final":
             let act = voiceAfterAct
             let hide = voiceAfterHide
+            let hadPartial = !voiceLastPartial.isEmpty
             stopInKeyboardVoice(sendCancel: false, clearMarked: false)
             let trimmed = snap.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 let committed = keyboardView.commitVoiceText(trimmed)
-                textDocumentProxy.insertText(committed)
-                if act {
-                    textDocumentProxy.insertText("\n")
-                }
-                if hide {
-                    dismissKeyboard()
+                if hadPartial {
+                    let utf16Len = committed.utf16.count
+                    textDocumentProxy.setMarkedText(committed, selectedRange: NSRange(location: utf16Len, length: 0))
+                    textDocumentProxy.unmarkText()
+                    if act || hide {
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+                            if act {
+                                self.textDocumentProxy.insertText("\n")
+                            }
+                            if hide {
+                                self.dismissKeyboard()
+                            }
+                        }
+                    }
+                } else {
+                    textDocumentProxy.insertText(committed)
+                    if act {
+                        textDocumentProxy.insertText("\n")
+                    }
+                    if hide {
+                        dismissKeyboard()
+                    }
                 }
             } else {
                 textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))

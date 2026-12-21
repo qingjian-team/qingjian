@@ -15,6 +15,14 @@ extension HomeViewController {
         textView.insertText(text)
     }
 
+    func keyboard(_ view: QingjianKeyboardView, commitMarkedText text: String) {
+        beforeBackspaceSnapshot = nil
+        clearEditSelectionTracking()
+        let utf16Len = text.utf16.count
+        textView.setMarkedText(text, selectedRange: NSRange(location: utf16Len, length: 0))
+        textView.unmarkText()
+    }
+
     func keyboard(_ view: QingjianKeyboardView, setMarkedText text: String) {
         let utf16Len = text.utf16.count
         textView.setMarkedText(text, selectedRange: NSRange(location: utf16Len, length: 0))
@@ -323,7 +331,7 @@ extension HomeViewController {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 let committed = self.embeddedKeyboard.commitVoiceText(trimmed)
-                self.keyboard(self.embeddedKeyboard, commitText: committed)
+                self.keyboard(self.embeddedKeyboard, commitMarkedText: committed)
                 if act {
                     self.keyboardInsertNewline(self.embeddedKeyboard)
                 }

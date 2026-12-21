@@ -34,6 +34,7 @@ struct KeyboardInputContext: Equatable {
 
 protocol QingjianKeyboardDelegate: AnyObject {
     func keyboard(_ view: QingjianKeyboardView, commitText text: String)
+    func keyboard(_ view: QingjianKeyboardView, commitMarkedText text: String)
     func keyboard(_ view: QingjianKeyboardView, setMarkedText text: String)
     func keyboardClearMarkedText(_ view: QingjianKeyboardView)
     func keyboard(_ view: QingjianKeyboardView, skipCloser closer: String)
@@ -69,6 +70,9 @@ protocol QingjianKeyboardDelegate: AnyObject {
 }
 
 extension QingjianKeyboardDelegate {
+    func keyboard(_ view: QingjianKeyboardView, commitMarkedText text: String) {
+        keyboard(view, commitText: text)
+    }
     func keyboard(_ view: QingjianKeyboardView, setMarkedText text: String) {}
     func keyboardClearMarkedText(_ view: QingjianKeyboardView) {}
     func keyboard(_ view: QingjianKeyboardView, skipCloser closer: String) {
