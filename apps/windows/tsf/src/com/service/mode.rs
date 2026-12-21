@@ -32,7 +32,8 @@ impl TextService_Impl {
         let was_enabled = self.mode_state.enabled();
         let third = self
             .input_settings
-            .get()
+            .borrow()
+            .as_ref()
             .map_or(qingjian_platform::ThirdInputMethod::Off, |input| {
                 input.double_shift_input
             });
@@ -136,12 +137,13 @@ impl TextService_Impl {
                 }
             }
         }
-        if self.input_settings.replace(Some(input)) == Some(input) {
+        if self.input_settings.borrow().as_ref() == Some(&input) {
             if always_on_changing {
                 self.sync_composing_preserved_keys();
             }
             return;
         }
+        *self.input_settings.borrow_mut() = Some(input.clone());
         log(&format!(
             "按键行为设置：中英切换键 {}，内置英文模式 {}，Shift 字母进组句 {}，英文候选 {}",
             input.switch_mode.describe(),

@@ -143,8 +143,8 @@ pub(crate) struct Shared {
     /// 进程内候选窗这一段的锚点（组句范围的屏幕矩形）。
     candidate_anchor: Cell<Option<ScreenRect>>,
 
-    /// Server 下发的候选窗画法（字号 / 字重 / 倒排）。
-    candidate_style: Cell<Style>,
+    /// Server 下发的候选窗画法（字号 / 字重 / 倒排 / 主题配色）。
+    candidate_style: RefCell<Style>,
 
     /// 当前这一段是不是系统界面宿主（Server 自绘窗会被盖住）。
     immersive: Cell<bool>,
@@ -179,7 +179,7 @@ impl Shared {
             candidate_window: RefCell::new(None),
             last_frame: RefCell::new(Frame::default()),
             candidate_anchor: Cell::new(None),
-            candidate_style: Cell::new(Style::default()),
+            candidate_style: RefCell::new(Style::default()),
             immersive: Cell::new(false),
         })
     }
@@ -320,15 +320,16 @@ impl Shared {
         self.syllable_jump_mask.get()
     }
 
-    /// Server 下发了新的画法（字号 / 字重 / 倒排）：登记下来，进程内候选窗下次显示按新值重建字体。
+    /// Server 下发了新的画法（字号 / 字重 / 倒排 / 主题配色）：登记下来，进程内候选窗按新值重建并按最近一帧重画。
     pub(crate) fn set_candidate_style(&self, style: Style) {
-        if self.candidate_style.get() == style {
+        if *self.candidate_style.borrow() == style {
             return;
         }
-        self.candidate_style.set(style);
+        *self.candidate_style.borrow_mut() = style.clone();
         if let Some(window) = self.candidate_window.borrow().as_ref() {
             window.set_style(style);
         }
+        self.refresh_remote();
     }
 
     /// 最近一帧：轮询送来新帧时进程内候选窗按它原地重画。
@@ -350,7 +351,7 @@ impl Shared {
             *self.candidate_window.borrow_mut() = None;
             match CandidateWindow::new(HWND(host as _), self.client.clone()) {
                 Ok(window) => {
-                    window.set_style(self.candidate_style.get());
+                    window.set_style(self.candidate_style.borrow().clone());
                     *self.candidate_window.borrow_mut() = Some(window);
                     log(&format!("tsf candidate window created host={host:#x}"));
                 }

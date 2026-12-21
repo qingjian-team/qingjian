@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, Result, w};
 
-use qingjian_platform::protocol::{CandidateHit, Frame, InputSettings};
+use qingjian_platform::protocol::{CandidateHit, CandidateSkin, Frame, InputSettings};
 use qingjian_platform::{Appearance, LayoutMode};
 
 use super::dll_instance;
@@ -57,8 +57,8 @@ const SHELL_PROCS: &[&str] = &[
     "applicationframehost.exe",
 ];
 
-/// 候选窗外观里由 Server 下发的那几项（字号 / 字重 / 倒排）。其余（配色、字族）在 DLL 里用内置缺省。
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// 候选窗外观：由 Server 下发的字号 / 字重 / 倒排，以及从主题解析出的配色与字族。
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Style {
     /// 候选字号（点）；0 为用内置的。
     pub candidate: f32,
@@ -71,6 +71,9 @@ pub(crate) struct Style {
 
     /// 竖排窗口在光标上方时倒着排。
     pub reverse_above: bool,
+
+    /// 主题派生的回退外观；`None` 用内置浅 / 深配色。
+    pub skin: Option<CandidateSkin>,
 }
 
 impl Default for Style {
@@ -80,6 +83,7 @@ impl Default for Style {
             annotation: 0.0,
             weight: None,
             reverse_above: false,
+            skin: None,
         }
     }
 }
@@ -92,6 +96,7 @@ impl Style {
             annotation: input.annotation_font_size.get().unwrap_or(0.0),
             weight: input.candidate_weight,
             reverse_above: input.reverse_above,
+            skin: input.candidate_skin.clone(),
         }
     }
 }
@@ -189,8 +194,8 @@ pub(crate) struct CandidateWindow {
     /// 主题；建窗后第一次显示时才建。
     paint: RefCell<Option<Paint>>,
 
-    /// Server 下发的画法设置。
-    style: Cell<Style>,
+    /// Server 下发的画法设置（字号、字重、配色与字族）。
+    style: RefCell<Style>,
 
     /// 窗口此刻可见。
     visible: Cell<bool>,
@@ -235,7 +240,7 @@ impl CandidateWindow {
             host,
             view: RefCell::new(paint::View::default()),
             paint: RefCell::new(None),
-            style: Cell::new(Style::default()),
+            style: RefCell::new(Style::default()),
             visible: Cell::new(false),
         })
     }
@@ -245,8 +250,8 @@ impl CandidateWindow {
     }
 
     pub(crate) fn set_style(&self, style: Style) {
-        self.style.set(style);
-        // 下次显示按新字号重建字体。
+        *self.style.borrow_mut() = style;
+        // 下次显示按新字号 / 新配色重建。
         *self.paint.borrow_mut() = None;
     }
 
@@ -278,7 +283,7 @@ impl CandidateWindow {
         // 「竖排在光标上方时倒着排」：第一项贴着光标。倒排不改尺寸，量完再定。
         let vertical = self.view.borrow().layout == LayoutMode::Vertical;
         self.view.borrow_mut().reversed =
-            self.style.get().reverse_above && vertical && y < anchor.top;
+            self.style.borrow().reverse_above && vertical && y < anchor.top;
 
         let first = !self.visible.get();
         let started = std::time::Instant::now();
@@ -368,7 +373,7 @@ impl CandidateWindow {
     /// 按 DPI / 深浅 / 字号建好主题；没变就不动。
     fn ensure_paint(&self, dpi: u32, dark: bool) {
         let started = std::time::Instant::now();
-        let style = self.style.get();
+        let style = self.style.borrow().clone();
         if let Some(paint) = self.paint.borrow().as_ref()
             && paint.dpi == dpi
             && paint.dark == dark
@@ -388,9 +393,22 @@ impl CandidateWindow {
         } else {
             (12.0 * scale).round() as i32
         };
-        let theme = paint::Theme::new(dpi, dark, candidate.max(8), annotation.max(6), style.weight);
+        let theme = paint::Theme::new(
+            dpi,
+            dark,
+            candidate.max(8),
+            annotation.max(6),
+            style.weight,
+            style.skin.as_ref(),
+        );
         log(&format!(
-            "tsf candidate paint ready dpi={dpi} dark={dark} elapsed_ms={}",
+            "tsf candidate paint ready dpi={dpi} dark={dark} themed={} family={} elapsed_ms={}",
+            style.skin.is_some(),
+            style
+                .skin
+                .as_ref()
+                .and_then(|skin| skin.font_family.as_deref())
+                .unwrap_or("Microsoft YaHei UI"),
             started.elapsed().as_millis()
         ));
         *self.paint.borrow_mut() = Some(Paint {

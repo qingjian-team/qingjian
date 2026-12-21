@@ -286,24 +286,25 @@ fn draw_rows(hdc: HDC, theme: &Theme, view: &View, y: i32, width: i32, hits: &mu
                 theme.corner_radius / 2,
             );
         }
+        let highlighted = i == view.highlight;
         let baseline = row_y + theme.row_padding;
         let text_size = measure(hdc, theme.text_font, &row.text);
         let small_offset = small_offset(hdc, theme, text_size.cy);
         draw_text(
             hdc,
             theme.index_font,
-            theme.index_color,
+            theme.index(highlighted),
             theme.padding,
             baseline + small_offset,
             &row.index,
         );
-        draw_word(hdc, theme, row, text_x, baseline, small_offset);
+        draw_word(hdc, theme, row, text_x, baseline, small_offset, highlighted);
         let mut x = annotation_x;
         for seg in &row.annotation {
             x += draw_text(
                 hdc,
                 theme.annotation_font,
-                tone_color(theme, seg.tone),
+                tone_color(theme, seg.tone, highlighted),
                 x,
                 baseline + small_offset,
                 &seg.text,
@@ -385,11 +386,12 @@ fn draw_horizontal(
                 theme.corner_radius / 2,
             );
         }
+        let highlighted = i == view.highlight;
         let small_offset = small_offset(hdc, theme, text_size.cy);
         draw_text(
             hdc,
             theme.index_font,
-            theme.index_color,
+            theme.index(highlighted),
             x,
             baseline + small_offset,
             &row.index,
@@ -401,6 +403,7 @@ fn draw_horizontal(
             x + index_width + index_gap,
             baseline,
             small_offset,
+            highlighted,
         );
         hits.push(HitRegion {
             x: (x - highlight_inset) as f32,
@@ -430,7 +433,7 @@ fn draw_horizontal(
             x += draw_text(
                 hdc,
                 theme.annotation_font,
-                tone_color(theme, seg.tone),
+                tone_color(theme, seg.tone, false),
                 x,
                 top,
                 &seg.text,

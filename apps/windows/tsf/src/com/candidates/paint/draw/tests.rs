@@ -36,7 +36,7 @@ fn frame(layout: LayoutMode, columns: usize) -> Frame {
 /// 三种排布量出来都是正尺寸，横排比竖排宽、矩阵比横排高（各排布真的走了不同的分支）。
 #[test]
 fn layouts_measure_differently() {
-    let theme = Theme::new(96, false, 16, 12, None);
+    let theme = Theme::new(96, false, 16, 12, None, None);
     let hdc = unsafe { GetDC(None) };
     let mut view = View::default();
 
@@ -68,7 +68,7 @@ fn a_frame_saves_a_png() {
     use super::paint;
     use crate::com::candidates::paint::Canvas;
 
-    let theme = Theme::new(96, false, 16, 12, None);
+    let theme = Theme::new(96, false, 16, 12, None, None);
     let frame = Frame {
         preedit: vec![PreeditSegment {
             text: "ni'hao".to_owned(),
@@ -141,7 +141,7 @@ fn a_frame_saves_a_png() {
 /// 空帧量出内边距那一圈；没有内容也应当是正尺寸。
 #[test]
 fn an_empty_view_still_has_padding() {
-    let theme = Theme::new(96, false, 16, 12, None);
+    let theme = Theme::new(96, false, 16, 12, None, None);
     let hdc = unsafe { GetDC(None) };
     let size = preferred_size(hdc, &theme, &View::default());
     unsafe { ReleaseDC(None, hdc) };
