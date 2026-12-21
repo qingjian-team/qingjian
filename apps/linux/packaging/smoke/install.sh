@@ -40,10 +40,10 @@ check=$(qingjian-linux-ibus --check nihao 2>&1) || fail "--check 出错：$(echo
 echo "$check" | sed -n '/打了「/,$p' | tr -s ' \n' ' '; echo
 echo "$check" | grep -q '（没有候选）' && fail "打 nihao 没有候选（词库没找到？）"
 logs=/root/.local/state/qingjian/logs
-for _ in $(seq 1 120); do grep -qs "本地整句模型已加载并预热\|本地整句模型加载失败\|没有本地整句模型文件" $logs/* && break; sleep 0.5; done
-model=$(grep -hs "本地整句模型" $logs/* | sed 's/\x1b\[[0-9;]*m//g' | grep -o '本地整句模型[^ ]*\|kind=[^ ]*' | tr '\n' ' ')
+for _ in $(seq 1 120); do grep -qs "local model loaded and warmed up\|failed to load local model\|local model files unavailable" $logs/* && break; sleep 0.5; done
+model=$(grep -hs "local model" $logs/* | sed 's/\x1b\[[0-9;]*m//g' | grep -o 'local model [a-z ]*\|kind=[^ ]*' | tr '\n' ' ')
 echo "模型：${model:-没等到日志}"
-grep -qs "本地整句模型已加载并预热" $logs/* || fail "本地整句模型没加载上"
+grep -qs "local model loaded and warmed up" $logs/* || fail "本地整句模型没加载上"
 case $1 in apt) apt-get remove -y -qq qingjian-fcitx5 qingjian >/dev/null 2>&1 ;; *) rpm -e qingjian-fcitx5 qingjian ;; esac
 echo "卸载后：自启登记$( [ -e $wants ] && echo 还在 || echo 已清)，IBus 组件$( [ -e $xml ] && echo 还在 || echo 已清)，设置程序$( [ -e $settings ] || [ -e $desktop ] && echo 还在 || echo 已清)"
 [ ! -e $wants ] && [ ! -e $xml ] && [ ! -e $settings ] && [ ! -e $desktop ] || fail "卸载没清干净"
