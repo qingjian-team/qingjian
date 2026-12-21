@@ -67,6 +67,8 @@ data class Settings(
     val spaceCursor: Boolean,
     /** 键位排法：缺省是 [Arrangement.STANDARD]，另一套挪动了几个键的位置，见 [Arrangement]。 */
     val arrangement: Arrangement,
+    /** 回车键发送消息（缺省关）：开着时在带 `IME_ACTION_SEND | IME_FLAG_NO_ENTER_ACTION` 的聊天多行框里显示「发送」并发送。 */
+    val enterSendsMessage: Boolean,
     /** 双拼方案（Core 的方案名，同 PC 的 `[general] shuangpin`），键盘选「双拼」时用。 */
     val shuangpinScheme: String,
     /** 双拼的 preedit 显示敲的键，不展开成全拼（同 PC 的 `shuangpin_raw_preedit`）。 */
@@ -142,6 +144,7 @@ data class Settings(
         const val KEY_FLICK_DELETE_BY_CHAR_CHINESE = "flick_delete_by_char_chinese"
         const val KEY_FLICK_DELETE_BY_CHAR_ENGLISH = "flick_delete_by_char_english"
         const val KEY_ARRANGEMENT = "arrangement"
+        const val KEY_ENTER_SENDS_MESSAGE = "enter_sends_message"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
         const val KEY_SHUANGPIN_RAW = "shuangpin_raw_preedit"
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
@@ -233,6 +236,7 @@ data class Settings(
                 spaceCursor = prefs.getBoolean(KEY_SPACE_CURSOR, true),
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }
                     ?: Arrangement.STANDARD,
+                enterSendsMessage = prefs.getBoolean(KEY_ENTER_SENDS_MESSAGE, false),
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),

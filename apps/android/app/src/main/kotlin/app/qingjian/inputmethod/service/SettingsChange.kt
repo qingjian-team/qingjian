@@ -4,6 +4,7 @@ package app.qingjian.inputmethod.service
 
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
+import app.qingjian.inputmethod.service.input.enterLabel
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 
@@ -12,6 +13,9 @@ internal fun QingjianInputMethodService.onSettingChanged(key: String?) {
     contacts.sync()
     if (writingSettings) return
     val next = Settings.load(this)
+    enterSendsMessage = next.enterSendsMessage
+    enterLabel = currentInputEditorInfo?.enterLabel(enterSendsMessage)
+    panel?.keyboard?.enterLabel = editor?.enterLabel ?: enterLabel
     if (key == Settings.KEY_RUST_KEYBOARD) {
         engine.setLightweight(next.rustKeyboard)
     }
@@ -47,6 +51,7 @@ internal fun QingjianInputMethodService.onSettingChanged(key: String?) {
                 next
             }
             rust.syncSettings(effective, floating || effective.appearance.dark(this))
+            rust.setReturnLabel(editor?.enterLabel ?: enterLabel)
             rust.setGameKeyboard(game.enabledHere)
             val targetStripH = rust.stripHeightPx
             rustInlineSuggestions?.let { host ->

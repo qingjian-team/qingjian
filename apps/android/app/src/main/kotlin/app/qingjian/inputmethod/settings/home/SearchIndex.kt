@@ -66,6 +66,7 @@ object SearchIndex {
             R.string.key_text_size_title to null,
             R.string.popup_title to R.string.popup_note,
             R.string.arrangement_title to R.string.arrangement_note,
+            R.string.enter_sends_message_title to R.string.enter_sends_message_note,
             R.string.swipe_input_title to R.string.swipe_input_note,
             R.string.flick_symbols_title to R.string.flick_symbols_note,
             R.string.long_press_upper_title to R.string.long_press_upper_note,

@@ -9,13 +9,20 @@ import app.qingjian.inputmethod.keyboard.openVoiceSurface
 import app.qingjian.inputmethod.keyboard.settleSession
 import app.qingjian.inputmethod.panel.VoicePanel
 import app.qingjian.inputmethod.panel.VoiceSurface
+import app.qingjian.inputmethod.service.input.resolveEnterAction
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 import app.qingjian.inputmethod.voice.VoiceInput
 
 internal class VoiceHost(private val service: QingjianInputMethodService) : VoiceInput.Host {
-    // 回车键写的字（发送、搜索…）照搬到面板右边的键上；多行框没有动作，写「完成」
+    // 语音面板右侧是独立动作键（非回车键）：即使多行聊天框带 IME_FLAG_NO_ENTER_ACTION，也显示并执行「发送」等动作
     override fun openVoicePanel(actions: VoicePanel.Actions, holding: Boolean): VoiceSurface? {
-        val label = (service.editor?.enterLabel ?: service.enterLabel) ?: service.getString(R.string.voice_done)
+        val actionLabel = service.editor?.enterLabel
+            ?: service.currentInputEditorInfo?.resolveEnterAction(
+                enterSendsMessage = service.enterSendsMessage,
+                forDedicatedAction = true,
+            )?.label
+            ?: service.enterLabel
+        val label = actionLabel ?: service.getString(R.string.voice_done)
         service.rustKeyboard?.let { return it.openVoiceSurface(actions, holding, label) }
         return service.panel?.openVoice(label, actions)
     }
@@ -54,7 +61,7 @@ internal class VoiceHost(private val service: QingjianInputMethodService) : Voic
     }
 
     override fun performVoiceAction() {
-        if (service.editor == null && service.enterLabel != null) service.performEditorAction()
+        if (service.editor == null) service.performEditorAction(forDedicatedAction = true)
     }
 
     override fun hideKeyboard() = service.hideKeyboard()

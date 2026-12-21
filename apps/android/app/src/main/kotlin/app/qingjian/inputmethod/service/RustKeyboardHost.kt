@@ -94,7 +94,7 @@ internal class RustKeyboardHost(private val service: QingjianInputMethodService)
     override fun onNewline() {
         if (service.editor != null) {
             service.sendKey(KeyEvent.KEYCODE_ENTER)
-        } else if (!service.sendDefaultEditorAction(true)) {
+        } else if (!service.performEditorAction()) {
             service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         }
     }

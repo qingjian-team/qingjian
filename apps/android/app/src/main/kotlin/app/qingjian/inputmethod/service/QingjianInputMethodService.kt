@@ -97,6 +97,9 @@ class QingjianInputMethodService :
     /** 当前输入框的回车键文字，见 [enterLabel]。 */
     internal var enterLabel: String? = null
 
+    /** 回车键发送消息开关缓存（#1036），随设置变更热同步。 */
+    internal var enterSendsMessage: Boolean = false
+
     /** 仅在影响键盘绘制/尺寸的系统配置变化时重建输入视图（#1199），见 [UiConfigKey]。 */
     internal var lastConfigKey: UiConfigKey? = null
 
@@ -172,6 +175,7 @@ class QingjianInputMethodService :
         super.onCreate()
         AppLog.info("ime create")
         val initialSettings = Settings.load(this)
+        enterSendsMessage = initialSettings.enterSendsMessage
         lastConfigKey = UiConfigKey.from(resources.configuration)
         engine = Engine(this, lightweight = initialSettings.rustKeyboard) {
             if (!Settings.load(this).rustKeyboard) {
@@ -301,7 +305,7 @@ class QingjianInputMethodService :
         composer.directInput = attribute.wantsDirectInput()
         composer.plainPunctuation = attribute.wantsPlainPunctuation()
         composer.privateInput = attribute.wantsPrivacy()
-        enterLabel = attribute.enterLabel()
+        enterLabel = attribute.enterLabel(enterSendsMessage)
         panel?.keyboard?.enterLabel = enterLabel
         cursor.set(attribute.initialSelStart, attribute.initialSelEnd)
         rustKeyboard?.setReturnLabel(enterLabel)
@@ -441,7 +445,10 @@ class QingjianInputMethodService :
 
     override fun sendKey(keyCode: Int) = editor?.onKey(keyCode) ?: sendDownUpKeyEvents(keyCode)
 
-    override fun performEditorAction(): Boolean = editor == null && sendDefaultEditorAction(true)
+    override fun performEditorAction(): Boolean = dispatchEditorAction(forDedicatedAction = false)
+
+    internal fun performEditorAction(forDedicatedAction: Boolean): Boolean =
+        dispatchEditorAction(forDedicatedAction)
 
     override fun showComposition(preedit: String, candidates: List<Candidate>) {
         shownPreedit = preedit
