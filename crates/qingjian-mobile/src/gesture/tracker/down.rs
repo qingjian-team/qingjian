@@ -117,7 +117,8 @@ impl GestureTracker {
         let mut arm_long_press = false;
         let mut arm_space_hold = false;
         if let Some(slot) = layout.keys.get(key_id) {
-            arm_long_press = has_long_press_choices(&slot.action);
+            arm_long_press =
+                has_long_press_choices(&slot.action) || (!composing && slot.is_action_return());
             arm_space_hold = (self.config.voice_hold_space || self.config.space_cursor)
                 && matches!(slot.action, KeyAction::Space);
             match &slot.action {

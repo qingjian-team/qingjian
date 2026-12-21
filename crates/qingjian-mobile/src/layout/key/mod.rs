@@ -47,6 +47,11 @@ pub struct KeySlot {
 }
 
 impl KeySlot {
+    /// 回车键写着输入框动作（「发送」「搜索」等）而不是换行；长按这种回车插入换行。
+    pub fn is_action_return(&self) -> bool {
+        matches!(self.action, KeyAction::Return) && !self.label.is_empty()
+    }
+
     /// 像素点 `(px, py)` 是否落在该键帽内。
     pub fn contains(&self, px: f32, py: f32) -> bool {
         px >= self.x && px <= self.x + self.width && py >= self.y && py <= self.y + self.height

@@ -621,6 +621,65 @@ fn flick_down_zxcv_emits_edit_actions_and_respects_composing_toggle_and_swipe() 
 }
 
 #[test]
+fn long_press_action_return_key_inserts_literal_newline_directly() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let (rx, ry) = find_key_center(&kb, |a| matches!(a, KeyAction::Return));
+
+    // 1) 普通换行键（无动作文案）长按不挂计时
+    let down_plain = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: rx,
+        y: ry,
+        time_ms: 100,
+    });
+    assert!(down_plain.next_tick_ms.is_none());
+    let _ = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Cancel,
+        x: rx,
+        y: ry,
+        time_ms: 120,
+    });
+
+    // 2) 回车键显示「发送」时，短按走发送动作，长按直接插入 '\n' 且不弹多余气泡，抬手不再触发发送
+    kb.set_return_label("发送");
+    let tap_cmds = tap_at(&mut kb, 2, rx, ry, 200);
+    assert_eq!(tap_cmds, vec![ShellCommand::InsertNewline]);
+
+    let down_send = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Down,
+        x: rx,
+        y: ry,
+        time_ms: 300,
+    });
+    assert!(down_send.next_tick_ms.is_some());
+    let hold = kb.on_tick(700);
+    assert!(hold.haptic_hold && hold.needs_render);
+    assert!(
+        kb.choice_popup().is_none(),
+        "长按动作回车键应直接换行，不再弹单选气泡"
+    );
+    assert_eq!(
+        hold.commands,
+        vec![ShellCommand::CommitText("\n".to_owned())]
+    );
+    let up_after_hold = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Up,
+        x: rx,
+        y: ry,
+        time_ms: 740,
+    });
+    assert!(
+        up_after_hold.commands.is_empty(),
+        "长按已换行后抬手不得再触发发送: {:?}",
+        up_after_hold.commands
+    );
+}
+
+#[test]
 fn nine_key_separator_pushes_apostrophe_and_qwerty_shift_becomes_separator_while_composing() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 

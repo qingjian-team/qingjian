@@ -8,7 +8,7 @@ use crate::gesture::GestureAction;
 use crate::keyboard::MobileKeyboard;
 use crate::keyboard::delete::press_deleted_tail;
 use crate::keyboard::fling::target::FlingTarget;
-use crate::layout::{KeyAction, KeyboardLayout};
+use crate::layout::{KeyAction, KeySlot, KeyboardLayout};
 use crate::panel::expand_button_rect;
 use crate::session::ShellCommand;
 
@@ -257,6 +257,22 @@ impl MobileKeyboard {
                 down_x,
                 down_y,
             } => {
+                // 长按动作回车直接上屏换行并吃掉这一笔，抬手不再执行动作。Android 直接
+                // commitText "\n" 不经编辑器动作；iOS 的聊天应用会把插入的 "\n" 当发送，用 "\r"。
+                if !self.session.is_composing()
+                    && self
+                        .layout
+                        .keys
+                        .get(key_id)
+                        .is_some_and(KeySlot::is_action_return)
+                {
+                    let newline = if cfg!(target_os = "ios") { "\r" } else { "\n" };
+                    self.gesture.cancel_pointer(pointer_id);
+                    commands.push(ShellCommand::CommitText(newline.to_owned()));
+                    self.gesture.reset_candidate_scroll();
+                    self.candidates_dirty = true;
+                    return (true, true);
+                }
                 let opened = self.open_key_choice_popup(pointer_id, key_id, down_x, down_y);
                 (opened, opened)
             }
