@@ -90,7 +90,7 @@ pub fn panel_accessibility_nodes(
             for (label, rect) in ["返回", "删除", "重输"].into_iter().zip(side) {
                 push(label, AccessibilityRole::Button, rect, false);
             }
-            let header_h = layout.strip_height_px;
+            let header_bottom = layout.strip_bottom_px();
             let side_w = CANDIDATE_SIDE_PT * layout.scale;
             let body_x = if layout.thumb_side == crate::layout::ThumbSide::Left {
                 side_w
@@ -108,12 +108,12 @@ pub fn panel_accessibility_nodes(
                 palette,
             );
             for (idx, (cand, rect)) in candidates.iter().zip(cells).enumerate() {
-                let top = header_h + rect.y - *scroll_y;
+                let top = header_bottom + rect.y - *scroll_y;
                 let bottom = top + rect.h;
-                if bottom <= header_h || top >= body_bottom {
+                if bottom <= header_bottom || top >= body_bottom {
                     continue;
                 }
-                let vis_top = top.max(header_h);
+                let vis_top = top.max(header_bottom);
                 let vis_bottom = bottom.min(body_bottom);
                 if vis_bottom <= vis_top {
                     continue;

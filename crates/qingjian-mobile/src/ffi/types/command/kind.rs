@@ -64,12 +64,6 @@ pub enum QjCommandKind {
     /// 语音面板结束录音（`edit_op != 0` 执行回车动作，`edit_selecting != 0` 收起键盘）。
     VoiceFinish = 19,
 
-    /// 打开浮层常用语编辑器（`text_ptr`/`text_len` 为分组名，`delete_count` 为索引+1，0 表示新增）。
-    EditPhrase = 20,
-
-    /// 打开浮层剪贴板条目编辑器（`delete_count` 为索引，`text_ptr`/`text_len` 为原文）。
-    EditClip = 21,
-
     /// 提交剪贴板图片（`text_ptr`/`text_len` 为图片路径）。
     CommitImage = 22,
 
@@ -108,4 +102,13 @@ pub enum QjCommandKind {
 
     /// 删除键左拖在非组句态松手结算（宿主读取光标前正文调用 `qj_mobile_finish_delete_drag`）。
     EndDeleteDrag = 34,
+
+    /// 顶部自绘浮条逻辑高度变化（`delete_count` 为新的高度点数，0 表示已关闭）。
+    TopBarHeightChanged = 35,
+
+    /// 快捷翻译条防抖到期请求发送云端翻译（`text_ptr`/`text_len` 为 `"{seq}\t{source}\t{target}\t{text}"`）。
+    TranslateRequest = 36,
+
+    /// 快捷翻译条清空原文、取消或关闭，通知宿主作废在途翻译请求。
+    TranslateCancel = 37,
 }

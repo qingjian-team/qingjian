@@ -76,7 +76,7 @@ impl MobileKeyboard {
                 } else {
                     qingjian_learning::DEFAULT_GROUP.to_owned()
                 };
-                commands.push(ShellCommand::EditPhrase { index: None, group });
+                commands.extend(self.open_phrase_editor(None, &group));
             }
             PanelHit::PhraseEdit(global_idx) => {
                 let group = self
@@ -86,17 +86,11 @@ impl MobileKeyboard {
                     .find(|p| p.global_index == global_idx)
                     .map(|p| p.group.clone())
                     .unwrap_or_else(|| qingjian_learning::DEFAULT_GROUP.to_owned());
-                commands.push(ShellCommand::EditPhrase {
-                    index: Some(global_idx),
-                    group,
-                });
+                commands.extend(self.open_phrase_editor(Some(global_idx), &group));
             }
             PanelHit::ClipEdit(idx) => {
-                if let Some(clip) = self.clipboard_cache.clips.get(idx) {
-                    commands.push(ShellCommand::EditClip {
-                        index: idx,
-                        text: clip.text.clone(),
-                    });
+                if let Some(clip) = self.clipboard_cache.clips.get(idx).cloned() {
+                    commands.extend(self.open_clip_editor(idx, &clip.text));
                 }
             }
             PanelHit::ClipCommitImage(path) => {

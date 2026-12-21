@@ -91,6 +91,11 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        updateKeyboardHeight(percent: currentHeightPercent)
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         DiagnosticsLog.info(String(format: "appex viewWillDisappear fp=%.2fMB", MemoryProbe.physFootprintMB()))
@@ -125,8 +130,9 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
                 includeHud: QingjianKeyboardView.hasDebugHud,
                 compactHeight: isCompactHeight
             ) + extraTopHeightPt
-            let height = kb.heightAnchor.constraint(equalToConstant: initialHeight)
-            height.priority = .required
+            // 使用 999 优先级挂在扩展根视图上，避免与系统 UIView-Encapsulated-Layout-Height 冲突导致展开顶部浮条时压扁键盘
+            let height = view.heightAnchor.constraint(equalToConstant: initialHeight)
+            height.priority = UILayoutPriority(999)
             heightConstraint = height
 
             // 竖屏下 safeAreaLayoutGuide 左右内边距为 0；横屏时自动避让灵动岛/刘海，避免边缘键帽被遮挡。
@@ -182,6 +188,9 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         ) + extraTopHeightPt
         guard let heightConstraint, abs(heightConstraint.constant - next) > 0.5 else { return }
         heightConstraint.constant = next
+        view.setNeedsLayout()
+        view.superview?.setNeedsLayout()
+        view.superview?.layoutIfNeeded()
         view.layoutIfNeeded()
     }
 

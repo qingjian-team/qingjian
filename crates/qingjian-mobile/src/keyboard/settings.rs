@@ -60,7 +60,8 @@ impl MobileKeyboard {
 
     /// 当前是否处于可展示系统自动填充 / 验证码胶囊的空闲工具栏态。
     pub fn accepts_inline_suggestions(&self) -> bool {
-        !self.panel.is_open()
+        !self.top_bar.is_open()
+            && !self.panel.is_open()
             && !self.resizing
             && !self.session.is_composing()
             && self.session.candidates().is_empty()
@@ -72,10 +73,15 @@ impl MobileKeyboard {
         if self.metrics == metrics {
             return;
         }
+        let width_or_scale_changed = (self.metrics.width_pt - metrics.width_pt).abs() > 0.5
+            || (self.metrics.scale - metrics.scale).abs() > 0.01;
         self.metrics = metrics;
         self.choice_popup = None;
         self.gesture.cancel_all();
-        self.close_panel();
+        // 仅在横竖屏宽度或缩放变化时收起面板；打开/关闭顶部浮条引发的纯高度变化需保留面板（如编辑完常用语重开常用语页）
+        if width_or_scale_changed {
+            self.close_panel();
+        }
         self.rebuild_layout();
     }
 
@@ -93,6 +99,10 @@ impl MobileKeyboard {
     /// 更新回车键文案（空串表示无动作，绘制矢量回车图标；有字时如「发送」「搜索」「前往」「完成」）。
     pub fn set_return_label(&mut self, label: &str) {
         let next = label.trim();
+        self.base_return_label = next.to_owned();
+        if self.top_bar.return_label_override().is_some() {
+            return;
+        }
         if self.layout_spec.return_label == next {
             return;
         }

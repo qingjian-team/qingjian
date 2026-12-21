@@ -8,6 +8,7 @@ pub(super) mod frame;
 pub(super) mod input;
 pub(super) mod lifecycle;
 pub(super) mod panel;
+pub(super) mod top_bar;
 pub(super) mod voice;
 
 use crate::gesture::TouchOutcome;

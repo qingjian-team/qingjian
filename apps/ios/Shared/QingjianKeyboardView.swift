@@ -55,8 +55,7 @@ final class QingjianKeyboardView: UIView {
     var neonOverlay: SyncNeonOverlayView?
 
     var hasNetworkAccess: Bool = true
-    var inlineEditor: InlineEditorOverlay?
-    var translateBar: TranslateBarOverlay?
+    var cachedExtraTopHeightPt: CGFloat = 0.0
     var imagePreviewOverlay: ImagePreviewOverlay?
 
     /// 剪贴板图片 96pt 缩略图叠加层（随面板关闭/离屏立即释放，防止占常驻内存）。
@@ -86,17 +85,11 @@ final class QingjianKeyboardView: UIView {
     }
 
     var extraTopHeightPt: CGFloat {
-        if let editor = inlineEditor {
-            return editor.preferredHeightPt
-        }
-        if translateBar != nil {
-            return TranslateBarOverlay.barHeight
-        }
-        return 0.0
+        cachedExtraTopHeightPt
     }
 
     var surfaceTopOffsetPt: CGFloat {
-        hudHeightPt + extraTopHeightPt
+        hudHeightPt
     }
 
     private var isCompactHeight: Bool {
@@ -119,8 +112,6 @@ final class QingjianKeyboardView: UIView {
         CloudService.shared.cancelAll()
         clearClipThumbnailOverlay()
         dismissImagePreview()
-        closeInlineEditor(reopenPanel: nil)
-        closeTranslateBar(clearMarked: false)
         surfaceLayer.contents = nil
         handle = nil
         SharedRustKeyboardStore.shared.detach(self)
@@ -184,8 +175,6 @@ final class QingjianKeyboardView: UIView {
         neonOverlay?.removeFromSuperview()
         neonOverlay = nil
         dismissImagePreview()
-        closeInlineEditor(reopenPanel: nil)
-        closeTranslateBar(clearMarked: true)
         clearClipThumbnailOverlay()
         resizeTouch = nil
         resizeDragged = false
@@ -200,6 +189,7 @@ final class QingjianKeyboardView: UIView {
         if let h = handle {
             qj_mobile_reset(h)
         }
+        applyExtraTopHeight(0.0)
         MemoryProbe.reclaimMallocCaches()
     }
 
@@ -209,15 +199,20 @@ final class QingjianKeyboardView: UIView {
 
     func handleMemoryWarning() {
         cancelTickTimer()
+        CloudService.shared.cancelTranslate()
         hideBanner()
         dismissImagePreview()
-        closeInlineEditor(reopenPanel: nil)
         clearClipThumbnailOverlay()
         resizeTouch = nil
         resizeDragged = false
         cachedA11yElements.removeAll(keepingCapacity: false)
         a11yDirty = true
         lastMetricsKey = nil
+        if let h = handle, qj_mobile_has_top_bar(h) != 0 {
+            _ = qj_mobile_close_top_bar(h, 0)
+            _ = drainCommands(handle: h)
+        }
+        applyExtraTopHeight(0.0)
         let isVisible = (window != nil && !isHidden)
         // 无论可见与否，必须先断开 CoreAnimation 零拷贝 CGDataProvider 引用再释放 Rust framebuffer，
         // 避免悬垂像素指针；同时避免在内存警告回调当下同步重分配 ~9MB 像素缓冲。
@@ -249,12 +244,11 @@ final class QingjianKeyboardView: UIView {
         neonOverlay?.removeFromSuperview()
         neonOverlay = nil
         dismissImagePreview()
-        closeInlineEditor(reopenPanel: nil)
-        closeTranslateBar(clearMarked: false)
         clearClipThumbnailOverlay()
         resizeTouch = nil
         resizeDragged = false
         lastMarkedPreedit = ""
+        cachedExtraTopHeightPt = 0.0
         clearSurfaceLayer()
         cachedA11yElements.removeAll(keepingCapacity: false)
         a11yDirty = true
@@ -277,13 +271,6 @@ final class QingjianKeyboardView: UIView {
         hudBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: hudH)
         hudLabel.frame = hudBar.bounds.insetBy(dx: 6, dy: 0)
         #endif
-
-        let editorH = extraTopHeightPt
-        if let editor = inlineEditor {
-            editor.frame = CGRect(x: 0, y: hudH, width: bounds.width, height: editorH)
-        } else if let bar = translateBar {
-            bar.frame = CGRect(x: 0, y: hudH, width: bounds.width, height: editorH)
-        }
 
         let topOff = surfaceTopOffsetPt
         let kbHeight = bounds.height - topOff

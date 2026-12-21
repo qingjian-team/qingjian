@@ -41,8 +41,6 @@ enum {
     QJ_CMD_VOICE_HOLD_START = 17,
     QJ_CMD_VOICE_CANCEL = 18,
     QJ_CMD_VOICE_FINISH = 19,
-    QJ_CMD_EDIT_PHRASE = 20,
-    QJ_CMD_EDIT_CLIP = 21,
     QJ_CMD_COMMIT_IMAGE = 22,
     QJ_CMD_SAVE_IMAGE = 23,
     QJ_CMD_COMMIT_PAIR = 24,
@@ -56,6 +54,9 @@ enum {
     QJ_CMD_DELETE_WORD = 32,
     QJ_CMD_DELETE_DRAG_STEP = 33,
     QJ_CMD_END_DELETE_DRAG = 34,
+    QJ_CMD_TOP_BAR_HEIGHT_CHANGED = 35,
+    QJ_CMD_TRANSLATE_REQUEST = 36,
+    QJ_CMD_TRANSLATE_CANCEL = 37,
 };
 
 typedef struct QjMetrics {
@@ -428,6 +429,45 @@ uint8_t qj_mobile_detect_otp(
     char *out_code,
     size_t out_code_cap,
     uint8_t *out_contextual
+);
+
+float qj_mobile_extra_top_height_pt(const QjMobileHandle *handle);
+
+uint8_t qj_mobile_has_top_bar(const QjMobileHandle *handle);
+
+uint32_t qj_mobile_open_phrase_editor(
+    QjMobileHandle *handle,
+    uint32_t index_plus_one,
+    const char *group
+);
+
+uint32_t qj_mobile_open_clip_editor(
+    QjMobileHandle *handle,
+    uint32_t index,
+    const char *text
+);
+
+uint32_t qj_mobile_open_translate_bar(
+    QjMobileHandle *handle,
+    const char *source,
+    const char *target
+);
+
+uint32_t qj_mobile_close_top_bar(
+    QjMobileHandle *handle,
+    uint8_t confirm_translate
+);
+
+uint8_t qj_mobile_set_translate_result(
+    QjMobileHandle *handle,
+    uint64_t seq,
+    const char *translated
+);
+
+uint8_t qj_mobile_set_translate_error(
+    QjMobileHandle *handle,
+    uint64_t seq,
+    const char *message
 );
 
 #ifdef __cplusplus

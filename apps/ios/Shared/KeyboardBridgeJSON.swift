@@ -32,13 +32,6 @@ struct RawClipboardImageSlot: Decodable {
     }
 }
 
-struct RawPhraseEditorSeed: Decodable {
-    let text: String
-    let group: String
-    let code: String
-    let groups: [String]
-}
-
 final class KeyboardAccessibilityElement: UIAccessibilityElement {
     weak var keyboardView: QingjianKeyboardView?
     var centerPx: CGPoint = .zero

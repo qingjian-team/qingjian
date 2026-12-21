@@ -167,6 +167,14 @@ extension SharedStore {
             if !value.isEmpty {
                 languagePartner = value
             }
+        case "translate_source":
+            if !value.isEmpty {
+                translateSourceLang = value
+            }
+        case "translate_target":
+            if !value.isEmpty {
+                translateTargetLang = value
+            }
         default:
             break
         }

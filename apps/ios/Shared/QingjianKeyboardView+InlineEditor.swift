@@ -1,4 +1,4 @@
-// 内联剪贴板 / 常用语编辑浮条与图片预览。
+// 顶部自绘浮条（常用语编辑条、快捷翻译条）的薄壳桥接与图片预览。
 
 import CoreGraphics
 import ImageIO
@@ -6,202 +6,62 @@ import QuartzCore
 import UIKit
 
 extension QingjianKeyboardView {
-    // MARK: - 内联剪贴板 / 常用语编辑浮条 & 图片预览
+    // MARK: - Rust 自绘顶部浮条桥接
 
-    private func resetInlineComposing() {
-        guard let h = handle else { return }
-        qj_mobile_reset(h)
-        lastMarkedPreedit = ""
-        renderIfNeeded(force: false)
-    }
-
-    func openClipEditor(handle: OpaquePointer, index: UInt32, initialText: String) {
-        closeInlineEditor(reopenPanel: nil)
-        dismissImagePreview()
-        _ = qj_mobile_close_panel(handle)
-        qj_mobile_reset(handle)
-        if !lastMarkedPreedit.isEmpty {
-            lastMarkedPreedit = ""
-            delegate?.keyboardClearMarkedText(self)
-        }
-        let editor = InlineEditorOverlay(clipIndex: index, initialText: initialText)
-        editor.onBeforeFieldChange = { [weak self] in
-            self?.resetInlineComposing()
-        }
-        editor.onBeforeSave = { [weak self] in
-            self?.settleSession()
-        }
-        editor.onCancel = { [weak self] in
-            self?.closeInlineEditor(reopenPanel: false)
-        }
-        editor.onSaveClip = { [weak self] idx, editedText in
-            guard let self, let h = self.handle else { return }
-            _ = editedText.withCString { cStr in
-                qj_mobile_update_clip(h, idx, cStr)
-            }
-            self.delegate?.keyboardClipboardChanged(self)
-            self.closeInlineEditor(reopenPanel: false)
-        }
-        mountInlineEditor(editor)
-    }
-
-    func openPhraseEditor(handle: OpaquePointer, indexPlusOne: UInt32, fallbackGroup: String) {
-        closeInlineEditor(reopenPanel: nil)
-        dismissImagePreview()
-        _ = qj_mobile_close_panel(handle)
-        qj_mobile_reset(handle)
-        if !lastMarkedPreedit.isEmpty {
-            lastMarkedPreedit = ""
-            delegate?.keyboardClearMarkedText(self)
-        }
-
-        var seedText = ""
-        var seedGroup = fallbackGroup
-        var seedCode = ""
-        var groups: [String] = []
-        var outLen: Int = 0
-        if let ptr = qj_mobile_phrase_editor_json(handle, indexPlusOne, &outLen), outLen > 0 {
-            let data = Data(bytes: ptr, count: outLen)
-            if let decoded = try? JSONDecoder().decode(RawPhraseEditorSeed.self, from: data) {
-                seedText = decoded.text
-                if indexPlusOne > 0 && !decoded.group.isEmpty {
-                    seedGroup = decoded.group
-                } else if seedGroup.isEmpty {
-                    seedGroup = decoded.group
-                }
-                seedCode = decoded.code
-                groups = decoded.groups
-            }
-        }
-
-        let editor = InlineEditorOverlay(
-            phraseIndexPlusOne: indexPlusOne,
-            initialText: seedText,
-            initialGroup: seedGroup,
-            initialCode: seedCode,
-            groups: groups
-        )
-        editor.onBeforeFieldChange = { [weak self] in
-            self?.resetInlineComposing()
-        }
-        editor.onBeforeSave = { [weak self] in
-            self?.settleSession()
-        }
-        editor.onCodeModeChanged = { [weak self] enabled in
-            guard let self, let h = self.handle else { return }
-            qj_mobile_set_code_input_mode(h, enabled ? 1 : 0)
-            self.renderIfNeeded(force: false)
-        }
-        editor.onCancel = { [weak self] in
-            self?.closeInlineEditor(reopenPanel: true)
-        }
-        editor.onSavePhrase = { [weak self] idxPlusOne, text, group, code in
-            guard let self, let h = self.handle else { return }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                _ = trimmed.withCString { textCStr in
-                    group.withCString { groupCStr in
-                        code.withCString { codeCStr in
-                            qj_mobile_save_phrase(h, idxPlusOne, textCStr, groupCStr, codeCStr)
-                        }
-                    }
-                }
-            }
-            self.closeInlineEditor(reopenPanel: true)
-        }
-        mountInlineEditor(editor)
-    }
-
-    private func mountInlineEditor(_ editor: InlineEditorOverlay) {
-        closeTranslateBar(clearMarked: true)
-        inlineEditor = editor
-        addSubview(editor)
-        if let h = handle {
-            qj_mobile_set_metered(h, 0)
-        }
-        delegate?.keyboard(self, didChangeExtraTopHeight: editor.preferredHeightPt)
+    func applyExtraTopHeight(_ heightPt: CGFloat) {
+        let next = max(0.0, heightPt)
+        guard abs(cachedExtraTopHeightPt - next) > 0.5 else { return }
+        cachedExtraTopHeightPt = next
+        delegate?.keyboard(self, didChangeExtraTopHeight: next)
         setNeedsLayout()
         layoutIfNeeded()
+    }
+
+    func openTranslateBarInRust(handle: OpaquePointer) {
+        dismissImagePreview()
+        let src = SharedStore.translateSourceLang
+        let tgt = SharedStore.translateTargetLang
+        let count = src.withCString { sStr in
+            tgt.withCString { tStr in
+                qj_mobile_open_translate_bar(handle, sStr, tStr)
+            }
+        }
+        if count > 0 {
+            let committed = drainCommands(handle: handle)
+            syncMarkedText(handle: handle, committed: committed)
+        }
         renderIfNeeded(force: true)
     }
 
-    /// 关闭内联编辑浮条；`reopenPanel`: `nil` 仅关闭，`false` 重开剪贴板页签，`true` 重开常用语页签。
-    func closeInlineEditor(reopenPanel: Bool?) {
-        guard let editor = inlineEditor else { return }
-        editor.removeFromSuperview()
-        inlineEditor = nil
-        if let h = handle {
-            qj_mobile_set_code_input_mode(h, 0)
-            qj_mobile_set_metered(h, 1)
-            qj_mobile_reset(h)
-            if let phrasesFirst = reopenPanel {
-                qj_mobile_open_clipboard_panel(h, phrasesFirst ? 1 : 0)
+    func handleTranslateRequest(payload: String) {
+        let parts = payload.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 4, let seq = UInt64(parts[0]) else { return }
+        let source = String(parts[1])
+        let target = String(parts[2])
+        let text = String(parts[3])
+        guard !text.isEmpty else { return }
+        CloudService.shared.translate(text: text, sourceLanguage: source, targetLanguage: target) { [weak self] result in
+            guard let self, let h = self.handle else { return }
+            let changed: UInt8
+            switch result {
+            case .success(let translated):
+                changed = translated.withCString { cStr in
+                    qj_mobile_set_translate_result(h, seq, cStr)
+                }
+            case .failure(let error):
+                let msg = error.localizedDescription
+                changed = msg.withCString { cStr in
+                    qj_mobile_set_translate_error(h, seq, cStr)
+                }
             }
-        }
-        lastMarkedPreedit = ""
-        delegate?.keyboard(self, didChangeExtraTopHeight: extraTopHeightPt)
-        setNeedsLayout()
-        if reopenPanel != nil {
-            renderIfNeeded(force: true)
+            if changed != 0 {
+                self.syncMarkedText(handle: h, committed: false)
+                self.renderIfNeeded(force: false)
+            }
         }
     }
 
-    func openTranslateBar() {
-        if translateBar != nil {
-            closeTranslateBar(clearMarked: true)
-            return
-        }
-        closeInlineEditor(reopenPanel: nil)
-        dismissImagePreview()
-        if let h = handle {
-            qj_mobile_close_panel(h)
-            qj_mobile_set_metered(h, 0)
-        }
-        let bar = TranslateBarOverlay(isDark: isDarkAppearance)
-        bar.onLiveTranslation = { [weak self] translated in
-            guard let self else { return }
-            if translated.isEmpty {
-                self.delegate?.keyboardClearMarkedText(self)
-            } else {
-                self.delegate?.keyboard(self, setMarkedText: translated)
-            }
-        }
-        bar.onCommit = { [weak self] text in
-            guard let self else { return }
-            self.closeTranslateBar(clearMarked: false)
-            self.delegate?.keyboard(self, commitText: text)
-        }
-        bar.onCancel = { [weak self] in
-            self?.closeTranslateBar(clearMarked: true)
-        }
-        bar.onNotice = { [weak self] msg in
-            self?.showBanner(msg)
-        }
-        translateBar = bar
-        addSubview(bar)
-        delegate?.keyboard(self, didChangeExtraTopHeight: TranslateBarOverlay.barHeight)
-        setNeedsLayout()
-        layoutIfNeeded()
-        renderIfNeeded(force: true)
-    }
-
-    func closeTranslateBar(clearMarked: Bool) {
-        guard let bar = translateBar else { return }
-        CloudService.shared.cancelTranslate()
-        bar.removeFromSuperview()
-        translateBar = nil
-        if clearMarked {
-            delegate?.keyboardClearMarkedText(self)
-        }
-        if let h = handle {
-            qj_mobile_set_metered(h, 1)
-            qj_mobile_reset(h)
-        }
-        lastMarkedPreedit = ""
-        delegate?.keyboard(self, didChangeExtraTopHeight: extraTopHeightPt)
-        setNeedsLayout()
-        renderIfNeeded(force: false)
-    }
+    // MARK: - 剪贴板图片预览
 
     func showImagePreview(path: String) {
         dismissImagePreview()

@@ -25,6 +25,7 @@ fallback_by_default!(
     u8,
     u32,
     i32,
+    f32,
     QjTouchResult,
     QjCommand,
     QjDirtyRect,

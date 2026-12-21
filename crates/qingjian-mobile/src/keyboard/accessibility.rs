@@ -11,8 +11,10 @@ use crate::panel::{
 impl MobileKeyboard {
     /// 导出当前画面所有可交互区域的无障碍节点（供 Android TalkBack 与 iOS VoiceOver 桥接）。
     pub fn accessibility_nodes(&mut self) -> Vec<AccessibilityNode> {
+        let mut next_id = 1_u32;
+        let top_nodes = self.top_bar.accessibility_nodes(&self.layout, &mut next_id);
         if self.panel.is_open() {
-            return panel_accessibility_nodes(
+            let mut panel_nodes = panel_accessibility_nodes(
                 &self.layout,
                 &self.panel,
                 self.session.candidates(),
@@ -26,10 +28,20 @@ impl MobileKeyboard {
                 self.surface.painter_mut(),
                 &self.palette,
             );
+            if top_nodes.is_empty() {
+                return panel_nodes;
+            }
+            for node in &mut panel_nodes {
+                node.id = next_id;
+                next_id += 1;
+            }
+            let mut combined = top_nodes;
+            combined.extend(panel_nodes);
+            return combined;
         }
         self.ensure_candidate_slots();
-        let mut nodes = Vec::with_capacity(self.layout.keys.len() + 16);
-        let mut next_id = 1_u32;
+        let mut nodes = Vec::with_capacity(top_nodes.len() + self.layout.keys.len() + 16);
+        nodes.extend(top_nodes);
 
         if self.resizing {
             let done = resize_done_rect(&self.layout);

@@ -22,6 +22,7 @@ use crate::surface::strip::draw_strip;
 use crate::surface::trail::draw_swipe_trail;
 use crate::surface::trail::swipe_trail_dirty_rect;
 use crate::theme::MobilePalette;
+use crate::top_bar::{TopBarDrawMetrics, TopBarSnapshot, draw_top_bar};
 use bamboo_slip::{Canvas, DirtyRect, FontLibrary, FontWeight, Pixmap, TextPainter};
 use std::collections::HashSet;
 
@@ -66,6 +67,10 @@ pub struct KeyboardSurface {
     /// 上一帧长按选择气泡的脏矩形与状态签名。
     last_choice_rect: DirtyRect,
     last_choice_sig: Option<ChoicePopupSig>,
+
+    /// 上一帧顶部浮条快照与绘制度量（用于增量局部重画和滚动/窗口位置回写）。
+    last_top_bar: Option<TopBarSnapshot>,
+    last_top_bar_metrics: Option<TopBarDrawMetrics>,
 }
 
 impl KeyboardSurface {
@@ -87,6 +92,8 @@ impl KeyboardSurface {
             last_panel: None,
             last_choice_rect: DirtyRect::empty(),
             last_choice_sig: None,
+            last_top_bar: None,
+            last_top_bar_metrics: None,
         })
     }
 
@@ -97,6 +104,7 @@ impl KeyboardSurface {
         self.framebuffer = None;
         self.last_panel = None;
         self.last_strip = None;
+        self.last_top_bar = None;
         self.last_side_labels.clear();
         self.last_side_scroll_tenths = 0;
         self.painter.clear_caches();
@@ -115,6 +123,12 @@ impl KeyboardSurface {
         self.last_panel = None;
         self.last_choice_rect = DirtyRect::empty();
         self.last_choice_sig = None;
+        self.last_top_bar = None;
+    }
+
+    /// 取走最近一次渲染顶部浮条产出的布局度量（滚动偏移 / 翻译条窗口起始）。
+    pub(crate) fn take_top_bar_metrics(&mut self) -> Option<TopBarDrawMetrics> {
+        self.last_top_bar_metrics.take()
     }
 
     /// 内部文字画笔可变引用（供面板命中测试与排版共享同一字体度量）。
@@ -279,13 +293,14 @@ impl KeyboardSurface {
         }
         let scale = layout.scale;
         let ts = text_scale.clamp(0.75, 1.5);
+        let strip_top = layout.strip_top_px();
         let strip_h = layout.strip_height_px;
         let top_y = if has_preedit {
-            strip_h * 0.34
+            strip_top + strip_h * 0.34
         } else {
-            2.0 * scale
+            strip_top + 2.0 * scale
         };
-        let slot_h = (strip_h - top_y - 2.0 * scale).max(16.0 * scale);
+        let slot_h = (strip_top + strip_h - top_y - 2.0 * scale).max(16.0 * scale);
         let pad_x = 11.0 * scale;
         let gap = 4.0 * scale;
         let word_style = text_style(
@@ -421,6 +436,17 @@ impl KeyboardSurface {
                 frame.code_highlight,
                 frame.text_scale,
             );
+            if frame.top_bar.is_open() {
+                self.last_top_bar_metrics = draw_top_bar(
+                    &mut fb_canvas,
+                    &mut self.painter,
+                    frame.layout,
+                    frame.palette,
+                    frame.top_bar,
+                    frame.preedit,
+                    frame.preedit_cursor,
+                );
+            }
             if let Some(popup) = frame.choice_popup {
                 draw_choice_popup(&mut fb_canvas, &mut self.painter, frame, popup);
             }
@@ -441,6 +467,7 @@ impl KeyboardSurface {
         let desired_base_key = BaseCacheKey {
             width_px: w,
             height_px: h,
+            top_bar_height_px: frame.layout.top_bar_height_px.round() as u32,
             mode: frame.layout.mode,
             palette: *frame.palette,
             shift: frame.shift,
@@ -496,6 +523,14 @@ impl KeyboardSurface {
             .collect();
         let side_scroll_tenths = (frame.side_scroll_px * 10.0).round() as i32;
 
+        let top_bar_snapshot = frame.top_bar.snapshot(
+            frame.preedit,
+            frame.preedit_cursor,
+            frame.palette,
+            w,
+            frame.layout.top_bar_height_px.round() as u32,
+        );
+
         if need_rebuild_base {
             // 尺寸未变时原地复用既有像素缓冲（切 Shift/模式/主题或内存警告恢复时零额外 4.2 MB 峰值分配）
             let mut base_canvas = match self.base_cache.take() {
@@ -523,6 +558,17 @@ impl KeyboardSurface {
             let full = DirtyRect::full(w, h);
             fb_canvas.restore_rect(&base_pixmap, full);
 
+            if frame.top_bar.is_open() {
+                self.last_top_bar_metrics = draw_top_bar(
+                    &mut fb_canvas,
+                    &mut self.painter,
+                    frame.layout,
+                    frame.palette,
+                    frame.top_bar,
+                    frame.preedit,
+                    frame.preedit_cursor,
+                );
+            }
             draw_strip(&mut fb_canvas, &mut self.painter, frame);
             draw_side_panel(&mut fb_canvas, &mut self.painter, frame);
             draw_pressed_keys(&mut fb_canvas, &mut self.painter, frame, full);
@@ -538,6 +584,7 @@ impl KeyboardSurface {
             self.last_pressed = frame.pressed_keys.clone();
             self.last_popups = frame.active_popups.to_vec();
             self.last_strip = Some(strip_snapshot);
+            self.last_top_bar = Some(top_bar_snapshot);
             self.last_side_labels = side_labels;
             self.last_side_scroll_tenths = side_scroll_tenths;
             self.last_trail_rect = swipe_trail_dirty_rect(frame);
@@ -555,6 +602,10 @@ impl KeyboardSurface {
         } else {
             DirtyRect::empty()
         };
+        let top_bar_changed = self.last_top_bar.as_ref() != Some(&top_bar_snapshot);
+        if top_bar_changed {
+            dirty = dirty.union(frame.layout.top_bar_dirty_rect());
+        }
         let strip_changed = self.last_strip.as_ref() != Some(&strip_snapshot);
         if strip_changed {
             dirty = dirty.union(frame.layout.strip_dirty_rect());
@@ -606,6 +657,17 @@ impl KeyboardSurface {
         fb_canvas.restore_rect(base_pixmap, dirty);
         fb_canvas.push_dirty_clip(dirty);
 
+        if frame.top_bar.is_open() && dirty.overlaps(frame.layout.top_bar_dirty_rect()) {
+            self.last_top_bar_metrics = draw_top_bar(
+                &mut fb_canvas,
+                &mut self.painter,
+                frame.layout,
+                frame.palette,
+                frame.top_bar,
+                frame.preedit,
+                frame.preedit_cursor,
+            );
+        }
         if dirty.overlaps(frame.layout.strip_dirty_rect()) {
             draw_strip(&mut fb_canvas, &mut self.painter, frame);
         }
@@ -626,6 +688,7 @@ impl KeyboardSurface {
         self.last_pressed = frame.pressed_keys.clone();
         self.last_popups = frame.active_popups.to_vec();
         self.last_strip = Some(strip_snapshot);
+        self.last_top_bar = Some(top_bar_snapshot);
         self.last_side_labels = side_labels;
         self.last_side_scroll_tenths = side_scroll_tenths;
         self.last_trail_rect = trail_rect;

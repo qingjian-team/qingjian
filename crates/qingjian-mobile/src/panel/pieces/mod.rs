@@ -142,7 +142,7 @@ pub fn draw_pieces_panel(
 /// 拆词面板内容区域矩形。
 pub fn pieces_area_rect(layout: &KeyboardLayout) -> PanelRect {
     let scale = layout.scale;
-    let top = layout.strip_height_px + 4.0 * scale;
+    let top = layout.strip_bottom_px() + 4.0 * scale;
     let bottom = (layout.height_px as f32 - PIECES_BAR_PT * scale).max(top + 1.0);
     PanelRect {
         x: 0.0,

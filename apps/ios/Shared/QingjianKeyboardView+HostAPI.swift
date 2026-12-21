@@ -134,7 +134,7 @@ extension QingjianKeyboardView {
 
     /// 非组句态按光标前文字刷新邮箱后缀或算式结果补全。
     func refreshCompletions(beforeCursor: String) {
-        guard inlineEditor == nil, lastMarkedPreedit.isEmpty, let h = handle else { return }
+        guard lastMarkedPreedit.isEmpty, let h = handle, qj_mobile_has_top_bar(h) == 0 else { return }
         let changed = beforeCursor.withCString { cStr in
             qj_mobile_complete(h, cStr)
         }

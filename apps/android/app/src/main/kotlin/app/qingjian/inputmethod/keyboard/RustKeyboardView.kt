@@ -73,8 +73,6 @@ class RustKeyboardView(
         fun onClipboardChanged()
         fun onVoiceHoldStart(): Boolean
         fun onRequestSurrounding(): Pair<String, String>?
-        fun onEditPhrase(index: Int?, group: String)
-        fun onEditClip(index: Int, text: String)
         fun onCommitImage(path: String)
         fun onSaveImage(path: String)
         fun onPreviewImage(path: String)
@@ -92,6 +90,8 @@ class RustKeyboardView(
         fun onDeleteDragSteps(steps: Int)
         fun onEndDeleteDrag()
         fun onToggleGameKeyboard()
+        fun onTranslateRequest(seq: Long, source: String, target: String, text: String)
+        fun onTranslateCancel()
     }
 
     internal val density = resources.displayMetrics.density
@@ -147,6 +147,7 @@ class RustKeyboardView(
     internal val sentPreedits = ArrayDeque<String>()
     internal var composingLost = false
     internal var activeTouchPointers = 0
+    internal var extraTopHeightDp = 0f
 
     internal data class ClipboardImageSlot(
         val path: String,
@@ -472,7 +473,7 @@ class RustKeyboardView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthPx = MeasureSpec.getSize(widthMeasureSpec)
         val stripDp = STRIP_HEIGHT_DP * maxOf(1f, settings.textSize.scale)
-        val heightDp = stripDp + (4f * ROW_HEIGHT_DP * settings.heightPercent / 100f + 8f)
+        val heightDp = stripDp + (4f * ROW_HEIGHT_DP * settings.heightPercent / 100f + 8f) + extraTopHeightDp
         val heightPx = (heightDp * density).roundToInt() + hudOffsetPx
         setMeasuredDimension(widthPx, heightPx)
     }

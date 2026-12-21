@@ -24,7 +24,9 @@ pub(in crate::panel) fn catalog_geometry(
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
-    let header_h = layout.strip_height_px;
+    let top = layout.strip_top_px();
+    let panel_h = (h - top).max(1.0);
+    let header_bottom = layout.strip_bottom_px();
     let bottom_h = CATALOG_BOTTOM_PT * scale;
     let bottom_key_w = CATALOG_BOTTOM_KEY_PT * scale;
     let symbols = kind == CatalogKind::Symbols;
@@ -48,21 +50,21 @@ pub(in crate::panel) fn catalog_geometry(
             side_column,
             grid: PanelRect {
                 x: side_w,
-                y: 0.0,
+                y: top,
                 w: (w - side_w * 2.0).max(1.0),
-                h,
+                h: panel_h,
             },
             side: PanelRect {
                 x: action_x,
-                y: 0.0,
+                y: top,
                 w: side_w,
-                h,
+                h: panel_h,
             },
             bottom_tabs: PanelRect {
                 x: tabs_x,
-                y: 0.0,
+                y: top,
                 w: side_w,
-                h: (h - bottom_h).max(1.0),
+                h: (panel_h - bottom_h).max(1.0),
             },
             bottom_key: PanelRect {
                 x: 0.0,
@@ -72,7 +74,7 @@ pub(in crate::panel) fn catalog_geometry(
             },
             column_back: Some(PanelRect {
                 x: tabs_x,
-                y: (h - bottom_h).max(0.0),
+                y: (h - bottom_h).max(top),
                 w: side_w,
                 h: bottom_h,
             }),
@@ -83,25 +85,25 @@ pub(in crate::panel) fn catalog_geometry(
             side_column,
             grid: PanelRect {
                 x: 0.0,
-                y: 0.0,
+                y: top,
                 w: (w - side_w).max(1.0),
-                h: (h - bottom_h).max(1.0),
+                h: (panel_h - bottom_h).max(1.0),
             },
             side: PanelRect {
                 x: (w - side_w).max(0.0),
-                y: 0.0,
+                y: top,
                 w: side_w,
-                h: (h - bottom_h).max(1.0),
+                h: (panel_h - bottom_h).max(1.0),
             },
             bottom_tabs: PanelRect {
                 x: 0.0,
-                y: (h - bottom_h).max(0.0),
+                y: (h - bottom_h).max(top),
                 w: (w - bottom_key_w).max(1.0),
                 h: bottom_h,
             },
             bottom_key: PanelRect {
                 x: (w - bottom_key_w).max(0.0),
-                y: (h - bottom_h).max(0.0),
+                y: (h - bottom_h).max(top),
                 w: bottom_key_w,
                 h: bottom_h,
             },
@@ -113,25 +115,25 @@ pub(in crate::panel) fn catalog_geometry(
             side_column,
             grid: PanelRect {
                 x: 0.0,
-                y: header_h,
+                y: header_bottom,
                 w,
-                h: (h - header_h - bottom_h).max(1.0),
+                h: (h - header_bottom - bottom_h).max(1.0),
             },
             side: PanelRect {
                 x: w,
-                y: 0.0,
+                y: top,
                 w: 0.0,
                 h: 0.0,
             },
             bottom_tabs: PanelRect {
                 x: 0.0,
-                y: (h - bottom_h).max(0.0),
+                y: (h - bottom_h).max(top),
                 w: (w - bottom_key_w).max(1.0),
                 h: bottom_h,
             },
             bottom_key: PanelRect {
                 x: (w - bottom_key_w).max(0.0),
-                y: (h - bottom_h).max(0.0),
+                y: (h - bottom_h).max(top),
                 w: bottom_key_w,
                 h: bottom_h,
             },

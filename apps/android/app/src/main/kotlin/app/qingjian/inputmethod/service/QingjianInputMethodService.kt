@@ -34,7 +34,9 @@ import app.qingjian.inputmethod.core.store.Shuangpin
 import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.keyboard.ShiftState
 import app.qingjian.inputmethod.keyboard.closePanel
+import app.qingjian.inputmethod.keyboard.closeTopBar
 import app.qingjian.inputmethod.keyboard.hasOpenPanel
+import app.qingjian.inputmethod.keyboard.hasTopBar
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.keyboard.onCursorMovedAway
@@ -88,7 +90,8 @@ class QingjianInputMethodService :
     internal var rustBottomInset: Int = -1
     /** 删除键按下前快照的光标前文字（上滑清空后撤销可完整恢复含首删字在内的全文）。 */
     internal var beforeRustBackspace: String? = null
-    internal val verification = Presenter(this, { rustInlineSuggestions ?: panel?.inlineSuggestions }, { editor != null })
+    internal val verification = Presenter(this, { rustInlineSuggestions ?: panel?.inlineSuggestions }, { editor != null || rustKeyboard?.hasTopBar() == true })
+    internal val rustTranslate by lazy { RustTranslateBridge(engine) { rustKeyboard } }
 
     internal val game = GameMode(this, this)
 
@@ -380,6 +383,7 @@ class QingjianInputMethodService :
         super.onFinishInputView(finishingInput)
         voice.cancel()
         closeEditor()
+        rustKeyboard?.closeTopBar(confirmTranslate = true)
         panel?.close()
         verification.hide()
         composer.abandon()
@@ -417,7 +421,7 @@ class QingjianInputMethodService :
         cursor.update(newSelStart, newSelEnd)
         panel?.refreshEdit()
         rustKeyboard?.setHasSelection(cursor.hasSelection)
-        if (editor != null) return
+        if (editor != null || rustKeyboard?.hasTopBar() == true) return
         val moved = newSelStart != candidatesEnd || newSelEnd != candidatesEnd
         if (candidatesEnd != -1 && moved) {
             composer.onCursorMovedAway()

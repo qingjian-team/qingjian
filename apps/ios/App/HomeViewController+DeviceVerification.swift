@@ -428,35 +428,35 @@ extension HomeViewController {
             String(format: "thumbs=%d preview=%d->%d fp=%.2f->thumb:%.2f->prev:%.2fMB", thumbCount, previewOpened ? 1 : 0, previewClosed ? 0 : 1, fpBeforeClip, fpThumb, fpPreview)
         )
 
-        // 内联剪贴板编辑浮条
+        // Rust 自绘剪贴板编辑浮条
         kb.debugOpenClipEditor(index: 1, text: "旧剪贴板内容")
-        let clipEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 48.0) < 1.0
+        let clipEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 148.0) < 1.0
         _ = tapKey("a")
-        kb.debugSaveInlineEditor()
+        _ = tapKey("完成")
         let clipEditorClosed = !kb.debugHasInlineEditor && extraTopHeightPt == 0.0
+        kb.debugClosePanel()
         check(
             "4D_inline_clip_editor",
             clipEditorOpened && clipEditorClosed,
             "opened=\(clipEditorOpened) closed=\(clipEditorClosed)"
         )
 
-        // 内联常用语编辑浮条（含正文组句 -> 切输入码重置组句 + 字母过滤 + 保存）
+        // Rust 自绘常用语编辑浮条（含正文组句不泄露到宿主 -> 切输入码直通 -> 保存）
         kb.debugOpenPhraseEditor(indexPlusOne: 0, group: "默认")
-        let phraseEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 84.0) < 1.0
+        let phraseEditorOpened = kb.debugHasInlineEditor && abs(extraTopHeightPt - 190.0) < 1.0
         _ = tapKey("n")
         _ = tapKey("i")
-        let preBeforeSwitch = kb.debugLastMarkedPreedit
-        kb.debugSelectEditorField(.code)
-        let preClearedOnSwitch = kb.debugLastMarkedPreedit.isEmpty
+        let hostIsolated = kb.debugLastMarkedPreedit.isEmpty
+        _ = tapKey("输入码")
         _ = tapKey("a")
         _ = tapKey("b")
-        kb.debugSaveInlineEditor()
+        _ = tapKey("完成")
         let phraseEditorClosed = !kb.debugHasInlineEditor && extraTopHeightPt == 0.0
         kb.debugClosePanel()
         check(
             "4D_inline_phrase_editor",
-            phraseEditorOpened && !preBeforeSwitch.isEmpty && preClearedOnSwitch && phraseEditorClosed,
-            "pre_before='\(preBeforeSwitch)' cleared_on_switch=\(preClearedOnSwitch) closed=\(phraseEditorClosed)"
+            phraseEditorOpened && hostIsolated && phraseEditorClosed,
+            "opened=\(phraseEditorOpened) host_isolated=\(hostIsolated) closed=\(phraseEditorClosed)"
         )
 
         // 5: 10 轮「重开 -> 打字 -> 切 Emoji 滚屏 -> 开剪贴板图片 -> 收起 suspendSession()」内存监控

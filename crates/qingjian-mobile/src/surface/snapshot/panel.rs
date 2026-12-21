@@ -5,6 +5,7 @@ use crate::layout::{KeyboardMode, ThumbSide};
 use crate::panel::{CatalogKind, EditTile, QuickToggles, ToolbarTool};
 use crate::session::InputLanguage;
 use crate::theme::MobilePalette;
+use crate::top_bar::TopBarSnapshot;
 
 /// 覆盖面板渲染快照：用于跳过无变化的面板重画，并在面板关闭时无损切回底图。
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +41,7 @@ pub(in crate::surface) struct PanelSnapshot {
     pub(in crate::surface) candidate_count: usize,
     pub(in crate::surface) first_candidate: String,
     pub(in crate::surface) catalog_len: usize,
+    pub(in crate::surface) top_bar: TopBarSnapshot,
 }
 
 impl PanelSnapshot {

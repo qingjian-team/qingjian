@@ -17,6 +17,8 @@ impl MobileKeyboard {
         }
         let mut outcome = if let Some(outcome) = self.handle_choice_popup_touch(event) {
             outcome
+        } else if let Some(outcome) = self.handle_top_bar_touch(event) {
+            outcome
         } else if self.panel.is_open() {
             self.handle_panel_touch(event)
         } else if let Some(outcome) = self.handle_strip_action_touch(event) {
@@ -74,7 +76,17 @@ impl MobileKeyboard {
                 ),
             }
         };
-        outcome.next_tick_ms = min_tick(outcome.next_tick_ms, self.fling_next_tick_ms());
+        if self.top_bar.is_open() {
+            let intercepted = self.intercept_top_bar_commands(&mut outcome.commands, event.time_ms);
+            outcome.needs_render |= intercepted;
+        }
+        outcome.next_tick_ms = min_tick(
+            outcome.next_tick_ms,
+            min_tick(
+                self.fling_next_tick_ms(),
+                self.top_bar_next_tick_ms(event.time_ms),
+            ),
+        );
         if !self.quick_toggles.haptic {
             outcome.haptic = false;
             outcome.haptic_hold = false;
@@ -82,8 +94,11 @@ impl MobileKeyboard {
         outcome
     }
 
-    /// 定时回调（驱动退格长按连删、编辑板/符号面板连发、长按选择气泡与 Emoji 肤色气泡）。
+    /// 定时回调（驱动退格长按连删、编辑板/符号面板连发、长按选择气泡、Emoji 肤色气泡与快捷翻译防抖）。
     pub fn on_tick(&mut self, now_ms: u64) -> TouchOutcome {
+        if let Some(outcome) = self.tick_top_bar(now_ms) {
+            return outcome;
+        }
         if let Some(rep) = &mut self.panel_repeat
             && rep.active
             && now_ms >= rep.next_fire_ms
@@ -99,12 +114,18 @@ impl MobileKeyboard {
             if self.candidates_dirty {
                 self.ensure_candidate_slots();
             }
+            if self.top_bar.is_open() {
+                let _ = self.intercept_top_bar_commands(&mut commands, now_ms);
+            }
             return TouchOutcome {
                 haptic: self.quick_toggles.haptic,
                 haptic_hold: false,
                 needs_render: true,
                 commands,
-                next_tick_ms: self.panel_next_tick_ms(now_ms),
+                next_tick_ms: min_tick(
+                    self.panel_next_tick_ms(now_ms),
+                    self.top_bar_next_tick_ms(now_ms),
+                ),
             };
         }
         if let Some((pid, emoji, dx, dy, start_ms)) = self.emoji_long_press.clone()
@@ -239,12 +260,16 @@ impl MobileKeyboard {
         if self.candidates_dirty {
             self.ensure_candidate_slots();
         }
+        if self.top_bar.is_open() {
+            let intercepted = self.intercept_top_bar_commands(&mut commands, now_ms);
+            needs_render |= intercepted;
+        }
         let next_tick_ms = min_tick(
             min_tick(
                 self.gesture.next_tick_ms(now_ms),
                 self.panel_next_tick_ms(now_ms),
             ),
-            self.fling_next_tick_ms(),
+            min_tick(self.fling_next_tick_ms(), self.top_bar_next_tick_ms(now_ms)),
         );
         TouchOutcome {
             haptic: ((haptic && !suppressed_tap) || haptic_hold) && self.quick_toggles.haptic,

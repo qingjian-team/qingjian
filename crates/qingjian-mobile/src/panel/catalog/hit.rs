@@ -29,7 +29,7 @@ pub(in crate::panel) fn hit_catalog_panel(
 ) -> Option<PanelHit> {
     let geom = catalog_geometry(layout, kind);
 
-    if kind == CatalogKind::Emoji && py < layout.strip_height_px {
+    if kind == CatalogKind::Emoji && py >= layout.strip_top_px() && py < layout.strip_bottom_px() {
         if header_left_rect(layout).contains(px, py) {
             return Some(PanelHit::Close);
         }

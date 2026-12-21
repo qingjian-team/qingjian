@@ -11,7 +11,10 @@ extension QingjianKeyboardView {
 
     var debugHasBanner: Bool { bannerLabel != nil }
     var debugBannerText: String? { bannerLabel?.text }
-    var debugHasInlineEditor: Bool { inlineEditor != nil }
+    var debugHasInlineEditor: Bool {
+        guard let h = handle else { return false }
+        return qj_mobile_has_top_bar(h) != 0
+    }
     var debugHasImagePreview: Bool { imagePreviewOverlay != nil }
     var debugClipThumbCount: Int { clipThumbContainer?.subviews.count ?? 0 }
     var debugClipThumbCacheCount: Int { clipThumbCache.count }
@@ -110,29 +113,38 @@ extension QingjianKeyboardView {
 
     func debugOpenClipEditor(index: UInt32, text: String) {
         guard let h = handle else { return }
-        openClipEditor(handle: h, index: index, initialText: text)
+        _ = text.withCString { cStr in
+            qj_mobile_open_clip_editor(h, index, cStr)
+        }
+        _ = drainCommands(handle: h)
+        renderIfNeeded(force: true)
     }
 
     func debugOpenPhraseEditor(indexPlusOne: UInt32, group: String) {
         guard let h = handle else { return }
-        openPhraseEditor(handle: h, indexPlusOne: indexPlusOne, fallbackGroup: group)
+        _ = group.withCString { cStr in
+            qj_mobile_open_phrase_editor(h, indexPlusOne, cStr)
+        }
+        _ = drainCommands(handle: h)
+        renderIfNeeded(force: true)
     }
 
-    func debugSelectEditorField(_ field: InlineEditorOverlay.Field) {
-        guard let editor = inlineEditor else { return }
-        let control = UIControl()
-        control.tag = field.rawValue
-        editor.perform(Selector(("handleSelectField:")), with: control)
+    func debugOpenTranslateBar(source: String = "zh", target: String = "en") {
+        guard let h = handle else { return }
+        _ = source.withCString { sStr in
+            target.withCString { tStr in
+                qj_mobile_open_translate_bar(h, sStr, tStr)
+            }
+        }
+        _ = drainCommands(handle: h)
+        renderIfNeeded(force: true)
     }
 
-    func debugSaveInlineEditor() {
-        guard let editor = inlineEditor else { return }
-        editor.perform(Selector(("handleSave")))
-    }
-
-    func debugCancelInlineEditor() {
-        guard let editor = inlineEditor else { return }
-        editor.perform(Selector(("handleCancel")))
+    func debugCloseTopBar(confirm: Bool = false) {
+        guard let h = handle else { return }
+        _ = qj_mobile_close_top_bar(h, confirm ? 1 : 0)
+        _ = drainCommands(handle: h)
+        renderIfNeeded(force: true)
     }
 
     func debugShowImagePreview(path: String) {

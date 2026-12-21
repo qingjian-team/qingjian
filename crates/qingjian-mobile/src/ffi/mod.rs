@@ -47,6 +47,11 @@ pub use api::panel::{
     qj_mobile_record_clipboard_image, qj_mobile_refresh_clipboard, qj_mobile_save_phrase,
     qj_mobile_update_clip, qj_mobile_visible_clipboard_images_json,
 };
+pub use api::top_bar::{
+    qj_mobile_close_top_bar, qj_mobile_extra_top_height_pt, qj_mobile_has_top_bar,
+    qj_mobile_open_clip_editor, qj_mobile_open_phrase_editor, qj_mobile_open_translate_bar,
+    qj_mobile_set_translate_error, qj_mobile_set_translate_result,
+};
 pub use api::voice::{qj_mobile_commit_voice, qj_mobile_voice_hold_fallback};
 pub use handle::QjMobileHandle;
 pub use types::{

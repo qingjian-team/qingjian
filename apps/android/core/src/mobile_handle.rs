@@ -139,11 +139,6 @@ pub fn encode_command(command: ShellCommand) -> String {
         ShellCommand::VoiceFinish { act, hide } => {
             format!("V:F{}{}", u8::from(act), u8::from(hide))
         }
-        ShellCommand::EditPhrase { index, group } => match index {
-            Some(i) => format!("EP:{i}:{group}"),
-            None => format!("EP::{group}"),
-        },
-        ShellCommand::EditClip { index, text } => format!("EC:{index}:{text}"),
         ShellCommand::CommitImage(path) => format!("CI:{path}"),
         ShellCommand::SaveImage(path) => format!("SI:{path}"),
         ShellCommand::PreviewImage(path) => format!("PI:{path}"),
@@ -157,6 +152,14 @@ pub fn encode_command(command: ShellCommand) -> String {
         ShellCommand::DeleteWord => "DW".to_owned(),
         ShellCommand::DeleteDragStep(steps) => format!("DD:{steps}"),
         ShellCommand::EndDeleteDrag => "DE".to_owned(),
+        ShellCommand::TopBarHeightChanged(height_pt) => format!("TH:{height_pt}"),
+        ShellCommand::TranslateRequest {
+            seq,
+            text,
+            source,
+            target,
+        } => format!("TR:{seq}\t{source}\t{target}\t{text}"),
+        ShellCommand::TranslateCancel => "TC".to_owned(),
     }
 }
 

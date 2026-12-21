@@ -50,7 +50,9 @@ pub fn draw_clipboard_panel(
 ) -> f32 {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let header_top = layout.strip_top_px();
     let header_h = layout.strip_height_px;
+    let header_bottom = layout.strip_bottom_px();
     let showing_phrases = tab == 1;
 
     // 浮起圆角表头：返回 | 剪贴板 / 常用语 | 右上垃圾桶 / 加号
@@ -75,7 +77,7 @@ pub fn draw_clipboard_panel(
             canvas,
             PanelIcon::Trash,
             rr.x + rr.w * 0.5,
-            (header_h + 2.0 * scale) * 0.5,
+            header_top + (header_h + 2.0 * scale) * 0.5,
             24.0 * scale,
             DELETE_RED,
         );
@@ -108,7 +110,7 @@ pub fn draw_clipboard_panel(
         &summary,
         &sum_style,
         (w - ssz.width) * 0.5,
-        header_h + (SUMMARY_PT * scale - ssz.height) * 0.5,
+        header_bottom + (SUMMARY_PT * scale - ssz.height) * 0.5,
     );
 
     let list_r = clipboard_list_rect(layout, showing_phrases);
@@ -422,7 +424,7 @@ pub fn clipboard_panel_max_scroll(
 /// 剪贴板列表区域矩形（供滚动与左滑删除范围判断）。
 pub fn clipboard_list_rect(layout: &KeyboardLayout, showing_phrases: bool) -> PanelRect {
     let scale = layout.scale;
-    let top = layout.strip_height_px + SUMMARY_PT * scale;
+    let top = layout.strip_bottom_px() + SUMMARY_PT * scale;
     let bottom = if showing_phrases {
         layout.height_px as f32 - GROUP_BAR_PT * scale
     } else {

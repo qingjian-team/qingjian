@@ -12,6 +12,7 @@ mod panel;
 mod render;
 mod session;
 mod strip;
+mod top_bar;
 mod typing;
 
 use bamboo_slip::{TouchEvent, TouchPhase};

@@ -16,15 +16,16 @@ pub fn draw_resize_handle(
 ) {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let top = layout.strip_top_px();
     let h = layout.strip_height_px;
     let cx = w * 0.5;
 
-    canvas.fill_rect(0.0, 0.0, w, h, palette.board);
+    canvas.fill_rect(0.0, top, w, h, palette.board);
 
     // 顶上居中短把手条（44dp × 5dp，圆角 3dp）
     canvas.fill_round_rect(
         cx - 22.0 * scale,
-        10.0 * scale,
+        top + 10.0 * scale,
         44.0 * scale,
         5.0 * scale,
         3.0 * scale,
@@ -46,7 +47,7 @@ pub fn draw_resize_handle(
         hint,
         &hint_style,
         cx - hsz.width * 0.5,
-        h * 0.5 + 12.0 * scale - hsz.height * 0.78,
+        top + h * 0.5 + 12.0 * scale - hsz.height * 0.78,
     );
 
     // 右侧品牌色胶囊「完成」（radius 15dp）

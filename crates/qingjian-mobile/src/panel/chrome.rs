@@ -21,12 +21,13 @@ pub const HEADER_RESET_WIDTH_PT: f32 = 100.0;
 pub fn header_card_rect(layout: &KeyboardLayout) -> PanelRect {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let top = layout.strip_top_px();
     let h = layout.strip_height_px;
     let inset = 6.0 * scale;
     let bottom_inset = 4.0 * scale;
     PanelRect {
         x: inset,
-        y: inset,
+        y: top + inset,
         w: (w - inset * 2.0).max(1.0),
         h: (h - inset - bottom_inset).max(1.0),
     }
@@ -42,7 +43,7 @@ pub fn header_left_rect(layout: &KeyboardLayout) -> PanelRect {
     };
     PanelRect {
         x,
-        y: 0.0,
+        y: layout.strip_top_px(),
         w: bw,
         h: layout.strip_height_px,
     }
@@ -58,7 +59,7 @@ pub fn header_right_icon_rect(layout: &KeyboardLayout) -> PanelRect {
     };
     PanelRect {
         x,
-        y: 0.0,
+        y: layout.strip_top_px(),
         w: rw,
         h: layout.strip_height_px,
     }
@@ -74,7 +75,7 @@ pub fn header_right_text_rect(layout: &KeyboardLayout) -> PanelRect {
     };
     PanelRect {
         x,
-        y: 0.0,
+        y: layout.strip_top_px(),
         w: rw,
         h: layout.strip_height_px,
     }
@@ -116,7 +117,7 @@ pub fn content_card_rect(layout: &KeyboardLayout) -> PanelRect {
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
-    let top = layout.strip_height_px;
+    let top = layout.strip_bottom_px();
     let pad_x = 10.0 * scale;
     let pad_bottom = 8.0 * scale;
     PanelRect {

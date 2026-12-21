@@ -53,11 +53,12 @@ pub fn draw_idle_toolbar(
 ) {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let strip_top = layout.strip_top_px();
     let strip_h = layout.strip_height_px;
-    let cy = strip_h * 0.5;
+    let cy = strip_top + strip_h * 0.5;
 
     // 铺与键盘一致的底板色，使工具栏卡片浮起并产生层次
-    canvas.fill_rect(0.0, 0.0, w, strip_h, palette.board);
+    canvas.fill_rect(0.0, strip_top, w, strip_h, palette.board);
 
     let (cx0, cy0, cw, ch) = toolbar_card_rect(layout);
     let radius = palette.panel_radius_pt * scale;
@@ -72,7 +73,13 @@ pub fn draw_idle_toolbar(
 
     // 中间可横滑工具图标（26dp，严格裁切在两道竖线之间；展示系统自动填充 / 验证码浮条时让位）
     if !tools_replaced {
-        canvas.push_clip(mid_left, 0.0, (mid_right - mid_left).max(1.0), strip_h, 0.0);
+        canvas.push_clip(
+            mid_left,
+            strip_top,
+            (mid_right - mid_left).max(1.0),
+            strip_h,
+            0.0,
+        );
         for btn in &buttons {
             if !matches!(
                 btn.action,
@@ -126,7 +133,7 @@ pub fn draw_expand_button(
     let scale = layout.scale;
     let div_w = (0.7 * scale).max(1.0);
     canvas.fill_rect(x, y, w, (h - div_w).max(1.0), palette.strip_bg);
-    let cy = (candidates_top_px + h) * 0.5;
+    let cy = (candidates_top_px + y + h) * 0.5;
     let line_h = 24.0 * scale;
     canvas.fill_rect(x, cy - line_h * 0.5, div_w, line_h, palette.faint);
     draw_panel_icon(
@@ -163,8 +170,9 @@ pub fn draw_active_panel(
     text_scale: f32,
 ) -> f32 {
     let w = layout.width_px as f32;
+    let top = layout.strip_top_px();
     let h = layout.height_px as f32;
-    canvas.fill_rect(0.0, 0.0, w, h, palette.board);
+    canvas.fill_rect(0.0, top, w, (h - top).max(0.0), palette.board);
 
     match panel {
         ActivePanel::None => 0.0,
@@ -289,7 +297,7 @@ pub fn panel_body_contains(layout: &KeyboardLayout, panel: &ActivePanel, px: f32
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
-    let top = layout.strip_height_px;
+    let top = layout.strip_bottom_px();
     match panel {
         ActivePanel::CandidateGrid { .. } => {
             let side_w = CANDIDATE_SIDE_PT * scale;
@@ -324,7 +332,7 @@ pub fn compute_panel_max_scroll(
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
-    let top = layout.strip_height_px;
+    let top = layout.strip_bottom_px();
     let body_h = (h - top).max(1.0);
     match panel {
         ActivePanel::CandidateGrid { .. } => {

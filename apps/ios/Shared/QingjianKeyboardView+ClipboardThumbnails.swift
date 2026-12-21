@@ -118,7 +118,6 @@ extension QingjianKeyboardView {
     }
 
     func bringOverlaysToFront() {
-        if let editor = inlineEditor { bringSubviewToFront(editor) }
         if let preview = imagePreviewOverlay { bringSubviewToFront(preview) }
         if let neon = neonOverlay { bringSubviewToFront(neon) }
         if let otp = otpChipContainer { bringSubviewToFront(otp) }

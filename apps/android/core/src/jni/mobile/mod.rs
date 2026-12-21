@@ -11,6 +11,7 @@ mod frame;
 mod input;
 mod lifecycle;
 mod panel;
+mod top_bar;
 mod voice;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};

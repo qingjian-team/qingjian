@@ -288,16 +288,18 @@ impl MobileKeyboard {
     ) -> bool {
         let scale = self.layout.scale;
         let canvas_h = self.layout.height_px as f32;
+        let strip_top = self.layout.strip_top_px();
+        let strip_bottom = self.layout.strip_bottom_px();
         let (edge_y, place_below, cancel_below_y) = if self.native_choice_popup {
-            (0.0, false, self.layout.strip_height_px + 24.0 * scale)
+            (strip_top, false, strip_bottom + 24.0 * scale)
         } else {
-            (self.layout.strip_height_px, true, canvas_h - 4.0 * scale)
+            (strip_bottom, true, canvas_h - 4.0 * scale)
         };
         self.open_candidate_choice_popup_at(
             pointer_id,
             candidate_index,
             down_x,
-            self.layout.strip_height_px * 0.5,
+            strip_top + self.layout.strip_height_px * 0.5,
             edge_y,
             place_below,
             cancel_below_y,
@@ -313,7 +315,7 @@ impl MobileKeyboard {
     ) -> bool {
         let scale = self.layout.scale;
         let canvas_h = self.layout.height_px as f32;
-        let above_room = down_y - self.layout.strip_height_px;
+        let above_room = down_y - self.layout.strip_bottom_px();
         let (edge_y, place_below) = if above_room >= 56.0 * scale {
             ((down_y - 24.0 * scale).max(0.0), false)
         } else {

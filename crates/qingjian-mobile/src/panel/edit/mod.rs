@@ -63,7 +63,7 @@ pub fn edit_panel_tile_at(
     px: f32,
     py: f32,
 ) -> Option<EditTile> {
-    if py < layout.strip_height_px {
+    if py < layout.strip_bottom_px() {
         return None;
     }
     let geom = edit_panel_geometry(layout);

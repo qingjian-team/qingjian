@@ -1,4 +1,4 @@
-// 执行 Rust 吐出的命令：上屏、删除、光标、面板与宿主跳转。
+// 执行 Rust 吐出的命令：上屏、删除、光标、面板、顶部浮条高度与翻译调度。
 
 import CoreGraphics
 import ImageIO
@@ -25,72 +25,31 @@ extension QingjianKeyboardView {
                             DiagnosticsLog.info("commit chars=\(text.count) pre_len=\(lastMarkedPreedit.count)")
                         }
                     }
-                    if let editor = inlineEditor {
-                        editor.insertText(text)
-                    } else if let bar = translateBar {
-                        bar.insertText(text)
-                    } else {
-                        delegate?.keyboard(self, commitText: text)
-                    }
+                    delegate?.keyboard(self, commitText: text)
                 }
             case Int(QJ_CMD_DELETE_BACKWARD):
                 hideBanner()
                 let count = max(1, Int(cmd.delete_count))
-                if let editor = inlineEditor {
-                    editor.deleteBackward(count)
-                } else if let bar = translateBar {
-                    bar.deleteBackward(count)
-                } else {
-                    delegate?.keyboard(self, deleteBackward: count)
-                }
+                delegate?.keyboard(self, deleteBackward: count)
             case Int(QJ_CMD_MOVE_CURSOR):
-                let delta = Int(cmd.cursor_delta)
-                if let editor = inlineEditor {
-                    editor.moveCursor(delta)
-                } else if let bar = translateBar {
-                    bar.moveCursor(delta)
-                } else {
-                    delegate?.keyboard(self, moveCursor: delta)
-                }
+                delegate?.keyboard(self, moveCursor: Int(cmd.cursor_delta))
             case Int(QJ_CMD_CLEAR_BEFORE_CURSOR):
-                if let editor = inlineEditor {
-                    let removed = editor.clearBeforeCursor()
-                    if !removed.isEmpty {
-                        offerUndoClear(removed)
-                    }
-                } else if let bar = translateBar {
-                    let removed = bar.clearBeforeCursor()
-                    if !removed.isEmpty {
-                        offerUndoClear(removed)
-                    }
-                } else {
-                    delegate?.keyboardClearBeforeCursor(self)
-                }
+                delegate?.keyboardClearBeforeCursor(self)
             case Int(QJ_CMD_INSERT_NEWLINE):
-                if let editor = inlineEditor {
-                    editor.insertNewline()
-                } else if let bar = translateBar {
-                    bar.commitCurrentOrNewline()
-                } else {
-                    delegate?.keyboardInsertNewline(self)
-                }
+                delegate?.keyboardInsertNewline(self)
             case Int(QJ_CMD_ADVANCE_INPUT_MODE):
                 delegate?.keyboard(self, advanceInputModeWith: activeTouchEvent)
             case Int(QJ_CMD_HIDE_KEYBOARD):
                 delegate?.keyboardHide(self)
             case Int(QJ_CMD_EDIT_ACTION):
-                if let editor = inlineEditor {
-                    editor.performEditAction(op: cmd.edit_op)
-                } else {
-                    delegate?.keyboard(self, editAction: cmd.edit_op, selecting: cmd.edit_selecting != 0)
-                }
+                delegate?.keyboard(self, editAction: cmd.edit_op, selecting: cmd.edit_selecting != 0)
             case Int(QJ_CMD_OPEN_SETTINGS):
                 delegate?.keyboardOpenSettings(self)
             case Int(QJ_CMD_OPEN_VOICE):
                 delegate?.keyboardOpenVoice(self)
             case Int(QJ_CMD_OPEN_TRANSLATE):
                 if hasNetworkAccess && CloudService.currentConfig().isConfigured {
-                    openTranslateBar()
+                    openTranslateBarInRust(handle: handle)
                 } else {
                     if !hasNetworkAccess {
                         showBanner("请先在系统设置开启「允许完全访问」以使用快捷翻译")
@@ -135,12 +94,6 @@ extension QingjianKeyboardView {
                 delegate?.keyboardVoiceCancel(self)
             case Int(QJ_CMD_VOICE_FINISH):
                 delegate?.keyboard(self, voiceFinishAct: cmd.edit_op != 0, hide: cmd.edit_selecting != 0)
-            case Int(QJ_CMD_EDIT_PHRASE):
-                let group = decodeCommandText(cmd) ?? ""
-                openPhraseEditor(handle: handle, indexPlusOne: cmd.delete_count, fallbackGroup: group)
-            case Int(QJ_CMD_EDIT_CLIP):
-                let text = decodeCommandText(cmd) ?? ""
-                openClipEditor(handle: handle, index: cmd.delete_count, initialText: text)
             case Int(QJ_CMD_COMMIT_IMAGE):
                 if let path = decodeCommandText(cmd) {
                     delegate?.keyboard(self, commitImagePath: path)
@@ -158,28 +111,16 @@ extension QingjianKeyboardView {
                     committed = true
                     hideBanner()
                     let back = Int(cmd.delete_count)
-                    if let editor = inlineEditor {
-                        editor.insertPair(text, back: back)
-                    } else if let bar = translateBar {
-                        bar.insertPair(text, back: back)
-                    } else {
-                        delegate?.keyboard(self, commitText: text)
-                        if back > 0 {
-                            delegate?.keyboard(self, moveCursor: -back)
-                        }
+                    delegate?.keyboard(self, commitText: text)
+                    if back > 0 {
+                        delegate?.keyboard(self, moveCursor: -back)
                     }
                 }
             case Int(QJ_CMD_SKIP_CLOSER):
                 if let closer = decodeCommandText(cmd) {
                     committed = true
                     hideBanner()
-                    if let editor = inlineEditor {
-                        editor.skipCloser(closer)
-                    } else if let bar = translateBar {
-                        bar.skipCloser(closer)
-                    } else {
-                        delegate?.keyboard(self, skipCloser: closer)
-                    }
+                    delegate?.keyboard(self, skipCloser: closer)
                 }
             case Int(QJ_CMD_DELETE_PAIR):
                 hideBanner()
@@ -188,17 +129,7 @@ extension QingjianKeyboardView {
                 if chars.count >= 2 {
                     let open = String(chars[0])
                     let close = String(chars[1...])
-                    if let editor = inlineEditor {
-                        editor.deletePair(open: open, close: close)
-                    } else if let bar = translateBar {
-                        bar.deletePair(open: open, close: close)
-                    } else {
-                        delegate?.keyboard(self, deletePairOpen: open, close: close)
-                    }
-                } else if let editor = inlineEditor {
-                    editor.deleteBackward(1)
-                } else if let bar = translateBar {
-                    bar.deleteBackward(1)
+                    delegate?.keyboard(self, deletePairOpen: open, close: close)
                 } else {
                     delegate?.keyboard(self, deleteBackward: 1)
                 }
@@ -207,68 +138,24 @@ extension QingjianKeyboardView {
                     showBanner(text)
                 }
             case Int(QJ_CMD_PREPARE_BACKSPACE):
-                if let editor = inlineEditor {
-                    setBeforeBackspace(editor.textBeforeCursor())
-                } else if let bar = translateBar {
-                    setBeforeBackspace(bar.textBeforeCursor())
-                } else {
-                    delegate?.keyboardPrepareBackspace(self)
-                }
+                delegate?.keyboardPrepareBackspace(self)
             case Int(QJ_CMD_DELETE_LINE):
-                if let editor = inlineEditor {
-                    let toDelete = applyDeleteLine(remaining: editor.textBeforeCursor())
-                    if !toDelete.isEmpty {
-                        editor.deleteBackward(toDelete.count)
-                    }
-                } else if let bar = translateBar {
-                    let toDelete = applyDeleteLine(remaining: bar.textBeforeCursor())
-                    if !toDelete.isEmpty {
-                        bar.deleteBackward(toDelete.count)
-                    }
-                } else {
-                    delegate?.keyboardDeleteLine(self)
-                }
+                delegate?.keyboardDeleteLine(self)
             case Int(QJ_CMD_DELETE_WORD):
-                if let editor = inlineEditor {
-                    let toDelete = applyDeleteWord(remaining: editor.textBeforeCursor())
-                    if !toDelete.isEmpty {
-                        editor.deleteBackward(toDelete.count)
-                    }
-                } else if let bar = translateBar {
-                    let toDelete = applyDeleteWord(remaining: bar.textBeforeCursor())
-                    if !toDelete.isEmpty {
-                        bar.deleteBackward(toDelete.count)
-                    }
-                } else {
-                    delegate?.keyboardDeleteWord(self)
-                }
+                delegate?.keyboardDeleteWord(self)
             case Int(QJ_CMD_DELETE_DRAG_STEP):
                 let steps = max(1, Int(cmd.delete_count))
-                if let editor = inlineEditor {
-                    for _ in 0..<steps {
-                        guard let toDelete = applyDeleteDragStep(remaining: editor.textBeforeCursor()) else { break }
-                        if !toDelete.isEmpty {
-                            editor.deleteBackward(toDelete.count)
-                        }
-                    }
-                } else if let bar = translateBar {
-                    for _ in 0..<steps {
-                        guard let toDelete = applyDeleteDragStep(remaining: bar.textBeforeCursor()) else { break }
-                        if !toDelete.isEmpty {
-                            bar.deleteBackward(toDelete.count)
-                        }
-                    }
-                } else {
-                    delegate?.keyboard(self, deleteDragSteps: steps)
-                }
+                delegate?.keyboard(self, deleteDragSteps: steps)
             case Int(QJ_CMD_END_DELETE_DRAG):
-                if let editor = inlineEditor {
-                    finishDeleteDrag(nowBeforeCursor: editor.textBeforeCursor())
-                } else if let bar = translateBar {
-                    finishDeleteDrag(nowBeforeCursor: bar.textBeforeCursor())
-                } else {
-                    delegate?.keyboardEndDeleteDrag(self)
+                delegate?.keyboardEndDeleteDrag(self)
+            case Int(QJ_CMD_TOP_BAR_HEIGHT_CHANGED):
+                applyExtraTopHeight(CGFloat(cmd.delete_count))
+            case Int(QJ_CMD_TRANSLATE_REQUEST):
+                if let payload = decodeCommandText(cmd) {
+                    handleTranslateRequest(payload: payload)
                 }
+            case Int(QJ_CMD_TRANSLATE_CANCEL):
+                CloudService.shared.cancelTranslate()
             default:
                 break
             }

@@ -33,12 +33,13 @@ pub fn toolbar_buttons(layout: &KeyboardLayout, traditional: bool) -> Vec<Toolba
 pub fn toolbar_card_rect(layout: &KeyboardLayout) -> (f32, f32, f32, f32) {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let top = layout.strip_top_px();
     let h = layout.strip_height_px;
     let inset = 6.0 * scale;
     let bottom_inset = 4.0 * scale;
     (
         inset,
-        inset,
+        top + inset,
         (w - inset * 2.0).max(1.0),
         (h - inset - bottom_inset).max(1.0),
     )
@@ -60,6 +61,7 @@ pub fn toolbar_buttons_for(
     scroll_px: f32,
 ) -> (Vec<ToolbarButton>, f32) {
     let w = layout.width_px as f32;
+    let top = layout.strip_top_px();
     let h = layout.strip_height_px;
     let (mid_left, mid_right) = toolbar_middle_range(layout);
     let edge_w = mid_left;
@@ -72,7 +74,7 @@ pub fn toolbar_buttons_for(
         active: false,
         action: ToolbarAction::Functions,
         x: 0.0,
-        y: 0.0,
+        y: top,
         width: edge_w,
         height: h,
     });
@@ -91,7 +93,7 @@ pub fn toolbar_buttons_for(
                 active: false,
                 action: tool.to_action(),
                 x,
-                y: 0.0,
+                y: top,
                 width: slot_w,
                 height: h,
             });
@@ -104,7 +106,7 @@ pub fn toolbar_buttons_for(
         active: false,
         action: ToolbarAction::HideKeyboard,
         x: mid_right,
-        y: 0.0,
+        y: top,
         width: (w - mid_right).max(1.0),
         height: h,
     });
@@ -116,10 +118,11 @@ pub fn toolbar_buttons_for(
 pub fn resize_done_rect(layout: &KeyboardLayout) -> (f32, f32, f32, f32) {
     let scale = layout.scale;
     let w = layout.width_px as f32;
-    let cy = layout.strip_height_px * 0.5;
+    let strip_top = layout.strip_top_px();
+    let cy = strip_top + layout.strip_height_px * 0.5;
     let left = (w - 76.0 * scale).max(0.0);
     let right = (w - 12.0 * scale).max(left + 1.0);
-    let top = (cy - 15.0 * scale).max(2.0 * scale);
+    let top = (cy - 15.0 * scale).max(strip_top + 2.0 * scale);
     let height = (30.0 * scale).min((layout.strip_height_px - 4.0 * scale).max(1.0));
     (left, top, right - left, height)
 }
@@ -128,5 +131,5 @@ pub fn resize_done_rect(layout: &KeyboardLayout) -> (f32, f32, f32, f32) {
 pub fn expand_button_rect(layout: &KeyboardLayout) -> (f32, f32, f32, f32) {
     let btn_w = (EXPAND_BUTTON_PT * layout.scale).min(layout.width_px as f32 * 0.2);
     let x = (layout.width_px as f32 - btn_w).max(0.0);
-    (x, 0.0, btn_w, layout.strip_height_px)
+    (x, layout.strip_top_px(), btn_w, layout.strip_height_px)
 }

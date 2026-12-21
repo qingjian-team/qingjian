@@ -138,7 +138,7 @@ extension QingjianKeyboardView {
     }
 
     func setSurrounding(before: String, after: String) {
-        guard let h = handle, inlineEditor == nil, translateBar == nil else { return }
+        guard let h = handle, qj_mobile_has_top_bar(h) == 0 else { return }
         before.withCString { bStr in
             after.withCString { aStr in
                 qj_mobile_set_surrounding(h, bStr, aStr)
@@ -276,24 +276,6 @@ extension QingjianKeyboardView {
     func syncMarkedText(handle: OpaquePointer, committed: Bool) {
         let currentPreedit = readPreedit(handle: handle)
         if currentPreedit == lastMarkedPreedit && !committed {
-            return
-        }
-        if let editor = inlineEditor {
-            if !currentPreedit.isEmpty {
-                hideBanner()
-                editor.setMarkedText(currentPreedit)
-            } else {
-                editor.clearMarkedText()
-            }
-            lastMarkedPreedit = currentPreedit
-            return
-        }
-        if let bar = translateBar {
-            if !currentPreedit.isEmpty {
-                hideBanner()
-            }
-            bar.setMarkedPreedit(currentPreedit)
-            lastMarkedPreedit = currentPreedit
             return
         }
         if !currentPreedit.isEmpty {

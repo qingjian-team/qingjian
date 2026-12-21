@@ -62,6 +62,9 @@ pub struct KeyboardLayout {
     /// 像素缩放倍数。
     pub scale: f32,
 
+    /// 顶部浮条（常用语编辑条 / 快捷翻译条）像素高度；未打开时为 0。
+    pub top_bar_height_px: f32,
+
     /// 候选条像素高度。
     pub strip_height_px: f32,
 
@@ -81,11 +84,15 @@ impl KeyboardLayout {
         let scale = metrics.clamped_scale();
         let width_px = metrics.width_px();
         let height_px = metrics.height_px();
-        let strip_height_px =
-            (STRIP_HEIGHT_PT * spec.text_scale().max(1.0) * scale).min(height_px as f32 * 0.38);
         let safe_bottom_px = (metrics.safe_bottom_pt.max(0.0) * scale).min(height_px as f32 * 0.2);
-        let kb_top = strip_height_px;
-        let kb_height = (height_px as f32 - strip_height_px - safe_bottom_px).max(120.0 * scale);
+        let strip_height_px = (STRIP_HEIGHT_PT * spec.text_scale().max(1.0) * scale)
+            .min((height_px as f32 - safe_bottom_px) * 0.38);
+        let desired_top = (spec.top_bar_height_pt.max(0.0) * scale).round();
+        let max_top =
+            (height_px as f32 - strip_height_px - safe_bottom_px - 120.0 * scale).max(0.0);
+        let top_bar_height_px = desired_top.min(max_top);
+        let kb_top = top_bar_height_px + strip_height_px;
+        let kb_height = (height_px as f32 - kb_top - safe_bottom_px).max(120.0 * scale);
 
         let (keys, side_bounds) = match mode {
             KeyboardMode::Numeric => {
@@ -136,6 +143,7 @@ impl KeyboardLayout {
             width_px,
             height_px,
             scale,
+            top_bar_height_px,
             strip_height_px,
             keys,
             side_bounds,
@@ -143,13 +151,43 @@ impl KeyboardLayout {
         }
     }
 
-    /// 候选条脏矩形（含底部分隔线）。
-    pub fn strip_dirty_rect(&self) -> DirtyRect {
+    /// 候选条顶边像素坐标（等于顶部浮条像素高度）。
+    pub fn strip_top_px(&self) -> f32 {
+        self.top_bar_height_px
+    }
+
+    /// 候选条底边像素坐标（即键盘区顶边）。
+    pub fn strip_bottom_px(&self) -> f32 {
+        self.top_bar_height_px + self.strip_height_px
+    }
+
+    /// 顶部浮条脏矩形（未打开时为空矩形）。
+    pub fn top_bar_dirty_rect(&self) -> DirtyRect {
+        if self.top_bar_height_px <= 0.0 {
+            return DirtyRect::empty();
+        }
         DirtyRect::from_bounds(
             0.0,
             0.0,
             self.width_px as f32,
-            self.strip_height_px + self.scale.ceil(),
+            self.top_bar_height_px,
+            self.width_px,
+            self.height_px,
+        )
+    }
+
+    /// 判断点是否落在顶部浮条区域内。
+    pub fn in_top_bar(&self, y_px: f32) -> bool {
+        self.top_bar_height_px > 0.0 && y_px >= 0.0 && y_px < self.top_bar_height_px
+    }
+
+    /// 候选条脏矩形（含底部分隔线）。
+    pub fn strip_dirty_rect(&self) -> DirtyRect {
+        DirtyRect::from_bounds(
+            0.0,
+            self.strip_top_px(),
+            self.width_px as f32,
+            self.strip_bottom_px() + self.scale.ceil(),
             self.width_px,
             self.height_px,
         )
@@ -236,7 +274,7 @@ impl KeyboardLayout {
         if let Some(slot) = self.keys.iter().find(|key| key.contains(x_px, y_px)) {
             return Some(slot.id);
         }
-        if y_px < self.strip_height_px {
+        if y_px < self.strip_bottom_px() {
             return None;
         }
         if let Some((sx, sy, sw, sh)) = self.side_bounds
@@ -285,7 +323,7 @@ impl KeyboardLayout {
 
     /// 判断点是否落在候选条区域内。
     pub fn in_strip(&self, y_px: f32) -> bool {
-        y_px >= 0.0 && y_px <= self.strip_height_px
+        y_px >= self.strip_top_px() && y_px <= self.strip_bottom_px()
     }
 }
 

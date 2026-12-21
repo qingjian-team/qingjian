@@ -85,8 +85,13 @@ impl MobileKeyboard {
             key_text_scale: self.layout_spec.key_text_scale(),
             clipboard_limit: self.clipboard_limit,
             code_highlight: self.code_highlight,
+            top_bar: &self.top_bar,
         };
-        self.surface.render(&frame)
+        let dirty = self.surface.render(&frame)?;
+        if let Some(metrics) = self.surface.take_top_bar_metrics() {
+            self.sync_top_bar_metrics(metrics);
+        }
+        Ok(dirty)
     }
 
     /// 当前呈现帧预乘 RGBA8 原始像素切片（零拷贝，供 iOS `CGDataProviderCreateWithData` 包装）。

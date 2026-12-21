@@ -7,6 +7,9 @@ use crate::session::ShellCommand;
 impl MobileKeyboard {
     /// 非组句态按光标前文字刷新邮箱后缀或算式结果补全；有变化返回 true。
     pub fn complete(&mut self, before_cursor: &str) -> bool {
+        if self.top_bar.is_open() {
+            return false;
+        }
         if self.session.complete(before_cursor) {
             self.candidates_dirty = true;
             true
@@ -59,6 +62,7 @@ impl MobileKeyboard {
     }
 
     pub fn reset_session(&mut self) {
+        let _ = self.close_top_bar_inner(false);
         self.close_panel();
         self.choice_popup = None;
         self.fling = None;

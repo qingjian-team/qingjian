@@ -13,6 +13,7 @@ mod session;
 mod settings;
 mod side;
 mod strip;
+mod top_bar;
 mod touch;
 mod voice;
 
@@ -33,6 +34,7 @@ use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
 use crate::session::{InputSession, assemble_mobile_engine};
 use crate::surface::KeyboardSurface;
 use crate::theme::MobilePalette;
+use crate::top_bar::TopBar;
 
 fn update_scroll_velocity(
     last_pos: &mut f32,
@@ -95,6 +97,12 @@ pub struct MobileKeyboard {
 
     /// 布局附加参数（回车文案、双拼方案与键帽提示开关）。
     layout_spec: LayoutSpec,
+
+    /// 宿主输入框设置的基准回车文案（顶栏覆盖回车文案并在收起后按此恢复）。
+    base_return_label: String,
+
+    /// 当前打开在键盘顶部的自绘浮条（常用语/剪贴板编辑条或快捷翻译条）。
+    top_bar: TopBar,
 
     /// 缓存的键盘像素布局。
     layout: KeyboardLayout,
@@ -278,6 +286,8 @@ impl MobileKeyboard {
             mode,
             primary_mode: mode,
             layout_spec,
+            base_return_label: DEFAULT_RETURN_LABEL.to_owned(),
+            top_bar: TopBar::None,
             layout,
             candidate_slots: Vec::new(),
             candidates_dirty: true,
@@ -346,12 +356,22 @@ impl MobileKeyboard {
         &mut self.session
     }
 
-    /// 当前应同步到宿主 `setComposingText` 的组合预览串（拆词面板打开时返回当前选词预览，否则返回会话拼音串）。
+    /// 当前应同步到宿主 `setComposingText` / `setMarkedText` 的组合预览串：
+    /// - 常用语编辑条打开时恒为空（不碰外部输入框）；
+    /// - 快捷翻译条打开时返回当前实时译文；
+    /// - 拆词面板打开时返回当前选词预览；
+    /// - 其余情况返回会话拼音串。
     pub fn preedit(&self) -> &str {
-        if matches!(self.panel, ActivePanel::Pieces { .. }) {
-            &self.pieces_preview
-        } else {
-            self.session.preedit()
+        match &self.top_bar {
+            TopBar::PhraseEditor(_) => "",
+            TopBar::Translate(bar) => &bar.live_translation,
+            TopBar::None => {
+                if matches!(self.panel, ActivePanel::Pieces { .. }) {
+                    &self.pieces_preview
+                } else {
+                    self.session.preedit()
+                }
+            }
         }
     }
 

@@ -185,26 +185,6 @@ pub unsafe extern "C" fn qj_mobile_next_command(handle: *mut QjMobileHandle) -> 
                 edit_selecting: u8::from(hide),
                 ..QjCommand::default()
             },
-            ShellCommand::EditPhrase { index, group } => {
-                handle.last_command_text = group;
-                QjCommand {
-                    kind: QjCommandKind::EditPhrase,
-                    delete_count: index.map_or(0, |i| (i + 1) as u32),
-                    text_ptr: handle.last_command_text.as_ptr(),
-                    text_len: handle.last_command_text.len(),
-                    ..QjCommand::default()
-                }
-            }
-            ShellCommand::EditClip { index, text } => {
-                handle.last_command_text = text;
-                QjCommand {
-                    kind: QjCommandKind::EditClip,
-                    delete_count: index as u32,
-                    text_ptr: handle.last_command_text.as_ptr(),
-                    text_len: handle.last_command_text.len(),
-                    ..QjCommand::default()
-                }
-            }
             ShellCommand::CommitImage(path) => {
                 handle.last_command_text = path;
                 QjCommand {
@@ -292,6 +272,30 @@ pub unsafe extern "C" fn qj_mobile_next_command(handle: *mut QjMobileHandle) -> 
             },
             ShellCommand::EndDeleteDrag => QjCommand {
                 kind: QjCommandKind::EndDeleteDrag,
+                ..QjCommand::default()
+            },
+            ShellCommand::TopBarHeightChanged(height_pt) => QjCommand {
+                kind: QjCommandKind::TopBarHeightChanged,
+                delete_count: height_pt,
+                ..QjCommand::default()
+            },
+            ShellCommand::TranslateRequest {
+                seq,
+                text,
+                source,
+                target,
+            } => {
+                handle.last_command_text = format!("{seq}\t{source}\t{target}\t{text}");
+                QjCommand {
+                    kind: QjCommandKind::TranslateRequest,
+                    delete_count: seq as u32,
+                    text_ptr: handle.last_command_text.as_ptr(),
+                    text_len: handle.last_command_text.len(),
+                    ..QjCommand::default()
+                }
+            }
+            ShellCommand::TranslateCancel => QjCommand {
+                kind: QjCommandKind::TranslateCancel,
                 ..QjCommand::default()
             },
         }

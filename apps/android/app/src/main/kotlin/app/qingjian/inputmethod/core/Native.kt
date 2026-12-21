@@ -437,6 +437,16 @@ internal object Native {
 
     external fun mobileClosePanel(handle: Long): Boolean
 
+    external fun mobileHasTopBar(handle: Long): Boolean
+
+    external fun mobileOpenTranslateBar(handle: Long, source: String, target: String): Boolean
+
+    external fun mobileCloseTopBar(handle: Long, confirmTranslate: Boolean): Boolean
+
+    external fun mobileSetTranslateResult(handle: Long, seq: Long, translated: String): Boolean
+
+    external fun mobileSetTranslateError(handle: Long, seq: Long, message: String): Boolean
+
     external fun mobileOpenClipboardPanel(handle: Long, phrasesFirst: Boolean)
 
     external fun mobileOpenFunctionsPanel(handle: Long, tab: Int)

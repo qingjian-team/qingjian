@@ -68,7 +68,7 @@ impl ThumbSide {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayoutSpec {
     /// 回车键文案（如「换行」「发送」「搜索」）。
     pub return_label: String,
@@ -93,6 +93,9 @@ pub struct LayoutSpec {
 
     /// 键面字号缩放百分比（默认 100；小 88 / 标准 100 / 大 115 / 特大 130）。
     pub key_text_scale_pct: u16,
+
+    /// 顶部浮条（常用语/剪贴板编辑条、快捷翻译条）占用的逻辑高度（点；未打开时为 0）。
+    pub top_bar_height_pt: f32,
 }
 
 impl LayoutSpec {
@@ -128,6 +131,7 @@ impl Default for LayoutSpec {
             thumb_side: ThumbSide::None,
             text_scale_pct: 100,
             key_text_scale_pct: 100,
+            top_bar_height_pt: 0.0,
         }
     }
 }

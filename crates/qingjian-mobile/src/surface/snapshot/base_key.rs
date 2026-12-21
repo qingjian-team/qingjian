@@ -10,6 +10,7 @@ use crate::theme::MobilePalette;
 pub(in crate::surface) struct BaseCacheKey {
     pub(in crate::surface) width_px: u32,
     pub(in crate::surface) height_px: u32,
+    pub(in crate::surface) top_bar_height_px: u32,
     pub(in crate::surface) mode: KeyboardMode,
     pub(in crate::surface) palette: MobilePalette,
     pub(in crate::surface) shift: ShiftState,
