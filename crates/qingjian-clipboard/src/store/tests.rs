@@ -290,3 +290,23 @@ fn image_info_reads_the_png_header() {
     assert_eq!(store.image_info(&items[1].id).unwrap(), None);
     assert_eq!(store.image_info(&items[0].id).unwrap(), None);
 }
+
+#[test]
+fn a_database_from_a_newer_version_keeps_its_history() {
+    let connection = Connection::open_in_memory().unwrap();
+    let mut store = ClipStore::with_connection(connection, 10).unwrap();
+    store.add(&plain("kept"), 1).unwrap();
+    store
+        .connection
+        .execute_batch("CREATE TABLE later (x TEXT); PRAGMA user_version = 9;")
+        .unwrap();
+    let connection =
+        std::mem::replace(&mut store.connection, Connection::open_in_memory().unwrap());
+    let store = ClipStore::with_connection(connection, 10).unwrap();
+    assert_eq!(texts(&store, ""), ["kept"]);
+    let version: i64 = store
+        .connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 9);
+}

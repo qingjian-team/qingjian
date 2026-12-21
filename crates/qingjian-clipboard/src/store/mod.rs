@@ -21,7 +21,8 @@ use crate::kind::{ClipFilter, ClipKind};
 /// 整个历史最多占多少（字节），超了从最旧的删起，最新的一条总留着。
 const MAX_STORED_BYTES: i64 = 512 * 1024 * 1024;
 
-/// 表结构的版本。版本 2 的库就地迁移，更旧的直接重建。
+/// 表结构的版本。版本 2 的库就地迁移，更旧的直接重建；比它新的库照常打开。
+/// 升版本只能加表、加列，不能改已有表和列的含义：旧版本程序要能直接用新版本写过的库。
 const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = "
@@ -92,6 +93,12 @@ impl ClipStore {
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version == 2 {
             sync::migrate_from_v2(&connection)?;
+        } else if version > SCHEMA_VERSION {
+            // 装回旧版本时：新版本加的表和列这里不碰，历史照常用，不删表重建
+            tracing::warn!(
+                version,
+                "clipboard database is from a newer version; opening as is"
+            );
         } else if version != SCHEMA_VERSION {
             connection.execute_batch(SCHEMA)?;
             connection.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
