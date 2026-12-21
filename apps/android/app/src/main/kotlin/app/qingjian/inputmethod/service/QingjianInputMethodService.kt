@@ -736,16 +736,6 @@ class QingjianInputMethodService :
         rustNotice?.show(message) ?: toast(message)
     }
 
-    internal fun hideRustNotice() {
-        rustNotice?.hide()
-    }
-
-    internal fun showRustImagePreview(path: String) {
-        rustPreview?.show(path)
-    }
-
-    internal fun hideRustImagePreview(): Boolean = rustPreview?.hide() == true
-
     override fun composeText(text: String) {
         currentInputConnection?.setComposingText(text, 1)
     }

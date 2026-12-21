@@ -209,3 +209,13 @@ internal fun QingjianInputMethodService.hideRustTransientOverlays() {
     hideRustNotice()
     rustInlineSuggestions?.clear()
 }
+
+internal fun QingjianInputMethodService.hideRustNotice() {
+    rustNotice?.hide()
+}
+
+internal fun QingjianInputMethodService.showRustImagePreview(path: String) {
+    rustPreview?.show(path)
+}
+
+internal fun QingjianInputMethodService.hideRustImagePreview(): Boolean = rustPreview?.hide() == true
