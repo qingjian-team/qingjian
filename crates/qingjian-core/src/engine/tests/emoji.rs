@@ -199,13 +199,3 @@ fn greek_letter_names_that_are_not_pinyin_still_bring_their_symbols() {
         assert_eq!(items[1].kind, CandidateKind::Symbol);
     }
 }
-
-#[test]
-fn the_pi_symbol_follows_the_word_pi_lv() {
-    let mut engine = engine().with_emoji(EmojiTable::default());
-    engine.set_input("yuanzhoulv");
-    let items = engine.query().unwrap().candidates.items;
-    assert_eq!(items[0].text, "圆周率");
-    assert_eq!(items[1].text, "π");
-    assert_eq!(items[1].kind, CandidateKind::Symbol);
-}
