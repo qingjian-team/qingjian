@@ -5,7 +5,7 @@ use qingjian_core::SwipePoint;
 
 use crate::layout::{KeyAction, KeyboardLayout};
 
-use crate::gesture::action::GestureAction;
+use crate::gesture::action::{GestureAction, letter_down_edit_action};
 use crate::gesture::pointer::{FlickDir, PointerTarget};
 
 use crate::gesture::tracker::GestureTracker;
@@ -100,16 +100,23 @@ impl GestureTracker {
                             FlickDir::None => {}
                         }
                     } else if !triggered {
-                        let flicked = flick_dir == FlickDir::Up;
-                        if flicked && matches!(slot.action, KeyAction::SemicolonShift) {
-                            self.shift.tap(event.time_ms, &mut self.last_shift_ms);
-                            actions.push(GestureAction::ShiftChanged);
+                        if flick_dir == FlickDir::Down
+                            && let KeyAction::Letter { ch, .. } = &slot.action
+                            && let Some(edit) = letter_down_edit_action(*ch)
+                        {
+                            actions.push(GestureAction::EditAction(edit));
                         } else {
-                            actions.push(GestureAction::Key {
-                                action: slot.action.clone(),
-                                flicked,
-                                repeat: false,
-                            });
+                            let flicked = flick_dir == FlickDir::Up;
+                            if flicked && matches!(slot.action, KeyAction::SemicolonShift) {
+                                self.shift.tap(event.time_ms, &mut self.last_shift_ms);
+                                actions.push(GestureAction::ShiftChanged);
+                            } else {
+                                actions.push(GestureAction::Key {
+                                    action: slot.action.clone(),
+                                    flicked,
+                                    repeat: false,
+                                });
+                            }
                         }
                     }
                 }

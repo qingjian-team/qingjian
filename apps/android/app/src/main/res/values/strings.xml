@@ -240,6 +240,8 @@
     <string name="swipe_input_note">手指不抬起，依次划过要打的字母；打不出来就照常点</string>
     <string name="flick_symbols_title">上滑输入</string>
     <string name="flick_symbols_note">在键上往上一划（斜着划也算），上屏键上角的数字或符号</string>
+    <string name="flick_down_edit_title">下滑快捷编辑</string>
+    <string name="flick_down_edit_note">没在打拼音时，在 Z / X / C / V 上往下一划全选、剪切、复制、粘贴</string>
     <string name="long_press_upper_title">长按出大写</string>
     <string name="long_press_upper_note">长按字母不滑直接松手，上屏大写字母；关着时上屏键上角的符号</string>
     <string name="flick_clear_title">上划删除键清空</string>

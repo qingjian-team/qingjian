@@ -99,6 +99,7 @@ extension QingjianKeyboardView {
             SharedStore.flickDeleteByCharChinese ? 1 : 0,
             SharedStore.flickDeleteByCharEnglish ? 1 : 0
         )
+        qj_mobile_set_flick_down_edit(handle, SharedStore.flickDownEdit ? 1 : 0)
         qj_mobile_set_layout_prefs(
             handle,
             SharedStore.thumbSideCode,

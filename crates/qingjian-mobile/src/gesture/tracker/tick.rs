@@ -39,7 +39,7 @@ impl GestureTracker {
     ) -> (bool, bool, Vec<GestureAction>) {
         match event.phase {
             TouchPhase::Down => self.on_down(event, layout, candidates, pinyin_choices, composing),
-            TouchPhase::Move => self.on_move(event, layout),
+            TouchPhase::Move => self.on_move(event, layout, composing),
             TouchPhase::Up => self.on_up(event, layout),
             TouchPhase::Cancel => self.on_cancel(event.id),
         }

@@ -9,6 +9,7 @@ mod shift;
 mod tracker;
 
 pub use action::GestureAction;
+pub(crate) use action::{letter_down_edit_action, letter_down_edit_label};
 pub use choice::{ActiveChoicePopup, ChoiceItem, ChoiceKind, ChoicePopupSig};
 pub use config::GestureConfig;
 pub use outcome::TouchOutcome;

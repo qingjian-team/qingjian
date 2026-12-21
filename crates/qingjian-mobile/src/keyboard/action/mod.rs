@@ -134,6 +134,12 @@ impl MobileKeyboard {
                 self.candidates_dirty = true;
                 (true, false)
             }
+            GestureAction::EditAction(action) => {
+                if !self.session.is_composing() {
+                    commands.push(ShellCommand::Edit(action));
+                }
+                (false, true)
+            }
             GestureAction::BeginDeleteDrag => {
                 self.drag_deleted.clear();
                 let at_press = self.session.take_preedit_at_press();

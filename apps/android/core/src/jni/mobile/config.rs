@@ -190,6 +190,21 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetLangua
     if has_commands { JNI_TRUE } else { JNI_FALSE }
 }
 
+/// 配置非组句时 `z / x / c / v` 下滑编辑快捷手势开关（全选 / 剪切 / 复制 / 粘贴，#948）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetFlickDownEdit<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    let _ = with_handle(handle, |h| {
+        let mut cfg = h.keyboard.gesture_config();
+        cfg.flick_down_edit = enabled == JNI_TRUE;
+        h.keyboard.set_gesture_config(cfg);
+    });
+}
+
 /// 同步面板常用手排布（0=标准，1=左手便捷，2=右手便捷）与「长按字母键默认出大写」偏好。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetLayoutPrefs<'local>(

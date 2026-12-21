@@ -284,6 +284,14 @@ struct KeyboardSettingsView: View {
 
             Section {
                 Toggle("上滑输入角标", isOn: binding(get: { SharedStore.flickSymbols }, set: { SharedStore.flickSymbols = $0 }))
+                Toggle(isOn: binding(get: { SharedStore.flickDownEdit }, set: { SharedStore.flickDownEdit = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("下滑快捷编辑")
+                        Text("非组句时在 z / x / c / v 上往下划，快速执行全选、剪切、复制、粘贴")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
                 Toggle("长按出大写", isOn: binding(get: { SharedStore.longPressUpper }, set: { SharedStore.longPressUpper = $0 }))
                 Toggle("上划删除键清空", isOn: binding(get: { SharedStore.flickClear }, set: { SharedStore.flickClear = $0 }))
                 Toggle("下滑删除整行", isOn: binding(get: { SharedStore.flickDeleteLine }, set: { SharedStore.flickDeleteLine = $0 }))

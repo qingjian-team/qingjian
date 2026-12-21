@@ -162,7 +162,7 @@ enum DiagnosticsLog {
             report += "Settings: layout=\(SharedStore.keyboardLayout) lang=\(SharedStore.language)/\(SharedStore.languagePartner) "
             report += "theme=\(SharedStore.themeId) height=\(SharedStore.heightPercent)% "
             report += "textSize=\(SharedStore.textSize)/\(SharedStore.keyTextSize) arrangement=\(SharedStore.arrangement) "
-            report += "flickSymbols=\(SharedStore.flickSymbols) flickClear=\(SharedStore.flickClear) flickDeleteLine=\(SharedStore.flickDeleteLine) flickDeleteWord=\(SharedStore.flickDeleteWord) byCharZh=\(SharedStore.flickDeleteByCharChinese) byCharEn=\(SharedStore.flickDeleteByCharEnglish) "
+            report += "flickSymbols=\(SharedStore.flickSymbols) flickDownEdit=\(SharedStore.flickDownEdit) flickClear=\(SharedStore.flickClear) flickDeleteLine=\(SharedStore.flickDeleteLine) flickDeleteWord=\(SharedStore.flickDeleteWord) byCharZh=\(SharedStore.flickDeleteByCharChinese) byCharEn=\(SharedStore.flickDeleteByCharEnglish) "
             report += "spaceCursor=\(SharedStore.spaceCursor) traditional=\(SharedStore.traditional) "
             report += "learningLang=\(SharedStore.learningLanguage) verboseLog=\(SharedStore.verboseLog)\n"
             report += "----------------------------------------\n"

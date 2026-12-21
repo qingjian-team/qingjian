@@ -130,6 +130,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
         current.flickDeleteByCharChinese,
         current.flickDeleteByCharEnglish,
     )
+    Native.mobileSetFlickDownEdit(h, current.flickDownEdit)
     Native.mobileSetLayoutPrefs(
         h,
         current.arrangement.ordinal,

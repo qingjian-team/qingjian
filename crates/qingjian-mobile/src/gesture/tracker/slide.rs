@@ -6,7 +6,7 @@ use qingjian_core::SwipePoint;
 use crate::layout::{KeyAction, KeyboardLayout, KeyboardMode};
 use crate::session::InputLanguage;
 
-use crate::gesture::action::GestureAction;
+use crate::gesture::action::{GestureAction, letter_down_edit_action};
 use crate::gesture::pointer::{DragLedger, FlickDir, PointerTarget};
 
 use crate::gesture::tracker::CURSOR_STEP_PT;
@@ -24,6 +24,7 @@ impl GestureTracker {
         &mut self,
         event: TouchEvent,
         layout: &KeyboardLayout,
+        composing: bool,
     ) -> (bool, bool, Vec<GestureAction>) {
         // 先追踪滑行轨迹（如果当前手指是滑行候选）
         if self.swipe_pointer == Some(event.id) {
@@ -224,15 +225,23 @@ impl GestureTracker {
                 }
 
                 let is_nine_key_digit = matches!(slot.action, KeyAction::NineKeyDigit(_));
-                let flickable = match &slot.action {
+                let can_flick_up = match &slot.action {
                     KeyAction::SemicolonShift => true,
                     KeyAction::Letter { flick: Some(_), .. }
                     | KeyAction::PairKey { flick: Some(_), .. }
                     | KeyAction::NineKeyDigit(_) => self.config.flick_symbols,
                     _ => false,
                 };
+                let can_flick_down = !composing
+                    && self.config.flick_down_edit
+                    && matches!(
+                        &slot.action,
+                        KeyAction::Letter { ch, .. } if letter_down_edit_action(*ch).is_some()
+                    );
+                let flickable = can_flick_up || can_flick_down;
                 if flickable && !*flick_broken {
                     let up = *down_y - event.y;
+                    let down = -up;
                     let side = (event.x - *down_x).abs();
                     let dist = side.hypot(up);
                     let slope = if is_nine_key_digit {
@@ -246,14 +255,7 @@ impl GestureTracker {
                         FLICK_UP_PT
                     };
                     if dist >= TRACK_SLOP_PT * layout.scale {
-                        if up <= 0.0 || side > up * slope {
-                            *flick_broken = true;
-                            let was_flicked = *flick_dir != FlickDir::None;
-                            *flick_dir = FlickDir::None;
-                            if was_flicked {
-                                return (false, true, actions);
-                            }
-                        } else {
+                        if can_flick_up && up > 0.0 && side <= up * slope {
                             if self
                                 .pending_long_press
                                 .is_some_and(|(id, _)| id == event.id)
@@ -265,7 +267,33 @@ impl GestureTracker {
                                 *flick_dir = FlickDir::Up;
                                 return (false, changed, actions);
                             }
+                        } else if can_flick_down && down > 0.0 && side <= down * slope {
+                            if self
+                                .pending_long_press
+                                .is_some_and(|(id, _)| id == event.id)
+                            {
+                                self.pending_long_press = None;
+                            }
+                            let down_threshold = FLICK_UP_PT * layout.scale;
+                            if down >= down_threshold {
+                                let changed = *flick_dir != FlickDir::Down;
+                                *flick_dir = FlickDir::Down;
+                                return (false, changed, actions);
+                            } else if *flick_dir == FlickDir::Down && down < down_threshold * 0.7 {
+                                *flick_dir = FlickDir::None;
+                                return (false, true, actions);
+                            }
+                        } else {
+                            *flick_broken = true;
+                            let was_flicked = *flick_dir != FlickDir::None;
+                            *flick_dir = FlickDir::None;
+                            if was_flicked {
+                                return (false, true, actions);
+                            }
                         }
+                    } else if *flick_dir == FlickDir::Down {
+                        *flick_dir = FlickDir::None;
+                        return (false, true, actions);
                     }
                 }
 

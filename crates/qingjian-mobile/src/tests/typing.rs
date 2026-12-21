@@ -418,6 +418,209 @@ fn fourteen_key_long_press_upper_and_non_ms_shuangpin_semicolon_hint() {
 }
 
 #[test]
+fn flick_down_zxcv_emits_edit_actions_and_respects_composing_toggle_and_swipe() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let scale = kb.layout().scale;
+    let down_dy = 36.0 * scale;
+    assert!(!kb.gesture_config().flick_down_edit, "下滑快捷编辑缺省关");
+    let mut cfg = kb.gesture_config();
+    cfg.flick_down_edit = true;
+    kb.set_gesture_config(cfg);
+
+    // 1) 非组句时 z/x/c/v 下滑分别触发 全选 / 剪切 / 复制 / 粘贴（#948）
+    let cases = [
+        ('z', crate::EditAction::SelectAll, "全选"),
+        ('x', crate::EditAction::Cut, "剪切"),
+        ('c', crate::EditAction::Copy, "复制"),
+        ('v', crate::EditAction::Paste, "粘贴"),
+    ];
+    for (idx, (ch, expected, _label)) in cases.into_iter().enumerate() {
+        let (kx, ky) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let id = 10 + idx as u64;
+        let t = 100 + idx as u64 * 100;
+        let _ = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Down,
+            x: kx,
+            y: ky,
+            time_ms: t,
+        });
+        let mv = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Move,
+            x: kx,
+            y: ky + down_dy,
+            time_ms: t + 20,
+        });
+        assert!(mv.needs_render, "{ch} 下滑进入快捷编辑应重画提示气泡");
+        let up = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Up,
+            x: kx,
+            y: ky + down_dy,
+            time_ms: t + 40,
+        });
+        assert_eq!(
+            up.commands,
+            vec![ShellCommand::Edit(expected)],
+            "非组句时 {ch} 下滑应发出 {expected:?}"
+        );
+    }
+
+    // 2) 下滑后缩回原键位应取消编辑手势，松手按正常输入 c 键
+    let (cx, cy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'c', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Down,
+        x: cx,
+        y: cy,
+        time_ms: 600,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Move,
+        x: cx,
+        y: cy + down_dy,
+        time_ms: 620,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Move,
+        x: cx,
+        y: cy,
+        time_ms: 640,
+    });
+    let cancel_back = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Up,
+        x: cx,
+        y: cy,
+        time_ms: 660,
+    });
+    assert!(
+        !cancel_back
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "缩回原键位不应触发编辑命令: {:?}",
+        cancel_back.commands
+    );
+    assert_eq!(kb.session().preedit(), "c");
+
+    // 3) 正在组句中时（preedit = "c"）在 v 上下滑不得触发粘贴
+    let (vx, vy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'v', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Down,
+        x: vx,
+        y: vy,
+        time_ms: 700,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Move,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 720,
+    });
+    let up_composing = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Up,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 740,
+    });
+    assert!(
+        !up_composing
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "组句中在 v 上下滑不得触发粘贴: {:?}",
+        up_composing.commands
+    );
+
+    // 清空组句，关闭 flick_down_edit 开关后下滑也不触发
+    kb.reset_session();
+    cfg.flick_down_edit = false;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Down,
+        x: vx,
+        y: vy,
+        time_ms: 800,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Move,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 820,
+    });
+    let up_disabled = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Up,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 840,
+    });
+    assert!(
+        !up_disabled
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "关闭 flick_down_edit 后下滑不得触发编辑: {:?}",
+        up_disabled.commands
+    );
+
+    // 4) 开启滑行输入时从 c 横向滑到 n 不得误触复制
+    kb.reset_session();
+    cfg.flick_down_edit = true;
+    cfg.swipe_input = true;
+    kb.set_gesture_config(cfg);
+    let (nx, ny) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'n', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Down,
+        x: cx,
+        y: cy,
+        time_ms: 900,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Move,
+        x: (cx + nx) * 0.5,
+        y: cy + 4.0 * scale,
+        time_ms: 920,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Move,
+        x: nx,
+        y: ny,
+        time_ms: 940,
+    });
+    let up_swipe = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Up,
+        x: nx,
+        y: ny,
+        time_ms: 960,
+    });
+    assert!(
+        !up_swipe
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "滑行输入横向划过 z/x/c/v 不得误触快捷编辑: {:?}",
+        up_swipe.commands
+    );
+}
+
+#[test]
 fn nine_key_separator_pushes_apostrophe_and_qwerty_shift_becomes_separator_while_composing() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 

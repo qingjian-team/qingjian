@@ -97,6 +97,11 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: flickSymbolsKey) }
     }
 
+    static var flickDownEdit: Bool {
+        get { bool(forKey: flickDownEditKey, defaultValue: false) }
+        set { defaults.set(newValue, forKey: flickDownEditKey) }
+    }
+
     static var flickClear: Bool {
         get { bool(forKey: flickClearKey, defaultValue: true) }
         set { defaults.set(newValue, forKey: flickClearKey) }

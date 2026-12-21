@@ -1,6 +1,8 @@
 //! 按键气泡与长按选择气泡。
 
-use crate::gesture::{ActiveChoicePopup, FlickDir};
+use crate::gesture::{
+    ActiveChoicePopup, FlickDir, letter_down_edit_action, letter_down_edit_label,
+};
 use crate::layout::KeyAction;
 use crate::surface::SurfaceFrame;
 use crate::surface::key::key_display_label;
@@ -23,7 +25,13 @@ pub(in crate::surface) fn draw_popups(
         let flicked = flick_dir != FlickDir::None;
         let is_backspace_flick = flicked && matches!(key.action, KeyAction::Backspace);
         let is_nine_key_flick = flicked && matches!(key.action, KeyAction::NineKeyDigit(_));
-        if !key.popup && !is_backspace_flick && !is_nine_key_flick {
+        let down_edit = (flick_dir == FlickDir::Down)
+            .then(|| match &key.action {
+                KeyAction::Letter { ch, .. } => letter_down_edit_action(*ch),
+                _ => None,
+            })
+            .flatten();
+        if !key.popup && !is_backspace_flick && !is_nine_key_flick && down_edit.is_none() {
             continue;
         }
         let (px, py, pw, ph) = key.popup_bounds(scale, frame.layout.width_px as f32);
@@ -31,6 +39,7 @@ pub(in crate::surface) fn draw_popups(
         canvas.fill_round_rect(px, py + scale, pw, ph, radius, frame.palette.shadow);
         canvas.fill_round_rect(px, py, pw, ph, radius, frame.palette.key);
 
+        let is_word_bubble = is_backspace_flick || down_edit.is_some();
         let label = if is_backspace_flick {
             match flick_dir {
                 FlickDir::Up => "清空".to_owned(),
@@ -38,6 +47,8 @@ pub(in crate::surface) fn draw_popups(
                 FlickDir::Left => "删除一词".to_owned(),
                 FlickDir::None => String::new(),
             }
+        } else if let Some(edit) = down_edit {
+            letter_down_edit_label(edit).to_owned()
         } else if let (true, KeyAction::NineKeyDigit(digit)) = (flicked, &key.action) {
             digit.to_string()
         } else if flicked {
@@ -48,7 +59,7 @@ pub(in crate::surface) fn draw_popups(
             key_display_label(key, frame.shift, chinese)
         };
         let kts = frame.key_text_scale.clamp(0.75, 1.5);
-        let base_sp = if is_backspace_flick {
+        let base_sp = if is_word_bubble {
             if label.chars().count() > 2 {
                 13.0
             } else {
@@ -67,7 +78,7 @@ pub(in crate::surface) fn draw_popups(
         );
         let mut measured = painter.measure(&label, &style);
         let max_w = (pw - 6.0 * scale).max(1.0);
-        if is_backspace_flick && measured.width > max_w {
+        if is_word_bubble && measured.width > max_w {
             font_sp *= max_w / measured.width;
             style = text_style(
                 font_sp,

@@ -69,6 +69,7 @@ object SearchIndex {
             R.string.enter_sends_message_title to R.string.enter_sends_message_note,
             R.string.swipe_input_title to R.string.swipe_input_note,
             R.string.flick_symbols_title to R.string.flick_symbols_note,
+            R.string.flick_down_edit_title to R.string.flick_down_edit_note,
             R.string.long_press_upper_title to R.string.long_press_upper_note,
             R.string.flick_clear_title to R.string.flick_clear_note,
             R.string.space_cursor_title to R.string.space_cursor_note,

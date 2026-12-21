@@ -20,9 +20,10 @@ pub use api::cloud::{
 pub use api::config::{
     qj_mobile_set_clipboard_limit, qj_mobile_set_code_highlight, qj_mobile_set_code_input_mode,
     qj_mobile_set_contacts_with_details, qj_mobile_set_delete_gestures,
-    qj_mobile_set_gesture_config, qj_mobile_set_has_selection, qj_mobile_set_input_context,
-    qj_mobile_set_metered, qj_mobile_set_mode, qj_mobile_set_options_json, qj_mobile_set_shuangpin,
-    qj_mobile_set_surrounding, qj_mobile_set_text_scales, qj_mobile_set_traditional,
+    qj_mobile_set_flick_down_edit, qj_mobile_set_gesture_config, qj_mobile_set_has_selection,
+    qj_mobile_set_input_context, qj_mobile_set_metered, qj_mobile_set_mode,
+    qj_mobile_set_options_json, qj_mobile_set_shuangpin, qj_mobile_set_surrounding,
+    qj_mobile_set_text_scales, qj_mobile_set_traditional,
 };
 pub use api::delete::{
     qj_mobile_apply_delete_drag_step, qj_mobile_apply_delete_line, qj_mobile_apply_delete_word,

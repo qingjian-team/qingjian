@@ -377,6 +377,8 @@ internal object Native {
         keepChinese: Boolean,
     ): Boolean
 
+    external fun mobileSetFlickDownEdit(handle: Long, enabled: Boolean)
+
     external fun mobileSetLayoutPrefs(
         handle: Long,
         thumbSide: Int,

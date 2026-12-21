@@ -5,6 +5,9 @@ pub struct GestureConfig {
     /// 在字母/并键上往上一划输出角标符号（缺省开）。
     pub flick_symbols: bool,
 
+    /// 非组句时在 z / x / c / v 上往下划执行全选 / 剪切 / 复制 / 粘贴（缺省关，#948）。
+    pub flick_down_edit: bool,
+
     /// 在删除键上往上一划清空组句或光标前文字（缺省开）。
     pub flick_clear: bool,
 
@@ -37,6 +40,7 @@ impl Default for GestureConfig {
     fn default() -> Self {
         Self {
             flick_symbols: true,
+            flick_down_edit: false,
             flick_clear: true,
             flick_delete_line: false,
             flick_delete_word: false,

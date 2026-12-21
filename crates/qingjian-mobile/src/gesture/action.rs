@@ -3,6 +3,29 @@
 use qingjian_core::SwipePoint;
 
 use crate::layout::KeyAction;
+use crate::session::EditAction;
+
+/// 非组句时全键盘 `z / x / c / v` 下滑对应的编辑快捷动作（#948）。
+pub(crate) fn letter_down_edit_action(ch: char) -> Option<EditAction> {
+    match ch.to_ascii_lowercase() {
+        'z' => Some(EditAction::SelectAll),
+        'x' => Some(EditAction::Cut),
+        'c' => Some(EditAction::Copy),
+        'v' => Some(EditAction::Paste),
+        _ => None,
+    }
+}
+
+/// `z / x / c / v` 下滑编辑动作的气泡文案。
+pub(crate) fn letter_down_edit_label(action: EditAction) -> &'static str {
+    match action {
+        EditAction::SelectAll => "全选",
+        EditAction::Cut => "剪切",
+        EditAction::Copy => "复制",
+        EditAction::Paste => "粘贴",
+        _ => "",
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum GestureAction {
@@ -38,6 +61,9 @@ pub enum GestureAction {
 
     /// 删除键快速左划删除光标前的一个词（或组句内退一步）。
     DeleteWord,
+
+    /// 非组句时 `z / x / c / v` 下滑触发的全选 / 剪切 / 复制 / 粘贴（#948）。
+    EditAction(EditAction),
 
     /// 删除键横向左拖开始（进入逐格删词 / 右滑放回模式）。
     BeginDeleteDrag,

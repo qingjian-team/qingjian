@@ -313,6 +313,7 @@ final class SettingsViewController: UITableViewController {
                 .toggle(title: "按键触觉反馈", get: { SharedStore.haptic }, set: { SharedStore.haptic = $0 }),
                 .toggle(title: "按键弹出气泡", get: { SharedStore.keyPopup }, set: { SharedStore.keyPopup = $0 }),
                 .toggle(title: "上滑输入角标符号/数字", get: { SharedStore.flickSymbols }, set: { SharedStore.flickSymbols = $0 }),
+                .toggle(title: "下滑快捷编辑 (z/x/c/v)", get: { SharedStore.flickDownEdit }, set: { SharedStore.flickDownEdit = $0 }),
                 .toggle(title: "删除键上滑清空", get: { SharedStore.flickClear }, set: { SharedStore.flickClear = $0 }),
                 .toggle(title: "下滑删除整行", get: { SharedStore.flickDeleteLine }, set: { SharedStore.flickDeleteLine = $0 }),
                 .toggle(title: "左划删除一个词", get: { SharedStore.flickDeleteWord }, set: { SharedStore.flickDeleteWord = $0 }),

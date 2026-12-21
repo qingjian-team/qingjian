@@ -122,6 +122,7 @@ enum SharedStore {
     static let fullWidthPunctKey = "qingjian.full_width_punct"
     static let englishCandidatesKey = "qingjian.english_candidates"
     static let flickSymbolsKey = "qingjian.flick_symbols"
+    static let flickDownEditKey = "qingjian.flick_down_edit"
     static let flickClearKey = "qingjian.flick_clear"
     static let flickDeleteLineKey = "qingjian.flick_delete_line"
     static let flickDeleteWordKey = "qingjian.flick_delete_word"

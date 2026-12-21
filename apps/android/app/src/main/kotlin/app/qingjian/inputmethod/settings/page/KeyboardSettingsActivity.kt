@@ -56,6 +56,9 @@ class KeyboardSettingsActivity : PageActivity() {
                 ui.toggle(R.string.flick_symbols_title, R.string.flick_symbols_note, settings.flickSymbols) {
                     prefs.edit().putBoolean(Settings.KEY_FLICK_SYMBOLS, it).apply()
                 },
+                ui.toggle(R.string.flick_down_edit_title, R.string.flick_down_edit_note, settings.flickDownEdit) {
+                    prefs.edit().putBoolean(Settings.KEY_FLICK_DOWN_EDIT, it).apply()
+                },
                 ui.toggle(R.string.long_press_upper_title, R.string.long_press_upper_note, settings.longPressUpper) {
                     prefs.edit().putBoolean(Settings.KEY_LONG_PRESS_UPPER, it).apply()
                 },
