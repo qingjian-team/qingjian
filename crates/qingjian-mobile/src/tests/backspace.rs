@@ -2,7 +2,7 @@
 
 use bamboo_slip::{TouchEvent, TouchPhase};
 
-use crate::{KeyAction, KeyboardMode, ShellCommand, SurfaceMetrics};
+use crate::{KeyAction, KeyboardMode, MobileKeyboard, ShellCommand, SurfaceMetrics};
 
 use super::{find_key_center, sample_keyboard, tap_at};
 
@@ -316,4 +316,81 @@ fn flick_clear_only_triggers_from_backspace_not_below_keys_and_tolerates_thumb_a
         "从 26 键「回车」上滑经过删除键不得触发清空: {:?}",
         up_from_ret.commands
     );
+}
+
+#[test]
+fn backspace_while_follow_up_showing_dismisses_and_deletes_immediately() {
+    let dict = qingjian_dictionary::Dictionary::parse("你\tni\t9000\n好\thao\t8500\n")
+        .expect("valid sample dictionary");
+    let engine = qingjian_core::Engine::new(dict)
+        .with_learner(Box::new(qingjian_learning::FrequencyLearner::default()));
+    let mut kb = MobileKeyboard::from_engine(engine, SurfaceMetrics::default(), false)
+        .expect("mobile keyboard init");
+    let mut t = 100u64;
+    let type_letters = |kb: &mut MobileKeyboard, s: &str, t: &mut u64| {
+        for ch in s.chars() {
+            let (x, y) = find_key_center(
+                kb,
+                |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+            );
+            let _ = tap_at(kb, 1, x, y, *t);
+            *t += 60;
+        }
+    };
+    let commit_first = |kb: &mut MobileKeyboard, t: &mut u64| {
+        let (sx, sy) = find_key_center(kb, |a| matches!(a, KeyAction::Space));
+        let cmds = tap_at(kb, 1, sx, sy, *t);
+        *t += 60;
+        cmds
+    };
+
+    // 先建立「你 → 好」的个人二元转移，使上屏「你」后候选条出现上屏后联想「好」
+    type_letters(&mut kb, "ni", &mut t);
+    assert_eq!(
+        commit_first(&mut kb, &mut t),
+        vec![ShellCommand::CommitText("你".to_owned())]
+    );
+    type_letters(&mut kb, "hao", &mut t);
+    assert_eq!(
+        commit_first(&mut kb, &mut t),
+        vec![ShellCommand::CommitText("好".to_owned())]
+    );
+
+    // 再打「你」并上屏，此时候选条应展示上屏后联想
+    type_letters(&mut kb, "ni", &mut t);
+    assert_eq!(
+        commit_first(&mut kb, &mut t),
+        vec![ShellCommand::CommitText("你".to_owned())]
+    );
+    assert!(
+        kb.session().candidates().iter().any(|c| c.word == "好"),
+        "上屏「你」后应出现联想候选「好」，实际: {:?}",
+        kb.session().candidates()
+    );
+
+    // 第一次按退格：必须同时收起联想候选并立刻删掉刚上屏的字（issue #1344）
+    let (bx, by) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+    let cmds = tap_at(&mut kb, 1, bx, by, t);
+    assert!(
+        cmds.contains(&ShellCommand::DeleteBackward(1)),
+        "上屏后联想显示时首次退格应直接 DeleteBackward(1)，实际: {cmds:?}"
+    );
+    assert!(
+        kb.session().candidates().is_empty(),
+        "首次退格后上屏联想候选应收起"
+    );
+}
+
+#[test]
+fn backspace_with_completion_offers_only_dismisses_them() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    assert!(kb.complete("alice@"));
+    assert!(!kb.session().candidates().is_empty());
+    let (bx, by) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+    let cmds = tap_at(&mut kb, 1, bx, by, 100);
+    assert!(
+        !cmds.contains(&ShellCommand::DeleteBackward(1)),
+        "补全显示时退格只收起补全，不删已上屏的字: {cmds:?}"
+    );
+    assert!(kb.session().candidates().is_empty());
 }

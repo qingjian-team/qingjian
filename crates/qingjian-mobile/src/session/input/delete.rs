@@ -5,7 +5,7 @@ use crate::session::input::InputSession;
 
 impl InputSession {
     /// 退格删除：组句中删拼音或罗马音；组句删空后的长按连发停在输入法内（issue #932）；
-    /// 仅有上屏后联想/补全时先收起；否则命令宿主删输入框字符。
+    /// 非组句态有补全、联系人电话邮箱或清空撤销时只收起、不删字；有上屏后联想时收起并照常删字（issue #1344）。
     pub fn backspace(&mut self, repeat: bool) -> Option<ShellCommand> {
         if !repeat {
             self.backspace_started_composing = self.is_composing();
@@ -37,9 +37,12 @@ impl InputSession {
         if repeat && self.backspace_started_composing {
             return None;
         }
-        if !self.follow_up_words.is_empty() || !self.offer_items.is_empty() {
+        if !self.offer_items.is_empty() {
             self.dismiss_offers();
             return None;
+        }
+        if !self.follow_up_words.is_empty() {
+            self.dismiss_offers();
         }
         if let Some((open, close)) = self.engine.pair_backspace() {
             return Some(ShellCommand::DeletePair {
