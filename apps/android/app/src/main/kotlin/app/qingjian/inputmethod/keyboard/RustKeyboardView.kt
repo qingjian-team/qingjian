@@ -110,6 +110,10 @@ class RustKeyboardView(
     internal var hwHeight = 0
     internal var hwDisabled = false
     internal var destroyed = false
+    /** 键盘窗口当前是否处于可见态（由 IME `onStartInputView`/`onWindowShown` 与 `onFinishInputView`/`onWindowHidden` 驱动，避免隐藏态向 Surface 推帧导致回桌面闪烁 #1199）。 */
+    internal var windowVisible = false
+    /** 窗口隐藏期间累积了待渲染的状态变更，重新可见首帧合并补画一次。 */
+    internal var pendingRender = false
     internal var returnLabel: String = DEFAULT_RETURN_LABEL
     internal var pendingContactsJson: String? = null
     internal var pendingContactDetails: Boolean = settings.contactDetails
@@ -381,6 +385,29 @@ class RustKeyboardView(
         renderDirty()
     }
 
+    /** 同步 IME 窗口可见状态：隐藏时停掉定时器、云联想轮询和浮层气泡并门控渲染；重新可见时补画一帧并接回轮询（#1199）。 */
+    fun setWindowVisible(visible: Boolean) {
+        if (windowVisible == visible) {
+            if (visible) resumeAfterHidden()
+            return
+        }
+        windowVisible = visible
+        if (visible) resumeAfterHidden() else pauseWhileHidden()
+    }
+
+    private fun pauseWhileHidden() {
+        cancelTick()
+        stopPredictionPolling()
+        choicePopupOverlay.dismiss()
+    }
+
+    /** 隐藏期间攒下的渲染合并补画一帧，并接回被停掉的云联想轮询。 */
+    private fun resumeAfterHidden() {
+        if (!canRenderNow()) return
+        if (pendingRender || !hasRenderedFrame()) renderDirty()
+        updatePredictionPolling(handle)
+    }
+
     /** 更新回车键文案（随输入框 `imeOptions` 变化）。 */
     fun setReturnLabel(label: String?) {
         val next = label?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_RETURN_LABEL
@@ -585,7 +612,20 @@ class RustKeyboardView(
         return true
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resumeAfterHidden()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) resumeAfterHidden() else pauseWhileHidden()
+    }
+
     override fun onDraw(canvas: Canvas) {
+        if (pendingRender && canRenderNow()) {
+            renderDirty(invalidateView = false)
+        }
         if (BuildConfig.DEBUG) {
             drawDebugHud(canvas)
         }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
 import android.os.Build
+import android.view.View
 import app.qingjian.inputmethod.BuildConfig
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.core.Native
@@ -92,9 +93,23 @@ internal fun RustKeyboardView.ensureSoftwareBitmap(w: Int, hPx: Int): Bitmap {
     return created
 }
 
-internal fun RustKeyboardView.renderDirty() {
+internal fun RustKeyboardView.canRenderNow(): Boolean =
+    !destroyed && handle != 0L && windowVisible && isAttachedToWindow &&
+        windowVisibility == View.VISIBLE && visibility == View.VISIBLE
+
+internal fun RustKeyboardView.hasRenderedFrame(): Boolean {
+    val bmp = if (useHardwareBufferPath()) hwBitmaps[hwActiveSlot] else bitmap
+    return bmp != null && !bmp.isRecycled
+}
+
+internal fun RustKeyboardView.renderDirty(invalidateView: Boolean = true) {
     val h = handle
     if (destroyed || h == 0L) return
+    if (!canRenderNow()) {
+        pendingRender = true
+        return
+    }
+    pendingRender = false
     val (surfW, surfH) = ensureSurface(h) ?: return
     val r0 = if (BuildConfig.DEBUG) System.nanoTime() else 0L
     val rendered = if (useHardwareBufferPath() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -177,16 +192,18 @@ internal fun RustKeyboardView.renderDirty() {
             val dirtyPct = ((w.toLong() * hPx.toLong()) * 100L / totalPx).toInt().coerceIn(0, 100)
             recordRenderLatency(renderMs, dirtyPct)
         }
-        val topOff = hudOffsetPx
-        if (w > 0 && hPx > 0) {
-            @Suppress("DEPRECATION")
-            invalidate(x, y + topOff, x + w, y + hPx + topOff)
-            if (BuildConfig.DEBUG && topOff > 0) {
+        if (invalidateView) {
+            val topOff = hudOffsetPx
+            if (w > 0 && hPx > 0) {
                 @Suppress("DEPRECATION")
-                invalidate(0, 0, width, topOff)
+                invalidate(x, y + topOff, x + w, y + hPx + topOff)
+                if (BuildConfig.DEBUG && topOff > 0) {
+                    @Suppress("DEPRECATION")
+                    invalidate(0, 0, width, topOff)
+                }
+            } else {
+                invalidate()
             }
-        } else {
-            invalidate()
         }
     }
 }

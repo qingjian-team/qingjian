@@ -47,6 +47,7 @@ internal fun QingjianInputMethodService.createRustInputView(
         dark,
         RustKeyboardHost(this),
     )
+    view.setWindowVisible(isInputViewShown)
     view.setReturnLabel(enterLabel)
     view.setGameKeyboard(game.enabledHere)
     currentInputEditorInfo?.let { info ->
@@ -190,4 +191,12 @@ internal fun QingjianInputMethodService.createRustInputView(
         ),
     )
     return root
+}
+
+/** 键盘隐藏或结束输入时立即门控自绘渲染并收起全部瞬态浮层（#1199）。 */
+internal fun QingjianInputMethodService.hideRustTransientOverlays() {
+    rustKeyboard?.setWindowVisible(false)
+    hideRustImagePreview()
+    hideRustNotice()
+    rustInlineSuggestions?.clear()
 }

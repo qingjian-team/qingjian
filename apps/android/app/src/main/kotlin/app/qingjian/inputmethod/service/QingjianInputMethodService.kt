@@ -97,6 +97,9 @@ class QingjianInputMethodService :
     /** 当前输入框的回车键文字，见 [enterLabel]。 */
     internal var enterLabel: String? = null
 
+    /** 仅在影响键盘绘制/尺寸的系统配置变化时重建输入视图（#1199），见 [UiConfigKey]。 */
+    internal var lastConfigKey: UiConfigKey? = null
+
     /** 候选条上最新的拼音与候选，展开候选时交给 [CandidateGrid][app.qingjian.inputmethod.candidates.CandidateGrid]。 */
     private var shownPreedit = ""
     private var shownCandidates: List<Candidate> = emptyList()
@@ -169,6 +172,7 @@ class QingjianInputMethodService :
         super.onCreate()
         AppLog.info("ime create")
         val initialSettings = Settings.load(this)
+        lastConfigKey = UiConfigKey.from(resources.configuration)
         engine = Engine(this, lightweight = initialSettings.rustKeyboard) {
             if (!Settings.load(this).rustKeyboard) {
                 composer.onEngineReady()
@@ -283,10 +287,10 @@ class QingjianInputMethodService :
 
     override fun toggleGameKeyboard() = game.toggle()
 
-    /** 深浅色跟着系统变。 */
+    /** 深浅色、方向、屏幕、字号、语言或实体键盘变了才重建键盘，见 [UiConfigKey]（#1199）。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        setInputView(onCreateInputView())
+        handleConfigurationChanged(newConfig)
     }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
@@ -332,6 +336,7 @@ class QingjianInputMethodService :
         } else {
             rustKeyboard?.setGameKeyboard(game.enabledHere)
         }
+        rustKeyboard?.setWindowVisible(true)
         // 网络可能换了（「只在 Wi-Fi 下使用」）
         cloud.sync()
         // 上次读通讯录时系统给了空结果（「仅在使用中允许」时后台读不到），键盘弹出时再读
@@ -355,19 +360,22 @@ class QingjianInputMethodService :
 
     override fun onWindowShown() {
         super.onWindowShown()
+        rustKeyboard?.setWindowVisible(true)
         AppLog.info("window shown")
     }
 
     override fun onWindowHidden() {
+        hideRustTransientOverlays()
         super.onWindowHidden()
         AppLog.info("window hidden")
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // 先关掉渲染门控与浮层气泡，再重置会话和通知条，避免退回桌面动画期间向 Surface 提交新帧导致闪烁（#1199）
+        hideRustTransientOverlays()
         super.onFinishInputView(finishingInput)
         voice.cancel()
         closeEditor()
-        hideRustImagePreview()
         panel?.close()
         verification.hide()
         composer.abandon()
@@ -412,11 +420,12 @@ class QingjianInputMethodService :
             rustKeyboard?.onCursorMovedAway()
         }
         if (candidatesEnd == -1 && newSelStart == newSelEnd) {
-            if (rustKeyboard != null) {
-                val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
-                rustKeyboard?.refreshCompletions(before)
-            } else {
+            val rust = rustKeyboard
+            if (rust == null) {
                 composer.refreshCompletions()
+            } else if (isInputViewShown) {
+                val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+                rust.refreshCompletions(before)
             }
         }
     }
