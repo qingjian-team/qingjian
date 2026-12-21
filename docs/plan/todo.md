@@ -164,7 +164,6 @@
   - [ ] Ctrl + Shift + F 切换简繁输出：macOS、Linux
   - [ ] 双拼键位提示：Linux
   - [ ] 拼音行显示声调：Linux
-  - [ ] 实验功能（知意、含章·通变）：Linux
   - [ ] 知意按电源自动切档：Windows、Linux
   - [ ] 青简剪贴板：Linux
   - [ ] v 模式参数 `cb` 读系统剪贴板：macOS、Linux

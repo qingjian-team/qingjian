@@ -48,7 +48,7 @@ There's no correction with double pinyin or Wubi: a wrong key in double pinyin c
 
 ## Local sentence model
 
-Qingjian bundles its own trigram language model, **Hanzhang Zhangju**, for whole-sentence typing out of the box — fastest, zero extra download, and no extra memory. For higher sentence and context accuracy, you can download an optional local neural model under the experimental features below: **Zhiyi** (Feather / Flash / Pumpkin) or **Hanzhang Tongbian**. All models run completely offline on your local CPU (no GPU or separate runtime required): no network, nothing sent anywhere. The Linux version bundles Tongbian; turn on 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates) to use it.
+Qingjian bundles its own trigram language model, **Hanzhang Zhangju**, for whole-sentence typing out of the box — fastest, zero extra download, and no extra memory. For higher sentence and context accuracy, you can download an optional local neural model under the experimental features below: **Zhiyi** (Feather / Flash / Pumpkin) or **Hanzhang Tongbian**. All models run completely offline on your local CPU (no GPU or separate runtime required): no network, nothing sent anywhere. The Linux version also bundles Tongbian so you can turn on 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates) directly, or download Zhiyi and update Tongbian under 设置 → 实验功能 (Settings → Experimental features).
 
 - While typing or right after a brief pause, the sentence candidate is updated with the model's choice; while the model is still computing, the bundled dictionary sentence is shown immediately without blocking keystrokes.
 - For long input (from about six characters), the sentence Tongbian generates is ranked alongside dictionary sentences. For short input, when the last syllable isn't finished yet, or when a typo was corrected, the dictionary's sentence comes first and Tongbian's follows. It also fills in a sentence when you mix Chinese and English or the dictionary can't build a full one.
@@ -64,7 +64,7 @@ To use your own model, see [Data files and logs](../advanced/data-files.md#Using
 
 ### Experimental features
 
-On macOS and Windows, 设置 → 实验功能 (Settings → Experimental features) offers four downloadable local models across two distinct architectures, all running on the same native CPU inference engine:
+On macOS, Windows and Linux, 设置 → 实验功能 (Settings → Experimental features) offers four downloadable local models across two distinct architectures, all running on the same native CPU inference engine:
 
 - **Zhiyi (Feather / Flash / Pumpkin) · Contextual reranking**: trained and licensed by the author of [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). Working on top of dictionary sentence candidates, it reads the preceding text to pick the best sentence — delivering the **highest everyday top-1 accuracy**, especially with context:
   - **Zhiyi Feather** (~41 MB download): ultra-fast (~4.5 ms/key on Apple M5 Pro, ~15.9 ms/key on Ryzen AI 9) with only ~54–65 MB extra RAM — ideal for laptops, older machines, or battery-conscious setups.
@@ -89,4 +89,4 @@ Measured on a 5,000-sentence multi-domain blind benchmark (with context) and 300
 
 > Note: "Top-1" commits directly with `Space`; "Top-3" appears within the first 3 candidates without paging (selectable with number keys or `;`/`'`). For full corpus cleaning, keystroke latency, and statistical verification details, see [Model benchmark methodology](model-benchmark.md).
 
-Click 下载 (Download) to see a progress bar; you can cancel. Once downloaded, the model is turned on. Only one model is used at a time: turning one on turns the others off, and with all off ranking uses the bundled Hanzhang Zhangju model. Models are fetched from both Gitee and GitHub, from whichever answers first, switching if one drops, and every part is checked against its checksum. When a newer version is available the button switches to 更新 (Update) and updates in place without restarting. Linux currently bundles Hanzhang Tongbian and does not yet include the online download list.
+Click 下载 (Download) to see a progress bar; you can cancel. Once downloaded, the model is turned on. Only one model is used at a time: turning one on turns the others off, and with all off ranking uses the bundled Hanzhang Zhangju model. Models are fetched from both Gitee and GitHub, from whichever answers first, switching if one drops, and every part is checked against its checksum. When a newer version is available the button switches to 更新 (Update) and updates in place without restarting. Linux also bundles a copy of Hanzhang Tongbian for out-of-the-box use; downloading or updating a model from Experimental features takes precedence over the bundled copy.

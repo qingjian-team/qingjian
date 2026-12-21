@@ -27,6 +27,9 @@ impl Router {
                 self.notice = None;
                 let (commit, outcome) = match self.apply_key(&event) {
                     Effect::Changed(commit) => {
+                        if !self.engine.composition().is_empty() {
+                            self.set_surrounding_before(None);
+                        }
                         self.recompose(None);
                         (commit, KeyOutcome::Consumed)
                     }

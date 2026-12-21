@@ -6,7 +6,7 @@ mod paths;
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     use qingjian_core::Language;
     use qingjian_linux_server::{
-        AssemblySpec, LanguageModelFiles, Router, RouterConfig, assembly, find_model,
+        AssemblySpec, LanguageModelFiles, ModelDirs, Router, RouterConfig, assembly,
     };
     use qingjian_platform::pronunciations::ENGLISH_PRONUNCIATIONS_FILE;
     use qingjian_platform::{Config, UserDirs};
@@ -97,7 +97,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     assembly::attach_cloud(&mut engine, &config.predict, Some(usage_path));
     engine.log_session(env!("CARGO_PKG_VERSION"), "linux");
     let mut router = Router::new(engine, RouterConfig::from(&config));
-    router.configure_local_model(find_model(Some(&user.models()), &root), &config.model);
+    router.configure_local_model(
+        ModelDirs {
+            downloaded: Some(user.models()),
+            bundled_root: root.clone(),
+        },
+        &config.model,
+    );
     router.watch_config(&config, config_path, root, user);
     extern "C" fn stop(_: libc::c_int) {
         qingjian_linux_server::ipc::request_shutdown();
