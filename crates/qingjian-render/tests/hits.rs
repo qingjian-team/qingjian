@@ -213,6 +213,11 @@ fn horizontal_keeps_stable_height_across_annotations() {
         keep_annotation_line: false,
         ..no_gloss_page.clone()
     };
+    // 5. #1369：关掉译文显示，高亮候选无注释，但同页其他候选带注释（如 emoji 读音 / 符号标注）
+    let gloss_disabled_other_annotated = qingjian_render::Frame {
+        keep_annotation_line: false,
+        ..unglossed_highlight.clone()
+    };
 
     for theme in Theme::builtins() {
         let name = theme.id();
@@ -238,16 +243,39 @@ fn horizontal_keeps_stable_height_across_annotations() {
         );
     }
 
-    let h_enabled = renderer
-        .render(&no_gloss_page, Layout::Horizontal, &Theme::light(), 2.0)
-        .unwrap()
-        .content_height;
-    let h_disabled = renderer
-        .render(&gloss_disabled, Layout::Horizontal, &Theme::light(), 2.0)
-        .unwrap()
-        .content_height;
-    assert!(
-        h_disabled < h_enabled,
-        "关掉译文且无译文时不应多占译文行高: disabled={h_disabled} enabled={h_enabled}"
-    );
+    for name in [
+        "qingjian",
+        "system-blue",
+        "wechat",
+        "sujian",
+        "glass",
+        "slate",
+    ] {
+        let theme = Theme::builtin(name, false).unwrap();
+        let h_enabled = renderer
+            .render(&no_gloss_page, Layout::Horizontal, &theme, 2.0)
+            .unwrap()
+            .content_height;
+        let h_disabled = renderer
+            .render(&gloss_disabled, Layout::Horizontal, &theme, 2.0)
+            .unwrap()
+            .content_height;
+        let h_other = renderer
+            .render(
+                &gloss_disabled_other_annotated,
+                Layout::Horizontal,
+                &theme,
+                2.0,
+            )
+            .unwrap()
+            .content_height;
+        assert!(
+            h_disabled < h_enabled,
+            "{name}: 关掉译文且无译文时不应多占译文行高: disabled={h_disabled} enabled={h_enabled}"
+        );
+        assert_eq!(
+            h_other, h_disabled,
+            "{name}: 关掉译文且高亮候选无注释时，其他候选的注释不应撑出底部空行"
+        );
+    }
 }
