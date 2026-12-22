@@ -168,7 +168,6 @@
   - [ ] 青简剪贴板：Linux
   - [ ] v 模式参数 `cb` 读系统剪贴板：macOS、Linux
   - [ ] 小键盘数字：macOS、Linux
-  - [ ] 双拼候选窗显示按键：Linux
   - [ ] 组句时切换单字模式：macOS、Linux
   - [ ] 组句时按词跳：Linux
   - [ ] 按音节首字母跳光标：Linux

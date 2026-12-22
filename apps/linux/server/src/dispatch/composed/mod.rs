@@ -3,7 +3,8 @@
 mod state;
 
 use qingjian_core::{
-    Candidate, CandidateKind, CandidateLayout, CandidateList, CloudWord, Query, SurroundingText,
+    Candidate, CandidateKind, CandidateLayout, CandidateList, CloudWord, MarkedSegment,
+    SurroundingText,
 };
 use qingjian_platform::protocol::{Frame, KeyEvent, KeyModifiers, PreeditKind, PreeditSegment};
 
@@ -34,11 +35,10 @@ impl Router {
         self.attach_loaded_model();
         let built = self.engine.query().ok().map(|mut query| {
             let items = std::mem::take(&mut query.candidates.items);
-            let (preedit, cursor) = marked_parts(&query);
-            (items, preedit, cursor, Box::new(query))
+            (items, Box::new(query))
         });
         self.composed = Some(match built {
-            Some((items, preedit, cursor, spelling)) => {
+            Some((items, spelling)) => {
                 let layout =
                     CandidateLayout::new(items, self.config.page_size, self.config.cloud_slots);
                 if self.config.cloud_enabled
@@ -48,8 +48,6 @@ impl Router {
                     self.engine.request_prediction(surrounding, layout.local());
                 }
                 Composed::Candidates {
-                    preedit,
-                    cursor,
                     layout,
                     spelling,
                     manual_sequence: None,
@@ -266,23 +264,23 @@ impl Router {
                 differs: Vec::new(),
             },
             Some(Composed::Candidates {
-                preedit,
-                cursor,
-                layout,
-                spelling,
-                ..
+                layout, spelling, ..
             }) => {
                 let page_size = self.config.page_size;
                 let highlight = self.highlight.min(layout.len().saturating_sub(1));
                 // 高亮候选的读音切法与首选不同（`ganga` 的 尴尬 / 刚啊）：拼音行按它重切
                 let candidate = layout.candidate(highlight);
-                let (preedit, cursor) = if spelling.spelling_of(candidate) == spelling.spelled {
-                    (preedit.clone(), *cursor)
-                } else {
+                let followed = (spelling.spelling_of(candidate) != spelling.spelled).then(|| {
                     let mut followed = (**spelling).clone();
                     followed.follow(candidate);
-                    marked_parts(&followed)
-                };
+                    followed
+                });
+                let query = followed.as_ref().unwrap_or(spelling);
+                let input = line(query.input_segments());
+                // 面板的拼音行按「候选窗显示按键」自己的开关，与输入框里的相同时不另给
+                let window = line(query.window_segments(None));
+                let window_preedit = (window != input).then(|| Box::new(window));
+                let (preedit, cursor) = input;
                 let page = highlight / page_size;
                 let items: Vec<Candidate> = layout
                     .page(page)
@@ -305,7 +303,7 @@ impl Router {
                 Frame {
                     preedit,
                     cursor,
-                    window_preedit: None,
+                    window_preedit,
                     preedit_mode: self.config.preedit,
                     candidates,
                     highlight: highlight - page * page_size,
@@ -330,10 +328,7 @@ impl Router {
     }
 }
 
-/// 一次查询的拼音行分段与光标。光标用 Core 的映射：自动补的 `'` 会让显示串比敲的长。
-pub(super) fn marked_parts(query: &Query) -> (Vec<PreeditSegment>, usize) {
-    (
-        query.marked_segments().iter().map(Into::into).collect(),
-        query.marked_cursor(),
-    )
+/// Core 给的分段与光标换成线上类型。
+fn line((segments, cursor): (Vec<MarkedSegment>, usize)) -> (Vec<PreeditSegment>, usize) {
+    (segments.iter().map(Into::into).collect(), cursor)
 }

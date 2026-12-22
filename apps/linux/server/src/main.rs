@@ -72,6 +72,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     engine.set_fuzzy(config.fuzzy.clone());
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
+    engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
     engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
     engine.set_shuangpin_abbreviation(config.general.shuangpin_abbreviation);
     engine.set_hold_selections(config.general.hold_selections);

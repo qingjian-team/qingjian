@@ -1,5 +1,7 @@
 //! 双拼。
 
+use qingjian_dictionary::AuxCodeTable;
+
 use super::*;
 
 mod abbreviation;
@@ -119,6 +121,22 @@ fn shuangpin_window_and_preedit_switch_independently() {
     engine.set_shuangpin_raw_window(true);
     engine.set_input("kaifa");
     assert_eq!(window(&engine.query().unwrap()).0, "kai'fa");
+}
+
+/// 输入框显示敲的键时，引导键辅码的触发键与码段仍跟在后面，光标落在码段后。
+#[test]
+fn raw_input_segments_keep_the_aux_code() {
+    let codes = AuxCodeTable::from_pairs([("开发".to_owned(), "kf".to_owned())]).unwrap();
+    let mut engine = xiaohe().with_aux_codes(vec![Arc::new(codes)]);
+    engine.set_aux_enabled(true);
+    engine.set_shuangpin_raw_preedit(true);
+    engine.set_input("kdfa");
+    assert!(engine.aux_trigger(';'));
+    engine.enter_aux();
+    engine.push_aux_code('k');
+    let (segments, cursor) = engine.query().unwrap().input_segments();
+    let text: String = segments.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!((text.as_str(), cursor), ("kdfa;k", 6));
 }
 
 #[test]

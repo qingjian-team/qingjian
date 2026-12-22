@@ -39,6 +39,17 @@ void clearPanel(InputPanel &panel) {
     panel.setCandidateList(nullptr);
     panel.setAuxDown(Text());
 }
+/// 拼音行的分段拼成一行；光标从字符数换成 Fcitx 要的字节偏移。
+Text pinyinLine(const nlohmann::json &segments, size_t cursor) {
+    Text line;
+    for (const auto &segment : segments) line.append(segment.at("text").get<std::string>(), TextFormatFlag::Underline);
+    const auto raw = line.toString();
+    size_t bytes = 0;
+    for (size_t chars = 0; bytes < raw.size() && chars < cursor; ++bytes) if ((static_cast<unsigned char>(raw[bytes]) & 0xc0) != 0x80) ++chars;
+    while (bytes < raw.size() && (static_cast<unsigned char>(raw[bytes]) & 0xc0) == 0x80) ++bytes;
+    line.setCursor(static_cast<int>(bytes));
+    return line;
+}
 }
 QingjianEngine::QingjianEngine(AddonManager *manager)
     : instance_(manager->instance()), shared_(std::make_shared<qingjian::SharedConnection>()),
@@ -443,14 +454,11 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     auto *session = context->propertyFor(&sessions_);
     const auto identity = session->displayIdentity;
     const auto revision = ++session->revision;
-    Text preedit;
-    for (const auto &segment : frame.at("preedit")) preedit.append(segment.at("text").get<std::string>(), TextFormatFlag::Underline);
-    auto raw = preedit.toString();
-    size_t cursor = frame.at("cursor").get<size_t>();
-    size_t bytes = 0;
-    for (size_t chars = 0; bytes < raw.size() && chars < cursor; ++bytes) if ((static_cast<unsigned char>(raw[bytes]) & 0xc0) != 0x80) ++chars;
-    while (bytes < raw.size() && (static_cast<unsigned char>(raw[bytes]) & 0xc0) == 0x80) ++bytes;
-    preedit.setCursor(static_cast<int>(bytes));
+    const Text preedit = pinyinLine(frame.at("preedit"), frame.at("cursor").get<size_t>());
+    // 面板的拼音行与应用输入框里的不同时，Server 另给一份 [分段, 光标]
+    Text panelPreedit = preedit;
+    if (auto window = frame.find("window_preedit"); window != frame.end() && window->is_array())
+        panelPreedit = pinyinLine(window->at(0), window->at(1).get<size_t>());
     const auto &items = frame.at("candidates").at("items");
     if (!items.is_array() || items.size() > 10) throw std::runtime_error("candidate count");
     auto watched = context->watch();
@@ -501,7 +509,7 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     clearPanel(panel);
     const bool inlinePreedit = context->capabilityFlags().test(CapabilityFlag::Preedit) && session->preeditMode != "window";
     if (inlinePreedit) panel.setClientPreedit(preedit);
-    if (session->preeditMode != "inline" || !inlinePreedit) panel.setPreedit(preedit);
+    if (session->preeditMode != "inline" || !inlinePreedit) panel.setPreedit(panelPreedit);
     session->clientPreedit = inlinePreedit && !preedit.empty();
     if (!items.empty()) panel.setCandidateList(std::move(list));
     std::string aux;

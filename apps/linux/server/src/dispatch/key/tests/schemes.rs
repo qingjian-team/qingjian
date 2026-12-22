@@ -1,7 +1,47 @@
 //! 双拼模式入口与注音符号、声调、提交键边界。
 use super::support::{compose, key, router};
 use qingjian_core::{ModeKeys, ShuangpinScheme};
-use qingjian_platform::protocol::{KeyModifiers, KeyOutcome};
+use qingjian_platform::protocol::{Frame, KeyModifiers, KeyOutcome, PreeditSegment};
+
+/// 输入框与面板拼音行各自的文字和光标；面板没有另给时与输入框相同。
+fn lines(frame: &Frame) -> [(String, usize); 2] {
+    let text = |segments: &[PreeditSegment]| segments.iter().map(|s| s.text.as_str()).collect();
+    let input = (text(&frame.preedit), frame.cursor);
+    let window = match frame.window_preedit.as_deref() {
+        Some((segments, cursor)) => (text(segments), *cursor),
+        None => input.clone(),
+    };
+    [input, window]
+}
+
+/// 「输入框显示按键」「候选窗显示按键」各管一处，光标都落在各自那串文字的对应位置（#1081、#342）。
+#[test]
+fn shuangpin_key_display_switches_are_independent_and_cursor_matches_text() {
+    const LEFT: u32 = 0x25;
+    let normal = KeyModifiers::default();
+    let (keys, pinyin) = (("kdfa", 4, 2), ("kai'fa", 6, 3));
+    for (raw_preedit, raw_window, input, window) in [
+        (false, false, pinyin, pinyin),
+        (true, false, keys, pinyin),
+        (false, true, pinyin, keys),
+        (true, true, keys, keys),
+    ] {
+        let mut router = router(5);
+        router.engine.set_shuangpin(Some(ShuangpinScheme::Xiaohe));
+        router.engine.set_shuangpin_raw_preedit(raw_preedit);
+        router.engine.set_shuangpin_raw_window(raw_window);
+        compose(&mut router, "kdfa", normal);
+        let expect = |at_end: bool| {
+            [input, window]
+                .map(|(text, end, middle)| (text.to_owned(), if at_end { end } else { middle }))
+        };
+        let context = format!("raw_preedit={raw_preedit} raw_window={raw_window}");
+        assert_eq!(lines(&router.current_frame()), expect(true), "{context}");
+        key(&mut router, LEFT, None, normal);
+        key(&mut router, LEFT, None, normal);
+        assert_eq!(lines(&router.current_frame()), expect(false), "{context}");
+    }
+}
 
 #[test]
 fn shuangpin_shift_mode_keys_respect_custom_bindings_and_english() {

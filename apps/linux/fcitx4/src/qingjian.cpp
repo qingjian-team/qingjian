@@ -45,6 +45,20 @@ void *create(FcitxInstance *instance) {
     return result;
 }
 void destroy(void *arg) { delete engine(arg); }
+/// 拼音行的分段拼成一行。
+std::string joined(const nlohmann::json &segments) {
+    std::string line;
+    for (const auto &segment : segments) line += segment.at("text").get<std::string>();
+    return line;
+}
+/// 光标从字符数换成 Fcitx 要的字节偏移。
+int byteOffset(const std::string &line, size_t cursor) {
+    size_t bytes = 0;
+    for (size_t chars = 0; bytes < line.size() && chars < cursor; ++bytes)
+        if ((static_cast<unsigned char>(line[bytes]) & 0xc0) != 0x80) ++chars;
+    while (bytes < line.size() && (static_cast<unsigned char>(line[bytes]) & 0xc0) == 0x80) ++bytes;
+    return static_cast<int>(bytes);
+}
 }
 
 Engine::Engine(FcitxInstance *instance) : instance_(instance) {
@@ -248,22 +262,25 @@ void Engine::render(Session *session, const nlohmann::json &frame) {
     FcitxMessagesSetMessageCount(client, 0);
     FcitxMessagesSetMessageCount(aux, 0);
     FcitxCandidateWordReset(list);
-    std::string raw;
-    for (const auto &segment : frame.at("preedit")) raw += segment.at("text").get<std::string>();
+    const std::string raw = joined(frame.at("preedit"));
+    const int cursor = byteOffset(raw, frame.at("cursor").get<size_t>());
+    // 面板的拼音行与应用输入框里的不同时，Server 另给一份 [分段, 光标]
+    std::string panelRaw = raw;
+    int panelCursor = cursor;
+    if (auto window = frame.find("window_preedit"); window != frame.end() && window->is_array()) {
+        panelRaw = joined(window->at(0));
+        panelCursor = byteOffset(panelRaw, window->at(1).get<size_t>());
+    }
     const bool inlinePreedit = (session->context->contextCaps & CAPACITY_PREEDIT)
         && FcitxInstanceICSupportPreedit(instance_, session->context) && session->preeditMode != "window";
     if (!raw.empty()) {
         if (inlinePreedit) FcitxMessagesAddMessageAtLast(client, MSG_INPUT, "%s", raw.c_str());
         if (!inlinePreedit || session->preeditMode != "inline")
-            FcitxMessagesAddMessageAtLast(preedit, MSG_INPUT, "%s", raw.c_str());
+            FcitxMessagesAddMessageAtLast(preedit, MSG_INPUT, "%s", panelRaw.c_str());
     }
     session->clientPreedit = inlinePreedit && !raw.empty();
-    size_t byteCursor = 0;
-    for (size_t chars = 0; byteCursor < raw.size() && chars < frame.at("cursor").get<size_t>(); ++byteCursor)
-        if ((static_cast<unsigned char>(raw[byteCursor]) & 0xc0) != 0x80) ++chars;
-    while (byteCursor < raw.size() && (static_cast<unsigned char>(raw[byteCursor]) & 0xc0) == 0x80) ++byteCursor;
-    FcitxInputStateSetCursorPos(input, static_cast<int>(byteCursor));
-    FcitxInputStateSetClientCursorPos(input, static_cast<int>(byteCursor));
+    FcitxInputStateSetCursorPos(input, panelCursor);
+    FcitxInputStateSetClientCursorPos(input, cursor);
     const auto &items = frame.at("candidates").at("items");
     if (!items.is_array() || items.size() > 10) throw std::runtime_error("candidate count");
     FcitxCandidateWordSetPageSize(list, 10);

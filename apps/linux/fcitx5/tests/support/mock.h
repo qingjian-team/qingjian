@@ -96,6 +96,11 @@ struct Mock {
                     frame["candidates"]["items"][2]["translation"]["senses"][0] = {
                         {"text", "開発する"}, {"annotation", "v. 開発(かいはつ)する"}, {"fresh", true}};
                 }
+                if (mode == "keys") {
+                    frame["preedit"][0]["text"] = "nihc";
+                    frame["cursor"] = 4;
+                    frame["window_preedit"] = Json::parse(R"([[{"text":"nǐ'hao","kind":"Typed"}],6])");
+                }
                 if (mode == "custom") frame["candidates"]["items"][2]["kind"] = {{"Custom", 1}};
                 if (mode == "cloud") {
                     frame["candidates"]["items"][2]["kind"] = "Cloud";

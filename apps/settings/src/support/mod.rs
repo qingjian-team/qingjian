@@ -194,7 +194,7 @@ impl Feature {
             // 符号面板只有 macOS 与 Windows 有
             Self::TranslatePanel => [Yes, Yes, No],
             Self::KeyHint => [Yes, Yes, Todo],
-            // Fcitx 面板与应用里的行内拼音共用一串，还没分开
+            // Server 还没给 Fcitx 面板的拼音行换成带调读音
             Self::ShowTones => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateDiffHighlight => [Yes, Yes, No],
@@ -206,8 +206,7 @@ impl Feature {
             // 朗读接的是 Windows 的 SAPI
             Self::Pronounce => [Todo, Yes, Todo],
             Self::NumpadDigit => [Todo, Yes, Todo],
-            // Fcitx 面板与应用里的行内拼音共用一串，还没分开
-            Self::ShuangpinRawWindow => [Yes, Yes, Todo],
+            Self::ShuangpinRawWindow => [Yes, Yes, Yes],
             Self::SingleChars => [Todo, Yes, Todo],
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],

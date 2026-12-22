@@ -29,6 +29,13 @@ int main(int argc, char **argv) {
     assert(consumed);
     assert(context.inputPanel().clientPreedit().empty() == (mode == "window"));
     assert(context.inputPanel().preedit().empty() == (mode == "inline"));
+    if (mode == "keys") {
+        const auto &input = context.inputPanel().clientPreedit();
+        assert(input.toString() == "nihc" && input.cursor() == 4);
+        const auto &line = context.inputPanel().preedit();
+        // 光标按字节算：ǐ 占两个字节
+        assert(line.toString() == "nǐ'hao" && line.cursor() == 7);
+    }
     auto candidates = context.inputPanel().candidateList();
     assert(candidates && candidates->size() == 3 && candidates->toPageable()->hasNext());
     const std::string expected = mode == "annotation" ? "v. 開発(かいはつ)する · 生"

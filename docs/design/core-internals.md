@@ -192,6 +192,7 @@ commit(candidate)
 ```text
 Query{ candidates: CandidateList, segmentations, tail, correction, aux: Option<AuxSegment>, … }
   .marked_segments() -> Vec<MarkedSegment{text, kind}>     kind: Typed | Rest | Corrected | AuxCode
+  .input_segments() / .window_segments(toned) -> (Vec<MarkedSegment>, 光标)   应用输入框、候选窗口拼音行各一份，按双拼两个「显示按键」开关
 CandidateList{ items: Vec<Candidate> }
   Candidate{ text, kind, syllables, reading, translation: Option<Translation>, aux_code }
     kind: Chinese | Code | English | Cloud | Shortcut | Custom(i) | Emoji | Kaomoji | Symbol | Sentence | Generated

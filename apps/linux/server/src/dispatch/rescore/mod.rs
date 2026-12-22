@@ -23,7 +23,7 @@ pub(in crate::dispatch) use self::models::ModelFiles;
 pub use self::models::{ModelDirs, find_model};
 pub(crate) use self::state::RescoreState;
 use super::Router;
-use super::composed::{Composed, marked_parts};
+use super::composed::Composed;
 use super::reload::RESULT_POLL_INTERVAL;
 
 /// 空闲时主循环多久醒一次：到点落盘学习数据。
@@ -264,11 +264,7 @@ impl Router {
             return;
         };
         let Some(Composed::Candidates {
-            preedit,
-            cursor,
-            layout,
-            spelling,
-            ..
+            layout, spelling, ..
         }) = self.composed.as_mut()
         else {
             return;
@@ -287,7 +283,6 @@ impl Router {
                 layout.set_cloud(cloud);
             }
         }
-        (*preedit, *cursor) = marked_parts(&query);
         **spelling = query;
         // 这次查询又记下了一批要算的（字分布回来后整句变了，或前文在结果回来前换过）：
         // 用户还停着，不再白等第二轮防抖，直接发起下一轮请求（与 Windows / macOS 对齐）

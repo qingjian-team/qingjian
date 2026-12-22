@@ -210,6 +210,15 @@ impl Query {
         segments
     }
 
+    /// 应用输入框的分段与光标，两者出自同一串文字：双拼「输入框显示按键」开着时是敲的键（辅码段照常跟在后面），
+    /// 否则是 [`Self::marked_segments`]。
+    pub fn input_segments(&self) -> (Vec<MarkedSegment>, usize) {
+        if self.shuangpin_raw_preedit {
+            return self.raw_segments();
+        }
+        (self.marked_segments(), self.segments_cursor())
+    }
+
     /// 候选窗口顶部的拼音行与光标。带调拼音开着、高亮候选读得出声调（`toned`，见
     /// [`crate::Engine::toned_syllables`]）时，敲的那段换成候选的带调读音，候选没覆盖到的音节照切分接在后面
     /// （`nihao` 高亮 你好 是 `nǐ'hǎo`、高亮 你 是 `nǐ'hao`，简拼 `nh` 高亮 你好 也是 `nǐ'hǎo`）；纠错生效时不换。
