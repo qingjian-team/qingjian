@@ -28,10 +28,28 @@ pub enum Popup {
     ThirdInput,
     /// 导入的词库、码表那一行的「…」：第几本（[`crate::library::Library::imported`] 里的序号）的导出、移除。
     Entry(Kind, usize),
+    /// 已下载的外语释义表那一行的「…」菜单（`library.glossaries` 里的序号）。
+    GlossaryRow(usize),
     /// 自定义短语页「…」菜单：导入、导出。
     PhrasesTransfer,
+    /// 短语弹窗里的候选位置下拉（1–9）。
+    PhrasePosition,
+    /// 短语表格行尾「…」菜单（行稳定 id、在自定义短语列表里的下标）。
+    PhraseRow(u64, usize),
+    /// 输入习惯页的分类筛选下拉。
+    LearnedKind,
+    /// 输入习惯页「…」菜单（macOS）：导入、导出、全部清空。
+    LearnedTransfer,
+    /// 输入习惯表格行尾「…」菜单（行稳定 id、在习惯列表里的下标）。
+    LearnedRow(u64, usize),
+    /// 屏蔽词页「…」菜单：导入、导出。
+    BlockedTransfer,
+    /// 屏蔽词表格行尾「…」菜单（行稳定 id、在屏蔽词列表里的下标）。
+    BlockedRow(u64, usize),
     /// 中文词条释义管理页「…」菜单：导入、导出。
     ChineseGlossTransfer,
+    /// 中文释义表格行尾「…」菜单（行稳定 id、在释义列表里的下标）。
+    GlossRow(u64, usize),
     /// 照 Windows 设置画时几选一的设置行用下拉框（不用分段），按它的本地名区分；菜单建行时当场建。
     Choice(&'static str),
 }

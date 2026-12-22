@@ -33,8 +33,7 @@ const SECTIONS: [&[PageId]; 4] = [
         PageId::Shortcuts,
     ],
     &[
-        PageId::Phrases,
-        PageId::Dictionaries,
+        PageId::Words,
         PageId::Cloud,
         PageId::Stats,
         PageId::Vocabulary,
@@ -116,6 +115,7 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
 
 /// 22 点的彩色圆角方块，上浅下深，中间白色的线条图标；「关于」是白底方块上的青简 logo，像应用图标。
 pub fn tile(ui: &mut Ui<Message>, page: &Page, id: PageId) -> Result<NodeId, RenderError> {
+    let id = id.top_level();
     if id == PageId::About {
         let mark = logo(ui, page, 17.0, 22.0)?;
         let side = page.px(22.0);
@@ -186,14 +186,21 @@ pub fn tile(ui: &mut Ui<Message>, page: &Page, id: PageId) -> Result<NodeId, Ren
 
 /// 各页方块的颜色，照系统设置的配色挑：同类的页颜色相近。
 fn tint(id: PageId) -> Color {
-    match id {
+    match id.top_level() {
         PageId::Input => Color::rgb(0x8E, 0x8E, 0x93),
         PageId::Candidates => Color::rgb(0x30, 0xA4, 0x6C),
         PageId::Language => Color::rgb(0x2F, 0x6F, 0xED),
         PageId::Appearance => Color::rgb(0xD6, 0x40, 0x9F),
         PageId::Shortcuts | PageId::Advanced => Color::rgb(0x6E, 0x77, 0x87),
-        PageId::Phrases => Color::rgb(0xF7, 0x6B, 0x15),
-        PageId::Dictionaries => Color::rgb(0xA0, 0x52, 0x2D),
+        PageId::Words
+        | PageId::Phrases
+        | PageId::Learned
+        | PageId::Blocked
+        | PageId::Dictionaries
+        | PageId::MoreDicts
+        | PageId::Glossaries
+        | PageId::ChineseGloss
+        | PageId::Codes => Color::rgb(0xA0, 0x52, 0x2D),
         PageId::Cloud => Color::rgb(0x00, 0x91, 0xFF),
         PageId::Stats => Color::rgb(0xE5, 0x48, 0x4D),
         PageId::Vocabulary => Color::rgb(0x8E, 0x4E, 0xC6),

@@ -4,22 +4,22 @@ order: 3
 description: "Typing a fixed phrase, address or long reply with a short input code, ordered by weight under the same code; phrases can be imported and exported; on macOS, the system's text replacements work too."
 ---
 
-In 设置 → 自定义短语 (Settings → Custom phrases), give a piece of text you use often an input code; when you type that code, the text comes first among the candidates, or at the position you choose.
+In 设置 → 词库与短语 → 自定义短语 (Settings → Dictionaries & Phrases → Custom phrases), give a piece of text you use often an input code; when you type that code, the text comes first among the candidates, or at the position you choose.
 
 ## Adding and editing
 
-Each phrase is a row on the page: its input code and the first line of its content, with the candidate position, weight and note below, and 编辑 (Edit) and an on/off switch on the right. There are 50 rows per page and room for up to 100,000 phrases.
-Above the list are a search box, 新增… (Add…) and ⋯ (import and export). When searching, 模糊 (Fuzzy) lists phrases whose code, content or note contains the text; 精准 (Exact) lists only phrases whose code is exactly that text.
+Phrases are shown in a scrollable table (input code, text, slot, note) holding up to 100,000 entries. The checkboxes on the left select rows, and the one in the header selects them all; selected rows can be enabled, disabled, or deleted together. The switch on the right turns a single phrase on or off. You can also click to select, hold Shift or Ctrl/⌘ for multi-select, press Ctrl+A/⌘A to select all, use arrow keys to move, double-click or press Enter to edit, and press Delete to remove. Deleting a single row takes effect right away, while multi-row deletion asks for confirmation first; up to 50 steps of changes can be undone with `Ctrl+Z` / `⌘Z` or the Undo link.
+A single search box matches input codes, text, and notes, ranking exact input-code matches first.
 
-Adding and editing happen in a card that pops up:
+Adding and editing happen in a dialog:
 
 - **输入码 (Input code)**: 1–32 lowercase English letters, such as `dz`. No digits: while typing, digit keys pick candidates. To give a numbered symbol like ⑪ a code, spell it in letters, such as `yqsy`; circled numbers and circled ideographs (㊣) can also be found in the [symbol panel](../input/punctuation.md#Symbol-panel) by searching 序号 or 带圈汉字.
-- **候选位置 (Candidate position)**: leave it empty to come first; enter 1–9 to fix the phrase at that place among the candidates. If there are fewer candidates than that, it goes at the end.
-- **权重 (Weight)**: a whole number from 1 to 999, 10 for a new phrase. Under the same input code, heavier phrases come first; weights can be equal, and equal ones keep their order on the page.
-- **内容 (Content)**: can span several lines and contain spaces, addresses, long replies or punctuation, and is committed exactly as written. The box wraps to its width; for very long content it grows to at most 8 lines and then shows the lines around the cursor.
-- **释义 / 备注 (Note)**: optional; shown to the right of the candidate and never committed.
+- **上屏内容 (Text)**: can span several lines and contain spaces, addresses, long replies or punctuation, and is committed exactly as written. An empty box hints at date variables.
+- **候选位置 (Candidate slot)**: 1–9, defaulting to 1 (first candidate); choosing another slot fixes the phrase at that place among the candidates, or at the end if there are fewer candidates.
+- **权重 (Weight)**: a whole number from 1 to 999, shown only when another phrase shares the same input code and slot. Heavier phrases come first; equal weights keep their order.
+- **备注 (Note)**: optional; shown with the candidate (to its right in a vertical list, below the highlighted one in a horizontal list) and never committed.
 
-Click 保存 (Save) to apply; `Esc` or 取消 (Cancel) discards the changes. When editing, the card has 删除 (Delete) on its left, which needs two clicks to confirm.
+Click 保存 (Save) to apply, or press Enter in the input code, weight, or note box; `Esc` or 取消 (Cancel) discards the changes.
 
 For example, add two phrases for `ee`: `：` with weight 20 and `；` with weight 10. Type `ee` and press Space to get ：, or press 2 to get ；.
 
@@ -65,7 +65,7 @@ Create a `.txt` file in UTF-8 with one phrase per line: the content first, then 
 
 - The first column is the content and the second is the input code; both are required. Note that the order is the reverse of the exported `.tsv`, which puts the input code first.
 - The third column is the weight. It's optional and defaults to 10; values outside 1–999 count as 1 or 999.
-- The fourth column is a note, also optional, shown to the right of the candidate.
+- The fourth column is a note, also optional, shown with the candidate.
 - Lines starting with `#` are comments and aren't imported. A phrase can't contain line breaks here; add multi-line phrases in Settings.
 - Several phrases for one input code can go on one line: `vv: [ü, ǖ, ǘ]`, kept in that order; put content that contains a comma in quotes.
 - Rime's `custom_phrase.txt` is written this way and can be imported as it is.

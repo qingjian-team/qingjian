@@ -46,11 +46,18 @@ impl Kind {
 
     /// 列「我的词库」时看哪些目录：拼音词库还有设置里下载的那些，同一组开关、同样能移除。
     pub fn user_dirs(self) -> Vec<PathBuf> {
-        let downloaded = match self {
+        self.user_dir()
+            .into_iter()
+            .chain(self.downloaded_dir())
+            .collect()
+    }
+
+    /// 设置里下载的放在哪；只有拼音词库能下。
+    pub(super) fn downloaded_dir(self) -> Option<PathBuf> {
+        match self {
             Self::Dictionary => paths::user_dirs().map(|dirs| dirs.downloaded_dicts()),
             Self::CodeWords | Self::CodeTable => None,
-        };
-        self.user_dir().into_iter().chain(downloaded).collect()
+        }
     }
 
     /// 随包的那一份；形码词库只有用户导入的。

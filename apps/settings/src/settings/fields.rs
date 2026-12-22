@@ -24,20 +24,36 @@ impl Settings {
             FieldId::ApiKey => String::new(),
             FieldId::HalfWidthSymbols => self.config.general.half_width_symbols.clone(),
             FieldId::FuzzyCustom => self.config.fuzzy.custom.join(" "),
-            FieldId::PhraseSearch | FieldId::GlossSearch | FieldId::VocabularySearch => {
-                String::new()
-            }
-            // 屏蔽词输入框每次都是空的，等这一条敲完再提交
-            FieldId::BlockedWord => String::new(),
+            FieldId::PhraseSearch
+            | FieldId::LearnedSearch
+            | FieldId::BlockedSearch
+            | FieldId::GlossSearch
+            | FieldId::VocabularySearch => String::new(),
             FieldId::PhraseCode
             | FieldId::PhraseWeight
-            | FieldId::PhrasePosition
             | FieldId::PhraseComment
             | FieldId::PhraseText
+            | FieldId::BlockedWord
             | FieldId::GlossWord
             | FieldId::GlossText => return,
         };
         self.fields.insert(id, TextEdit::new(value));
+    }
+
+    /// 搜索词变了：列出来的行换了一批，原来的选中与页码作废。
+    pub(super) fn search_text_changed(&mut self, id: FieldId) {
+        match id {
+            FieldId::PhraseSearch => self.phrase_table.clear(),
+            FieldId::LearnedSearch => self.learned_table.clear(),
+            FieldId::BlockedSearch => self.blocked_table.clear(),
+            FieldId::GlossSearch => self.gloss_table.clear(),
+            FieldId::VocabularySearch => {
+                if let Some(vocabulary) = self.vocabulary.as_mut() {
+                    vocabulary.page = 0;
+                }
+            }
+            _ => {}
+        }
     }
 
     /// 存一个输入框：没改的不存；清空等于不改，保持半角的符号与自定义模糊音除外（清空就是一个都不要）。
@@ -72,14 +88,14 @@ impl Settings {
                 }
             }
             FieldId::FuzzyCustom => self.commit_fuzzy_custom(&text),
-            // 屏蔽词输入框：回车把这一条加进去，然后清空等下一句
-            FieldId::BlockedWord => self.change_blocked_word(&text, true),
             FieldId::PhraseCode
             | FieldId::PhraseWeight
-            | FieldId::PhrasePosition
             | FieldId::PhraseComment
             | FieldId::PhraseText
             | FieldId::PhraseSearch
+            | FieldId::LearnedSearch
+            | FieldId::BlockedSearch
+            | FieldId::BlockedWord
             | FieldId::GlossSearch
             | FieldId::GlossWord
             | FieldId::GlossText
@@ -96,29 +112,6 @@ impl Settings {
             }
         }
         self.reset_field(id);
-    }
-
-    /// 加一条或删一条屏蔽词：`add` 为真加、为假删。列表变了才写配置。
-    ///
-    /// 输入框（回车）与列表上的「移除」都走这里，规则只写一份。
-    /// 改之前先重读配置：设置开着时候选右键也会往这张表里加词，拿打开时的旧列表整份写回会把它冲掉。
-    pub(super) fn change_blocked_word(&mut self, word: &str, add: bool) {
-        let word = word.trim();
-        if word.is_empty() {
-            return;
-        }
-        self.reload();
-        let mut words = self.config.dictionaries.blocked.clone();
-        if add {
-            if words.iter().any(|w| w == word) {
-                return;
-            }
-            words.push(word.to_owned());
-        } else {
-            words.retain(|w| w != word);
-        }
-        self.config.dictionaries.blocked = words.clone();
-        self.write_list("dictionaries", "blocked", &words);
     }
 
     /// 存自定义模糊音：认得出的按规范写法存、去重；删掉的规则从关着的名单里也去掉；认不出的提示一句，不存。

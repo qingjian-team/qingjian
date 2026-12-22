@@ -1,26 +1,23 @@
 //! 「候选」页：每页几个、译文、输出字形、拼音行声调，候选后面的 emoji / 颜文字 / 符号，排序（学习、本地整句模型），英文词。
 
-use bamboo_slip::taffy::{AlignItems, FlexDirection, JustifyContent, NodeId, Style};
+use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
-    Button, RenderError, SettingRow, Stepper, Ui, Visual, group, paragraph, section_title,
+    Branch, Button, DownloadRow, RenderError, SettingRow, Stepper, Ui, group, section_title,
 };
 use qingjian_core::{ENGLISH_CANDIDATES_MAX, Language, TraditionalVariant, learning_languages};
+use qingjian_download::Item;
 use qingjian_platform::{EmojiCount, MAX_PAGE_SIZE, NumpadDigit};
 
-use crate::i18n::{tr, tr_args};
+use crate::i18n::tr;
 use crate::message::{Message, Popup};
 use crate::page_id::PageId;
-use crate::stats::group_digits;
 use crate::support::Feature;
 use crate::view::Page;
-use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
+use crate::view::parts::download::{DownloadStatus, labels};
 
 pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
-    if page.settings.chinese_gloss_open && !page.expand_all {
-        return super::chinese_gloss::chinese_gloss(ui, page);
-    }
     let theme = &page.theme;
     let config = &page.settings.config;
     let general = &config.general;
@@ -62,15 +59,24 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         false,
     )?;
     let mut rows = vec![
-        SettingRow::new(tr("candidates.page_size"))
-            .control(stepper)
-            .build(ui, theme)?,
-        translation_row(ui, page, language)?,
-        SettingRow::new(tr("candidates.traditional"))
-            .info(tr("candidates.traditional_info"))
-            .control(traditional)
-            .build(ui, theme)?,
-        toggle_info(
+        Branch::leaf(
+            SettingRow::new(tr("candidates.page_size"))
+                .control(stepper)
+                .build(ui, theme)?,
+        ),
+        translation_branch(ui, page, language)?,
+        Branch::leaf(
+            SettingRow::new(tr("candidates.gloss"))
+                .info(tr("candidates.gloss_info"))
+                .build_link(ui, theme, "", Message::Page(PageId::Words))?,
+        ),
+        Branch::leaf(
+            SettingRow::new(tr("candidates.traditional"))
+                .info(tr("candidates.traditional_info"))
+                .control(traditional)
+                .build(ui, theme)?,
+        ),
+        Branch::leaf(toggle_info(
             ui,
             page,
             tr("candidates.translation_pos"),
@@ -78,8 +84,8 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ("general", "translation_pos"),
             general.translation_pos,
             general.learning_language_off(),
-        )?,
-        toggle_info(
+        )?),
+        Branch::leaf(toggle_info(
             ui,
             page,
             tr("candidates.english_pronunciation"),
@@ -87,8 +93,7 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ("general", "show_english_pronunciation"),
             general.show_english_pronunciation,
             false,
-        )?,
-        chinese_gloss_row(ui, page)?,
+        )?),
     ];
     if Feature::NumpadDigit.here() {
         let numpad = choice(
@@ -102,14 +107,16 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         )?;
         rows.insert(
             1,
-            SettingRow::new(tr("candidates.numpad_digit"))
-                .info(tr("candidates.numpad_digit_info"))
-                .control(numpad)
-                .build(ui, theme)?,
+            Branch::leaf(
+                SettingRow::new(tr("candidates.numpad_digit"))
+                    .info(tr("candidates.numpad_digit_info"))
+                    .control(numpad)
+                    .build(ui, theme)?,
+            ),
         );
     }
     if Feature::ShowTones.here() {
-        rows.push(toggle_info(
+        rows.push(Branch::leaf(toggle_info(
             ui,
             page,
             tr("candidates.show_tones"),
@@ -117,10 +124,10 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ("general", "show_tones"),
             general.show_tones,
             false,
-        )?);
+        )?));
     }
     out.push(section_title(ui, theme, tr("candidates.section_display"))?);
-    out.push(group(ui, theme, &rows)?);
+    out.push(nested(ui, page, rows)?);
 
     let rows = vec![
         count(
@@ -281,69 +288,66 @@ fn count(
         .build(ui, &page.theme)
 }
 
-/// 「译文」行：选了的学习语言没有释义表（没随包、也没下载）时，下面写一句并给「去下载」，点了到「词库」页。
-fn translation_row(
+/// 「译文」行：选了还没装释义表的语言时，下面带一行从属项原地下载（Windows 上卡片自动展开）。
+fn translation_branch(
     ui: &mut Ui<Message>,
     page: &Page,
     language: NodeId,
-) -> Result<NodeId, RenderError> {
+) -> Result<Branch, RenderError> {
     let theme = &page.theme;
     let general = &page.settings.config.general;
-    let mut row = SettingRow::new(tr("candidates.translation"))
+    let head = SettingRow::new(tr("candidates.translation"))
         .info(tr("candidates.translation_info"))
-        .control(language);
-    let missing = !general.learning_language_off()
-        && general
-            .learning_language
-            .parse::<Language>()
-            .is_ok_and(|language| !page.settings.library.glossary_languages.contains(&language));
-    if missing {
-        let download = Button::new(tr("candidates.translation_download")).build(
-            ui,
-            theme,
-            "glossary-download",
-            Message::Page(PageId::Dictionaries),
-        )?;
-        let note = paragraph(ui, theme, tr("candidates.translation_missing"), None)?;
-        row = row.below(ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::CENTER,
-                justify_content: JustifyContent::SPACE_BETWEEN,
-                gap: page.gap(12.0),
-                ..Style::default()
-            },
-            Visual::Group,
-            &[note, download],
-        )?);
-    }
-    row.build(ui, theme)
-}
-
-/// 自定义中文词条释义表（UTF-8 TSV，`词条<Tab>释义`，独立于外语译文开关）。
-fn chinese_gloss_row(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let count = page.settings.chinese_gloss_count;
-    let info = if count == 0 {
-        tr("candidates.chinese_gloss_empty_info").to_owned()
-    } else {
-        tr_args(
-            "candidates.chinese_gloss_count_info",
-            &[("n", &group_digits(count as u64))],
-        )
+        .control(language)
+        .build(ui, theme)?;
+    let missing_lang = (!general.learning_language_off())
+        .then(|| general.learning_language.parse::<Language>().ok())
+        .flatten()
+        .filter(|lang| !page.settings.library.glossary_languages.contains(lang));
+    let Some(lang) = missing_lang else {
+        return Ok(Branch::leaf(head));
     };
-    let manage = Button::new(tr("candidates.chinese_gloss_manage")).build(
-        ui,
-        theme,
-        "manage-chinese-gloss",
-        Message::ChineseGlossView(true),
-    )?;
-    with_notice(
-        ui,
-        page,
-        SettingRow::new(tr("candidates.chinese_gloss"))
-            .info(&info)
-            .control(manage),
-        "chinese-gloss",
-    )
+    branch(ui, page, "translation", head, |ui| {
+        let index = page.settings.dict_index.state();
+        let remote = index
+            .items
+            .iter()
+            .find(|entry| entry.glossary_language() == Some(lang));
+        let row = match remote {
+            Some(entry) => {
+                let status = DownloadStatus::of(page, &Item::Dict(entry.id.clone()));
+                DownloadRow::new(
+                    tr("candidates.translation_missing"),
+                    status.state(None),
+                    labels(),
+                )
+                .detail(tr("candidates.translation_missing_info"))
+                .removable(false)
+                .blocked(entry.needs_newer_app())
+                .build(
+                    ui,
+                    theme,
+                    ("candidate-glossary", entry.id.as_str()),
+                    (
+                        Message::DownloadDict(entry.id.clone()),
+                        Message::CancelDownload(Item::Dict(entry.id.clone())),
+                        Message::CloseMenu,
+                    ),
+                )?
+            }
+            None => {
+                let download = Button::new(tr("candidates.translation_download")).build(
+                    ui,
+                    theme,
+                    "glossary-download",
+                    Message::Page(PageId::Glossaries),
+                )?;
+                SettingRow::new(tr("candidates.translation_missing"))
+                    .detail(tr("candidates.translation_missing_info"))
+                    .control(download)
+                    .build(ui, theme)?
+            }
+        };
+        Ok(vec![row])
+    })
 }

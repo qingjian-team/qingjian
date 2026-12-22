@@ -1,104 +1,135 @@
-//! 「自定义短语」页：按平台原生设置规范组织：
-//! - 顶部搜索与操作栏：带放大镜的搜索框、按平台分流的查找方式（macOS / 竹青为分段控件，Windows 11 为下拉框）、
-//!   「新增…」主按钮与「⋯」更多菜单（收起导入 / 导出）；
-//! - 主体为分页标准设置行（[`SettingRow`]，每页 50 条）：标题展示「编码 → 正文」，灰字副标题用 `·` 串起候选位置、权重与释义，
-//!   右侧对齐「编辑」与系统开关（Windows 自动带「开 / 关」）；
-//! - 新增 / 编辑弹窗按平台分流：macOS / 竹青走系统设置 Sheet 的分组 `SettingRow` 左右排布，Windows 11 走 WinUI `ContentDialog`
-//!   的标签在上排布；候选位置与权重均使用支持直输的可编辑 [`Stepper`]。
-
-use std::sync::Arc;
+//! 「词库与短语 › 自定义短语」页：
+//! - 虚拟滚动单行数据表格（不翻页，十万条流畅滚动，撑满窗口剩余高度）；
+//! - 统一搜索框（输入码完全匹配排最前）；左侧勾选选中、右侧开关启用；批量操作 macOS 在底部状态行，Windows / Linux 在顶部命令栏；
+//! - 新增 / 编辑弹窗按输入码、上屏内容（日期变量写在占位文字里）、候选位置（1–9 下拉）、竞争权重（同码同位置冲突时才显示）、备注排列；
+//! - 删一条直接删并支持 50 步撤销，一次删多条弹出危险确认框。
 
 use bamboo_slip::taffy::{
-    AlignItems, Dimension, FlexDirection, LengthPercentageAuto, NodeId, Rect, Size, Style,
+    AlignItems, Dimension, FlexDirection, JustifyContent, NodeId, Size, Style,
 };
 use bamboo_slip::{
-    Button, Dialog, FieldActions, Look, RenderError, SettingRow, Stepper, StepperActions,
-    TextField, Ui, Visual, group, paragraph, section_title,
+    Button, CommandBar, CommandBarLabels, DataTable, Dialog, FieldActions, Look, RenderError,
+    RowMeta, SettingRow, Stepper, StepperActions, TableColumn, TableEvent, TableLabels, TextField,
+    Ui, Visual, group, paragraph, section_title, table_cell,
 };
-use qingjian_core::custom_phrase::{POSITIONS, WEIGHTS};
+use qingjian_core::custom_phrase::WEIGHTS;
 
 use crate::i18n::{tr, tr_args};
-use crate::message::{FieldId, Message, PhraseSearchMode, Popup};
-use crate::settings::phrases::PHRASE_PAGE_SIZE;
+use crate::message::{FieldId, Message, Popup};
 use crate::stats::group_digits;
 use crate::support::Feature;
 use crate::view::Page;
-use crate::view::icons::Glyph;
-use crate::view::parts::controls::{pick, switch, toggle_info};
+use crate::view::parts::controls::{select, toggle_info};
+use crate::view::parts::dialogs::confirm_danger;
 use crate::view::parts::menus::anchor;
+use crate::view::parts::search_box::search_box;
 
-/// 正文在列表标题里最多显示几个字。
-const PREVIEW: usize = 26;
-
-/// 注释在副标题里最多显示几个字。
-const COMMENT_PREVIEW: usize = 34;
-
-/// 对话框宽度（点）。
-const DIALOG_WIDTH: f32 = 500.0;
+/// 编辑弹窗宽度（点）。
+const DIALOG_WIDTH: f32 = 460.0;
 
 pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
-    let config = &page.settings.config;
+    let settings = page.settings;
+    let config = &settings.config;
     let mut out = Vec::new();
 
-    // 1. 顶部搜索与操作栏
-    out.push(toolbar(ui, page)?);
-    if let Some((owner, text)) = &page.settings.notice
-        && matches!(*owner, "phrases" | "phrases-transfer")
-    {
-        out.push(paragraph(ui, theme, text, None)?);
-    }
-
-    // 2. 分页短语列表（离屏建全局搜索索引 `expand_all` 时跳过数据行，避免扫描海量条目）
     if !page.expand_all {
-        let total = config.custom_phrases.len();
-        let matched = page.settings.matching_phrase_indices();
-        let query_empty = page
-            .settings
+        let matched = settings.matching_phrase_indices();
+        let ids = settings.matching_phrase_ids(&matched);
+        let selected_count = settings.phrase_table.selected_count(&ids);
+        let selected_text = tr_args(
+            "table.selected",
+            &[("n", &group_digits(selected_count as u64))],
+        );
+
+        out.push(top_bar(ui, page, selected_count, &selected_text)?);
+
+        let query_empty = settings
             .fields
             .get(&FieldId::PhraseSearch)
-            .map(|edit| edit.text().trim().is_empty())
+            .map(|e| e.text().trim().is_empty())
             .unwrap_or(true);
-        let heading = if query_empty {
-            tr_args("phrases.list_count", &[("n", &group_digits(total as u64))])
+        let total = config.custom_phrases.len();
+        let status = if query_empty {
+            tr_args("common.count", &[("n", &group_digits(total as u64))])
         } else {
             tr_args(
-                "phrases.matched_count",
+                "common.found",
                 &[
-                    ("matched", &group_digits(matched.len() as u64)),
+                    ("n", &group_digits(matched.len() as u64)),
                     ("total", &group_digits(total as u64)),
                 ],
             )
         };
-        out.push(section_title(ui, theme, &heading)?);
-
-        let pages = matched.len().div_ceil(PHRASE_PAGE_SIZE).max(1);
-        let current = page.settings.phrase_page.min(pages - 1);
-        let mut rows = Vec::new();
-        for &index in matched
-            .iter()
-            .skip(current * PHRASE_PAGE_SIZE)
-            .take(PHRASE_PAGE_SIZE)
-        {
-            if let Some(phrase) = config.custom_phrases.get(index) {
-                rows.push(phrase_row(ui, page, index, phrase)?);
-            }
-        }
-        if rows.is_empty() {
-            let empty = if query_empty {
-                tr("phrases.empty_list")
+        let is_mac = theme.look == Look::Mac;
+        let columns = [
+            TableColumn::fixed(tr("phrases.code"), if is_mac { 72.0 } else { 88.0 }),
+            TableColumn::flex(tr("phrases.column_text"), 1.0).min_width(120.0),
+            TableColumn::fixed(
+                tr("phrases.column_position"),
+                if is_mac { 36.0 } else { 44.0 },
+            )
+            .hide_order(1),
+            TableColumn::fixed(tr("phrases.note"), if is_mac { 112.0 } else { 120.0 })
+                .hide_order(0),
+        ];
+        let labels = TableLabels {
+            empty: if query_empty {
+                tr("phrases.empty")
             } else {
                 tr("phrases.no_match")
-            };
-            rows.push(SettingRow::new(empty).build(ui, theme)?);
-        }
-        if pages > 1 {
-            rows.push(pager(ui, page, current, pages)?);
-        }
-        out.push(group(ui, theme, &rows)?);
+            },
+            status: &status,
+            notice: settings.phrase_undo.notice(),
+            notice_separator: tr("common.notice_separator"),
+            undo: tr("common.undo"),
+            selected_count: &selected_text,
+            enable: tr("table.enable"),
+            disable: tr("table.disable"),
+            delete: tr("common.delete"),
+            enable_column: tr("table.enable"),
+        };
+        let table = DataTable::new(
+            matched.len(),
+            &columns,
+            &settings.phrase_table,
+            selected_count,
+            labels,
+        )
+        .enable_column()
+        .editable_rows(true)
+        .undo_offered(settings.phrase_undo.offered())
+        .width(page.content_width / page.scale)
+        .min_rows(if theme.look == Look::Mac { 8 } else { 7 })
+        .build(
+            ui,
+            theme,
+            "phrases-table",
+            Message::PhrasesTable,
+            |vis| {
+                let real = matched[vis];
+                let id = ids[vis];
+                let enabled = config.custom_phrases[real].enabled;
+                RowMeta::new(id, enabled)
+            },
+            |ui, vis, meta, _selected| {
+                let phrase = &config.custom_phrases[matched[vis]];
+                let dimmed = !meta.enabled;
+                let text = phrase.text.replace('\n', " ↵ ");
+                let pos = phrase.position.unwrap_or(1).to_string();
+                let note = phrase.comment.as_deref().unwrap_or("");
+                Ok(vec![
+                    table_cell(ui, theme, &phrase.code, false, dimmed)?,
+                    table_cell(ui, theme, &text, false, dimmed)?,
+                    table_cell(ui, theme, &pos, true, dimmed)?,
+                    table_cell(ui, theme, note, true, dimmed)?,
+                ])
+            },
+        )?;
+        out.push(table);
     }
 
-    // 3. 系统文本替换放页面底部
+    // macOS 独有的系统文本替换开关留在页面底部
     if Feature::SystemTextReplacements.here() {
         let replacements = toggle_info(
             ui,
@@ -113,578 +144,421 @@ pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
         out.push(group(ui, theme, &[replacements])?);
     }
 
-    if page.settings.phrase.is_some() {
+    if settings.phrase.is_some() {
         editor(ui, page)?;
+    }
+    if let Some(deleting) = &settings.phrase_delete_confirm {
+        let title = tr_args(
+            "table.delete_title",
+            &[("n", &group_digits(deleting.len() as u64))],
+        );
+        confirm_danger(
+            ui,
+            page,
+            "phrases-delete-confirm",
+            &title,
+            tr("table.delete_info"),
+            tr("common.delete"),
+            Message::ConfirmDeletePhrases,
+            Message::CancelDeletePhrases,
+        )?;
     }
     Ok(out)
 }
 
-/// 顶部搜索与操作栏：
-/// 左侧自适应宽度的放大镜搜索框；右侧按平台分流的查找方式（macOS/竹青分段、Windows 下拉框）+「新增…」+「⋯」。
-fn toolbar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+fn top_bar(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    selected_count: usize,
+    selected_text: &str,
+) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
-    let mut children = Vec::new();
-    if let Some(edit) = page.settings.fields.get(&FieldId::PhraseSearch) {
-        let id = FieldId::PhraseSearch;
-        let mut field = TextField::new(edit)
-            .placeholder(tr("phrases.search_placeholder"))
-            .icon(Arc::new(Glyph::Search))
-            .stretch();
-        if theme.look != Look::Fluent {
-            field = field.filled();
-        }
-        let input = field.build(
+    let search = search_box(ui, page, FieldId::PhraseSearch, tr("phrases.search"))?;
+    if theme.look == Look::Mac {
+        let add = Button::new(tr("phrases.add")).build(
             ui,
             theme,
-            ("field", id),
-            move |edit| Message::Edit(id, edit),
-            None,
-            Some(Message::Cancel(id)),
+            "add-phrase",
+            Message::OpenPhrase(None),
         )?;
-        let search_box = ui.scene().node(
+        let more = Button::new("⋯").build(
+            ui,
+            theme,
+            anchor(Popup::PhrasesTransfer),
+            Message::OpenMenu(Popup::PhrasesTransfer),
+        )?;
+        let mut children = Vec::new();
+        children.extend(search);
+        children.push(add);
+        children.push(more);
+        return ui.scene().node(
             Style {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_size: Size {
-                    width: LengthPercentageAuto::length(0.0),
-                    height: LengthPercentageAuto::auto(),
-                },
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::CENTER,
+                gap: page.gap(8.0),
+                flex_shrink: 0.0,
                 ..Style::default()
             },
             Visual::Group,
-            &[input],
-        )?;
-        children.push(search_box);
+            &children,
+        );
     }
 
-    let mode_labels = [
-        tr("phrases.search_mode_fuzzy"),
-        tr("phrases.search_mode_exact"),
-    ];
-    let mode_index = PhraseSearchMode::ALL
-        .iter()
-        .position(|&m| m == page.settings.phrase_search_mode)
-        .unwrap_or(0);
-    let mode = pick(
-        ui,
-        page,
-        "phrase-search-mode",
-        (&mode_labels, mode_index),
-        false,
-        |index| Message::PhraseSearchMode(PhraseSearchMode::ALL[index]),
-    )?;
     let add = Button::new(tr("phrases.add")).primary().build(
         ui,
         theme,
         "add-phrase",
         Message::OpenPhrase(None),
     )?;
-    let more = Button::new("⋯").build(
+    let import = Button::new(tr("common.import")).build(
         ui,
         theme,
-        anchor(Popup::PhrasesTransfer),
-        Message::OpenMenu(Popup::PhrasesTransfer),
+        "import-phrases",
+        Message::ImportPhrases,
     )?;
-    let actions = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(8.0),
-            flex_shrink: 0.0,
-            ..Style::default()
-        },
-        Visual::Group,
-        &[mode, add, more],
+    let export = Button::new(tr("common.export")).build(
+        ui,
+        theme,
+        "export-phrases",
+        Message::ExportPhrases,
     )?;
-    children.push(actions);
-
-    ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(10.0),
-            ..Style::default()
+    let tools: Vec<NodeId> = search.into_iter().collect();
+    CommandBar::new(
+        selected_count,
+        true,
+        CommandBarLabels {
+            selected_count: selected_text,
+            enable: tr("table.enable"),
+            disable: tr("table.disable"),
+            delete: tr("common.delete"),
+            clear_selection: tr("table.clear_selection"),
         },
-        Visual::Group,
-        &children,
+    )
+    .build(
+        ui,
+        theme,
+        &[add, import, export],
+        &tools,
+        Some((
+            Message::PhrasesTable(TableEvent::BatchEnable(true)),
+            Message::PhrasesTable(TableEvent::BatchEnable(false)),
+        )),
+        Message::PhrasesTable(TableEvent::DeleteSelected),
+        Message::PhrasesTable(TableEvent::ClearSelection),
     )
 }
 
-fn pager(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    current: usize,
-    pages: usize,
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let prev = Button::new(tr("vocabulary.previous"))
-        .disabled(current == 0)
-        .build(
-            ui,
-            theme,
-            "phrase-prev-page",
-            Message::PhrasePage(current.saturating_sub(1)),
-        )?;
-    let next = Button::new(tr("vocabulary.next"))
-        .disabled(current + 1 >= pages)
-        .build(
-            ui,
-            theme,
-            "phrase-next-page",
-            Message::PhrasePage((current + 1).min(pages - 1)),
-        )?;
-    let controls = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[prev, next],
-    )?;
-    let label = tr_args(
-        "vocabulary.page",
-        &[("current", &(current + 1)), ("total", &pages)],
-    );
-    SettingRow::new(&label).control(controls).build(ui, theme)
-}
-
-/// 标准系统设置行：标题「编码 → 正文」，灰字副标题用 `·` 串起候选位置、权重与释义；
-/// 右侧对齐「编辑」按钮与原生开关（与全页其他开关对齐同一条右边缘）。
-fn phrase_row(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    index: usize,
-    phrase: &qingjian_core::CustomPhrase,
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let title = format!("{}  →  {}", phrase.code, preview(&phrase.text, PREVIEW));
-    let mut parts = Vec::new();
-    if let Some(pos) = phrase.position {
-        parts.push(tr_args("phrases.position_value", &[("pos", &pos)]));
-    }
-    parts.push(tr_args(
-        "phrases.weight_value",
-        &[("weight", &phrase.weight)],
-    ));
-    if let Some(comment) = &phrase.comment {
-        parts.push(preview(comment, COMMENT_PREVIEW));
-    }
-    let detail = parts.join(" · ");
-
-    let edit = Button::new(tr("phrases.edit")).build(
-        ui,
-        theme,
-        ("phrase-edit", index),
-        Message::OpenPhrase(Some(index)),
-    )?;
-    let toggle = switch(page, phrase.enabled).build(
-        ui,
-        theme,
-        ("phrase-on", index),
-        Message::TogglePhrase(index),
-    )?;
-    let controls = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(12.0),
-            flex_shrink: 0.0,
-            ..Style::default()
-        },
-        Visual::Group,
-        &[edit, toggle],
-    )?;
-
-    let row_id = format!("phrase-{index}");
-    SettingRow::new(&title)
-        .id(&row_id)
-        .detail(&detail)
-        .control(controls)
-        .build(ui, theme)
-}
-
-/// 弹窗里「小标题 + 输入控件」的竖排块（Windows Fluent ContentDialog 用）。
-fn field_block(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    label: &str,
-    hint: Option<&str>,
-    control: NodeId,
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let title = ui.scene().node(
-        Style::default(),
-        Visual::Text {
-            text: label.to_owned(),
-            style: theme.text(theme.small, 600, theme.colors.text),
-        },
-        &[],
-    )?;
-    let mut items = vec![title, control];
-    if let Some(hint) = hint {
-        items.push(small(ui, page, hint)?);
-    }
-    ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Column,
-            gap: page.gap(5.0),
-            flex_grow: 1.0,
-            flex_shrink: 1.0,
-            ..Style::default()
-        },
-        Visual::Group,
-        &items,
-    )
-}
-
-/// 新增 / 编辑对话框：macOS / 竹青走系统设置 Sheet 的分组 `SettingRow`，Windows 走 WinUI `ContentDialog`。
+/// 新增 / 编辑短语弹窗：输入码、上屏内容（占位提示日期变量）、候选位置（1–9）、竞争时才显示的权重、备注。
 fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
+    let Some(editor) = page.settings.phrase.as_ref() else {
+        return Ok(());
+    };
     let theme = &page.theme;
-    let Some(editor) = &page.settings.phrase else {
-        return Ok(());
+    let is_mac = theme.look == Look::Mac;
+    let is_edit = editor.index.is_some();
+    let heading_text = if is_edit {
+        tr("phrases.edit_phrase")
+    } else {
+        tr("phrases.new_phrase")
     };
-    let fields = &page.settings.fields;
-    let (Some(code), Some(weight), Some(position), Some(comment), Some(text)) = (
-        fields.get(&FieldId::PhraseCode),
-        fields.get(&FieldId::PhraseWeight),
-        fields.get(&FieldId::PhrasePosition),
-        fields.get(&FieldId::PhraseComment),
-        fields.get(&FieldId::PhraseText),
-    ) else {
-        return Ok(());
-    };
-    let full_width = DIALOG_WIDTH - 40.0;
-
-    let title = ui.scene().node(
+    let heading = ui.scene().node(
         Style::default(),
         Visual::Text {
-            text: if editor.index.is_some() {
-                tr("phrases.edit_phrase")
-            } else {
-                tr("phrases.new_phrase")
-            }
-            .to_owned(),
-            style: theme.text(theme.font.size + 2.0, 600, theme.colors.text),
+            text: heading_text.to_owned(),
+            style: theme.text(if is_mac { 15.0 } else { 18.0 }, 600, theme.colors.text),
         },
         &[],
     )?;
 
-    let pos_text = position.text().trim();
-    let (pos_can_dec, pos_can_inc) = if pos_text.is_empty() {
-        (false, true)
-    } else if let Ok(p) = pos_text.parse::<usize>() {
-        (true, p < *POSITIONS.end())
-    } else {
-        (true, true)
-    };
-    let weight_parsed = weight.text().trim().parse::<u32>().ok();
-    let weight_can_dec = weight_parsed.is_none_or(|w| w > *WEIGHTS.start());
-    let weight_can_inc = weight_parsed.is_none_or(|w| w < *WEIGHTS.end());
+    let code_field = text_input(
+        ui,
+        page,
+        FieldId::PhraseCode,
+        tr("phrases.code_placeholder"),
+        false,
+    )?;
+    let text_field = text_input(
+        ui,
+        page,
+        FieldId::PhraseText,
+        tr("phrases.text_placeholder"),
+        true,
+    )?;
+    let pos_label = editor.position.unwrap_or(1).to_string();
+    let pos_options = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    let pos_select = select(
+        ui,
+        page,
+        Popup::PhrasePosition,
+        (&pos_label, &pos_options),
+        76.0,
+        false,
+    )?;
+    let note_field = text_input(
+        ui,
+        page,
+        FieldId::PhraseComment,
+        tr("phrases.note_placeholder"),
+        false,
+    )?;
 
-    let mut children = vec![title];
-    if theme.look == Look::Fluent {
-        // Windows 11 ContentDialog：标签在控件上方，候选位置与权重并排
-        let half_width = (full_width - 12.0) / 2.0;
-        let code_input = TextField::new(code)
-            .placeholder(tr("phrases.code_placeholder"))
-            .width(full_width)
-            .build(
-                ui,
-                theme,
-                "phrase-code",
-                |edit| Message::Edit(FieldId::PhraseCode, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        let pos_input = Stepper::new(pos_text)
-            .placeholder(tr("phrases.position_placeholder"))
-            .width(half_width)
-            .limits(pos_can_dec, pos_can_inc)
-            .editable(true)
-            .build_editable(
-                ui,
-                theme,
-                "phrase-position",
-                position,
-                |edit| Message::Edit(FieldId::PhrasePosition, edit),
-                StepperActions {
-                    decrease: Message::StepPhrasePosition(-1),
-                    increase: Message::StepPhrasePosition(1),
-                    field: FieldActions {
-                        enter: None,
-                        leave: None,
-                        cancel: Some(Message::ClosePhrase),
+    let show_weight = page.settings.phrase_has_rivals(editor);
+    let weight_control = if show_weight {
+        let edit = page.settings.fields.get(&FieldId::PhraseWeight);
+        let raw = edit.map(|e| e.text().trim()).unwrap_or("10");
+        let parsed = raw.parse::<u32>().ok();
+        let can_down = parsed.is_none_or(|v| v > *WEIGHTS.start());
+        let can_up = parsed.is_none_or(|v| v < *WEIGHTS.end());
+        let stepper = if let Some(edit) = edit {
+            Stepper::new(raw)
+                .editable(true)
+                .limits(can_down, can_up)
+                .build_editable(
+                    ui,
+                    theme,
+                    "phrase-weight",
+                    edit,
+                    |e| Message::Edit(FieldId::PhraseWeight, e),
+                    StepperActions {
+                        decrease: Message::StepPhraseWeight(-1),
+                        increase: Message::StepPhraseWeight(1),
+                        field: field_actions(true),
                     },
-                },
-            )?;
-        let weight_input = Stepper::new(weight.text())
-            .placeholder("1–999")
-            .width(half_width)
-            .limits(weight_can_dec, weight_can_inc)
-            .editable(true)
-            .build_editable(
-                ui,
-                theme,
-                "phrase-weight",
-                weight,
-                |edit| Message::Edit(FieldId::PhraseWeight, edit),
-                StepperActions {
-                    decrease: Message::StepPhraseWeight(-1),
-                    increase: Message::StepPhraseWeight(1),
-                    field: FieldActions {
-                        enter: None,
-                        leave: None,
-                        cancel: Some(Message::ClosePhrase),
-                    },
-                },
-            )?;
-        let pos_block = field_block(ui, page, tr("phrases.position"), None, pos_input)?;
-        let weight_block = field_block(ui, page, tr("phrases.weight"), None, weight_input)?;
-        let pos_weight_row = ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::FLEX_START,
-                gap: page.gap(12.0),
-                ..Style::default()
-            },
-            Visual::Group,
-            &[pos_block, weight_block],
-        )?;
-        let content_input = TextField::new(text)
-            .placeholder(tr("phrases.text_placeholder_time"))
-            .width(full_width)
-            .rows(3)
-            .max_rows(8)
-            .build(
-                ui,
-                theme,
-                "phrase-text",
-                |edit| Message::Edit(FieldId::PhraseText, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        let comment_input = TextField::new(comment)
-            .placeholder(tr("phrases.comment_placeholder"))
-            .width(full_width)
-            .build(
-                ui,
-                theme,
-                "phrase-comment",
-                |edit| Message::Edit(FieldId::PhraseComment, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        children.push(field_block(ui, page, tr("phrases.code"), None, code_input)?);
-        children.push(pos_weight_row);
-        children.push(field_block(
-            ui,
-            page,
-            tr("phrases.content"),
-            None,
-            content_input,
-        )?);
-        children.push(field_block(
-            ui,
-            page,
-            tr("phrases.comment"),
-            Some(tr("phrases.comment_info")),
-            comment_input,
-        )?);
-    } else {
-        // macOS / 竹青系统设置 Sheet：分组 SettingRow 左右排布 + 下方多行正文框
-        let control_width = 220.0;
-        let stepper_width = control_width;
-        let code_input = TextField::new(code)
-            .placeholder(tr("phrases.code_placeholder"))
-            .width(control_width)
-            .build(
-                ui,
-                theme,
-                "phrase-code",
-                |edit| Message::Edit(FieldId::PhraseCode, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        let pos_input = Stepper::new(pos_text)
-            .placeholder(tr("phrases.position_placeholder"))
-            .width(stepper_width)
-            .limits(pos_can_dec, pos_can_inc)
-            .editable(true)
-            .build_editable(
-                ui,
-                theme,
-                "phrase-position",
-                position,
-                |edit| Message::Edit(FieldId::PhrasePosition, edit),
-                StepperActions {
-                    decrease: Message::StepPhrasePosition(-1),
-                    increase: Message::StepPhrasePosition(1),
-                    field: FieldActions {
-                        enter: None,
-                        leave: None,
-                        cancel: Some(Message::ClosePhrase),
-                    },
-                },
-            )?;
-        let weight_input = Stepper::new(weight.text())
-            .placeholder("1–999")
-            .width(stepper_width)
-            .limits(weight_can_dec, weight_can_inc)
-            .editable(true)
-            .build_editable(
-                ui,
-                theme,
-                "phrase-weight",
-                weight,
-                |edit| Message::Edit(FieldId::PhraseWeight, edit),
-                StepperActions {
-                    decrease: Message::StepPhraseWeight(-1),
-                    increase: Message::StepPhraseWeight(1),
-                    field: FieldActions {
-                        enter: None,
-                        leave: None,
-                        cancel: Some(Message::ClosePhrase),
-                    },
-                },
-            )?;
-        let comment_input = TextField::new(comment)
-            .placeholder(tr("phrases.comment_placeholder"))
-            .width(control_width)
-            .build(
-                ui,
-                theme,
-                "phrase-comment",
-                |edit| Message::Edit(FieldId::PhraseComment, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        let form_rows = [
-            SettingRow::new(tr("phrases.code"))
-                .control(code_input)
-                .build(ui, theme)?,
-            SettingRow::new(tr("phrases.position"))
-                .info(tr("phrases.position_info"))
-                .control(pos_input)
-                .build(ui, theme)?,
-            SettingRow::new(tr("phrases.weight"))
-                .info(tr("phrases.weight_info"))
-                .control(weight_input)
-                .build(ui, theme)?,
-            SettingRow::new(tr("phrases.comment"))
-                .info(tr("phrases.comment_info"))
-                .control(comment_input)
-                .build(ui, theme)?,
-        ];
-        children.push(group(ui, theme, &form_rows)?);
-
-        let content_input = TextField::new(text)
-            .placeholder(tr("phrases.text_placeholder_time"))
-            .width(full_width)
-            .rows(3)
-            .max_rows(8)
-            .build(
-                ui,
-                theme,
-                "phrase-text",
-                |edit| Message::Edit(FieldId::PhraseText, edit),
-                None,
-                Some(Message::ClosePhrase),
-            )?;
-        children.push(field_block(
-            ui,
-            page,
-            tr("phrases.content"),
-            None,
-            content_input,
-        )?);
-    }
-
-    if let Some(error) = &editor.error {
-        children.push(paragraph(ui, theme, error, None)?);
-    }
-    let mut buttons = Vec::new();
-    if editor.index.is_some() {
-        let delete = Button::new(if editor.confirm_delete {
-            tr("phrases.delete_confirm")
+                )?
         } else {
-            tr("phrases.delete")
-        })
-        .build(ui, theme, "phrase-delete", Message::DeletePhrase)?;
-        buttons.push(delete);
+            Stepper::new(raw).limits(can_down, can_up).build(
+                ui,
+                theme,
+                "phrase-weight",
+                Message::StepPhraseWeight(-1),
+                Message::StepPhraseWeight(1),
+            )?
+        };
+        Some(stepper)
+    } else {
+        None
+    };
+
+    let mut form_rows = Vec::new();
+    if is_mac {
+        form_rows.push(
+            SettingRow::new(tr("phrases.code"))
+                .unsearchable()
+                .control(code_field)
+                .build(ui, theme)?,
+        );
+        form_rows.push(
+            SettingRow::new(tr("phrases.text"))
+                .unsearchable()
+                .stacked()
+                .control(text_field)
+                .build(ui, theme)?,
+        );
+        form_rows.push(
+            SettingRow::new(tr("phrases.position"))
+                .unsearchable()
+                .control(pos_select)
+                .build(ui, theme)?,
+        );
+        if let Some(weight) = weight_control {
+            form_rows.push(
+                SettingRow::new(tr("phrases.weight"))
+                    .info(tr("phrases.weight_info"))
+                    .unsearchable()
+                    .control(weight)
+                    .build(ui, theme)?,
+            );
+        }
+        form_rows.push(
+            SettingRow::new(tr("phrases.note"))
+                .unsearchable()
+                .control(note_field)
+                .build(ui, theme)?,
+        );
+    } else {
+        form_rows.push(labeled_field(
+            ui,
+            page,
+            tr("phrases.code"),
+            None,
+            code_field,
+        )?);
+        form_rows.push(labeled_field(
+            ui,
+            page,
+            tr("phrases.text"),
+            None,
+            text_field,
+        )?);
+        form_rows.push(labeled_field(
+            ui,
+            page,
+            tr("phrases.position"),
+            None,
+            pos_select,
+        )?);
+        if let Some(weight) = weight_control {
+            form_rows.push(labeled_field(
+                ui,
+                page,
+                tr("phrases.weight"),
+                Some(tr("phrases.weight_info")),
+                weight,
+            )?);
+        }
+        form_rows.push(labeled_field(
+            ui,
+            page,
+            tr("phrases.note"),
+            None,
+            note_field,
+        )?);
     }
-    let spacer = ui.scene().node(
+
+    let mut body = if is_mac {
+        vec![group(ui, theme, &form_rows)?]
+    } else {
+        form_rows
+    };
+    if let Some(error) = &editor.error {
+        body.push(paragraph(ui, theme, error, Some(theme.colors.danger))?);
+    }
+
+    let save = Button::new(tr("common.save")).primary().build(
+        ui,
+        theme,
+        "phrase-save",
+        Message::SavePhrase,
+    )?;
+    let cancel =
+        Button::new(tr("common.cancel")).build(ui, theme, "phrase-cancel", Message::ClosePhrase)?;
+    let mut actions = Vec::new();
+    if is_edit {
+        actions.push(Button::new(tr("common.delete")).danger().build(
+            ui,
+            theme,
+            "phrase-delete",
+            Message::DeletePhrase,
+        )?);
+    }
+    actions.push(ui.scene().node(
         Style {
             flex_grow: 1.0,
+            ..Style::default()
+        },
+        Visual::Group,
+        &[],
+    )?);
+    if is_mac {
+        actions.push(cancel);
+        actions.push(save);
+    } else {
+        actions.push(save);
+        actions.push(cancel);
+    }
+    let bar = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::FLEX_END,
+            align_items: AlignItems::CENTER,
+            gap: page.gap(8.0),
             size: Size {
-                width: Dimension::auto(),
+                width: Dimension::percent(1.0),
                 height: Dimension::auto(),
             },
             ..Style::default()
         },
         Visual::Group,
-        &[],
+        &actions,
     )?;
-    buttons.push(spacer);
-    buttons.push(Button::new(tr("phrases.cancel")).build(
-        ui,
-        theme,
-        "phrase-cancel",
-        Message::ClosePhrase,
-    )?);
-    buttons.push(Button::new(tr("phrases.save")).primary().build(
-        ui,
-        theme,
-        "phrase-save",
-        Message::SavePhrase,
-    )?);
-    children.push(ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(8.0),
-            margin: Rect {
-                top: LengthPercentageAuto::length(page.px(4.0)),
-                ..Rect::zero()
-            },
-            ..Style::default()
-        },
-        Visual::Group,
-        &buttons,
-    )?);
-    let [title, body @ .., actions] = children.as_slice() else {
-        return Ok(());
-    };
     Dialog {
         width: DIALOG_WIDTH,
-        title: *title,
-        body,
-        actions: *actions,
+        title: heading,
+        body: &body,
+        actions: bar,
     }
-    .build(ui, theme, "phrase-dialog", None, Message::ClosePhrase)
+    .build(ui, theme, "phrase-editor", None, Message::ClosePhrase)
 }
 
-fn small(ui: &mut Ui<Message>, page: &Page, text: &str) -> Result<NodeId, RenderError> {
+/// 弹窗里输入框的消息：只有单行框的回车与「保存」按钮才存，焦点离开什么都不做。
+fn field_actions(single_line: bool) -> FieldActions<Message> {
+    FieldActions {
+        enter: single_line.then_some(Message::SavePhrase),
+        leave: None,
+        cancel: Some(Message::ClosePhrase),
+    }
+}
+
+fn text_input(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    id: FieldId,
+    placeholder: &str,
+    multiline: bool,
+) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
-    ui.scene().node(
-        Style::default(),
-        Visual::Text {
-            text: text.to_owned(),
-            style: theme.text(theme.small, 400, theme.colors.secondary),
-        },
-        &[],
+    let empty = bamboo_slip::TextEdit::new(String::new());
+    let edit = page.settings.fields.get(&id).unwrap_or(&empty);
+    let mut field = TextField::new(edit).placeholder(placeholder);
+    if multiline {
+        field = field.stretch().rows(4).max_rows(12);
+    } else if theme.look == Look::Mac {
+        field = field.width(210.0);
+    } else {
+        field = field.stretch();
+    }
+    if id == FieldId::PhraseCode {
+        field = field.autofocus();
+    }
+    let local = match id {
+        FieldId::PhraseText => "phrase-text",
+        FieldId::PhraseCode => "phrase-code",
+        FieldId::PhraseComment => "phrase-comment",
+        _ => "phrase-field",
+    };
+    field.build_with(
+        ui,
+        theme,
+        local,
+        move |edit| Message::Edit(id, edit),
+        field_actions(!multiline),
     )
 }
 
-/// 列表里的内容：只取第一行，太长截断。
-fn preview(text: &str, max_chars: usize) -> String {
-    let first = text.lines().next().unwrap_or_default();
-    let more = text.contains('\n') || first.chars().count() > max_chars;
-    let mut shown: String = first.chars().take(max_chars).collect();
-    if more {
-        shown.push('…');
+fn labeled_field(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    label_text: &str,
+    info: Option<&str>,
+    control: NodeId,
+) -> Result<NodeId, RenderError> {
+    let theme = &page.theme;
+    let mut nodes = vec![ui.scene().node(
+        Style::default(),
+        Visual::Text {
+            text: label_text.to_owned(),
+            style: theme.text(theme.font.size, 400, theme.colors.text),
+        },
+        &[],
+    )?];
+    if let Some(info) = info {
+        nodes.push(ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: info.to_owned(),
+                style: theme.text(theme.small, 400, theme.colors.secondary),
+            },
+            &[],
+        )?);
     }
-    shown
+    nodes.push(control);
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Column,
+            gap: page.gap(4.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &nodes,
+    )
 }

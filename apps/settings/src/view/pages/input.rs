@@ -6,19 +6,19 @@ use bamboo_slip::{
     Branch, Checkbox, RenderError, SettingRow, TextField, Ui, Visual, group, section_title,
 };
 use qingjian_core::FuzzyRules;
-use qingjian_platform::{KeyHintMode, Scheme, code_schemes, code_tables};
+use qingjian_platform::{KeyHintMode, Scheme, code_schemes};
 
 use super::shortcuts;
 use crate::i18n::{tr, tr_args};
-use crate::library::Kind;
 use crate::message::{FieldId, Message, Popup};
+use crate::page_id::PageId;
 use crate::shortcut::Shortcut;
+use crate::stats::group_digits;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{percent_slider, select, switch, toggle_info, toggle_with};
-use crate::view::parts::lists::{entry_row, import_row, with_actions};
 use crate::view::parts::menus::{code_options, scheme_options};
 
 /// 自定义模糊音输入框的宽：放得下三四条规则。
@@ -356,37 +356,16 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
     out.push(section_title(ui, theme, tr("input.section_aux"))?);
     out.push(nested(ui, page, rows)?);
 
-    let library = &page.settings.library;
-    let mut rows = Vec::new();
-    for (entry, removable) in library
-        .bundled_codes
-        .iter()
-        .map(|entry| (entry, false))
-        .chain(library.codes.iter().map(|entry| (entry, true)))
-        .chain(library.aux_schemes.iter().map(|entry| (entry, false)))
-    {
-        let info =
-            (!removable && entry.stem == code_tables::STROKE).then_some(tr("input.stroke_info"));
-        rows.push(entry_row(
-            ui,
-            page,
-            Kind::CodeTable,
-            entry,
-            None,
-            removable,
-            info,
-        )?);
-    }
-    let import = import_row(
-        ui,
-        page,
-        Kind::CodeTable,
-        tr("input.import_code_table"),
-        tr("input.import_code_table_info"),
-    )?;
-    let rows = with_actions(rows, vec![import]);
-    out.push(section_title(ui, theme, tr("input.section_code_tables"))?);
-    out.push(group(ui, theme, &rows)?);
+    let code_count = page.settings.library.aux_options().len();
+    let code_summary = tr_args(
+        "words.code_count",
+        &[("n", &group_digits(code_count as u64))],
+    );
+    let codes_link = SettingRow::new(tr("words.codes"))
+        .detail(tr("words.codes_info"))
+        .unsearchable()
+        .build_link(ui, theme, &code_summary, Message::Page(PageId::Codes))?;
+    out.push(group(ui, theme, &[codes_link])?);
     Ok(out)
 }
 

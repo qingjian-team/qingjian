@@ -1,297 +1,117 @@
-//! 词库、码表的清单：每本一行（勾选开关、条数与许可证、移除），随包领域词库排成两列，清单上面一行导入按钮（见 [`with_actions`]）。
-//! 照系统设置画时一本一行设置：名字下面一行灰字写「条数 · 许可」，右边只放开关与「…」，导出、移除收进「…」的菜单。
+//! 词库、释义表与码表共用的列表辅助：导入行、信息行拼接（macOS 逗号、Windows / Linux 竖线）、作者链接、清单状态文案。
+
+use std::time::SystemTime;
 
 use bamboo_slip::taffy::{
-    AlignItems, Dimension, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-    LengthPercentageAuto, NodeId, Rect, Size, Style,
+    AlignItems, Dimension, FlexDirection, FlexWrap, LengthPercentage, NodeId, Rect, Size, Style,
 };
-use bamboo_slip::{Button, Checkbox, Look, RenderError, SettingRow, Ui, Visual, info_with_link};
-use qingjian_dictionary::GENERAL_DICTIONARY;
+use bamboo_slip::{Button, Link, Look, RenderError, SettingRow, Ui, Visual};
+use qingjian_download::Status;
+use qingjian_download::dicts::{Author, IndexState};
 
 use crate::i18n::{tr, tr_args};
-use crate::library::{Entry, Kind};
-use crate::message::{Message, Popup};
-use crate::stats::compact;
+use crate::jobs::download::describe;
+use crate::library::Kind;
+use crate::message::Message;
+use crate::stats::{compact, group_digits};
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
-use crate::view::parts::controls::switch;
-use crate::view::parts::menus::anchor;
 
-/// 随包领域词库名字的统一前缀。
-const DOMAIN_PREFIX: &str = "青简领域词库：";
-
-/// 一本用户导入的词库或一套码表：`toggle` 给了就是勾选开关（是否开着、点了发什么），没给只写名字（码表在下拉框里选）；
-/// 后面是条数与许可证，`removable` 的带「移除」。给了 `info` 的名字后面跟 ⓘ（链到文档），这一行也能搜到。
-pub fn entry_row(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    kind: Kind,
-    entry: &Entry,
-    toggle: Option<(bool, Message)>,
-    removable: bool,
-    info: Option<&str>,
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    if theme.look != Look::Plain {
-        return native_row(ui, page, kind, entry, (toggle, removable, info));
-    }
-    let checkbox = match toggle {
-        Some((on, toggle)) => Checkbox::new(on && !entry.broken, &entry.name)
-            .disabled(entry.broken)
-            .build(ui, theme, ("entry", kind, entry.stem.as_str()), toggle)?,
-        None => ui.scene().node(
-            Style::default(),
-            Visual::Text {
-                text: entry.name.clone(),
-                style: theme.text(theme.font.size, 400, theme.colors.text),
-            },
-            &[],
-        )?,
-    };
-    let checkbox = match info {
-        Some(text) => {
-            let key = ui.key(("row", entry.name.as_str()));
-            ui.searchable(key, (&entry.name, Some(text)), &[], &[]);
-            let link = ui.info_link(&entry.name);
-            let mark = info_with_link(ui, theme, ("info", entry.name.as_str()), text, link)?;
-            ui.scene().node(
-                Style {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::CENTER,
-                    gap: page.gap(6.0),
-                    ..Style::default()
-                },
-                Visual::Group,
-                &[checkbox, mark],
-            )?
-        }
-        None => checkbox,
-    };
-    let detail = if entry.broken {
-        tr("lists.broken").to_owned()
-    } else if entry.license.is_empty() {
-        count(entry.entries)
+/// 几段附带信息之间的分隔：macOS 用界面语言的逗号，Windows 与 Linux 用竖线。
+fn detail_separator(look: Look) -> &'static str {
+    if look == Look::Mac {
+        tr("common.notice_separator")
     } else {
-        format!(
-            "{} · {}",
-            count(entry.entries),
-            license_label(&entry.license)
-        )
-    };
-    let detail = text(ui, page, &detail)?;
-    let mut trailing = vec![detail];
-    if removable && kind == Kind::Dictionary {
-        trailing.push(Button::new(tr("lists.export")).build(
-            ui,
-            theme,
-            ("export", kind, entry.stem.as_str()),
-            Message::ExportDict(entry.stem.clone()),
-        )?);
+        " | "
     }
-    if removable {
-        trailing.push(Button::new(tr("lists.remove")).build(
-            ui,
-            theme,
-            ("remove", kind, entry.stem.as_str()),
-            Message::Remove(kind, entry.stem.clone()),
-        )?);
-    }
-    let trailing = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(12.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &trailing,
-    )?;
-    let space = LengthPercentage::length(page.px(10.0));
-    ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            justify_content: JustifyContent::SPACE_BETWEEN,
-            gap: page.gap(16.0),
-            min_size: Size {
-                width: LengthPercentageAuto::auto(),
-                height: LengthPercentageAuto::length(page.px(theme.control_height + 20.0)),
-            },
-            padding: Rect {
-                top: space,
-                bottom: space,
-                left: LengthPercentage::length(0.0),
-                right: LengthPercentage::length(0.0),
-            },
-            ..Style::default()
-        },
-        Visual::Group,
-        &[checkbox, trailing],
-    )
 }
 
-/// 照系统设置画的一本：见文件头。
-fn native_row(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    kind: Kind,
-    entry: &Entry,
-    (toggle, removable, info): (Option<(bool, Message)>, bool, Option<&str>),
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let detail = if entry.broken {
-        tr("lists.broken").to_owned()
-    } else {
-        let license = if entry.license.is_empty() {
-            tr("lists.license_unknown").to_owned()
-        } else {
-            license_label(&entry.license)
-        };
-        format!("{} · {}", count(entry.entries), license)
-    };
-    let mut controls = Vec::new();
-    if let Some((on, message)) = toggle {
-        controls.push(
-            switch(page, on && !entry.broken)
-                .disabled(entry.broken)
-                .build(ui, theme, ("entry", kind, entry.stem.as_str()), message)?,
-        );
-    }
-    let index = page
-        .settings
-        .library
-        .imported(kind)
+/// 一行里的多段附带信息（内置、条数、许可等）连成一句。
+pub fn join_details(look: Look, parts: &[&str]) -> String {
+    parts
         .iter()
-        .position(|imported| imported.stem == entry.stem);
-    if let Some(index) = index.filter(|_| removable) {
-        let popup = Popup::Entry(kind, index);
-        controls.push(Button::new("⋯").build(
-            ui,
-            theme,
-            anchor(popup),
-            Message::OpenMenu(popup),
-        )?);
-    }
-    let control = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(10.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &controls,
-    )?;
-    // 装好的下载词库在「可下载的词库」里也有同名的一行
-    let row = SettingRow::new(&entry.name)
-        .id(&entry.stem)
-        .control(control);
-    // 有说明的（笔画码表的笔顺写法）说明在上、条数许可在下
-    match info {
-        Some(info) => {
-            let caption = text(ui, page, &detail)?;
-            row.info(info).caption(caption).build(ui, theme)
-        }
-        None => row.detail(&detail).build(ui, theme),
-    }
+        .copied()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(detail_separator(look))
 }
 
-/// 随包词库（通用词库与领域词库）：两列勾选，名字后面跟条数。
-pub fn domain_grid(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    let config = &page.settings.config.dictionaries;
-    let mut cells = Vec::new();
-    if let Some(base) = &page.settings.library.base {
-        let toggle = Message::Set("dictionaries", "base", toml_edit::Value::from(!config.base));
-        let checkbox = Checkbox::new(config.base && !base.broken, tr("dictionaries.base"))
-            .disabled(base.broken)
-            .build(ui, &page.theme, ("domain", base.stem.as_str()), toggle)?;
-        let detail = if base.broken {
-            tr("lists.broken").to_owned()
-        } else {
-            count(base.entries)
-        };
-        let detail = text(ui, page, &detail)?;
-        cells.push(grid_cell(ui, page, &[checkbox, detail])?);
+/// 远端词库 / 释义表的信息行：作者有主页的画成链接，后面按外观用逗号或竖线接上大小、许可等。
+pub fn remote_caption(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    id: &str,
+    author: &Author,
+    rest: &[&str],
+) -> Result<NodeId, RenderError> {
+    let theme = &page.theme;
+    let sep = detail_separator(theme.look);
+    let tail = join_details(theme.look, rest);
+    let mut nodes = Vec::new();
+    if !author.name.is_empty() {
+        match author.link() {
+            Some(url) => nodes.push(Link::new(&author.name).points(theme.small).build(
+                ui,
+                theme,
+                ("dict-author", id),
+                Message::OpenLink(url.to_owned()),
+            )?),
+            None => nodes.push(secondary_text(ui, page, &author.name)?),
+        }
+        if !tail.is_empty() {
+            nodes.push(secondary_text(ui, page, &format!("{sep}{tail}"))?);
+        }
+    } else if !tail.is_empty() {
+        nodes.push(secondary_text(ui, page, &tail)?);
     }
-    for entry in &page.settings.library.domains {
-        // 通用词库缺省开着，关掉是记进 disabled；领域词库缺省关着，打开是记进 domains
-        let (on, message) = if entry.stem == GENERAL_DICTIONARY {
-            (
-                config.is_enabled(&entry.stem),
-                toggle_disabled(Kind::Dictionary, &config.disabled, &entry.stem),
-            )
-        } else {
-            let on = config.is_domain_enabled(&entry.stem);
-            let domains: Vec<String> = if on {
-                config
-                    .domains
-                    .iter()
-                    .filter(|stem| **stem != entry.stem)
-                    .cloned()
-                    .collect()
-            } else {
-                config
-                    .domains
-                    .iter()
-                    .cloned()
-                    .chain(std::iter::once(entry.stem.clone()))
-                    .collect()
-            };
-            (on, Message::SetList("dictionaries", "domains", domains))
-        };
-        // 随包词库的名字都带着这个前缀，页上已经分了组，去掉
-        let name = entry
-            .name
-            .strip_prefix(DOMAIN_PREFIX)
-            .unwrap_or(&entry.name);
-        let checkbox = Checkbox::new(on && !entry.broken, name)
-            .disabled(entry.broken)
-            .build(ui, &page.theme, ("domain", entry.stem.as_str()), message)?;
-        let detail = text(ui, page, &count(entry.entries))?;
-        cells.push(grid_cell(ui, page, &[checkbox, detail])?);
-    }
-    let gap = LengthPercentage::length(page.px(14.0));
     ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
-            gap: Size {
-                width: LengthPercentage::length(0.0),
-                height: gap,
-            },
-            padding: Rect {
-                top: gap,
-                bottom: gap,
-                left: LengthPercentage::length(0.0),
-                right: LengthPercentage::length(0.0),
-            },
+            align_items: AlignItems::CENTER,
             ..Style::default()
         },
         Visual::Group,
-        &cells,
+        &nodes,
     )
 }
 
-/// 随包词库格子里的一格：占半行，勾选框后面跟条数。
-fn grid_cell(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    children: &[NodeId],
-) -> Result<NodeId, RenderError> {
-    ui.scene().node(
+/// 占一个「⋯」按钮精确宽度的不可见占位，让没有「⋯」按钮的行与带「⋯」的行在开关一列严格对齐。
+pub fn action_spacer(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let theme = &page.theme;
+    let (weight, side) = match theme.look {
+        Look::Plain => (500, 14.0),
+        Look::Mac => (400, 10.0),
+        Look::Fluent => (400, 12.0),
+    };
+    let ghost = ui.scene().node(
+        Style::default(),
+        Visual::Text {
+            text: "⋯".to_owned(),
+            style: theme.text(theme.font.size, weight, theme.colors.text.transparent()),
+        },
+        &[],
+    )?;
+    let node = ui.scene().node(
         Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(8.0),
-            size: Size {
-                width: Dimension::percent(0.5),
-                height: Dimension::auto(),
+            padding: Rect {
+                left: LengthPercentage::length(theme.px(side)),
+                right: LengthPercentage::length(theme.px(side)),
+                top: LengthPercentage::length(0.0),
+                bottom: LengthPercentage::length(0.0),
             },
+            size: Size {
+                width: Dimension::auto(),
+                height: Dimension::length(page.px(1.0)),
+            },
+            flex_shrink: 0.0,
             ..Style::default()
         },
         Visual::Group,
-        children,
-    )
+        &[ghost],
+    )?;
+    ui.scene().set_opacity(node, 0.0);
+    Ok(node)
 }
 
 /// 列表接上它的操作行（新增、导入、添加）：三套外观都放在列表上面，列表再长也不用滚到底才点得到。
@@ -299,7 +119,7 @@ pub fn with_actions(items: Vec<NodeId>, actions: Vec<NodeId>) -> Vec<NodeId> {
     actions.into_iter().chain(items).collect()
 }
 
-/// 末尾的导入行：按钮，导入中变灰，结果显示在下面。
+/// 顶部的导入行：按钮，导入中变灰，结果显示在下面。
 pub fn import_row(
     ui: &mut Ui<Message>,
     page: &Page,
@@ -342,7 +162,12 @@ pub fn toggle_disabled(kind: Kind, disabled: &[String], stem: &str) -> Message {
     Message::SetList(section, key, list)
 }
 
-fn text(ui: &mut Ui<Message>, page: &Page, text: &str) -> Result<NodeId, RenderError> {
+/// 小号次要文字节点。
+pub fn secondary_text(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    text: &str,
+) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
     ui.scene().node(
         Style::default(),
@@ -355,10 +180,10 @@ fn text(ui: &mut Ui<Message>, page: &Page, text: &str) -> Result<NodeId, RenderE
 }
 
 /// 条数：上万的写成「3.2 万条」。
-fn count(entries: usize) -> String {
+pub fn entry_count(entries: usize) -> String {
     match compact(entries as u64) {
         Some((number, unit)) => tr_args("lists.entries_large", &[("n", &number), ("unit", &unit)]),
-        None => tr_args("lists.entries", &[("n", &entries)]),
+        None => tr_args("lists.entries", &[("n", &group_digits(entries as u64))]),
     }
 }
 
@@ -376,16 +201,94 @@ pub fn license_label(spdx: &str) -> String {
         .join(" / ")
 }
 
+/// 词库清单是什么时候取的、这次取得怎么样；取到了但一本也没有时写 `empty`。
+pub fn index_status_text(index: &IndexState, none: bool, empty: &str) -> String {
+    let time = index.fetched_at.map(fetched_time);
+    match (&index.status, &time) {
+        (Status::Loading, Some(_)) => tr("dictionaries.list_refreshing").to_owned(),
+        (Status::Loading | Status::Idle, None) => tr("dictionaries.list_loading").to_owned(),
+        (Status::Failed(error), Some(time)) => tr_args(
+            "dictionaries.list_stale",
+            &[("error", &describe(error)), ("time", time)],
+        ),
+        (Status::Failed(error), None) => {
+            tr_args("dictionaries.index_failed", &[("error", &describe(error))])
+        }
+        (Status::Fetched, _) if none => empty.to_owned(),
+        (Status::Fetched | Status::Idle, Some(time)) => {
+            tr_args("dictionaries.list_source", &[("time", time)])
+        }
+        (Status::Fetched, None) => empty.to_owned(),
+    }
+}
+
+/// 清单取到的时间，按本机时区写到分钟；当天写「今天 HH:MM」，昨天写「昨天 HH:MM」。
+pub fn fetched_time(at: SystemTime) -> String {
+    let today = jiff::ZonedDateTime::now().date();
+    jiff::Timestamp::try_from(at)
+        .map(|stamp| {
+            let dt = stamp
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .datetime();
+            format_fetched_datetime(dt, today)
+        })
+        .unwrap_or_default()
+}
+
+fn format_fetched_datetime(dt: jiff::civil::DateTime, today: jiff::civil::Date) -> String {
+    let date = dt.date();
+    if date == today {
+        format!("{} {}", tr("stats.today"), dt.strftime("%H:%M"))
+    } else if today.yesterday().ok() == Some(date) {
+        format!("{}{}", tr("charts.yesterday"), dt.strftime("%H:%M"))
+    } else {
+        dt.strftime("%Y-%m-%d %H:%M").to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::count;
+    use super::{entry_count, format_fetched_datetime, join_details};
+    use bamboo_slip::Look;
 
     #[test]
     fn counts_read_naturally() {
         bamboo_slip_i18n::pin_locale("zh-Hans");
-        assert_eq!(count(865), "865 条");
-        assert_eq!(count(32_456), "3.2 万条");
-        assert_eq!(count(87_000), "8.7 万条");
-        assert_eq!(count(120_000), "12 万条");
+        assert_eq!(entry_count(865), "865 条");
+        assert_eq!(entry_count(3_245), "3,245 条");
+        assert_eq!(entry_count(32_456), "3.2 万条");
+        assert_eq!(entry_count(87_000), "8.7 万条");
+        assert_eq!(entry_count(120_000), "12 万条");
+    }
+
+    #[test]
+    fn details_use_platform_separators() {
+        bamboo_slip_i18n::pin_locale("zh-Hans");
+        assert_eq!(
+            join_details(Look::Mac, &["内置", "", "34 万条"]),
+            "内置，34 万条"
+        );
+        assert_eq!(
+            join_details(Look::Fluent, &["内置", "", "34 万条"]),
+            "内置 | 34 万条"
+        );
+    }
+
+    #[test]
+    fn fetched_time_uses_today_and_yesterday_labels() {
+        bamboo_slip_i18n::pin_locale("zh-Hans");
+        let today = jiff::civil::date(2026, 12, 22);
+        assert_eq!(
+            format_fetched_datetime(today.at(15, 28, 0, 0), today),
+            "今天 15:28"
+        );
+        assert_eq!(
+            format_fetched_datetime(jiff::civil::date(2026, 12, 21).at(9, 5, 0, 0), today),
+            "昨天 09:05"
+        );
+        assert_eq!(
+            format_fetched_datetime(jiff::civil::date(2026, 12, 10).at(8, 0, 0, 0), today),
+            "2026-12-10 08:00"
+        );
     }
 }

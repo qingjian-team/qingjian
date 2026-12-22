@@ -11,7 +11,6 @@ pub enum Glyph {
     Language,
     Appearance,
     Command,
-    Phrases,
     Dictionary,
     Cloud,
     Stats,
@@ -51,25 +50,6 @@ impl Icon for Glyph {
                     pen.circle(column, 6.5, 0.7, true);
                 }
                 pen.line(&[(5.0, 9.5), (11.0, 9.5)]);
-            }
-            // 对话框里两行字
-            Glyph::Phrases => {
-                pen.line(&[
-                    (4.0, 13.5),
-                    (4.0, 11.5),
-                    (3.0, 11.5),
-                    (1.75, 10.25),
-                    (1.75, 3.75),
-                    (3.0, 2.5),
-                    (13.0, 2.5),
-                    (14.25, 3.75),
-                    (14.25, 10.25),
-                    (13.0, 11.5),
-                    (7.0, 11.5),
-                    (4.0, 13.5),
-                ]);
-                pen.line(&[(4.75, 5.75), (11.25, 5.75)]);
-                pen.line(&[(4.75, 8.25), (9.0, 8.25)]);
             }
             // 翻开的书
             Glyph::Dictionary => {

@@ -8,29 +8,16 @@ pub use field_id::FieldId;
 pub use popup::Popup;
 pub use size_kind::SizeKind;
 
-use bamboo_slip::{Edit, KeyPress};
+use bamboo_slip::{Edit, KeyPress, TableEvent};
 use qingjian_core::Language;
 use qingjian_download::Item;
+use qingjian_learning::HabitKind;
 
 use crate::library::Kind;
 use crate::page_id::PageId;
 use crate::shortcut::Shortcut;
 use crate::system::action::Action;
 use crate::vocabulary::{Filter, Format, Sort, View};
-
-/// 自定义短语页内的搜索模式。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PhraseSearchMode {
-    /// 模糊查找：输入码、正文或注释包含关键词。
-    #[default]
-    Fuzzy,
-    /// 精准查找：输入码完全等于关键词。
-    Exact,
-}
-
-impl PhraseSearchMode {
-    pub const ALL: [Self; 2] = [Self::Fuzzy, Self::Exact];
-}
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -75,36 +62,59 @@ pub enum Message {
     /// 卡片里的「删除」（第一下只是确认）。
     DeletePhrase,
     ClosePhrase,
-    /// 短语弹窗里步进调整候选位置（`+1` / `-1`；从 1 往下退回留空）。
-    StepPhrasePosition(i32),
+    /// 短语弹窗里选择候选位置（`None` 表示 1）。
+    SetPhrasePosition(Option<usize>),
     /// 短语弹窗里步进调整权重（`+1` / `-1`，范围 1–999）。
     StepPhraseWeight(i32),
-    /// 列表里直接开关第 i 条。
-    TogglePhrase(usize),
+    /// 短语表格事件。
+    PhrasesTable(TableEvent),
+    /// 批量删除短语的确认 / 取消，或行菜单单条直删。
+    DeletePhrasesDirect(Vec<usize>),
+    ConfirmDeletePhrases,
+    CancelDeletePhrases,
     /// 选文件导入短语，与已有的合并。
     ImportPhrases,
     /// 把短语存成一个文件。
     ExportPhrases,
-    /// 切换自定义短语页的模糊 / 精准查找模式。
-    PhraseSearchMode(PhraseSearchMode),
-    /// 自定义短语列表翻到第几页（从 0 起）。
-    PhrasePage(usize),
-    /// 进出「候选 → 中文词条释义」内嵌管理视图。
-    ChineseGlossView(bool),
-    /// 中文词条释义列表翻页（从 0 起）。
-    GlossPage(usize),
-    /// 打开新增（`None`）或编辑（`Some(word)`）中文词条释义弹窗。
-    OpenGloss(Option<String>),
-    SaveGloss,
-    /// 弹窗里的「删除」（第一下确认，第二下删）。
-    DeleteGloss,
-    CloseGloss,
+    /// 输入习惯表格事件、分类筛选、删除、导入导出与清空。
+    LearnedTable(TableEvent),
+    LearnedFilter(Option<HabitKind>),
+    DeleteLearnedDirect(Vec<usize>),
+    ConfirmDeleteLearned,
+    CancelDeleteLearned,
+    ImportLearned,
+    ExportLearned,
+    RequestClearLearned,
+    ConfirmClearLearned,
+    CancelClearLearned,
+    /// 屏蔽词表格事件与行内编辑。
+    BlockedTable(TableEvent),
+    AddBlockedInline,
+    EditBlockedInline(usize),
+    CommitBlockedInline,
+    CancelBlockedInline,
+    DeleteBlockedDirect(Vec<usize>),
+    ConfirmDeleteBlocked,
+    CancelDeleteBlocked,
+    ImportBlocked,
+    ExportBlocked,
+    /// 中文释义表格事件与行内编辑。
+    GlossTable(TableEvent),
+    AddGlossInline,
+    EditGlossInline(usize),
+    CommitGlossInline,
+    /// 焦点离开了正在编辑的那一行。
+    LeaveGlossInline,
+    CancelGlossInline,
+    DeleteGlossDirect(Vec<usize>),
+    ConfirmDeleteGloss,
+    CancelDeleteGloss,
     /// 导入自定义中文词条释义表（TSV）。
     ImportChineseGloss,
     /// 导出自定义中文词条释义表（TSV）。
     ExportChineseGloss,
-    /// 清空已导入的中文词条释义表（第一下确认）。
-    ClearChineseGloss,
+    /// 当前数据表格页撤销一步（⌘Z / Ctrl+Z 或点状态行「撤销」）。
+    Undo,
     /// 选文件导入 `.qjt` / `.zip` 主题包。
     ImportTheme,
     /// 选文件导入设置（短语、密钥、状态条位置不动）。
@@ -113,10 +123,13 @@ pub enum Message {
     ExportConfig,
     /// 选文件导入词库或码表。
     Import(Kind),
-    /// 移除用户导入的一本（文件名不含扩展名）。
-    Remove(Kind, String),
-    /// 词库页的屏蔽词：`add` 为真加进去，为假移出来（点条目上的移除）。
-    BlockWord(String, bool),
+    /// 请求移除一本词库或码表：可重新下载的直接移除，自己导入的先弹确认框。
+    RequestRemove(Kind, String),
+    /// 确认移除弹窗里的移除 / 取消。
+    ConfirmRemove,
+    CancelRemove,
+    /// 直接移除一张下载的外语释义表（文件名主干，如 `glossary-ja`）。
+    RemoveGlossary(String),
     /// 把「我的词库」里的一本导出成 TSV（文件名不含扩展名）。
     ExportDict(String),
     /// 勾掉或勾上 Windows 的系统 Ctrl + Space（改的是系统设置，不是配置文件）。
@@ -130,12 +143,8 @@ pub enum Message {
     FetchModelIndex,
     /// 「词库」页从词库仓库取可下载的词库清单（失败后的「重试」也是它）。
     FetchDictIndex,
-    /// 「词库」页下载清单里的这一本（id；更新与重试也是它）。
+    /// 「获取更多词库」「外语释义」下载清单里的这一本（id；更新与重试也是它）。
     DownloadDict(String),
-    /// 删掉下载的这一本（id；第一下只是确认）。
-    RemoveDownload(String),
-    /// 「词库」页「可下载的」换标签：词库或释义表。
-    DictShelf(crate::jobs::dict_index::Shelf),
     /// 点了作者名：交给系统打开这个主页（打开前再核一次地址）。
     OpenLink(String),
     /// 取消正在下的模型或词库。

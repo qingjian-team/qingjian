@@ -16,6 +16,7 @@ use qingjian_dictionary::{Dictionary, DictionaryError, import, import_aux_code_t
 
 use crate::i18n::{tr, tr_args};
 use crate::library::Kind;
+use crate::stats::group_digits;
 
 /// 导入结果里每类跳过的词最多列几个。
 const MAX_SKIPPED_SHOWN: usize = 5;
@@ -105,7 +106,7 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, words_dir: &Path, code: &Cod
                                 "import.merged",
                                 &[
                                     ("name", &done.name),
-                                    ("n", &done.entries),
+                                    ("n", &group_digits(done.entries as u64)),
                                     ("code", &code.label),
                                 ],
                             ),
@@ -125,7 +126,7 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, words_dir: &Path, code: &Cod
                                 "import.merged",
                                 &[
                                     ("name", &done.name),
-                                    ("n", &done.entries),
+                                    ("n", &group_digits(done.entries as u64)),
                                     ("code", &code.label),
                                 ],
                             ),
@@ -136,7 +137,10 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, words_dir: &Path, code: &Cod
                         done.path,
                         tr_args(
                             "import.imported",
-                            &[("name", &done.name), ("n", &done.entries)],
+                            &[
+                                ("name", &done.name),
+                                ("n", &group_digits(done.entries as u64)),
+                            ],
                         ),
                     )
                 }),
@@ -149,10 +153,10 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, words_dir: &Path, code: &Cod
                         "import.code_table_report",
                         &[
                             ("name", &done.name),
-                            ("read", &report.read),
-                            ("with_code", &report.with_code),
-                            ("no_code", &report.no_code),
-                            ("skipped", &report.skipped),
+                            ("read", &group_digits(report.read as u64)),
+                            ("with_code", &group_digits(report.with_code as u64)),
+                            ("no_code", &group_digits(report.no_code as u64)),
+                            ("skipped", &group_digits(report.skipped as u64)),
                         ],
                     ),
                 )
@@ -198,7 +202,10 @@ fn dictionary_line(done: &ImportedDictionary) -> String {
     let imported = &done.imported;
     let mut line = tr_args(
         "import.imported",
-        &[("name", &imported.name), ("n", &imported.entries)],
+        &[
+            ("name", &imported.name),
+            ("n", &group_digits(imported.entries as u64)),
+        ],
     );
     let Some(report) = &done.report else {
         return line;
@@ -215,7 +222,7 @@ fn dictionary_line(done: &ImportedDictionary) -> String {
     line.push_str(&tr_args(
         "import.skipped",
         &[
-            ("n", &report.unknown.len()),
+            ("n", &group_digits(report.unknown.len() as u64)),
             ("words", &shown.join(tr("common.list_separator"))),
             (
                 "more",
@@ -263,7 +270,7 @@ mod tests {
             .to_vec();
         assert_eq!(
             dictionary_line(&done(Some(Report { words: 12, unknown }))),
-            "已导入「names」，12 条；6 条跳过（字不在随包词库）：囧一、囧二、囧三、囧四、囧五…"
+            "已导入「names」，12 条；跳过 6 条（字不在内置词库中）：囧一、囧二、囧三、囧四、囧五…"
         );
     }
 }

@@ -3,8 +3,6 @@
 //! 没下载给「下载」，下着给进度条与「取消」，下好了才有开关与「删除」；同一时间只开一个，开了这个就关掉别的，都关着就是不用模型（只按词库）。
 //! 开着的是知意（哪一版都一样）时下面出三档。
 
-use std::time::SystemTime;
-
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
     Button, DownloadRow, DownloadState, FieldValue, Look, RenderError, SettingRow, Ui, fields,
@@ -66,7 +64,9 @@ pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
 }
 
 fn model_index_status(index: &IndexState<ModelEntry>) -> String {
-    let time = index.fetched_at.map(fetched_time);
+    let time = index
+        .fetched_at
+        .map(crate::view::parts::lists::fetched_time);
     match (&index.status, &time) {
         (Status::Loading, _) => tr("dictionaries.list_refreshing").to_owned(),
         (Status::Failed(error), Some(time)) => tr_args(
@@ -81,17 +81,6 @@ fn model_index_status(index: &IndexState<ModelEntry>) -> String {
         }
         (Status::Fetched | Status::Idle, None) => String::new(),
     }
-}
-
-fn fetched_time(at: SystemTime) -> String {
-    jiff::Timestamp::try_from(at)
-        .map(|stamp| {
-            stamp
-                .to_zoned_datetime(jiff::tz::TimeZone::system())
-                .strftime("%Y-%m-%d %H:%M")
-                .to_string()
-        })
-        .unwrap_or_default()
 }
 
 fn edge_label(edge: ClipboardEdge) -> &'static str {

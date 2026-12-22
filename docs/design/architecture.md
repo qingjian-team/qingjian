@@ -187,7 +187,7 @@ qingjian-core
 | 领域 | `qingjian-dictionary` | `qingjian-format` |
 | 领域 | `qingjian-core` | `qingjian-dictionary`、`qingjian-code`、`bamboo-slip-i18n` |
 | 领域 | `qingjian-translate`、`qingjian-lm`、`qingjian-neural` | `qingjian-core`、`qingjian-format` |
-| 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-translate` |
+| 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-translate` |
 | 领域 | `qingjian-predict`、`qingjian-voice` | `qingjian-core` |
 | 领域 | `qingjian-clipboard` | `qingjian-clipboard-sync`、`qingjian-code` |
 | 渲染 | `qingjian-render` | `bamboo-slip` |
@@ -263,7 +263,17 @@ CSR 偏移与后继）原样落盘，打开时 mmap 整个文件、校验一遍�
   `pack trigram --name … --license …` → `.qjm`（含章·章句发在模型仓库，打包时按 `tools/release/models.lock` 取）。`Dictionary::from_path` 按魔数自动选
   `.qj` / TSV 路径；输入法与 CLI 有 `.qj` 就用它。
   释义表、emoji 表、英文词表还是 TSV（加载各 20 ms 以内，等有需要再进容器）。
-- 格式版本不兼容时 `FORMAT_VERSION` 加一，读旧版的代码按需保留；`Kind` 编号只增不改。
+- 格式版本不兼容时 `FORMAT_VERSION` 加一，读旧版的代码按需保留；`Kind` 编号只增不改（已停用的编号如 `2` 保留不复用）。
+
+#### 文件后缀的规则
+
+新增一种数据格式时，在 `crates/qingjian-format/src/layout/kind.rs` 增加新的 `Kind` 编号，不新增文件后缀。后缀按用途固定分为几类：
+
+- `.tsv`：用户可读、可手改的纯文本表（自定义短语、屏蔽词、中文释义）
+- `.toml`：配置文件
+- `.qj`：程序直接 mmap 读取的二进制容器；`.qjz`：压缩后用于导入导出与分发的 `.qj`（词库、释义表、输入习惯等）
+- `.qjm`：本地模型
+- `.qjt`：主题包
 
 ### 候选生成需要整句转换
 

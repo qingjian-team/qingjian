@@ -2,10 +2,12 @@
 //! 结构体与构造在这里，各职责的 `impl` 在子模块。
 
 mod app;
+pub mod blocked;
 mod clipboard;
 mod config;
 mod fields;
 pub mod gloss;
+pub mod learned;
 mod library;
 mod navigation;
 pub mod phrases;
@@ -23,16 +25,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TextEdit, Waker};
+use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TableState, TextEdit, UndoStack, Waker};
 use qingjian_download::Downloads;
 use qingjian_download::dicts::DictIndex;
-use qingjian_platform::{Appearance, Config};
+use qingjian_learning::{FrequencyLearner, HabitEntry, HabitKind};
+use qingjian_platform::{Appearance, Config, phrases_path};
 use qingjian_render::{TextSizes, Theme, ThemeLibrary};
 
 use crate::jobs::cloud_test::CloudTest;
-use crate::jobs::dict_index::Shelf;
 use crate::jobs::download::{cache_dir, downloads_dir};
 use crate::jobs::export::ExportJob;
+use crate::jobs::habits::HabitsJob;
 use crate::jobs::import::ImportJob;
 use crate::jobs::model_index::ModelIndex;
 use crate::jobs::restore::Restore;
@@ -45,6 +48,7 @@ use crate::search::Search;
 use crate::shortcut::Shortcut;
 use crate::stats::Stats;
 use crate::system::action::Action;
+use crate::system::file_stamp::{FileStamp, file_stamp};
 use crate::system::paths;
 use crate::view::previews::Previews;
 use crate::vocabulary::Vocabulary;
@@ -54,6 +58,11 @@ const SIZES: std::ops::RangeInclusive<f32> = 6.0..=72.0;
 
 pub struct Settings {
     path: PathBuf,
+
+    /// 上次读短语文件、配置文件时它们的戳：没变就不重读。
+    phrases_stamp: FileStamp,
+
+    blocked_stamp: FileStamp,
 
     pub config: Config,
 
@@ -123,11 +132,8 @@ pub struct Settings {
     /// 从老版本升上来时要补下的词库，依次下。
     pub restore: Restore,
 
-    /// 「可下载的」那一节选着的标签。
-    pub dict_shelf: Shelf,
-
-    /// 点过一次「删除」、等再点一次确认的下载词库（id）；点了别的就作废。
-    pub dict_remove_armed: Option<String>,
+    /// 待二次确认移除的自己导入的词库或码表。
+    pub remove_confirm: Option<library::RemoveConfirm>,
 
     /// 点过一次「删除」、等再点一次确认的模型（id）；点了别的就作废。
     pub remove_armed: Option<String>,
@@ -135,32 +141,89 @@ pub struct Settings {
     /// Windows 原地更新正开着的模型时先临时关掉让后台释放 mmap 句柄，更新取消或失败时再恢复。
     pub(super) paused_for_update: Option<String>,
 
+    /// 表格行稳定 id 计数器（单调递增，0 留给行内新增的临时行）。
+    pub next_row_id: u64,
+
     /// 开着的短语编辑卡片。
     pub phrase: Option<PhraseEditor>,
 
-    /// 自定义短语页内的搜索模式（模糊 / 精准）。
-    pub phrase_search_mode: crate::message::PhraseSearchMode,
+    /// 与 `config.custom_phrases` 一一对应的稳定行 id。
+    pub phrase_ids: Vec<u64>,
 
-    /// 自定义短语列表当前页码（从 0 起）。
-    pub phrase_page: usize,
+    /// 短语表格的选区与滚动状态。
+    pub phrase_table: TableState,
+
+    /// 短语表格的 50 步增量撤销栈。
+    pub phrase_undo: UndoStack<phrases::PhraseUndo>,
+
+    /// 待二次确认批量删除的短语下标列表。
+    pub phrase_delete_confirm: Option<Vec<usize>>,
+
+    /// 输入习惯对应的数据文件路径（`learning/user.tsv`）。
+    pub(super) learning_path: Option<PathBuf>,
+
+    /// 当前打开的学习数据实例（进「词库与短语」或「输入习惯」页时同步）。
+    pub learned: Option<FrequencyLearner>,
+
+    /// 窗口打开后在后台读输入习惯。
+    pub(super) habits_job: HabitsJob,
+
+    /// 输入习惯表格的数据缓存。
+    pub learned_entries: Vec<HabitEntry>,
+
+    /// 与 `learned_entries` 一一对应的稳定行 id。
+    pub learned_ids: Vec<u64>,
+
+    /// 输入习惯表格的选区与滚动状态。
+    pub learned_table: TableState,
+
+    /// 输入习惯的 50 步撤销栈（删除与导入）。
+    pub learned_undo: UndoStack<learned::LearnedUndo>,
+
+    /// 输入习惯分类筛选（`None` 为全部）。
+    pub learned_filter: Option<HabitKind>,
+
+    /// 待二次确认批量删除的输入习惯下标列表。
+    pub learned_delete_confirm: Option<Vec<usize>>,
+
+    /// 待二次确认全部清空输入习惯弹窗是否打开。
+    pub learned_clear_confirm: bool,
+
+    /// 与 `config.dictionaries.blocked` 一一对应的稳定行 id。
+    pub blocked_ids: Vec<u64>,
+
+    /// 屏蔽词表格的选区与滚动状态。
+    pub blocked_table: TableState,
+
+    /// 屏蔽词表格的 50 步增量撤销栈。
+    pub blocked_undo: UndoStack<blocked::BlockedUndo>,
+
+    /// 正在行内新增或编辑的一条屏蔽词。
+    pub blocked_edit: Option<blocked::BlockedInlineEdit>,
+
+    /// 待二次确认批量删除的屏蔽词下标列表。
+    pub blocked_delete_confirm: Option<Vec<usize>>,
 
     /// 已导入的自定义中文词条释义数。
     pub chinese_gloss_count: usize,
 
-    /// 「候选」页是否正处于中文词条释义管理子视图。
-    pub chinese_gloss_open: bool,
-
-    /// 中文词条释义管理子视图的有序词条缓存（进子视图 / 修改时刷新）。
+    /// 中文词条释义页的有序词条缓存（进页 / 修改时刷新）。
     pub chinese_gloss_entries: Vec<(String, String)>,
 
-    /// 中文词条释义列表当前页码（从 0 起）。
-    pub chinese_gloss_page: usize,
+    /// 与 `chinese_gloss_entries` 一一对应的稳定行 id。
+    pub gloss_ids: Vec<u64>,
 
-    /// 开着的中文词条释义编辑弹窗。
-    pub gloss_editor: Option<gloss::GlossEditor>,
+    /// 中文释义表格的选区与滚动状态。
+    pub gloss_table: TableState,
 
-    /// 「清空中文释义表」点过一次、等再点一次确认。
-    pub chinese_gloss_clear_armed: bool,
+    /// 中文释义表格的 50 步增量撤销栈。
+    pub gloss_undo: UndoStack<gloss::GlossUndo>,
+
+    /// 正在行内新增或编辑的一条中文释义。
+    pub gloss_edit: Option<gloss::GlossInlineEdit>,
+
+    /// 待二次确认批量删除的中文释义下标列表。
+    pub gloss_delete_confirm: Option<Vec<usize>>,
 
     /// 统计页的数，进统计页时读。
     pub stats: Option<Stats>,
@@ -220,6 +283,8 @@ impl Settings {
             Err(error) => tracing::warn!(%error, "改写配置里已下线的取值失败，照旧读"),
         }
         // 配置写坏了也要能打开设置：按缺省值显示、每页顶上提示，不然用户连改回来的地方都没有
+        let phrases_stamp = file_stamp(&phrases_path(&path));
+        let blocked_stamp = file_stamp(&path);
         let (config, config_error) = match Config::load(&path) {
             Ok(config) => (config, None),
             Err(error) => {
@@ -232,9 +297,27 @@ impl Settings {
             .map(Arc::new)
             .inspect_err(|error| tracing::warn!(%error, "logo 解析失败"))
             .ok();
-        let chinese_gloss_count = qingjian_platform::load_chinese_glossary(&path).len();
-        Self {
+        let chinese_gloss_entries =
+            qingjian_platform::load_chinese_glossary(&path).sorted_entries();
+        let chinese_gloss_count = chinese_gloss_entries.len();
+        let mut next_row_id = 1_u64;
+        let alloc = |count: usize, next: &mut u64| -> Vec<u64> {
+            (0..count)
+                .map(|_| {
+                    let id = *next;
+                    *next += 1;
+                    id
+                })
+                .collect()
+        };
+        let phrase_ids = alloc(config.custom_phrases.len(), &mut next_row_id);
+        let blocked_ids = alloc(config.dictionaries.blocked.len(), &mut next_row_id);
+        let gloss_ids = alloc(chinese_gloss_entries.len(), &mut next_row_id);
+        let learning_path = learned::default_learning_path(&path);
+        let mut settings = Self {
             path,
+            phrases_stamp,
+            blocked_stamp,
             config,
             config_error,
             themes,
@@ -263,19 +346,37 @@ impl Settings {
             dict_index: DictIndex::new(cache_dir()),
             model_index: ModelIndex::new(cache_dir()),
             restore: Restore::default(),
-            dict_shelf: Shelf::default(),
-            dict_remove_armed: None,
+            remove_confirm: None,
             remove_armed: None,
             paused_for_update: None,
+            next_row_id,
             phrase: None,
-            phrase_search_mode: crate::message::PhraseSearchMode::default(),
-            phrase_page: 0,
+            phrase_ids,
+            phrase_table: TableState::default(),
+            phrase_undo: UndoStack::new(),
+            phrase_delete_confirm: None,
+            learning_path,
+            learned: None,
+            habits_job: HabitsJob::default(),
+            learned_entries: Vec::new(),
+            learned_ids: Vec::new(),
+            learned_table: TableState::default(),
+            learned_undo: UndoStack::new(),
+            learned_filter: None,
+            learned_delete_confirm: None,
+            learned_clear_confirm: false,
+            blocked_ids,
+            blocked_table: TableState::default(),
+            blocked_undo: UndoStack::new(),
+            blocked_edit: None,
+            blocked_delete_confirm: None,
             chinese_gloss_count,
-            chinese_gloss_open: false,
-            chinese_gloss_entries: Vec::new(),
-            chinese_gloss_page: 0,
-            gloss_editor: None,
-            chinese_gloss_clear_armed: false,
+            chinese_gloss_entries,
+            gloss_ids,
+            gloss_table: TableState::default(),
+            gloss_undo: UndoStack::new(),
+            gloss_edit: None,
+            gloss_delete_confirm: None,
             stats: None,
             stats_cloud: false,
             vocabulary: None,
@@ -284,7 +385,16 @@ impl Settings {
             search: Search::default(),
             ctrl_space: system_ctrl_space(),
         }
-        .with_fields()
+        .with_fields();
+        settings.sync_translation_branch();
+        settings
+    }
+
+    /// 分配一个新的跨帧稳定表格行 id。
+    pub(super) fn alloc_row_id(&mut self) -> u64 {
+        let id = self.next_row_id;
+        self.next_row_id += 1;
+        id
     }
 
     /// 新建一个挂在设置主窗口下的系统文件对话框。

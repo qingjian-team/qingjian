@@ -11,12 +11,13 @@ use bamboo_slip::{
 use qingjian_download::Item;
 use qingjian_download::dicts::is_safe_link;
 
+use super::gloss::GlossColumn;
 use super::{SIZES, Settings};
 
 use crate::i18n::tr;
 use crate::jobs::download::{describe, notify};
 use crate::library::{self, Library};
-use crate::message::{FieldId, Message, Popup, SizeKind};
+use crate::message::{Message, Popup, SizeKind};
 use crate::system::action::{self, Action};
 use crate::system::fonts;
 use crate::view;
@@ -36,8 +37,6 @@ impl App for Settings {
     fn update(&mut self, message: Message) -> bool {
         let armed = self.armed.take();
         let remove_armed = self.remove_armed.take();
-        let dict_remove_armed = self.dict_remove_armed.take();
-        let chinese_gloss_clear_armed = std::mem::take(&mut self.chinese_gloss_clear_armed);
         if !matches!(
             message,
             Message::Run(_)
@@ -50,12 +49,16 @@ impl App for Settings {
                 | Message::DownloadDict(_)
                 | Message::Import(_)
                 | Message::ExportDict(_)
+                | Message::RequestRemove(..)
+                | Message::ConfirmRemove
+                | Message::RemoveGlossary(_)
                 | Message::VocabularyExport(_)
                 | Message::ImportPhrases
                 | Message::ExportPhrases
+                | Message::ImportBlocked
+                | Message::ExportBlocked
                 | Message::ImportChineseGloss
                 | Message::ExportChineseGloss
-                | Message::ClearChineseGloss
         ) {
             self.notice = None;
         }
@@ -72,7 +75,8 @@ impl App for Settings {
                 self.open_page(page);
             }
             Message::Back => {
-                if let Some(page) = self.back.pop() {
+                let target = self.back.pop().or_else(|| self.page.parent());
+                if let Some(page) = target {
                     self.forward.push(self.page);
                     self.open_page(page);
                 }
@@ -100,80 +104,120 @@ impl App for Settings {
             Message::ResetShortcuts => self.reset_shortcuts(),
             Message::OpenPhrase(index) => self.open_phrase(index),
             Message::SavePhrase => self.save_phrase(false),
-            Message::DeletePhrase => {
-                let confirmed = self
-                    .phrase
-                    .as_ref()
-                    .is_some_and(|editor| editor.confirm_delete);
-                if confirmed {
-                    self.save_phrase(true);
-                } else if let Some(editor) = self.phrase.as_mut() {
-                    editor.confirm_delete = true;
-                }
-            }
+            Message::DeletePhrase => self.save_phrase(true),
             Message::ClosePhrase => self.close_phrase(),
-            Message::StepPhrasePosition(delta) => self.step_phrase_position(delta),
-            Message::StepPhraseWeight(delta) => self.step_phrase_weight(delta),
-            Message::TogglePhrase(index) => {
-                let shown = self.config.custom_phrases.get(index).cloned();
-                self.refresh_phrases();
-                let mut list = self.config.custom_phrases.clone();
-                // 重读后这个位置换了别的短语就不动，页面上已经是新列表，再点一次即可
-                if let Some(phrase) = list.get_mut(index)
-                    && Some(&*phrase) == shown.as_ref()
-                {
-                    phrase.enabled = !phrase.enabled;
-                    self.write_phrases(&list).unwrap_or_else(|error| {
-                        self.notice = Some(("phrases", error));
-                    });
-                }
+            Message::SetPhrasePosition(pos) => {
+                self.menu = None;
+                self.set_phrase_position(pos);
             }
+            Message::StepPhraseWeight(delta) => self.step_phrase_weight(delta),
+            Message::PhrasesTable(event) => self.handle_phrase_table(event),
+            Message::DeletePhrasesDirect(indices) => {
+                self.menu = None;
+                self.delete_phrases(&indices);
+            }
+            Message::ConfirmDeletePhrases => self.confirm_delete_phrases(),
+            Message::CancelDeletePhrases => self.phrase_delete_confirm = None,
             Message::ImportPhrases => {
                 self.menu = None;
                 self.import_phrases();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.phrase_table.clear();
             }
             Message::ExportPhrases => {
                 self.menu = None;
                 self.export_phrases();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.phrase_table.clear();
             }
-            Message::PhraseSearchMode(mode) => {
-                if self.phrase_search_mode != mode {
-                    self.phrase_search_mode = mode;
-                    self.phrase_page = 0;
+            Message::LearnedTable(event) => self.handle_learned_table(event),
+            Message::LearnedFilter(kind) => {
+                self.menu = None;
+                self.learned_filter = kind;
+                self.learned_table.clear();
+            }
+            Message::DeleteLearnedDirect(indices) => {
+                self.menu = None;
+                self.delete_learned(&indices);
+            }
+            Message::ConfirmDeleteLearned => self.confirm_delete_learned(),
+            Message::CancelDeleteLearned => self.learned_delete_confirm = None,
+            Message::ImportLearned => {
+                self.menu = None;
+                self.import_learned();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.learned_table.clear();
+            }
+            Message::ExportLearned => {
+                self.menu = None;
+                self.export_learned();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.learned_table.clear();
+            }
+            Message::RequestClearLearned => {
+                self.menu = None;
+                if !self.learned_entries.is_empty() {
+                    self.learned_clear_confirm = true;
                 }
             }
-            Message::PhrasePage(page) => self.phrase_page = page,
-            Message::ChineseGlossView(open) => self.set_chinese_gloss_view(open),
-            Message::GlossPage(page) => self.chinese_gloss_page = page,
-            Message::OpenGloss(word) => self.open_gloss(word),
-            Message::SaveGloss => self.save_gloss(false),
-            Message::DeleteGloss => {
-                let confirmed = self
-                    .gloss_editor
-                    .as_ref()
-                    .is_some_and(|editor| editor.confirm_delete);
-                if confirmed {
-                    self.save_gloss(true);
-                } else if let Some(editor) = self.gloss_editor.as_mut() {
-                    editor.confirm_delete = true;
-                }
+            Message::ConfirmClearLearned => self.confirm_clear_learned(),
+            Message::CancelClearLearned => self.learned_clear_confirm = false,
+            Message::BlockedTable(event) => self.handle_blocked_table(event),
+            Message::AddBlockedInline => self.start_blocked_edit(None),
+            Message::EditBlockedInline(index) => self.start_blocked_edit(Some(index)),
+            Message::CommitBlockedInline => self.commit_blocked_inline(),
+            Message::CancelBlockedInline => self.cancel_blocked_inline(),
+            Message::DeleteBlockedDirect(indices) => {
+                self.menu = None;
+                self.delete_blocked(&indices);
             }
-            Message::CloseGloss => self.close_gloss(),
+            Message::ConfirmDeleteBlocked => self.confirm_delete_blocked(),
+            Message::CancelDeleteBlocked => self.blocked_delete_confirm = None,
+            Message::ImportBlocked => {
+                self.menu = None;
+                self.import_blocked();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.blocked_table.clear();
+            }
+            Message::ExportBlocked => {
+                self.menu = None;
+                self.export_blocked();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.blocked_table.clear();
+            }
+            Message::GlossTable(event) => self.handle_gloss_table(event),
+            Message::AddGlossInline => self.start_gloss_edit(None, GlossColumn::Word),
+            Message::EditGlossInline(index) => {
+                self.start_gloss_edit(Some(index), GlossColumn::Word)
+            }
+            Message::CommitGlossInline => self.commit_gloss_inline(),
+            Message::LeaveGlossInline => self.leave_gloss_inline(),
+            Message::CancelGlossInline => self.cancel_gloss_inline(),
+            Message::DeleteGlossDirect(indices) => {
+                self.menu = None;
+                self.delete_glosses(&indices);
+            }
+            Message::ConfirmDeleteGloss => self.confirm_delete_glosses(),
+            Message::CancelDeleteGloss => self.gloss_delete_confirm = None,
             Message::ImportChineseGloss => {
                 self.menu = None;
                 self.import_chinese_gloss();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.gloss_table.clear();
             }
             Message::ExportChineseGloss => {
                 self.menu = None;
                 self.export_chinese_gloss();
+                // 结果写在状态行，选着行时那里是批量操作
+                self.gloss_table.clear();
             }
-            Message::ClearChineseGloss => {
-                if chinese_gloss_clear_armed {
-                    self.clear_chinese_gloss();
-                } else {
-                    self.chinese_gloss_clear_armed = true;
-                }
-            }
+            Message::Undo => match self.page {
+                crate::page_id::PageId::Phrases => self.undo_phrases(),
+                crate::page_id::PageId::Learned => self.undo_learned(),
+                crate::page_id::PageId::Blocked => self.undo_blocked(),
+                crate::page_id::PageId::ChineseGloss => self.undo_glosses(),
+                _ => {}
+            },
             Message::ImportTheme => self.import_theme(),
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
@@ -191,18 +235,14 @@ impl App for Settings {
                     Err(error) => self.notice = Some((kind.slot(), error)),
                 }
             }
-            Message::Remove(kind, stem) => {
-                self.menu = None;
-                if let Err(error) = library::remove(kind, &stem) {
-                    self.notice = Some((kind.slot(), error));
-                }
-                self.library = Library::scan();
-            }
+            Message::RequestRemove(kind, stem) => self.request_remove(kind, stem),
+            Message::ConfirmRemove => self.confirm_remove(),
+            Message::CancelRemove => self.remove_confirm = None,
+            Message::RemoveGlossary(stem) => self.remove_glossary(&stem),
             Message::ExportDict(stem) => {
                 self.menu = None;
                 self.export_dict(&stem);
             }
-            Message::BlockWord(word, add) => self.change_blocked_word(&word, add),
             Message::ModeKey(key, letter) => {
                 let mode = self.config.shortcut.mode.sanitized();
                 let (current, other, other_key) = if key == "expression" {
@@ -230,23 +270,17 @@ impl App for Settings {
             | Message::VocabularyClear
             | Message::VocabularyExport(_) => self.vocabulary_message(message),
             Message::Edit(id, edit) => {
-                if id == FieldId::VocabularySearch
-                    && let Some(vocabulary) = self.vocabulary.as_mut()
-                {
-                    vocabulary.page = 0;
-                }
-                if id == FieldId::PhraseSearch {
-                    self.phrase_page = 0;
-                }
-                if id == FieldId::GlossSearch {
-                    self.chinese_gloss_page = 0;
-                }
+                let before = self.fields.get(&id).map(|field| field.text().to_owned());
                 if let Some(copied) = self
                     .fields
                     .get_mut(&id)
                     .and_then(|field| field.apply(&edit))
                 {
                     bamboo_slip::set_clipboard(&copied);
+                }
+                // 只挪光标不算改搜索词，选着的行还留着
+                if self.fields.get(&id).map(|field| field.text()) != before.as_deref() {
+                    self.search_text_changed(id);
                 }
             }
             Message::CheckUpdate => {
@@ -296,23 +330,6 @@ impl App for Settings {
                         .start(entry.target(), notify(self.waker.clone()))
                 {
                     self.notice = Some(("dicts_download", describe(&error)));
-                }
-            }
-            Message::DictShelf(shelf) => self.dict_shelf = shelf,
-            Message::RemoveDownload(id) => {
-                if dict_remove_armed.as_ref() != Some(&id) {
-                    self.dict_remove_armed = Some(id);
-                } else if let Some(entry) = self.dict_index.entry(&id) {
-                    let stem = entry.stem();
-                    let removed = if entry.glossary_language().is_some() {
-                        library::remove_glossary(&stem)
-                    } else {
-                        library::remove(library::Kind::Dictionary, &stem)
-                    };
-                    if let Err(error) = removed {
-                        self.notice = Some(("dicts_download", error));
-                    }
-                    self.library = Library::scan();
                 }
             }
             Message::OpenLink(url) => {
@@ -372,6 +389,9 @@ impl App for Settings {
                     self.migrate_legacy_font();
                 }
                 self.write(section, key, value);
+                if section == "general" && key == "learning_language" {
+                    self.sync_translation_branch();
+                }
             }
             Message::SetList(section, key, values) => self.write_list(section, key, &values),
             Message::SetCodeRule(key, value) => {
@@ -491,6 +511,9 @@ impl App for Settings {
         self.dict_index.start(notify(Some(waker.clone())));
         self.model_index.start(notify(Some(waker.clone())));
         self.waker = Some(waker);
+        if let Some(path) = self.learning_path.clone() {
+            self.habits_job.start(path);
+        }
         self.restore_next();
     }
 
@@ -529,6 +552,7 @@ impl App for Settings {
             // 下好的词库和导入的一样缺省开着，重扫清单显示出来
             Some(Item::Dict(id)) => {
                 self.library = Library::scan();
+                self.sync_translation_branch();
                 self.restore.done(&id);
                 self.restore_next();
             }

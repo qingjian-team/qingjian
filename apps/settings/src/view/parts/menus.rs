@@ -1,7 +1,7 @@
 //! 下拉框弹出的菜单：贴在下拉框下面（下面放不下就往上），选中即写配置。
 
 use bamboo_slip::taffy::NodeId;
-use bamboo_slip::{Menu, RenderError, Ui};
+use bamboo_slip::{Look, Menu, RenderError, Ui};
 use qingjian_core::{TraditionalVariant, learning_languages};
 use qingjian_platform::{
     EmojiCount, GeneralConfig, KeyHintMode, Scheme, ThirdInputMethod, UI_LANGUAGE_DEFAULT,
@@ -27,8 +27,17 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
             };
             return (name, index);
         }
+        Popup::GlossaryRow(index) => return ("more-glossary", index),
         Popup::PhrasesTransfer => "phrases-transfer",
+        Popup::PhrasePosition => "phrase-position",
+        Popup::LearnedKind => "learned-kind",
+        Popup::LearnedTransfer => "learned-transfer",
+        Popup::BlockedTransfer => "blocked-transfer",
         Popup::ChineseGlossTransfer => "chinese-gloss-transfer",
+        Popup::PhraseRow(..)
+        | Popup::LearnedRow(..)
+        | Popup::BlockedRow(..)
+        | Popup::GlossRow(..) => "row-action",
         Popup::Choice(local) => return (local, 0),
         Popup::Font => "font",
         Popup::Scheme => "scheme",
@@ -119,17 +128,105 @@ pub fn menu(
     popup: Popup,
     window: (f32, f32),
 ) -> Result<Option<NodeId>, RenderError> {
-    let Some(rect) = ui.rect(ui.key(anchor(popup))) else {
+    let rect_key = match popup {
+        Popup::PhraseRow(id, _) => ui.key("phrases-table").child(("row-action", id)),
+        Popup::LearnedRow(id, _) => ui.key("learned-table").child(("row-action", id)),
+        Popup::BlockedRow(id, _) => ui.key("blocked-table").child(("row-action", id)),
+        Popup::GlossRow(id, _) => ui.key("gloss-table").child(("row-action", id)),
+        _ => ui.key(anchor(popup)),
+    };
+    let Some(rect) = ui.rect(rect_key) else {
         return Ok(None);
     };
     if let Popup::Entry(kind, index) = popup {
         return entry_menu(ui, page, (kind, index), rect, window);
     }
+    if let Popup::GlossaryRow(index) = popup {
+        return glossary_row_menu(ui, page, index, rect, window);
+    }
     if popup == Popup::PhrasesTransfer {
-        return phrases_transfer_menu(ui, page, rect, window);
+        return transfer_menu(
+            ui,
+            page,
+            rect,
+            window,
+            Message::ImportPhrases,
+            Message::ExportPhrases,
+        );
+    }
+    if popup == Popup::BlockedTransfer {
+        return transfer_menu(
+            ui,
+            page,
+            rect,
+            window,
+            Message::ImportBlocked,
+            Message::ExportBlocked,
+        );
     }
     if popup == Popup::ChineseGlossTransfer {
-        return chinese_gloss_transfer_menu(ui, page, rect, window);
+        return transfer_menu(
+            ui,
+            page,
+            rect,
+            window,
+            Message::ImportChineseGloss,
+            Message::ExportChineseGloss,
+        );
+    }
+    if popup == Popup::PhrasePosition {
+        return phrase_position_menu(ui, page, rect, window);
+    }
+    if popup == Popup::LearnedKind {
+        return learned_kind_menu(ui, page, rect, window);
+    }
+    if popup == Popup::LearnedTransfer {
+        return learned_transfer_menu(ui, page, rect, window);
+    }
+    if let Popup::LearnedRow(_, index) = popup {
+        let items = [tr("common.delete")];
+        return Menu::new(&items, None, rect, window)
+            .build(
+                ui,
+                &page.theme,
+                "menu",
+                move |_| Message::DeleteLearnedDirect(vec![index]),
+                Message::CloseMenu,
+            )
+            .map(Some);
+    }
+    if let Popup::PhraseRow(_, index) = popup {
+        return row_action_menu(
+            ui,
+            page,
+            rect,
+            window,
+            tr("table.edit_dialog"),
+            Message::OpenPhrase(Some(index)),
+            Message::DeletePhrasesDirect(vec![index]),
+        );
+    }
+    if let Popup::BlockedRow(_, index) = popup {
+        return row_action_menu(
+            ui,
+            page,
+            rect,
+            window,
+            tr("common.edit"),
+            Message::EditBlockedInline(index),
+            Message::DeleteBlockedDirect(vec![index]),
+        );
+    }
+    if let Popup::GlossRow(_, index) = popup {
+        return row_action_menu(
+            ui,
+            page,
+            rect,
+            window,
+            tr("common.edit"),
+            Message::EditGlossInline(index),
+            Message::DeleteGlossDirect(vec![index]),
+        );
     }
     let general = &page.settings.config.general;
     let strings = |values: Vec<String>| -> Vec<toml_edit::Value> {
@@ -286,8 +383,17 @@ pub fn menu(
             ),
             // 上面已经交给独立菜单；Choice 的菜单在建那一行时建
             Popup::Entry(..)
+            | Popup::GlossaryRow(_)
             | Popup::PhrasesTransfer
+            | Popup::PhrasePosition
+            | Popup::PhraseRow(..)
+            | Popup::LearnedKind
+            | Popup::LearnedTransfer
+            | Popup::LearnedRow(..)
+            | Popup::BlockedTransfer
+            | Popup::BlockedRow(..)
             | Popup::ChineseGlossTransfer
+            | Popup::GlossRow(..)
             | Popup::Choice(_) => return Ok(None),
             Popup::Emoji | Popup::Kaomoji | Popup::Symbols => {
                 let (key, count) = match popup {
@@ -339,7 +445,8 @@ pub fn menu(
         .map(Some)
 }
 
-/// 导入的词库、码表那一行「…」的菜单：词库能导出，都能移除。从按钮下面往下开（没有选中项）。
+/// 导入的词库、码表那一行「…」的菜单：词库能导出，都能移除。
+/// Windows / Linux 的「…」菜单至少两项：形码词库不支持导出时把「导出…」灰掉，不隐藏。
 fn entry_menu(
     ui: &mut Ui<Message>,
     page: &Page,
@@ -352,12 +459,64 @@ fn entry_menu(
     };
     let mut items = Vec::new();
     let mut messages = Vec::new();
+    let mut disabled = Vec::new();
     if kind == Kind::Dictionary {
         items.push(tr("lists.export"));
         messages.push(Message::ExportDict(entry.stem.clone()));
+    } else if kind == Kind::CodeWords && page.theme.look != Look::Mac {
+        items.push(tr("lists.export"));
+        messages.push(Message::CloseMenu);
+        disabled.push(0);
     }
     items.push(tr("lists.remove"));
-    messages.push(Message::Remove(kind, entry.stem.clone()));
+    messages.push(Message::RequestRemove(kind, entry.stem.clone()));
+    Menu::new(&items, None, rect, window)
+        .disabled(&disabled)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 已下载的外语释义表那一行的「…」菜单（macOS）：直接移除。
+fn glossary_row_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    index: usize,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let Some(entry) = page.settings.library.glossaries.get(index) else {
+        return Ok(None);
+    };
+    let stem = entry.stem.clone();
+    let items = [tr("lists.remove")];
+    Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |_| Message::RemoveGlossary(stem.clone()),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 数据表格页「…」菜单：导入、导出。
+fn transfer_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+    import_msg: Message,
+    export_msg: Message,
+) -> Result<Option<NodeId>, RenderError> {
+    let items = [tr("common.import"), tr("common.export")];
+    let messages = [import_msg, export_msg];
     Menu::new(&items, None, rect, window)
         .build(
             ui,
@@ -369,44 +528,113 @@ fn entry_menu(
         .map(Some)
 }
 
-/// 自定义短语页「…」菜单：导入、导出。
-fn phrases_transfer_menu(
+/// 表格行尾「…」菜单：编辑、删除。
+fn row_action_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+    edit_label: &'static str,
+    edit_msg: Message,
+    delete_msg: Message,
+) -> Result<Option<NodeId>, RenderError> {
+    let items = [edit_label, tr("common.delete")];
+    let messages = [edit_msg, delete_msg];
+    Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 输入习惯分类筛选菜单。
+fn learned_kind_menu(
     ui: &mut Ui<Message>,
     page: &Page,
     rect: (f32, f32, f32, f32),
     window: (f32, f32),
 ) -> Result<Option<NodeId>, RenderError> {
-    let items = [tr("phrases.import"), tr("phrases.export")];
-    let messages = [Message::ImportPhrases, Message::ExportPhrases];
-    Menu::new(&items, None, rect, window)
+    let options = page.settings.learned_kind_options();
+    let labels: Vec<&str> = options
+        .iter()
+        .map(|&kind| crate::settings::learned::habit_kind_label(kind))
+        .collect();
+    let selected = options
+        .iter()
+        .position(|&kind| kind == page.settings.learned_filter);
+    Menu::new(&labels, selected, rect, window)
         .build(
             ui,
             &page.theme,
             "menu",
-            move |index| messages[index].clone(),
+            move |index| Message::LearnedFilter(options[index]),
             Message::CloseMenu,
         )
         .map(Some)
 }
 
-/// 中文词条释义管理页「…」菜单：导入、导出。
-fn chinese_gloss_transfer_menu(
+/// 输入习惯页「…」菜单（macOS）：导入、导出、全部清空。
+fn learned_transfer_menu(
     ui: &mut Ui<Message>,
     page: &Page,
     rect: (f32, f32, f32, f32),
     window: (f32, f32),
 ) -> Result<Option<NodeId>, RenderError> {
     let items = [
-        tr("candidates.chinese_gloss_import"),
-        tr("candidates.chinese_gloss_export"),
+        tr("common.import"),
+        tr("common.export"),
+        tr("learned.clear_all"),
     ];
-    let messages = [Message::ImportChineseGloss, Message::ExportChineseGloss];
+    let messages = [
+        Message::ImportLearned,
+        Message::ExportLearned,
+        Message::RequestClearLearned,
+    ];
+    let disabled: Vec<usize> = if page.settings.learned_entries.is_empty() {
+        vec![2]
+    } else {
+        Vec::new()
+    };
     Menu::new(&items, None, rect, window)
+        .disabled(&disabled)
         .build(
             ui,
             &page.theme,
             "menu",
             move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 短语编辑弹窗里的候选位置下拉（1–9，1 对应存为空）。
+fn phrase_position_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let current = page
+        .settings
+        .phrase
+        .as_ref()
+        .and_then(|ed| ed.position)
+        .unwrap_or(1);
+    let items = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    let selected = Some(current.clamp(1, 9) - 1);
+    Menu::new(&items, selected, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| {
+                let pos = index + 1;
+                Message::SetPhrasePosition((pos > 1).then_some(pos))
+            },
             Message::CloseMenu,
         )
         .map(Some)

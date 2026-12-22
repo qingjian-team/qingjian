@@ -6,7 +6,7 @@ description: "The language and format of the gloss beside each candidate, what o
 
 ## Glosses
 
-Each candidate has at most one gloss on its right, with the part of speech. Choose the language under 译文 (Gloss) in 设置 → 候选 (Settings → Candidates): English, Japanese, Spanish, Vietnamese or German, one language at a time.
+Each candidate has at most one gloss, with the part of speech. In a vertical list it appears to the right of each candidate; in a horizontal list it appears below the candidates, for the highlighted one only. Choose the language under 译文 (Gloss) in 设置 → 候选 (Settings → Candidates): English, Japanese, Spanish, Vietnamese or German, one language at a time.
 
 - English: `开发` → v. develop · v. exploit.
 - Japanese marks the kanji with hiragana: `开发` → v. 開発(かいはつ)する.
@@ -16,7 +16,7 @@ Each candidate has at most one gloss on its right, with the part of speech. Choo
 
 - With 译词显示词性 (Show part of speech) turned off on the same page, only the gloss is shown beside the candidate, without v. / n. / adj. labels (`develop` instead of `v. develop`).
 - Choosing 不显示 (Don't show) shows no glosses at all, and new-word marking and the vocabulary book stop too; translating selected text still works (into English).
-- If the chosen language has no glossary yet, a note appears under 译文 (Translation); click 去下载 (Download) to go to the Dictionaries page and download that language's glossary. It takes effect once downloaded.
+- If the chosen language has no glossary yet, a note appears under 译文 (Translation); click 下载 (Download) to download it right there. It takes effect once downloaded.
 - Candidates with no gloss are left blank, with no placeholder. The bundled glossary covers the whole dictionary; with AI services on, words missing from it can also [get a gloss filled in automatically](../cloud/sentence-translation.md#Filling-in-glosses-automatically).
 - The Linux candidate panel shows only the first gloss.
 
@@ -43,7 +43,7 @@ While typing pinyin, you can commit the gloss next to a candidate instead of the
 
 For example, type `nihao`, and when the candidate 你好 shows `hello` beside it, press `⌥ + 1`: what you get is `hello`.
 
-- On macOS and Windows you can also click the gloss to the right of a candidate; whichever gloss you click is committed.
+- On macOS and Windows you can also click a candidate's gloss; whichever gloss you click is committed.
 - Only the gloss itself is committed, without the part of speech, the Japanese kana reading or the new-word mark: `v. 開発(かいはつ)する` outputs just `開発する`. A gloss committed right after a word in a language written with spaces, such as English or Spanish, gets a space in front automatically (`hello` then `world` gives `hello world`); Japanese glosses don't. This does not depend on the 中文与英文、数字之间自动加空格 (automatic spacing between Chinese and Latin text) switch.
 - The keys do nothing when a candidate has no gloss. AI services don't need to be on.
 - The modifier keys can be changed under 设置 → 快捷键 (Settings → Shortcuts); see [Changing keys](../personalize/keys-settings.md#Glosses).

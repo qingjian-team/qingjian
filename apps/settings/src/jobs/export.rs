@@ -9,6 +9,7 @@ use bamboo_slip::{ParentWindow, Waker};
 
 use crate::i18n::{tr, tr_args};
 use crate::library;
+use crate::stats::group_digits;
 
 #[derive(Default)]
 pub struct ExportJob {
@@ -96,7 +97,10 @@ fn export_and_format(stem: &str, target: PathBuf) -> String {
     match library::export_tsv(stem, &target) {
         Ok(count) => tr_args(
             "library.exported",
-            &[("n", &count), ("path", &target.display())],
+            &[
+                ("n", &group_digits(count as u64)),
+                ("path", &target.display()),
+            ],
         ),
         Err(error) => error,
     }

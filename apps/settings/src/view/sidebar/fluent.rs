@@ -23,7 +23,7 @@ const SIDE: (f32, f32) = (16.0, 4.0);
 const ICON: f32 = 20.0;
 
 pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    let pages: Vec<PageId> = PageId::ALL
+    let pages: Vec<PageId> = PageId::TOP
         .into_iter()
         .filter(|id| *id != PageId::About)
         .collect();
@@ -90,6 +90,7 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
 
 /// 这页的 Fluent 彩色图标；「关于」用青简的 logo。
 pub fn icon(ui: &mut Ui<Message>, page: &Page, id: PageId) -> Result<NodeId, RenderError> {
+    let id = id.top_level();
     if id == PageId::About {
         return logo(ui, page, ICON, ICON);
     }
@@ -119,23 +120,23 @@ pub fn icon(ui: &mut Ui<Message>, page: &Page, id: PageId) -> Result<NodeId, Ren
 }
 
 fn index(id: PageId) -> usize {
-    PageId::ALL
+    let top = id.top_level();
+    PageId::TOP
         .iter()
-        .position(|page| *page == id)
+        .position(|page| *page == top)
         .unwrap_or_default()
 }
 
-/// 各页图标按 [`PageId::ALL`] 的顺序（「关于」除外，它在最后），第一次用时解析一次。
+/// 各页图标按 [`PageId::TOP`] 的顺序（「关于」除外，它在最后），第一次用时解析一次。
 fn icons() -> &'static [Arc<SvgImage>] {
     static ICONS: OnceLock<Vec<Arc<SvgImage>>> = OnceLock::new();
     ICONS.get_or_init(|| {
-        let sources: [&[u8]; 12] = [
+        let sources: [&[u8]; 11] = [
             include_bytes!("../../../assets/nav/input.svg"),
             include_bytes!("../../../assets/nav/candidates.svg"),
             include_bytes!("../../../assets/nav/language.svg"),
             include_bytes!("../../../assets/nav/appearance.svg"),
             include_bytes!("../../../assets/nav/shortcuts.svg"),
-            include_bytes!("../../../assets/nav/phrases.svg"),
             include_bytes!("../../../assets/nav/dictionaries.svg"),
             include_bytes!("../../../assets/nav/cloud.svg"),
             include_bytes!("../../../assets/nav/stats.svg"),

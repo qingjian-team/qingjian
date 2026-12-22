@@ -29,6 +29,16 @@ pub fn backdrop(look: Look) -> Option<Backdrop> {
     (native && Backdrop::Window.available()).then_some(Backdrop::Window)
 }
 
+/// 窗口最小能缩到多大（点）：按侧栏与最宽的数据表格（藏掉次要列后，主要一列仍有 120 点）定。
+pub fn min_window_size(look: Look) -> (f32, f32) {
+    let width = match look {
+        Look::Mac => 640.0,
+        Look::Plain => 680.0,
+        Look::Fluent => 720.0,
+    };
+    (width, 420.0)
+}
+
 /// 窗口初始的内容区大小（点）：Windows 照「设置」开得宽一些，左侧导航约占三成。
 pub fn window_size(look: Look) -> (f32, f32) {
     match look {

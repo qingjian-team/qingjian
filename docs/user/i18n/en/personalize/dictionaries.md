@@ -6,7 +6,7 @@ description: "The bundled core, general and idiom dictionaries; downloading topi
 
 ## Bundled dictionaries
 
-The core dictionary, the general dictionary and the idiom dictionary ship with Qingjian; all three are listed under 设置 → 词库 → 随包词库 (Settings → Dictionaries → Bundled dictionaries), are on by default, and can be turned on or off.
+The core dictionary, the general dictionary and the idiom dictionary are built into Qingjian; all three appear alongside imported and downloaded dictionaries under 设置 → 词库与短语 → 已安装的词库 (Settings → Dictionaries & Phrases → Installed Dictionaries), are on by default, and can be turned on or off.
 
 - **基础词库 (Core dictionary)**: about 340,000 entries (130,000 common words plus 210,000 supplementary ones). With it off, its words no longer appear but single characters can still be typed; words, including those in sentences, then come only from dictionaries you imported or downloaded. This is for when you want to switch entirely to your own dictionaries.
 - **通用词库 (General dictionary)**: 1.27 million entries of 2 to 30 characters, compiled from public text and still being cleaned up as it's used.
@@ -20,13 +20,13 @@ The core dictionary includes 36,000 rare characters (extended characters outside
 
 ## Downloading dictionaries
 
-The lower part of 设置 → 词库 (Settings → Dictionaries) lists the dictionaries and glossaries you can download from the Qingjian dictionary repository. On macOS and Windows they are in two sections, 可下载的词库 (Dictionaries to download) and 可下载的释义表 (Glossaries to download); on Linux, 词库 ｜ 释义表 (Dictionaries | Glossaries) at the top switches between the two; dictionaries are grouped by language when there is more than one. Each shows a description, its author, size and license; click an author's name, when it is a link, to open their homepage. Ones put together by others are marked 第三方 (Third-party) next to the name.
-The list is fetched once when Settings opens; when offline, the last list fetched is shown, with the time it was fetched above it. Click 刷新 (Refresh) to fetch it again. 下载 (Download) installs a dictionary into your data folder; it then appears under 我的词库 (My dictionaries) alongside imported ones, turned on by default; it can be turned on or off there, and removed.
-In the download list an installed one says ✓ 已安装 (Installed) (not on Linux), with 删除 (Delete) next to it, which needs two clicks; when the repository has a newer version, 更新 (Update) appears as well. If you start several downloads, they run one after another; the ones waiting show 排队中 (Queued) and can be cancelled.
+设置 → 词库与短语 → 获取更多词库 (Settings → Dictionaries & Phrases → Get More Dictionaries) lists downloadable dictionaries from the Qingjian dictionary repository (grouped by language when there is more than one), and 外语释义 (Foreign Glossaries) lists built-in and downloadable glossaries. Each shows a description, its author, size and license; click an author's name, when it is a link, to open their homepage. Community entries are marked 第三方 (Third-party) next to the name.
+The list is fetched once when Settings opens; when offline, the last list fetched is shown, with the time it was fetched above it. Click 刷新 (Refresh) to fetch it again. 下载 (Download) installs a dictionary into your data folder; it then appears under 已安装的词库 (Installed Dictionaries) alongside built-in and imported ones, turned on by default, where it can be toggled, exported, or removed.
+In the download list an installed dictionary shows ✓ 已安装 (Installed), or 更新 (Update) when the repository has a newer version. If you start several downloads, they run one after another; queued items show 排队中 (Queued) and can be cancelled.
 
 When you upgrade from an older version, the domain dictionaries that used to ship with Qingjian and that you had turned on, plus the glossary your learning language uses, are downloaded again one by one the next time you open Settings, so things work as they did before the upgrade.
 
-Glossaries are the tables behind the glosses beside candidates; the one 候选 → 译文 (Candidates → Glosses) is using is marked 当前译文语言 (Current translation language) (learning languages such as Japanese or Spanish, and the Chinese beside English candidates). Once downloaded, the input method switches to them without a restart. They don't appear under 我的词库 (My dictionaries), and a downloaded table takes precedence over the bundled one for the same language.
+Glossaries power the translations beside candidates and are managed on the 外语释义 (Foreign Glossaries) page; the one selected in 候选 → 译文 (Candidates → Translation) is marked 正在使用 (In use). Once downloaded, the input method switches to them without a restart; picking a language whose glossary isn't installed yet in Candidates also offers an in-place Download button.
 ## Automatic phrases
 
 Settings → Input → Automatic Wubi phrases provides a learning switch and a maximum length of 2–10 Chinese characters (default: 4). These settings only control consecutive Wubi phrases, including consecutive Wubi picks in mixed input. They do not change Pinyin or Shuangpin learning rules.
@@ -40,7 +40,7 @@ Custom code schemes must explicitly declare compatible Wubi phrase rules. These 
 
 ## Importing your own dictionaries
 
-设置 → 词库 → 导入词库 (Settings → Dictionaries → Import dictionary) lets you select several files at once and accepts five kinds:
+设置 → 词库与短语 → 已安装的词库 → 导入词库 (Settings → Dictionaries & Phrases → Installed Dictionaries → Import dictionary) lets you select several files at once and accepts five kinds:
 
 - **Text dictionaries** (`.tsv` / `.txt`): each line is "word, pinyin, frequency", separated by tabs, with spaces between pinyin syllables: `青简	qing jian	100`. Pinyin can carry numeric tones (`ni3 hao3`, with 5 or 0 for the neutral tone) or not; typing works the same either way. Write ü as `v`; `lue` / `nue` are accepted too.
 - **Rime dictionaries** (`.dict.yaml`): the name and entries (each line "word, pinyin, optional weight") are read. Other dictionaries it references, custom column orders and schema settings aren't supported. Lines with only a word and no pinyin get readings as described in the next item.
@@ -81,7 +81,7 @@ Imported dictionaries sometimes drag in words you never want to see, often with 
 The easiest way is in Settings:
 
 - Right-click a candidate and pick "Block this word" (both the Windows and the macOS candidate window)
-- In "Settings → Dictionaries → Blocked words", type into "New blocked word" at the top and press Return; the words already blocked are listed below it, newest first, each with "Remove"
+- In "Settings → Dictionaries & Phrases → Blocked Words", add or double-click to edit entries directly in the table (press Enter or click elsewhere to save, `Esc` to discard), with search, batch delete, 50-step undo, and `.tsv` / `.txt` import and export
 
 You can also edit the config file and add one line under `[dictionaries]`:
 

@@ -110,8 +110,9 @@ pub(super) fn navigation(
     let theme = &page.theme;
     ui.scope("nav", |ui| -> Result<Vec<NodeId>, RenderError> {
         let mut items = Vec::new();
+        let active = page.settings.page.top_level();
         for &id in pages.iter().filter(|id| id.shown()) {
-            let selected = id == page.settings.page;
+            let selected = id == active;
             let item = decorate(ui, page, NavItem::new(id.label()).selected(selected), id)?;
             items.push(item.build(ui, theme, id, Message::Page(id))?);
         }
@@ -166,6 +167,8 @@ pub(super) fn results(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, 
                 }
                 if hit.key.is_some() {
                     item = item.line(hit.page.label());
+                } else if let Some(parent) = hit.page.parent() {
+                    item = item.line(parent.label());
                 }
             }
             let item = decorate(ui, page, item, hit.page)?;
@@ -191,7 +194,11 @@ pub(in crate::view) fn suggestions(ui: &mut Ui<Message>, page: &Page) -> Result<
         .map(|hit| Suggestion {
             title: &hit.title,
             detail: hit.snippet.as_deref(),
-            trailing: hit.key.is_some().then(|| hit.page.label()),
+            trailing: hit
+                .key
+                .is_some()
+                .then(|| hit.page.label())
+                .or_else(|| hit.page.parent().map(PageId::label)),
         })
         .collect();
     let list = Suggestions::new(&items, anchor, page.window)

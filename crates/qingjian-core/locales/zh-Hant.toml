@@ -21,8 +21,8 @@ standard_short = "通用"
 [phrases]
 position = "候選位置須為 1–9"
 weight = "權重須為 {min}–{max} 的整數"
-code = "輸入碼須為 1–{max} 個小寫英文字母，不能帶數字（數字鍵用來選候選）"
-empty = "自訂短語不能為空"
+code = "輸入碼須為 1–{max} 個小寫字母"
+empty = "請填寫上屏內容"
 duplicate = "輸入碼 {code} 下已經有這條短語"
 limit = "自訂短語最多支援 {max} 條"
 

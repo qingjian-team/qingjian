@@ -1,9 +1,7 @@
-//! 自定义短语的编辑：新增或改一条时的草稿（输入码、权重、内容在 `Settings::fields` 里），保存时整张表交给
-//! `Config::set_custom_phrases` 校验写回；打开编辑后表被别处改了，保存时不覆盖、草稿留着。
+//! 自定义短语的编辑：新增或改一条时的草稿（输入码、权重、备注、内容在 `Settings::fields` 里），
+//! 保存前比对打开时的原条目，若被别处改过则不覆盖。
 
 use qingjian_core::CustomPhrase;
-
-use crate::i18n::tr;
 
 /// 编辑中的一条。
 #[derive(Debug, Clone)]
@@ -15,6 +13,9 @@ pub struct PhraseEditor {
     pub original: Option<CustomPhrase>,
 
     pub enabled: bool,
+
+    /// 下拉选中的候选位置（`None` 与 `Some(1)` 均显示 1，存盘按空串处理）。
+    pub position: Option<usize>,
 
     /// 保存不了的原因，显示在卡片里。
     pub error: Option<String>,
@@ -29,6 +30,7 @@ impl PhraseEditor {
             index: None,
             original: None,
             enabled: true,
+            position: None,
             error: None,
             confirm_delete: false,
         }
@@ -39,61 +41,9 @@ impl PhraseEditor {
             index: Some(index),
             original: Some(phrase.clone()),
             enabled: phrase.enabled,
+            position: phrase.position.filter(|&p| p > 1),
             error: None,
             confirm_delete: false,
         }
-    }
-
-    /// 在 `phrases` 上应用这次编辑（`phrase` 为 `None` 是删除）；表在打开后被改过就报错。
-    pub fn apply(
-        &self,
-        phrases: &[CustomPhrase],
-        phrase: Option<CustomPhrase>,
-    ) -> Result<Vec<CustomPhrase>, String> {
-        let mut list = phrases.to_vec();
-        match self.index {
-            Some(index) => {
-                if list.get(index) != self.original.as_ref() {
-                    return Err(tr("phrases.changed_elsewhere").to_owned());
-                }
-                match phrase {
-                    Some(phrase) => list[index] = phrase,
-                    None => {
-                        list.remove(index);
-                    }
-                }
-            }
-            None => list.extend(phrase),
-        }
-        Ok(list)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn phrase(code: &str, weight: u32) -> CustomPhrase {
-        CustomPhrase {
-            weight,
-            ..CustomPhrase::new(code, "x")
-        }
-    }
-
-    #[test]
-    fn edits_refuse_to_overwrite_a_changed_list() {
-        let list = vec![phrase("ee", 10), phrase("dz", 10)];
-        let editor = PhraseEditor::edit(1, &list[1]);
-        let saved = editor.apply(&list, Some(phrase("dz", 20))).unwrap();
-        assert_eq!(saved[1].weight, 20);
-        let changed = vec![phrase("ee", 10), phrase("dz", 30)];
-        assert!(editor.apply(&changed, None).is_err());
-        assert_eq!(
-            PhraseEditor::new()
-                .apply(&list, Some(phrase("a", 10)))
-                .unwrap()
-                .len(),
-            3
-        );
     }
 }

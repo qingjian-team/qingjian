@@ -4,6 +4,7 @@
 mod entry;
 mod glossaries;
 mod kind;
+mod snapshot;
 
 pub use glossaries::remove as remove_glossary;
 
@@ -24,6 +25,7 @@ use qingjian_platform::shuangpin_schemes::{self, ShuangpinSchemeEntry};
 
 use crate::i18n::{tr, tr_args};
 use crate::system::paths;
+use snapshot::Snapshot;
 
 #[derive(Debug, Clone, Default)]
 pub struct Library {
@@ -55,6 +57,12 @@ pub struct Library {
 
     /// 有释义表（随包的或下载的）的语言：学习语言选了没表的，「候选」页提示去下载。
     pub glossary_languages: Vec<Language>,
+
+    /// 随包自带释义表的语言。
+    pub bundled_glossary_languages: Vec<Language>,
+
+    /// 扫这一次时用户目录里的文件。
+    pub(crate) snapshot: Snapshot,
 }
 
 impl Library {
@@ -65,6 +73,8 @@ impl Library {
                 .map(|(stem, path)| entry(kind, stem, &path))
                 .collect()
         };
+        // 先记文件再扫：扫的途中变了的，下次对不上会再扫一遍
+        let snapshot = Snapshot::take();
         let code_schemes = scan_code_schemes();
         Self {
             base: base_dictionary().map(|path| entry(Kind::Dictionary, "base".to_owned(), &path)),
@@ -84,6 +94,15 @@ impl Library {
             shuangpin_schemes: scan_shuangpin_schemes(),
             glossaries: glossaries::downloaded(),
             glossary_languages: glossaries::available(),
+            bundled_glossary_languages: glossaries::bundled_languages(),
+            snapshot,
+        }
+    }
+
+    /// 用户目录里的文件变了才重扫，进页时用。
+    pub fn refresh(&mut self) {
+        if self.snapshot != Snapshot::take() {
+            *self = Self::scan();
         }
     }
 
@@ -146,6 +165,7 @@ fn aux_scheme_entry(scheme: AuxSchemeEntry) -> Entry {
         entries: table.as_ref().map_or(0, AuxCodeTable::len),
         license: scheme.meta.license,
         version: String::new(),
+        scheme: String::new(),
         broken: table.is_err(),
     }
 }
@@ -166,18 +186,19 @@ fn scan_code_words(schemes: &[CodeSchemeEntry]) -> Vec<Entry> {
         .collect()
 }
 
-/// 名字是「文件名（方案名）」：同一个导入入口进来的，得看得出哪本是五笔的。
+/// 形码词库：名称保留文件名，所属方案记在 `scheme` 里供信息行展示。
 fn code_words_entry(stem: String, path: &Path, scheme: &str) -> Entry {
     let table = CodeTable::from_path(path);
     if let Err(error) = &table {
         tracing::warn!(path = %path.display(), %error, "形码词库打不开");
     }
     Entry {
-        name: format!("{stem}（{scheme}）"),
+        name: stem.clone(),
         stem,
         entries: table.as_ref().map_or(0, CodeTable::len),
         license: String::new(),
         version: String::new(),
+        scheme: scheme.to_owned(),
         broken: table.is_err(),
     }
 }
@@ -199,6 +220,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                     name: metadata.map_or_else(|| stem.clone(), |m| m.name.clone()),
                     license: metadata.map_or_else(String::new, |m| m.license.clone()),
                     version: metadata.map_or_else(String::new, |m| m.version.clone()),
+                    scheme: String::new(),
                     entries: dictionary.len(),
                     broken: false,
                     stem,
@@ -212,6 +234,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                     entries: 0,
                     license: String::new(),
                     version: String::new(),
+                    scheme: String::new(),
                     broken: true,
                 }
             }
@@ -228,6 +251,7 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
                 entries: info.entries,
                 license: info.license,
                 version: String::new(),
+                scheme: String::new(),
                 broken: info.broken,
             }
         }
@@ -295,6 +319,12 @@ pub fn remove(kind: Kind, stem: &str) -> Result<(), String> {
     let name = path.file_name().ok_or(tr("library.bad_name"))?;
     std::fs::rename(&path, removed.join(name))
         .map_err(|error| tr_args("library.remove_failed", &[("error", &error)]))
+}
+
+/// 这一本是不是设置里下载的（看文件在不在下载目录，不看在线清单：断网时也认得出）。
+pub fn downloaded(kind: Kind, stem: &str) -> bool {
+    kind.downloaded_dir()
+        .is_some_and(|downloads| locate(kind, stem).is_ok_and(|(dir, _)| dir == downloads))
 }
 
 /// 用户目录里的一本在哪：(所在目录, 文件)。

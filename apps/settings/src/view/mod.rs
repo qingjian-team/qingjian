@@ -78,7 +78,7 @@ pub fn view(
     ui.row_icons(move |title| icons::row_icon(current, title));
     let sidebar = sidebar::sidebar(ui, &page)?;
     let content = content::content(ui, &page)?;
-    let (direction, mut children) = if look == Look::Fluent {
+    let (direction, children) = if look == Look::Fluent {
         let bar = titlebar::titlebar(ui, &page)?;
         let body = ui.scene().node(
             Style {
@@ -104,7 +104,8 @@ pub fn view(
     if let Some(popup) = settings.menu
         && let Some(menu) = parts::menus::menu(ui, &page, popup, (width as f32, height as f32))?
     {
-        children.push(menu);
+        // 菜单挂在浮层队列末尾，盖在当前页打开的弹窗之上（如短语弹窗里的候选位置下拉）
+        ui.overlay(menu);
     }
     let root = ui.scene().node(
         Style {
@@ -120,16 +121,42 @@ pub fn view(
     )?;
     let key = ui.key("root");
     let menu_open = settings.menu.is_some();
-    let dialog_open = settings.phrase.is_some();
+    let modal_open = settings.phrase.is_some()
+        || settings.phrase_delete_confirm.is_some()
+        || settings.learned_delete_confirm.is_some()
+        || settings.learned_clear_confirm
+        || settings.blocked_delete_confirm.is_some()
+        || settings.gloss_delete_confirm.is_some()
+        || settings.remove_confirm.is_some();
+    // 没存成的那一行还开着、焦点又不在它上面时，Esc 先放弃它
+    let inline_cancel = if settings.blocked_edit.is_some() {
+        Some(Message::CancelBlockedInline)
+    } else if settings.gloss_edit.is_some() {
+        Some(Message::CancelGlossInline)
+    } else {
+        None
+    };
+    let text_focused = ui.text_focused();
     ui.interact(
         root,
         key,
         Interact::new().on_key(move |press| {
+            // 弹窗与菜单的 Esc 由它们自己接；菜单的锚点不在这一页、没画出来时在这里收掉
             if menu_open && press.key == KeyCode::Escape {
                 return Some(Message::CloseMenu);
             }
-            if dialog_open && press.key == KeyCode::Escape {
-                return Some(Message::ClosePhrase);
+            if press.key == KeyCode::Escape && inline_cancel.is_some() {
+                return inline_cancel.clone();
+            }
+            if !text_focused
+                && !menu_open
+                && !modal_open
+                && press.modifiers.command
+                && !press.modifiers.alt
+                && !press.modifiers.shift
+                && matches!(&press.key, KeyCode::Character(ch) if ch.eq_ignore_ascii_case("z"))
+            {
+                return Some(Message::Undo);
             }
             let close = press.key == KeyCode::Escape
                 || (press.modifiers.command && press.key == KeyCode::Character("w".to_owned()));
@@ -159,7 +186,7 @@ pub fn index(settings: &Settings) -> Vec<Entry> {
             page: id,
             key: None,
             title: id.label().to_owned(),
-            detail: None,
+            detail: id.description().map(str::to_owned),
             keywords: Vec::new(),
             region: None,
         });
@@ -190,8 +217,15 @@ fn page_children(
         PageId::Language => pages::language::language(ui, page)?,
         PageId::Appearance => pages::appearance::appearance(ui, page)?,
         PageId::Shortcuts => pages::shortcuts::shortcuts(ui, page)?,
+        PageId::Words => pages::words::words(ui, page)?,
         PageId::Phrases => pages::phrases::phrases(ui, page)?,
+        PageId::Learned => pages::learned::learned(ui, page)?,
+        PageId::Blocked => pages::blocked::blocked(ui, page)?,
         PageId::Dictionaries => pages::dictionaries::dictionaries(ui, page)?,
+        PageId::MoreDicts => pages::more_dicts::more_dicts(ui, page)?,
+        PageId::Glossaries => pages::glossaries::glossaries(ui, page)?,
+        PageId::ChineseGloss => pages::chinese_gloss::chinese_gloss(ui, page)?,
+        PageId::Codes => pages::codes::codes(ui, page)?,
         PageId::Cloud => pages::cloud::cloud(ui, page)?,
         PageId::Stats => pages::stats::stats(ui, page)?,
         PageId::Vocabulary => pages::vocabulary::vocabulary(ui, page)?,
@@ -205,4 +239,67 @@ fn page_children(
 fn content_width(look: Look, window: f32) -> f32 {
     let width = window - sidebar::width(look) - content::padding(look) * 2.0;
     content::max_width(look).map_or(width, |max| width.min(max))
+}
+
+#[cfg(test)]
+mod tests {
+    use bamboo_slip::{App, Event, FontLibrary, Interaction, Key, TextPainter, Ui};
+
+    use super::{parts, view};
+    use crate::message::{Message, Popup};
+    use crate::page_id::PageId;
+    use crate::settings::Settings;
+
+    #[test]
+    fn menu_opened_inside_dialog_sits_above_dialog_overlay() {
+        let dir = std::env::temp_dir().join(format!("qingjian-dialog-menu-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("config.toml");
+        std::fs::write(&config, "").unwrap();
+        let mut settings = Settings::load(config);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        settings.update(Message::Page(PageId::Phrases));
+        settings.update(Message::OpenPhrase(None));
+
+        let mut interaction = Interaction::new();
+        let mut text = TextPainter::new(FontLibrary::system("zh-CN").unwrap());
+        let size = (960, 720);
+
+        let rebuild = |settings: &Settings,
+                       interaction: &mut Interaction<Message>,
+                       text: &mut TextPainter| {
+            let mut ui = Ui::new(interaction);
+            let root = view(&mut ui, settings, 1.0, size).unwrap();
+            ui.attach_overlays(root).unwrap();
+            let (mut scene, elements) = ui.finish();
+            scene.layout(root, text).unwrap();
+            interaction.attach(&scene, root, elements).unwrap();
+        };
+
+        // 第一帧：弹窗先布局，记录「候选位置」按钮的矩形
+        rebuild(&settings, &mut interaction, &mut text);
+        assert!(
+            interaction
+                .rect(Key::ROOT.child(parts::menus::anchor(Popup::PhrasePosition)))
+                .is_some()
+        );
+
+        // 第二帧：打开「候选位置」菜单，确认第 1 项（原本被弹窗盖住）能被命中并选中
+        settings.update(Message::OpenMenu(Popup::PhrasePosition));
+        rebuild(&settings, &mut interaction, &mut text);
+        let (x, y, w, h) = interaction
+            .rect(Key::ROOT.child("menu").child(0_usize))
+            .expect("候选位置菜单第 1 项应已渲染");
+        interaction.handle(&Event::PointerMoved {
+            x: x + w / 2.0,
+            y: y + h / 2.0,
+        });
+        interaction.handle(&Event::PointerDown);
+        let msgs = interaction.handle(&Event::PointerUp).messages;
+        assert!(
+            matches!(msgs.as_slice(), [Message::SetPhrasePosition(None)]),
+            "点击菜单第 1 项应命中菜单而非被弹窗遮挡，实际收到: {msgs:?}"
+        );
+    }
 }

@@ -94,7 +94,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     .backdrop(backdrop)
     .custom_titlebar(look == bamboo_slip::Look::Fluent)
     .unified_titlebar(look == bamboo_slip::Look::Mac);
-    options.min_size = (640.0, 420.0);
+    options.min_size = view::look::min_window_size(look);
     options.locale = qingjian_platform::glyph_locale::ui_glyph_locale().to_owned();
     run_window(settings, options)?;
     Ok(())

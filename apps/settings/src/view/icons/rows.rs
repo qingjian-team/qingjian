@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::page_id::PageId;
 
 /// （页，行标题的文案键，图标名）。文案带参数（`{key}`）的按参数前后的字比。
-const ROWS: [(PageId, &str, &str); 91] = [
+const ROWS: [(PageId, &str, &str); 99] = [
     (PageId::Input, "input.pinyin", "keyboard"),
     (PageId::Input, "input.zero_initial_abbreviation", "abc"),
     (PageId::Input, "input.hold_selections", "pages"),
@@ -19,6 +19,7 @@ const ROWS: [(PageId, &str, &str); 91] = [
     (PageId::Input, "input.auto_phrase", "sparkle"),
     (PageId::Input, "input.spelling_correction", "spell"),
     (PageId::Input, "input.aux_enabled", "filter"),
+    (PageId::Input, "words.codes", "grid"),
     (PageId::Candidates, "candidates.page_size", "list"),
     (PageId::Candidates, "candidates.numpad_digit", "calc"),
     (PageId::Candidates, "candidates.translation", "globe"),
@@ -29,12 +30,7 @@ const ROWS: [(PageId, &str, &str); 91] = [
         "candidates.english_pronunciation",
         "speaker",
     ),
-    (PageId::Candidates, "candidates.chinese_gloss", "doc"),
-    (
-        PageId::Candidates,
-        "candidates.chinese_gloss_clear_section",
-        "trash",
-    ),
+    (PageId::Candidates, "candidates.gloss", "quote"),
     (PageId::Candidates, "candidates.show_tones", "wave"),
     (PageId::Candidates, "candidates.emoji", "smile"),
     (PageId::Candidates, "candidates.kaomoji", "phrases"),
@@ -94,6 +90,14 @@ const ROWS: [(PageId, &str, &str); 91] = [
     (PageId::Shortcuts, "shortcuts.select_second", "keyboard"),
     (PageId::Shortcuts, "shortcuts.select_third", "keyboard"),
     (PageId::Shortcuts, "shortcuts.separator", "keyboard"),
+    (PageId::Words, "page.phrases", "phrases"),
+    (PageId::Words, "words.learned", "clock"),
+    (PageId::Words, "words.blocked", "filter"),
+    (PageId::Words, "words.dicts", "book"),
+    (PageId::Words, "words.more", "download"),
+    (PageId::Words, "words.glossaries", "globe"),
+    (PageId::Words, "words.gloss", "quote"),
+    (PageId::Words, "words.codes", "grid"),
     (PageId::Phrases, "phrases.system_replacements", "text"),
     (PageId::Cloud, "cloud.enabled", "cloud"),
     (PageId::Cloud, "cloud.base_url", "link"),
@@ -131,12 +135,12 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &[u8]); 48] = sources!(
-    "abc", "bold", "brackets", "calc", "clock", "cloud", "comma", "doc", "download", "edit",
-    "filter", "flask", "folder", "globe", "grid", "info", "keyboard", "lang", "layout", "link",
-    "list", "lock", "log", "menubar", "motion", "omega", "pages", "phrases", "pill", "plus",
-    "quote", "refresh", "right", "search", "shift", "smile", "sort", "space", "sparkle", "speaker",
-    "spell", "sun", "sync", "text", "textsize", "trash", "wave", "window",
+const SOURCES: [(&str, &[u8]); 49] = sources!(
+    "abc", "bold", "book", "brackets", "calc", "clock", "cloud", "comma", "doc", "download",
+    "edit", "filter", "flask", "folder", "globe", "grid", "info", "keyboard", "lang", "layout",
+    "link", "list", "lock", "log", "menubar", "motion", "omega", "pages", "phrases", "pill",
+    "plus", "quote", "refresh", "right", "search", "shift", "smile", "sort", "space", "sparkle",
+    "speaker", "spell", "sun", "sync", "text", "textsize", "trash", "wave", "window",
 );
 
 /// 第一次用时解析全部图标。

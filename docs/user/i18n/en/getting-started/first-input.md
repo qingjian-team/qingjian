@@ -17,7 +17,7 @@ You can change the switch key or turn English mode off entirely; see [Chinese an
 
 While you type pinyin, the candidate window appears below the cursor: the top line shows the pinyin you've typed (split into syllables automatically), the candidates are below it, and the page number is at the bottom right. By default it's vertical with 9 candidates per page; both can be changed in Settings, see [Appearance and themes](../personalize/appearance.md).
 When a string of pinyin can be split more than one way, it's split according to the reading of the highlighted candidate: `ganga` shows as `gan'ga` when 尴尬 is highlighted and as `gang'a` when 刚啊 is highlighted.
-The smaller, lighter column to the right of the candidates is the gloss; see [Glosses beside candidates](../learning/translation.md).
+The smaller, lighter column to the right of the candidates (below them in a horizontal list) is the gloss; see [Glosses beside candidates](../learning/translation.md).
 
 ## Picking words and paging
 

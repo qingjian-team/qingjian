@@ -69,7 +69,7 @@ fn dim(color: Color, percent: u16) -> Color {
 
 /// 左上角返回箭头：按看过的页倒着退；没有上一页时变灰且不响应点击，不隐藏免得标题左右跳。
 fn back_button(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    let enabled = !page.settings.back.is_empty();
+    let enabled = !page.settings.back.is_empty() || page.settings.page.parent().is_some();
     let key = ui.key(BACK_KEY);
     let state = ui.state(key);
     let colors = &page.theme.colors;

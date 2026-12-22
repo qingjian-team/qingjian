@@ -10,7 +10,7 @@ description: 青简输入法使用文档：安装、打字、学语言、个性�
 - **多种打法**：全拼、九套双拼、大千注音、五笔与辅码，见 [拼音方案与模糊音](input/fuzzy-and-shuangpin.md)、[五笔与混输](input/wubi.md)。
 - **记住你的习惯**：选过的词、自己造的词与常用的搭配会排到前面，见 [输入习惯](personalize/habits.md)。
 - **电脑与手机互传**：在同一网络的设备之间同步复制的文字和图片，不经过服务器，见 [局域网同步剪贴板](personalize/clipboard-sync.md)。
-- **候选旁的译词**：候选右侧可附一条所学语言的译词，见 [候选旁的译词](learning/translation.md)。
+- **候选旁的译词**：候选可附一条所学语言的译词，见 [候选旁的译词](learning/translation.md)。
 
 | 平台 | 安装 |
 |---|---|

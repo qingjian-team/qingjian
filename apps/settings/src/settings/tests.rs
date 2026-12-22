@@ -74,7 +74,7 @@ fn auto_phrase_controls_write_shared_settings_and_are_searchable() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
-/// 设置开着时候选右键往配置里加的屏蔽词，在设置页再加、再删一条之后还在。
+/// 设置开着时候选右键往配置里加的屏蔽词，在设置页再删一条之后还在。
 #[test]
 fn blocked_words_keep_entries_added_outside_the_settings_page() {
     use crate::message::Message;
@@ -84,7 +84,7 @@ fn blocked_words_keep_entries_added_outside_the_settings_page() {
     let mut settings = Settings::load(path.clone());
     let added_by_menu = ["优惠券".to_owned(), "代金券".to_owned()];
     Config::set_array(&path, "dictionaries", "blocked", &added_by_menu).unwrap();
-    settings.update(Message::BlockWord("优惠券".to_owned(), false));
+    settings.update(Message::DeleteBlockedDirect(vec![0]));
     assert_eq!(
         Config::load(&path).unwrap().dictionaries.blocked,
         ["代金券"]
@@ -123,6 +123,58 @@ fn per_theme_font_migrates_legacy_and_remembers_each_theme() {
 
     settings.update(Message::set("general", "theme", "sakura"));
     assert_eq!(settings.config.active_font(), "");
+
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+/// 下一级页的前进后退按浏览历史走；搜索索引能搜到下一级页与里面的设置项，且不重复列总页导航行。
+#[test]
+fn words_subpages_support_history_and_search() {
+    use crate::message::Message;
+    use crate::page_id::PageId;
+    use bamboo_slip::App;
+
+    let path = temp_config("words-subpages", "");
+    let mut settings = Settings::load(path.clone());
+
+    assert_eq!(PageId::Phrases.parent(), Some(PageId::Words));
+    assert_eq!(PageId::Dictionaries.parent(), Some(PageId::Words));
+    assert_eq!(PageId::ChineseGloss.parent(), Some(PageId::Words));
+    assert_eq!(PageId::Words.parent(), None);
+
+    // 浏览历史：Input -> Words -> Phrases -> Back(Words) -> Forward(Phrases)
+    settings.update(Message::Page(PageId::Words));
+    settings.update(Message::Page(PageId::Phrases));
+    assert_eq!(settings.page, PageId::Phrases);
+    settings.update(Message::Back);
+    assert_eq!(settings.page, PageId::Words);
+    settings.update(Message::Forward);
+    assert_eq!(settings.page, PageId::Phrases);
+
+    // 历史为空时在下一级页点返回，回到上级总页
+    settings.back.clear();
+    settings.forward.clear();
+    settings.update(Message::Back);
+    assert_eq!(settings.page, PageId::Words);
+    settings.update(Message::Forward);
+    assert_eq!(settings.page, PageId::Phrases);
+
+    // 搜索索引包含下一级页本身与页内项，但不把总页上的入口行重复登记
+    let index = crate::view::index(&settings);
+    let phrases_hits: Vec<_> = index
+        .iter()
+        .filter(|entry| entry.title == PageId::Phrases.label())
+        .collect();
+    assert_eq!(phrases_hits.len(), 1);
+    assert_eq!(phrases_hits[0].page, PageId::Phrases);
+    assert!(
+        index
+            .iter()
+            .any(|entry| entry.page == PageId::ChineseGloss && entry.key.is_none())
+    );
+    assert!(index.iter().any(|entry| {
+        entry.page == PageId::Dictionaries && entry.title == crate::i18n::tr("dictionaries.import")
+    }));
 
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }

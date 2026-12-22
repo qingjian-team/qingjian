@@ -216,7 +216,7 @@ fn plain_tsv_imports_weights_positions_and_comments() {
     assert_eq!(skipped.len(), 2);
     assert_eq!(skipped[0], "第 8 行「没码」：文字与输入码之间要用 Tab 隔开");
     assert!(
-        skipped[1].starts_with("第 12 行「⑪」：输入码须为 1–") && skipped[1].contains("不能带数字"),
+        skipped[1].starts_with("第 12 行「⑪」：输入码须为 1–") && skipped[1].contains("个小写字母"),
         "{}",
         skipped[1]
     );
