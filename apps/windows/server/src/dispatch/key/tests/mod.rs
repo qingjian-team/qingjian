@@ -1,6 +1,6 @@
 //! Tab 与分页的三端约定；直接注入整句补全状态，不接云服务。
 use crate::dispatch::{Router, RouterConfig};
-use qingjian_core::{CustomPhrase, Engine};
+use qingjian_core::{CustomPhrase, Engine, ModeKeys};
 use qingjian_dictionary::{Dictionary, WordList};
 use qingjian_platform::AppsConfig;
 use qingjian_platform::protocol::{
@@ -389,6 +389,33 @@ fn chinese_minus_equals_fall_back_to_characters_at_page_edges() {
         (KeyOutcome::Consumed, None, 0)
     );
     assert_eq!(r.engine.composition().text(), "qq");
+}
+
+/// 英文模式下问字、表达式的模式键是普通字母：`un` 是英文词的开头，不拆字；`?` 问字与中文模式的 `u` 不受影响（#1353）。
+#[test]
+fn mode_keys_are_plain_letters_in_english_mode() {
+    let mut router = router(5);
+    let normal = KeyModifiers::default();
+    let english = KeyModifiers {
+        english_mode: true,
+        ..normal
+    };
+    for word in ["under", "version", "input"] {
+        compose(&mut router, word, english);
+        assert!(router.engine.english_mode(), "{word}");
+        assert!(!router.engine.question_mode() && !router.engine.expression_mode());
+        assert_eq!(key(&mut router, 13, None, english).1.as_deref(), Some(word));
+    }
+
+    router.engine.set_mode_keys(ModeKeys {
+        question_mark: true,
+        ..ModeKeys::default()
+    });
+    compose(&mut router, "?un", english);
+    assert!(router.engine.question_mode());
+    key(&mut router, 27, None, english);
+    compose(&mut router, "un", normal);
+    assert!(router.engine.question_mode());
 }
 
 mod grid;

@@ -225,3 +225,30 @@ fn zhuyin_numpad_digits_and_ctrl_punctuation_avoid_conflicts() {
         Some("你")
     );
 }
+
+/// 英文模式下问字、表达式的模式键是普通字母：`un` 是英文词的开头，不拆字；`?` 问字与中文模式的 `u` 不受影响（#1353）。
+#[test]
+fn mode_keys_are_plain_letters_in_english_mode() {
+    let mut router = router(5);
+    let normal = KeyModifiers::default();
+    let english = KeyModifiers {
+        english_mode: true,
+        ..normal
+    };
+    for word in ["under", "version", "input"] {
+        compose(&mut router, word, english);
+        assert!(router.engine.english_mode(), "{word}");
+        assert!(!router.engine.question_mode() && !router.engine.expression_mode());
+        assert_eq!(key(&mut router, 13, None, english).1.as_deref(), Some(word));
+    }
+
+    router.engine.set_mode_keys(ModeKeys {
+        question_mark: true,
+        ..ModeKeys::default()
+    });
+    compose(&mut router, "?un", english);
+    assert!(router.engine.question_mode());
+    key(&mut router, 27, None, english);
+    compose(&mut router, "un", normal);
+    assert!(router.engine.question_mode());
+}

@@ -402,6 +402,25 @@ fn english_min_position_moves_attached_emoji_with_english_word() {
     assert_eq!(all[3], "🇨🇳", "英文附属 emoji 应紧跟英文词一起挪位: {all:?}");
 }
 
+/// 英文模式下 `u` / `v` 开头的词照常给英文候选，切回中文模式同一串仍是问字、表达式。
+#[test]
+fn english_mode_treats_mode_keys_as_letters() {
+    let words = WordList::parse("under\tunder\t900\nversion\tversion\t500\n").unwrap();
+    let mut engine = engine().with_english(words);
+    engine.set_english_mode(true);
+    engine.set_input("un");
+    assert!(!engine.question_mode());
+    assert_eq!(texts_of(&engine), ["under"]);
+    engine.set_input("ver");
+    assert!(!engine.expression_mode());
+    assert_eq!(texts_of(&engine), ["version"]);
+
+    engine.set_english_mode(false);
+    assert!(engine.expression_mode());
+    engine.set_input("un");
+    assert!(engine.question_mode());
+}
+
 #[test]
 fn english_mode_suggests_from_the_word_list_and_keeps_the_typed_text() {
     let words = WordList::parse(

@@ -42,14 +42,20 @@ impl QingjianInputController {
             && c == QUESTION_PREFIX
             && host::with(|h| h.engine.takes_question_mark()).unwrap_or(false)
         {
-            host::with(|h| h.engine.push(c));
+            host::with(|h| {
+                h.engine.set_english_mode(false);
+                h.engine.push(c);
+            });
             self.refresh(client);
             return true;
         }
         // 双拼下 Shift+V / Shift+U 进表达式 / 问字模式（全拼下的 v / u 被音节占了）
         if !composing && !english && host::with(|h| h.engine.takes_mode_letter(c)).unwrap_or(false)
         {
-            host::with(|h| h.engine.push(c));
+            host::with(|h| {
+                h.engine.set_english_mode(false);
+                h.engine.push(c);
+            });
             self.refresh(client);
             return true;
         }
