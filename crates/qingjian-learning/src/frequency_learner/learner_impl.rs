@@ -411,6 +411,8 @@ impl Learner for FrequencyLearner {
     }
 
     fn demote(&mut self, input: &str, text: &str) {
+        self.tick();
+        let now = self.today.get();
         let count = self
             .demoted
             .entry(input.to_owned())
@@ -418,6 +420,8 @@ impl Learner for FrequencyLearner {
             .entry(text.to_owned())
             .or_default();
         *count = (*count + 1).min(MAX_DEMOTION);
+        self.demoted_days
+            .insert((input.to_owned(), text.to_owned()), now);
         self.demoted_dirty = true;
         tracing::debug!(input, text, times = *count, "降权");
     }
@@ -429,6 +433,10 @@ impl Learner for FrequencyLearner {
         let removed = texts.remove(text).is_some();
         if texts.is_empty() {
             self.demoted.remove(input);
+        }
+        if removed {
+            self.demoted_days
+                .remove(&(input.to_owned(), text.to_owned()));
         }
         self.demoted_dirty |= removed;
         removed
@@ -443,7 +451,10 @@ impl Learner for FrequencyLearner {
         if text.is_empty() {
             return false;
         }
+        self.tick();
+        let now = self.today.get();
         let inserted = self.cloud_blocked.insert(text.to_owned());
+        self.cloud_blocked_days.insert(text.to_owned(), now);
         self.cloud_blocked_dirty |= inserted;
         if inserted {
             tracing::debug!(text, "cloud prediction blocked");
@@ -476,6 +487,8 @@ impl Learner for FrequencyLearner {
         let Some(path) = self.path.clone() else {
             return;
         };
+        // 写盘前先合并另一进程（如设置程序）的删改与清空，防止本地旧内存盖掉外部操作。
+        let _ = self.sync_from_disk();
         self.tick();
         if self.dirty {
             match self.save_to(&path) {
@@ -579,5 +592,13 @@ impl Learner for FrequencyLearner {
                 }
             }
         }
+        // 有没存上的就不更新基线：基线说「已同步」而磁盘上没有，下次同步会当成对方删的
+        if !self.has_unsaved() {
+            self.capture_sync();
+        }
+    }
+
+    fn refresh(&mut self) -> bool {
+        self.sync_from_disk()
     }
 }

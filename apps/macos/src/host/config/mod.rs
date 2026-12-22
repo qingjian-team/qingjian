@@ -326,6 +326,7 @@ impl Host {
         }
         self.reload_aux_codes_if_changed();
         self.reload_chinese_glossary_if_changed(false);
+        self.engine.refresh_learning();
         if code_word_files() != self.code_word_files {
             let config = self.settings.config().clone();
             self.apply_scheme(&config);

@@ -4264,6 +4264,7 @@ dependencies = [
  "jiff",
  "qingjian-core",
  "qingjian-dictionary",
+ "qingjian-format",
  "qingjian-translate",
  "serde",
  "serde_json",

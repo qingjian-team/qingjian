@@ -242,6 +242,10 @@ impl Learner for MutedLearner {
     fn flush(&mut self) {
         self.inner.flush();
     }
+
+    fn refresh(&mut self) -> bool {
+        self.inner.refresh()
+    }
 }
 
 #[cfg(test)]

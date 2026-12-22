@@ -337,6 +337,17 @@ impl Engine {
         self.translator.flush();
     }
 
+    /// 轮询磁盘上学习数据是否被设置程序等外部进程修改（删除、导入、清空）；有变化时合并进内存并作废候选缓存。
+    pub fn refresh_learning(&mut self) -> bool {
+        if self.learner.refresh() {
+            self.forget_span_cache();
+            *self.correction_cache.borrow_mut() = None;
+            true
+        } else {
+            false
+        }
+    }
+
     /// 词库 / 用户词 / 学习数据或影响查词的开关（模糊音、辅码）变了，整句格子候选全部作废；
     /// 留着等知意分数的重排前快照也是按旧格子算的，一并作废。
     pub(super) fn forget_span_cache(&self) {

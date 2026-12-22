@@ -50,6 +50,44 @@ impl CodeWords {
         self.words.keys().any(|(_, word)| word == text)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.words
+            .iter()
+            .map(|((scheme, text), code)| (scheme.as_str(), text.as_str(), code.as_str()))
+    }
+
+    pub fn get(&self, scheme: &str, text: &str) -> Option<&str> {
+        self.words
+            .get(&(scheme.to_owned(), text.to_owned()))
+            .map(String::as_str)
+    }
+
+    pub fn remove(&mut self, scheme: &str, text: &str) -> Option<String> {
+        let removed = self.words.remove(&(scheme.to_owned(), text.to_owned()))?;
+        self.rebuild(scheme);
+        self.dirty = true;
+        Some(removed)
+    }
+
+    pub fn clear(&mut self) {
+        self.words.clear();
+        self.tables.clear();
+        self.dirty = false;
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::from("# 青简形码用户词：方案\t词\t编码\n");
+        for ((scheme, text), code) in &self.words {
+            out.push_str(scheme);
+            out.push('\t');
+            out.push_str(text);
+            out.push('\t');
+            out.push_str(code);
+            out.push('\n');
+        }
+        out
+    }
+
     pub fn learn(&mut self, scheme: &str, text: &str, code: &str) {
         if !valid(scheme, text, code) {
             return;

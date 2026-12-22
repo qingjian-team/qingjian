@@ -28,6 +28,9 @@ pub enum Kind {
 
     /// 词级三元语言模型（`qingjian-lm::TrigramModel`，扩展名 `.qjm`）。
     TrigramModel = 9,
+
+    /// 输入习惯导入导出包（`qingjian-learning::FrequencyLearner`，扩展名 `.qjz`）。
+    LearnedHabits = 10,
 }
 
 impl Kind {
@@ -42,6 +45,7 @@ impl Kind {
             7 => Self::AuxCodeTable,
             8 => Self::CodeTable,
             9 => Self::TrigramModel,
+            10 => Self::LearnedHabits,
             _ => return None,
         })
     }

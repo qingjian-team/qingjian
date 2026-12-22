@@ -1,6 +1,10 @@
+mod external;
+
 use foldhash::{HashMap, HashMapExt};
 
 use super::{Context, Interpolation, MAX_USER_TRANSITIONS, SENTENCE_START};
+
+pub use external::{WordTransitions, merge_synced_count};
 
 /// 个人 n-gram：用户上屏过的词序列计数（二元 + 三元），随上屏在线更新，进整句转换与词级排序的打分。
 ///
