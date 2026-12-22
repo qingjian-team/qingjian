@@ -22,3 +22,4 @@ pub use preedit::Preedit;
 pub use row::Row;
 pub use view::MenuHandlers;
 pub use window::CandidateWindow;
+pub(crate) use window::{POPUP_MENU_LEVEL, level_for_client};

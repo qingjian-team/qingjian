@@ -68,10 +68,14 @@ impl CandidateView {
         if items.is_empty() {
             return;
         }
-        let Some(screen) = self.window().and_then(|window| window.screen()) else {
+        let Some(window) = self.window() else {
             return;
         };
-        tracing::debug!(offset, "候选右键菜单");
+        let Some(screen) = window.screen() else {
+            return;
+        };
+        let level = window.level().saturating_add(1);
+        tracing::debug!(offset, level, "候选右键菜单");
         let mtm = MainThreadMarker::from(self);
         let dark = self.is_dark();
         let mut menu = self.ivars().menu.borrow_mut();
@@ -81,6 +85,7 @@ impl CandidateView {
             NSEvent::mouseLocation(),
             screen.visibleFrame(),
             dark,
+            level,
             Rc::new(move |id| pick(offset, id)),
         );
     }

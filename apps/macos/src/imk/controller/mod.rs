@@ -139,13 +139,16 @@ define_class!(
                         unsafe { msg_send![sender, overrideKeyboardWithKeyboardNamed: &*layout] };
                 }
                 // 用户要往 [apps] 里加应用时，从这条日志抄 bundle identifier；排查应用兼容问题也靠它，所以缺省级别就记
-                let bundle = sender.and_then(|s| TextClient::new(s).bundle_identifier());
+                let client = sender.map(TextClient::new);
+                let bundle = client.and_then(|c| c.bundle_identifier());
+                let client_level = client.and_then(|c| c.window_level());
                 if let Some(bundle) = &bundle {
-                    tracing::info!(%bundle, "active application");
+                    tracing::info!(%bundle, ?client_level, "active application");
                 }
                 host::with(|h| {
                     h.engine.set_application(bundle.clone());
                     h.engine.enter_input_box();
+                    h.set_client_window_level(client_level);
                     h.refresh_text_replacements();
                     h.reload_config_if_changed();
                     h.mode_switch.reset();
@@ -210,6 +213,7 @@ define_class!(
                 host::with(|h| {
                     h.cancel_prediction();
                     h.window.hide();
+                    h.set_client_window_level(None);
                     h.indicator.deactivate();
                     h.watch.stop();
                     h.mode_switch.reset();

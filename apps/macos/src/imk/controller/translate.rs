@@ -19,7 +19,9 @@ impl QingjianInputController {
             // 分不清是没选还是应用不给读（不少 Electron 应用不支持），两种情况都提示一下，键吞掉
             tracing::debug!("没有选中的文字，或应用不支持读选区");
             let anchor = client.caret_rect();
+            let client_level = client.window_level();
             host::with(|h| {
+                h.set_client_window_level(client_level);
                 h.show_notice(
                     "没有选中的文字，或这个应用不支持读取选区（最多 500 字）",
                     anchor,
@@ -29,8 +31,10 @@ impl QingjianInputController {
         };
         // 光标位置先在借用之外取好：取的过程会等应用回话，期间别的 IMK 回调可能重入
         let anchor = client.caret_rect();
+        let client_level = client.window_level();
         let sent = host::with(|h| {
             h.anchor = anchor;
+            h.set_client_window_level(client_level);
             h.engine.request_translation(&text).is_some()
         })
         .unwrap_or(false);

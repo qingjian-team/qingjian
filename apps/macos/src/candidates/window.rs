@@ -17,7 +17,26 @@ use super::theme::Theme;
 use super::view::{CandidateView, ClickHandler, PanelMouseHandler};
 
 /// `kCGPopUpMenuWindowLevel`：浮在普通窗口和浮动面板之上，与系统输入法候选框同级。
-pub(super) const POPUP_MENU_LEVEL: NSWindowLevel = 101;
+pub(crate) const POPUP_MENU_LEVEL: NSWindowLevel = 101;
+
+/// 候选窗高于高层级客户端窗口时的抬升余量：覆盖浮窗本体及同应用附带工具栏
+/// （如 Snipaste 102/103、Snow Shot 1000/1002）。
+const CLIENT_LEVEL_OFFSET: NSWindowLevel = 10;
+
+/// 上限比 `kCGMaximumWindowLevel`（`i32::MAX - 16`）低 1 层，留给候选右键菜单（`level + 1`）。
+const MAX_CANDIDATE_LEVEL: NSWindowLevel = (i32::MAX - 16 - 1) as NSWindowLevel;
+
+/// 根据当前输入客户端的窗口层级计算候选窗目标层级：
+/// 普通应用保持 `POPUP_MENU_LEVEL`（101），高层级浮窗（截图工具、悬浮词典等）动态抬升至其上方，
+/// 离开高层级浮窗后自然回落到 101。
+pub(crate) fn level_for_client(client_level: Option<NSWindowLevel>) -> NSWindowLevel {
+    match client_level {
+        Some(level) => level
+            .saturating_add(CLIENT_LEVEL_OFFSET)
+            .clamp(POPUP_MENU_LEVEL, MAX_CANDIDATE_LEVEL),
+        None => POPUP_MENU_LEVEL,
+    }
+}
 
 /// 候选窗口与光标行之间的间隙。
 const CARET_GAP: f64 = 4.0;
@@ -37,6 +56,9 @@ pub struct CandidateWindow {
 
     /// 当前外观（跟随系统时为 `None`）；换面板时要重设。
     appearance: Option<Retained<NSAppearance>>,
+
+    /// 当前面板层级（默认 `POPUP_MENU_LEVEL`）；换面板时要沿用。
+    level: NSWindowLevel,
 
     /// 双拼键位提示，跟着候选窗显示与收起。
     key_hint: KeyHintPanel,
@@ -58,12 +80,13 @@ impl CandidateWindow {
     pub fn new(mtm: MainThreadMarker) -> Self {
         let view = CandidateView::new(mtm, Theme::system_default());
         let backdrop = Backdrop::new(mtm, &view);
-        let panel = build_panel(mtm, backdrop.container());
+        let panel = build_panel(mtm, backdrop.container(), POPUP_MENU_LEVEL);
         Self {
             panel,
             view,
             backdrop,
             appearance: None,
+            level: POPUP_MENU_LEVEL,
             key_hint: KeyHintPanel::new(mtm),
             last_anchor: None,
             reverse_above: false,
@@ -167,7 +190,7 @@ impl CandidateWindow {
         }
         let frame = self.panel.frame();
         self.panel.orderOut(None);
-        let panel = build_panel(self.mtm, self.backdrop.container());
+        let panel = build_panel(self.mtm, self.backdrop.container(), self.level);
         panel.setAppearance(self.appearance.as_deref());
         panel.setHasShadow(!self.view.uses_bitmap());
         panel.setIgnoresMouseEvents(false);
@@ -194,6 +217,17 @@ impl CandidateWindow {
         self.panel.setAppearance(appearance.as_deref());
         self.key_hint.set_appearance(appearance.clone());
         self.appearance = appearance;
+    }
+
+    /// 更新候选窗及双拼键位提示窗的层级。
+    pub fn set_level(&mut self, level: NSWindowLevel) {
+        if self.level == level {
+            return;
+        }
+        tracing::debug!(from = self.level, to = level, "候选窗口层级变更");
+        self.level = level;
+        self.panel.setLevel(level);
+        self.key_hint.set_level(level);
     }
 
     /// 键位提示窗口的不透明度（0–1）。
@@ -315,7 +349,7 @@ impl CandidateWindow {
 
 /// 建一块面板并把内容视图装进去：无边框、不抢焦点、透明背景带系统阴影（用青简渲染器时再关）、
 /// 接收鼠标但不激活应用，候选的两种绘制路径都支持点击与右键菜单。
-fn build_panel(mtm: MainThreadMarker, view: &NSView) -> Retained<NSPanel> {
+fn build_panel(mtm: MainThreadMarker, view: &NSView, level: NSWindowLevel) -> Retained<NSPanel> {
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         mtm.alloc::<NSPanel>(),
         NSRect::new(NSPoint::ZERO, NSSize::new(200.0, 100.0)),
@@ -333,7 +367,7 @@ fn build_panel(mtm: MainThreadMarker, view: &NSView) -> Retained<NSPanel> {
     panel.setCollectionBehavior(collection_behavior());
     // 不要 setFloatingPanel(true)：它会把层级改回 NSFloatingWindowLevel（3），全屏应用的 Space 里就看不见了；
     // 层级最后设，别被前面任何一项覆盖
-    panel.setLevel(POPUP_MENU_LEVEL);
+    panel.setLevel(level);
     panel.setContentView(Some(view));
     panel
 }
@@ -405,10 +439,45 @@ fn should_reverse_above(
 
 #[cfg(test)]
 mod tests {
+    use objc2_app_kit::NSWindowLevel;
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use qingjian_platform::LayoutMode;
 
-    use super::{CARET_GAP, place_in_screen, should_reverse_above};
+    use super::{
+        CARET_GAP, MAX_CANDIDATE_LEVEL, POPUP_MENU_LEVEL, level_for_client, place_in_screen,
+        should_reverse_above,
+    };
+
+    #[test]
+    fn level_for_client_keeps_default_for_normal_and_missing_clients() {
+        assert_eq!(level_for_client(None), POPUP_MENU_LEVEL);
+        assert_eq!(level_for_client(Some(0)), POPUP_MENU_LEVEL);
+        assert_eq!(level_for_client(Some(3)), POPUP_MENU_LEVEL);
+        assert_eq!(level_for_client(Some(25)), POPUP_MENU_LEVEL);
+        assert_eq!(level_for_client(Some(91)), POPUP_MENU_LEVEL);
+        assert_eq!(level_for_client(Some(-1000)), POPUP_MENU_LEVEL);
+    }
+
+    #[test]
+    fn level_for_client_elevates_above_screenshot_and_palette_overlays() {
+        // 悬浮面板与截图工具（Snipaste 102/103、Snow Shot 1000/1002）
+        assert_eq!(level_for_client(Some(101)), 111);
+        assert!(level_for_client(Some(102)) > 103);
+        assert!(level_for_client(Some(1000)) > 1002);
+    }
+
+    #[test]
+    fn level_for_client_clamps_extreme_values_without_overflow() {
+        assert_eq!(level_for_client(Some(NSWindowLevel::MIN)), POPUP_MENU_LEVEL);
+        assert_eq!(
+            level_for_client(Some(i32::MAX as NSWindowLevel)),
+            MAX_CANDIDATE_LEVEL
+        );
+        assert_eq!(
+            level_for_client(Some(NSWindowLevel::MAX)),
+            MAX_CANDIDATE_LEVEL
+        );
+    }
 
     #[test]
     fn places_below_when_space_allows_and_above_near_bottom() {

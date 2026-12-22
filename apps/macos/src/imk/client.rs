@@ -4,10 +4,12 @@
 
 use std::cell::Cell;
 
-use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSColor, NSUnderlineColorAttributeName, NSUnderlineStyleAttributeName};
+use objc2::{msg_send, sel};
+use objc2_app_kit::{
+    NSColor, NSUnderlineColorAttributeName, NSUnderlineStyleAttributeName, NSWindowLevel,
+};
 use objc2_foundation::{
     NSAttributedString, NSDictionary, NSNotFound, NSNumber, NSRange, NSRect, NSString,
 };
@@ -149,6 +151,18 @@ impl<'a> TextClient<'a> {
             let _: Option<Retained<NSDictionary>> = msg_send![self.object, attributesForCharacterIndex: 0usize, lineHeightRectangle: &mut rect];
         }
         rect
+    }
+
+    /// 当前输入客户端所在窗口的层级（`IMKTextInput.windowLevel`，协议返回 `CGWindowLevel` / `i32`）。
+    /// 截图工具、悬浮词典等应用会把输入浮窗放在 `kCGPopUpMenuWindowLevel`（101）之上，候选窗据此动态抬升。
+    pub fn window_level(&self) -> Option<NSWindowLevel> {
+        let responds: bool =
+            unsafe { msg_send![self.object, respondsToSelector: sel!(windowLevel)] };
+        if !responds {
+            return None;
+        }
+        let level: i32 = unsafe { msg_send![self.object, windowLevel] };
+        Some(level as NSWindowLevel)
     }
 }
 
