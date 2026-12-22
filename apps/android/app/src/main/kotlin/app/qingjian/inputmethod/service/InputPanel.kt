@@ -30,7 +30,7 @@ import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.theme.Palette
 
 /**
- * 输入法的整块视图：候选条 + 键盘，全面屏适配开着且角上放了键时底下再接一条操作条，否则只让出导航栏的高度（游戏键盘里两样都不要）。
+ * 输入法的整块视图：候选条 + 键盘，手势导航下全面屏适配开着且角上放了键时底下再接一条操作条，否则只让出导航栏的高度（游戏键盘里两样都不要）。
  * 面板（[PanelKind]）盖在候选条与键盘那一整块上，高度跟键盘走；底下的键盘留着占位，关面板就露出来。
  */
 class InputPanel(
@@ -104,7 +104,7 @@ class InputPanel(
         if (floating) return@apply
         // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
         val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
-        if (settings.fullscreenAdapt && corners) {
+        if (inset > 0 && settings.fullscreenAdapt && corners) {
             addView(BottomActionsView(context, palette, inset, settings.bottomLeft, settings.bottomRight, onBottomAction))
         } else {
             setPadding(0, 0, 0, inset)
@@ -216,11 +216,21 @@ class InputPanel(
 
     /** 系统导航栏 / 手势条的高度。输入法窗口自己收不到这份 inset，从窗口度量里取。 */
     private fun navigationBarHeight(context: Context): Int {
+        val interactionMode = context.resources
+            .getIdentifier("config_navBarInteractionMode", "integer", "android")
+            .takeIf { it != 0 }
+            ?.let(context.resources::getInteger)
+        if (interactionMode == NAV_BAR_MODE_THREE_BUTTON) return 0
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
                 .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
         }
         val id = context.resources.getIdentifier("navigation_bar_height", "dimen", "android")
         return if (id > 0) context.resources.getDimensionPixelSize(id) else 0
+    }
+
+    private companion object {
+        const val NAV_BAR_MODE_THREE_BUTTON = 0
     }
 }
