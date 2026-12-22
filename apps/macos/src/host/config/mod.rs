@@ -77,6 +77,8 @@ impl Host {
         self.engine
             .set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
         self.engine
+            .set_calendar_shortcuts(config.general.calendar_shortcuts);
+        self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
         self.aux_code_show = config.general.aux_code_show;
         if force || self.applied_aux_code.as_ref() != Some(&config.aux_code) {

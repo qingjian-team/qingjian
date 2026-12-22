@@ -261,6 +261,7 @@ fn main() -> ExitCode {
         crate::dispatch::clipboard_source::SystemClipboard::system(),
     ));
     engine.set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
+    engine.set_calendar_shortcuts(config.general.calendar_shortcuts);
     engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);

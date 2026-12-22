@@ -217,7 +217,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - TLS 由 feature 选：缺省 `native-tls`（桌面与 cli）；安卓关缺省开 `rustls`（ring + `webpki-roots`，经 `tls_backend_preconfigured` 交给 reqwest；不用 `rustls-platform-verifier`：它在安卓要 Java 侧组件）。直接用 async-openai 的 `tools/gloss-gen` 自己开 `native-tls`。
 - `CloudGlossFiller`：释义兜底，独立线程，随包释义表没有的词上屏后攒批问，结果写进个人释义表 `user-glossary-<语言>.tsv`；另一条整段翻译线程给生词本时间线用。
   释义提示词按学习语言分派（`gloss/prompt.rs`）：德语要求名词带冠词且首字母大写、动词用不定式，译文长度与字符白名单在 `clean_text` 里按语言设限。
-- 问字（问字键缺省 `u`，`?` 开头要 `[shortcut] question_mark`）与表达式前缀共用 `english_word_candidate`：整段命中英文词表时本地出英文词、不发请求，所以 `unchanged` 不被问字吞掉。
+- 问字（问字键缺省 `u`，`?` 开头要 `[shortcut] question_mark`）与表达式前缀均可设为 `""`（`ModeKeys::DISABLED`）关闭对应字母入口（#1353），未关闭时共用 `english_word_candidate`：整段命中英文词表时本地出英文词、不发请求，所以 `unchanged` 不被问字吞掉。独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`）受 `[general] calendar_shortcuts` 控制（缺省开，双拼 / 注音下默认不按原键触发，#1333），关掉后仍保留 `v` 模式与「日期 / 时间 / 星期」关键词扩展。
   `PredictionKind::Translate` 是「翻译选中文字」，汉字为主译成学习语言、外文译回中文（`translation_target`）。
 
 ## crates/qingjian-voice

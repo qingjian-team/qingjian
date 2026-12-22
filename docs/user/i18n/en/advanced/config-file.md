@@ -37,6 +37,8 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | `[aux_code] enabled`, `scheme` | 输入 → 辅码 (Input → Auxiliary code) | `scheme` is the code table's file name or the scheme's folder name; the bundled stroke code is `stroke` |
 | `[general] aux_code_mode` | 输入 → 辅码模式 (Input → Auxiliary code mode) | `trigger` (default) or `direct` (Wanxiang-style direct auxiliary code for shuangpin; full pinyin falls back to `trigger`) |
 | `[general] aux_code_gather_key` | 输入 → 聚拢键 (Input → Gather key) | Key pressed after 4 shuangpin keys to lock a 2+2 character in direct mode, default `"/"` |
+| `[general] calendar_shortcuts` | 快捷键 → 日历快捷缩写 (Shortcuts → Calendar shortcuts) | `true` (default) / `false`: whether `rq`, `sj`, `xq`, `jq` and `jr` bring up dates, times, weekdays, solar terms and festivals |
+| `[shortcut] expression`, `question` | 快捷键 → 表达式、问字 (Shortcuts → Expressions, Character lookup) | `"v"`, `"u"` or `"i"`, not the same; `""` turns it off |
 | `[general] v_mode_clipboard_cb` | 快捷键 → v 模式用系统剪贴板作参数 (Shortcuts → Use system clipboard in v mode) | `true` / `false`, default `false`: with it on, the `cb` in `vstat;cb`, `vcol;cb`, `vtrans;sort;cb` becomes the current text of the system clipboard (newlines, spaces, semicolons, commas and tabs split the arguments); off leaves `cb` as an ordinary argument |
 | `[general] aux_code_keep_empty` | 输入 → 码删空后留在辅码 (Input → Stay in auxiliary code when empty) | `false` leaves as soon as the code is empty |
 | `[general] traditional_variant` | 候选 → 输出字形 (Candidates → Output characters) | `off`, `taiwan`, `hongkong`, `standard`; `traditional = true` from 0.2.1 and earlier is read as `taiwan` |

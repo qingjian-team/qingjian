@@ -70,6 +70,10 @@ pub struct GeneralConfig {
     /// 候选窗口主题 id（主题目录名），读用 [`Self::theme_id`]。旧写法里这一项是外观，见上。
     pub theme: String,
 
+    /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，缺省开；双拼 / 注音下不按原键触发）。
+    /// 关掉后这些缩写不再插进候选，`v` 模式与「日期 / 时间 / 星期」关键词扩展不受影响（#1333）。
+    pub calendar_shortcuts: bool,
+
     /// 单打 `rq` / `sj` / `xq` / `jq` / `jr` 时，把整组写法排到词的前面。
     /// 缺省关：只用简拼的人（`sj` 想打「手机」）会整页看不到词。
     pub calendar_shortcuts_first: bool,
@@ -319,6 +323,7 @@ impl Default for GeneralConfig {
             page_keys: PAGE_KEY_OPTIONS[0].to_owned(),
             appearance: Some(Appearance::default()),
             theme: DEFAULT_THEME.to_owned(),
+            calendar_shortcuts: true,
             calendar_shortcuts_first: false,
             u_mode_stroke_hint: true,
             v_mode_clipboard_cb: false,

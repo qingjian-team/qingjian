@@ -17,8 +17,8 @@ pub(crate) const PAGE_KEYS: [(&str, &str); 3] = [
     ("减号等号 - =", "-="),
 ];
 
-/// 可当模式键的字母（与 Core `ModeKeys::CANDIDATES` 一致）。
-pub(crate) const MODE_KEYS: [&str; 3] = ["v", "u", "i"];
+/// 可当模式键的选项（与 Core `ModeKeys::CANDIDATES` 一致，首项为关闭）。
+pub(crate) const MODE_KEYS: [(&str, &str); 4] = [("关闭", ""), ("v", "v"), ("u", "u"), ("i", "i")];
 
 /// 修饰键预设：界面名 + 配置写法。
 pub(crate) const MODIFIERS: [(&str, &str); 6] = [
@@ -39,12 +39,16 @@ pub(crate) const TRADITIONAL_KEYS: [(&str, &str); 4] = [
 ];
 
 fn mode_key_combo(current: char, callback: Callback<Option<usize>>) -> ComboBox {
-    let selected = MODE_KEYS
-        .iter()
-        .position(|key| key.starts_with(current))
-        .unwrap_or(0);
+    let selected = if current == qingjian_core::ModeKeys::DISABLED {
+        0
+    } else {
+        MODE_KEYS
+            .iter()
+            .position(|(_, value)| value.starts_with(current))
+            .unwrap_or(0)
+    };
     ComboBox::new()
-        .items_source(MODE_KEYS)
+        .items_source(MODE_KEYS.iter().map(|(label, _)| *label))
         .selected_index(selected)
         .on_selection_changed(callback)
 }
@@ -120,6 +124,13 @@ pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> 
             ToggleSwitch::new()
                 .is_on(s.mode.question_mark)
                 .on_toggled(context.callback(Message::QuestionMark)),
+        ),
+        field(
+            "日历快捷缩写",
+            "如 rq → 2026年11月9日，双拼与注音下不出",
+            ToggleSwitch::new()
+                .is_on(settings.config.general.calendar_shortcuts)
+                .on_toggled(context.callback(Message::CalendarShortcuts)),
         ),
         field(
             "译词上屏（第一个）",

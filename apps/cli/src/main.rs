@@ -482,6 +482,8 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
     engine.set_base_words(config.dictionaries.base);
     engine.set_traditional(config.general.traditional());
     engine.set_fuzzy(config.fuzzy);
+    engine.set_calendar_shortcuts(config.general.calendar_shortcuts);
+    engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
     engine.set_mode_keys(config.shortcut.mode);
     // `--shuangpin` 写的是 [general] scheme，off 就是全拼
     let custom = load_shuangpin_scheme(args)?;

@@ -66,11 +66,20 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         toggle_info(
             ui,
             page,
+            tr("shortcuts.calendar_shortcuts"),
+            Some(tr("shortcuts.calendar_shortcuts_info")),
+            ("general", "calendar_shortcuts"),
+            config.general.calendar_shortcuts,
+            false,
+        )?,
+        toggle_info(
+            ui,
+            page,
             tr("shortcuts.calendar_first"),
             Some(tr("shortcuts.calendar_first_info")),
             ("general", "calendar_shortcuts_first"),
             config.general.calendar_shortcuts_first,
-            false,
+            !config.general.calendar_shortcuts,
         )?,
     ]);
     if Feature::VClipboardArg.here() {
@@ -520,18 +529,29 @@ fn mode_key(
     key: &'static str,
     current: char,
 ) -> Result<NodeId, RenderError> {
-    let labels: Vec<String> = ModeKeys::CANDIDATES.iter().map(char::to_string).collect();
+    let mut labels: Vec<String> = Vec::with_capacity(1 + ModeKeys::CANDIDATES.len());
+    labels.push(tr("shortcuts.mode_off").to_owned());
+    labels.extend(ModeKeys::CANDIDATES.iter().map(char::to_string));
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let selected = ModeKeys::CANDIDATES
-        .iter()
-        .position(|letter| *letter == current)
-        .unwrap_or(0);
+    let selected = if current == ModeKeys::DISABLED {
+        0
+    } else {
+        ModeKeys::CANDIDATES
+            .iter()
+            .position(|letter| *letter == current)
+            .map_or(0, |index| index + 1)
+    };
     let local = match key {
         "expression" => "mode-key-expression",
         _ => "mode-key-lookup",
     };
     pick(ui, page, local, (&labels, selected), false, move |index| {
-        Message::ModeKey(key, ModeKeys::CANDIDATES[index])
+        let letter = if index == 0 {
+            ModeKeys::DISABLED
+        } else {
+            ModeKeys::CANDIDATES[index - 1]
+        };
+        Message::ModeKey(key, letter)
     })
 }
 

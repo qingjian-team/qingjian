@@ -320,6 +320,8 @@ impl Router {
         self.engine
             .set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
         self.engine
+            .set_calendar_shortcuts(config.general.calendar_shortcuts);
+        self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
         self.engine.set_chinese_first(config.general.chinese_first);
         self.engine

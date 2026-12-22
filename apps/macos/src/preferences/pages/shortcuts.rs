@@ -73,7 +73,9 @@ impl ShortcutsPage {
             mtm,
             "选「，  。」时组句中敲逗号句号是翻页，不再是上屏加标点。",
         );
-        let key_titles: Vec<String> = ModeKeys::CANDIDATES.iter().map(char::to_string).collect();
+        let mut key_titles: Vec<String> = Vec::with_capacity(1 + ModeKeys::CANDIDATES.len());
+        key_titles.push("关闭".to_owned());
+        key_titles.extend(ModeKeys::CANDIDATES.iter().map(char::to_string));
         let expression = row_popup(
             layout,
             mtm,
@@ -181,18 +183,18 @@ impl ShortcutsPage {
             PAGE_KEY_OPTIONS.iter().position(|k| *k == pair),
         );
         let keys = config.shortcut.mode.sanitized();
-        select(
-            &self.expression,
-            ModeKeys::CANDIDATES
-                .iter()
-                .position(|k| *k == keys.expression),
-        );
-        select(
-            &self.question,
-            ModeKeys::CANDIDATES
-                .iter()
-                .position(|k| *k == keys.question),
-        );
+        let mode_index = |key: char| -> Option<usize> {
+            if key == ModeKeys::DISABLED {
+                Some(0)
+            } else {
+                ModeKeys::CANDIDATES
+                    .iter()
+                    .position(|k| *k == key)
+                    .map(|index| index + 1)
+            }
+        };
+        select(&self.expression, mode_index(keys.expression));
+        select(&self.question, mode_index(keys.question));
         set_checked(&self.question_mark, keys.question_mark);
         let (first, second) = config.shortcut.translation_keys();
         self.translation.show(&first.key(), &first.label());

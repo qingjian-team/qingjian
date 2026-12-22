@@ -143,12 +143,15 @@ impl Engine {
 
     /// 独立的日历缩写优先展示整组格式，其余快捷候选跟在本地首选之后。
     ///
-    /// 整组前置只管全拼：双拼、注音、形码里 `sj` 这类是两个键的编码（自然码的 `sj` 出「三」），
-    /// 把日期时间整组压在前面会把这些词挤走，那几种方案仍旧只垫三条。
+    /// 双拼 / 注音里 `jq` / `jr` / `sj` / `xq` / `rq` 是日常高频完整音节编码（如小鹤 `jq` = jiu「就 / 旧 / 久 / 九」），
+    /// 不按原键触发日历缩写（#1333）；全拼下受 `[general] calendar_shortcuts` 控制（缺省开），
+    /// 整组前置（`calendar_shortcuts_first`）同样只在全拼开启日历缩写时生效。
     pub(super) fn insert_shortcuts(&self, items: &mut Vec<Candidate>, scope: &str) {
         let now = jiff::ZonedDateTime::now();
         let phonetic_only = self.shuangpin.is_none() && !self.zhuyin && self.code.is_none();
-        if self.calendar_group_first
+        let allow_calendar = self.calendar_shortcuts && self.shuangpin.is_none() && !self.zhuyin;
+        if allow_calendar
+            && self.calendar_group_first
             && phonetic_only
             && self.composition.rest().is_empty()
             && let Some(forms) = shortcut::calendar_forms(scope, &now)
@@ -163,10 +166,11 @@ impl Engine {
                 self.modes().expression
             };
         self.insert_interjection(items, scope);
-        let shortcuts = shortcut::candidates_with_modes_and_clipboard(
+        let shortcuts = shortcut::candidates_with_options(
             scope,
             expression_char,
             &now,
+            allow_calendar,
             true,
             if self.v_clipboard_cb {
                 Some(self.clipboard.as_ref())
@@ -190,6 +194,13 @@ impl Engine {
     /// 已经有快捷候选（`rq` 出的）就不再加，免得同一组写法出两遍。
     pub(super) fn insert_keyword_shortcuts(&self, items: &mut Vec<Candidate>) {
         if items.iter().any(|c| c.kind == CandidateKind::Shortcut) {
+            return;
+        }
+        // 关闭日历快捷缩写（或双拼下不按原键触发）时，单打 `rq` / `sj` / `xq` 通过简拼命中的「日期 / 时间 / 星期」
+        // 不再顺手把日历候选补回来；完整打出 `riqi` / `shijian` / `xingqi` 仍正常扩展（#1333）。
+        if (!self.calendar_shortcuts || self.shuangpin.is_some())
+            && shortcut::is_calendar_abbreviation(self.composition.scope())
+        {
             return;
         }
         let now = jiff::ZonedDateTime::now();

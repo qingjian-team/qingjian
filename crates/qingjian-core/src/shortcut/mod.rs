@@ -127,15 +127,34 @@ pub fn candidates_with_modes_and_clipboard(
     clipboard: Option<&dyn clipboard::Source>,
     reigns: Option<&ReignTable>,
 ) -> Vec<Candidate> {
-    let texts = calendar_forms(input, now)
-        .map(|forms| forms.into_iter().map(|text| (text, None)).collect())
-        .unwrap_or_else(|| {
-            input
-                .strip_prefix(expression)
-                .map_or_else(Vec::new, |body| {
-                    expression_forms(body, now, sub_modes, clipboard, reigns)
-                })
-        });
+    candidates_with_options(input, expression, now, true, sub_modes, clipboard, reigns)
+}
+
+/// 同 [`candidates_with_modes_and_clipboard`]，额外允许关闭独立日历缩写（`rq` / `sj` / `xq` / `jq` / `jr`）。
+pub(crate) fn candidates_with_options(
+    input: &str,
+    expression: char,
+    now: &ZonedDateTime,
+    calendar: bool,
+    sub_modes: bool,
+    clipboard: Option<&dyn clipboard::Source>,
+    reigns: Option<&ReignTable>,
+) -> Vec<Candidate> {
+    let texts = if calendar {
+        calendar_forms(input, now).map(|forms| forms.into_iter().map(|text| (text, None)).collect())
+    } else {
+        None
+    }
+    .unwrap_or_else(|| {
+        if expression == '\0' {
+            return Vec::new();
+        }
+        input
+            .strip_prefix(expression)
+            .map_or_else(Vec::new, |body| {
+                expression_forms(body, now, sub_modes, clipboard, reigns)
+            })
+    });
     as_candidates_with(texts)
 }
 
@@ -159,6 +178,12 @@ fn solar_term_forms(now: &ZonedDateTime) -> Vec<String> {
 /// 节日：公历固定日、按第几个星期几算的、农历的（春节端午中秋这些）以及清明，按距今天数排。
 fn festival_forms(now: &ZonedDateTime) -> Vec<String> {
     occasions::festivals(now.date())
+}
+
+/// 是不是独立的日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`）。
+pub(crate) fn is_calendar_abbreviation(input: &str) -> bool {
+    let key = input.trim_end_matches('\'');
+    CALENDAR_FORMS.iter().any(|(name, _)| *name == key)
 }
 
 /// 独立的日历缩写。末尾的分隔符不影响快捷候选，允许重查此刻时间。

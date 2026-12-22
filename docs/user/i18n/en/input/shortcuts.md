@@ -12,6 +12,9 @@ description: "Typing dates, times and weekdays with rq / sj / xq; calculating, w
 | `jq` / `jr` | Upcoming solar terms or common festivals, including today, in date order (1901–2099). |
 | `riqi` / `shijian` / `xingqi` | When 日期 (date), 时间 (time) or 星期 (weekday) appears, the first three forms follow that candidate. The rest go to the end of the list. |
 
+With double pinyin and Zhuyin these shortcuts are common syllables, so they don't bring up dates; typing 日期, 时间 or 星期 still does.
+If you don't want them in full pinyin or Wubi, turn off 日历快捷缩写 (Calendar shortcuts) in 设置 → 快捷键 (Settings → Shortcuts). Dates typed with `v`, and the forms that follow 日期, 时间 and 星期, are not affected.
+
 Use `sji` for 世纪 (century). `vnow` and its day offsets use the same date formats as `rq`. Common formats come first.
 
 | Input | First three | The rest (examples) |
@@ -156,6 +159,8 @@ For a character you can't read, type `u` followed by the pinyin of each componen
 ## Changing the prefix letters
 
 `v` and `u` can be changed under 表达式 (Expression) and 问字 (Ask about a character) in 设置 → 快捷键 (Settings → Shortcuts). Only v, u and i are allowed (no pinyin syllable starts with them); picking a letter that's already in use swaps the two.
+
+Choose 关闭 (Off) for one you don't use: with 问字 (Character lookup) off, English words starting with `u` (such as `unfortunately`) get candidates and completions as usual, and the same goes for 表达式 (Expressions). In double pinyin this also turns off the matching `Shift + V` or `Shift + U`.
 
 With double pinyin and Wubi–pinyin mixed input, v / u / i are all code keys, so hold `Shift` instead: `Shift + V` followed by a calculation (`V1+2`), `Shift + U` followed by pinyin or a code point (`U4e00`), as in Sogou and Microsoft double pinyin. This only works before you've started typing pinyin; if you've changed the prefix letters, use the new letter with `Shift`.
 Wubi on its own has none of these prefixes.

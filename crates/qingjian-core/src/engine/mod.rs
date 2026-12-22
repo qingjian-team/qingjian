@@ -118,8 +118,12 @@ pub struct Engine {
     /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
     reigns: Option<crate::shortcut::ReignTable>,
 
+    /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，配置 `[general] calendar_shortcuts`，缺省开；双拼 / 注音下这几个缩写是正常音节，不出）。
+    calendar_shortcuts: bool,
+
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
+
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
     u_stroke_hint: bool,
 
@@ -659,6 +663,7 @@ impl Engine {
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
             reigns: None,
+            calendar_shortcuts: true,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),

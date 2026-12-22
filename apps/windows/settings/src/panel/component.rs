@@ -253,12 +253,13 @@ impl Component for Settings {
                 self.save("shortcut", "highlight_keys", HighlightKeys::ALL[i].key());
             }
             Message::ModeExpression(Some(i)) if i < shortcut::MODE_KEYS.len() => {
-                self.save("shortcut", "expression", shortcut::MODE_KEYS[i]);
+                self.save("shortcut", "expression", shortcut::MODE_KEYS[i].1);
             }
             Message::ModeQuestion(Some(i)) if i < shortcut::MODE_KEYS.len() => {
-                self.save("shortcut", "question", shortcut::MODE_KEYS[i]);
+                self.save("shortcut", "question", shortcut::MODE_KEYS[i].1);
             }
             Message::QuestionMark(on) => self.save("shortcut", "question_mark", on),
+            Message::CalendarShortcuts(on) => self.save("general", "calendar_shortcuts", on),
             Message::Translation(Some(i)) if i < shortcut::MODIFIERS.len() => {
                 self.save("shortcut", "translation", shortcut::MODIFIERS[i].1);
             }

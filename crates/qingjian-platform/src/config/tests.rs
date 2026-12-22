@@ -208,6 +208,23 @@ fn set_value_writes_strings_and_integers() {
 }
 
 #[test]
+fn mode_keys_disable_and_calendar_shortcuts_roundtrip() {
+    let path = std::env::temp_dir().join("qingjian-config-mode-calendar-test.toml");
+    let _ = std::fs::remove_file(&path);
+    Config::set_value(&path, "shortcut", "question", "").unwrap();
+    Config::set_bool(&path, "general", "calendar_shortcuts", false).unwrap();
+    let config = Config::load(&path).unwrap();
+    assert_eq!(
+        config.shortcut.mode.question,
+        qingjian_core::ModeKeys::DISABLED
+    );
+    assert_eq!(config.shortcut.mode.expression, 'v');
+    assert!(config.shortcut.mode.is_valid());
+    assert!(!config.general.calendar_shortcuts);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn per_scheme_code_rules_go_into_nested_sections() {
     let path = std::env::temp_dir().join("qingjian-config-code-rules-test.toml");
     std::fs::write(&path, "[general]\ncode = \"wubi86\"\n").unwrap();

@@ -210,10 +210,14 @@ impl App for Settings {
                 } else {
                     (mode.question, mode.expression, "expression")
                 };
-                if letter == other {
-                    self.write("shortcut", other_key, current.to_string());
+                if letter != qingjian_core::ModeKeys::DISABLED && letter == other {
+                    self.write(
+                        "shortcut",
+                        other_key,
+                        qingjian_core::ModeKeys::key_string(current),
+                    );
                 }
-                self.write("shortcut", key, letter.to_string());
+                self.write("shortcut", key, qingjian_core::ModeKeys::key_string(letter));
             }
             Message::VocabularyView(_)
             | Message::VocabularyLanguage(_)

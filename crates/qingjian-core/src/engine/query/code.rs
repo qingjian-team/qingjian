@@ -44,10 +44,11 @@ impl Engine {
         }
         let (mut query, exact) = self.query_code_counted(keys, rest, start);
         let items = &mut query.candidates.items;
-        let shortcuts = shortcut::candidates_with_modes_and_clipboard(
+        let shortcuts = shortcut::candidates_with_options(
             keys,
             '\0',
             &jiff::ZonedDateTime::now(),
+            self.calendar_shortcuts,
             true,
             None,
             self.reigns.as_ref(),

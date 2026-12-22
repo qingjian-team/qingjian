@@ -82,6 +82,7 @@ pub(crate) enum Message {
     ModeExpression(Option<usize>),
     ModeQuestion(Option<usize>),
     QuestionMark(bool),
+    CalendarShortcuts(bool),
     Translation(Option<usize>),
     TranslationSecond(Option<usize>),
     /// 只换修饰键，字母键固定用当前的。

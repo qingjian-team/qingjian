@@ -164,6 +164,18 @@ impl Engine {
         self.aux_weighting = on;
     }
 
+    /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，配置 `[general] calendar_shortcuts`，缺省开）。
+    /// 关掉后这些两字母缩写不再插入日期 / 节气 / 节日候选，`v` 模式与「日期 / 时间 / 星期」关键词扩展不受影响。
+    pub fn set_calendar_shortcuts(&mut self, on: bool) {
+        self.calendar_shortcuts = on;
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 独立日历快捷缩写是否开启。
+    pub fn calendar_shortcuts(&self) -> bool {
+        self.calendar_shortcuts
+    }
+
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     pub fn set_calendar_shortcuts_first(&mut self, on: bool) {
         self.calendar_group_first = on;
@@ -326,11 +338,12 @@ impl Engine {
         }
     }
 
-    /// 缓冲区为空时敲的大写字母该不该进表达式 / 问字模式：只在双拼或混输下、且是模式键的大写时。
+    /// 缓冲区为空时敲的大写字母该不该进表达式 / 问字模式：只在双拼或混输下、且是已启用模式键的大写时。
     /// 壳只在中文模式、Caps 灭时问。
     pub fn takes_mode_letter(&self, c: char) -> bool {
         let modes = self.modes();
-        (self.shuangpin.is_some() || self.mixed())
+        c != ModeKeys::DISABLED
+            && (self.shuangpin.is_some() || self.mixed())
             && !self.zhuyin
             && (c == modes.expression || c == modes.question)
     }
@@ -348,13 +361,16 @@ impl Engine {
     pub fn mode_hint(&self) -> Option<&'static str> {
         let scope = self.composition.scope();
         let expression = self.modes().expression;
-        if let Some(body) = scope.strip_prefix(expression) {
+        if expression != ModeKeys::DISABLED
+            && let Some(body) = scope.strip_prefix(expression)
+        {
             if body.is_empty() {
                 return Some("v：算式、中文数字与金额、日期、进制、位运算、统计");
             }
             return crate::shortcut::modes::hint(body);
         }
-        if scope == self.modes().question.to_string() {
+        let question = self.modes().question;
+        if question != ModeKeys::DISABLED && scope == question.to_string() {
             return Some("u：码点查字、笔画与部件拆字");
         }
         None

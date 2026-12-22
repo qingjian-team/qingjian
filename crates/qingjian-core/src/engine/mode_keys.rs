@@ -10,19 +10,53 @@ pub const QUESTION_PREFIX: char = '?';
 /// 前缀模式键，配置文件 `[shortcut]` 分节。
 ///
 /// 搜狗 / 微软那一家的做法：用不能开头拼任何音节的字母（`v` `u` `i`）一键进模式，
-/// 不要修饰键，中文模式下零冲突。缺省 `v` 表达式、`u` 问字（含 Unicode 码点）。
+/// 不要修饰键，中文模式下零冲突。缺省 `v` 表达式、`u` 问字（含 Unicode 码点）；
+/// 任一项设为 [`ModeKeys::DISABLED`]（配置文件写成空串 `""`）即关闭对应字母入口（#1353）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ModeKeys {
-    /// 表达式模式前缀：`v1+2`、`v123`。
+    /// 表达式模式前缀：`v1+2`、`v123`；设为 [`ModeKeys::DISABLED`]（`""`）关闭。
+    #[serde(with = "serde_mode_key")]
     pub expression: char,
 
-    /// 问字模式前缀：`usangemu`（三个木）、`u4e00`（码点）。
+    /// 问字模式前缀：`usangemu`（三个木）、`u4e00`（码点）；设为 [`ModeKeys::DISABLED`]（`""`）关闭。
+    #[serde(with = "serde_mode_key")]
     pub question: char,
 
     /// `?` 开头是否也进问字模式。缺省关：没在组句时敲的问号就是问号；
     /// 开着时缓冲区为空敲 `?` 先进问字，后面跟字母才是问题，跟别的键还原成问号。
     pub question_mark: bool,
+}
+
+mod serde_mode_key {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use super::ModeKeys;
+
+    pub fn serialize<S: Serializer>(key: &char, serializer: S) -> Result<S::Ok, S::Error> {
+        if *key == ModeKeys::DISABLED {
+            serializer.serialize_str("")
+        } else {
+            serializer.serialize_char(*key)
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<char, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("off")
+            || trimmed.eq_ignore_ascii_case("none")
+        {
+            return Ok(ModeKeys::DISABLED);
+        }
+        let mut chars = trimmed.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => Ok(c.to_ascii_lowercase()),
+            // 多字符交由 `ModeKeys::sanitized` 兜底回缺省，避免手改配置把整份文件解析挂掉
+            _ => Ok('?'),
+        }
+    }
 }
 
 impl Default for ModeKeys {
@@ -39,6 +73,18 @@ impl ModeKeys {
     /// 能当模式键的字母：不是任何拼音音节的开头。
     pub const CANDIDATES: [char; 3] = ['v', 'u', 'i'];
 
+    /// 关闭某个字母模式入口的哨兵值（配置文件中写作空串 `""`）。
+    pub const DISABLED: char = '\0';
+
+    /// 写入配置文件的字符串：关闭为空串 `""`，其余为单字母。
+    pub fn key_string(key: char) -> String {
+        if key == Self::DISABLED {
+            String::new()
+        } else {
+            key.to_string()
+        }
+    }
+
     /// 双拼下 v / u / i 都是音节键，模式键换成对应的大写字母（Shift+V / Shift+U，搜狗 / 微软的做法）。
     pub fn shifted(self) -> Self {
         Self {
@@ -51,17 +97,18 @@ impl ModeKeys {
     /// 去掉字母模式键：形码下每个字母都是字根键，大写也让位，只剩 `?`（开着的话）进问字。
     pub fn letterless(self) -> Self {
         Self {
-            expression: '\0',
-            question: '\0',
+            expression: Self::DISABLED,
+            question: Self::DISABLED,
             question_mark: self.question_mark,
         }
     }
 
-    /// 两个键都合法且互不相同。不合法的配置整个退回缺省，不做一半。
+    /// 两个键都合法（可为关闭）且启用的两键互不相同。不合法的配置整个退回缺省，不做一半。
     pub fn is_valid(&self) -> bool {
-        self.expression != self.question
-            && Self::CANDIDATES.contains(&self.expression)
-            && Self::CANDIDATES.contains(&self.question)
+        let valid_key = |c: char| c == Self::DISABLED || Self::CANDIDATES.contains(&c);
+        valid_key(self.expression)
+            && valid_key(self.question)
+            && (self.expression == Self::DISABLED || self.expression != self.question)
     }
 
     /// 非法配置退回缺省（`?` 开关照旧保留）。
@@ -77,12 +124,14 @@ impl ModeKeys {
     }
 
     pub fn is_expression(&self, input: &str, zhuyin: bool) -> bool {
-        input.starts_with(self.expression)
+        self.expression != Self::DISABLED
+            && input.starts_with(self.expression)
             && (!zhuyin || crate::zhuyin::layout::map_key(self.expression).is_none())
     }
 
     pub fn is_question(&self, input: &str, zhuyin: bool) -> bool {
-        (input.starts_with(self.question)
+        (self.question != Self::DISABLED
+            && input.starts_with(self.question)
             && (!zhuyin || crate::zhuyin::layout::map_key(self.question).is_none()))
             || self.is_question_mark(input)
     }
@@ -190,5 +239,34 @@ mod tests {
         assert!(keys.question_mark);
         let old: ModeKeys = toml::from_str("expression = \"v\"\nquestion = \"u\"\n").unwrap();
         assert!(!old.question_mark);
+    }
+
+    #[test]
+    fn disabling_question_or_expression_via_empty_string_is_valid() {
+        // #1353：允许把问字或表达式字母入口设为空串 "" 关闭，避免拦截 u / v / i 开头英文词
+        let no_question: ModeKeys =
+            toml::from_str("expression = \"v\"\nquestion = \"\"\n").unwrap();
+        assert!(no_question.is_valid());
+        assert_eq!(no_question.sanitized(), no_question);
+        assert_eq!(no_question.question, ModeKeys::DISABLED);
+        assert!(no_question.is_expression("v1+2", false));
+        assert!(!no_question.is_question("unfortunately", false));
+        assert!(!no_question.shifted().is_question("Unfortunate", false));
+
+        let both_off: ModeKeys =
+            toml::from_str("expression = \"\"\nquestion = \"off\"\nquestion_mark = true\n")
+                .unwrap();
+        assert!(both_off.is_valid());
+        assert_eq!(both_off.expression, ModeKeys::DISABLED);
+        assert_eq!(both_off.question, ModeKeys::DISABLED);
+        assert!(!both_off.is_expression("very", false));
+        assert!(!both_off.is_question("update", false));
+        assert!(both_off.is_question("?sangemu", false));
+        assert_eq!(ModeKeys::key_string(ModeKeys::DISABLED), "");
+        assert_eq!(ModeKeys::key_string('u'), "u");
+
+        let serialized = toml::to_string(&no_question).unwrap();
+        let roundtrip: ModeKeys = toml::from_str(&serialized).unwrap();
+        assert_eq!(roundtrip, no_question);
     }
 }

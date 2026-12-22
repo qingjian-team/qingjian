@@ -34,4 +34,10 @@ fn date_shortcuts_follow_the_finished_codes() {
             .iter()
             .any(|c| c.kind == CandidateKind::Shortcut && c.text.contains('-'))
     );
+
+    // 关闭日历快捷缩写后，五笔下 rq 也不再插入日期候选
+    engine.set_calendar_shortcuts(false);
+    engine.set_input("rq");
+    let items = engine.query().unwrap().candidates.items;
+    assert!(items.iter().all(|c| c.kind != CandidateKind::Shortcut));
 }

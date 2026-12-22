@@ -90,6 +90,10 @@ impl Router {
         self.engine.set_traditional(config.general.traditional());
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
+        self.engine
+            .set_calendar_shortcuts(config.general.calendar_shortcuts);
+        self.engine
+            .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
         self.engine.set_mode_keys(config.shortcut.mode);
         if let Err(error) = self
             .engine

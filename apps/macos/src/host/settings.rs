@@ -272,7 +272,12 @@ impl Host {
                 self.settings.set_bool("shortcut", "question_mark", on);
             }
             (Setting::ExpressionKey | Setting::QuestionKey, SettingValue::Index(index)) => {
-                if let Some(&key) = ModeKeys::CANDIDATES.get(index) {
+                let key = if index == 0 {
+                    Some(ModeKeys::DISABLED)
+                } else {
+                    ModeKeys::CANDIDATES.get(index - 1).copied()
+                };
+                if let Some(key) = key {
                     let mut keys = config.shortcut.mode.sanitized();
                     let name = if setting == Setting::ExpressionKey {
                         keys.expression = key;
@@ -282,7 +287,8 @@ impl Host {
                         "question"
                     };
                     if keys.is_valid() {
-                        self.settings.set_value("shortcut", name, key.to_string());
+                        self.settings
+                            .set_value("shortcut", name, ModeKeys::key_string(key));
                     } else {
                         tracing::warn!("表达式键与问字键不能相同，未改");
                     }
@@ -326,10 +332,13 @@ impl Host {
                 self.settings.set_value(
                     "shortcut",
                     "expression",
-                    defaults.mode.expression.to_string(),
+                    ModeKeys::key_string(defaults.mode.expression),
                 );
-                self.settings
-                    .set_value("shortcut", "question", defaults.mode.question.to_string());
+                self.settings.set_value(
+                    "shortcut",
+                    "question",
+                    ModeKeys::key_string(defaults.mode.question),
+                );
                 self.settings
                     .set_bool("shortcut", "question_mark", defaults.mode.question_mark);
                 self.settings

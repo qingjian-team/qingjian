@@ -10,12 +10,18 @@ impl Settings {
     pub(super) fn reset_shortcuts(&mut self) {
         let defaults = ShortcutConfig::default();
         self.write("general", "page_keys", PAGE_KEY_OPTIONS[0]);
+        self.write("general", "calendar_shortcuts", true);
+        self.write("general", "calendar_shortcuts_first", false);
         self.write(
             "shortcut",
             "expression",
-            defaults.mode.expression.to_string(),
+            qingjian_core::ModeKeys::key_string(defaults.mode.expression),
         );
-        self.write("shortcut", "question", defaults.mode.question.to_string());
+        self.write(
+            "shortcut",
+            "question",
+            qingjian_core::ModeKeys::key_string(defaults.mode.question),
+        );
         self.write("shortcut", "question_mark", defaults.mode.question_mark);
         self.write("shortcut", "translation", defaults.translation.key());
         if Feature::EnterTranslation.here() {

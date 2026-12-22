@@ -126,4 +126,4 @@ All of these require AI services to be turned on first; see [AI services](../clo
 | `u` + hexadecimal | The character with that code point |
 | `u` + pinyin | Ask about a character (requires AI services) |
 
-These are the same on all three platforms; details in [Dates, calculations and special characters](../input/shortcuts.md). With double pinyin and mixed input, `v` and `u` become `Shift + V` and `Shift + U`.
+These are the same on all three platforms; details in [Dates, calculations and special characters](../input/shortcuts.md). With double pinyin and mixed input, `v` and `u` become `Shift + V` and `Shift + U`; either prefix can be turned off in 设置 → 快捷键 (Settings → Shortcuts). The calendar shortcuts are not used with double pinyin or Zhuyin and can be turned off too.
