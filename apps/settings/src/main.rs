@@ -72,6 +72,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let directory = args.next().map(PathBuf::from).ok_or("--png 后面要给目录")?;
                 return offscreen::snapshot::run(config.as_deref(), &directory);
             }
+            #[cfg(windows)]
+            "--set-default-ime" => {
+                return match system::default_ime::set_default() {
+                    Ok(()) => Ok(()),
+                    Err(error) => Err(std::io::Error::other(error).into()),
+                };
+            }
             other => return Err(format!("不认识的参数：{other}").into()),
         }
     }

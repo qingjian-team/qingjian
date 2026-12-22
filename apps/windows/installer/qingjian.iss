@@ -138,6 +138,10 @@ Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\{#TsfDll}"""; \
 ; 32 位那份用 SysWOW64 里的 32 位 regsvr32 注册，InprocServer32 才落到 WOW6432Node 下给 32 位进程用。
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\{#TsfDll32}"""; \
   Flags: runhidden waituntilterminated; StatusMsg: "注册输入法（32 位）…"
+; ③ 安装完成页的勾选项：以当前登录的普通用户身份把青简加入输入法列表并设为默认。
+;    写的是 HKCU，不能以提权的管理员身份做（会落到别的用户配置里）；runasoriginaluser 由 Explorer 以原用户拉起。
+Filename: "{app}\qingjian-settings.exe"; Parameters: "--set-default-ime"; \
+  Description: "将青简设为默认输入法"; Flags: runasoriginaluser waituntilterminated postinstall skipifsilent
 ; ④ 装完立即起一次 Server 见 [Code] 的 NextButtonClick：uiAccess=true 的 exe 不能用
 ;    CreateProcess / runasoriginaluser 拉起（报 740），必须走 ShellExecute（等同双击）。
 

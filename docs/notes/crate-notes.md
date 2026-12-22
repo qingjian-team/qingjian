@@ -442,6 +442,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 
 - 云联想：自动入口走防抖，`[shortcut] predict`（缺省 Ctrl+Alt+J）由 TSF 保留键转发到显式入口，都受云联想总开关约束；手动结果用前置布局，自动结果用末尾布局。
 - 用量：CloudPredictor、CloudGlossFiller 与设置页测试连接共用一个 `records/api-usage.json`。
+- 默认输入法（仅 Windows）：安装器只 `regsvr32` 登记 TSF；加入当前用户的输入法列表并设为默认由 `apps/settings/src/system/default_ime.rs` 调 `input.dll` 的 `InstallLayoutOrTip` / `SetDefaultLayoutOrTip` 完成（InputTip `0804:{CLSID}{PROFILE}`），必须在普通权限的当前用户进程里写 HKCU：设置页「输入法切换 → 系统集成」有按钮，安装完成页默认勾选，以 `runasoriginaluser` 调 `qingjian-settings.exe --set-default-ime`。不要由提权的安装器直接写用户配置，会落到别的用户。
 - 本地整句模型：停键防抖 30 ms，后台结果到了直接叫醒工人循环（`Work::Wake`），不等轮询（`dispatch/rescore/`）。
 - `[general] numpad_digit`：`select`（缺省）小键盘数字选候选，`direct` 送进缓冲区原样上屏。
 - 输入方案在启动与热加载各装配一次（`dispatch/schemes.rs`）；选了形码却找不到方案时警告并按拼音跑（配置说五笔、引擎还在拼音是静默错位，宁可吵）。辅码按键分流在 `dispatch/key/input.rs`，规则与 macOS 一致。
