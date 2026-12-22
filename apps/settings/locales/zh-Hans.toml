@@ -814,6 +814,13 @@ pm = "下午"
 csv_header = "译词,中文,例句,看到,上屏,直接打出,首见,最近,认识"
 yes = "是"
 anki_columns = "正面	背面"
+html_title = "青简生词本"
+html_summary = "{language}，{count} 个词，导出于 {date}"
+html_word = "译词"
+html_source = "中文"
+html_example = "例句"
+html_seen = "看到"
+html_last = "最近"
 
 [action]
 clipboard_cleared = "剪贴板历史已清空"

@@ -6,7 +6,8 @@ use qingjian_learning::VocabularyEntry;
 
 use super::Format;
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_args};
+use crate::stats::group_digits;
 
 pub fn render(format: Format, language: &str, words: &[(&str, &VocabularyEntry)]) -> String {
     match format {
@@ -80,11 +81,11 @@ fn html(language: &str, words: &[(&str, &VocabularyEntry)]) -> String {
     }
     format!(
         r#"<!doctype html>
-<html lang="zh-CN">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>青简生词本</title>
+<title>{title}</title>
 <style>
 :root {{ --text: #1f2a24; --muted: #6b7a72; --line: #dfe5e1; --page: #fbfcfb; --known: #9aa7a0; }}
 @media (prefers-color-scheme: dark) {{
@@ -107,10 +108,10 @@ tr.known td {{ color: var(--known); }}
 </head>
 <body>
 <main>
-<h1>青简生词本</h1>
-<p>{language} · {count} 个词 · 导出于 {today}</p>
+<h1>{title}</h1>
+<p>{summary}</p>
 <table>
-<thead><tr><th>译词</th><th>中文</th><th>例句</th><th>看到</th><th>最近</th></tr></thead>
+<thead><tr><th>{word}</th><th>{source}</th><th>{example}</th><th>{seen}</th><th>{last}</th></tr></thead>
 <tbody>
 {rows}</tbody>
 </table>
@@ -118,7 +119,21 @@ tr.known td {{ color: var(--known); }}
 </body>
 </html>
 "#,
-        count = words.len(),
+        lang = bamboo_slip_i18n::locale(),
+        title = escape(tr("export.html_title")),
+        summary = escape(&tr_args(
+            "export.html_summary",
+            &[
+                ("language", &language),
+                ("count", &group_digits(words.len() as u64)),
+                ("date", &today),
+            ],
+        )),
+        word = escape(tr("export.html_word")),
+        source = escape(tr("export.html_source")),
+        example = escape(tr("export.html_example")),
+        seen = escape(tr("export.html_seen")),
+        last = escape(tr("export.html_last")),
     )
 }
 
@@ -162,5 +177,16 @@ mod tests {
         let entry = entry("小于", "a<b");
         let text = render(Format::Anki, "英语", &[("less", &entry)]);
         assert!(text.ends_with("less\t小于<br><br><i>a&lt;b</i>\n"));
+    }
+
+    #[test]
+    fn web_page_text_comes_from_the_locale_table() {
+        bamboo_slip_i18n::pin_locale("zh-Hans");
+        let entry = entry("小于", "a<b");
+        let text = render(Format::Html, "英语", &[("less", &entry)]);
+        assert!(text.contains("<html lang=\"zh-Hans\">"));
+        assert!(text.contains("<h1>青简生词本</h1>"));
+        assert!(text.contains("<th>译词</th><th>中文</th>"));
+        assert!(text.contains("a&lt;b"));
     }
 }

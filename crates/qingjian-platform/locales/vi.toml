@@ -27,6 +27,9 @@ second_char = "Chỉ chèn chữ thứ hai"
 last_char = "Chỉ chèn chữ cuối cùng"
 picked_char = "Đã chỉ chèn “{char}” từ “{text}”"
 cant_pick_char = "Không tách được một chữ từ “{text}”"
+promoted = "Đã nâng thứ hạng “{text}”"
+moved_down = "Đã hạ thứ hạng “{text}”"
+regenerating = "Mô hình đang tạo lại bản dịch…"
 
 [appearance]
 system = "Theo hệ thống"
@@ -96,6 +99,12 @@ at_most = "Tối đa {n}"
 [commit_key]
 space = "Space"
 enter = "Enter"
+
+[data_file]
+unreadable = "Không đọc được {path} nên chưa lưu: {error}"
+
+[gloss_file]
+empty = "Không tìm thấy dòng nào dạng “từ<Tab>giải nghĩa”"
 
 [phrase_file]
 empty = "Tệp không có cụm từ tùy chỉnh nào"

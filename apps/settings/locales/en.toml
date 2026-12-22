@@ -814,6 +814,13 @@ pm = "PM"
 csv_header = "Translation,Chinese,Example,Seen,Committed,Typed directly,First seen,Last seen,Known"
 yes = "yes"
 anki_columns = "Front	Back"
+html_title = "Qingjian Vocabulary"
+html_summary = "{language}, words: {count}, exported {date}"
+html_word = "Translation"
+html_source = "Chinese"
+html_example = "Example"
+html_seen = "Seen"
+html_last = "Last seen"
 
 [action]
 clipboard_cleared = "Clipboard history cleared"

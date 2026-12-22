@@ -223,18 +223,21 @@ pub fn perform_independent(
     let (notice, translation_request) = match action {
         CandidateAction::Promote => {
             engine.promote_external_candidate(&key, text);
-            (format!("「{text}」已提权"), None)
+            (tr_args("candidate_menu.promoted", &[("text", text)]), None)
         }
         CandidateAction::Demote => {
             engine.demote_external_candidate(&key, text);
-            (format!("「{text}」已降权"), None)
+            (
+                tr_args("candidate_menu.moved_down", &[("text", text)]),
+                None,
+            )
         }
         CandidateAction::Undemote => {
             engine.undemote_external_candidate(&key, text);
-            (format!("已取消「{text}」的降权"), None)
+            (tr_args("candidate_menu.undemoted", &[("text", text)]), None)
         }
         CandidateAction::RegenerateTranslation => (
-            "模型正在重新生成译词…".to_owned(),
+            tr("candidate_menu.regenerating").to_owned(),
             Some(context.translation_language),
         ),
         _ => return None,

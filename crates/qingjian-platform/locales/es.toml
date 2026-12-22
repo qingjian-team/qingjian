@@ -27,6 +27,9 @@ second_char = "Insertar solo el segundo carácter"
 last_char = "Insertar solo el último carácter"
 picked_char = "De «{text}» se insertó solo «{char}»"
 cant_pick_char = "No se puede extraer un solo carácter de «{text}»"
+promoted = "«{text}» subió de posición"
+moved_down = "«{text}» bajó de posición"
+regenerating = "El modelo está regenerando la traducción…"
 
 [appearance]
 system = "Según el sistema"
@@ -96,6 +99,12 @@ at_most = "Hasta {n}"
 [commit_key]
 space = "Espacio"
 enter = "Intro"
+
+[data_file]
+unreadable = "No se puede leer {path}; no se guardó nada: {error}"
+
+[gloss_file]
+empty = "No se encontraron líneas «palabra<Tab>glosa»"
 
 [phrase_file]
 empty = "El archivo no tiene frases personalizadas"

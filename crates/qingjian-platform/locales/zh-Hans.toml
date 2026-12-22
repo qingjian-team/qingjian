@@ -27,6 +27,9 @@ second_char = "只上屏第二个字"
 last_char = "只上屏最后一个字"
 picked_char = "「{text}」只上屏「{char}」"
 cant_pick_char = "「{text}」取不出单个字"
+promoted = "「{text}」已提权"
+moved_down = "「{text}」已降权"
+regenerating = "模型正在重新生成译词…"
 
 [appearance]
 system = "跟随系统"
