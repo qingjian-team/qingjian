@@ -133,7 +133,10 @@ impl IBusEngine {
     }
 }
 
-#[zbus::interface(name = "org.freedesktop.IBus.Engine")]
+// 按键必须按到达顺序处理：zbus 默认 spawn = true 会给每次调用单独起任务，
+// 并发抢接口锁的顺序不保证等于 D-Bus 收到顺序，同一批按键的按下 / 抬起可能被乱序回复。
+// spawn = false 让同一引擎对象上的方法在分发路径里串行执行。
+#[zbus::interface(name = "org.freedesktop.IBus.Engine", spawn = false)]
 impl IBusEngine {
     /// 一次按键。回 `true` 表示吃掉，`false` 让应用自己处理。
     ///
