@@ -1,6 +1,6 @@
-//! 弹出菜单：贴在触发它的控件（下拉框）下面（下面放不下时上面）的一列选项，长了能滚；选中项打勾，悬停垫底色，
+//! 弹出菜单：贴在触发它的控件（下拉框、「…」按钮）下面（下面放不下时上面）的一列选项，长了能滚；选中项打勾，悬停垫底色，
 //! 暂时不能选的项变灰、点了没反应。
-//! 画在同一个窗口里（不能超出窗口），盖一层透明的遮挡接住菜单外的点击，点外面就关。返回的节点要放在根节点的最后一个子节点，才盖得住别的东西。
+//! 画在同一个窗口里（不能超出窗口），盖一层透明的遮挡接住菜单外的点击，点外面、按 Esc 就关；开着时键盘归它（[`Interact::modal`]）。返回的节点要放在根节点的最后一个子节点，才盖得住别的东西。
 //! [`Look::Mac`] 与 [`Look::Fluent`] 照两边系统的弹出菜单：有选中项时它盖在触发控件上，再收进窗口；
 //! Mac 悬停项是强调色底白字、选中项前打勾，Fluent 选中项垫浅底、左边一段强调色竖条。
 
@@ -18,7 +18,7 @@ use super::theme::Look;
 use crate::animation::Easing;
 use crate::error::RenderError;
 use crate::scene::{Icon, Visual};
-use crate::ui::{Interact, Ui};
+use crate::ui::{Interact, KeyCode, Ui};
 
 /// 菜单最宽、最高（点），离窗口底边与触发控件的距离（点）。
 const MIN_WIDTH: f32 = 200.0;
@@ -114,7 +114,7 @@ impl<'a> Menu<'a> {
         )
     }
 
-    /// `on_pick(序号)` 点了一项时产出；`on_dismiss` 点了菜单外面时产出（Esc 由使用方在根上接）。
+    /// `on_pick(序号)` 点了一项时产出；`on_dismiss` 点了菜单外面或按 Esc 时产出。
     pub fn build<M: Clone + 'static>(
         self,
         ui: &mut Ui<M>,
@@ -126,28 +126,42 @@ impl<'a> Menu<'a> {
         let key = ui.key(local);
         let colors = &theme.colors;
         let radius = theme.px(theme.popup_radius);
+        let look = theme.look;
         let (x, y, width, height) = self.anchor;
         let (gap, margin) = (theme.px(GAP), theme.px(MARGIN));
-        // 下面放不下（连一半的最大高度都不够）而上面更宽敞时往上开，同原生菜单
+        let inner = theme.px(menu_padding(look));
+        let item_height = match look {
+            Look::Mac => theme.px(MAC_ITEM),
+            Look::Fluent => theme.px(FLUENT_ITEM),
+            Look::Plain => theme.px(theme.font.line_height + 10.0),
+        };
+        let full = self.items.len() as f32 * item_height + inner * 2.0 + theme.px(4.0);
+        let usable = (self.window.1 - margin * 2.0).max(theme.px(80.0));
+        let desired = full.min(theme.px(MAX_HEIGHT)).min(usable);
+        // 下面放不下整个菜单时：没有选中项的翻到触发控件上面，不盖住它（指针正停在那，盖上去连点两下就误选）；
+        // 有选中项的，或上面也放不下的，贴着窗口底往上挪
         let below = self.window.1 - (y + height + gap) - margin;
         let above = y - gap - margin;
-        let upward = below < theme.px(MAX_HEIGHT) / 2.0 && above > below;
-        let max_height = theme
-            .px(MAX_HEIGHT)
-            .min(if upward { above } else { below })
-            .max(theme.px(80.0));
-        let (top, bottom) = if upward {
+        let upward = below < desired;
+        let (top, bottom, max_height) = if upward && self.selected.is_none() && above >= desired {
             (
                 LengthPercentageAuto::auto(),
                 LengthPercentageAuto::length(self.window.1 - (y - gap)),
+                desired,
+            )
+        } else if upward {
+            (
+                LengthPercentageAuto::auto(),
+                LengthPercentageAuto::length(margin),
+                theme.px(MAX_HEIGHT).min(usable),
             )
         } else {
             (
                 LengthPercentageAuto::length(y + height + gap),
                 LengthPercentageAuto::auto(),
+                theme.px(MAX_HEIGHT).min(below).max(theme.px(80.0)),
             )
         };
-        let look = theme.look;
         // 没有选中项的（右键菜单）照旧从触发点往下开
         let cover = self.selected.filter(|_| look != Look::Plain);
         let (top, bottom, max_height, width, left) = if let Some(selected) = cover {
@@ -343,7 +357,10 @@ impl<'a> Menu<'a> {
         ui.interact(
             scrim,
             key.child("outside"),
-            Interact::new().on_click(on_dismiss),
+            Interact::new()
+                .modal()
+                .on_click(on_dismiss.clone())
+                .on_key(move |press| (press.key == KeyCode::Escape).then(|| on_dismiss.clone())),
         );
         ui.scene().node(overlay(), Visual::Group, &[scrim, panel])
     }

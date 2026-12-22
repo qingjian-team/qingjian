@@ -50,6 +50,8 @@ pub struct Switch<'a> {
 
     /// 开着、关着时写在开关左边的字。
     labels: Option<(&'a str, &'a str)>,
+
+    mini: bool,
 }
 
 impl<'a> Switch<'a> {
@@ -58,11 +60,17 @@ impl<'a> Switch<'a> {
             on,
             disabled: false,
             labels: None,
+            mini: false,
         }
     }
 
     pub fn disabled(self, disabled: bool) -> Self {
         Self { disabled, ..self }
+    }
+
+    /// 小一号（26 × 15 点），放在表格行里。
+    pub fn mini(self) -> Self {
+        Self { mini: true, ..self }
     }
 
     /// 开关左边写当前状态（WinUI 的「开 / 关」）。
@@ -86,7 +94,15 @@ impl<'a> Switch<'a> {
         let colors = &theme.colors;
         let fluent = theme.look == Look::Fluent;
         let hovered = state.hovered && !self.disabled;
-        let metrics = metrics(theme.look, hovered);
+        let metrics = if self.mini {
+            Metrics {
+                track: (26.0, 15.0),
+                inset: 1.5,
+                stretch: 3.0,
+            }
+        } else {
+            metrics(theme.look, hovered)
+        };
         let (width, height, inset) = (
             theme.px(metrics.track.0),
             theme.px(metrics.track.1),

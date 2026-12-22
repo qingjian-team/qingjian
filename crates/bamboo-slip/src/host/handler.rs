@@ -452,6 +452,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Handler<A> {
             WindowEvent::Ime(Ime::Commit(text)) => Event::Text(TextInput::Insert(text)),
             WindowEvent::ModifiersChanged(state) => {
                 self.modifiers = modifiers(state.state());
+                self.runner.handle(&Event::ModifiersChanged(self.modifiers));
                 return;
             }
             WindowEvent::CursorMoved { position, .. } => Event::PointerMoved {

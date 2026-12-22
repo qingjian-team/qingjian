@@ -11,15 +11,16 @@ use taffy::{
 };
 
 use super::WidgetTheme;
+use super::chevron::Chevron;
 use super::info::info_with_link;
 use super::link::Link;
-use super::parts::{column, label, padding, row, solid};
+use super::parts::{centered, column, label, padding, row, solid};
 use super::theme::Look;
 use crate::animation::Easing;
 use crate::color::Color;
 use crate::error::RenderError;
 use crate::scene::{Icon, Visual};
-use crate::ui::{Interact, Key, Ui};
+use crate::ui::{Cursor, Interact, Key, Ui};
 
 /// 行首图标的边长（点）。
 const ICON: f32 = 20.0;
@@ -57,6 +58,9 @@ pub struct SettingRow<'a> {
 
     /// 区分同名的行（同一帧里两处都有同一个名字时）；不给时 key 只由标题派生。
     id: Option<&'a str>,
+
+    /// 是否登记到全局搜索索引（默认登记；纯导航入口行可关闭以避免与目标页重复）。
+    searchable: bool,
 }
 
 impl<'a> SettingRow<'a> {
@@ -75,6 +79,15 @@ impl<'a> SettingRow<'a> {
             stacked: false,
             keywords: &[],
             id: None,
+            searchable: true,
+        }
+    }
+
+    /// 这一行不登记进搜索索引（例如跳转到下一级页的入口行，目标页本身已登记）。
+    pub fn unsearchable(self) -> Self {
+        Self {
+            searchable: false,
+            ..self
         }
     }
 
@@ -176,6 +189,56 @@ impl<'a> SettingRow<'a> {
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
     ) -> Result<NodeId, RenderError> {
+        self.build_inner(ui, theme, None)
+    }
+
+    /// 整行可点的导航行：右侧显示摘要文字（可为空）与朝右箭头，点击整行发送 `message`。
+    pub fn build_link<M: Clone + 'static>(
+        self,
+        ui: &mut Ui<M>,
+        theme: &WidgetTheme,
+        summary: &str,
+        message: M,
+    ) -> Result<NodeId, RenderError> {
+        let mut trailing = Vec::new();
+        if !summary.is_empty() {
+            trailing.push(label(
+                ui,
+                theme,
+                summary,
+                theme.font.size,
+                400,
+                theme.colors.secondary,
+            )?);
+        }
+        let glyph = theme.px(12.0);
+        trailing.push(ui.scene().node(
+            centered(glyph, glyph),
+            Visual::Icon {
+                icon: Arc::new(Chevron::Right),
+                size: glyph,
+                color: theme.colors.secondary,
+            },
+            &[],
+        )?);
+        let control = ui.scene().node(
+            Style {
+                align_items: AlignItems::CENTER,
+                flex_shrink: 0.0,
+                ..row(theme, 6.0)
+            },
+            Visual::Group,
+            &trailing,
+        )?;
+        self.control(control).build_inner(ui, theme, Some(message))
+    }
+
+    fn build_inner<M: Clone + 'static>(
+        self,
+        ui: &mut Ui<M>,
+        theme: &WidgetTheme,
+        on_click: Option<M>,
+    ) -> Result<NodeId, RenderError> {
         let key = match self.id {
             Some(id) => ui.key(("row", self.title, id)),
             None => ui.key(("row", self.title)),
@@ -189,8 +252,14 @@ impl<'a> SettingRow<'a> {
             .chain(&self.footer)
             .copied()
             .collect();
-        ui.searchable(key, (self.title, self.info), &owned, self.keywords);
+        if self.searchable {
+            ui.searchable(key, (self.title, self.info), &owned, self.keywords);
+        }
         let spot = spotlight(ui, theme, key, (-2.0, 8.0))?;
+        let hover = on_click
+            .as_ref()
+            .map(|_| hover_backdrop(ui, theme, key))
+            .transpose()?;
         let colors = &theme.colors;
         let weight = if theme.look == Look::Plain { 500 } else { 400 };
         let mut title = label(ui, theme, self.title, theme.font.size, weight, colors.text)?;
@@ -304,7 +373,10 @@ impl<'a> SettingRow<'a> {
                     &[heading, accessory],
                 )?;
             }
-            let mut children = vec![spot, heading];
+            let mut children = Vec::with_capacity(4 + self.below.len());
+            children.extend(hover);
+            children.push(spot);
+            children.push(heading);
             children.extend(self.control);
             children.extend(self.below);
             ui.scene().node(
@@ -317,9 +389,16 @@ impl<'a> SettingRow<'a> {
             )?
         } else {
             let described = detail.is_some();
-            self.inline(ui, theme, spot, heading, described)?
+            self.inline(ui, theme, hover, spot, heading, described)?
         };
-        ui.interact(node, key, Interact::new());
+        let interact = match on_click {
+            Some(message) => Interact::new()
+                .on_click(message)
+                .focusable()
+                .cursor(Cursor::Pointer),
+            None => Interact::new(),
+        };
+        ui.interact(node, key, interact);
         Ok(node)
     }
 
@@ -328,6 +407,7 @@ impl<'a> SettingRow<'a> {
         self,
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
+        hover: Option<NodeId>,
         spot: NodeId,
         heading: NodeId,
         described: bool,
@@ -359,15 +439,25 @@ impl<'a> SettingRow<'a> {
                 Visual::Group,
                 &[heading, trailing],
             )?;
+            let mut children = Vec::with_capacity(4);
+            children.extend(hover);
+            children.push(spot);
+            children.push(line);
+            children.push(footer);
             return ui.scene().node(
                 Style {
                     padding: padding(theme, vertical, 0.0),
                     ..column(theme, 10.0)
                 },
                 Visual::Group,
-                &[spot, line, footer],
+                &children,
             );
         }
+        let mut children = Vec::with_capacity(4);
+        children.extend(hover);
+        children.push(spot);
+        children.push(heading);
+        children.push(trailing);
         ui.scene().node(
             Style {
                 padding: padding(theme, vertical, 0.0),
@@ -379,7 +469,7 @@ impl<'a> SettingRow<'a> {
                 ..row(theme, 16.0)
             },
             Visual::Group,
-            &[spot, heading, trailing],
+            &children,
         )
     }
 }
@@ -465,6 +555,44 @@ pub(super) fn spotlight<M>(
         &[],
     )?;
     ui.fade(node, key.child("spot"), SPOTLIGHT_FADE, Easing::Ease);
+    Ok(node)
+}
+
+/// 整行可点时的悬停 / 按下底色，向左右伸出以贴合外层分组框或卡片的内边距。
+fn hover_backdrop<M>(ui: &mut Ui<M>, theme: &WidgetTheme, key: Key) -> Result<NodeId, RenderError> {
+    let state = ui.state(key);
+    let colors = &theme.colors;
+    let color = if state.pressed {
+        colors.pressed
+    } else if state.hovered {
+        colors.hover
+    } else {
+        colors.hover.transparent()
+    };
+    let (vertical, horizontal, radius) = match theme.look {
+        Look::Fluent => (1.0, -15.0, (theme.radius * 1.5 - 1.0).max(0.0)),
+        Look::Mac => (2.0, -10.0, 6.0),
+        Look::Plain => (2.0, -12.0, theme.radius),
+    };
+    let (side, edge) = (
+        LengthPercentageAuto::length(theme.px(horizontal)),
+        LengthPercentageAuto::length(theme.px(vertical)),
+    );
+    let node = ui.scene().node(
+        Style {
+            position: Position::Absolute,
+            inset: Rect {
+                left: side,
+                right: side,
+                top: edge,
+                bottom: edge,
+            },
+            ..Style::default()
+        },
+        solid(Some(color), None, theme.px(radius)),
+        &[],
+    )?;
+    ui.fade(node, key.child("hover"), theme.hover, Easing::Ease);
     Ok(node)
 }
 

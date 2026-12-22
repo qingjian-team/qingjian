@@ -58,6 +58,9 @@ pub struct DownloadRow<'a, M> {
     /// 装好了在按钮前写灰字「✓ 已安装」。
     mark_installed: bool,
 
+    /// 装好了是否自带删除按钮（关掉时只留「✓ 已安装」「更新」和 `extra`）。
+    removable: bool,
+
     /// 装好后排在按钮最右边的控件。
     extra: Option<NodeId>,
 }
@@ -76,6 +79,7 @@ impl<'a, M: Clone + 'static> DownloadRow<'a, M> {
             blocked: false,
             armed: false,
             mark_installed: false,
+            removable: true,
             extra: None,
         }
     }
@@ -104,6 +108,11 @@ impl<'a, M: Clone + 'static> DownloadRow<'a, M> {
             mark_installed,
             ..self
         }
+    }
+
+    /// 装好后是否显示自带删除按钮；缺省显示。
+    pub fn removable(self, removable: bool) -> Self {
+        Self { removable, ..self }
     }
 
     /// 说明下面那层（一般是 [`super::fields`]）。
@@ -178,23 +187,25 @@ impl<'a, M: Clone + 'static> DownloadRow<'a, M> {
             )?,
             DownloadState::Installed { outdated } => {
                 let mut controls = Vec::new();
-                if self.mark_installed {
+                if self.mark_installed && !outdated {
                     controls.push(installed(ui, theme, labels.installed)?);
                 }
-                let mut remove = Button::new(if self.armed {
-                    labels.delete_confirm
-                } else {
-                    labels.delete
-                });
-                if self.armed {
-                    remove = remove.primary();
+                if self.removable {
+                    let mut remove = Button::new(if self.armed {
+                        labels.delete_confirm
+                    } else {
+                        labels.delete
+                    });
+                    if self.armed {
+                        remove = remove.primary();
+                    }
+                    controls.push(remove.disabled(busy).build(
+                        ui,
+                        theme,
+                        ("remove", local),
+                        on_remove,
+                    )?);
                 }
-                controls.push(remove.disabled(busy).build(
-                    ui,
-                    theme,
-                    ("remove", local),
-                    on_remove,
-                )?);
                 if outdated {
                     controls.push(start(labels.update).build(
                         ui,

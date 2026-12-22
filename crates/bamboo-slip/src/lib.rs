@@ -49,12 +49,14 @@ pub use ui::{
 };
 pub use widgets::{
     BarChart, Branch, Button, CAPTION_BAR_HEIGHT, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH,
-    Checkbox, Datum, DownloadLabels, DownloadRow, DownloadState, Edit, FieldValue, Flow,
-    FlowTarget, Heatmap, KeyRecorder, Link, Look, Menu, NavItem, PopupMenu, ProgressBar,
+    Checkbox, ColumnWidth, CommandBar, CommandBarLabels, DataTable, Datum, Dialog, DownloadLabels,
+    DownloadRow, DownloadState, Edit, FieldActions, FieldValue, Flow, FlowTarget, Heatmap,
+    KeyRecorder, Link, Look, MAX_UNDO_STEPS, Menu, NavItem, PopupMenu, ProgressBar, RowMeta,
     ScrollArea, SearchField, Segmented, Select, SelectorBar, SettingRow, Slider, Stepper,
-    StepperActions, Suggestion, Suggestions, Switch, TextEdit, TextField, TextFlow, WidgetColors,
-    WidgetTheme, caption_buttons, dialog, field_points, fields, group, group_branches, info,
-    info_with_link, paragraph, section_title, toolbar, tooltip,
+    StepperActions, Suggestion, Suggestions, Switch, TableColumn, TableEvent, TableLabels,
+    TableState, TextEdit, TextField, TextFlow, UndoStack, WidgetColors, WidgetTheme,
+    caption_buttons, field_points, fields, group, group_branches, info, info_with_link, paragraph,
+    section_title, table_cell, table_row_key, toolbar, tooltip,
 };
 
 /// 使用方建树用的布局类型、自己画图标用的路径与混合模式，与这里是同一个 taffy、tiny-skia。

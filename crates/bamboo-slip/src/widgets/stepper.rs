@@ -12,7 +12,7 @@ use super::chevron::Chevron;
 use super::parts::{
     DISABLED_OPACITY, centered, focus_ring, label, over, padding, row, size, solid,
 };
-use super::text_field::{Edit, TextEdit, TextField};
+use super::text_field::{Edit, FieldActions, TextEdit, TextField};
 use super::theme::Look;
 use crate::animation::Easing;
 use crate::error::RenderError;
@@ -36,8 +36,9 @@ const MAC_GAP: f32 = 6.0;
 pub struct StepperActions<M> {
     pub decrease: M,
     pub increase: M,
-    pub commit: Option<M>,
-    pub cancel: Option<M>,
+
+    /// 输入区里回车、离开、Esc。
+    pub field: FieldActions<M>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -157,21 +158,13 @@ impl<'a> Stepper<'a> {
                 node,
                 actions.decrease,
                 actions.increase,
-                actions.cancel,
+                actions.field.cancel,
                 false,
             );
             return Ok(node);
         }
 
-        let input = self.build_input(
-            ui,
-            theme,
-            key,
-            edit,
-            on_edit,
-            actions.commit,
-            actions.cancel.clone(),
-        )?;
+        let input = self.build_input(ui, theme, key, edit, on_edit, actions.field.clone())?;
         let node = match theme.look {
             Look::Plain => self.plain(ui, theme, key, Some(input), pair)?,
             Look::Mac => self.mac(ui, theme, key, Some(input), pair)?,
@@ -183,7 +176,7 @@ impl<'a> Stepper<'a> {
             node,
             actions.decrease,
             actions.increase,
-            actions.cancel,
+            actions.field.cancel,
             true,
         );
         Ok(node)
@@ -197,8 +190,7 @@ impl<'a> Stepper<'a> {
         key: Key,
         edit: &TextEdit,
         on_edit: impl Fn(Edit) -> M + Clone + 'static,
-        on_commit: Option<M>,
-        on_cancel: Option<M>,
+        actions: FieldActions<M>,
     ) -> Result<NodeId, RenderError> {
         let mut field = TextField::new(edit)
             .placeholder(self.placeholder)
@@ -222,7 +214,7 @@ impl<'a> Stepper<'a> {
                 field = field.width(width);
             }
         }
-        field.build(ui, theme, (key, "input"), on_edit, on_commit, on_cancel)
+        field.build_with(ui, theme, (key, "input"), on_edit, actions)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -496,14 +488,11 @@ impl<'a> Stepper<'a> {
         } else if state.focus_ring {
             children.push(focus_ring(ui, theme, radius)?);
         }
-        let fill = if input.is_some() {
-            if input_focused {
-                colors.surface
-            } else if state.hovered {
-                over(colors.well, colors.hover)
-            } else {
-                colors.well
-            }
+        // 与输入框、下拉框同一个底色，不然看着像不能用
+        let fill = if input.is_some() && input_focused {
+            colors.surface
+        } else if input.is_some() && state.hovered {
+            over(colors.button, colors.hover)
         } else {
             colors.button
         };

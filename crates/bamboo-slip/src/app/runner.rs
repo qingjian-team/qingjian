@@ -200,12 +200,18 @@ impl<A: App> Runner<A> {
             let root = self.app.view(&mut ui, scale, size)?;
             ui.attach_overlays(root)?;
             let reveals = ui.take_reveals();
+            let scroll_ranges = ui.take_scroll_ranges();
             let (mut scene, elements) = ui.finish();
             let content = scene.layout(root, self.stage.text())?;
             attempts += 1;
             let mut again = self.interaction.attach(&scene, root, elements)?;
             for key in reveals {
                 again |= self.interaction.reveal(key, 0.0);
+            }
+            for (scroller, start, end, epoch) in scroll_ranges {
+                again |= self
+                    .interaction
+                    .scroll_into_range(scroller, start, end, epoch);
             }
             if spotlight != self.revealed {
                 self.revealed = spotlight;

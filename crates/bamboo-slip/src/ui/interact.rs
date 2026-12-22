@@ -2,8 +2,11 @@
 
 use taffy::NodeId;
 
-use super::event::{KeyPress, TextInput};
-use super::{Cursor, ScrollbarTrack, WindowRegion};
+use super::event::{KeyPress, Modifiers, TextInput};
+use super::{Cursor, Key, ScrollbarTrack, WindowRegion};
+
+/// 带当前修饰键状态的点击处理（如 Shift 连续多选、Ctrl / ⌘ 点选）。
+type ClickHandler<M> = Box<dyn Fn(Modifiers) -> M>;
 
 /// 按键处理：处理了就返回消息，没处理返回 `None` 交给上级。
 type KeyHandler<M> = Box<dyn Fn(&KeyPress) -> Option<M>>;
@@ -20,6 +23,10 @@ type SecondaryHandler<M> = Box<dyn Fn((f32, f32)) -> M>;
 pub struct Interact<M> {
     pub(super) click: Option<M>,
 
+    pub(super) click_with: Option<ClickHandler<M>>,
+
+    pub(super) double_click: Option<M>,
+
     pub(super) secondary: Option<SecondaryHandler<M>>,
 
     pub(super) key: Option<KeyHandler<M>>,
@@ -33,8 +40,14 @@ pub struct Interact<M> {
 
     pub(super) focusable: bool,
 
-    /// 没有元素拿着焦点时自己拿（面板的搜索框）。
-    pub(super) autofocus: bool,
+    /// 自动拿焦点，见 [`Self::autofocus`]；数字变了就再拿一次。
+    pub(super) autofocus: Option<u64>,
+
+    /// 离开这个元素（自己的上级）里的输入区才算失焦，见 [`Self::blur_scope`]。
+    pub(super) blur_scope: Option<Key>,
+
+    /// 模态层，见 [`Self::modal`]。
+    pub(super) modal: bool,
 
     pub(super) disabled: bool,
 
@@ -67,13 +80,17 @@ impl<M> Interact<M> {
     pub fn new() -> Self {
         Self {
             click: None,
+            click_with: None,
+            double_click: None,
             secondary: None,
             key: None,
             text: None,
             drag: None,
             blur: None,
             focusable: false,
-            autofocus: false,
+            autofocus: None,
+            blur_scope: None,
+            modal: false,
             disabled: false,
             secret: false,
             scroll_content: None,
@@ -104,6 +121,22 @@ impl<M> Interact<M> {
     pub fn on_click(self, message: M) -> Self {
         Self {
             click: Some(message),
+            ..self
+        }
+    }
+
+    /// 带当前修饰键的点击（按下抬起都在它上面）。
+    pub fn on_click_with(self, handler: impl Fn(Modifiers) -> M + 'static) -> Self {
+        Self {
+            click_with: Some(Box::new(handler)),
+            ..self
+        }
+    }
+
+    /// 双击（短时间内在同一个元素上连续两次点击且未按修饰键）。
+    pub fn on_double_click(self, message: M) -> Self {
+        Self {
+            double_click: Some(message),
             ..self
         }
     }
@@ -158,9 +191,35 @@ impl<M> Interact<M> {
         }
     }
 
-    /// 没有元素拿着焦点时自己拿，点了别处也回到它身上（一打开就能打字的搜索框）。
+    /// 刚出现时把焦点拿过来；之后没有元素拿着焦点时也回到它身上（一打开就能打字的搜索框）。
     pub fn autofocus(self, autofocus: bool) -> Self {
-        Self { autofocus, ..self }
+        self.autofocus_at(autofocus.then_some(0))
+    }
+
+    /// 同 [`Self::autofocus`]，`epoch` 与上一帧不同时再拿一次焦点（校验没过，把光标送到缺的那一格）；`None` 不自动拿。
+    pub fn autofocus_at(self, epoch: Option<u64>) -> Self {
+        Self {
+            autofocus: epoch,
+            ..self
+        }
+    }
+
+    /// 几个输入框合成一组（表格里同一行的几格）：`scope` 是包着它们的上级元素，焦点在里面的输入框之间移动、
+    /// 点它的空白处都不产出 [`Self::on_blur`]，离开才产出。
+    pub fn blur_scope(self, scope: Key) -> Self {
+        Self {
+            blur_scope: Some(scope),
+            ..self
+        }
+    }
+
+    /// 模态层（对话框、弹出菜单铺满窗口的那一层）：它在时，键盘只到它自己与画在它上面的元素，Tab 也只在里面转；
+    /// 出现时记下焦点，消失后还回去。同时有几层时最上面的一层算数。
+    pub fn modal(self) -> Self {
+        Self {
+            modal: true,
+            ..self
+        }
     }
 
     /// 禁用：不产出消息、不拿焦点，但仍挡住底下的元素。
@@ -200,7 +259,11 @@ impl<M> Interact<M> {
 
     /// 能接点击：有点击消息且没禁用。
     pub(super) fn clickable(&self) -> bool {
-        self.click.is_some() && !self.disabled
+        (self.click.is_some() || self.click_with.is_some()) && !self.disabled
+    }
+
+    pub(super) fn has_pointer_action(&self) -> bool {
+        self.click.is_some() || self.click_with.is_some() || self.double_click.is_some()
     }
 
     pub(super) fn draggable(&self) -> bool {

@@ -12,8 +12,8 @@ use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, LengthPercentageAuto, NodeId, Rect, Size, Style,
 };
 use bamboo_slip::{
-    Button, Look, RenderError, SettingRow, Stepper, StepperActions, TextField, Ui, Visual, dialog,
-    group, paragraph, section_title,
+    Button, Dialog, FieldActions, Look, RenderError, SettingRow, Stepper, StepperActions,
+    TextField, Ui, Visual, group, paragraph, section_title,
 };
 use qingjian_core::custom_phrase::{POSITIONS, WEIGHTS};
 
@@ -413,8 +413,11 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
                 StepperActions {
                     decrease: Message::StepPhrasePosition(-1),
                     increase: Message::StepPhrasePosition(1),
-                    commit: None,
-                    cancel: Some(Message::ClosePhrase),
+                    field: FieldActions {
+                        enter: None,
+                        leave: None,
+                        cancel: Some(Message::ClosePhrase),
+                    },
                 },
             )?;
         let weight_input = Stepper::new(weight.text())
@@ -431,8 +434,11 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
                 StepperActions {
                     decrease: Message::StepPhraseWeight(-1),
                     increase: Message::StepPhraseWeight(1),
-                    commit: None,
-                    cancel: Some(Message::ClosePhrase),
+                    field: FieldActions {
+                        enter: None,
+                        leave: None,
+                        cancel: Some(Message::ClosePhrase),
+                    },
                 },
             )?;
         let pos_block = field_block(ui, page, tr("phrases.position"), None, pos_input)?;
@@ -516,8 +522,11 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
                 StepperActions {
                     decrease: Message::StepPhrasePosition(-1),
                     increase: Message::StepPhrasePosition(1),
-                    commit: None,
-                    cancel: Some(Message::ClosePhrase),
+                    field: FieldActions {
+                        enter: None,
+                        leave: None,
+                        cancel: Some(Message::ClosePhrase),
+                    },
                 },
             )?;
         let weight_input = Stepper::new(weight.text())
@@ -534,8 +543,11 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
                 StepperActions {
                     decrease: Message::StepPhraseWeight(-1),
                     increase: Message::StepPhraseWeight(1),
-                    commit: None,
-                    cancel: Some(Message::ClosePhrase),
+                    field: FieldActions {
+                        enter: None,
+                        leave: None,
+                        cancel: Some(Message::ClosePhrase),
+                    },
                 },
             )?;
         let comment_input = TextField::new(comment)
@@ -642,7 +654,16 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
         Visual::Group,
         &buttons,
     )?);
-    dialog(ui, theme, "phrase-dialog", DIALOG_WIDTH, &children)
+    let [title, body @ .., actions] = children.as_slice() else {
+        return Ok(());
+    };
+    Dialog {
+        width: DIALOG_WIDTH,
+        title: *title,
+        body,
+        actions: *actions,
+    }
+    .build(ui, theme, "phrase-dialog", None, Message::ClosePhrase)
 }
 
 fn small(ui: &mut Ui<Message>, page: &Page, text: &str) -> Result<NodeId, RenderError> {

@@ -8,7 +8,7 @@ use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, LengthPercentageAuto, NodeId, Rect, Size, Style,
 };
 use bamboo_slip::{
-    Button, Look, RenderError, SettingRow, TextField, Ui, Visual, dialog, group, paragraph,
+    Button, Dialog, Look, RenderError, SettingRow, TextField, Ui, Visual, group, paragraph,
     section_title,
 };
 
@@ -411,7 +411,16 @@ fn editor(ui: &mut Ui<Message>, page: &Page) -> Result<(), RenderError> {
         Visual::Group,
         &buttons,
     )?);
-    dialog(ui, theme, "gloss-dialog", DIALOG_WIDTH, &children)
+    let [title, body @ .., actions] = children.as_slice() else {
+        return Ok(());
+    };
+    Dialog {
+        width: DIALOG_WIDTH,
+        title: *title,
+        body,
+        actions: *actions,
+    }
+    .build(ui, theme, "gloss-dialog", None, Message::CloseGloss)
 }
 
 fn preview(text: &str, max_chars: usize) -> String {

@@ -2,19 +2,22 @@
 //!
 //! 光标与选区不用量字宽：文字按 [`tokens`] 切成一个个单位横排，光标是单位之间的一条竖线，由布局摆位置；
 //! 点击也靠这些单位：点中哪个单位、点在它的哪一侧，光标就落到哪（行尾后面的空白落到行尾，最后一行下面落到末尾）。
-//! 单行：文字比框长时框里裁掉；光标在末尾时整行靠右，打字时总能看到最后几个字。
+//! 单行：文字比框长时框里裁掉；正在编辑、光标在末尾时整行靠右，打字时总能看到最后几个字，没拿焦点时从开头显示。
 //! 多行：按框宽折行；设了最多几行时超出的裁掉，内容上移到能看见光标那一行。
 
+mod actions;
 mod edit;
 mod flow;
+#[cfg(test)]
+mod tests;
 
 use std::hash::Hash;
 use std::ops::Range;
 use std::sync::Arc;
 
 use taffy::{
-    AlignItems, FlexDirection, JustifyContent, LengthPercentageAuto, NodeId, Position, Rect, Size,
-    Style,
+    AlignItems, Dimension, FlexDirection, JustifyContent, LengthPercentageAuto, NodeId, Position,
+    Rect, Size, Style,
 };
 
 use super::WidgetTheme;
@@ -26,6 +29,7 @@ use crate::scene::{Icon, Visual};
 use crate::text::TextStyle;
 use crate::ui::{Interact, Key, KeyCode, Ui};
 
+pub use actions::FieldActions;
 pub use edit::{Edit, TextEdit};
 pub use flow::{Flow, FlowTarget, TextFlow};
 
@@ -66,7 +70,9 @@ pub struct TextField<'a> {
 
     disabled: bool,
 
-    autofocus: bool,
+    autofocus: Option<u64>,
+
+    blur_scope: Option<Key>,
 }
 
 impl<'a> TextField<'a> {
@@ -83,14 +89,31 @@ impl<'a> TextField<'a> {
             rows: 3,
             max_rows: None,
             disabled: false,
-            autofocus: false,
+            autofocus: None,
+            blur_scope: None,
         }
     }
 
     /// 见 [`Interact::autofocus`]。
     pub fn autofocus(self) -> Self {
         Self {
-            autofocus: true,
+            autofocus: Some(0),
+            ..self
+        }
+    }
+
+    /// 见 [`Interact::autofocus_at`]。
+    pub fn autofocus_at(self, epoch: Option<u64>) -> Self {
+        Self {
+            autofocus: epoch,
+            ..self
+        }
+    }
+
+    /// 见 [`Interact::blur_scope`]。
+    pub fn blur_scope(self, scope: Key) -> Self {
+        Self {
+            blur_scope: Some(scope),
             ..self
         }
     }
@@ -179,6 +202,23 @@ impl<'a> TextField<'a> {
         on_commit: Option<M>,
         on_cancel: Option<M>,
     ) -> Result<NodeId, RenderError> {
+        let actions = FieldActions {
+            enter: on_commit.clone(),
+            leave: on_commit,
+            cancel: on_cancel,
+        };
+        self.build_with(ui, theme, local, on_edit, actions)
+    }
+
+    /// 同 [`Self::build`]，回车与失去焦点分开给。
+    pub fn build_with<M: Clone + 'static>(
+        self,
+        ui: &mut Ui<M>,
+        theme: &WidgetTheme,
+        local: impl Hash,
+        on_edit: impl Fn(Edit) -> M + Clone + 'static,
+        actions: FieldActions<M>,
+    ) -> Result<NodeId, RenderError> {
         let key = ui.key(local);
         let state = ui.state(key);
         let colors = &theme.colors;
@@ -213,7 +253,7 @@ impl<'a> TextField<'a> {
             Visual::Group,
             &lines,
         )?;
-        // 单行：光标在末尾、字又比框长时靠右；上一帧量出来的宽度够用，差一帧只在刚好超出的那个字上
+        // 单行：正在编辑、光标在末尾、字又比框长时靠右；上一帧量出来的宽度够用，差一帧只在刚好超出的那个字上
         let overflowing = match (ui.rect(key.child("line")), ui.rect(key.child("view"))) {
             (Some(line), Some(view)) => line.2 > view.2,
             _ => false,
@@ -223,12 +263,16 @@ impl<'a> TextField<'a> {
         let view = ui.scene().node(
             Style {
                 flex_grow: 1.0,
+                min_size: Size {
+                    width: LengthPercentageAuto::length(0.0),
+                    height: LengthPercentageAuto::auto(),
+                },
                 flex_direction: if multiline {
                     FlexDirection::Column
                 } else {
                     FlexDirection::Row
                 },
-                justify_content: if !multiline && overflowing && at_end {
+                justify_content: if !multiline && focused && overflowing && at_end {
                     JustifyContent::FLEX_END
                 } else {
                     JustifyContent::FLEX_START
@@ -297,9 +341,9 @@ impl<'a> TextField<'a> {
             let fill = if focused {
                 colors.surface
             } else if state.hovered {
-                over(colors.well, colors.hover)
+                over(colors.button, colors.hover)
             } else {
-                colors.well
+                colors.button
             };
             solid(Some(fill), Some((theme.px(1.0), colors.line)), radius)
         } else if self.filled {
@@ -370,9 +414,16 @@ impl<'a> TextField<'a> {
                 } else {
                     padding(theme, vertical, horizontal)
                 },
-                size: size(self.width.map(|width| theme.px(width)), height),
+                size: Size {
+                    width: match self.width {
+                        Some(width) => Dimension::length(theme.px(width)),
+                        None if self.bare => Dimension::auto(),
+                        None => Dimension::percent(1.0),
+                    },
+                    height: height.map_or(Dimension::auto(), Dimension::length),
+                },
                 min_size: Size {
-                    width: if self.bare {
+                    width: if self.bare || self.width.is_none() {
                         LengthPercentageAuto::length(0.0)
                     } else {
                         LengthPercentageAuto::auto()
@@ -406,17 +457,21 @@ impl<'a> TextField<'a> {
         }
         let secret = self.secret;
         let editing = on_edit.clone();
-        let commit = on_commit.clone();
+        let FieldActions {
+            enter,
+            leave,
+            cancel,
+        } = actions;
         let mut interact = Interact::new()
             .secret(secret)
-            .autofocus(self.autofocus)
+            .autofocus_at(self.autofocus)
             .on_text(move |input| Some(on_edit(Edit::Text(input.clone()))))
             .on_key(move |press| {
                 let command = press.modifiers.command;
                 match &press.key {
                     KeyCode::Enter if multiline => Some(editing(Edit::Key(press.clone()))),
-                    KeyCode::Enter => commit.clone(),
-                    KeyCode::Escape => on_cancel.clone(),
+                    KeyCode::Enter => enter.clone(),
+                    KeyCode::Escape => cancel.clone(),
                     KeyCode::ArrowUp | KeyCode::ArrowDown if multiline => {
                         Some(editing(Edit::Key(press.clone())))
                     }
@@ -436,8 +491,11 @@ impl<'a> TextField<'a> {
                 }
             })
             .disabled(self.disabled);
-        if let Some(commit) = on_commit {
-            interact = interact.on_blur(commit);
+        if let Some(leave) = leave {
+            interact = interact.on_blur(leave);
+        }
+        if let Some(scope) = self.blur_scope {
+            interact = interact.blur_scope(scope);
         }
         ui.interact(node, key, interact);
         Ok(node)
@@ -467,7 +525,8 @@ impl<'a> TextField<'a> {
             text: self.edit.text(),
             preedit: self.edit.preedit(),
             caret: self.edit.caret(),
-            selection: self.edit.selection(),
+            // 没拿焦点时不显示选区：同一行的几格一起全选好，走到哪格才看见哪格选中
+            selection: if focused { self.edit.selection() } else { 0..0 },
             placeholder: self.placeholder,
             multiline: self.edit.is_multiline(),
             focused,
@@ -569,40 +628,4 @@ fn extends(c: char) -> bool {
 /// 区域指示符：两个拼成一面国旗。
 fn is_regional(c: char) -> bool {
     ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tokens;
-
-    fn split(text: &str) -> Vec<&str> {
-        tokens(text).into_iter().map(|range| &text[range]).collect()
-    }
-
-    #[test]
-    fn wide_characters_and_words_are_wrap_units() {
-        assert_eq!(
-            split("你好 hello world，再见"),
-            ["你", "好 ", "hello ", "world", "，", "再", "见"]
-        );
-        assert_eq!(
-            split("https://example.com/a/b/c"),
-            ["https://example.", "com/a/b/c"]
-        );
-        assert_eq!(split("  a"), ["  ", "a"]);
-        assert!(tokens("").is_empty());
-    }
-
-    #[test]
-    fn combining_sequences_stay_together() {
-        // 一家三口（零宽连接）、竖大拇指加肤色、两面国旗、带声调的 a
-        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F466}";
-        let thumb = "\u{1F44D}\u{1F3FD}";
-        let (china, japan) = ("\u{1F1E8}\u{1F1F3}", "\u{1F1EF}\u{1F1F5}");
-        let text = format!("好{family}{thumb}{china}{japan}a\u{0301}");
-        assert_eq!(
-            split(&text),
-            ["好", family, thumb, china, japan, "a\u{0301}"]
-        );
-    }
 }

@@ -29,6 +29,9 @@ pub struct Ui<'a, M> {
     /// 这一帧要滚进视野的元素，见 [`Self::reveal`]。
     reveals: Vec<Key>,
 
+    /// 这一帧虚拟列表请求滚动到的内容纵坐标范围 `(scroller, start, end, epoch)`。
+    scroll_ranges: Vec<(Key, f32, f32, u64)>,
+
     /// 正在建的可收起区域，里层在后，见 [`Self::region`]。
     regions: Vec<Key>,
 
@@ -56,6 +59,7 @@ impl<'a, M> Ui<'a, M> {
             overlays: Vec::new(),
             searchables: Vec::new(),
             reveals: Vec::new(),
+            scroll_ranges: Vec::new(),
             regions: Vec::new(),
             keywords: Vec::new(),
             info_links: None,
@@ -173,6 +177,20 @@ impl<'a, M> Ui<'a, M> {
     /// 取走这一帧要滚进视野的元素，交给 [`crate::Runner`] 在布局后滚。
     pub(crate) fn take_reveals(&mut self) -> Vec<Key> {
         std::mem::take(&mut self.reveals)
+    }
+
+    /// 请求把 `scroller` 的纵向内容区间 `[start, end]`（像素）滚进视野；同一 `epoch` 只执行一次。
+    pub fn scroll_into_range(&mut self, scroller: Key, start: f32, end: f32, epoch: u64) {
+        self.scroll_ranges.push((scroller, start, end, epoch));
+    }
+
+    pub(crate) fn take_scroll_ranges(&mut self) -> Vec<(Key, f32, f32, u64)> {
+        std::mem::take(&mut self.scroll_ranges)
+    }
+
+    /// 当前是否有输入框拿着焦点（用于在全局快捷键如 ⌘Z / Ctrl+Z 时避让输入框）。
+    pub fn text_focused(&self) -> bool {
+        self.interaction.text_target().is_some()
     }
 
     /// `key` 是应用要醒目标出的那一项（[`crate::App::spotlight`]）。

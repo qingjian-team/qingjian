@@ -37,6 +37,7 @@ mod slider;
 mod stepper;
 mod suggestions;
 mod switch;
+mod table;
 #[cfg(test)]
 mod tests;
 mod text_field;
@@ -51,7 +52,7 @@ pub use caption::{
 pub use chart::{BarChart, Datum, Heatmap};
 pub use checkbox::Checkbox;
 pub use colors::WidgetColors;
-pub use dialog::dialog;
+pub use dialog::Dialog;
 pub use download_row::{DownloadLabels, DownloadRow, DownloadState};
 pub use fields::{FieldValue, field_points, fields};
 pub use group::{Branch, group, group_branches, section_title};
@@ -73,7 +74,11 @@ pub use slider::Slider;
 pub use stepper::{Stepper, StepperActions};
 pub use suggestions::{Suggestion, Suggestions};
 pub use switch::Switch;
-pub use text_field::{Edit, Flow, FlowTarget, TextEdit, TextField, TextFlow};
+pub use table::{
+    ColumnWidth, CommandBar, CommandBarLabels, DataTable, MAX_UNDO_STEPS, RowMeta, TableColumn,
+    TableEvent, TableLabels, TableState, UndoStack, table_cell, table_row_key,
+};
+pub use text_field::{Edit, FieldActions, Flow, FlowTarget, TextEdit, TextField, TextFlow};
 pub use theme::{Look, WidgetTheme};
 pub use toolbar::toolbar;
 pub use tooltip::tooltip;

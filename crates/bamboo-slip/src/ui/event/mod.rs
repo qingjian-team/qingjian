@@ -30,6 +30,9 @@ pub enum Event {
     /// 右键按下；位置以最近一次 `PointerMoved` 为准。
     SecondaryDown,
 
+    /// 修饰键状态变化（Shift / Ctrl / Command / Alt），供点击多选读取。
+    ModifiersChanged(Modifiers),
+
     Key(KeyPress),
 
     /// 打出来的文字与输入法的组字，只交给拿着焦点、收文字的元素。

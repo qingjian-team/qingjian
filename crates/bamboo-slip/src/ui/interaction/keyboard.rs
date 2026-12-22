@@ -12,8 +12,14 @@ impl<M: Clone> Interaction<M> {
             return response;
         }
         let focused = self.focused.and_then(|key| self.index.get(&key).copied());
-        // 没有焦点时交给最外层的元素（全局快捷键登记在根上）
-        let chain: Vec<usize> = match focused {
+        // 没有焦点时交给最上面的模态层，没有模态层交给最外层的元素（全局快捷键登记在根上）
+        let floor = self.modal_floor();
+        let start = focused.or((floor > 0).then_some(floor));
+        // 焦点是 Tab 走到的按钮：回车 / 空格就是按它，先于上级对这两个键的处理
+        if self.focus_visible && self.click_focused(press, focused, &mut response) {
+            return response;
+        }
+        let chain: Vec<usize> = match start {
             Some(position) => self.chain(Some(position)).collect(),
             None => (0..self.elements.len())
                 .rev()
@@ -30,15 +36,31 @@ impl<M: Clone> Interaction<M> {
                 return response;
             }
         }
+        self.click_focused(press, focused, &mut response);
+        response
+    }
+
+    /// 回车 / 空格触发焦点元素的点击；返回是否触发了。
+    fn click_focused(
+        &self,
+        press: &KeyPress,
+        focused: Option<usize>,
+        response: &mut Response<M>,
+    ) -> bool {
         if matches!(press.key, KeyCode::Enter | KeyCode::Space)
-            && let Some(message) = focused
+            && let Some(interact) = focused
                 .map(|position| &self.elements[position].interact)
                 .filter(|interact| interact.clickable())
-                .and_then(|interact| interact.click.clone())
+            && let Some(message) = interact
+                .click_with
+                .as_ref()
+                .map(|handler| handler(press.modifiers))
+                .or_else(|| interact.click.clone())
         {
             response.messages.push(message);
+            return true;
         }
-        response
+        false
     }
 
     pub(super) fn text(&mut self, input: &TextInput) -> Response<M> {
@@ -55,9 +77,9 @@ impl<M: Clone> Interaction<M> {
         response
     }
 
-    /// 焦点移到下一个（或上一个）能拿焦点的元素，到头绕回；返回是否变了。
+    /// 焦点移到下一个（或上一个）能拿焦点的元素，到头绕回，有模态层时只在它里面转；返回是否变了。
     fn move_focus(&mut self, forward: bool, response: &mut Response<M>) -> bool {
-        let candidates: Vec<usize> = (0..self.elements.len())
+        let candidates: Vec<usize> = (self.modal_floor()..self.elements.len())
             .filter(|&position| self.elements[position].interact.takes_focus())
             .collect();
         if candidates.is_empty() {

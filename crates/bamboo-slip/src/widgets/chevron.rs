@@ -12,6 +12,8 @@ pub(super) enum Chevron {
 
     Up,
 
+    Right,
+
     UpDown,
 }
 
@@ -28,6 +30,11 @@ impl Icon for Chevron {
                 path.move_to(x + size * 0.22, y + size * 0.62);
                 path.line_to(x + size * 0.5, y + size * 0.34);
                 path.line_to(x + size * 0.78, y + size * 0.62);
+            }
+            Chevron::Right => {
+                path.move_to(x + size * 0.36, y + size * 0.2);
+                path.line_to(x + size * 0.68, y + size * 0.5);
+                path.line_to(x + size * 0.36, y + size * 0.8);
             }
             Chevron::UpDown => {
                 path.move_to(x + size * 0.28, y + size * 0.36);

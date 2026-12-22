@@ -46,6 +46,11 @@ impl TextEdit {
         }
     }
 
+    /// 全部选中，光标在末尾：直接打字就换掉原文。
+    pub fn select_all(self) -> Self {
+        Self { anchor: 0, ..self }
+    }
+
     /// 多行：保留换行，回车插入换行。
     pub fn multiline(text: impl Into<String>) -> Self {
         Self {

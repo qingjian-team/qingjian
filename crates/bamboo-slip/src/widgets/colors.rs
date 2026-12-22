@@ -45,6 +45,9 @@ pub struct WidgetColors {
 
     pub selected_text: Color,
 
+    /// 危险操作与报错的字。
+    pub danger: Color,
+
     /// 键盘焦点环。
     pub focus: Color,
 
@@ -59,6 +62,11 @@ pub struct WidgetColors {
 }
 
 impl WidgetColors {
+    /// 浅底、深底上的红字；深底用亮一档的，读着不吃力。
+    pub const DANGER_ON_LIGHT: Color = Color::rgb(0xD9, 0x30, 0x25);
+
+    pub const DANGER_ON_DARK: Color = Color::rgb(0xFF, 0x69, 0x61);
+
     pub const LIGHT: Self = Self {
         text: Color::gray(0, 222),
         secondary: Color::gray(0, 128),
@@ -75,6 +83,7 @@ impl WidgetColors {
         pressed: Color::gray(0, 26),
         selected: Color::gray(0, 22),
         selected_text: Color::gray(0, 240),
+        danger: Self::DANGER_ON_LIGHT,
         focus: Color::rgba(0x0A, 0x84, 0xFF, 150),
         knob: Color::rgb(0xFF, 0xFF, 0xFF),
         button: Color::rgb(0xFF, 0xFF, 0xFF),
@@ -97,6 +106,7 @@ impl WidgetColors {
         pressed: Color::gray(255, 30),
         selected: Color::gray(255, 26),
         selected_text: Color::gray(255, 245),
+        danger: Self::DANGER_ON_DARK,
         focus: Color::rgba(0x40, 0x9C, 0xFF, 170),
         knob: Color::rgb(0xF2, 0xF2, 0xF2),
         button: Color::gray(255, 26),

@@ -18,6 +18,8 @@ pub struct Button<'a> {
 
     primary: bool,
 
+    danger: bool,
+
     disabled: bool,
 }
 
@@ -26,6 +28,7 @@ impl<'a> Button<'a> {
         Self {
             label,
             primary: false,
+            danger: false,
             disabled: false,
         }
     }
@@ -34,6 +37,14 @@ impl<'a> Button<'a> {
     pub fn primary(self) -> Self {
         Self {
             primary: true,
+            ..self
+        }
+    }
+
+    /// 危险操作按钮：红字普通按钮，不做强调色底。
+    pub fn danger(self) -> Self {
+        Self {
+            danger: true,
             ..self
         }
     }
@@ -72,11 +83,12 @@ impl<'a> Button<'a> {
             };
             // macOS 的按钮边只有半个点
             let edge = if theme.look == Look::Mac { 0.5 } else { 1.0 };
-            (
-                fill,
-                colors.text,
-                Some((theme.px(edge).max(1.0), colors.line)),
-            )
+            let ink = if self.danger {
+                colors.danger
+            } else {
+                colors.text
+            };
+            (fill, ink, Some((theme.px(edge).max(1.0), colors.line)))
         };
         let radius = theme.px(theme.radius);
         let (weight, side) = match theme.look {

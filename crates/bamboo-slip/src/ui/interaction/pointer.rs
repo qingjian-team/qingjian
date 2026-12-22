@@ -1,7 +1,12 @@
 //! 指针事件：移动更新悬停，按下捕获并给焦点，抬起时还在捕获的元素上就算一次点击；能拖动的元素按下与按住移动时都收到位置。
 
+use std::time::{Duration, Instant};
+
 use super::Interaction;
 use crate::ui::{Response, TouchEvent, TouchPhase, WindowRegion};
+
+/// 双击判定间隔。
+const DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(400);
 
 impl<M: Clone> Interaction<M> {
     pub(super) fn pointer_moved(&mut self, pointer: Option<(f32, f32)>) -> Response<M> {
@@ -29,7 +34,7 @@ impl<M: Clone> Interaction<M> {
             .iter()
             .map(|&position| &self.elements[position])
             .find(|element| {
-                element.interact.click.is_some()
+                element.interact.has_pointer_action()
                     || element.interact.drag.is_some()
                     || element
                         .interact
@@ -38,12 +43,10 @@ impl<M: Clone> Interaction<M> {
             })
             .filter(|element| !element.interact.disabled)
             .map(|element| element.key);
-        let focused = path
-            .iter()
-            .map(|&position| &self.elements[position])
-            .find(|element| element.interact.takes_focus())
-            .map(|element| element.key);
-        let moved = self.set_focus(focused, &mut response);
+        let moved = match self.focus_for_press(&path) {
+            Some(focused) => self.set_focus(focused, &mut response),
+            None => false,
+        };
         self.drag(&mut response);
         response.changed = self.pressed.is_some() || moved || self.focus_visible;
         self.focus_visible = false;
@@ -56,13 +59,40 @@ impl<M: Clone> Interaction<M> {
             return response;
         };
         response.changed = true;
-        if self.hovered.contains(&key)
-            && let Some(message) = self
-                .element(key)
-                .filter(|element| element.interact.clickable())
-                .and_then(|element| element.interact.click.clone())
-        {
+        if !self.hovered.contains(&key) {
+            return response;
+        }
+        let modifiers = self.modifiers;
+        let Some(element) = self
+            .element(key)
+            .filter(|element| !element.interact.disabled)
+        else {
+            return response;
+        };
+        let click = element
+            .interact
+            .click_with
+            .as_ref()
+            .map(|handler| handler(modifiers))
+            .or_else(|| element.interact.click.clone());
+        let double_click = element.interact.double_click.clone();
+        if let Some(message) = click {
             response.messages.push(message);
+        }
+        let plain = !modifiers.shift && !modifiers.command && !modifiers.alt;
+        if plain && let Some(message) = double_click {
+            let now = Instant::now();
+            let hit = self.last_click.is_some_and(|(prev, at)| {
+                prev == key && now.duration_since(at) <= DOUBLE_CLICK_WINDOW
+            });
+            if hit {
+                self.last_click = None;
+                response.messages.push(message);
+            } else {
+                self.last_click = Some((key, now));
+            }
+        } else {
+            self.last_click = None;
         }
         response
     }

@@ -100,6 +100,34 @@ impl<M> Interaction<M> {
         self.scroll_generation
     }
 
+    /// 虚拟列表按行范围把 `[start, end]`（内容纵坐标，像素）滚进视野；同一 `epoch` 只滚一次，不干扰用户手滚。
+    pub fn scroll_into_range(&mut self, key: Key, start: f32, end: f32, epoch: u64) -> bool {
+        if self.scroll_epochs.get(&key).copied() == Some(epoch) {
+            return false;
+        }
+        let Some(extent) = self.extents.get(&key).copied() else {
+            return false;
+        };
+        self.scroll_epochs.insert(key, epoch);
+        let old = self.scroll_offset(key);
+        let view_height = extent.viewport.1;
+        let max_y = extent.max().1;
+        let target_y = if start < old.1 {
+            start
+        } else if end > old.1 + view_height {
+            end - view_height
+        } else {
+            old.1
+        }
+        .clamp(0.0, max_y);
+        if (target_y - old.1).abs() < 0.5 {
+            return false;
+        }
+        self.offsets.insert(key, (old.0, target_y));
+        self.scroll_generation += 1;
+        true
+    }
+
     /// 把 `key` 那个元素滚进它所在滚动区的视野（四周留 `margin` 像素）；已经看得见就不动。返回滚动位置是否变了。
     pub fn reveal(&mut self, key: Key, margin: f32) -> bool {
         let Some(&start) = self.index.get(&key) else {
