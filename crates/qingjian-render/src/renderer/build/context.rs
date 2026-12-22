@@ -120,10 +120,9 @@ impl<'a> Context<'a> {
             "page.next" => frame.next_page,
             "candidates" => !frame.rows.is_empty(),
             "annotations" => frame.rows.iter().any(|row| !row.annotation.is_empty()),
-            "annotation_slot" => {
-                frame.keep_annotation_line
-                    || frame.rows.iter().any(|row| !row.annotation.is_empty())
-            }
+            // 仅在开启译文（keep_annotation_line）时固定预留译文槽位；关掉译文时
+            // emoji / 符号等非高亮候选自带 reading，不应让未带注释的高亮项下方白占空行（#1369）。
+            "annotation_slot" => frame.keep_annotation_line,
             "highlighted" => self.highlighted().is_some(),
             "highlighted.annotation" => self
                 .highlighted()
