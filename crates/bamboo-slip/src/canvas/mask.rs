@@ -70,13 +70,19 @@ impl Canvas {
         if col_start >= col_end {
             return;
         }
+        let row_start = (top - y).max(0) as usize;
+        let row_end = (total_h as i32).min(bottom - y).max(0) as usize;
         let table = premultiply_table(color);
         let was_empty = self.empty;
         self.empty = false;
-        let shaped = self.clips.last().filter(|clip| clip.shaped);
+        let area = (
+            x + col_start as i32,
+            y + row_start as i32,
+            x + col_end as i32,
+            y + row_end as i32,
+        );
+        let shaped = self.clips.last().filter(|clip| clip.covers_partially(area));
         let pixels = self.pixmap.pixels_mut();
-        let row_start = (top - y).max(0) as usize;
-        let row_end = (total_h as i32).min(bottom - y).max(0) as usize;
         for dy in row_start..row_end {
             let py = y + dy as i32;
             let sy = if dy < split_y {
@@ -135,7 +141,13 @@ impl Canvas {
         let w = width as usize;
         let was_empty = self.empty;
         self.empty = false;
-        let shaped = self.clips.last().filter(|clip| clip.shaped);
+        let area = (
+            x + col_start as i32,
+            y + row_start as i32,
+            x + col_end as i32,
+            y + row_end as i32,
+        );
+        let shaped = self.clips.last().filter(|clip| clip.covers_partially(area));
         let pixels = self.pixmap.pixels_mut();
         match shaped {
             None if was_empty => {

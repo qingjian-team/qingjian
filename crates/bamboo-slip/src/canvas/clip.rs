@@ -75,6 +75,12 @@ impl Clip {
         Some(!(left >= s.0 && top >= s.1 && right <= s.2 && bottom <= s.3))
     }
 
+    /// 逐像素画 `(左, 上, 右, 下)` 这块（已按 [`Self::bounds`] 裁过）要不要乘遮罩：落在安全区里的覆盖率都是满的，不用。
+    pub(super) fn covers_partially(&self, area: (i32, i32, i32, i32)) -> bool {
+        let edges = (area.0 as f32, area.1 as f32, area.2 as f32, area.3 as f32);
+        self.shaped && self.needs(edges) == Some(true)
+    }
+
     pub(super) fn mask(&self) -> Option<&Mask> {
         self.mask
             .get_or_init(|| {

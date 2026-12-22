@@ -228,3 +228,25 @@ fn banded_composite_matches_strip_by_strip() {
     }
     assert!(whole.into_pixmap() == strips.into_pixmap());
 }
+
+/// 圆角裁剪里画字形这类遮罩：整块在圆角以内的与不裁一样；碰到圆角的照样被裁掉。
+#[test]
+fn masks_inside_a_rounded_clip_match_unclipped_ones() {
+    let data = [200u8; 16];
+    let draw = |x: i32, y: i32, clipped: bool| {
+        let mut canvas = Canvas::new(40, 40).unwrap();
+        if clipped {
+            canvas.push_clip(0.0, 0.0, 40.0, 40.0, 10.0);
+            canvas.push_clip(4.5, 4.5, 30.0, 30.0, 0.0);
+        }
+        canvas.blend_mask(x, y, 4, 4, &data, Color::rgb(10, 20, 30));
+        if clipped {
+            canvas.pop_clip();
+            canvas.pop_clip();
+        }
+        canvas.into_pixmap().data().to_vec()
+    };
+    assert_eq!(draw(15, 15, true), draw(15, 15, false));
+    assert_ne!(draw(3, 15, true), draw(3, 15, false));
+    assert_ne!(draw(1, 1, true), draw(1, 1, false));
+}

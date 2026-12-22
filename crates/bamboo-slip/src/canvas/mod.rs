@@ -516,7 +516,8 @@ impl Canvas {
             return;
         }
         let canvas_width = self.pixmap.width() as usize;
-        let shaped = self.clips.last().filter(|clip| clip.shaped);
+        let area = (x + col_start, y + row_start, x + col_end, y + row_end);
+        let shaped = self.clips.last().filter(|clip| clip.covers_partially(area));
         let src_pixels = data.as_chunks::<4>().0;
         let dst_pixels = self.pixmap.pixels_mut();
         for row in row_start..row_end {
@@ -582,7 +583,8 @@ impl Canvas {
         }
         let was_empty = self.empty;
         self.empty = false;
-        let shaped = self.clips.last().filter(|clip| clip.shaped);
+        let area = (x + col_start, y + row_start, x + col_end, y + row_end);
+        let shaped = self.clips.last().filter(|clip| clip.covers_partially(area));
         // 遮罩在这里建好，切条后各线程只读
         let mask = shaped.and_then(|clip| clip.mask());
         let shaped = shaped.is_some();
