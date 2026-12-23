@@ -134,8 +134,19 @@ impl Engine {
                 patterns[count - 1].complete = false;
             }
             // 词级候选只按敲的原样与模糊音查，敲错变体只进整句词图（它的候选从那边插进来）：
-            // 词级排序把音节数对得上的排最前，敲错命中的词（`kaif` → 咖啡）会把更长的原样词挤到后面
-            let expanded = self.fuzzy.expand(&patterns);
+            // 词级排序把音节数对得上的排最前，敲错命中的词（`kaif` → 咖啡）会把更长的原样词挤到后面；
+            // 只有单音节带落点提示时补上邻键那个音节。
+            let mut expanded = self.fuzzy.expand(&patterns);
+            let spatial_last = if count == 1
+                && last.complete
+                && decoded.is_none()
+                && self.spelling_correction
+                && self.composition.has_touch_hints()
+            {
+                self.append_spatial_single_syllable(&mut expanded, &last.text)
+            } else {
+                Vec::new()
+            };
             let positions = expanded.positions();
             // 纯简拼切分（所有音节均不完整，如 `d… sh…` 与 `d… s… h…`、`sh…` 与 `s… h…`）之间
             // 没有拆开任何完整音节，不按音节数分档，交由上下文分与词频公平排序；
@@ -171,11 +182,12 @@ impl Engine {
             }
             // 末音节读成它的模糊音写法（`zi` 开 z-zh 读成 zhi）也算打完的末音节：否则模糊音命中的常用字
             // 全排在原样读音的几百个生僻字之后，预选还会把它们砍掉（`li` 开 n-l 的 你 进不了前 500）
-            let last_readings = if last.complete {
+            let mut last_readings = if last.complete {
                 self.fuzzy.readings(&last.text)
             } else {
                 Vec::new()
             };
+            last_readings.extend(spatial_last);
             let has_tones = !parsed.tones.is_empty();
             let has_weights = self.learner.has_weights();
             let has_user_words = !user_words.is_empty();

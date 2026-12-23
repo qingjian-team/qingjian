@@ -1,6 +1,6 @@
 //! 手势状态机产出的高层语义动作。
 
-use qingjian_core::SwipePoint;
+use qingjian_core::{SwipePoint, TouchHint};
 
 use crate::layout::KeyAction;
 use crate::session::EditAction;
@@ -39,6 +39,9 @@ pub enum GestureAction {
 
         /// 是否为长按自动重复（仅退格使用）。
         repeat: bool,
+
+        /// 落点靠近邻键时的提示，点在中间为 `None`。
+        touch_hint: Option<TouchHint>,
     },
 
     /// 点击了候选条第 `index` 个候选词。

@@ -9,6 +9,7 @@ mod english;
 mod fuzzy;
 mod interjection;
 mod pin;
+mod typo;
 
 pub(in crate::engine) use english::KeypadWordIndex;
 
@@ -91,6 +92,11 @@ impl Engine {
                     self.chosen_word_beats_sentence(c, chosen, sentence_choice)
                 });
             items.insert(usize::from(word_first), sentence);
+        }
+        if let Some(corrected) =
+            self.nine_key_typo_candidate(keys, &lattice, first_covers_all, &items)
+        {
+            items.insert(0, corrected);
         }
         if let Some((at, candidate)) = self.nine_key_interjection(keys, best_shape.as_ref()) {
             items.retain(|c| c.text != candidate.text);

@@ -13,6 +13,7 @@ mod overlays;
 mod panel;
 mod render;
 mod session;
+mod spatial_typo;
 mod strip;
 mod symbol_prefs;
 mod top_bar;

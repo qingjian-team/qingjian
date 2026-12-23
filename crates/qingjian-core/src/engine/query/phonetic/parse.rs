@@ -229,7 +229,7 @@ impl Engine {
         let unlikely = inner_unlikely || trailing_single;
         let correction = if early_correction.is_some() {
             early_correction
-        } else if unlikely && !head_wins {
+        } else if (unlikely || self.composition.has_touch_hints()) && !head_wins {
             let target = if self.shuangpin.is_some() {
                 keys
             } else {

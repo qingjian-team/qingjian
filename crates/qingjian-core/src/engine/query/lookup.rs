@@ -5,6 +5,7 @@ use qingjian_dictionary::Match;
 use crate::correction::typo;
 use crate::engine::Learner;
 use crate::fuzzy::Expanded;
+use crate::touch_hint::TouchHint;
 use crate::{Engine, Segmentation, correction, sentence};
 
 /// 双拼单键物理邻键替换的词图边代价（nat）：两键同时承载声母与韵母，每音节合法邻键变体约 8–12 个，
@@ -48,12 +49,19 @@ impl Engine {
         if inner_abbreviated {
             return expanded;
         }
+        let hints = self.composition.scope_touch_hints();
+        let has_hints = self.composition.has_touch_hints();
         if let Some(layout) = self.shuangpin.as_deref() {
             if patterns.len() < 2 {
                 return expanded;
             }
             // 优先对齐当前缓冲区的双拼解码单元拿到实际敲的 2 键（兼容零声母多写法与一键多韵），对不上再按主编码反查
             let typed_pairs = self.shuangpin_typed_pairs(patterns);
+            let pair_hints = if has_hints {
+                self.shuangpin_pair_touch_hints(patterns, hints)
+            } else {
+                None
+            };
             for (index, pattern) in patterns.iter().enumerate() {
                 if !pattern.complete
                     || typo_mask.is_some_and(|mask| !mask.get(index).copied().unwrap_or(false))
@@ -67,30 +75,165 @@ impl Engine {
                 let Some([first, second]) = pair else {
                     continue;
                 };
+                let [h0, h1] = pair_hints
+                    .as_ref()
+                    .and_then(|list| list.get(index).copied())
+                    .unwrap_or([None, None]);
                 for (text, kind) in layout.typo_variants(first, second, pattern.text) {
-                    let cost = match kind {
+                    let mut cost = match kind {
                         correction::TypoKind::Transpose => SHUANGPIN_TYPO_TRANSPOSE_COST,
                         _ => SHUANGPIN_TYPO_SUBSTITUTE_COST,
                     };
+                    if kind == correction::TypoKind::Substitute {
+                        if let Some(hint) = h0
+                            && layout
+                                .syllables(hint.alt, second)
+                                .iter()
+                                .any(|s| s == &text)
+                        {
+                            cost = cost.min(hint.cost);
+                        }
+                        if let Some(hint) = h1
+                            && layout.syllables(first, hint.alt).iter().any(|s| s == &text)
+                        {
+                            cost = cost.min(hint.cost);
+                        }
+                    }
                     expanded.push_alternative(index, &text, cost);
                 }
             }
             return expanded;
         }
         let letters: usize = patterns.iter().map(|p| p.text.len()).sum();
+        let starts = if has_hints {
+            self.pinyin_pattern_starts(patterns)
+        } else {
+            None
+        };
         if letters < correction::MIN_LETTERS {
+            // 太短的输入只补落点提示指向的那个音节
+            if let Some(starts) = starts {
+                for (index, pattern) in patterns.iter().enumerate() {
+                    if !pattern.complete {
+                        continue;
+                    }
+                    let start = starts[index];
+                    for (text, kind) in typo::variants(pattern.text) {
+                        if *kind == correction::TypoKind::Substitute
+                            && let Some(cost) =
+                                spatial_substitute_cost(pattern.text, text, start, hints)
+                        {
+                            expanded.push_alternative(index, text, cost);
+                        }
+                    }
+                }
+            }
             return expanded;
         }
         for (index, pattern) in patterns.iter().enumerate() {
             if !pattern.complete {
                 continue;
             }
+            let start = starts.as_ref().and_then(|s| s.get(index).copied());
             for (text, kind) in typo::variants(pattern.text) {
                 let accepted = self.learner.typo_count(pattern.text, text);
-                expanded.push_alternative(index, text, self.typo_costs.typo_cost(*kind, accepted));
+                let mut cost = self.typo_costs.typo_cost(*kind, accepted);
+                if *kind == correction::TypoKind::Substitute
+                    && let Some(start) = start
+                    && let Some(spatial_cost) =
+                        spatial_substitute_cost(pattern.text, text, start, hints)
+                {
+                    cost = cost.min(spatial_cost);
+                }
+                expanded.push_alternative(index, text, cost);
             }
         }
         expanded
+    }
+
+    /// 单音节全拼按落点提示补上邻键那个音节，返回补了哪些（末音节算不算打完要用）。
+    pub(in crate::engine) fn append_spatial_single_syllable(
+        &self,
+        expanded: &mut Expanded,
+        syllable: &str,
+    ) -> Vec<String> {
+        let hints = self.composition.scope_touch_hints();
+        if self.composition.scope() != syllable {
+            return Vec::new();
+        }
+        let mut added = Vec::new();
+        for (text, kind) in typo::variants(syllable) {
+            if *kind == correction::TypoKind::Substitute
+                && let Some(cost) = spatial_substitute_cost(syllable, text, 0, hints)
+                && expanded.push_complete_alternative(0, text, cost)
+            {
+                added.push((*text).to_owned());
+            }
+        }
+        added
+    }
+
+    /// 各全拼音节在作用域里从第几个字符开始（跳过 `'`），对不上为空。
+    fn pinyin_pattern_starts(
+        &self,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+    ) -> Option<Vec<usize>> {
+        let scope = self.composition.scope();
+        let bytes = scope.as_bytes();
+        let mut cursor = 0usize;
+        let mut starts = Vec::with_capacity(patterns.len());
+        for pattern in patterns {
+            while cursor < bytes.len() && bytes[cursor] == b'\'' {
+                cursor += 1;
+            }
+            if !scope[cursor..].starts_with(pattern.text) {
+                return None;
+            }
+            starts.push(cursor);
+            cursor += pattern.text.len();
+        }
+        Some(starts)
+    }
+
+    /// 各双拼音节两个键的落点提示，对不上为空。
+    fn shuangpin_pair_touch_hints(
+        &self,
+        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
+        hints: &[Option<TouchHint>],
+    ) -> Option<Vec<[Option<TouchHint>; 2]>> {
+        let layout = self.shuangpin.as_deref()?;
+        let scope = self.composition.scope();
+        let decoded = layout.decode_fuzzy(scope, &self.fuzzy);
+        let units: Vec<_> = decoded
+            .units()
+            .iter()
+            .filter(|u| !u.is_separator())
+            .collect();
+        if units.len() < patterns.len() {
+            return None;
+        }
+        let bytes = scope.as_bytes();
+        let mut cursor = 0usize;
+        let mut out = Vec::with_capacity(patterns.len());
+        for (unit, pattern) in units.iter().zip(patterns) {
+            while cursor < bytes.len() && bytes[cursor] == b'\'' {
+                cursor += 1;
+            }
+            if unit.pinyin != pattern.text || !scope[cursor..].starts_with(&unit.keys) {
+                return None;
+            }
+            let pair = if unit.complete && unit.keys.len() == 2 {
+                [
+                    hints.get(cursor).copied().flatten(),
+                    hints.get(cursor + 1).copied().flatten(),
+                ]
+            } else {
+                [None, None]
+            };
+            out.push(pair);
+            cursor += unit.keys.len();
+        }
+        Some(out)
     }
 
     /// 若 `patterns` 与当前作用域的双拼解码单元逐音节对齐，返回每个位置实际敲下的两键（非完整双拼单元为 `None`）。
@@ -250,4 +393,30 @@ impl Engine {
         }
         has_longer
     }
+}
+
+/// `intended` 与 `typed` 只差一个字母、且正是那一键的落点提示时，返回提示的代价；`start` 是音节在作用域里的起点。
+fn spatial_substitute_cost(
+    typed: &str,
+    intended: &str,
+    start: usize,
+    hints: &[Option<TouchHint>],
+) -> Option<f64> {
+    let a = typed.as_bytes();
+    let b = intended.as_bytes();
+    if a.len() != b.len() {
+        return None;
+    }
+    let mut diff: Option<(usize, char)> = None;
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            if diff.is_some() {
+                return None;
+            }
+            diff = Some((i, char::from(b[i])));
+        }
+    }
+    let (offset, target_ch) = diff?;
+    let hint = hints.get(start + offset).copied().flatten()?;
+    (hint.alt == target_ch).then_some(hint.cost)
 }

@@ -41,6 +41,21 @@ pub fn interjection(spelling: &str) -> Option<&'static str> {
         .map(|(_, character)| *character)
 }
 
+/// 九宫格上与数字键共边的键。
+pub fn adjacent_digits(digit: char) -> &'static [char] {
+    match digit {
+        '2' => &['3', '5'],
+        '3' => &['2', '6'],
+        '4' => &['5', '7'],
+        '5' => &['2', '4', '6', '8'],
+        '6' => &['3', '5', '9'],
+        '7' => &['4', '8'],
+        '8' => &['5', '7', '9'],
+        '9' => &['6', '8'],
+        _ => &[],
+    }
+}
+
 /// 构造字节偏移音节 DAG，返回 `(lattice, tail)`。
 pub fn lattice(input: &str, keypad: Keypad) -> (Lattice, &str) {
     Lattice::build(input, keypad)

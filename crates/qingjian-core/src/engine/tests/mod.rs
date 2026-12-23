@@ -31,6 +31,7 @@ mod held;
 mod learning;
 mod lookup;
 mod nine_key;
+mod nine_key_typo;
 mod p2c_placement;
 mod pairing;
 mod panel;
