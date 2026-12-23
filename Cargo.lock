@@ -4358,6 +4358,7 @@ name = "qingjian-mobile"
 version = "0.1.1"
 dependencies = [
  "bamboo-slip",
+ "image",
  "jiff",
  "qingjian-clipboard-sync",
  "qingjian-core",

@@ -9,7 +9,6 @@ extension QingjianKeyboardView {
     // MARK: - 多点触控直传（零 JSON + 120Hz 历史采样 + 负 y 上滑透传）
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        hideOtpSuggestion()
         if handleResizeDragTouches(touches, phase: .began) {
             return
         }

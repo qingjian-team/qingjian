@@ -179,10 +179,6 @@ extension QingjianKeyboardView {
                 if let path = cmd.text {
                     delegate?.keyboard(self, saveImagePath: path)
                 }
-            case Int(QJ_CMD_PREVIEW_IMAGE):
-                if let path = cmd.text {
-                    showImagePreview(path: path)
-                }
             case Int(QJ_CMD_COMMIT_PAIR):
                 if let text = cmd.text {
                     committed = true
@@ -227,9 +223,12 @@ extension QingjianKeyboardView {
                     delegate?.keyboard(self, deleteBackward: 1)
                 }
             case Int(QJ_CMD_SHOW_NOTICE):
-                if let text = cmd.text, !text.isEmpty {
-                    showBanner(text)
-                }
+                // 提示条由 Rust 画在候选条上
+                break
+            case Int(QJ_CMD_OTP_CONSUMED):
+                let action = otpConsumedAction
+                otpConsumedAction = nil
+                action?()
             case Int(QJ_CMD_PREPARE_BACKSPACE):
                 delegate?.keyboardPrepareBackspace(self)
             case Int(QJ_CMD_DELETE_LINE):

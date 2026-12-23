@@ -88,9 +88,6 @@ pub enum ShellCommand {
     /// 将剪贴板图片保存到系统相册。
     SaveImage(String),
 
-    /// 长按剪贴板图片卡片，请求宿主展示全屏图片预览（返回 / 保存相册 / 发送）。
-    PreviewImage(String),
-
     /// 成对符号自动补右半边：上屏 `text` 并将光标左移 `back` 个字符落入中间。
     CommitPair {
         /// 成对符号文本（如 `"（）"` / `"“”"`）。
@@ -150,4 +147,10 @@ pub enum ShellCommand {
 
     /// 快捷翻译条清空原文、取消或关闭时请求宿主作废在途翻译请求。
     TranslateCancel,
+
+    /// 点击带动作的顶部提示条，回传宿主登记的 `action_id`（如打开对应设置页）。
+    NoticeAction(String),
+
+    /// 用户点击自绘验证码胶囊并上屏后，通知宿主将该验证码标记为已消费。
+    OtpConsumed(String),
 }

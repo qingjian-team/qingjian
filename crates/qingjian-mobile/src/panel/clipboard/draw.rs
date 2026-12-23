@@ -1,6 +1,7 @@
 //! 剪贴板与常用语面板的绘制与滚动上限。
 
 use crate::layout::KeyboardLayout;
+use crate::overlays::ImageCache;
 use crate::panel::chrome::{draw_panel_header, draw_pill_tabs, header_right_icon_rect, text_style};
 use crate::panel::clipboard::DELETE_RED;
 use crate::panel::clipboard::data::ClipboardData;
@@ -26,6 +27,7 @@ use crate::panel::clipboard::layout::wrap_card_lines;
 use crate::panel::rect::PanelRect;
 use crate::surface::icons::{PanelIcon, draw_panel_icon};
 use crate::theme::MobilePalette;
+use bamboo_slip::tiny_skia::Transform;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
 use qingjian_core::code::looks_like_code;
 
@@ -34,6 +36,7 @@ use qingjian_core::code::looks_like_code;
 pub fn draw_clipboard_panel(
     canvas: &mut Canvas,
     painter: &mut TextPainter,
+    image_cache: &mut ImageCache,
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     data: &ClipboardData,
@@ -239,16 +242,31 @@ pub fn draw_clipboard_panel(
             let avail_px = (rect.w - toggle_w - 22.0 * scale).max(20.0 * scale);
             let is_image_card = !showing_phrases && data.clips[i].image_path.is_some();
             if is_image_card {
-                // 预留 96dp 高缩略图槽位（Android 宿主层按原图比例覆画真实 BitmapFactory 缩略图；无图或解码失败时垫底显示 [图片]）
-                let img_label = "[图片]";
-                let isz = painter.measure(img_label, &code_style);
-                painter.draw(
-                    canvas,
-                    img_label,
-                    &code_style,
-                    tx,
-                    top + CARD_PAD_Y_PT * scale + (CARD_IMAGE_PT * scale - isz.height) * 0.5,
-                );
+                let thumb_h = CARD_IMAGE_PT * scale;
+                let ty = top + CARD_PAD_Y_PT * scale;
+                let path = data.clips[i].image_path.as_deref().unwrap_or("");
+                let target_px = (thumb_h * 1.25).round().max(64.0) as u32;
+                if let Some(pixmap) = image_cache.get_thumbnail(path, target_px) {
+                    let pw = pixmap.width().max(1) as f32;
+                    let ph = pixmap.height().max(1) as f32;
+                    let draw_w = (pw * thumb_h / ph).min(avail_px).max(1.0);
+                    canvas.push_clip(tx, ty, draw_w, thumb_h, 6.0 * scale);
+                    // 按高度等比缩放，超出卡片宽度的部分裁掉
+                    let fit = thumb_h / ph;
+                    let transform = Transform::from_scale(fit, fit).post_translate(tx, ty);
+                    canvas.draw_transformed(pixmap, transform, 1.0);
+                    canvas.pop_clip();
+                } else {
+                    let img_label = "[图片]";
+                    let isz = painter.measure(img_label, &code_style);
+                    painter.draw(
+                        canvas,
+                        img_label,
+                        &code_style,
+                        tx,
+                        ty + (thumb_h - isz.height) * 0.5,
+                    );
+                }
             } else {
                 let is_code = !showing_phrases && looks_like_code(raw_text);
                 let font_sp = if is_code { CARD_CODE_SP } else { CARD_TEXT_SP };

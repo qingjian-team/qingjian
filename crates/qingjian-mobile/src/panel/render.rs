@@ -7,6 +7,7 @@ use super::{
     toolbar_card_rect, toolbar_middle_range,
 };
 use crate::layout::{KeyboardLayout, KeyboardMode};
+use crate::overlays::ImageCache;
 use crate::panel::catalog::draw::draw_catalog_panel;
 use crate::panel::catalog::geometry::catalog_geometry;
 use crate::panel::catalog::hit::hit_catalog_panel;
@@ -151,6 +152,7 @@ pub fn draw_expand_button(
 pub fn draw_active_panel(
     canvas: &mut Canvas,
     painter: &mut TextPainter,
+    image_cache: &mut ImageCache,
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     panel: &ActivePanel,
@@ -247,6 +249,7 @@ pub fn draw_active_panel(
         } => draw_clipboard_panel(
             canvas,
             painter,
+            image_cache,
             layout,
             palette,
             clipboard,

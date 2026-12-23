@@ -1,8 +1,8 @@
 //! 覆盖面板的开关，剪贴板与常用语。
 
 use ::jni::JNIEnv;
-use ::jni::objects::{JObject, JString};
-use ::jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
+use ::jni::objects::JObject;
+use ::jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong};
 
 use super::with_handle;
 
@@ -79,24 +79,4 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileReloadPhr
 ) -> jboolean {
     let refreshed = with_handle(handle, |h| h.keyboard.reload_phrases()).unwrap_or(false);
     if refreshed { JNI_TRUE } else { JNI_FALSE }
-}
-
-/// 导出剪贴板页签当前可见图片缩略图槽位 JSON（无图片或不在剪贴板页签返回 null）。
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileClipboardImagesJson<
-    'local,
->(
-    env: JNIEnv<'local>,
-    _this: JObject<'local>,
-    handle: jlong,
-) -> jstring {
-    let Some(json) = with_handle(handle, |h| h.keyboard.visible_clipboard_images_json()) else {
-        return std::ptr::null_mut();
-    };
-    if json.is_empty() {
-        return std::ptr::null_mut();
-    }
-    env.new_string(json)
-        .map(JString::into_raw)
-        .unwrap_or(std::ptr::null_mut())
 }

@@ -223,19 +223,95 @@ fun RustKeyboardView.openClipboardPanel(phrasesFirst: Boolean) {
 
 internal fun RustKeyboardView.notifyStripStateIfChanged(h: Long) {
     val accepts = Native.mobileAcceptsInlineSuggestions(h)
-    if (accepts != lastAcceptsSuggestions) {
+    val notice = Native.mobileHasNotice(h)
+    if (accepts != lastAcceptsSuggestions || notice != lastHasNotice) {
         lastAcceptsSuggestions = accepts
+        lastHasNotice = notice
         onStripStateChanged?.invoke()
     }
 }
 
 /** 响应系统 `onTrimMemory`，清空底图与文字缓存并落盘学习数据。 */
 fun RustKeyboardView.onMemoryWarning() {
-    clearClipThumbnails()
     val h = handle
     if (h != 0L) {
         Native.mobileMemoryWarning(h)
     }
+}
+
+/** 在候选条区域展示一条 Rust 自绘轻提示；`actionId` 非空时点它经 `Host.onNoticeAction` 回调。 */
+fun RustKeyboardView.showNotice(
+    message: String,
+    actionId: String = "",
+    durationMs: Long = 5000L,
+) {
+    val h = handle
+    if (destroyed || h == 0L) return
+    val nextTick = Native.mobileShowNotice(
+        h,
+        message,
+        actionId,
+        durationMs,
+        android.os.SystemClock.uptimeMillis(),
+    )
+    renderDirty()
+    onStripStateChanged?.invoke()
+    if (nextTick > 0L) scheduleTick(nextTick)
+}
+
+/** 收起顶部轻提示条。 */
+fun RustKeyboardView.hideNotice() {
+    val h = handle
+    if (destroyed || h == 0L) return
+    if (Native.mobileHideNotice(h)) {
+        renderDirty()
+        onStripStateChanged?.invoke()
+    }
+}
+
+/** 当前是否正展示顶部轻提示条。 */
+fun RustKeyboardView.hasNotice(): Boolean {
+    val h = handle
+    return !destroyed && h != 0L && Native.mobileHasNotice(h)
+}
+
+/** 关闭全屏剪贴板图片预览；若此前开着返回 true。 */
+fun RustKeyboardView.closeImagePreview(): Boolean {
+    val h = handle
+    if (destroyed || h == 0L) return false
+    if (Native.mobileCloseImagePreview(h)) {
+        renderDirty()
+        return true
+    }
+    return false
+}
+
+/** 当前是否正展示全屏剪贴板图片预览。 */
+fun RustKeyboardView.hasImagePreview(): Boolean {
+    val h = handle
+    return !destroyed && h != 0L && Native.mobileHasImagePreview(h)
+}
+
+/** 驱动 Rust 自绘局域网同步边缘霓虹灯（颜色与节奏与桌面 / iOS 一致）。 */
+fun RustKeyboardView.triggerSyncNeon(phase: String, speedBytesPerSec: Long = 0L) {
+    val h = handle
+    if (destroyed || h == 0L) return
+    // 键盘没显示时不亮灯，否则定时器会一直空转到这次同步结束
+    if (!windowVisible && phase != "stop") return
+    val animated = android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) > 0f
+    val nextTick = Native.mobileTriggerSyncNeon(
+        h,
+        phase,
+        speedBytesPerSec,
+        animated,
+        android.os.SystemClock.uptimeMillis(),
+    )
+    renderDirty()
+    if (nextTick > 0L) scheduleTick(nextTick)
 }
 
 /** 剪贴板监听记入新条目或跨设备同步完成时刷新剪贴板面板。 */

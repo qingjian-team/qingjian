@@ -46,22 +46,10 @@ final class QingjianKeyboardView: UIView {
     /// 仅在开启「详细诊断日志」时记录每根活跃手指的落点与时刻，用于追踪快打误触位移。
     var verboseTouchStarts: [UInt64: (xPt: CGFloat, yPt: CGFloat, ms: UInt64)] = [:]
 
-    var bannerLabel: UILabel?
-    var bannerHideWorkItem: DispatchWorkItem?
-    var otpChipContainer: UIView?
-    var otpCodeButton: UIButton?
-    var otpExpireWorkItem: DispatchWorkItem?
-    var otpCommitAction: (() -> Void)?
-    var neonOverlay: SyncNeonOverlayView?
+    var otpConsumedAction: (() -> Void)?
 
     var hasNetworkAccess: Bool = true
     var cachedExtraTopHeightPt: CGFloat = 0.0
-    var imagePreviewOverlay: ImagePreviewOverlay?
-
-    /// 剪贴板图片 96pt 缩略图叠加层（随面板关闭/离屏立即释放，防止占常驻内存）。
-    var clipThumbContainer: UIView?
-    var clipThumbCache: [String: UIImage] = [:]
-    var lastClipSlotsKey: String = ""
 
     var resizeTouch: UITouch?
     var resizeStartWindowY: CGFloat = 0.0
@@ -108,10 +96,8 @@ final class QingjianKeyboardView: UIView {
 
     deinit {
         cancelTickTimer()
-        bannerHideWorkItem?.cancel()
         CloudService.shared.cancelAll()
-        clearClipThumbnailOverlay()
-        dismissImagePreview()
+        otpConsumedAction = nil
         surfaceLayer.contents = nil
         handle = nil
         SharedRustKeyboardStore.shared.detach(self)
@@ -169,13 +155,7 @@ final class QingjianKeyboardView: UIView {
     func suspendSession() {
         cancelTickTimer()
         CloudService.shared.cancelAll()
-        hideBanner()
-        hideOtpSuggestion()
-        neonOverlay?.stopImmediately()
-        neonOverlay?.removeFromSuperview()
-        neonOverlay = nil
-        dismissImagePreview()
-        clearClipThumbnailOverlay()
+        otpConsumedAction = nil
         resizeTouch = nil
         resizeDragged = false
         verboseTouchStarts.removeAll(keepingCapacity: false)
@@ -200,9 +180,7 @@ final class QingjianKeyboardView: UIView {
     func handleMemoryWarning() {
         cancelTickTimer()
         CloudService.shared.cancelTranslate()
-        hideBanner()
-        dismissImagePreview()
-        clearClipThumbnailOverlay()
+        otpConsumedAction = nil
         resizeTouch = nil
         resizeDragged = false
         cachedA11yElements.removeAll(keepingCapacity: false)
@@ -238,13 +216,7 @@ final class QingjianKeyboardView: UIView {
     func detachFromSharedHandle() {
         cancelTickTimer()
         CloudService.shared.cancelAll()
-        hideBanner()
-        hideOtpSuggestion()
-        neonOverlay?.stopImmediately()
-        neonOverlay?.removeFromSuperview()
-        neonOverlay = nil
-        dismissImagePreview()
-        clearClipThumbnailOverlay()
+        otpConsumedAction = nil
         resizeTouch = nil
         resizeDragged = false
         lastMarkedPreedit = ""
@@ -281,23 +253,11 @@ final class QingjianKeyboardView: UIView {
         surfaceLayer.frame = CGRect(x: 0, y: topOff, width: bounds.width, height: kbHeight)
         CATransaction.commit()
 
-        if let container = clipThumbContainer {
-            container.frame = CGRect(x: 0, y: topOff, width: bounds.width, height: kbHeight)
-        }
-        if let preview = imagePreviewOverlay {
-            preview.frame = CGRect(x: 0, y: topOff, width: bounds.width, height: kbHeight)
-        }
-        if let neon = neonOverlay {
-            neon.frame = CGRect(x: 0, y: topOff, width: bounds.width, height: kbHeight)
-        }
-        layoutOtpChip()
-
         if handle == nil {
             acquireRustHandle()
         } else {
             syncSizeAndRender(force: false)
         }
-        layoutBanner()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

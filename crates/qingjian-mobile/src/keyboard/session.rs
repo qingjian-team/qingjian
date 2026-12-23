@@ -63,6 +63,7 @@ impl MobileKeyboard {
 
     pub fn reset_session(&mut self) {
         let _ = self.close_top_bar_inner(false);
+        self.clear_overlays();
         self.close_panel();
         self.choice_popup = None;
         self.fling = None;

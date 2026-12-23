@@ -3,6 +3,7 @@
 use crate::accessibility::{AccessibilityNode, AccessibilityRole};
 use crate::keyboard::MobileKeyboard;
 use crate::layout::KeyAction;
+use crate::overlays::accessibility::merge_overlay_nodes;
 use crate::panel::{
     ToolbarAction, expand_button_rect, panel_accessibility_nodes, resize_done_rect,
     toolbar_buttons_for, toolbar_middle_range,
@@ -11,6 +12,19 @@ use crate::panel::{
 impl MobileKeyboard {
     /// 导出当前画面所有可交互区域的无障碍节点（供 Android TalkBack 与 iOS VoiceOver 桥接）。
     pub fn accessibility_nodes(&mut self) -> Vec<AccessibilityNode> {
+        let nodes = self.keyboard_accessibility_nodes();
+        merge_overlay_nodes(
+            nodes,
+            &self.layout,
+            self.surface.painter_mut(),
+            &self.palette,
+            &self.overlays,
+            self.panel.is_open(),
+        )
+    }
+
+    /// 浮层以外的节点：顶部浮条、覆盖面板或键区。
+    fn keyboard_accessibility_nodes(&mut self) -> Vec<AccessibilityNode> {
         let mut next_id = 1_u32;
         let top_nodes = self.top_bar.accessibility_nodes(&self.layout, &mut next_id);
         if self.panel.is_open() {

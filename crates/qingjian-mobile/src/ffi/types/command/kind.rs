@@ -79,9 +79,6 @@ pub enum QjCommandKind {
     /// 成对符号成对退格（`text_ptr`/`text_len` 为两字符拼接 `open+close`）。
     DeletePair = 26,
 
-    /// 长按剪贴板图片卡片，请求宿主展示全屏预览（`text_ptr`/`text_len` 为图片路径）。
-    PreviewImage = 27,
-
     /// 在候选条/提示栏展示一条短暂提示文案（如删词结果）。
     ShowNotice = 28,
 
@@ -111,4 +108,10 @@ pub enum QjCommandKind {
 
     /// 快捷翻译条清空原文、取消或关闭，通知宿主作废在途翻译请求。
     TranslateCancel = 37,
+
+    /// 点击带动作的顶部提示条，回传 `action_id`（读 `text_ptr`/`text_len`）。
+    NoticeAction = 38,
+
+    /// 用户点击自绘验证码胶囊并填入验证码后，回传验证码通知宿主记已消费。
+    OtpConsumed = 39,
 }

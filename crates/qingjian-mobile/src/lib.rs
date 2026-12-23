@@ -14,6 +14,7 @@ mod gesture;
 pub mod host;
 mod keyboard;
 mod layout;
+mod overlays;
 mod panel;
 mod session;
 mod surface;

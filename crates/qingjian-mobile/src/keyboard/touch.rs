@@ -6,7 +6,6 @@ use crate::gesture::{ActiveChoicePopup, ChoiceItem, ChoiceKind, GestureAction, T
 use crate::keyboard::MobileKeyboard;
 use crate::keyboard::min_tick;
 use crate::panel::{ActivePanel, PanelHit};
-use crate::session::ShellCommand;
 use crate::surface::measure_choice_widths;
 
 impl MobileKeyboard {
@@ -15,7 +14,10 @@ impl MobileKeyboard {
         if event.phase == TouchPhase::Down {
             self.fling = None;
         }
-        let mut outcome = if let Some(outcome) = self.handle_choice_popup_touch(event) {
+        let dismissed = self.dismiss_strip_overlay_on_down(event);
+        let mut outcome = if let Some(outcome) = self.handle_overlay_touch(event) {
+            outcome
+        } else if let Some(outcome) = self.handle_choice_popup_touch(event) {
             outcome
         } else if let Some(outcome) = self.handle_top_bar_touch(event) {
             outcome
@@ -80,11 +82,16 @@ impl MobileKeyboard {
             let intercepted = self.intercept_top_bar_commands(&mut outcome.commands, event.time_ms);
             outcome.needs_render |= intercepted;
         }
+        outcome.needs_render |= dismissed;
+        outcome.needs_render |= self.reconcile_overlay_commands(&outcome.commands, event.time_ms);
         outcome.next_tick_ms = min_tick(
             outcome.next_tick_ms,
             min_tick(
                 self.fling_next_tick_ms(),
-                self.top_bar_next_tick_ms(event.time_ms),
+                min_tick(
+                    self.top_bar_next_tick_ms(event.time_ms),
+                    self.overlays_next_tick_ms(event.time_ms),
+                ),
             ),
         );
         if !self.quick_toggles.haptic {
@@ -94,8 +101,32 @@ impl MobileKeyboard {
         outcome
     }
 
-    /// 定时回调（驱动退格长按连删、编辑板/符号面板连发、长按选择气泡、Emoji 肤色气泡与快捷翻译防抖）。
+    /// 定时回调（驱动退格长按连删、编辑板/符号面板连发、长按选择气泡、Emoji 肤色气泡、快捷翻译防抖与共享浮层）。
     pub fn on_tick(&mut self, now_ms: u64) -> TouchOutcome {
+        let overlay_changed = self.tick_overlays(now_ms);
+        let mut outcome = self.tick_keyboard(now_ms);
+        outcome.needs_render |= overlay_changed;
+        outcome.needs_render |= self.reconcile_overlay_commands(&outcome.commands, now_ms);
+        outcome.next_tick_ms = min_tick(outcome.next_tick_ms, self.overlays_next_tick_ms(now_ms));
+        outcome
+    }
+
+    /// 键盘下一次需要定时回调的最短间隔。宿主同一时刻只留一个定时器，浮层在触摸之外要预约时也得把长按、连删等算进来。
+    pub(in crate::keyboard) fn pending_tick_ms(&self, now_ms: u64) -> Option<u64> {
+        [
+            self.gesture.next_tick_ms(now_ms),
+            self.panel_next_tick_ms(now_ms),
+            self.fling_next_tick_ms(),
+            self.top_bar_next_tick_ms(now_ms),
+            self.overlays_next_tick_ms(now_ms),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    /// 浮层以外的定时推进；浮层的重绘与预约由 [`Self::on_tick`] 统一并入，这里任何分支提前返回都不影响浮层动画。
+    fn tick_keyboard(&mut self, now_ms: u64) -> TouchOutcome {
         if let Some(outcome) = self.tick_top_bar(now_ms) {
             return outcome;
         }
@@ -202,11 +233,12 @@ impl MobileKeyboard {
             self.clip_image_long_press = None;
             self.panel_drag = None;
             self.clip_preview_pointer = Some(pid);
+            let opened = self.open_image_preview(&path);
             return TouchOutcome {
                 haptic: self.quick_toggles.haptic,
                 haptic_hold: self.quick_toggles.haptic,
-                needs_render: false,
-                commands: vec![ShellCommand::PreviewImage(path)],
+                needs_render: opened,
+                commands: Vec::new(),
                 next_tick_ms: None,
             };
         }

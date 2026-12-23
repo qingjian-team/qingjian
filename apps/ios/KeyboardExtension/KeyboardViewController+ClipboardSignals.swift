@@ -56,10 +56,8 @@ extension KeyboardViewController {
             Self.cachedOtpCode = code
             Self.cachedOtpExpiresAt = now + remaining
         }
-        keyboardView.showOtpSuggestion(code: code, expiresIn: remaining) { [weak self] in
-            guard let self else { return }
+        keyboardView.showOtpSuggestion(code: code, expiresIn: remaining) {
             Self.consumedOtpChangeCount = changeCount
-            self.textDocumentProxy.insertText(code)
         }
     }
 

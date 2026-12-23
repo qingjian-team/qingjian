@@ -9,6 +9,7 @@ mod fling;
 mod frame;
 mod language;
 mod overlay;
+mod overlays;
 mod session;
 mod settings;
 mod side;
@@ -30,6 +31,7 @@ use crate::keyboard::overlay::repeat::PanelRepeat;
 use crate::keyboard::side::drag::SideDrag;
 use crate::keyboard::strip::toolbar_drag::ToolbarDrag;
 use crate::layout::{CandidateSlot, KeyboardLayout, KeyboardMode, LayoutSpec, SurfaceMetrics};
+use crate::overlays::OverlayState;
 use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
 use crate::session::{InputSession, assemble_mobile_engine};
 use crate::surface::KeyboardSurface;
@@ -103,6 +105,9 @@ pub struct MobileKeyboard {
 
     /// 当前打开在键盘顶部的自绘浮条（常用语/剪贴板编辑条或快捷翻译条）。
     top_bar: TopBar,
+
+    /// 共享自绘浮层状态（图片预览、顶部轻提示条、验证码胶囊、同步霓虹灯）。
+    overlays: OverlayState,
 
     /// 缓存的键盘像素布局。
     layout: KeyboardLayout,
@@ -294,6 +299,7 @@ impl MobileKeyboard {
             layout_spec,
             base_return_label: DEFAULT_RETURN_LABEL.to_owned(),
             top_bar: TopBar::None,
+            overlays: OverlayState::default(),
             layout,
             candidate_slots: Vec::new(),
             candidates_dirty: true,

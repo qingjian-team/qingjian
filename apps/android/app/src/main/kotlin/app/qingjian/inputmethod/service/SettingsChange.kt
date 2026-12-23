@@ -60,12 +60,6 @@ internal fun QingjianInputMethodService.onSettingChanged(key: String?) {
                     host.requestLayout()
                 }
             }
-            rustNotice?.view?.let { bar ->
-                if (bar.layoutParams?.height != targetStripH) {
-                    bar.layoutParams?.height = targetStripH
-                    bar.requestLayout()
-                }
-            }
             return
         }
     }

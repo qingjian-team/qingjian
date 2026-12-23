@@ -5,6 +5,7 @@ use super::SurfaceFrame;
 use crate::error::MobileError;
 use crate::gesture::{ActiveChoicePopup, ChoicePopupSig, FlickDir};
 use crate::layout::{CandidateSlot, KeyboardLayout};
+use crate::overlays::{ImageCache, OverlaySnapshot, draw_strip_overlays, draw_top_overlays};
 use crate::panel::{ActivePanel, draw_active_panel, expand_button_rect, scroll_catalog_panel};
 use crate::session::DisplayCandidate;
 use crate::surface::key::draw_pressed_keys;
@@ -71,6 +72,10 @@ pub struct KeyboardSurface {
     /// 上一帧顶部浮条快照与绘制度量（用于增量局部重画和滚动/窗口位置回写）。
     last_top_bar: Option<TopBarSnapshot>,
     last_top_bar_metrics: Option<TopBarDrawMetrics>,
+
+    /// 剪贴板图片降采样缓存与上一帧共享浮层快照。
+    image_cache: ImageCache,
+    last_overlay: Option<OverlaySnapshot>,
 }
 
 impl KeyboardSurface {
@@ -94,6 +99,8 @@ impl KeyboardSurface {
             last_choice_sig: None,
             last_top_bar: None,
             last_top_bar_metrics: None,
+            image_cache: ImageCache::new(),
+            last_overlay: None,
         })
     }
 
@@ -105,6 +112,8 @@ impl KeyboardSurface {
         self.last_panel = None;
         self.last_strip = None;
         self.last_top_bar = None;
+        self.last_overlay = None;
+        self.image_cache.clear();
         self.last_side_labels.clear();
         self.last_side_scroll_tenths = 0;
         self.painter.clear_caches();
@@ -124,6 +133,26 @@ impl KeyboardSurface {
         self.last_choice_rect = DirtyRect::empty();
         self.last_choice_sig = None;
         self.last_top_bar = None;
+        self.last_overlay = None;
+    }
+
+    /// 立即释放全屏预览位图缓存。
+    pub(crate) fn clear_preview_image(&mut self) {
+        self.image_cache.clear_preview();
+    }
+
+    /// 立即释放剪贴板缩略图缓存。
+    pub(crate) fn clear_thumbnails(&mut self) {
+        self.image_cache.clear_thumbnails();
+    }
+
+    /// 导出图片缓存统计（缩略图张数、字节数、是否有预览图）。
+    pub(crate) fn image_cache_stats(&self) -> (usize, usize, bool) {
+        (
+            self.image_cache.thumbnail_count(),
+            self.image_cache.thumbnail_bytes(),
+            self.image_cache.has_preview_pixmap(),
+        )
     }
 
     /// 取走最近一次渲染顶部浮条产出的布局度量（滚动偏移 / 翻译条窗口起始）。
@@ -150,32 +179,7 @@ impl KeyboardSurface {
 
     /// 把 `dirty` 区域紧凑拷贝到 `out`（Android `patchBitmap` 兜底路径）。
     pub fn copy_dirty_to(&self, dirty: DirtyRect, out: &mut [u8]) -> bool {
-        let Some(pixmap) = &self.framebuffer else {
-            return false;
-        };
-        if dirty.is_empty() {
-            return true;
-        }
-        if dirty.right() > pixmap.width() || dirty.bottom() > pixmap.height() {
-            return false;
-        }
-        let row_bytes = dirty.width as usize * 4;
-        let Some(needed) = row_bytes.checked_mul(dirty.height as usize) else {
-            return false;
-        };
-        if out.len() < needed {
-            return false;
-        }
-        let src = pixmap.data();
-        let src_stride = pixmap.width() as usize * 4;
-        let x_bytes = dirty.x as usize * 4;
-        for row in 0..dirty.height as usize {
-            let src_start = (dirty.y as usize + row) * src_stride + x_bytes;
-            let dst_start = row * row_bytes;
-            out[dst_start..dst_start + row_bytes]
-                .copy_from_slice(&src[src_start..src_start + row_bytes]);
-        }
-        true
+        super::copy::copy_dirty_to(self.framebuffer.as_ref(), dirty, out)
     }
 
     /// 把 `dirty` 区域按行零中间缓冲直接写进带行跨度的外部锁定帧缓冲（Android `AndroidBitmap_lockPixels` / iOS `IOSurface`）。
@@ -185,42 +189,7 @@ impl KeyboardSurface {
         dst: &mut [u8],
         dst_stride_bytes: usize,
     ) -> bool {
-        let Some(pixmap) = &self.framebuffer else {
-            return false;
-        };
-        if dirty.is_empty() {
-            return true;
-        }
-        if dirty.right() > pixmap.width() || dirty.bottom() > pixmap.height() {
-            return false;
-        }
-        let x_bytes = dirty.x as usize * 4;
-        let row_bytes = dirty.width as usize * 4;
-        let Some(row_end) = x_bytes.checked_add(row_bytes) else {
-            return false;
-        };
-        if row_end > dst_stride_bytes {
-            return false;
-        }
-        let last_row = dirty.bottom() as usize - 1;
-        let Some(min_len) = last_row
-            .checked_mul(dst_stride_bytes)
-            .and_then(|offset| offset.checked_add(row_end))
-        else {
-            return false;
-        };
-        if dst.len() < min_len {
-            return false;
-        }
-        let src = pixmap.data();
-        let src_stride = pixmap.width() as usize * 4;
-        for row in dirty.y as usize..dirty.bottom() as usize {
-            let src_start = row * src_stride + x_bytes;
-            let dst_start = row * dst_stride_bytes + x_bytes;
-            dst[dst_start..dst_start + row_bytes]
-                .copy_from_slice(&src[src_start..src_start + row_bytes]);
-        }
-        true
+        super::copy::copy_dirty_to_strided(self.framebuffer.as_ref(), dirty, dst, dst_stride_bytes)
     }
 
     /// 把 `dirty` 区域按行转为预乘 BGRA8 直接写入外部带 stride 的锁定帧缓冲（供 iOS `IOSurface` `kCVPixelFormatType_32BGRA` 零拷贝呈现）。
@@ -230,52 +199,12 @@ impl KeyboardSurface {
         dst: &mut [u8],
         dst_stride_bytes: usize,
     ) -> bool {
-        let Some(pixmap) = &self.framebuffer else {
-            return false;
-        };
-        if dirty.is_empty() {
-            return true;
-        }
-        if dirty.right() > pixmap.width() || dirty.bottom() > pixmap.height() {
-            return false;
-        }
-        let x_bytes = dirty.x as usize * 4;
-        let row_bytes = dirty.width as usize * 4;
-        let Some(row_end) = x_bytes.checked_add(row_bytes) else {
-            return false;
-        };
-        if row_end > dst_stride_bytes {
-            return false;
-        }
-        let last_row = dirty.bottom() as usize - 1;
-        let Some(min_len) = last_row
-            .checked_mul(dst_stride_bytes)
-            .and_then(|offset| offset.checked_add(row_end))
-        else {
-            return false;
-        };
-        if dst.len() < min_len {
-            return false;
-        }
-        let src = pixmap.data();
-        let src_stride = pixmap.width() as usize * 4;
-        for row in dirty.y as usize..dirty.bottom() as usize {
-            let src_row = &src[row * src_stride + x_bytes..row * src_stride + x_bytes + row_bytes];
-            let dst_row = &mut dst
-                [row * dst_stride_bytes + x_bytes..row * dst_stride_bytes + x_bytes + row_bytes];
-            for (s, d) in src_row
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(dst_row.as_chunks_mut::<4>().0.iter_mut())
-            {
-                d[0] = s[2];
-                d[1] = s[1];
-                d[2] = s[0];
-                d[3] = s[3];
-            }
-        }
-        true
+        super::copy::copy_dirty_to_bgra_strided(
+            self.framebuffer.as_ref(),
+            dirty,
+            dst,
+            dst_stride_bytes,
+        )
     }
 
     /// 按真实字宽排版当前候选条槽位，返回 `(slots, max_scroll_px)`，使绘制与点击命中 100% 对齐。
@@ -369,6 +298,17 @@ impl KeyboardSurface {
             });
         }
 
+        // 及时释放离开作用域的图片缓存，守住 iOS 48 MB 内存红线
+        if frame.overlays.image_preview.is_none() && self.image_cache.has_preview_pixmap() {
+            self.image_cache.clear_preview();
+        }
+        if !matches!(frame.panel, ActivePanel::Clipboard { tab: 0, .. })
+            && self.image_cache.thumbnail_count() > 0
+        {
+            self.image_cache.clear_thumbnails();
+        }
+        let overlay_snapshot = frame.overlays.snapshot();
+
         // 覆盖面板打开时直接绘制面板层（与底图缓存正交，关闭时零重算切回软键盘）
         if frame.panel.is_open() {
             // iOS 扩展内存极其紧张：打开全屏目录面板（Emoji/符号）时释放空闲的键盘静态底图（约 4.5 MB），
@@ -418,6 +358,7 @@ impl KeyboardSurface {
             let _ = draw_active_panel(
                 &mut fb_canvas,
                 &mut self.painter,
+                &mut self.image_cache,
                 frame.layout,
                 frame.palette,
                 frame.panel,
@@ -450,8 +391,18 @@ impl KeyboardSurface {
             if let Some(popup) = frame.choice_popup {
                 draw_choice_popup(&mut fb_canvas, &mut self.painter, frame, popup);
             }
+            draw_top_overlays(
+                &mut fb_canvas,
+                &mut self.painter,
+                &mut self.image_cache,
+                frame.layout,
+                frame.palette,
+                frame.overlays,
+                true,
+            );
             self.framebuffer = Some(fb_canvas.into_pixmap());
             self.last_panel = Some(snap);
+            self.last_overlay = Some(overlay_snapshot);
             return Ok(DirtyRect::full(w, h));
         }
 
@@ -578,6 +529,24 @@ impl KeyboardSurface {
             if let Some(popup) = frame.choice_popup {
                 draw_choice_popup(&mut fb_canvas, &mut self.painter, frame, popup);
             }
+            if frame.overlays.image_preview.is_none() {
+                draw_strip_overlays(
+                    &mut fb_canvas,
+                    &mut self.painter,
+                    frame.layout,
+                    frame.palette,
+                    frame.overlays,
+                );
+            }
+            draw_top_overlays(
+                &mut fb_canvas,
+                &mut self.painter,
+                &mut self.image_cache,
+                frame.layout,
+                frame.palette,
+                frame.overlays,
+                false,
+            );
 
             self.base_cache = Some(base_pixmap);
             self.framebuffer = Some(fb_canvas.into_pixmap());
@@ -586,6 +555,7 @@ impl KeyboardSurface {
             self.last_popups = frame.active_popups.to_vec();
             self.last_strip = Some(strip_snapshot);
             self.last_top_bar = Some(top_bar_snapshot);
+            self.last_overlay = Some(overlay_snapshot);
             self.last_side_labels = side_labels;
             self.last_side_scroll_tenths = side_scroll_tenths;
             self.last_trail_rect = swipe_trail_dirty_rect(frame);
@@ -646,6 +616,20 @@ impl KeyboardSurface {
             dirty = dirty.union(self.last_choice_rect).union(choice_rect);
         }
 
+        let overlay_full_dirty = self
+            .last_overlay
+            .as_ref()
+            .is_none_or(|prev| prev.full_frame_differs(&overlay_snapshot));
+        if overlay_full_dirty {
+            dirty = DirtyRect::full(w, h);
+        } else if self
+            .last_overlay
+            .as_ref()
+            .is_some_and(|prev| prev.strip_differs(&overlay_snapshot))
+        {
+            dirty = dirty.union(frame.layout.strip_dirty_rect());
+        }
+
         if dirty.is_empty() {
             return Ok(dirty);
         }
@@ -671,6 +655,15 @@ impl KeyboardSurface {
         }
         if dirty.overlaps(frame.layout.strip_dirty_rect()) {
             draw_strip(&mut fb_canvas, &mut self.painter, frame);
+            if frame.overlays.image_preview.is_none() {
+                draw_strip_overlays(
+                    &mut fb_canvas,
+                    &mut self.painter,
+                    frame.layout,
+                    frame.palette,
+                    frame.overlays,
+                );
+            }
         }
         if dirty.overlaps(frame.layout.side_dirty_rect()) {
             draw_side_panel(&mut fb_canvas, &mut self.painter, frame);
@@ -683,6 +676,15 @@ impl KeyboardSurface {
         if let Some(popup) = frame.choice_popup {
             draw_choice_popup(&mut fb_canvas, &mut self.painter, frame, popup);
         }
+        draw_top_overlays(
+            &mut fb_canvas,
+            &mut self.painter,
+            &mut self.image_cache,
+            frame.layout,
+            frame.palette,
+            frame.overlays,
+            false,
+        );
 
         fb_canvas.pop_clip();
         self.framebuffer = Some(fb_canvas.into_pixmap());
@@ -690,6 +692,7 @@ impl KeyboardSurface {
         self.last_popups = frame.active_popups.to_vec();
         self.last_strip = Some(strip_snapshot);
         self.last_top_bar = Some(top_bar_snapshot);
+        self.last_overlay = Some(overlay_snapshot);
         self.last_side_labels = side_labels;
         self.last_side_scroll_tenths = side_scroll_tenths;
         self.last_trail_rect = trail_rect;

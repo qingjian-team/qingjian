@@ -10,6 +10,7 @@ mod delete;
 mod frame;
 mod input;
 mod lifecycle;
+mod overlays;
 mod panel;
 mod top_bar;
 mod voice;

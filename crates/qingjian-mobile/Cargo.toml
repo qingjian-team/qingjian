@@ -43,5 +43,10 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+# 非 Apple 平台（Android / 桌面单测）用纯 Rust 解码剪贴板缩略图与大图预览；
+# Apple 平台（iOS / macOS）直接调用系统 ImageIO 流式降采样，零额外依赖并守住 iOS 48 MB 内存红线。
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+
 [lints]
 workspace = true

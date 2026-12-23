@@ -2,6 +2,7 @@ package app.qingjian.inputmethod.service
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.view.KeyEvent
 import android.widget.Toast
 import app.qingjian.inputmethod.R
@@ -194,10 +195,6 @@ internal class RustKeyboardHost(private val service: QingjianInputMethodService)
         service.saveImage(path)
     }
 
-    override fun onPreviewImage(path: String) {
-        service.showRustImagePreview(path)
-    }
-
     override fun onCommitPair(text: String, back: Int) {
         service.hideRustNotice()
         val ic = service.connection ?: return
@@ -273,8 +270,12 @@ internal class RustKeyboardHost(private val service: QingjianInputMethodService)
         service.connection?.finishComposingText()
     }
 
-    override fun onShowNotice(text: String) {
-        service.toast(text)
+    override fun onNoticeAction(actionId: String) {
+        if (actionId.isEmpty()) return
+        runCatching {
+            val page = Class.forName(actionId)
+            service.startActivity(Intent(service, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     override fun onPrepareBackspace() {

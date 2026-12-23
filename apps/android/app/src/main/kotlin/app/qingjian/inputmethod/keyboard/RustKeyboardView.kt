@@ -75,7 +75,6 @@ class RustKeyboardView(
         fun onRequestSurrounding(): Pair<String, String>?
         fun onCommitImage(path: String)
         fun onSaveImage(path: String)
-        fun onPreviewImage(path: String)
         fun onCommitPair(text: String, back: Int)
         fun onSkipCloser(closer: String)
         fun onDeletePair(open: String, close: String)
@@ -83,7 +82,7 @@ class RustKeyboardView(
         fun onSetComposingText(preedit: String)
         fun onClearComposingText()
         fun onFinishComposingText()
-        fun onShowNotice(text: String)
+        fun onNoticeAction(actionId: String)
         fun onPrepareBackspace()
         fun onDeleteLine()
         fun onDeleteWord()
@@ -133,6 +132,7 @@ class RustKeyboardView(
     internal var pendingCodeInputMode: Boolean = false
     internal var pendingOpenFunctionsTab: Int? = null
     internal var lastAcceptsSuggestions: Boolean = true
+    internal var lastHasNotice: Boolean = false
     internal var predictionPolling: Boolean = false
     internal var surroundingSent: Boolean = false
     var onStripStateChanged: (() -> Unit)? = null
@@ -149,16 +149,6 @@ class RustKeyboardView(
     internal var activeTouchPointers = 0
     internal var extraTopHeightDp = 0f
 
-    internal data class ClipboardImageSlot(
-        val path: String,
-        val rect: RectF,
-        val clipTop: Float,
-        val clipBottom: Float,
-    )
-    internal var visibleClipImages: List<ClipboardImageSlot> = emptyList()
-    internal val clipThumbnails = HashMap<String, Bitmap?>()
-    internal val clipThumbRect = RectF()
-    internal val clipBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     internal var palette: Palette = Palette.of(settings.theme, dark)
     internal val choicePopupOverlay = RustChoicePopupOverlay(this)
 
@@ -436,7 +426,6 @@ class RustKeyboardView(
         }
         bitmap?.recycle()
         bitmap = null
-        clearClipThumbnails()
         releaseHardwareBuffers()
     }
 
@@ -634,7 +623,6 @@ class RustKeyboardView(
         if (bmp != null && !bmp.isRecycled) {
             canvas.drawBitmap(bmp, 0f, hudOffsetPx.toFloat(), null)
         }
-        drawClipboardThumbnails(canvas)
     }
 
     override fun onDetachedFromWindow() {

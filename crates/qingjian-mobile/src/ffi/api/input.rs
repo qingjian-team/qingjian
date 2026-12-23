@@ -231,15 +231,6 @@ pub unsafe extern "C" fn qj_mobile_next_command(handle: *mut QjMobileHandle) -> 
                     ..QjCommand::default()
                 }
             }
-            ShellCommand::PreviewImage(path) => {
-                handle.last_command_text = path;
-                QjCommand {
-                    kind: QjCommandKind::PreviewImage,
-                    text_ptr: handle.last_command_text.as_ptr(),
-                    text_len: handle.last_command_text.len(),
-                    ..QjCommand::default()
-                }
-            }
             ShellCommand::ShowNotice(text) => {
                 handle.last_command_text = text;
                 QjCommand {
@@ -298,6 +289,24 @@ pub unsafe extern "C" fn qj_mobile_next_command(handle: *mut QjMobileHandle) -> 
                 kind: QjCommandKind::TranslateCancel,
                 ..QjCommand::default()
             },
+            ShellCommand::NoticeAction(action_id) => {
+                handle.last_command_text = action_id;
+                QjCommand {
+                    kind: QjCommandKind::NoticeAction,
+                    text_ptr: handle.last_command_text.as_ptr(),
+                    text_len: handle.last_command_text.len(),
+                    ..QjCommand::default()
+                }
+            }
+            ShellCommand::OtpConsumed(code) => {
+                handle.last_command_text = code;
+                QjCommand {
+                    kind: QjCommandKind::OtpConsumed,
+                    text_ptr: handle.last_command_text.as_ptr(),
+                    text_len: handle.last_command_text.len(),
+                    ..QjCommand::default()
+                }
+            }
         }
     })
 }

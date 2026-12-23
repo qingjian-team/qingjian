@@ -496,18 +496,43 @@ extension HomeViewController {
                 fflush(stdout)
             }
         }
-        // 模拟扩展离屏收到系统内存警告，核验缓存全量释放后的回落
+        // 模拟扩展离屏收到系统内存警告，核验帧缓冲与缩略图缓存已真释放、且重启恢复不叠加内存
+        // （iOS 18+/26 xzone_malloc 会把已释放的大块暂留在可复用桶里，phys_footprint 未必立刻低于 peak，
+        // 故同时核验 Rust 帧缓冲已归零且恢复重建无净增）。
         kb.isHidden = true
         kb.handleMemoryWarning()
+        let surfaceAfterMemWarn = kb.debugSurfaceSizePx
         let fpAfterMemWarn = MemoryProbe.physFootprintMB()
         kb.isHidden = false
         kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let surfaceAfterRecover = kb.debugSurfaceSizePx
         let fpAfterRecover = MemoryProbe.physFootprintMB()
         let drift = (cycleFps.last ?? 0) - (cycleFps.first ?? 0)
+        let buffersReleased = surfaceAfterMemWarn.0 == 0 && surfaceAfterMemWarn.1 == 0
+        let buffersRecovered = surfaceAfterRecover.0 > 0 && surfaceAfterRecover.1 > 0
+        let recoverDelta = fpAfterRecover - fpAfterMemWarn
         check(
             "5_memory_stability_10_cycles",
-            drift < 3.0 && kb.debugClipThumbCacheCount == 0 && fpAfterMemWarn < peakFp,
-            String(format: "c1=%.2fMB c10=%.2fMB drift=%+.2fMB peak=%.2fMB offscreen_memwarn=%.2fMB recover=%.2fMB", cycleFps.first ?? 0, cycleFps.last ?? 0, drift, peakFp, fpAfterMemWarn, fpAfterRecover)
+            drift < 3.0
+                && kb.debugClipThumbCacheCount == 0
+                && buffersReleased
+                && buffersRecovered
+                && fpAfterMemWarn <= peakFp + 0.5
+                && recoverDelta < 3.0,
+            String(
+                format: "c1=%.2fMB c10=%.2fMB drift=%+.2fMB peak=%.2fMB offscreen_memwarn=%.2fMB(fb=%ux%u) recover=%.2fMB(fb=%ux%u,delta=%+.2fMB)",
+                cycleFps.first ?? 0,
+                cycleFps.last ?? 0,
+                drift,
+                peakFp,
+                fpAfterMemWarn,
+                surfaceAfterMemWarn.0,
+                surfaceAfterMemWarn.1,
+                fpAfterRecover,
+                surfaceAfterRecover.0,
+                surfaceAfterRecover.1,
+                recoverDelta
+            )
         )
 
         // 6A: 上屏后联想出现时，首次退格直接收起联想并删掉刚上屏的字（issue #1344）

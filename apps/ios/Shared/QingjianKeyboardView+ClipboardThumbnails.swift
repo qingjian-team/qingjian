@@ -1,139 +1,10 @@
-// 剪贴板面板里图片卡片的缩略图叠加层。
+// 定时器驱动、本地设置同步与零拷贝帧呈屏（缩略图与浮层由 Rust 画进同一帧）。
 
 import CoreGraphics
-import ImageIO
 import QuartzCore
 import UIKit
 
 extension QingjianKeyboardView {
-    // MARK: - 剪贴板 96pt 图片缩略图叠加层
-
-    private func syncClipboardThumbnails(handle: OpaquePointer) {
-        if qj_mobile_has_open_panel(handle) == 0 {
-            if clipThumbContainer != nil || !clipThumbCache.isEmpty {
-                clearClipThumbnailOverlay()
-            }
-            return
-        }
-        var outLen: Int = 0
-        guard let ptr = qj_mobile_visible_clipboard_images_json(handle, &outLen), outLen > 0 else {
-            if clipThumbContainer != nil {
-                clipThumbContainer?.removeFromSuperview()
-                clipThumbContainer = nil
-                lastClipSlotsKey = ""
-            }
-            return
-        }
-        let data = Data(bytes: ptr, count: outLen)
-        let key = "\(isDarkAppearance ? 1 : 0):\(currentThemeId):" + String(decoding: data, as: UTF8.self)
-        if key == lastClipSlotsKey, clipThumbContainer != nil {
-            return
-        }
-        guard let slots = try? JSONDecoder().decode([RawClipboardImageSlot].self, from: data),
-              !slots.isEmpty else {
-            clearClipThumbnailOverlay()
-            return
-        }
-        lastClipSlotsKey = key
-
-        let container: UIView
-        if let existing = clipThumbContainer {
-            container = existing
-            for sub in container.subviews {
-                sub.removeFromSuperview()
-            }
-        } else {
-            let created = UIView()
-            created.isUserInteractionEnabled = false
-            created.clipsToBounds = true
-            addSubview(created)
-            clipThumbContainer = created
-            container = created
-            bringOverlaysToFront()
-        }
-        let topOff = surfaceTopOffsetPt
-        container.frame = CGRect(
-            x: 0,
-            y: topOff,
-            width: bounds.width,
-            height: max(1.0, bounds.height - topOff)
-        )
-
-        let scale = max(1.0, effectiveScale)
-        let cardBg = isDarkAppearance
-            ? UIColor(red: 0x2A / 255.0, green: 0x2D / 255.0, blue: 0x33 / 255.0, alpha: 1.0)
-            : UIColor.white
-        var activePaths = Set<String>()
-
-        for slot in slots {
-            activePaths.insert(slot.path)
-            let targetPx = max(96, Int(slot.h * 1.25))
-            let img: UIImage?
-            if let cached = clipThumbCache[slot.path] {
-                img = cached
-            } else if let decoded = ImagePreviewOverlay.decodeThumbnail(path: slot.path, maxPixelSize: targetPx) {
-                clipThumbCache[slot.path] = decoded
-                img = decoded
-            } else {
-                img = nil
-            }
-            guard let image = img else { continue }
-
-            let clipY = CGFloat(slot.clipTop) / scale
-            let clipH = max(0.0, CGFloat(slot.clipBottom - slot.clipTop) / scale)
-            let maskView = UIView(frame: CGRect(x: 0, y: clipY, width: container.bounds.width, height: clipH))
-            maskView.clipsToBounds = true
-            maskView.isUserInteractionEnabled = false
-
-            let slotX = CGFloat(slot.x) / scale
-            let slotY = CGFloat(slot.y) / scale - clipY
-            let slotW = CGFloat(slot.w) / scale
-            let slotH = CGFloat(slot.h) / scale
-
-            // 用卡片底色覆盖 Rust 底层 `[图片]` 占位字，再按原图宽高比绘制 96pt 缩略图
-            let bgCover = UIView(frame: CGRect(x: slotX, y: slotY, width: slotW, height: slotH))
-            bgCover.backgroundColor = cardBg
-            maskView.addSubview(bgCover)
-
-            let aspectW: CGFloat
-            if image.size.height > 0 {
-                aspectW = min(slotW, image.size.width * slotH / image.size.height)
-            } else {
-                aspectW = slotW
-            }
-            let iv = UIImageView(frame: CGRect(x: slotX, y: slotY, width: aspectW, height: slotH))
-            iv.image = image
-            iv.contentMode = .scaleAspectFit
-            iv.layer.cornerRadius = 6.0
-            iv.clipsToBounds = true
-            maskView.addSubview(iv)
-
-            container.addSubview(maskView)
-        }
-
-        // 及时淘汰滑出视野外的图片缩略图缓存
-        if clipThumbCache.count > activePaths.count + 4 {
-            clipThumbCache = clipThumbCache.filter { activePaths.contains($0.key) }
-        }
-    }
-
-    func bringOverlaysToFront() {
-        if let preview = imagePreviewOverlay { bringSubviewToFront(preview) }
-        if let neon = neonOverlay { bringSubviewToFront(neon) }
-        if let otp = otpChipContainer { bringSubviewToFront(otp) }
-        if let banner = bannerLabel { bringSubviewToFront(banner) }
-        #if DEBUG
-        bringSubviewToFront(hudBar)
-        #endif
-    }
-
-    func clearClipThumbnailOverlay() {
-        clipThumbContainer?.removeFromSuperview()
-        clipThumbContainer = nil
-        clipThumbCache.removeAll(keepingCapacity: false)
-        lastClipSlotsKey = ""
-    }
-
     func applyLocalSetting(key: String, value: String) {
         let truthy = value == "true" || value == "1"
         switch key {
@@ -243,7 +114,6 @@ extension QingjianKeyboardView {
         }
 
         guard didPresent else { return }
-        syncClipboardThumbnails(handle: h)
         let renderMs = (CACurrentMediaTime() - t0) * 1000.0
 
         a11yDirty = true

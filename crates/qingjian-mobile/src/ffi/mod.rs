@@ -42,6 +42,12 @@ pub use api::lifecycle::{
     qj_mobile_create, qj_mobile_destroy, qj_mobile_memory_warning, qj_mobile_reset,
     qj_mobile_resize, qj_mobile_set_appearance, qj_mobile_set_return_label, qj_mobile_settle,
 };
+pub use api::overlays::{
+    qj_mobile_clip_thumb_cache_count, qj_mobile_close_image_preview, qj_mobile_has_image_preview,
+    qj_mobile_has_notice, qj_mobile_hide_notice, qj_mobile_hide_otp, qj_mobile_notice_text,
+    qj_mobile_open_image_preview, qj_mobile_show_notice, qj_mobile_show_otp,
+    qj_mobile_trigger_sync_neon,
+};
 pub use api::panel::{
     qj_mobile_close_panel, qj_mobile_has_open_panel, qj_mobile_open_clipboard_panel,
     qj_mobile_open_functions_panel, qj_mobile_phrase_editor_json, qj_mobile_record_clipboard,

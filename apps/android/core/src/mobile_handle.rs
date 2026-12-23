@@ -141,7 +141,6 @@ pub fn encode_command(command: ShellCommand) -> String {
         }
         ShellCommand::CommitImage(path) => format!("CI:{path}"),
         ShellCommand::SaveImage(path) => format!("SI:{path}"),
-        ShellCommand::PreviewImage(path) => format!("PI:{path}"),
         ShellCommand::CommitPair { text, back } => format!("CP:{back}:{text}"),
         ShellCommand::SkipCloser(closer) => format!("SK:{closer}"),
         ShellCommand::DeletePair { open, close } => format!("DP:{open}{close}"),
@@ -160,6 +159,8 @@ pub fn encode_command(command: ShellCommand) -> String {
             target,
         } => format!("TR:{seq}\t{source}\t{target}\t{text}"),
         ShellCommand::TranslateCancel => "TC".to_owned(),
+        ShellCommand::NoticeAction(action_id) => format!("NA:{action_id}"),
+        ShellCommand::OtpConsumed(code) => format!("OC:{code}"),
     }
 }
 
@@ -235,10 +236,6 @@ mod tests {
                 hide: false,
             }),
             "V:F10"
-        );
-        assert_eq!(
-            encode_command(ShellCommand::PreviewImage("/tmp/a.png".to_owned())),
-            "PI:/tmp/a.png"
         );
         assert_eq!(
             encode_command(ShellCommand::ShowNotice("已遗忘「你好」".to_owned())),

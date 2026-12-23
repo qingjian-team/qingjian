@@ -87,6 +87,7 @@ impl MobileKeyboard {
             clipboard_limit: self.clipboard_limit,
             code_highlight: self.code_highlight,
             top_bar: &self.top_bar,
+            overlays: &self.overlays,
         };
         let dirty = self.surface.render(&frame)?;
         if let Some(metrics) = self.surface.take_top_bar_metrics() {

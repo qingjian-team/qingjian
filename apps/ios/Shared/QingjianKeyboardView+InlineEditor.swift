@@ -61,40 +61,22 @@ extension QingjianKeyboardView {
         }
     }
 
-    // MARK: - 剪贴板图片预览
+    // MARK: - 剪贴板图片预览（Rust 自绘）
 
     func showImagePreview(path: String) {
-        dismissImagePreview()
-        let scale = max(1.0, effectiveScale)
-        let maxPx = Int(max(bounds.width, bounds.height) * scale)
-        let overlay = ImagePreviewOverlay(path: path, maxPixelSize: min(960, max(320, maxPx)))
-        overlay.frame = CGRect(
-            x: 0,
-            y: surfaceTopOffsetPt,
-            width: bounds.width,
-            height: max(1.0, bounds.height - surfaceTopOffsetPt)
-        )
-        overlay.onClose = { [weak self] in
-            self?.dismissImagePreview()
+        guard let h = handle, !path.isEmpty else { return }
+        let opened = path.withCString { cStr in
+            qj_mobile_open_image_preview(h, cStr)
         }
-        overlay.onSave = { [weak self] imgPath in
-            guard let self else { return }
-            self.delegate?.keyboard(self, saveImagePath: imgPath)
+        if opened != 0 {
+            renderIfNeeded(force: false)
         }
-        overlay.onCopy = { [weak self] imgPath in
-            guard let self else { return }
-            self.delegate?.keyboard(self, commitImagePath: imgPath)
-            self.dismissImagePreview()
-            if let handle = self.handle, qj_mobile_close_panel(handle) != 0 {
-                self.renderIfNeeded(force: false)
-            }
-        }
-        addSubview(overlay)
-        imagePreviewOverlay = overlay
     }
 
     func dismissImagePreview() {
-        imagePreviewOverlay?.removeFromSuperview()
-        imagePreviewOverlay = nil
+        guard let h = handle else { return }
+        if qj_mobile_close_image_preview(h) != 0 {
+            renderIfNeeded(force: false)
+        }
     }
 }

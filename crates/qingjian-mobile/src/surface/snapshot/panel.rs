@@ -2,6 +2,7 @@
 
 use crate::gesture::ChoicePopupSig;
 use crate::layout::{KeyboardMode, ThumbSide};
+use crate::overlays::OverlaySnapshot;
 use crate::panel::{CatalogKind, EditTile, QuickToggles, ToolbarTool};
 use crate::session::InputLanguage;
 use crate::theme::MobilePalette;
@@ -41,7 +42,9 @@ pub(in crate::surface) struct PanelSnapshot {
     pub(in crate::surface) candidate_count: usize,
     pub(in crate::surface) first_candidate: String,
     pub(in crate::surface) catalog_len: usize,
+    pub(in crate::surface) first_clip_image: Option<String>,
     pub(in crate::surface) top_bar: TopBarSnapshot,
+    pub(in crate::surface) overlays: OverlaySnapshot,
 }
 
 impl PanelSnapshot {

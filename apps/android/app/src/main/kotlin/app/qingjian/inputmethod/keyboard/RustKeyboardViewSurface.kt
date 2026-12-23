@@ -181,7 +181,6 @@ internal fun RustKeyboardView.renderDirty(invalidateView: Boolean = true) {
     }
     if (rendered) {
         a11yDirty = true
-        refreshVisibleClipImages(h)
         val x = dirtyOut[0]
         val y = dirtyOut[1]
         val w = dirtyOut[2]

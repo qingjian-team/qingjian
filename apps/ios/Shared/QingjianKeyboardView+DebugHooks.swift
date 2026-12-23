@@ -9,15 +9,29 @@ import UIKit
 extension QingjianKeyboardView {
     // MARK: - 真机自动化对齐验收钩子（仅 Debug 编译）
 
-    var debugHasBanner: Bool { bannerLabel != nil }
-    var debugBannerText: String? { bannerLabel?.text }
+    var debugHasBanner: Bool {
+        guard let h = handle else { return false }
+        return qj_mobile_has_notice(h) != 0
+    }
+    var debugBannerText: String? {
+        guard let h = handle else { return nil }
+        var len: Int = 0
+        guard let ptr = qj_mobile_notice_text(h, &len), len > 0 else { return nil }
+        return String(decoding: UnsafeBufferPointer(start: ptr, count: len), as: UTF8.self)
+    }
     var debugHasInlineEditor: Bool {
         guard let h = handle else { return false }
         return qj_mobile_has_top_bar(h) != 0
     }
-    var debugHasImagePreview: Bool { imagePreviewOverlay != nil }
-    var debugClipThumbCount: Int { clipThumbContainer?.subviews.count ?? 0 }
-    var debugClipThumbCacheCount: Int { clipThumbCache.count }
+    var debugHasImagePreview: Bool {
+        guard let h = handle else { return false }
+        return qj_mobile_has_image_preview(h) != 0
+    }
+    var debugClipThumbCount: Int {
+        guard let h = handle else { return 0 }
+        return Int(qj_mobile_clip_thumb_cache_count(h))
+    }
+    var debugClipThumbCacheCount: Int { debugClipThumbCount }
     var debugLastMarkedPreedit: String { lastMarkedPreedit }
     var debugEffectiveScale: CGFloat { effectiveScale }
 

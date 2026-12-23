@@ -8,6 +8,7 @@ mod ffi;
 mod interaction;
 mod layout;
 mod options;
+mod overlays;
 mod panel;
 mod render;
 mod session;

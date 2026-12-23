@@ -1,4 +1,4 @@
-//! 自绘键盘的输入视图：键盘本体叠上验证码胶囊、提示条、图片预览与同步灯，外面包全面屏底栏。
+//! 自绘键盘的输入视图：键盘本体与浮层均由 Rust 自绘，外层仅保留系统内联建议容器与全面屏底栏。
 
 package app.qingjian.inputmethod.service
 
@@ -6,12 +6,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import app.qingjian.inputmethod.clipboard.sync.NeonEdgeView
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.keyboard.acceptsInlineSuggestions
 import app.qingjian.inputmethod.keyboard.attachBottomBarInsets
-import app.qingjian.inputmethod.keyboard.closePanel
+import app.qingjian.inputmethod.keyboard.closeImagePreview
+import app.qingjian.inputmethod.keyboard.hasNotice
+import app.qingjian.inputmethod.keyboard.hideNotice
 import app.qingjian.inputmethod.keyboard.openFunctionsPanel
 import app.qingjian.inputmethod.keyboard.setContacts
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
@@ -19,6 +20,7 @@ import app.qingjian.inputmethod.keyboard.setHasSelection
 import app.qingjian.inputmethod.keyboard.setInputContext
 import app.qingjian.inputmethod.keyboard.setToolsReplaced
 import app.qingjian.inputmethod.keyboard.syncCloud
+import app.qingjian.inputmethod.keyboard.triggerSyncNeon
 import app.qingjian.inputmethod.panel.PanelKind
 import app.qingjian.inputmethod.service.input.wantsDirectInput
 import app.qingjian.inputmethod.service.input.wantsNumbers
@@ -71,36 +73,16 @@ internal fun QingjianInputMethodService.createRustInputView(
 
     val inlineHost = InlineSuggestionsHost(this, palette)
     rustInlineSuggestions = inlineHost
-    val noticeBar = RustNoticeStrip(
-        this,
-        palette,
-        onShown = { rustInlineSuggestions?.visibility = View.GONE },
-        onHidden = { rustKeyboard?.onStripStateChanged?.invoke() },
-    )
-    rustNotice = noticeBar
-    val preview = RustImagePreview(
-        this,
-        palette,
-        onSave = ::saveImage,
-        onSend = { path ->
-            commitImage(path)
-            view.closePanel()
-        },
-    )
-    rustPreview = preview
     val refreshRustSuggestions = {
-        val noticeVisible = noticeBar.view.visibility == View.VISIBLE
+        val noticeVisible = view.hasNotice()
         val shown = !noticeVisible && view.acceptsInlineSuggestions() && inlineHost.hasSuggestions
         view.setToolsReplaced(shown)
         inlineHost.visibility = if (shown) View.VISIBLE else View.GONE
     }
     inlineHost.onChanged = refreshRustSuggestions
-    view.onStripStateChanged = {
-        if (!view.acceptsInlineSuggestions()) hideRustNotice()
-        refreshRustSuggestions()
-    }
+    view.onStripStateChanged = refreshRustSuggestions
 
-    // 先量键盘本身，叠层（NeonEdgeView、InlineSuggestionsHost）均基于键盘实测高度测量；
+    // 先量键盘本身，系统内联建议容器基于键盘实测高度测量；
     // 普通 FrameLayout 下 MATCH_PARENT 子视图在输入法窗口里会撑满整屏导致键盘贴顶起飞。
     val stack = object : FrameLayout(this) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -133,24 +115,6 @@ internal fun QingjianInputMethodService.createRustInputView(
                 rightMargin = view.toolbarEdgeWidthPx
             },
         )
-        addView(
-            noticeBar.view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                view.stripHeightPx,
-            ).apply {
-                topMargin = view.hudOffsetPx
-            },
-        )
-        addView(
-            preview.view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ).apply {
-                topMargin = view.hudOffsetPx
-            },
-        )
     }
     view.post { if (rustKeyboard === view) verification.refresh() }
     val root = LinearLayout(this).apply {
@@ -175,19 +139,10 @@ internal fun QingjianInputMethodService.createRustInputView(
         )
     }
     rustRoot = root
+    neon = null
     game.wrap(gameTarget, effectiveSettings, gameSettings, root)?.let { frame ->
-        neon = null
         return frame
     }
-    val glow = NeonEdgeView(this)
-    neon = glow
-    stack.addView(
-        glow,
-        FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ),
-    )
     return root
 }
 
@@ -196,15 +151,13 @@ internal fun QingjianInputMethodService.hideRustTransientOverlays() {
     rustKeyboard?.setWindowVisible(false)
     hideRustImagePreview()
     hideRustNotice()
+    rustKeyboard?.triggerSyncNeon("stop")
     rustInlineSuggestions?.clear()
 }
 
 internal fun QingjianInputMethodService.hideRustNotice() {
-    rustNotice?.hide()
+    rustKeyboard?.hideNotice()
 }
 
-internal fun QingjianInputMethodService.showRustImagePreview(path: String) {
-    rustPreview?.show(path)
-}
-
-internal fun QingjianInputMethodService.hideRustImagePreview(): Boolean = rustPreview?.hide() == true
+internal fun QingjianInputMethodService.hideRustImagePreview(): Boolean =
+    rustKeyboard?.closeImagePreview() == true

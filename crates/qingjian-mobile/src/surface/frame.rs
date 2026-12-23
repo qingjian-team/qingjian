@@ -6,6 +6,7 @@ use qingjian_core::SwipePoint;
 
 use crate::gesture::{ActiveChoicePopup, FlickDir, ShiftState};
 use crate::layout::{CandidateSlot, KeyboardLayout, KeyboardMode, SideSlot};
+use crate::overlays::OverlayState;
 use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
 use crate::session::{DisplayCandidate, InputLanguage};
 use crate::theme::MobilePalette;
@@ -128,4 +129,7 @@ pub struct SurfaceFrame<'a> {
 
     /// 顶部自绘浮条（常用语/剪贴板编辑条或快捷翻译条）。
     pub top_bar: &'a TopBar,
+
+    /// 共享自绘浮层（全屏图片预览、顶部轻提示条、验证码胶囊与同步霓虹灯）。
+    pub overlays: &'a OverlayState,
 }
