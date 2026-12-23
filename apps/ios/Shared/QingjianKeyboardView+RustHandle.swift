@@ -105,6 +105,7 @@ extension QingjianKeyboardView {
             SharedStore.thumbSideCode,
             SharedStore.longPressUpper ? 1 : 0
         )
+        qj_mobile_set_show_period_key(handle, SharedStore.showPeriodKey ? 1 : 0)
         if let csv = SharedStore.toolbarCsv {
             csv.withCString { cStr in
                 qj_mobile_set_toolbar_csv(handle, cStr)

@@ -394,3 +394,80 @@ fn backspace_with_completion_offers_only_dismisses_them() {
     );
     assert!(kb.session().candidates().is_empty());
 }
+
+#[test]
+fn backspace_and_candidate_tap_emit_haptic_and_respect_toggle() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    // 1) 打拼音出候选后，点击候选条中的候选词应触发触觉反馈（#1054）
+    for (idx, ch) in ['n', 'i'].into_iter().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let _ = tap_at(&mut kb, 10 + idx as u64, x, y, 100 + idx as u64 * 40);
+    }
+    let cand = kb
+        .accessibility_nodes()
+        .into_iter()
+        .find(|n| n.role == crate::AccessibilityRole::Candidate)
+        .expect("组句后应存在候选节点");
+    let cand_down = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Down,
+        x: cand.x + cand.width * 0.5,
+        y: cand.y + cand.height * 0.5,
+        time_ms: 220,
+    });
+    assert!(cand_down.haptic, "点击候选词应触发震动反馈（#1054）");
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Up,
+        x: cand.x + cand.width * 0.5,
+        y: cand.y + cand.height * 0.5,
+        time_ms: 250,
+    });
+
+    // 2) 退格键点按与长按连删均应逐次触发震动反馈（#1375）
+    let (bx, by) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+    let bs_down = kb.on_touch(TouchEvent {
+        id: 30,
+        phase: TouchPhase::Down,
+        x: bx,
+        y: by,
+        time_ms: 300,
+    });
+    assert!(bs_down.haptic, "按下退格键应触发震动反馈（#1375）");
+    let repeat_tick = kb.on_tick(760);
+    assert!(
+        repeat_tick.haptic,
+        "长按退格连删每次应触发震动反馈（#1375）"
+    );
+    let _ = kb.on_touch(TouchEvent {
+        id: 30,
+        phase: TouchPhase::Up,
+        x: bx,
+        y: by,
+        time_ms: 780,
+    });
+
+    // 3) 关掉震动总开关后不再发出震动
+    let mut toggles = kb.quick_toggles();
+    toggles.haptic = false;
+    kb.set_quick_toggles(toggles);
+    let silent_bs = kb.on_touch(TouchEvent {
+        id: 31,
+        phase: TouchPhase::Down,
+        x: bx,
+        y: by,
+        time_ms: 900,
+    });
+    assert!(!silent_bs.haptic, "关闭震动开关后退格不得触发震动");
+    let _ = kb.on_touch(TouchEvent {
+        id: 31,
+        phase: TouchPhase::Up,
+        x: bx,
+        y: by,
+        time_ms: 930,
+    });
+}

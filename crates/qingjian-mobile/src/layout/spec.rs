@@ -94,6 +94,9 @@ pub struct LayoutSpec {
     /// 键面字号缩放百分比（默认 100；小 88 / 标准 100 / 大 115 / 特大 130）。
     pub key_text_scale_pct: u16,
 
+    /// 全键盘底排空格右侧是否显示句号键（关掉后宽度并入空格，减少误触，#1370）。
+    pub show_period_key: bool,
+
     /// 顶部浮条（常用语/剪贴板编辑条、快捷翻译条）占用的逻辑高度（点；未打开时为 0）。
     pub top_bar_height_pt: f32,
 }
@@ -131,6 +134,7 @@ impl Default for LayoutSpec {
             thumb_side: ThumbSide::None,
             text_scale_pct: 100,
             key_text_scale_pct: 100,
+            show_period_key: true,
             top_bar_height_pt: 0.0,
         }
     }

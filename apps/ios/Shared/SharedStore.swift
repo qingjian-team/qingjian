@@ -130,6 +130,7 @@ enum SharedStore {
     static let flickDeleteByCharEnglishKey = "qingjian.flick_delete_by_char_english"
     static let spaceCursorKey = "qingjian.space_cursor"
     static let longPressUpperKey = "qingjian.long_press_upper"
+    static let showPeriodKeyKey = "qingjian.show_period_key"
     static let shuangpinSchemeKey = "qingjian.shuangpin_scheme"
     static let shuangpinRawPreeditKey = "qingjian.shuangpin_raw_preedit"
     static let shuangpinHintsKey = "qingjian.shuangpin_hints"

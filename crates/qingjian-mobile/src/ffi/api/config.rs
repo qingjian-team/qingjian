@@ -256,6 +256,20 @@ pub unsafe extern "C" fn qj_mobile_set_layout_prefs(
     })
 }
 
+/// 开关全键盘空格右侧的句号键（#1370）。
+///
+/// # Safety
+/// `handle` 必须有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qj_mobile_set_show_period_key(handle: *mut QjMobileHandle, enabled: u8) {
+    ffi_guard("qj_mobile_set_show_period_key", || {
+        let Some(handle) = (unsafe { handle.as_mut() }) else {
+            return;
+        };
+        handle.keyboard.set_show_period_key(enabled != 0);
+    })
+}
+
 /// 设置自定义工具栏 CSV（传空指针恢复默认）。
 ///
 /// # Safety

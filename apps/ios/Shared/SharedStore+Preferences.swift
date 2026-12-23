@@ -144,6 +144,11 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: longPressUpperKey) }
     }
 
+    static var showPeriodKey: Bool {
+        get { bool(forKey: showPeriodKeyKey, defaultValue: true) }
+        set { defaults.set(newValue, forKey: showPeriodKeyKey) }
+    }
+
     static var shuangpinScheme: String {
         get { defaults.string(forKey: shuangpinSchemeKey) ?? "xiaohe" }
         set { defaults.set(newValue, forKey: shuangpinSchemeKey) }

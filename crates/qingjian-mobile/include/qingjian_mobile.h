@@ -184,6 +184,11 @@ void qj_mobile_set_layout_prefs(
     uint8_t long_press_upper
 );
 
+void qj_mobile_set_show_period_key(
+    QjMobileHandle *handle,
+    uint8_t enabled
+);
+
 void qj_mobile_set_toolbar_csv(QjMobileHandle *handle, const char *csv);
 
 void qj_mobile_set_quick_toggles(

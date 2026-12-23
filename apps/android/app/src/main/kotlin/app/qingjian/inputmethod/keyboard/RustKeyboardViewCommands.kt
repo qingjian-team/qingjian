@@ -136,6 +136,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
         current.arrangement.ordinal,
         current.longPressUpper,
     )
+    Native.mobileSetShowPeriodKey(h, current.showPeriodKey)
     Native.mobileSetLanguage(
         h,
         current.language ?: "CHINESE",

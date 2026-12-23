@@ -272,6 +272,8 @@
     <string name="arrangement_left_thumb">左手便捷</string>
     <string name="arrangement_right_thumb">右手便捷</string>
     <string name="arrangement_note">按常用手调整面板返回与符号分类位置：左手便捷放左侧，右手便捷镜像到右侧</string>
+    <string name="show_period_key_title">空格旁显示句号键</string>
+    <string name="show_period_key_note">全键盘空格右侧放句号键；关掉后空格变宽，减少误触</string>
     <string name="enter_sends_message_title">回车键发送消息</string>
     <string name="enter_sends_message_note">聊天框里回车键写「发送」，按下就发出去，按住换行</string>
 

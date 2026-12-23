@@ -273,3 +273,67 @@ fn user_layout_and_language_switches_emit_settings_without_polluting_programmati
         "从英文切中文布局应同步 language 设置: {pick_cmds:?}"
     );
 }
+
+#[test]
+fn show_period_key_toggle_hides_period_and_expands_space() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    for mode in [
+        KeyboardMode::Qwerty,
+        KeyboardMode::Shuangpin,
+        KeyboardMode::Wubi,
+    ] {
+        let _ = kb.set_mode(mode);
+        kb.set_show_period_key(true);
+        let period_shown = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Punct { half: '.', .. }))
+            .expect("默认应显示句号键")
+            .width;
+        let space_before = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Space))
+            .expect("应存在空格键")
+            .width;
+
+        kb.set_show_period_key(false);
+        assert!(
+            !kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: '.', .. })),
+            "{mode:?} 关闭空格旁句号键后不应再出现句号键"
+        );
+        assert!(
+            kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: ',', .. })),
+            "{mode:?} 关闭句号键应保留逗号键"
+        );
+        let space_after = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Space))
+            .expect("应存在空格键")
+            .width;
+        assert!(
+            space_after > space_before + period_shown * 0.8,
+            "{mode:?} 关闭句号键后空格应明显加宽: before={space_before}, after={space_after}, period={period_shown}"
+        );
+
+        kb.set_show_period_key(true);
+        assert!(
+            kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: '.', .. })),
+            "{mode:?} 重新开启后应恢复句号键"
+        );
+    }
+}

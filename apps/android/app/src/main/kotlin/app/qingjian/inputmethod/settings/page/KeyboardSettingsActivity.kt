@@ -44,6 +44,9 @@ class KeyboardSettingsActivity : PageActivity() {
                     prefs.edit().putBoolean(Settings.KEY_POPUP, it).apply()
                 },
                 arrangementPicker(settings),
+                ui.toggle(R.string.show_period_key_title, R.string.show_period_key_note, settings.showPeriodKey) {
+                    prefs.edit().putBoolean(Settings.KEY_SHOW_PERIOD_KEY, it).apply()
+                },
                 ui.toggle(R.string.enter_sends_message_title, R.string.enter_sends_message_note, settings.enterSendsMessage) {
                     prefs.edit().putBoolean(Settings.KEY_ENTER_SENDS_MESSAGE, it).apply()
                 },

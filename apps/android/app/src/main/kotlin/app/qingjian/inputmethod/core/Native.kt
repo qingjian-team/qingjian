@@ -385,6 +385,8 @@ internal object Native {
         longPressUpper: Boolean,
     )
 
+    external fun mobileSetShowPeriodKey(handle: Long, enabled: Boolean)
+
     external fun mobileSetToolbar(handle: Long, csv: String?)
 
     external fun mobileSetQuickToggles(

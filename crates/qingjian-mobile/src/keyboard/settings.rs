@@ -185,6 +185,15 @@ impl MobileKeyboard {
         self.rebuild_layout();
     }
 
+    /// 开关全键盘空格右侧的句号键（关闭时其宽度并入空格，#1370）。
+    pub fn set_show_period_key(&mut self, show: bool) {
+        if self.layout_spec.show_period_key == show {
+            return;
+        }
+        self.layout_spec.show_period_key = show;
+        self.rebuild_layout();
+    }
+
     /// 配置用户定制的工具栏工具列表（CSV 格式，传 `None` 恢复默认）。
     pub fn set_toolbar_csv(&mut self, csv: Option<&str>) {
         self.toolbar_tools = ToolbarTool::parse_csv(csv);

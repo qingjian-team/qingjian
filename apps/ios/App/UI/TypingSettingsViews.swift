@@ -270,6 +270,14 @@ struct KeyboardSettingsView: View {
                 }
 
                 Toggle("按键气泡", isOn: binding(get: { SharedStore.keyPopup }, set: { SharedStore.keyPopup = $0 }))
+                Toggle(isOn: binding(get: { SharedStore.showPeriodKey }, set: { SharedStore.showPeriodKey = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("空格旁显示句号键")
+                        Text("全键盘空格右侧放句号键；关掉后空格变宽，减少误触")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
 
                 Picker("常用手布局", selection: binding(get: { SharedStore.arrangement }, set: { SharedStore.arrangement = $0 })) {
                     ForEach(SharedStore.arrangementOptions, id: \.key) { opt in

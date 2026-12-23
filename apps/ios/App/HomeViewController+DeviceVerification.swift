@@ -28,6 +28,7 @@ extension HomeViewController {
         let savedLang = SharedStore.language
         let savedTrad = SharedStore.traditional
         let savedHapticLevel = SharedStore.hapticLevel
+        let savedShowPeriodKey = SharedStore.showPeriodKey
         let userDir = SharedStore.userDataDirectory()
         let clipFile = userDir?.appendingPathComponent("clipboard.jsonl")
         let phraseFile = userDir?.appendingPathComponent("phrases.tsv")
@@ -42,6 +43,7 @@ extension HomeViewController {
             SharedStore.language = savedLang
             SharedStore.traditional = savedTrad
             SharedStore.hapticLevel = savedHapticLevel
+            SharedStore.showPeriodKey = savedShowPeriodKey
             if let clipFile {
                 if let clipBackup {
                     try? clipBackup.write(to: clipFile, options: .atomic)
@@ -650,6 +652,62 @@ extension HomeViewController {
             "7C_non_composing_close_strip",
             hasCloseInComp && noExpandInComp && hasExpandInCompose,
             "comp_close=\(hasCloseInComp) comp_no_expand=\(noExpandInComp) compose_expand=\(hasExpandInCompose)"
+        )
+
+        // 7D: #1370 空格旁句号键开关（关闭时隐藏句号键并把宽度并入空格，保留逗号）
+        SharedStore.keyboardLayout = "QWERTY"
+        SharedStore.showPeriodKey = true
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let nodesPeriodOn = kb.debugNodeRects()
+        let spaceOnW = nodesPeriodOn.first(where: { $0.label == "空格" })?.w ?? 0
+        let hasPeriodOn = nodesPeriodOn.contains(where: { $0.role == "key" && ($0.label == "。" || $0.label == ".") })
+        SharedStore.showPeriodKey = false
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let nodesPeriodOff = kb.debugNodeRects()
+        let spaceOffW = nodesPeriodOff.first(where: { $0.label == "空格" })?.w ?? 0
+        let hasPeriodOff = nodesPeriodOff.contains(where: { $0.role == "key" && ($0.label == "。" || $0.label == ".") })
+        let hasCommaOff = nodesPeriodOff.contains(where: { $0.role == "key" && ($0.label == "，" || $0.label == ",") })
+        SharedStore.showPeriodKey = true
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "7D_show_period_key_toggle_1370",
+            hasPeriodOn && !hasPeriodOff && hasCommaOff && spaceOffW > spaceOnW + 20.0 * scale,
+            String(format: "on=%d off=%d comma=%d space=%.0f->%.0f", hasPeriodOn ? 1 : 0, hasPeriodOff ? 1 : 0, hasCommaOff ? 1 : 0, spaceOnW, spaceOffW)
+        )
+
+        // 7E: #1375 / #1054 退格点按/连删与点击候选词均触发触觉反馈
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        for ch in ["n", "i"] { _ = tapKey(ch) }
+        var candHapticOk = false
+        if let cand = kb.debugNodeRects().first(where: { $0.role == "candidate" }) {
+            let cx = cand.x + cand.w * 0.5
+            let cy = cand.y + cand.h * 0.5
+            t += 50
+            let down = kb.debugSendTouch(pointerId: 410, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: cx, yPx: cy, timeMs: t)
+            candHapticOk = (down.haptic & UInt8(QJ_HAPTIC_TAP)) != 0
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 410, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: cx, yPx: cy, timeMs: t)
+        }
+        var bsDownHaptic = false
+        var bsRepeatHaptic = false
+        if let bs = kb.debugNodeRects().first(where: { $0.label == "删除" }) {
+            let bx = bs.x + bs.w * 0.5
+            let by = bs.y + bs.h * 0.5
+            t += 50
+            let down = kb.debugSendTouch(pointerId: 411, phase: QjTouchPhase(QJ_TOUCH_DOWN), xPx: bx, yPx: by, timeMs: t)
+            bsDownHaptic = (down.haptic & UInt8(QJ_HAPTIC_TAP)) != 0
+            t += 460
+            let rep = kb.debugTick(nowMs: t)
+            bsRepeatHaptic = (rep.haptic & UInt8(QJ_HAPTIC_TAP)) != 0
+            t += 30
+            _ = kb.debugSendTouch(pointerId: 411, phase: QjTouchPhase(QJ_TOUCH_UP), xPx: bx, yPx: by, timeMs: t)
+        }
+        kb.suspendSession()
+        check(
+            "7E_backspace_and_candidate_haptic_1375_1054",
+            candHapticOk && bsDownHaptic && bsRepeatHaptic,
+            "cand=\(candHapticOk) bs_down=\(bsDownHaptic) bs_repeat=\(bsRepeatHaptic)"
         )
 
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")

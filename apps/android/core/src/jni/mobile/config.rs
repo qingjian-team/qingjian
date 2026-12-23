@@ -224,6 +224,19 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetLayout
     });
 }
 
+/// 同步「空格旁显示句号键」偏好（#1370）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetShowPeriodKey<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    let _ = with_handle(handle, |h| {
+        h.keyboard.set_show_period_key(enabled == JNI_TRUE);
+    });
+}
+
 /// 同步自定义工具栏 CSV（传 null 使用默认工具栏）。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetToolbar<'local>(
