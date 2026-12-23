@@ -586,6 +586,35 @@ extension HomeViewController {
         kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
         check("6B_demote_and_grid_longpress_1018", stripDemoteOk && gridLongPressOk, "\(stripDemoteDetail) | \(gridDetail)")
 
+        // 7A: iOS 随包数据补齐验证（wubi86.qj / dicts/idioms.qj / levels-en.tsv / levels-ja.tsv）与五笔真实打字
+        let dataDir = SharedStore.bundledDataDirectory()
+        let requiredFiles = ["wubi86.qj", "dicts/idioms.qj", "levels-en.tsv", "levels-ja.tsv"]
+        let missingFiles = requiredFiles.filter { rel in
+            guard let base = dataDir else { return true }
+            return !FileManager.default.fileExists(atPath: base.appendingPathComponent(rel).path)
+        }
+        SharedStore.keyboardLayout = "WUBI"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        // 五笔 86 二级简码 gg ->「五」（若未加载 wubi86.qj 回退拼音，gg 只会出「刚刚/哥哥」，不会出「五」）
+        // 键帽无障碍标签为大写字母，显式指定 role: "key" 避免第二下误点候选条里的原样候选 "g"
+        var tappedG: [Bool] = []
+        for ch in ["G", "G"] {
+            t += 45
+            tappedG.append(kb.debugTapNode(label: ch, role: "key", timeMs: t))
+        }
+        let wubiPreedit = kb.debugLastMarkedPreedit
+        let wubiCands = kb.debugNodeRects().filter { $0.role == "candidate" }.map(\.label)
+        kb.suspendSession()
+        SharedStore.keyboardLayout = "QWERTY"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "7A_ios_bundled_wubi_idioms_levels",
+            missingFiles.isEmpty && tappedG.allSatisfy { $0 } && wubiCands.contains("五"),
+            "missing=\(missingFiles) pre='\(wubiPreedit)' wubi_gg=\(wubiCands.prefix(4))"
+        )
+
         // 7B: #1367 九宫格删空拼音后点左侧句号仍输出中文全角「。」
         SharedStore.keyboardLayout = "NINE_KEY"
         kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
