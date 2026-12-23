@@ -137,8 +137,9 @@ mod tests {
                     assert_eq!(event.character, Some(expected));
                     assert!(event.modifiers.shift);
                     assert!(event.modifiers.english_mode);
+                    // 没连 Server：认出是标点就还给应用，不吃
                     assert!(
-                        unsafe { sink.OnTestKeyDown(None, WPARAM(0xBB), LPARAM(0)) }
+                        !unsafe { sink.OnTestKeyDown(None, WPARAM(0xBB), LPARAM(0)) }
                             .unwrap()
                             .as_bool()
                     );

@@ -134,13 +134,12 @@ pub struct TextService {
     /// 宽限过期的「放行」只记一次日志，别每个键都刷一行。
     launch_grace_logged: Cell<bool>,
 
-    /// `OnTestKeyDown` 已问过 Server 的数字键结果；`OnKeyDown` 取走应用，避免再送一次。
-    /// 仅注音等会 Consumed 的数字会进这里；Passthrough 的数字在 Test 里直接放行、不缓存。
-    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通、组句外直通与按音节首字母跳光标共用）。
+    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次
+    /// （数字 / 标点、组句外直通与按音节首字母跳光标共用）；Passthrough 的在 Test 里直接放行、不缓存。
     pending_preflight: RefCell<Option<next::Next>>,
 
-    /// 组句外直通键最近一次已通知 Server 的消息指纹 `(vk, lparam, GetMessageTime)`：
-    /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
+    /// 组句外预问过 Server 的键最近一次的消息指纹 `(vk, lparam, GetMessageTime)`：
+    /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次、成对引号翻两次。
     last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
 }
 

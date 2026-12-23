@@ -1,8 +1,9 @@
 //! `ITfKeyEventSink`：所有键先经 `OnTestKeyDown` 判吃不吃（[`TextService_Impl::would_eat`]，与 Router 的分派对齐），
 //! 吃的键在 `OnKeyDown` 里转发给 Server 并按结果更新文档；单击中英切换键（`[shortcut] switch_mode`）的判定与保留键命中也在这里。
 //! 上下文禁了键盘（密码框，见 [`context`](crate::com::context)）时没在组句的键一律放行。
-//! 没在组句的数字在 Test 里先问 Server：Passthrough 不吃（原生投递），避免 `InsertTextAtSelection`
-//! 在未设 `KEYBOARD_DISABLED` 的 `IS_NUMERIC_PASSWORD`（绿联等）里光标不前进导致倒序。
+//! 没在组句的数字 / 标点在 Test 里先问 Server，Passthrough 就不吃（见 [`preflight`]）。
+
+mod preflight;
 
 use std::time::Instant;
 
@@ -11,12 +12,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
-use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::{BOOL, GUID, Ref, Result};
 
 use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyOutcome};
 
+use self::preflight::{message_stamp, passthrough_native};
 use super::TextService_Impl;
 use super::next::Next;
 use crate::client::KeyReply;
@@ -41,6 +42,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     /// 所有键（含之后被吃掉的）都先经过这里，Shift 单击的判定放在这一层。
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
+        self.drop_unclaimed_preflight(vk, lparam);
         self.note_key_down(vk, lparam);
         if vk != VK_BACK.0 as u32 && !is_shift(vk) {
             self.shared.disarm_pair_backspace();
@@ -50,7 +52,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         }
         let event = self.key_event(vk, is_repeat(lparam));
         if let Some(eat) = self
-            .preflight_digit(&pic, event)
+            .preflight_direct(&pic, event, lparam)
             .or_else(|| self.preflight_syllable_jump(&pic, event))
             .or_else(|| self.preflight_passthrough(&pic, event, lparam))
         {
@@ -303,7 +305,7 @@ impl TextService_Impl {
     /// 让它起一段组句），其中 V / U / I 仍送 Server：双拼下是表达式 / 问字入口；
     /// 组句中功能键 / 方向键 / 可打印字符都吃；没在组句时数字 / 标点也先「测吃」送去转全角（中英各有一份开关），
     /// Server 不转的回 Passthrough 再放行；`?` 是问字前缀。
-    /// 没在组句的数字另走 [`Self::preflight_digit`]：Passthrough 时 Test 就不吃。
+    /// 没在组句的数字 / 标点先走 [`Self::preflight_direct`]：Passthrough 时 Test 就不吃。
     fn would_eat(&self, event: &KeyEvent) -> bool {
         if self.shared.text_box() && is_select_all(event) {
             return true;
@@ -323,38 +325,6 @@ impl TextService_Impl {
                     .into_iter()
                     .flatten()
                     .any(|combo| combo.matches(event)))
-    }
-
-    /// 没在组句的数字：在 Test 里先问 Server。
-    ///
-    /// - Passthrough（且无待上屏 / 组句）：返回 `Some(false)`——不吃，键原生进应用（绿联
-    ///   `IS_NUMERIC_PASSWORD` 等未设 `KEYBOARD_DISABLED` 的框里，`InsertTextAtSelection` 光标不跟会倒序）；
-    /// - Consumed（注音音节键等）：缓存结果并返回 `Some(true)`，`OnKeyDown` 再应用；
-    /// - 不是这类键：返回 `None`，走普通 `would_eat`。
-    fn preflight_digit(&self, pic: &Ref<ITfContext>, event: KeyEvent) -> Option<bool> {
-        if self.shared.composing() || self.shared.translating() {
-            return None;
-        }
-        if event.modifiers.has_command_key() {
-            return None;
-        }
-        if !event.character.is_some_and(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        self.pending_preflight.borrow_mut().take();
-        if !self.ensure_connected() {
-            // 与 eats_without_server 一致：断连时数字原样交给应用
-            return Some(false);
-        }
-        let Some(next) = self.query_key(pic, event) else {
-            return Some(false);
-        };
-        if digit_passthrough_native(&next) {
-            log("digit passthrough: releasing key to app in OnTestKeyDown");
-            return Some(false);
-        }
-        *self.pending_preflight.borrow_mut() = Some(next);
-        Some(true)
     }
 
     /// 组句外紧随上屏的空格 / 回车 / 退格 / Shift 大写：在 Test 阶段先通知 Server 同步上文，
@@ -377,7 +347,7 @@ impl TextService_Impl {
         if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {
             return Some(false);
         }
-        let stamp = (event.virtual_key, lparam.0, unsafe { GetMessageTime() });
+        let stamp = message_stamp(event.virtual_key, lparam);
         if self.last_passthrough_key.get() == Some(stamp) {
             return Some(false);
         }
@@ -406,7 +376,7 @@ impl TextService_Impl {
             self.handle_pair_backspace(pic, *opener, *closer);
             return Some(false);
         }
-        if digit_passthrough_native(&next) {
+        if passthrough_native(&next) {
             self.shared.set_emptied_backspace(false);
             return Some(false);
         }
@@ -598,7 +568,7 @@ impl TextService_Impl {
     fn apply_key_outcome(&self, pic: Ref<ITfContext>, event: &KeyEvent, next: Next) -> bool {
         // OnTestKeyDown 已声明吃的可打印字符，Server 放行时由输入法自己插入：退回应用的话，企业微信 /
         // 微信 / notepad++ 这类自绘输入框会把它丢掉。功能键（无字符）仍交给应用。
-        // 数字 Passthrough 已在 [`Self::preflight_digit`] 里 Test 不吃，一般走不到这里；若仍落到
+        // 数字 / 标点 Passthrough 已在 [`Self::preflight_direct`] 里 Test 不吃，一般走不到这里；若仍落到
         // 此臂（有待上屏前缀等），无前缀的数字继续交还应用，不经 InsertTextAtSelection。
         let passthrough_char = event.character.filter(|c| !c.is_control());
         // 带 Ctrl / Alt / Win 的组合（翻译保留键）放行时仍交还应用，别把热键的字母插进文档。
@@ -692,19 +662,6 @@ fn guard_backspace(event: &KeyEvent, emptied: bool) -> bool {
 /// 见 issue #932。手动连按每一记都不带这个位，隔多近都照删。
 fn is_repeat(lparam: LPARAM) -> bool {
     (lparam.0 >> 30) & 1 != 0
-}
-
-/// Server 回的数字结果能否在 Test 阶段直接放行（不吃、不 InsertText）。
-fn digit_passthrough_native(next: &Next) -> bool {
-    matches!(
-        next,
-        Next::Document {
-            consumed: false,
-            commit,
-            preedit,
-            caret: None,
-        } if preedit.is_empty() && commit.as_ref().is_none_or(|text| text.is_empty())
-    ) || matches!(next, Next::Abort)
 }
 
 /// Server 回 Passthrough 的 ASCII 数字：无待上屏前缀时真正交还应用，不走 `InsertTextAtSelection`。

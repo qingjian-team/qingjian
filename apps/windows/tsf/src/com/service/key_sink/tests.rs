@@ -4,10 +4,10 @@ use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{KeyEvent, KeyModifiers};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_RETURN, VK_SPACE};
 
+use super::preflight::{is_direct_key, passthrough_native};
 use super::{
-    digit_passthrough_native, eats_key, eats_without_server, guard_backspace,
-    passthrough_digit_to_app, pronounce_key, should_preflight_passthrough,
-    should_preflight_syllable_jump,
+    eats_key, eats_without_server, guard_backspace, passthrough_digit_to_app, pronounce_key,
+    should_preflight_passthrough, should_preflight_syllable_jump,
 };
 use crate::com::key::event::to_key_event;
 use crate::com::service::next::Next;
@@ -201,28 +201,42 @@ fn punctuation_digits_and_command_keys_go_to_the_app() {
     assert!(!eats_without_server(&combo, true));
 }
 
+/// 数字与半角标点都在 Test 里先问 Server；字母、空格与快捷键不走这条。
+#[test]
+fn digits_and_punctuation_are_asked_in_test() {
+    let none = KeyModifiers::default();
+    for (vk, c) in [(0x32, '2'), (0xBE, '.'), (0xBD, '-'), (0xDE, '\'')] {
+        assert!(is_direct_key(&with_modifiers(vk, c, none)), "{c}");
+    }
+    for (vk, c) in [(0x41, 'a'), (0x20, ' ')] {
+        assert!(!is_direct_key(&with_modifiers(vk, c, none)), "{c}");
+    }
+    let ctrl = KeyModifiers { ctrl: true, ..none };
+    assert!(!is_direct_key(&with_modifiers(0xBE, '.', ctrl)));
+}
+
 #[test]
 fn passthrough_digits_go_to_the_app_not_ime_insert() {
     // 无待上屏前缀的数字：真正放行（绿联 IS_NUMERIC_PASSWORD 等光标不跟 InsertText 的场景）
     assert!(passthrough_digit_to_app('3', None));
     assert!(passthrough_digit_to_app('0', Some("")));
-    assert!(digit_passthrough_native(&Next::Document {
+    assert!(passthrough_native(&Next::Document {
         consumed: false,
         commit: None,
         preedit: String::new(),
         caret: None,
     }));
-    assert!(digit_passthrough_native(&Next::Abort));
-    // `-` `=` 等非数字仍由壳插入；有前缀 / 已 Consumed 时不能 Test 放行
+    assert!(passthrough_native(&Next::Abort));
+    // 只收到 `OnKeyDown` 的非数字仍由壳插入；有前缀 / 已 Consumed 时不能 Test 放行
     assert!(!passthrough_digit_to_app('-', None));
     assert!(!passthrough_digit_to_app('3', Some("hello")));
-    assert!(!digit_passthrough_native(&Next::Document {
+    assert!(!passthrough_native(&Next::Document {
         consumed: true,
         commit: None,
         preedit: String::new(),
         caret: None,
     }));
-    assert!(!digit_passthrough_native(&Next::Document {
+    assert!(!passthrough_native(&Next::Document {
         consumed: false,
         commit: Some("hi".into()),
         preedit: String::new(),
