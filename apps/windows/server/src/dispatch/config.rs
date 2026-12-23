@@ -36,6 +36,9 @@ pub struct RouterConfig {
     /// 横排时翻页键也把单行展开成矩阵（`[general] grid_page_keys`）。
     pub grid_page_keys: bool,
 
+    /// 横排矩阵展开后翻页键每次逐行移动而不是翻整屏（`[general] grid_page_keys_by_row`）。
+    pub grid_page_keys_by_row: bool,
+
     /// 候选窗口外观（`[general] appearance`，兼容旧写法见 [`qingjian_platform::GeneralConfig::appearance`]）。
     pub appearance: Appearance,
 
@@ -267,6 +270,7 @@ impl From<&Config> for RouterConfig {
             layout: config.general.layout,
             horizontal_grid: config.general.horizontal_grid,
             grid_page_keys: config.general.grid_page_keys,
+            grid_page_keys_by_row: config.general.grid_page_keys_by_row,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,
             font: config.active_font().to_owned(),

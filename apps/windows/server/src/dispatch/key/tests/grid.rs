@@ -94,6 +94,25 @@ fn page_keys_expand_the_grid() {
     );
 }
 
+/// 开了「矩阵展开后翻页键逐行移动」（`[general] grid_page_keys_by_row`，#846）：
+/// 展开后继续按翻页键每次挪一行而不是跳整屏。
+#[test]
+fn grid_page_keys_by_row_steps_one_row_at_a_time() {
+    let mut router = router(2);
+    let normal = KeyModifiers::default();
+    router.config.layout = LayoutMode::Horizontal;
+    router.config.page_keys = ('-', '=');
+    router.config.grid_page_keys = true;
+    router.config.grid_page_keys_by_row = true;
+    compose(&mut router, "qq", normal);
+    let frame = key(&mut router, 0xBB, Some('='), normal).2;
+    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 2, 1));
+    let frame = key(&mut router, 0xBB, Some('='), normal).2;
+    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 4, 2));
+    let frame = key(&mut router, 0xBD, Some('-'), normal).2;
+    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 2, 1));
+}
+
 /// 「翻页键展开」关着（缺省）：横排下翻页键照旧整页翻、不展开。
 #[test]
 fn page_keys_without_the_switch_still_turn_pages() {

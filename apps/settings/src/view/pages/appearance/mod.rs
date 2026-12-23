@@ -260,5 +260,26 @@ fn layout_checks(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             )?;
         checks.push(paging);
     }
+    if Feature::GridPageKeysByRow.here() {
+        let by_row = Checkbox::new(
+            general.grid_page_keys_by_row,
+            tr("appearance.grid_page_keys_by_row"),
+        )
+        .disabled(
+            general.layout != LayoutMode::Horizontal
+                || (!general.horizontal_grid && !general.grid_page_keys),
+        )
+        .build(
+            ui,
+            theme,
+            "grid-page-keys-by-row",
+            Message::set(
+                "general",
+                "grid_page_keys_by_row",
+                !general.grid_page_keys_by_row,
+            ),
+        )?;
+        checks.push(by_row);
+    }
     Ok(checks)
 }
