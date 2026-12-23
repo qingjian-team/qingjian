@@ -68,6 +68,7 @@ import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.settings.home.MainActivity
+import app.qingjian.inputmethod.theme.Palette
 import app.qingjian.inputmethod.translate.QuickTranslate
 import app.qingjian.inputmethod.verification.Presenter
 import app.qingjian.inputmethod.voice.VoiceInput
@@ -261,6 +262,9 @@ class QingjianInputMethodService :
             gameSettings ?: return@let settings
             settings.copy(heightPercent = gameSettings.size.heightPercent, fullscreenAdapt = false)
         }
+        // 游戏键盘悬浮在应用上，底下不是键盘的底板，按钮用系统缺省的浅色
+        val dark = target != null || Palette.of(settings.theme, settings.appearance.dark(this)).dark
+        window.window?.setNavigationBarIcons(lightBackground = !dark)
         if (settings.rustKeyboard) {
             this.panel = null
             cloud.sync(settings)
