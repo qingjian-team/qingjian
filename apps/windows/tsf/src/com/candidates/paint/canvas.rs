@@ -73,17 +73,7 @@ impl Canvas {
     pub(crate) fn fill_background(&mut self, background: COLORREF, border: COLORREF, radius: i32) {
         // 先整张铺成描边色：GDI 的圆角区域与 finish() 的圆弧覆盖度在弧线上会差半个像素，
         // 没被圆角区域画到的边缘像素若是黑的，会在圆角外沿露出一圈黑边；铺成描边色后这些像素就是描边的过渡。
-        unsafe {
-            let rect = RECT {
-                left: 0,
-                top: 0,
-                right: self.width,
-                bottom: self.height,
-            };
-            let brush = CreateSolidBrush(border);
-            FillRect(self.memdc, &rect, brush);
-            let _ = DeleteObject(brush.into());
-        }
+        fill_round_rect(self.memdc, (0, 0, self.width, self.height), border, 0);
         fill_round_rect(self.memdc, (0, 0, self.width, self.height), border, radius);
         if self.width > 2 && self.height > 2 {
             fill_round_rect(
@@ -182,19 +172,31 @@ fn coverage(x: f32, y: f32, width: f32, height: f32, radius: f32) -> f32 {
     (radius - distance + 0.5).clamp(0.0, 1.0)
 }
 
+/// 填一块圆角矩形，不含 `right` 列与 `bottom` 行。`CreateRoundRectRgn` 比给的坐标少最右一列和最下一行，
+/// 所以各加一；它画方角会缺一个角上的像素，方角直接填矩形。
 fn fill_round_rect(
     hdc: HDC,
     (left, top, right, bottom): (i32, i32, i32, i32),
     color: COLORREF,
     radius: i32,
 ) {
-    let diameter = (radius * 2).max(1);
+    let diameter = radius * 2;
     unsafe {
-        let region = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
         let brush = CreateSolidBrush(color);
-        let _ = FillRgn(hdc, region, brush);
+        if radius <= 0 {
+            let rect = RECT {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            FillRect(hdc, &rect, brush);
+        } else {
+            let region = CreateRoundRectRgn(left, top, right + 1, bottom + 1, diameter, diameter);
+            let _ = FillRgn(hdc, region, brush);
+            let _ = DeleteObject(region.into());
+        }
         let _ = DeleteObject(brush.into());
-        let _ = DeleteObject(region.into());
     }
 }
 
@@ -245,5 +247,22 @@ mod tests {
             partial > 0,
             "expected partial-alpha pixels on the rounded edge"
         );
+    }
+
+    /// 四边的描边一样宽，都是一像素；方角的四个角也不缺像素。
+    #[test]
+    fn border_is_one_pixel_on_every_side() {
+        let (border, background) = (rgb(0xD0, 0xD0, 0xD0), rgb(0xF8, 0xF8, 0xF8));
+        for radius in [0, 8, 20] {
+            let mut canvas = Canvas::new(120, 60).expect("canvas");
+            canvas.fill_background(background, border, radius);
+            canvas.finish(radius);
+            let at = |x: usize, y: usize| canvas.pixels().as_chunks::<4>().0[y * 120 + x][0];
+            assert_eq!([at(0, 30), at(119, 30), at(60, 0), at(60, 59)], [0xD0; 4]);
+            assert_eq!([at(1, 30), at(118, 30), at(60, 1), at(60, 58)], [0xF8; 4]);
+            if radius == 0 {
+                assert_eq!([at(1, 1), at(118, 1), at(1, 58), at(118, 58)], [0xF8; 4]);
+            }
+        }
     }
 }
