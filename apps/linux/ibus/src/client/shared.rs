@@ -111,6 +111,11 @@ impl Shared {
 
     /// 连接与会话都就位，返回会话编号。
     fn ensure_session(state: &mut State, context: &str) -> Result<SessionId, IbusError> {
+        // 空闲期间 Server 退出或重启：先重连再发，免得这个键发到旧连接上失败、被放行给应用
+        if state.connection.as_ref().is_some_and(Connection::stale) {
+            tracing::info!("server closed the idle connection, reconnecting");
+            state.connection = None;
+        }
         if state.connection.is_none() {
             state.connection = Some(Connection::connect()?);
             // 连接换了，旧会话编号在新连接上没有意义

@@ -33,6 +33,8 @@ private:
     void enqueue(qingjian::PendingEvent event, bool priority = false);
     void queueEvent(InputContext *context, const nlohmann::json &event, bool display = true,
                     bool priority = false, bool wire = false);
+    /// 旧连接已失效而请求未发出时，重置会话并把未发出的按键排进新连接。
+    void resume(const qingjian::PendingEvent &job);
     void pump();
     bool notice(InputContext *context, const nlohmann::json &message);
     void queueKey(InputContext *context, const Key &key, bool release, int time,
@@ -64,6 +66,9 @@ private:
 
     /// 下一次后台任务开始前关闭旧连接，禁止恢复旧会话或重放请求。
     bool reconnect_ = false;
+
+    /// 最近一次带着未发出按键重连后的连接代次；0 表示没有过。
+    uint64_t resumed_ = 0;
 
     Instance *instance_;
 

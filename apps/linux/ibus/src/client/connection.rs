@@ -70,6 +70,28 @@ impl Connection {
         })
     }
 
+    /// 空闲连接的对端已经关闭（Server 退出或重启）；只探测，不读走数据。
+    pub fn stale(&self) -> bool {
+        let mut byte = 0u8;
+        // SAFETY: fd 来自还活着的 UnixStream，缓冲区是本地的一个字节
+        let count = unsafe {
+            libc::recv(
+                self.stream.as_raw_fd(),
+                (&mut byte as *mut u8).cast(),
+                1,
+                libc::MSG_PEEK | libc::MSG_DONTWAIT,
+            )
+        };
+        match count {
+            0 => true,
+            1.. => false,
+            _ => !matches!(
+                std::io::Error::last_os_error().kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+            ),
+        }
+    }
+
     /// 给一个 IBus 输入上下文开会话：`OpenSession` 之后立刻握 `LinuxHello`。
     ///
     /// `context` 是这个上下文的标识（Server 要求非空、不超过 64 字节、同连接内不重复），

@@ -156,6 +156,8 @@ std::string Engine::selection(Session *session, unsigned int *cursor, unsigned i
     return result;
 }
 bool Engine::connect(Session *session) {
+    // 空闲期间 Server 退出或重启：先重连再发这个键，免得它发到旧连接上丢掉。
+    if (connection_.stale()) disconnect();
     if (session->opened) return true;
     try {
         if (!connection_.connected()) {

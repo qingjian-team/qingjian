@@ -57,6 +57,19 @@ void QingjianEngine::enqueue(qingjian::PendingEvent event, bool priority) {
     else pending_.push_back(std::move(event));
     pump();
 }
+void QingjianEngine::resume(const qingjian::PendingEvent &job) {
+    auto unsent = std::exchange(pending_, {});
+    unsent.push_front(job);
+    disconnectAll("server-restarted");
+    if (job.nativeResult) job.nativeResult->reset();
+    resumed_ = shared_->generation;
+    // 焦点、能力由新会话开场时按当前事实重报，只带按键过去。
+    for (auto event = unsent.rbegin(); event != unsent.rend(); ++event) {
+        if (!event->key) continue;
+        event->generation = resumed_;
+        pending_.push_front(std::move(*event));
+    }
+}
 void QingjianEngine::pump() {
     if (!async_ || busy_ || shared_->clearing || (applying_ && !nativeWaiting_)) return;
     auto retired = std::exchange(shared_->retired, {});
@@ -97,6 +110,11 @@ void QingjianEngine::pump() {
             [body, wire, polling, focused, id, generation, identity, app, facts, opening, privacy, focus, reconnect]
             (qingjian::Connection &connection) -> qingjian::AsyncConnection::Reply {
                 if (reconnect) connection.close();
+                // 空闲期间 Server 退出或重启：请求还没发出，换新会话重发不会重复处理。
+                if (connection.stale()) {
+                    connection.close();
+                    return nlohmann::json{{"stale", true}};
+                }
                 if (wire) {
                     if (connection.connected() && !connection.send(body)) return std::nullopt;
                     return nlohmann::json::object();
@@ -148,6 +166,7 @@ void QingjianEngine::pump() {
                 auto *current = job.context.get();
                 if (generation == shared_->generation) {
                     if (!reply) disconnectAll("async-exchange");
+                    else if (reply->value("stale", false)) resume(job);
                     else if (reply->value("unavailable", false)) {
                         if (current) current->propertyFor(&sessions_)->opening = false;
                         if (job.nativeResult) *job.nativeResult = false;

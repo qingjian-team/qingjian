@@ -142,6 +142,18 @@ fn sessions_are_numbered_per_connection() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// 对端关掉的空闲连接要在发请求之前认出来；还活着的不能误判。
+#[test]
+fn idle_connection_knows_when_the_server_is_gone() {
+    let (path, _received, server) = fake_server(Some(2));
+    let mut connection = Connection::connect_at(&path).expect("连上假 Server");
+    assert!(!connection.stale());
+    connection.open_session("/ibus/context/1").expect("开会话");
+    server.join().expect("假 Server 收工");
+    assert!(connection.stale());
+    let _ = std::fs::remove_file(&path);
+}
+
 /// 假 Server 关掉之后再发就该报错，而不是卡在读上。
 #[test]
 fn closed_server_is_reported() {

@@ -57,6 +57,12 @@ bool transfer(int fd, void *buffer, size_t length, bool write, Clock::time_point
 namespace qingjian {
 Connection::~Connection() { close(); }
 void Connection::close() { if (fd_ >= 0) ::close(fd_); fd_ = -1; }
+bool Connection::stale() const {
+    if (!connected()) return false;
+    char byte;
+    const auto count = ::recv(fd_, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+    return count == 0 || (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
 bool Connection::open() {
     if (connected()) return true;
     fd_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);

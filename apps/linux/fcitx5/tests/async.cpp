@@ -38,6 +38,30 @@ int main(int argc, char **argv) {
         assert(event.filtered());
         assert(std::chrono::steady_clock::now() - before < std::chrono::milliseconds(100));
     };
+    if (mode == "restart") {
+        // 空闲时 Server 重启：第一个键与紧跟着排队的键都进新会话，不丢、不乱序。
+        auto type = [&] {
+            for (auto character : std::string("ga "))
+                emit(fcitx::Key(static_cast<fcitx::KeySym>(character)));
+            emit(fcitx::Key(FcitxKey_F1));
+        };
+        type();
+        auto restart = instance.eventLoop().addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 300000, 1000,
+            [&](fcitx::EventSourceTime *, uint64_t) {
+                assert(input->committed == "开" && input->forwarded.size() == 1);
+                server.stop();
+                server.start();
+                type();
+                return false;
+            });
+        auto finish = instance.eventLoop().addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 1500000, 1000,
+            [&](fcitx::EventSourceTime *, uint64_t) { instance.eventLoop().exit(); return false; });
+        instance.eventLoop().exec();
+        assert(input->committed == "开开");
+        assert(input->forwarded.size() == 2);
+        assert(input->forwarded.back().first.sym() == FcitxKey_F1);
+        return 0;
+    }
     if (mode == "reentry") {
         input->commitHook = [&] {
             for (auto character : std::string("ga "))

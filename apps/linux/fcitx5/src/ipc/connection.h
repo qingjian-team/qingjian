@@ -15,6 +15,8 @@ public:
     bool open();
     bool send(const nlohmann::json &message, nlohmann::json *response = nullptr);
     bool connected() const { return fd_ >= 0; }
+    /// 空闲连接的对端已经关闭（Server 退出或重启）；只探测，不读走数据。
+    bool stale() const;
     /// 只供事件循环观察断线；收发仍统一通过 send。
     int fd() const { return fd_; }
     void close();

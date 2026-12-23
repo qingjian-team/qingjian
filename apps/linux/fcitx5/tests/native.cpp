@@ -119,10 +119,25 @@ int main(int argc, char **argv) {
     } else if (mode == "disconnect") {
         type("ga ");
         server.stop();
-        // 已连会话突遇断线：当前未确认按键吞掉不重放；随后服务不可达时新按键直接放行给应用。
-        assert(emit(input, fcitx::Key(FcitxKey_1)));
+        // 空闲时 Server 退出：按键没发出去，服务又不可达，从第一个键起就放行给应用。
+        assert(!emit(input, fcitx::Key(FcitxKey_1)));
         assert(!emit(input, fcitx::Key(FcitxKey_a)));
         assert(input.committed == "开");
+    } else if (mode == "restart") {
+        type("ga ");
+        // 空闲时 Server 重启：第一个键就进新会话，不丢也不漏给应用；组句中重启则旧组句作废，从这个键重新开始。
+        for (int round = 0; round < 3; ++round) {
+            server.stop();
+            server.start();
+            if (round == 1) assert(!emit(input, fcitx::Key(FcitxKey_1)));
+            type("ga ");
+        }
+        assert(input.committed == "开开开开");
+        type("aa");
+        server.stop();
+        server.start();
+        type("ga ");
+        assert(input.committed == "开开开开开");
     } else if (mode == "stall") {
         assert(kill(server.pid, SIGSTOP) == 0);
         std::thread resume([&] {
