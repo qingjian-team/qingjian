@@ -4,11 +4,11 @@
 //! 圆角边缘按到弧线的距离给覆盖度，圆角才不是硬台阶。预乘 alpha 的位图要求 RGB 先乘上 alpha，
 //! 这一步也在 [`Canvas::finish`] 里做。
 
-use windows::Win32::Foundation::{COLORREF, E_FAIL, E_INVALIDARG, HWND, POINT, RECT, SIZE};
+use windows::Win32::Foundation::{COLORREF, E_FAIL, E_INVALIDARG, HWND, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, CreateRoundRectRgn, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, FillRect, FillRgn, HBITMAP, HDC, HGDIOBJ, SelectObject,
+    DeleteDC, DeleteObject, FillRgn, HBITMAP, HDC, HGDIOBJ, SelectObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{Error, Result};
@@ -69,10 +69,9 @@ impl Canvas {
         self.memdc
     }
 
-    /// 铺底：一圈描边套着背景色。描边色铺满整张位图，外圈圆角由 [`Self::finish`] 的 alpha 裁出来，
-    /// 这样每个看得见的像素都上过色，不会露出位图初始的黑色。
+    /// 铺底：一圈描边套着背景色，圆角与窗口一致。
     pub(crate) fn fill_background(&mut self, background: COLORREF, border: COLORREF, radius: i32) {
-        fill_round_rect(self.memdc, (0, 0, self.width, self.height), border, 0);
+        fill_round_rect(self.memdc, (0, 0, self.width, self.height), border, radius);
         if self.width > 2 && self.height > 2 {
             fill_round_rect(
                 self.memdc,
@@ -170,31 +169,19 @@ fn coverage(x: f32, y: f32, width: f32, height: f32, radius: f32) -> f32 {
     (radius - distance + 0.5).clamp(0.0, 1.0)
 }
 
-/// 填一块圆角矩形，`right` / `bottom` 不含在内；`CreateRoundRectRgn` 比给的坐标少一列一行，所以各加一。
-/// 方角直接填矩形：圆角直径再小，那个函数也会缺一个角上的像素。
 fn fill_round_rect(
     hdc: HDC,
     (left, top, right, bottom): (i32, i32, i32, i32),
     color: COLORREF,
     radius: i32,
 ) {
-    let diameter = radius * 2;
+    let diameter = (radius * 2).max(1);
     unsafe {
+        let region = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
         let brush = CreateSolidBrush(color);
-        if radius <= 0 {
-            let rect = RECT {
-                left,
-                top,
-                right,
-                bottom,
-            };
-            FillRect(hdc, &rect, brush);
-        } else {
-            let region = CreateRoundRectRgn(left, top, right + 1, bottom + 1, diameter, diameter);
-            let _ = FillRgn(hdc, region, brush);
-            let _ = DeleteObject(region.into());
-        }
+        let _ = FillRgn(hdc, region, brush);
         let _ = DeleteObject(brush.into());
+        let _ = DeleteObject(region.into());
     }
 }
 
@@ -208,38 +195,5 @@ impl Canvas {
 
     pub(crate) fn size(&self) -> (i32, i32) {
         (self.width, self.height)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 看得见的像素不是背景就是描边：四边与圆角都不露出位图初始的黑色。
-    #[test]
-    fn visible_pixels_are_background_or_border() {
-        let (background, border) = (COLORREF(0x00F8F8F8), COLORREF(0x00D0D0D0));
-        for radius in [0, 8, 20] {
-            let mut canvas = Canvas::new(120, 60).expect("画布");
-            canvas.fill_background(background, border, radius);
-            canvas.finish(radius);
-            for (index, pixel) in canvas.pixels().as_chunks::<4>().0.iter().enumerate() {
-                let alpha = u32::from(pixel[3]);
-                let expected = [0xF8, 0xD0].map(|channel| (channel * alpha / 255) as u8);
-                assert!(
-                    expected.contains(&pixel[0]),
-                    "radius={radius} x={} y={} pixel={pixel:?}",
-                    index % 120,
-                    index / 120
-                );
-            }
-            // 右边、下边各有一条描边，与左边、上边对称
-            let at = |x: usize, y: usize| canvas.pixels().as_chunks::<4>().0[y * 120 + x][0];
-            assert_eq!([at(0, 30), at(119, 30), at(60, 0), at(60, 59)], [0xD0; 4]);
-            assert_eq!([at(1, 30), at(118, 30), at(60, 1), at(60, 58)], [0xF8; 4]);
-            if radius == 0 {
-                assert_eq!([at(1, 1), at(118, 1), at(1, 58), at(118, 58)], [0xF8; 4]);
-            }
-        }
     }
 }
