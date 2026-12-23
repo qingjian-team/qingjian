@@ -1,8 +1,6 @@
 //! `ITfTextInputProcessor`：激活时挂击键 sink、登记翻译保留键、连 Server、起轮询定时器、挂 profile /
 //! 模式 compartment 回调、登记语言栏按钮；停用按相反顺序撤掉，敲了一半的拼音先原样落定。
 
-use std::time::Instant;
-
 use windows::Win32::UI::TextServices::{
     ITfKeyEventSink, ITfKeystrokeMgr, ITfTextInputProcessor_Impl, ITfThreadMgr,
 };
@@ -10,7 +8,6 @@ use windows::core::{IUnknownImpl, Interface, Ref, Result};
 
 use qingjian_platform::protocol::InputSettings;
 
-use super::mode::CONVERSION_RESTORE_GUARD;
 use super::{ACTIVE, TextService_Impl};
 use crate::com::focus;
 use crate::com::key::preserved;
@@ -83,10 +80,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         if self.engine.borrow().is_none() {
             self.apply_input_settings(InputSettings::default());
         }
-        // 模式是全局的：跟上 Server 那份（没连上就先中文）。msctf 激活后还会把上次的转换模式写回来，
-        // 那不是用户操作，这段窗口里忽略它（见 `sync_from_conversion_mode`）。
-        self.conversion_guard_until
-            .set(Some(Instant::now() + CONVERSION_RESTORE_GUARD));
+        // 模式是全局的：跟上 Server 那份（没连上就先中文）。
         self.mode_state.set_english(false);
         if focused {
             self.shared.set_foreground(true);
@@ -96,8 +90,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         self.refresh_mode_indicator();
         if self.mode_state.enabled() {
             self.add_lang_bar_item();
-            // 放在初始写指示器 / 开关之后，别被自己那次写触发。
-            self.advise_mode_sinks();
+            // 放在初始写开关之后，别被自己那次写触发。
+            self.advise_mode_sink();
         } else {
             log("配置关掉了内置英文模式：不登记中 / 英按钮，固定中文模式");
         }
@@ -109,7 +103,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
     fn Deactivate(&self) -> Result<()> {
         // 先撤回调，之后不再有回调碰本服务。
         ACTIVE.with(|active| active.borrow_mut().take());
-        self.unadvise_mode_sinks();
+        self.unadvise_mode_sink();
         if let Some((source, cookie)) = self.focus_sink.borrow_mut().take() {
             focus::unadvise(&source, cookie);
         }

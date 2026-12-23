@@ -75,8 +75,8 @@ pub struct TextService {
     /// 登记在系统语言栏上的中 / 英按钮；停用时反注册。
     mode_button: RefCell<Option<ITfLangBarItemButton>>,
 
-    /// 「转换模式」与「输入法开 / 关」两条 compartment 的事件回调；停用时撤掉。
-    mode_sinks: RefCell<Advice>,
+    /// 「输入法开 / 关」compartment 的事件回调；停用时撤掉。
+    mode_sink: RefCell<Option<Advice>>,
 
     /// 线程焦点通知（source + cookie），见 [`super::focus`]；停用时撤掉。
     focus_sink: RefCell<Option<(ITfSource, u32)>>,
@@ -124,9 +124,6 @@ pub struct TextService {
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: RefCell<Option<InputSettings>>,
 
-    /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
-    conversion_guard_until: Cell<Option<Instant>>,
-
     /// 自启拉起请求后继续吞拼音键的宽限截止时刻；到点还没连上就放行字母（见 [`super::key_sink`]）。
     /// 连上即清；拉不起 Server（[`launch::LaunchOutcome::Refused`](self::launch::LaunchOutcome)）立即过期。
     launch_grace_until: Cell<Option<Instant>>,
@@ -168,11 +165,6 @@ pub(super) fn show_indicator_menu(point: POINT) {
     with_active(|service| service.show_indicator_menu(point));
 }
 
-/// 「转换模式」compartment 变了（见 [`sink`](crate::com::mode::sink)）。
-pub(super) fn on_conversion_mode_changed() {
-    with_active(TextService_Impl::sync_from_conversion_mode);
-}
-
 /// 「输入法开 / 关」compartment 变了（见 [`sink`](crate::com::mode::sink)）：系统的 Ctrl + Space。
 pub(super) fn on_keyboard_open_changed() {
     with_active(TextService_Impl::sync_from_keyboard_open);
@@ -199,6 +191,11 @@ pub(super) fn on_shift_tick() {
 /// 轮询在前台的一拍（见 [`super::poll`]）：任务栏深浅变了就让中 / 英图标重画。
 pub(super) fn on_theme_tick() {
     with_active(|service| service.mode_state.follow_taskbar_theme());
+}
+
+/// 轮询在前台的一拍、模式已跟上 Server（见 [`super::poll`]）：转换模式不一致就写回。
+pub(super) fn on_indicator_tick() {
+    with_active(TextService_Impl::restore_indicator);
 }
 
 /// 轮询取到了 Server 的全局模式（见 [`super::poll`]）；与当前相同就不动。
@@ -235,7 +232,7 @@ impl TextService {
             last_connect_failure: Cell::new(None),
             mode_state: ModeState::new(),
             mode_button: RefCell::new(None),
-            mode_sinks: RefCell::new(Vec::new()),
+            mode_sink: RefCell::new(None),
             focus_sink: RefCell::new(None),
             key_tap: KeyTap::default(),
             profile_cookie: Cell::new(None),
@@ -251,7 +248,6 @@ impl TextService {
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
             input_settings: RefCell::new(None),
-            conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),

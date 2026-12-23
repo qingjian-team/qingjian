@@ -484,7 +484,7 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   中英模式：**Windows 与 macOS 机制不同**。macOS 用 Caps Lock 当中英切换键；Windows 按本地习惯，单击切换键在中 / 英间翻转，
   切换键由 `[shortcut] switch_mode` 勾选（`SwitchKeys`：单击 `shift`（缺省）/ 单击 `control` / `ctrl+alt+space`，可多选，空列表 = 不用键切），
   `[general] english_mode` 关掉则整个内置英文模式停用（issue #81）。**模式全局一份、存在 Server**（`Router.english`，与搜狗一致）：
-  DLL 里用户切了（切换键、语言栏按钮、右键菜单、任务栏转换模式）用 `ModeChanged` 报上去；激活、线程得到焦点（`com/focus.rs` 的
+  DLL 里用户切了（切换键、语言栏按钮、右键菜单、系统 Ctrl + Space）用 `ModeChanged` 报上去；激活、线程得到焦点（`com/focus.rs` 的
   `ITfThreadFocusSink`，切窗口时 `ITfKeyEventSink::OnSetFocus` 不触发）和每隔几拍的轮询用 `SyncMode` 取回并跟上
   （`service/mode.rs::adopt_mode`，不回报）；悬浮状态条上点「中 / 英」直接改 Server 那份。有 DLL 来取模式也就说明青简是当前输入法，
   状态条据此显示，`ImeSwitched` 收起。之前模式各应用各记一份、Server 只采纳「前台会话」的上报，后台线程激活、新应用继承都会让
@@ -502,19 +502,17 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   每次把开关写成与模式一致（中文开、英文关；新线程里它缺省是关），系统热键下一次按下才总是真的切换、不白按；关着时按键照样送到 TIP（真机日志验过）。
   它的 Space 被系统截走，击键 sink 只看到 Ctrl 按下又抬起，会被当成单击 Ctrl，所以开关一变就作废正按着的单击（`KeyTap::cancel`）。
   装了别的键盘布局 / 输入法时 Windows 可能改用这条热键换输入法，那由系统决定。
-  **四条切换入口**——单击切换键、语言栏按钮、悬浮状态条、任务栏转换模式 compartment——都汇到 `com/service/mode.rs::set_english_mode`，
+  **四条切换入口**——单击切换键、语言栏按钮、悬浮状态条、系统 Ctrl + Space——都汇到 `com/service/mode.rs::switch_mode`，
   内置英文模式关着时在那里一并拦住（Server 侧状态条点击按同一项拦，免得两边显示不一致），此时连语言栏的「中 / 英」按钮都不登记。
   「翻译选中文字」的快捷键（缺省 Ctrl+Alt+T）**登记成 TSF 保留键**（`com/key/preserved.rs`，`ITfKeystrokeMgr::PreserveKey` → `OnPreservedKey`）：
   带 Alt 的组合是系统键、不经击键 sink（真机 `OnTestKeyDown` 里从没出现过），保留键由 TSF 在应用之前匹配，UWP 里也一样；组合激活时从
   `config.toml` 读一次（AppContainer 读不到用户目录时用缺省），命中后当作那个组合键转发给 Server 走原有的 `RequestSelection` 流程。
   DLL 记 `english_mode` 持久状态；任务栏的中 / 英指示器靠 `GUID_LBI_INPUTMODE` 语言栏按钮渲染
   （`com/mode/button.rs`，图标是设计稿 SVG 预栅格化的四档 alpha 蒙版，`mode/icon.rs` 按系统 DPI 挑档、按任务栏 `SystemUsesLightTheme` 填黑或白，Caps Lock 亮着显示「A」；第三方 TIP 单写转换模式 compartment 不出这个指示器），另外顺带写一份转换模式 compartment
-  （`GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` 的 `TF_CONVERSIONMODE_NATIVE` 位，`com/mode/mod.rs`）。这条 compartment 还**反向同步**：激活时对它挂
-  `ITfCompartmentEventSink`（`com/mode/sink.rs`，与「输入法开 / 关」共用一个 sink），用户点任务栏中 / 英（或别的输入指示器途径）改了转换模式时 `OnChange` 读回 `NATIVE` 位、与当前
-  `english_mode` 不同才翻转（相同即我们自己写的那次，忽略以防回环），翻转只刷语言栏按钮与悬浮状态条、**不回写 compartment**
-  （`follow_system_mode`：在它自己的 `OnChange` 里写它会被拒、报 0x8000FFFF，要写的值也本来就等于当前值）；
-  **激活后的最初一瞬除外**（`service/mode.rs` 的 `CONVERSION_RESTORE_GUARD`，约 1.2 s）：msctf 会在 TIP 激活后 200–300 ms 把 profile 存的
-  转换模式写回 compartment，那不是用户操作，采纳了会被当成用户切换、改掉全局模式。Caps Lock 只管大小写，
+  （`GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` 的 `TF_CONVERSIONMODE_NATIVE` 位，`com/mode/mod.rs`）。这条 compartment **只写不跟**：
+  它属于线程管理器、每个线程一份（[微软文档](https://learn.microsoft.com/windows/win32/tsf/predefined-compartments)），系统会把 profile 存的值写回来，
+  别的程序也会改，而青简的模式所有应用共用一份，跟了就会因为一个线程的写入把所有应用一起切成英文。
+  前台没在组句时每 320 ms 核对一次，不一致就写回当前模式（`service/mode.rs::restore_indicator`）。Caps Lock 只管大小写，
   亮着无论中英模式都直接出大写英文（微软拼音式）。`KeyModifiers` 因此带 `caps`（大小写）与 `english_mode`（持久模式）两个非物理位，
   字母大小写按 `shift XOR caps`。Router（`dispatch/key/input.rs`）里 `english = caps || english_mode`、候选只在 `english_mode && !caps && 应用允许` 时给，
   `[general] english_candidates` 关着就是纯直通。macOS 的「先上屏、再把这个键交给应用」在 Windows 上会乱序

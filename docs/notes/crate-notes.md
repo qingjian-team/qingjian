@@ -419,7 +419,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - DLL 跑在每个应用进程里，拿不到 Server 那份配置，`%APPDATA%\Qingjian` 对 AppContainer 里的商店应用也读不到（不该为它加 ACE）。所以按键到达前就要知道的设置（切换键、内置英文模式、保留键、拼音位置等）由 **Server 读配置、经 `InputSettings` 下发**：`OpenSession` 回包带一次，之后每拍 `SyncMode` 跟着走，改完约 320 ms 生效。
 - `SessionOpened` 只回给协议版本对得上的 DLL：老 DLL 的 `open` 只写不读，多回一条会被当成下一次 `Poll` 的应答，连接就废了。
 - 会话号：TSF 的 client id 各进程都是同样那几个值，DLL 用线程 id（`com::session_id`）报，Server 的管道层按连接换成自己分配的全局号（`ipc/sessions.rs`）。
-- 中英模式缺省全局共享，`remember_mode_per_app` 时按 exe 名（不分大小写）在 Server 内存里记；`InputSettings.restore_mode` 让重连的 DLL 先取 Server 状态。四条切换入口都汇到 `service/mode.rs::set_english_mode`。
+- 中英模式缺省全局共享，`remember_mode_per_app` 时按 exe 名（不分大小写）在 Server 内存里记；`InputSettings.restore_mode` 让重连的 DLL 先取 Server 状态。四条切换入口都汇到 `service/mode.rs::switch_mode`。转换模式 compartment 每个线程一份，系统与别的程序都会写它，所以只写不跟：前台没在组句时每 320 ms 核对，不一致就写回。
 - 系统的 Ctrl + Space（输入法 / 非输入法切换）由设置页单独列项，经 `ImmGetHotKey` / `ImmSetHotKey` 读写，会影响其他简体中文输入法；它翻的「输入法开 / 关」compartment 关 = 英文、开 = 中文，我们切模式时写成一致。
 - 连不上 Server 时 DLL 自己拉起它（`service/launch.rs`）：`uiAccess=true` 的 exe 用 `CreateProcess` 报 740，所以用 `ShellExecuteW`；进程内冷却 + 跨进程互斥体防止砸出一串。
   Server 一开始就占 `Local\QingjianServer`，占不到直接退出：管道要等装配完才建，只靠管道判重时第二个实例会把词库与模型整套加载一遍才退出。

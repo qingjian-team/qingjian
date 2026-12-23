@@ -1,11 +1,9 @@
 //! 中 / 英模式：全局一份，存在 Server 那边，所有应用共用。
 //! 用户在这里切了就报给 Server（[`TextService_Impl::set_english_mode`]）；激活、得到焦点和每隔几拍的轮询
 //! 向 Server 取当前模式跟上（[`TextService_Impl::sync_mode_from_server`]）。切模式先把组着的内容落定；
-//! 指示器走语言栏按钮 + 转换模式 compartment；用户点任务栏中 / 英走按钮的点击，转换模式被别人改了由
-//! compartment 回调反向同步（只认前台线程）。
+//! 指示器走语言栏按钮 + 转换模式 compartment；用户点任务栏中 / 英走按钮的点击，系统 Ctrl + Space 走
+//! 「输入法开 / 关」的回调。转换模式只写不跟：它属于线程管理器、每个线程一份，不能拿来改全局的模式。
 //! 切换键与内置英文模式开关由 Server 经协议下发（[`TextService_Impl::apply_input_settings`]），DLL 不读配置文件。
-
-use std::time::Instant;
 
 use windows::Win32::UI::TextServices::{ITfKeystrokeMgr, ITfLangBarItemMgr};
 use windows::core::Interface;
@@ -18,15 +16,10 @@ use crate::com::key::preserved;
 use crate::com::log::log;
 use crate::com::mode::{self, ModeButton, sink};
 
-/// 激活后、得到焦点后多久内忽略系统写回的转换模式：msctf 在 TIP 激活后约 200–300 ms 会把 profile 存的
-/// 转换模式写回 compartment，应用刚拿到焦点时也可能写回；不忽略的话它会被当成用户操作、改掉全局模式。
-pub(super) const CONVERSION_RESTORE_GUARD: std::time::Duration =
-    std::time::Duration::from_millis(1200);
-
 impl TextService_Impl {
     /// 应用中英模式的两项设置：激活时与配置变更时都走这里。
     ///
-    /// 内置英文模式开关在运行中翻转时，语言栏的中 / 英按钮与转换模式回调跟着登记 / 撤掉（激活时由 `Activate`
+    /// 内置英文模式开关在运行中翻转时，语言栏的中 / 英按钮与系统热键回调跟着登记 / 撤掉（激活时由 `Activate`
     /// 自己按开关登记，这里只管激活之后的变化），设置窗口改完不用切走再切回输入法。
     pub(super) fn apply_mode_settings(&self, english_mode: bool, switch_keys: SwitchKeys) {
         let was_enabled = self.mode_state.enabled();
@@ -48,10 +41,10 @@ impl TextService_Impl {
             if english_mode {
                 log("打开了内置英文模式：登记中 / 英按钮");
                 self.add_lang_bar_item();
-                self.advise_mode_sinks();
+                self.advise_mode_sink();
             } else {
                 log("关掉了内置英文模式：撤掉中 / 英按钮");
-                self.unadvise_mode_sinks();
+                self.unadvise_mode_sink();
                 self.remove_lang_bar_item();
             }
         }
@@ -256,8 +249,8 @@ impl TextService_Impl {
         }
     }
 
-    /// 用户点了任务栏中 / 英、按了系统 Ctrl + Space：只更新按钮，不回写 compartment（在它自己的 `OnChange` 里写会报
-    /// 0x8000FFFF），报给 Server。
+    /// 用户按了系统 Ctrl + Space：更新按钮、报给 Server。这里在 compartment 的 `OnChange` 里，写 compartment 会报
+    /// 0x8000FFFF，转换模式留给下一拍轮询对齐（[`Self::restore_indicator`]）。
     fn follow_system_mode(&self, english: bool) {
         if self.switch_mode(english) {
             self.mode_state.notify();
@@ -267,7 +260,7 @@ impl TextService_Impl {
 
     /// 两条路共用：先把组着的内容原样落定，再改状态。返回是否真的改了。
     ///
-    /// 配置关掉了内置英文模式时什么都不做——切换键、语言栏按钮、悬浮状态条、任务栏转换模式四条入口
+    /// 配置关掉了内置英文模式时什么都不做——切换键、语言栏按钮、悬浮状态条、系统 Ctrl + Space 四条入口
     /// 都汇到这里，一处拦住就再也进不了英文模式（见 issue #81）。
     fn switch_mode(&self, english: bool) -> bool {
         if !self.mode_state.enabled() {
@@ -297,6 +290,22 @@ impl TextService_Impl {
         }
     }
 
+    /// 转换模式与当前模式不一致就写回来：系统恢复 profile 存的值、别的程序都会改它，任务栏与读它的程序
+    /// 应当看到青简真正的模式。
+    pub(super) fn restore_indicator(&self) {
+        let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
+            return;
+        };
+        let english = self.mode_state.english();
+        if mode::indicator(&thread_mgr) == Some(english) {
+            return;
+        }
+        log(&format!(
+            "conversion mode differs from the current mode, writing back english={english}"
+        ));
+        mode::set_indicator(&thread_mgr, self.client_id.get(), english);
+    }
+
     /// 本线程得到 / 失去键盘焦点。失去：先把敲了一半的拼音原样落定。
     ///
     /// 切到别的应用（命令行、终端这类抢焦点的窗口）时 `ITfKeyEventSink::OnSetFocus` 不触发，
@@ -321,10 +330,6 @@ impl TextService_Impl {
             self.shared.clear_injected_shift();
             self.shared.set_private(false);
         }
-        if foreground {
-            self.conversion_guard_until
-                .set(Some(Instant::now() + CONVERSION_RESTORE_GUARD));
-        }
         // AdviseKeyEventSink 会在 Activate 尚未准备好 thread_mgr 时同步获焦；连接由 Activate 随后补上。
         if foreground && self.thread_mgr.borrow().is_some() {
             self.ensure_connected();
@@ -343,51 +348,18 @@ impl TextService_Impl {
         }
     }
 
-    /// 挂上「转换模式」与「输入法开 / 关」的回调。
-    pub(super) fn advise_mode_sinks(&self) {
+    /// 挂上「输入法开 / 关」的回调。
+    pub(super) fn advise_mode_sink(&self) {
         let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
             return;
         };
-        *self.mode_sinks.borrow_mut() = sink::advise(&thread_mgr);
+        *self.mode_sink.borrow_mut() = sink::advise(&thread_mgr);
     }
 
-    pub(super) fn unadvise_mode_sinks(&self) {
-        sink::unadvise(std::mem::take(&mut *self.mode_sinks.borrow_mut()));
-    }
-
-    /// 转换模式 compartment 被系统或别的程序改了：读回 `NATIVE` 位，与当前不同才跟着切
-    /// （相同是自己那次写触发的，防回环）。
-    ///
-    /// 模式是全局的，只认前台线程的改动：后台进程（浏览器预启动的进程、刚起还没出窗口的应用）收到的写入
-    /// 不是用户操作，跟了就会把所有应用一起切成英文。激活后、得到焦点后的最初一瞬也不算，
-    /// 那是 msctf 在把 profile 存的转换模式写回来。
-    pub(super) fn sync_from_conversion_mode(&self) {
-        if let Some(until) = self.conversion_guard_until.get()
-            && Instant::now() < until
-        {
-            log("ignored conversion mode restored by msctf right after activation or focus");
-            return;
+    pub(super) fn unadvise_mode_sink(&self) {
+        if let Some(advice) = self.mode_sink.borrow_mut().take() {
+            sink::unadvise(advice);
         }
-        let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
-            return;
-        };
-        let Ok(compartment) = mode::conversion_compartment(&thread_mgr) else {
-            return;
-        };
-        let english = mode::is_english(&compartment);
-        if english == self.mode_state.english() {
-            return;
-        }
-        if !self.shared.foreground() {
-            log(&format!(
-                "ignored conversion mode change in a background thread, english={english}"
-            ));
-            return;
-        }
-        log(&format!(
-            "following conversion mode change in the foreground thread, english={english}"
-        ));
-        self.follow_system_mode(english);
     }
 
     /// 系统的「输入法/非输入法切换」（缺省 Ctrl + Space）翻了输入法开关：关 = 英文、开 = 中文，与微软拼音一致。
@@ -403,7 +375,7 @@ impl TextService_Impl {
         let english = !mode::is_keyboard_open(&compartment);
         if english != self.mode_state.english() {
             log(&format!(
-                "输入法开关变了（系统 Ctrl + Space），english={english}"
+                "keyboard open/close changed (system Ctrl + Space), english={english}"
             ));
             self.follow_system_mode(english);
         }
@@ -436,9 +408,36 @@ impl TextService_Impl {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    };
+    use windows::Win32::UI::TextServices::{CLSID_TF_ThreadMgr, ITfThreadMgr};
     use windows::core::ComObject;
 
-    use super::super::TextService;
+    use super::super::{ACTIVE, TextService};
+    use crate::com::mode;
+
+    /// 挂在真的线程管理器上、已登记为本线程当前服务的文本服务；没连 Server。用完 [`retire`]。
+    fn active_service() -> (ComObject<TextService>, ITfThreadMgr, u32) {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let thread_mgr: ITfThreadMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER) }.unwrap();
+        let tid = unsafe { thread_mgr.Activate() }.unwrap();
+        let service: ComObject<TextService> = TextService::new().into();
+        *service.thread_mgr.borrow_mut() = Some(thread_mgr.clone());
+        service.client_id.set(tid);
+        service.refresh_mode_indicator();
+        service.advise_mode_sink();
+        ACTIVE.with(|active| *active.borrow_mut() = Some(service.clone()));
+        (service, thread_mgr, tid)
+    }
+
+    fn retire(service: &ComObject<TextService>, thread_mgr: &ITfThreadMgr) {
+        ACTIVE.with(|active| active.borrow_mut().take());
+        service.unadvise_mode_sink();
+        service.thread_mgr.borrow_mut().take();
+        let _ = unsafe { thread_mgr.Deactivate() };
+    }
 
     /// 组句中被切走（点到命令行这类抢焦点的窗口）而 Server 又连不上：本地组句状态也得清掉。
     /// 不清的话 `would_eat` 一直当在组句、功能键全被吃掉，看着就是「输入法停了」。
@@ -453,5 +452,41 @@ mod tests {
             !service.shared.composing(),
             "失焦后不该还当作在组句，否则功能键一直被吃掉"
         );
+    }
+
+    /// 转换模式是每个线程一份的状态，系统与别的程序都会写它：前台线程里被改掉时，青简的模式不变，
+    /// 下一拍轮询把它写回来。
+    #[test]
+    fn conversion_mode_written_by_others_is_restored_not_followed() {
+        let (service, thread_mgr, tid) = active_service();
+        service.shared.set_foreground(true);
+
+        for english in [false, true] {
+            service.mode_state.set_english(english);
+            service.refresh_mode_indicator();
+            assert_eq!(mode::indicator(&thread_mgr), Some(english));
+
+            mode::set_indicator(&thread_mgr, tid, !english);
+            assert_eq!(mode::indicator(&thread_mgr), Some(!english));
+            assert_eq!(service.mode_state.english(), english, "不该跟着转换模式切");
+
+            service.restore_indicator();
+            assert_eq!(mode::indicator(&thread_mgr), Some(english), "该写回来");
+        }
+
+        retire(&service, &thread_mgr);
+    }
+
+    /// 系统 Ctrl + Space 翻的是「输入法开 / 关」，它照常切中英。
+    #[test]
+    fn keyboard_open_close_switches_the_mode() {
+        let (service, thread_mgr, tid) = active_service();
+
+        mode::set_keyboard_open(&thread_mgr, tid, false);
+        assert!(service.mode_state.english());
+        mode::set_keyboard_open(&thread_mgr, tid, true);
+        assert!(!service.mode_state.english());
+
+        retire(&service, &thread_mgr);
     }
 }
