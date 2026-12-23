@@ -84,6 +84,10 @@ pub fn draw_panel_icon(
         PanelIcon::Expand => polyline(&mut pb, &[6.0, 9.5, 12.0, 15.5, 18.0, 9.5]),
         PanelIcon::Collapse => polyline(&mut pb, &[6.0, 14.5, 12.0, 8.5, 18.0, 14.5]),
         PanelIcon::Hide => polyline(&mut pb, &[5.0, 9.0, 12.0, 16.0, 19.0, 9.0]),
+        PanelIcon::Close => {
+            polyline(&mut pb, &[6.5, 6.5, 17.5, 17.5]);
+            polyline(&mut pb, &[17.5, 6.5, 6.5, 17.5]);
+        }
         PanelIcon::Emoji => {
             circle(&mut pb, 12.0, 12.0, 9.0);
             circle(&mut pb, 9.0, 10.0, 0.4);

@@ -18,6 +18,9 @@ pub struct SurfaceFrame<'a> {
     /// 当前主题配色。
     pub palette: &'a MobilePalette,
 
+    /// 是否在组句（决定候选条右端是展开还是关闭）。
+    pub composing: bool,
+
     /// 组句拼音串（为空时不显示拼音行，仅展示工具/空闲提示）。
     pub preedit: &'a str,
 

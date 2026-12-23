@@ -104,7 +104,11 @@ impl MobileKeyboard {
             }
             nodes.push(AccessibilityNode {
                 id: next_id,
-                label: "展开候选".to_owned(),
+                label: if self.session.is_composing() {
+                    "展开候选".to_owned()
+                } else {
+                    "关闭候选".to_owned()
+                },
                 role: AccessibilityRole::Button,
                 x: expand_x,
                 y: ey,

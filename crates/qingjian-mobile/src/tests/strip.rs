@@ -332,6 +332,97 @@ fn nine_key_backspace_all_keeps_chinese_period() {
     assert_eq!(cmds, vec![ShellCommand::CommitText("。".to_owned())]);
 }
 
+#[test]
+fn non_composing_strip_right_button_closes_candidates() {
+    let dict = qingjian_dictionary::Dictionary::parse(SAMPLE_DICT).expect("valid sample dict");
+    let engine = qingjian_core::Engine::new(dict)
+        .with_learner(Box::new(qingjian_learning::FrequencyLearner::default()));
+    let mut kb = MobileKeyboard::from_engine(engine, SurfaceMetrics::default(), false)
+        .expect("mobile keyboard init");
+    let (ex, ey, ew, eh) = crate::panel::expand_button_rect(kb.layout());
+    let rx = ex + ew * 0.5;
+    let ry = ey + eh * 0.5;
+
+    // 1) 上屏后联想：先连续输入「你好」「世界」学出接续，再打「你好」上屏触发上屏后联想
+    let type_word = |kb: &mut MobileKeyboard, pinyin: &str, base_ms: u64| {
+        for (i, ch) in pinyin.chars().enumerate() {
+            let (x, y) = find_key_center(
+                kb,
+                |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+            );
+            let _ = tap_at(kb, 1, x, y, base_ms + i as u64 * 20);
+        }
+        let (sx, sy) = find_key_center(kb, |a| matches!(a, KeyAction::Space));
+        let _ = tap_at(kb, 2, sx, sy, base_ms + 160);
+    };
+    type_word(&mut kb, "nihao", 10);
+    type_word(&mut kb, "shijie", 250);
+    type_word(&mut kb, "nihao", 500);
+    assert!(!kb.session().is_composing());
+    assert!(
+        !kb.session().candidates().is_empty(),
+        "上屏「你好」后应出现联想候选"
+    );
+    let _ = kb.render().expect("follow-up strip render");
+    assert!(
+        kb.accessibility_nodes()
+            .iter()
+            .any(|n| n.label == "关闭候选"),
+        "联想态右端按钮无障碍标签应为「关闭候选」"
+    );
+    let cmds = tap_at(&mut kb, 1, rx, ry, 800);
+    assert!(cmds.is_empty(), "键盘不收：{cmds:?}");
+    assert!(kb.session().candidates().is_empty());
+    assert_eq!(*kb.active_panel(), ActivePanel::None);
+
+    // 关掉后是工具栏，同一位置再点一下才收起键盘
+    let _ = kb.render().expect("toolbar render");
+    let again = tap_at(&mut kb, 1, rx, ry, 830);
+    assert_eq!(again, vec![ShellCommand::HideKeyboard]);
+
+    // 2) 清空后的「撤销」同样是「关闭候选」
+    kb.session_mut().offer_undo_clear("已清空内容");
+    assert!(!kb.session().is_composing());
+    let _ = kb.render().expect("undo strip render");
+    let undo_cmds = tap_at(&mut kb, 2, rx, ry, 860);
+    assert!(undo_cmds.is_empty(), "键盘不收：{undo_cmds:?}");
+    assert!(kb.session().candidates().is_empty());
+    assert_eq!(*kb.active_panel(), ActivePanel::None);
+
+    // 3) 邮箱补全同样是「关闭候选」
+    assert!(kb.complete("user@"));
+    assert!(!kb.session().is_composing());
+    assert!(!kb.session().candidates().is_empty());
+    let _ = kb.render().expect("completion strip render");
+    let comp_cmds = tap_at(&mut kb, 3, rx, ry, 920);
+    assert!(comp_cmds.is_empty(), "键盘不收：{comp_cmds:?}");
+    assert!(kb.session().candidates().is_empty());
+    assert_eq!(*kb.active_panel(), ActivePanel::None);
+
+    // 4) 组句态恢复为「展开候选」并打开候选网格
+    for (i, ch) in "nihao".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let _ = tap_at(&mut kb, 4, x, y, 980 + i as u64 * 30);
+    }
+    assert!(kb.session().is_composing());
+    let _ = kb.render().expect("composing strip render");
+    assert!(
+        kb.accessibility_nodes()
+            .iter()
+            .any(|n| n.label == "展开候选"),
+        "组句态右端按钮无障碍标签应保持「展开候选」"
+    );
+    let expand_cmds = tap_at(&mut kb, 5, rx, ry, 1200);
+    assert!(expand_cmds.is_empty());
+    assert!(matches!(
+        kb.active_panel(),
+        ActivePanel::CandidateGrid { .. }
+    ));
+}
+
 /// 墨岩浅色的高亮底是深色：九宫格键按下时，主字母与数字角标都要是浅色（#1222）。
 #[test]
 fn pressed_nine_key_has_no_dark_text_on_dark_highlight() {

@@ -209,7 +209,8 @@ impl InputSession {
         self.after_commit = Some(committed.to_owned());
     }
 
-    pub(in crate::session::input) fn dismiss_offers(&mut self) {
+    /// 收起不在组句时出的候选：联想、补全、联系人号码、撤销。
+    pub(crate) fn dismiss_offers(&mut self) {
         let had = !self.follow_up_words.is_empty() || !self.offer_items.is_empty();
         self.follow_up_words.clear();
         self.offer_items.clear();

@@ -193,7 +193,14 @@ fn export_visual_previews() {
     }
     save(&mut kb, "15_voice_panel.png");
 
-    // 16) 墨岩浅色主题下长按字母键选择气泡（高亮格白字压深底，#1222）
+    // 16) 联想/补全态候选条右端「关闭候选」按钮
+    kb.close_panel();
+    kb.reset_session();
+    kb.set_mode(KeyboardMode::Qwerty);
+    let _ = kb.complete("user@");
+    save(&mut kb, "16_non_composing_close_strip.png");
+
+    // 17) 墨岩浅色主题下长按字母键选择气泡（高亮格白字压深底，#1222）
     kb.reset_session();
     kb.set_appearance("slate", false);
     let (gx, gy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'g', .. }));
@@ -205,7 +212,7 @@ fn export_visual_previews() {
         time_ms: 5000,
     });
     let _ = kb.on_tick(5450);
-    save(&mut kb, "16_slate_light_choice_popup.png");
+    save(&mut kb, "17_slate_light_choice_popup.png");
 }
 
 #[test]

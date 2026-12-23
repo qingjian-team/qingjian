@@ -121,13 +121,15 @@ pub fn draw_idle_toolbar(
     );
 }
 
-/// 在组句态候选条右端绘制「展开候选网格」按钮。
+/// 候选条右端的按钮：组句时是「展开候选」（⌄），
+/// 联想、补全、联系人号码、撤销这些不在组句时出的候选是「关闭候选」（✕）。
 pub fn draw_expand_button(
     canvas: &mut Canvas,
     _painter: &mut TextPainter,
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     candidates_top_px: f32,
+    composing: bool,
 ) {
     let (x, y, w, h) = expand_button_rect(layout);
     let scale = layout.scale;
@@ -136,14 +138,12 @@ pub fn draw_expand_button(
     let cy = (candidates_top_px + y + h) * 0.5;
     let line_h = 24.0 * scale;
     canvas.fill_rect(x, cy - line_h * 0.5, div_w, line_h, palette.faint);
-    draw_panel_icon(
-        canvas,
-        PanelIcon::Expand,
-        x + w * 0.5,
-        cy,
-        24.0 * scale,
-        palette.text,
-    );
+    let icon = if composing {
+        PanelIcon::Expand
+    } else {
+        PanelIcon::Close
+    };
+    draw_panel_icon(canvas, icon, x + w * 0.5, cy, 24.0 * scale, palette.text);
 }
 
 /// 绘制覆盖面板（候选展开网格 / 布局选择 / 符号与表情 / 编辑板 / 功能面板 / 定制工具栏 / 剪贴板 / 拆词 / 语音），并返回最新可滚动上限。

@@ -634,6 +634,24 @@ extension HomeViewController {
             "tapped=\(tappedPeriod) text='\(afterNineKeyPeriod)'"
         )
 
+        // 7C: 非组句态（补全 / 联想）候选条右端是「关闭候选」，组句态恢复「展开候选」
+        textView.text = "abc@"
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        kb.refreshCompletions(beforeCursor: "abc@")
+        let compNodes = kb.debugNodeRects()
+        let hasCloseInComp = compNodes.contains(where: { $0.label == "关闭候选" })
+        let noExpandInComp = !compNodes.contains(where: { $0.label == "展开候选" })
+        _ = tapKey("n")
+        _ = tapKey("i")
+        let composeNodes = kb.debugNodeRects()
+        let hasExpandInCompose = composeNodes.contains(where: { $0.label == "展开候选" })
+        kb.suspendSession()
+        check(
+            "7C_non_composing_close_strip",
+            hasCloseInComp && noExpandInComp && hasExpandInCompose,
+            "comp_close=\(hasCloseInComp) comp_no_expand=\(noExpandInComp) compose_expand=\(hasExpandInCompose)"
+        )
+
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")
         fflush(stdout)
         statusLabel.text = String(format: "验收 %d/%d · FP %.1f/%.1fM", passCount, passCount + failCount, fpAfterRecover, peakFp)

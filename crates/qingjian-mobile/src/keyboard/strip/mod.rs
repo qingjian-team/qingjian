@@ -340,7 +340,11 @@ impl MobileKeyboard {
         } else if !is_idle {
             let (ex, ey, ew, eh) = expand_button_rect(&self.layout);
             if event.x >= ex && event.x <= ex + ew && event.y >= ey && event.y <= ey + eh {
-                self.set_panel(ActivePanel::candidate_grid());
+                if self.session.is_composing() {
+                    self.set_panel(ActivePanel::candidate_grid());
+                } else {
+                    self.session.dismiss_offers();
+                }
                 needs_render = true;
             }
         }

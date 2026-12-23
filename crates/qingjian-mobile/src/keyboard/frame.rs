@@ -46,6 +46,7 @@ impl MobileKeyboard {
         let frame = SurfaceFrame {
             layout: &self.layout,
             palette: &self.palette,
+            composing: self.session.is_composing(),
             preedit: self.session.preedit(),
             preedit_cursor: self.session.preedit_cursor(),
             preedit_pinned: self.session.preedit_pinned(),

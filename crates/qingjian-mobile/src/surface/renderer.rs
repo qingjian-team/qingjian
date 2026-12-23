@@ -489,6 +489,7 @@ impl KeyboardSurface {
             || self.base_key.as_ref() != Some(&desired_base_key);
 
         let strip_snapshot = StripSnapshot {
+            composing: frame.composing,
             preedit: frame.preedit.to_owned(),
             preedit_cursor: frame.preedit_cursor,
             preedit_pinned: frame.preedit_pinned,

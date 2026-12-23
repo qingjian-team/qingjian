@@ -9,6 +9,7 @@ pub enum PanelIcon {
     Expand,
     Collapse,
     Hide,
+    Close,
     Emoji,
     Keyboard,
     Symbols,

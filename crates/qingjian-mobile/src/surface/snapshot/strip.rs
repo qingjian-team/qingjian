@@ -5,6 +5,7 @@ use crate::panel::ToolbarTool;
 /// 候选条增量比对快照：任一字段变化时把候选条标脏。
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::surface) struct StripSnapshot {
+    pub(in crate::surface) composing: bool,
     pub(in crate::surface) preedit: String,
     pub(in crate::surface) preedit_cursor: usize,
     pub(in crate::surface) preedit_pinned: (usize, usize),

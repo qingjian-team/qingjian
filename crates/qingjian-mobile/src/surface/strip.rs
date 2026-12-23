@@ -286,7 +286,14 @@ pub(in crate::surface) fn draw_strip(
     }
     canvas.pop_clip();
     if !frame.candidates.is_empty() {
-        draw_expand_button(canvas, painter, layout, palette, candidates_top);
+        draw_expand_button(
+            canvas,
+            painter,
+            layout,
+            palette,
+            candidates_top,
+            frame.composing,
+        );
     }
     canvas.fill_rect(0.0, strip_bottom - div_h, w, div_h, palette.faint);
 }
