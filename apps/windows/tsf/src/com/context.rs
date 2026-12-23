@@ -8,13 +8,18 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::{GUID, Interface};
 
-/// 这个上下文禁了键盘输入（密码框、空上下文）：所有键放行。读不到按没禁。
-pub(crate) fn keyboard_disabled(context: &ITfContext) -> bool {
-    let Ok(manager) = context.cast::<ITfCompartmentMgr>() else {
-        return false;
-    };
-    flag(&manager, &GUID_COMPARTMENT_KEYBOARD_DISABLED)
-        || flag(&manager, &GUID_COMPARTMENT_EMPTYCONTEXT)
+/// 这个上下文是被哪个标记禁了键盘输入（密码框、空上下文）：有就所有键放行。读不到按没禁。
+pub(crate) fn keyboard_disabled_by(context: &ITfContext) -> Option<&'static str> {
+    let manager = context.cast::<ITfCompartmentMgr>().ok()?;
+    [
+        (
+            &GUID_COMPARTMENT_KEYBOARD_DISABLED,
+            "KEYBOARD_DISABLED compartment",
+        ),
+        (&GUID_COMPARTMENT_EMPTYCONTEXT, "EMPTYCONTEXT compartment"),
+    ]
+    .into_iter()
+    .find_map(|(guid, name)| flag(&manager, guid).then_some(name))
 }
 
 /// 上下文 compartment 里的 `DWORD` 非零。没设过 / 类型不对按 0。
@@ -24,4 +29,50 @@ fn flag(manager: &ITfCompartmentMgr, guid: &GUID) -> bool {
         .ok()
         .and_then(|variant| i32::try_from(&variant).ok())
         .is_some_and(|value| value != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    };
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::TextServices::{
+        CLSID_TF_ThreadMgr, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
+        ITfCompartmentMgr, ITfThreadMgr,
+    };
+    use windows::core::Interface;
+
+    use super::keyboard_disabled_by;
+
+    /// 两个标记各自都算禁键盘，并报得出是哪一个；清零就恢复。
+    #[test]
+    fn either_flag_disables_the_keyboard_and_is_named() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let thread_mgr: ITfThreadMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER) }.unwrap();
+        let tid = unsafe { thread_mgr.Activate() }.unwrap();
+        let document = unsafe { thread_mgr.CreateDocumentMgr() }.unwrap();
+        let (mut context, mut cookie) = (None, 0);
+        unsafe { document.CreateContext(tid, 0, None, &mut context, &mut cookie) }.unwrap();
+        let context = context.unwrap();
+        let manager: ITfCompartmentMgr = context.cast().unwrap();
+        assert_eq!(keyboard_disabled_by(&context), None);
+
+        for (guid, name) in [
+            (
+                GUID_COMPARTMENT_KEYBOARD_DISABLED,
+                "KEYBOARD_DISABLED compartment",
+            ),
+            (GUID_COMPARTMENT_EMPTYCONTEXT, "EMPTYCONTEXT compartment"),
+        ] {
+            let compartment = unsafe { manager.GetCompartment(&guid) }.unwrap();
+            unsafe { compartment.SetValue(tid, &VARIANT::from(1i32)) }.unwrap();
+            assert_eq!(keyboard_disabled_by(&context), Some(name));
+            unsafe { compartment.SetValue(tid, &VARIANT::from(0i32)) }.unwrap();
+            assert_eq!(keyboard_disabled_by(&context), None);
+        }
+
+        let _ = unsafe { thread_mgr.Deactivate() };
+    }
 }

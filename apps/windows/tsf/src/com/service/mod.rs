@@ -120,6 +120,9 @@ pub struct TextService {
     /// 刚补完一对空成对符号时瞬态登记的 `VK_BACK` 保留键；下一键 / 退格命中 / 失焦立即撤掉。
     pair_backspace_preserved: Cell<bool>,
 
+    /// 上一个键所在的上下文是被哪个标记禁了键盘；没禁为 `None`。
+    keyboard_disabled_reason: Cell<Option<&'static str>>,
+
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: RefCell<Option<InputSettings>>,
@@ -247,6 +250,7 @@ impl TextService {
             next_word_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
+            keyboard_disabled_reason: Cell::new(None),
             input_settings: RefCell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),

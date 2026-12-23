@@ -3,6 +3,7 @@
 //! 上下文禁了键盘（密码框，见 [`context`](crate::com::context)）时没在组句的键一律放行。
 //! 没在组句的数字 / 标点在 Test 里先问 Server，Passthrough 就不吃（见 [`preflight`]）。
 
+mod disabled;
 mod preflight;
 
 use std::time::Instant;
@@ -213,22 +214,6 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 }
 
 impl TextService_Impl {
-    /// 始终检查上下文有没有禁键盘（密码框）：禁了整键放行、不组句、不记日志。
-    /// 若组句态尚未清零时切入了密码框，立即清理本地组句状态并放行，避免按键被拦截或进入日志。
-    fn keyboard_disabled(&self, pic: &Ref<ITfContext>) -> bool {
-        let Ok(context) = pic.ok() else {
-            return false;
-        };
-        let disabled = crate::com::context::keyboard_disabled(context);
-        if disabled {
-            if self.shared.composing() {
-                self.shared.end_composing();
-            }
-            self.shared.set_private(true);
-        }
-        disabled
-    }
-
     /// `repeat` 是这一记是不是按住不放的自动重复（`lParam` bit 30）。退格用它区分
     /// 「手一直按着」与「手一下一下点」，见 issue #932。
     fn key_event(&self, vk: u32, repeat: bool) -> KeyEvent {
