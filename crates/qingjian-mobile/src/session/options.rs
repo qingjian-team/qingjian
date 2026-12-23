@@ -14,6 +14,10 @@ pub struct MobileOptions {
     #[serde(default = "default_true")]
     pub full_width_punctuation: bool,
 
+    /// 数字后的点保持半角（同桌面 `[general] half_width_period_after_digit`）。
+    #[serde(default = "default_true")]
+    pub half_width_period_after_digit: bool,
+
     /// 中文键盘成对符号自动补右半边。
     #[serde(default = "default_true")]
     pub pair_punctuation: bool,
@@ -108,6 +112,7 @@ impl Default for MobileOptions {
         Self {
             fuzzy: Vec::new(),
             full_width_punctuation: true,
+            half_width_period_after_digit: true,
             pair_punctuation: true,
             english_pair_punctuation: false,
             blocked: Vec::new(),

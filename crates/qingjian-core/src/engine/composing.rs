@@ -34,11 +34,13 @@ impl Engine {
 
     /// 中文标点开着、`c` 又没被指定保持半角时转成的全角标点。
     pub(super) fn full_width_punctuation_of(&mut self, c: char) -> Option<&'static str> {
-        if self.full_width_punctuation && !self.half_width_symbols.contains(&c) {
-            self.punctuation.convert(c)
-        } else {
-            None
+        if !self.full_width_punctuation || self.half_width_symbols.contains(&c) {
+            return None;
         }
+        if !self.half_width_period_after_digit {
+            self.punctuation.forget_digits();
+        }
+        self.punctuation.convert(c)
     }
 
     /// 壳把字符原样透传给应用后告知，用于「数字后的点保持半角」，也记入输入历史与输入日志（攒成一条 `passthrough`）。

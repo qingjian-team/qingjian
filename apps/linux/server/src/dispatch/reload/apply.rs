@@ -93,6 +93,8 @@ impl Router {
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
         self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
+        self.engine
             .set_calendar_shortcuts(config.general.calendar_shortcuts);
         self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);

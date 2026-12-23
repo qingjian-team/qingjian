@@ -47,6 +47,11 @@ impl Engine {
             .collect();
     }
 
+    /// 数字后的 `.` 保持半角（`3.14`）；关了和别处一样出 `。`。
+    pub fn set_half_width_period_after_digit(&mut self, enabled: bool) {
+        self.half_width_period_after_digit = enabled;
+    }
+
     /// 原子更新自定义短语并同步重建 O(1) 输入码/文本索引，非法规则保持旧值。
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;

@@ -159,6 +159,9 @@ pub struct Engine {
     /// 中文标点开着也保持半角的符号（`[general] half_width_symbols`，#893）。
     half_width_symbols: Vec<char>,
 
+    /// 光标前紧挨着数字时 `.` 保持半角（`[general] half_width_period_after_digit`，#1022）。
+    half_width_period_after_digit: bool,
+
     /// 成对符号开关：中文与日文模式一份、英文模式一份（见 [`Self::pair_punctuation`]）。
     pair_punctuation: (bool, bool),
 
@@ -672,6 +675,7 @@ impl Engine {
             punctuation: Punctuation::default(),
             full_width_punctuation: true,
             half_width_symbols: Vec::new(),
+            half_width_period_after_digit: true,
             pair_punctuation: (true, false),
             custom_phrases: Vec::new(),
             custom_phrases_by_code: std::collections::HashMap::new(),

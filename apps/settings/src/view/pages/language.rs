@@ -109,6 +109,15 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     rows.push(Branch::leaf(toggle_info(
         ui,
         page,
+        tr("language.period_after_digit"),
+        Some(tr("language.period_after_digit_info")),
+        ("general", "half_width_period_after_digit"),
+        general.half_width_period_after_digit,
+        false,
+    )?));
+    rows.push(Branch::leaf(toggle_info(
+        ui,
+        page,
         tr("language.punct_commits"),
         Some(tr("language.punct_commits_info")),
         ("general", "punct_commits"),

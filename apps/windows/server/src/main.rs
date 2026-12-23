@@ -276,6 +276,7 @@ fn main() -> ExitCode {
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_auto_space(config.general.auto_space);
     engine.set_half_width_symbols(&config.general.half_width_symbols);
+    engine.set_half_width_period_after_digit(config.general.half_width_period_after_digit);
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
     engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
     engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);

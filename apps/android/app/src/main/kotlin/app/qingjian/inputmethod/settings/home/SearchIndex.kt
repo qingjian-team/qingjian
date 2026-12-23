@@ -41,6 +41,7 @@ object SearchIndex {
             R.string.fuzzy_title to R.string.fuzzy_note,
             R.string.english_candidates_title to R.string.english_candidates_note,
             R.string.full_width_title to R.string.full_width_note,
+            R.string.period_after_digit_title to R.string.period_after_digit_note,
             R.string.pair_punctuation_title to R.string.pair_punctuation_note,
             R.string.english_pair_punctuation_title to R.string.english_pair_punctuation_note,
         ) + page(

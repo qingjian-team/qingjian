@@ -124,6 +124,8 @@ impl InputSession {
         self.engine
             .set_full_width_punctuation(options.full_width_punctuation);
         self.engine
+            .set_half_width_period_after_digit(options.half_width_period_after_digit);
+        self.engine
             .set_pair_punctuation(options.pair_punctuation, options.english_pair_punctuation);
         self.engine
             .set_english_in_chinese(options.english_in_chinese);

@@ -348,6 +348,8 @@ impl Router {
         self.engine.set_auto_space(config.general.auto_space);
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
+        self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
         self.engine.set_pair_punctuation(
             config.general.pair_punctuation,
             config.general.english_pair_punctuation,

@@ -58,6 +58,8 @@ impl Host {
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
         self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
+        self.engine
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.apply_scheme(&config);
         self.engine.set_aux_mode(config.general.aux_code_mode());

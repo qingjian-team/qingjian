@@ -183,7 +183,7 @@ pub struct GeneralConfig {
     /// 连按两次 Shift 时切换到的第三输入法；缺省关。当前先保存用户选择，运行时接入随第三输入法实现补上。
     pub double_shift_input: ThirdInputMethod,
 
-    /// 中文模式下不在组句时敲的标点转成全角（`，。？！` 等，数字后的 `.` 保持半角）。
+    /// 中文模式下不在组句时敲的标点转成全角（`，。？！` 等；数字后的 `.` 见 `half_width_period_after_digit`）。
     /// Windows 悬浮状态条上可点切换；macOS 在偏好设置中选择默认模式。
     pub full_width_punctuation: bool,
 
@@ -200,6 +200,9 @@ pub struct GeneralConfig {
     /// 中文标点开着也保持半角的符号，几个字符连写（如 `` ` `` 让它出反引号而不是 `·`，#893）；缺省空。
     /// 只认会转全角的标点，别的字符忽略。
     pub half_width_symbols: String,
+
+    /// 中文标点开着、光标前紧挨着数字时 `.` 保持半角（`3.14`，#1022）；关了出 `。`。小键盘的点一律半角。缺省开。
+    pub half_width_period_after_digit: bool,
 
     /// 组句中敲会转全角的标点（`,` `.` `?` `!` 等，翻页键除外）先把高亮候选上屏、再补该标点
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
@@ -366,6 +369,7 @@ impl Default for GeneralConfig {
             pair_punctuation: !cfg!(target_os = "macos"),
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
+            half_width_period_after_digit: true,
             punct_commits: false,
             aux_code_mode: "trigger".to_owned(),
             aux_code_key: qingjian_core::DEFAULT_AUX_CODE_KEY.to_string(),

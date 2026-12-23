@@ -58,6 +58,9 @@ class InputSettingsActivity : PageActivity() {
                     ui.toggle(R.string.full_width_title, R.string.full_width_note, options.fullWidthPunctuation) {
                         prefs.edit().putBoolean(Settings.KEY_FULL_WIDTH, it).apply()
                     },
+                    ui.toggle(R.string.period_after_digit_title, R.string.period_after_digit_note, options.halfWidthPeriodAfterDigit) {
+                        prefs.edit().putBoolean(Settings.KEY_PERIOD_AFTER_DIGIT, it).apply()
+                    },
                     ui.toggle(R.string.pair_punctuation_title, R.string.pair_punctuation_note, options.pairPunctuation) {
                         prefs.edit().putBoolean(Settings.KEY_PAIR_PUNCTUATION, it).apply()
                         rebuild()

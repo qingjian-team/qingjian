@@ -331,6 +331,10 @@ impl QingjianInputController {
                 }
             }
         }
+        // 小键盘的键一律半角
+        if keypad {
+            return self.pass_through(c, client);
+        }
         // 数字与字母的自动空格要在 punctuate 之前判：它转不了时清掉上屏记录，之后就不知道上文了
         let lead = c.is_ascii_alphanumeric()
             && host::with(|h| h.engine.auto_space_before(c.encode_utf8(&mut [0; 4])))

@@ -358,7 +358,7 @@ double_shift_input = "off"
 default_english = false
 # macOS（需勾「单击 Shift」）与 Windows：按应用记住中英状态，重启青简后重新使用初始模式
 remember_mode_per_app = false
-# 中文模式下（没在组句时）敲的标点转全角：, . ? ! : ; ( ) 等，数字后面的 . 保持半角。Windows 上悬浮状态条的「，。」格可以点着切；macOS 在偏好设置中选择默认中文标点模式
+# 中文模式下（没在组句时）敲的标点转全角：, . ? ! : ; ( ) 等。Windows 上悬浮状态条的「，。」格可以点着切；macOS 在偏好设置中选择默认中文标点模式
 full_width_punctuation = true
 # 英文模式下的同一件事，中英各记一份，状态条切的是当前模式那份；只有 Windows 用
 english_full_width_punctuation = false
@@ -368,6 +368,8 @@ english_full_width_punctuation = false
 english_pair_punctuation = false
 # 中文标点开着也保持半角的符号，几个连写；比如写 "`" 让 ` 键出反引号而不是间隔号 ·。缺省空
 half_width_symbols = ""
+# 中文标点开着时，紧跟在数字后面的 . 保持半角（3.14）；false 则数字后面也出 。，小键盘的点不受影响
+half_width_period_after_digit = true
 # 组句中敲会转全角的标点（, . ? ! 等，翻页键除外）先把高亮候选上屏、再补该标点（nihao, 一气打完「你好，」）；
 # 缺省 false：标点进英文直输段，与以前一致
 punct_commits = false

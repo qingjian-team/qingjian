@@ -158,6 +158,8 @@
     <string name="fuzzy_note">z = zh 时打 zi 也出「知」</string>
     <string name="full_width_title">中文用全角标点</string>
     <string name="full_width_note">关掉中文键盘打半角标点</string>
+    <string name="period_after_digit_title">数字后的句点保持半角</string>
+    <string name="period_after_digit_note">如 3.14；关掉后数字后面也出「。」</string>
     <string name="pair_punctuation_title">成对符号自动补全</string>
     <string name="pair_punctuation_note">敲（补上），光标停在中间；中文与日文键盘的括号、引号、书名号</string>
     <string name="english_pair_punctuation_title">英文键盘也补全</string>

@@ -117,6 +117,11 @@ impl Punctuation {
 
     /// 光标离开了刚才的位置（方向键、换输入框、切应用）：不知道前面是不是数字，当作不是。
     pub fn note_caret_moved(&mut self) {
+        self.forget_digits();
+    }
+
+    /// 接下来的 `.` 不当作跟在数字后面。
+    pub fn forget_digits(&mut self) {
         self.digits_before = 0;
     }
 

@@ -12,6 +12,8 @@ import org.json.JSONObject
 data class InputOptions(
     val fuzzy: Set<String> = emptySet(),
     val fullWidthPunctuation: Boolean = true,
+    /** 数字后的点保持半角（PC 的 `[general] half_width_period_after_digit`）。 */
+    val halfWidthPeriodAfterDigit: Boolean = true,
     /** 成对符号（#928）：中文与日文键盘一份、英文键盘一份，同 PC 的 `pair_punctuation` / `english_pair_punctuation`。 */
     val pairPunctuation: Boolean = true,
     val englishPairPunctuation: Boolean = false,
@@ -50,6 +52,7 @@ data class InputOptions(
     fun toJson(): String = JSONObject()
         .put("fuzzy", JSONArray(SettingChoices.fuzzy.map { it.key }.filter { it in fuzzy }))
         .put("full_width_punctuation", fullWidthPunctuation)
+        .put("half_width_period_after_digit", halfWidthPeriodAfterDigit)
         .put("pair_punctuation", pairPunctuation)
         .put("english_pair_punctuation", englishPairPunctuation)
         .put("english_in_chinese", englishInChinese)

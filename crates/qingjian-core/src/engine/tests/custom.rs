@@ -173,6 +173,24 @@ fn listed_symbols_stay_half_width() {
     assert_eq!(e.punctuate('`'), Some("·"));
 }
 
+// #1022：关了「数字后的句点保持半角」，数字后直接出句号；数字本身与别的标点不受影响
+#[test]
+fn period_after_digit_follows_the_switch() {
+    let mut e = engine();
+    let mut after_digit = |enabled: bool| {
+        e.set_half_width_period_after_digit(enabled);
+        assert_eq!(e.punctuate('3'), None);
+        e.note_passthrough('3');
+        e.punctuate('.')
+    };
+    assert_eq!(after_digit(true), None);
+    assert_eq!(after_digit(false), Some("。"));
+    assert_eq!(after_digit(true), None);
+    e.set_half_width_period_after_digit(false);
+    e.set_half_width_symbols(".");
+    assert_eq!(e.punctuate('.'), None);
+}
+
 #[test]
 fn custom_exact_codes_override_mode_prefixes_but_not_longer_input() {
     let mut e = engine();
