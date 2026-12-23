@@ -17,6 +17,8 @@ use objc2_foundation::{
     NSString, NSTimer,
 };
 
+use crate::candidates::POPUP_MENU_LEVEL;
+
 /// 浮窗高度与最小宽度（点）。文字更长时按文字加两侧内边距撑宽。
 const BOX_HEIGHT: f64 = 56.0;
 
@@ -30,9 +32,6 @@ const MARGIN: f64 = 14.0;
 
 /// 显示多久（秒）。
 const SHOW_SECONDS: f64 = 0.9;
-
-/// 和候选窗同一层级（见 `candidates/window.rs` 的说明）。
-const LEVEL: NSWindowLevel = 101;
 
 /// 字号。
 const FONT_SIZE: f64 = 24.0;
@@ -49,6 +48,9 @@ pub struct ModeOsd {
     /// 收起用的定时器；显示期间有值。
     timer: Option<Retained<NSTimer>>,
 
+    /// 当前面板层级（与候选窗同步，见 `candidates/window.rs`）。
+    level: NSWindowLevel,
+
     mtm: MainThreadMarker,
 }
 
@@ -60,8 +62,18 @@ impl ModeOsd {
             panel,
             view,
             timer: None,
+            level: POPUP_MENU_LEVEL,
             mtm,
         }
+    }
+
+    /// 同步到当前输入客户端对应的窗口层级，确保在截图标注等高层级浮窗里切中英也能看到提示。
+    pub fn set_level(&mut self, level: NSWindowLevel) {
+        if self.level == level {
+            return;
+        }
+        self.level = level;
+        self.panel.setLevel(level);
     }
 
     /// 显示一段文字（「中」「英」「大写」「小写」）；已经在显示就换字并重新计时。
@@ -165,7 +177,7 @@ fn build_panel(mtm: MainThreadMarker, view: &ModeOsdView) -> Retained<NSPanel> {
             | NSWindowCollectionBehavior::FullScreenAuxiliary
             | NSWindowCollectionBehavior::Stationary,
     );
-    panel.setLevel(LEVEL);
+    panel.setLevel(POPUP_MENU_LEVEL);
     panel.setContentView(Some(view));
     panel
 }

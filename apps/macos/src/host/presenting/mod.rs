@@ -13,6 +13,7 @@ pub use translation_job::TranslationJob;
 
 use super::cloud::cloud_candidate;
 use super::*;
+use objc2_app_kit::NSWindowLevel;
 use qingjian_core::TraditionalVariant;
 use qingjian_core::candidate::arrows::Focus;
 use qingjian_platform::candidate_menu::{
@@ -248,6 +249,13 @@ impl Host {
         let (segments, cursor) = query.window_segments(toned.as_deref());
         *preedit = Preedit::from_marked(&segments, cursor);
         (query.spelled != before).then(|| (query.marked_text(), query.marked_cursor()))
+    }
+
+    /// 按当前输入客户端的窗口层级调整候选窗、双拼键位提示与中英模式提示的层级。
+    pub fn set_client_window_level(&mut self, client_level: Option<NSWindowLevel>) {
+        let level = crate::candidates::level_for_client(client_level);
+        self.window.set_level(level);
+        self.osd.set_level(level);
     }
 
     /// 按会话状态画候选窗口。候选为空且没有 preedit 时收窗。

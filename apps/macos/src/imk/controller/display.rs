@@ -105,9 +105,11 @@ impl QingjianInputController {
     /// 记下光标位置并按会话状态重画候选窗口；高亮换了切法不同的候选时 marked text 跟着换。
     pub(super) fn render(&self, client: TextClient<'_>) {
         let anchor = client.caret_rect();
+        let client_level = client.window_level();
         let marked = host::with(|h| {
             let marked = h.follow_highlight().filter(|_| h.preedit_mode.inline());
             h.anchor = anchor;
+            h.set_client_window_level(client_level);
             h.render();
             marked
         })

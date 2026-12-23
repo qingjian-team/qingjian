@@ -47,13 +47,14 @@ impl MenuPanel {
         Self { panel, view }
     }
 
-    /// 在屏幕点 `at`（左下为原点）弹出菜单；`screen` 是那块屏幕的可见区域。画不出来就不弹。
+    /// 在屏幕点 `at`（左下为原点）弹出菜单；`screen` 是那块屏幕的可见区域，`level` 随当前候选窗抬升。画不出来就不弹。
     pub fn open(
         &self,
         items: Vec<(u32, &'static str)>,
         at: NSPoint,
         screen: NSRect,
         dark: bool,
+        level: NSWindowLevel,
         pick: MenuPick,
     ) {
         let scale = self.panel.backingScaleFactor() as f32;
@@ -82,6 +83,7 @@ impl MenuPanel {
         self.panel
             .setFrame_display(NSRect::new(origin, bounds.size), true);
         self.view.setFrame(NSRect::new(NSPoint::ZERO, bounds.size));
+        self.panel.setLevel(level);
         self.panel.orderFrontRegardless();
     }
 

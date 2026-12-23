@@ -177,8 +177,10 @@ impl QingjianInputController {
             let has_candidates = host::with(|h| !h.session.layout.is_empty()).unwrap_or(false);
             if has_candidates {
                 let anchor = client.caret_rect();
+                let client_level = client.window_level();
                 host::with(|h| {
                     h.anchor = anchor;
+                    h.set_client_window_level(client_level);
                     h.render();
                 });
             } else {

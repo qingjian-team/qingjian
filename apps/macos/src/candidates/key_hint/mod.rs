@@ -9,7 +9,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSBackingStoreType, NSColor, NSImageView, NSPanel, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSImageView, NSPanel, NSWindowLevel, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 use qingjian_render::{FontLibrary, Keyboard, Renderer, Theme};
@@ -32,6 +32,9 @@ pub struct KeyHintPanel {
 
     appearance: Option<Retained<NSAppearance>>,
 
+    /// 当前面板层级（跟候选窗同步）；换面板时要沿用。
+    level: NSWindowLevel,
+
     /// 窗口不透明度（0–1）。
     opacity: f64,
 
@@ -47,13 +50,14 @@ pub struct KeyHintPanel {
 impl KeyHintPanel {
     pub fn new(mtm: MainThreadMarker) -> Self {
         let image = NSImageView::new(mtm);
-        let panel = build_panel(mtm, &image);
+        let panel = build_panel(mtm, &image, POPUP_MENU_LEVEL);
         Self {
             panel,
             image,
             renderer: None,
             theme: Theme::light(),
             appearance: None,
+            level: POPUP_MENU_LEVEL,
             opacity: 1.0,
             zoom: 1.0,
             side: Cell::new(None),
@@ -133,6 +137,14 @@ impl KeyHintPanel {
         self.appearance = appearance;
     }
 
+    pub fn set_level(&mut self, level: NSWindowLevel) {
+        if self.level == level {
+            return;
+        }
+        self.level = level;
+        self.panel.setLevel(level);
+    }
+
     fn renderer(&mut self) -> Option<&mut Renderer> {
         let theme = &self.theme;
         self.renderer
@@ -170,7 +182,7 @@ impl KeyHintPanel {
         }
         let frame = self.panel.frame();
         self.panel.orderOut(None);
-        let panel = build_panel(self.mtm, &self.image);
+        let panel = build_panel(self.mtm, &self.image, self.level);
         panel.setAppearance(self.appearance.as_deref());
         panel.setAlphaValue(self.opacity);
         panel.setFrame_display(frame, true);
@@ -180,7 +192,11 @@ impl KeyHintPanel {
 }
 
 /// 无边框、不抢焦点、透明背景、点击穿透；阴影由主题画进位图，系统阴影关掉。
-fn build_panel(mtm: MainThreadMarker, image: &NSImageView) -> Retained<NSPanel> {
+fn build_panel(
+    mtm: MainThreadMarker,
+    image: &NSImageView,
+    level: NSWindowLevel,
+) -> Retained<NSPanel> {
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         mtm.alloc::<NSPanel>(),
         NSRect::new(NSPoint::ZERO, NSSize::new(200.0, 100.0)),
@@ -195,7 +211,7 @@ fn build_panel(mtm: MainThreadMarker, image: &NSImageView) -> Retained<NSPanel> 
     panel.setIgnoresMouseEvents(true);
     panel.setHidesOnDeactivate(false);
     panel.setCollectionBehavior(collection_behavior());
-    panel.setLevel(POPUP_MENU_LEVEL);
+    panel.setLevel(level);
     panel.setContentView(Some(image));
     panel
 }
