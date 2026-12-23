@@ -172,6 +172,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             vietnamese_words,
             vietnamese_glossary,
             osd,
+            on_screen_level: None,
             last_osd_english: None,
             last_osd_vietnamese: None,
             last_osd_caps: None,

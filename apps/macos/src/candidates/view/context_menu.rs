@@ -36,7 +36,7 @@ impl CandidateView {
     }
 
     pub(super) fn right_clicked(&self, event: &NSEvent) {
-        tracing::debug!(point = ?event.locationInWindow(), "候选窗口收到右键");
+        tracing::debug!(point = ?event.locationInWindow(), "candidate window right-clicked");
         self.close_menu();
         if self.ivars().frame.borrow().is_panel() {
             return;
@@ -60,7 +60,7 @@ impl CandidateView {
                 return;
             }
         };
-        tracing::debug!(offset, "候选右键命中");
+        tracing::debug!(offset, "right click hit a candidate");
         let (items, pick) = match &*self.ivars().on_menu.borrow() {
             Some(handlers) => ((handlers.items)(offset), handlers.pick.clone()),
             None => return,
@@ -75,7 +75,7 @@ impl CandidateView {
             return;
         };
         let level = window.level().saturating_add(1);
-        tracing::debug!(offset, level, "候选右键菜单");
+        tracing::debug!(offset, level, "opening candidate menu");
         let mtm = MainThreadMarker::from(self);
         let dark = self.is_dark();
         let mut menu = self.ivars().menu.borrow_mut();

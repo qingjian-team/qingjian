@@ -213,7 +213,7 @@ define_class!(
                 host::with(|h| {
                     h.cancel_prediction();
                     h.window.hide();
-                    h.set_client_window_level(None);
+                    h.reset_window_level();
                     h.indicator.deactivate();
                     h.watch.stop();
                     h.mode_switch.reset();

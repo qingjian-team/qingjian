@@ -219,12 +219,20 @@ impl CandidateWindow {
         self.appearance = appearance;
     }
 
+    pub fn is_visible(&self) -> bool {
+        self.panel.isVisible()
+    }
+
     /// 更新候选窗及双拼键位提示窗的层级。
     pub fn set_level(&mut self, level: NSWindowLevel) {
         if self.level == level {
             return;
         }
-        tracing::debug!(from = self.level, to = level, "候选窗口层级变更");
+        tracing::debug!(
+            from = self.level,
+            to = level,
+            "candidate window level changed"
+        );
         self.level = level;
         self.panel.setLevel(level);
         self.key_hint.set_level(level);
