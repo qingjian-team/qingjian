@@ -24,7 +24,7 @@ You only pair once. You can rename a device; until you do, it has a random name,
 - Received items go into the history. On a computer the newest one is also put on the system clipboard, ready to paste; on Android only text is, and images have to be taken from the clipboard panel. Content put there this way stays on that device: it isn't passed on through Apple's Universal Clipboard or the Windows cloud clipboard.
 - Deleting an item by hand deletes it on the other devices too. Items dropped for going over the history limit, or clearing this device's history, only affect this device.
 - A device being offline isn't a failure; items are sent once it comes back.
-- Each device syncs its whole history, including what it received from other devices. So if A is paired with B and B with C, what A copies reaches C through B, and C's reaches A through B (B has to be online). A and C aren't paired and don't see each other on the devices page. If you don't want content to reach C, don't pair B with both.
+- Each device syncs its whole history, including what it received from other devices. So if A is paired with B and B with C, B passes what A copies straight on to C, and what C copies straight on to A (B has to be online). A and C aren't paired and don't see each other on the devices page. If you don't want content to reach C, don't pair B with both.
 
 ## Connection states
 

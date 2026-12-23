@@ -129,19 +129,23 @@ pub(super) fn spawn_worker(
             if matches!(command, Some(Command::SyncAll)) {
                 while matches!(inbox.try_recv(), Ok(Command::SyncAll)) {}
             }
-            let only = match command {
-                Some(Command::SyncPeer(id)) => Some(id),
-                Some(Command::SyncAll) => None,
-                None if last_all.elapsed() >= resync_interval(&shared) => None,
+            let command = match command {
+                Some(command) => command,
+                None if last_all.elapsed() >= resync_interval(&shared) => Command::SyncAll,
                 None => continue,
             };
-            if only.is_none() {
+            if matches!(command, Command::SyncAll) {
                 last_all = Instant::now();
             }
             // 先取出来：写在 for 头上锁会拿到循环结束，两台设备互连时都等对方的名单就死锁了
             let peers = lock(&shared.book).peers().to_vec();
             for peer in peers {
-                if only.as_ref().is_none_or(|id| *id == peer.device_id) {
+                let wanted = match &command {
+                    Command::SyncAll => true,
+                    Command::SyncPeer(id) => *id == peer.device_id,
+                    Command::Forward(source) => *source != peer.device_id,
+                };
+                if wanted {
                     sync_peer(&shared, &peer);
                 }
             }

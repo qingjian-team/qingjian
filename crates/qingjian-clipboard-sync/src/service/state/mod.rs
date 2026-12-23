@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::command::Command;
 use super::event::SyncEvent;
 use super::link::Link;
 use super::lock;
@@ -50,9 +51,12 @@ pub(super) struct Shared {
     pub scanned: Mutex<HashSet<String>>,
 
     events: Sender<SyncEvent>,
+
+    commands: Sender<Command>,
 }
 
 impl Shared {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         identity: Identity,
         name: String,
@@ -61,6 +65,7 @@ impl Shared {
         book: PeerBook,
         replica: LockedReplica,
         events: Sender<SyncEvent>,
+        commands: Sender<Command>,
     ) -> Self {
         Self {
             identity,
@@ -76,6 +81,7 @@ impl Shared {
             scanning: AtomicBool::new(false),
             scanned: Mutex::new(HashSet::new()),
             events,
+            commands,
         }
     }
 
@@ -99,6 +105,12 @@ impl Shared {
         if before != after {
             self.emit(SyncEvent::NearbyChanged);
         }
+    }
+
+    /// 从 `source` 收到了新内容：马上转给其余设备，它们未必和 `source` 配过对。
+    /// 只在真正记下了新内容时调：对方已经有的不会再收，设备之间连成环也会停。
+    pub fn forward(&self, source: &str) {
+        let _ = self.commands.send(Command::Forward(source.to_owned()));
     }
 
     /// 界面退出后事件没人收，丢掉就好。

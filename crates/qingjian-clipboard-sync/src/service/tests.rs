@@ -11,6 +11,9 @@ use crate::sync::Replica;
 
 type Items = Arc<Mutex<BTreeMap<String, Record>>>;
 
+/// 收到这段文字时不记下，当作存储存不了它。
+const UNSTORABLE: &str = "unstorable";
+
 struct Memory(Items);
 
 impl Replica for Memory {
@@ -24,6 +27,9 @@ impl Replica for Memory {
     }
 
     fn apply(&mut self, record: Record) -> Result<(), SyncError> {
+        if record.text == UNSTORABLE {
+            return Ok(());
+        }
         self.0
             .lock()
             .unwrap()
@@ -43,6 +49,10 @@ struct Device {
 }
 
 fn device(tag: &str, name: &str) -> Device {
+    device_with(tag, name, true)
+}
+
+fn device_with(tag: &str, name: &str, own_discovery: bool) -> Device {
     let directory =
         std::env::temp_dir().join(format!("qj-sync-svc-{tag}-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
@@ -53,7 +63,7 @@ fn device(tag: &str, name: &str) -> Device {
             directory: directory.clone(),
             name: name.to_owned(),
             model: String::new(),
-            own_discovery: true,
+            own_discovery,
         },
         Box::new(Memory(items.clone())),
         sender,
@@ -170,6 +180,81 @@ fn pair_push_and_refuse_after_unpair() {
 
     let directories = [host.directory.clone(), phone.directory.clone()];
     drop((host, phone));
+    for directory in directories {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+fn pair(host: &Device, joiner: &Device) {
+    let code = host.service.begin_pairing().unwrap();
+    joiner.service.join_pairing(address(host), code);
+    wait_for(joiner, |event| matches!(event, SyncEvent::Paired { .. }));
+    wait_for(host, |event| matches!(event, SyncEvent::Paired { .. }));
+}
+
+fn received(device: &Device) -> usize {
+    device
+        .events
+        .try_iter()
+        .filter(|event| matches!(event, SyncEvent::ReceiveFinished { .. }))
+        .count()
+}
+
+#[test]
+fn received_items_reach_devices_paired_only_with_the_middle_one() {
+    let [left, middle, right] = ["左", "中", "右"].map(|name| device_with("chain", name, false));
+    pair(&middle, &left);
+    pair(&middle, &right);
+
+    // 左和右没有配对，靠中间那台马上转过去，不等定时对账
+    let record = Record::text("through the middle".to_owned(), 100);
+    add(&left, record.clone());
+    wait_for(&right, |event| {
+        matches!(event, SyncEvent::ReceiveFinished { .. })
+    });
+    assert!(right.items.lock().unwrap().contains_key(&record.stamp.id));
+
+    // 三台两两配对成环：各自收到后就停，不会一直转
+    pair(&left, &right);
+    let devices = [left, middle, right];
+    std::thread::sleep(Duration::from_secs(1));
+    devices.iter().for_each(|device| {
+        received(device);
+    });
+    let record = Record::text("around the ring".to_owned(), 200);
+    add(&devices[0], record.clone());
+    std::thread::sleep(Duration::from_secs(2));
+    for device in &devices {
+        assert!(device.items.lock().unwrap().contains_key(&record.stamp.id));
+        received(device);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(devices.iter().map(received).sum::<usize>(), 0);
+
+    let directories = devices.each_ref().map(|device| device.directory.clone());
+    drop(devices);
+    for directory in directories {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+#[test]
+fn items_the_store_drops_are_not_forwarded_forever() {
+    let [left, middle, right] = ["左", "中", "右"].map(|name| device_with("drop", name, false));
+    pair(&middle, &left);
+    pair(&middle, &right);
+    std::thread::sleep(Duration::from_secs(1));
+    received(&middle);
+
+    // 两头都有、中间记不下的一条：中间每一轮都会要，但收了没有变化，不该触发下一轮
+    let record = Record::text(UNSTORABLE.to_owned(), 100);
+    add(&left, record.clone());
+    add(&right, record);
+    std::thread::sleep(Duration::from_secs(2));
+    assert!((1..=2).contains(&received(&middle)));
+
+    let directories = [&left, &middle, &right].map(|device| device.directory.clone());
+    drop((left, middle, right));
     for directory in directories {
         let _ = std::fs::remove_dir_all(directory);
     }

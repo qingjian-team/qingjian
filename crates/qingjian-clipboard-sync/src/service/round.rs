@@ -74,6 +74,9 @@ fn respond(stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result<()
         watcher.observe(progress);
     });
     watcher.finish(&result, &replica, before);
+    if result.as_ref().is_ok_and(|&applied| applied > 0) {
+        shared.forward(&device_id);
+    }
     shared.record_link(&device_id, result.is_ok());
     result.map(drop)
 }
@@ -143,6 +146,9 @@ pub(super) fn sync_peer(shared: &Shared, peer: &Peer) {
         }
         shared.emit(SyncEvent::NearbyChanged);
         return;
+    }
+    if result.as_ref().is_ok_and(|&applied| applied > 0) {
+        shared.forward(&peer.device_id);
     }
     shared.record_link(&peer.device_id, result.is_ok());
     if let (Ok(_), Some(address)) = (&result, reached) {

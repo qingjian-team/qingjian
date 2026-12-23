@@ -87,6 +87,7 @@ impl SyncService {
         } else {
             None
         };
+        let (commands, inbox) = channel();
         let shared = Arc::new(Shared::new(
             identity,
             options.name,
@@ -95,9 +96,9 @@ impl SyncService {
             book,
             LockedReplica::new(replica),
             events,
+            commands.clone(),
         ));
         let stop = Arc::new(AtomicBool::new(false));
-        let (commands, inbox) = channel();
         // 一启动就对一轮：状态不用等，离线时攒下的也马上补
         let _ = commands.send(Command::SyncAll);
         let mut threads = vec![

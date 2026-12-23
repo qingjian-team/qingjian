@@ -110,7 +110,7 @@ fn receive_records<S: Read + Write>(
     if !want.is_empty() {
         observer(Progress::Receiving);
     }
-    let mut applied = 0;
+    let mut applied = false;
     for id in want {
         let message = channel.receive_with(&mut |received, total| {
             observer(Progress::Bytes { received, total });
@@ -124,7 +124,12 @@ fn receive_records<S: Read + Write>(
             return Err(SyncError::Protocol("record does not match".to_owned()));
         }
         replica.apply(record)?;
-        applied += 1;
+        applied = true;
     }
-    Ok(applied)
+    if !applied {
+        return Ok(0);
+    }
+    // 存储可能没记下（图片解不开）：下一轮还会再要的不算，调用方据此转给别的设备，算进去会转个不停
+    let missing = wanted(&replica.stamps()?, remote);
+    Ok(want.iter().filter(|id| !missing.contains(id)).count())
 }
