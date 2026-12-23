@@ -2,8 +2,8 @@
 //! AutoCAD 返回屏幕角的高 0 矩形），由轮询定时器隔一拍（80 ms）开只读会话重测一次并重发位置，
 //! 这时布局通常已算完（#167）。
 //!
-//! 只做「测量 + 发位置」：只读会话里不改文档，也不碰进程内候选窗（那个由下一次按键创建），
-//! 避免在应用自己的编辑会话里做窗口操作。
+//! 只做「测量 + 摆位置」，不改文档。候选窗由 Server 画的把位置发过去；系统界面宿主里是进程内那扇在画，
+//! 就地挪它，不发给 Server，免得 Server 再摆出一扇。
 
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ use crate::com::log::log;
 use crate::com::service::SharedClient;
 
 use super::anchor::{caret_rect, measured_rect, plausible};
+use super::host_anchor::{immersive_window, inside_host};
 
 /// 一次只读的重测会话。
 #[implement(ITfEditSession)]
@@ -48,20 +49,29 @@ impl ITfEditSession_Impl for AnchorRetry_Impl {
             None if self.shared.composing() => caret_rect(&self.context, ec),
             None => None,
         };
-        let Some(rect) = measured.filter(|rect| plausible(*rect)) else {
+        let host = immersive_window(&self.context);
+        let Some(rect) = measured
+            .filter(|rect| plausible(*rect) && host.is_none_or(|host| inside_host(host, *rect)))
+        else {
             return Ok(());
         };
         self.shared.set_anchor(Some(rect));
         self.shared.set_anchor_retry(false);
         log(&format!(
-            "候选锚点 来源=补报 rect=({},{},{},{})",
+            "candidate anchor measured on retry rect=({},{},{},{})",
             rect.left, rect.top, rect.right, rect.bottom
         ));
+        if let Some(host) = host {
+            self.shared.show_remote_candidates(rect, host);
+        }
+        if self.shared.remote_active() {
+            return Ok(());
+        }
         if let Ok(mut guard) = self.engine.try_borrow_mut()
             && let Some(client) = guard.as_mut()
             && let Err(error) = client.position_candidates(rect)
         {
-            log(&format!("补报候选位置失败: {error}"));
+            log(&format!("reporting the retried anchor failed: {error}"));
         }
         Ok(())
     }

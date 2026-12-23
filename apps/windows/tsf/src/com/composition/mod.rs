@@ -12,19 +12,19 @@ use std::time::Duration;
 
 use windows::Win32::UI::TextServices::{
     INSERT_TEXT_AT_SELECTION_FLAGS, ITfComposition, ITfCompositionSink, ITfContext,
-    ITfContextComposition, ITfContextView, ITfInsertAtSelection, ITfRange, TF_AE_END,
-    TF_ANCHOR_END, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
+    ITfContextComposition, ITfInsertAtSelection, ITfRange, TF_AE_END, TF_ANCHOR_END,
+    TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
 };
 use windows::core::{Interface, Result};
 
-use qingjian_platform::protocol::{CaretEdit, Frame, PreeditKind};
+use qingjian_platform::protocol::{CaretEdit, Frame, PreeditKind, ScreenRect};
 
 use self::caret::NextChar;
 pub(crate) use self::shared::Shared;
 use self::sink::CompositionSink;
 use super::edit::{
-    AnchorSource, InputContext, caret_rect, input_context, measured_rect, mouse_screen_rect,
-    pick_anchor, plausible, surrounding_to_report,
+    AnchorSource, InputContext, caret_rect, estimated_rect, immersive_window, input_context,
+    inside_host, measured_rect, mouse_screen_rect, pick_anchor, plausible, surrounding_to_report,
 };
 use super::key::inject::{
     caret_by_keys, press_arrow, press_backspace, press_backspace_and_delete, press_delete,
@@ -109,10 +109,11 @@ pub(crate) fn apply(
     // 在组句刚建立、文字刚插入的那一拍对 `GetTextExt` 返回 `TS_E_NOLAYOUT`，要等下一次按键才
     // 恢复；此时插入点还没落进改动区，可以正常量到（#167）。
     shared.reset_anchor_retry();
+    let host = immersive_window(context);
     if !preedit.is_empty()
         && !shared.has_composition()
         && shared.preedit().is_empty()
-        && let Some(rect) = caret_rect(context, ec).filter(|rect| plausible(*rect))
+        && let Some(rect) = caret_rect(context, ec).filter(|rect| trusted(host, *rect))
     {
         super::log::log(&format!(
             "候选锚点 来源=种子 rect=({},{},{},{})",
@@ -141,8 +142,13 @@ pub(crate) fn apply(
             report_surrounding(engine, before);
         }
     }
-    report_caret(shared, engine, context, ec);
+    report_caret(shared, engine, context, ec, host);
     Ok(())
+}
+
+/// 量到的矩形能不能当光标用：形状像一行字，在系统界面宿主（`host`）里还要落在宿主窗口内。
+fn trusted(host: Option<u64>, rect: ScreenRect) -> bool {
+    plausible(rect) && host.is_none_or(|host| inside_host(host, rect))
 }
 
 /// 插入点挪 `delta` 个字（负数往回）。Chromium 系应用与系统代管的老控件不认输入法经 TSF 改的选区，改发方向键（见 [`caret_by_keys`]）；
@@ -191,7 +197,14 @@ fn report_surrounding(engine: &SharedClient, before: String) {
 ///
 /// 宿主是系统界面（开始屏幕 / 任务栏搜索 / 商店应用）时改由**本进程**画候选窗：那些宿主的 z-band
 /// 比普通顶层窗高，Server 自绘窗会被盖住，而 DLL 进程里 owner 设成宿主窗口的分层窗跟宿主同带。
-fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec: u32) {
+/// 这时量不到就先画在宿主窗口里估的位置（[`estimated_rect`]），补报量到了再挪。
+fn report_caret(
+    shared: &Shared,
+    engine: &SharedClient,
+    context: &ITfContext,
+    ec: u32,
+    host: Option<u64>,
+) {
     if shared.candidate_list().app_draws() {
         shared.hide_remote_candidates();
         return;
@@ -207,12 +220,11 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         None if shared.composing() => caret_rect(context, ec),
         None => return,
     };
-    let trusted = measured.filter(|rect| plausible(*rect));
-    let (rect, source) = pick_anchor(trusted, shared.anchor(), mouse_screen_rect);
-    // 系统界面宿主：候选窗在本进程画，不报位置（报了 Server 那扇也是被盖住，白白多一扇窗）。
-    // 窗建不出来时仍退回 Server 那条路：宁可被盖住，也好过完全没有候选。
-    let host = context_window(context);
-    let immersive = host != 0 && super::candidates::immersive_host(host);
+    let measured = measured.filter(|rect| trusted(host, *rect));
+    let (rect, source) = pick_anchor(measured, shared.anchor(), || {
+        host.and_then(|host| estimated_rect(context, ec, host))
+            .unwrap_or_else(mouse_screen_rect)
+    });
     match source {
         AnchorSource::Measured => {
             shared.set_anchor(Some(rect));
@@ -221,7 +233,7 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         // 本拍没量到可信矩形：先按本段先前的位置摆放，再由轮询定时器隔一拍补量。
         // 位置不写回锚点：沿用来的值不能当成「刚量到」，否则下一次沿用会拿它当新的参照。
         AnchorSource::Remembered => {
-            super::log::log("候选锚点 来源=沿用本段");
+            super::log::log("reusing the anchor of this composition");
             shared.set_anchor_retry(true);
         }
         // 只剩鼠标可退：普通宿主本拍不报位置。首键量不到真矩形的宿主（Firefox 的
@@ -230,14 +242,18 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         // 系统界面宿主的进程内候选窗无法延后创建，仍按原方式先画。
         AnchorSource::Mouse => {
             shared.set_anchor_retry(true);
-            if !immersive {
-                super::log::log("候选锚点 来源=鼠标回退（先不画，等补报）");
+            if host.is_none() {
+                super::log::log(
+                    "no measured anchor, waiting for the retry before showing candidates",
+                );
                 return;
             }
-            super::log::log("候选锚点 来源=鼠标回退");
+            super::log::log("no measured anchor, drawing at the estimated position or the mouse");
         }
     }
-    if immersive {
+    // 系统界面宿主：候选窗在本进程画，不报位置（报了 Server 那扇也是被盖住，白白多一扇窗）。
+    // 窗建不出来时仍退回 Server 那条路：宁可被盖住，也好过完全没有候选。
+    if let Some(host) = host {
         shared.show_remote_candidates(rect, host);
     }
     if shared.remote_active() {
@@ -251,20 +267,6 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         && let Err(error) = client.position_candidates(rect)
     {
         super::log::log(&format!("上报候选窗口位置失败: {error}"));
-    }
-}
-
-/// 编辑上下文所属的宿主窗口句柄；取不到返回 0。
-///
-/// 系统界面宿主的判定（[`super::candidates::immersive_host`]）与进程内候选窗的 owner 都要它：
-/// owner 是宿主窗口，候选窗才能继承宿主那条 z-band。
-fn context_window(context: &ITfContext) -> u64 {
-    unsafe {
-        context
-            .GetActiveView()
-            .ok()
-            .and_then(|view: ITfContextView| view.GetWnd().ok())
-            .map_or(0, |hwnd| hwnd.0 as u64)
     }
 }
 

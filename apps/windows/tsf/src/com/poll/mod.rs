@@ -205,17 +205,20 @@ fn retry_anchor(context: &PollContext) {
 }
 
 /// 补报用尽仍量不到可信矩形：报一次鼠标位置，至少让候选窗出现在最近一次鼠标处
-/// （只有这类宿主才走这条路）。
+/// （只有这类宿主才走这条路）。进程内候选窗已经画着的不报：报了 Server 会再摆出一扇。
 fn report_mouse_anchor(context: &PollContext) {
+    if context.shared.remote_active() {
+        return;
+    }
     let Ok(mut guard) = context.engine.try_borrow_mut() else {
         return;
     };
     let Some(client) = guard.as_mut() else {
         return;
     };
-    log("候选锚点 来源=鼠标回退（补报用尽）");
+    log("anchor retries exhausted, falling back to the mouse");
     if let Err(error) = client.position_candidates(mouse_screen_rect()) {
-        log(&format!("上报候选窗口位置失败: {error}"));
+        log(&format!("reporting the candidate position failed: {error}"));
     }
 }
 
