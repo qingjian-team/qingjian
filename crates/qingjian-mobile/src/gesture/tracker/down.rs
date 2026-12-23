@@ -8,6 +8,7 @@ use crate::session::InputLanguage;
 
 use crate::gesture::action::{GestureAction, letter_down_edit_action};
 use crate::gesture::pointer::{DragLedger, FlickDir, PointerTarget};
+use crate::gesture::spatial::compute_touch_hint;
 
 use crate::gesture::tracker::GestureTracker;
 use crate::gesture::tracker::LONG_PRESS_MS;
@@ -77,6 +78,8 @@ impl GestureTracker {
             }
             if let PointerTarget::Key {
                 key_id: prev_id,
+                down_x: prev_x,
+                down_y: prev_y,
                 flick_dir,
                 cursor_mode: false,
                 delete_drag: false,
@@ -108,6 +111,9 @@ impl GestureTracker {
                         action: prev_slot.action.clone(),
                         flicked: commit_flicked,
                         repeat: false,
+                        touch_hint: (!commit_flicked)
+                            .then(|| compute_touch_hint(layout, *prev_id, *prev_x, *prev_y))
+                            .flatten(),
                     });
                 }
             }
@@ -128,6 +134,7 @@ impl GestureTracker {
                         action: KeyAction::Backspace,
                         flicked: false,
                         repeat: false,
+                        touch_hint: None,
                     });
                     self.backspace_repeat =
                         Some((event.id, event.time_ms.saturating_add(REPEAT_INITIAL_MS)));
@@ -145,6 +152,7 @@ impl GestureTracker {
                             action: KeyAction::Separator,
                             flicked: false,
                             repeat: false,
+                            touch_hint: None,
                         });
                     }
                 }
@@ -154,6 +162,7 @@ impl GestureTracker {
                         action: KeyAction::Globe,
                         flicked: false,
                         repeat: false,
+                        touch_hint: None,
                     });
                 }
                 KeyAction::Letter { .. }

@@ -1,5 +1,7 @@
 //! 单个按键动作与长按 / 上滑角标字符的上屏，以及拼音行点按定位。
 
+use qingjian_core::TouchHint;
+
 use crate::keyboard::MobileKeyboard;
 use crate::layout::{KeyAction, KeyboardMode};
 use crate::panel::CatalogKind;
@@ -25,6 +27,7 @@ impl MobileKeyboard {
         action: KeyAction,
         flicked: bool,
         repeat: bool,
+        touch_hint: Option<TouchHint>,
         commands: &mut Vec<ShellCommand>,
     ) -> bool {
         if !matches!(action, KeyAction::Backspace) {
@@ -36,7 +39,7 @@ impl MobileKeyboard {
                     self.apply_key_choice(&symbol, commands);
                 } else {
                     let upper = self.gesture.shift().is_upper();
-                    if let Some(cmd) = self.session.push_letter(ch, upper) {
+                    if let Some(cmd) = self.session.push_letter_with_hint(ch, upper, touch_hint) {
                         commands.push(cmd);
                     }
                     self.gesture.consume_letter_shift();
@@ -48,7 +51,7 @@ impl MobileKeyboard {
             KeyAction::NineKeyDigit(digit) => {
                 if flicked {
                     commands.extend(self.session.commit_symbol(&digit.to_string()));
-                } else if let Some(cmd) = self.session.push_nine_key(digit) {
+                } else if let Some(cmd) = self.session.push_nine_key_with_hint(digit, touch_hint) {
                     commands.push(cmd);
                 }
                 self.gesture.reset_candidate_scroll();

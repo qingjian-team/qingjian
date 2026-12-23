@@ -73,6 +73,7 @@ impl GestureTracker {
                     action: KeyAction::Backspace,
                     flicked: false,
                     repeat: true,
+                    touch_hint: None,
                 });
             }
         }

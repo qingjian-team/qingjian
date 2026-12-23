@@ -69,8 +69,9 @@ impl MobileKeyboard {
                 action,
                 flicked,
                 repeat,
+                touch_hint,
             } => (
-                self.apply_key_action(action, flicked, repeat, commands),
+                self.apply_key_action(action, flicked, repeat, touch_hint, commands),
                 false,
             ),
             GestureAction::MoveCursor(delta) => {

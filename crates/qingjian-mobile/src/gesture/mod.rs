@@ -6,6 +6,7 @@ mod config;
 mod outcome;
 mod pointer;
 mod shift;
+mod spatial;
 mod tracker;
 
 pub use action::GestureAction;

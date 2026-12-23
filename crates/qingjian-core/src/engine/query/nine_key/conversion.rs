@@ -47,7 +47,7 @@ impl Engine {
     /// 末尾位置若本身已是完整音节（如 `7426` → `piao / qian / shan`），整句按精确完整音节查，
     /// 不再借末尾前缀展开成更长音节（避免 `退票` → `腿上`、`收藏里` → `收藏夹`、`渠道` → `入党`）；
     /// 词级查词仍走末尾前缀，保证半截输入的补全候选照常出现。
-    fn convert_nine_key(&self, keys: &str, lattice: &Lattice) -> Option<Conversion> {
+    pub(super) fn convert_nine_key(&self, keys: &str, lattice: &Lattice) -> Option<Conversion> {
         if !lattice.has_multi_syllable_path() {
             return None;
         }
@@ -187,7 +187,12 @@ impl Engine {
     ) -> Option<Vec<SentenceWord>> {
         let keys = self.composition.scope();
         let (lattice, _) = nine_key::lattice_with_table(keys, self.nine_key_table());
-        let conversion = self.convert_nine_key(keys, &lattice)?;
-        (conversion.text == candidate.text).then_some(conversion.words)
+        if let Some(conversion) = self.convert_nine_key(keys, &lattice)
+            && conversion.text == candidate.text
+        {
+            return Some(conversion.words);
+        }
+        self.nine_key_corrected_conversion(keys, &lattice, candidate)
+            .map(|conversion| conversion.words)
     }
 }

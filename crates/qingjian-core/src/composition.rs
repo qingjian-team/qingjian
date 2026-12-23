@@ -5,16 +5,21 @@
 //! 中文模式下 Shift+字母按**小写**进缓冲区参与匹配（`Cpan` 与 `cpan` 一样出 C盘），
 //! 敲的是大写记在 `shifted` 里，原样上屏时用 [`Composition::typed_text`] 还原。
 
+use crate::touch_hint::TouchHint;
+
 /// 手动分音节的分隔符。缓冲区只认它一种分隔符（双拼的 `;` 在解码阶段就消化掉了）。
 const SEPARATOR: char = '\'';
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Composition {
     /// 用户已敲入、尚未上屏的拼音，匹配用的小写形式。
     buffer: String,
 
     /// 与 `buffer` 的字符一一对应：该位是按住 Shift 敲的大写字母。
     shifted: Vec<bool>,
+
+    /// 与 `buffer` 的字符一一对应：触屏落点靠近邻键时的提示，桌面端都是 `None`。
+    touch_hints: Vec<Option<TouchHint>>,
 
     /// 光标位置（字节下标，`0..=buffer.len()`），插入和退格都相对它。
     cursor: usize,
@@ -82,13 +87,30 @@ impl Composition {
     /// 拼音行会把它们折起来显示成一个，而退格是按字符删的——不在这里吞掉，
     /// 就成了「只看到一次、要删好几次」。
     pub fn push(&mut self, c: char) {
+        self.push_with_hint(c, None);
+    }
+
+    /// 同 [`Self::push`]，并记下这个字符的落点提示。
+    pub fn push_with_hint(&mut self, c: char, hint: Option<TouchHint>) {
         if c == SEPARATOR && self.beside_separator() {
             return;
         }
         let index = self.char_index(self.cursor);
         self.buffer.insert(self.cursor, c);
         self.shifted.insert(index, false);
+        self.touch_hints.insert(index, hint);
         self.cursor += c.len_utf8();
+    }
+
+    /// 作用域内各字符的落点提示。
+    pub fn scope_touch_hints(&self) -> &[Option<TouchHint>] {
+        let count = self.scope().chars().count().min(self.touch_hints.len());
+        &self.touch_hints[..count]
+    }
+
+    /// 作用域内有没有落点提示。
+    pub fn has_touch_hints(&self) -> bool {
+        self.scope_touch_hints().iter().any(Option::is_some)
     }
 
     /// 光标紧挨着分隔符：在开头，或前一个 / 后一个字符已经是 `'`。
@@ -149,6 +171,7 @@ impl Composition {
         self.cursor -= 1;
         self.buffer.remove(self.cursor);
         self.shifted.remove(index);
+        self.touch_hints.remove(index);
         self.end_if_empty();
         true
     }
@@ -161,6 +184,7 @@ impl Composition {
         let index = self.char_index(self.cursor);
         self.buffer.remove(self.cursor);
         self.shifted.remove(index);
+        self.touch_hints.remove(index);
         self.end_if_empty();
         true
     }
@@ -193,6 +217,7 @@ impl Composition {
         let to = self.char_index(self.cursor);
         self.buffer.drain(self.cursor - len..self.cursor);
         self.shifted.drain(from..to);
+        self.touch_hints.drain(from..to);
         self.cursor -= len;
         self.end_if_empty();
         true
@@ -218,6 +243,7 @@ impl Composition {
     pub fn clear(&mut self) {
         self.buffer.clear();
         self.shifted.clear();
+        self.touch_hints.clear();
         self.cursor = 0;
         self.single_chars = false;
     }
@@ -229,6 +255,7 @@ impl Composition {
         let removed = self.char_index(len);
         self.buffer.drain(..len);
         self.shifted.drain(..removed);
+        self.touch_hints.drain(..removed);
         self.cursor = if self.cursor > len {
             self.cursor - len
         } else {
@@ -244,6 +271,7 @@ impl Composition {
         Composition {
             buffer: self.buffer[..len].to_owned(),
             shifted: self.shifted[..chars].to_vec(),
+            touch_hints: self.touch_hints[..chars].to_vec(),
             cursor: len,
             single_chars: false,
         }
@@ -253,6 +281,8 @@ impl Composition {
     pub fn prepend(&mut self, prefix: &Composition) {
         self.buffer.insert_str(0, &prefix.buffer);
         self.shifted.splice(0..0, prefix.shifted.iter().copied());
+        self.touch_hints
+            .splice(0..0, prefix.touch_hints.iter().copied());
         self.cursor += prefix.buffer.len();
     }
 

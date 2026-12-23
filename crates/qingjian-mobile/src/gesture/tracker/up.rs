@@ -7,6 +7,7 @@ use crate::layout::{KeyAction, KeyboardLayout};
 
 use crate::gesture::action::{GestureAction, letter_down_edit_action};
 use crate::gesture::pointer::{FlickDir, PointerTarget};
+use crate::gesture::spatial::compute_touch_hint;
 
 use crate::gesture::tracker::GestureTracker;
 
@@ -78,6 +79,8 @@ impl GestureTracker {
             }
             PointerTarget::Key {
                 key_id,
+                down_x,
+                down_y,
                 flick_dir,
                 cursor_mode,
                 delete_drag,
@@ -115,6 +118,9 @@ impl GestureTracker {
                                     action: slot.action.clone(),
                                     flicked,
                                     repeat: false,
+                                    touch_hint: (!flicked)
+                                        .then(|| compute_touch_hint(layout, key_id, down_x, down_y))
+                                        .flatten(),
                                 });
                             }
                         }
