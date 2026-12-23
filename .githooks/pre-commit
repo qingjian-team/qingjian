@@ -12,6 +12,7 @@ if [[ -n "$staged_rs" ]]; then
     echo "装饰性分隔注释不要，用空行 + 语义排序分组" >&2
     exit 1
   fi
+  echo "$staged_rs" | xargs .githooks/check-file-length.sh
 fi
 
 cargo fmt --all --check

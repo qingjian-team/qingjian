@@ -55,6 +55,9 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      - name: File length
+        run: .githooks/check-file-length.sh
+
       # 依赖的许可证、来源、通配版本、RustSec 漏洞。audit.yml 也在查漏洞，
       # 但那是每周一次的定时监控（发现新披露的漏洞就开 issue），这里是合并门禁：
       # 任何 PR 把带漏洞或被撤回（yanked）的版本带进来，这一步当场红。
