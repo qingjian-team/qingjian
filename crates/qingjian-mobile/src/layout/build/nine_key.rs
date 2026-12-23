@@ -9,8 +9,7 @@ use crate::layout::keyboard::UNITS_PER_ROW;
 use crate::layout::{KeyAction, KeySlot, KeyStyle, KeyboardMode, LayoutSpec, SurfaceMetrics};
 
 /// 九宫格非组句时左侧栏缺省标点（全角）。
-pub(in crate::layout) const NINE_KEY_SIDE_PUNCT_FULL: [&str; 7] =
-    ["，", "。", "？", "！", "、", "：", "…"];
+pub(crate) const NINE_KEY_SIDE_PUNCT_FULL: [&str; 7] = ["，", "。", "？", "！", "、", "：", "…"];
 
 /// 九宫格非组句时左侧栏缺省标点（半角）。
 pub(in crate::layout) const NINE_KEY_SIDE_PUNCT_HALF: [&str; 7] =

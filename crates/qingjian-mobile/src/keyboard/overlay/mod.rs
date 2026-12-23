@@ -120,7 +120,13 @@ impl MobileKeyboard {
             kind, category_idx, ..
         } = self.panel
         {
-            self.catalog_cache = catalog_items(kind, category_idx, self.session.user_dir());
+            self.catalog_cache = catalog_items(
+                kind,
+                category_idx,
+                self.session.user_dir(),
+                &self.custom_common_symbols,
+                self.pin_common_symbols,
+            );
         } else {
             self.catalog_cache.clear();
         }

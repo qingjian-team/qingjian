@@ -12,17 +12,6 @@ use crate::layout::{KeyAction, KeySlot, KeyboardLayout};
 use crate::panel::expand_button_rect;
 use crate::session::ShellCommand;
 
-pub(in crate::keyboard) fn side_punctuation_half(item: &str) -> Option<char> {
-    match item {
-        "，" | "," => Some(','),
-        "。" | "." => Some('.'),
-        "？" | "?" => Some('?'),
-        "！" | "!" => Some('!'),
-        "：" | ":" => Some(':'),
-        _ => None,
-    }
-}
-
 impl MobileKeyboard {
     pub(in crate::keyboard) fn apply_action(
         &mut self,
@@ -69,10 +58,7 @@ impl MobileKeyboard {
                 if slot.is_pinyin {
                     self.session.pin_pinyin(&slot.label);
                 } else {
-                    let text = match side_punctuation_half(&slot.label) {
-                        Some(half) => self.session.punctuate(half),
-                        None => slot.label.clone(),
-                    };
+                    let text = self.session.side_symbol(&slot.label);
                     commands.extend(self.session.commit_symbol(&text));
                 }
                 self.gesture.reset_candidate_scroll();

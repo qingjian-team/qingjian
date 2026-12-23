@@ -14,6 +14,7 @@ mod rect;
 mod render;
 mod resize;
 mod state;
+mod symbol_list;
 mod toolbar;
 mod voice;
 
@@ -50,6 +51,9 @@ pub use render::{
 };
 pub use resize::draw_resize_handle;
 pub use state::{ActivePanel, CatalogKind, EditTile, QuickToggles};
+pub use symbol_list::{
+    MAX_COMMON_SYMBOL_ITEMS, MAX_NINE_KEY_PUNCT_ITEMS, parse_symbol_list, symbol_presets_json,
+};
 #[cfg(test)]
 pub use toolbar::toolbar_buttons;
 pub use toolbar::{

@@ -23,7 +23,8 @@ pub use api::config::{
     qj_mobile_set_flick_down_edit, qj_mobile_set_gesture_config, qj_mobile_set_has_selection,
     qj_mobile_set_input_context, qj_mobile_set_metered, qj_mobile_set_mode,
     qj_mobile_set_options_json, qj_mobile_set_show_period_key, qj_mobile_set_shuangpin,
-    qj_mobile_set_surrounding, qj_mobile_set_text_scales, qj_mobile_set_traditional,
+    qj_mobile_set_surrounding, qj_mobile_set_symbol_prefs, qj_mobile_set_text_scales,
+    qj_mobile_set_traditional, qj_mobile_symbol_presets_json,
 };
 pub use api::delete::{
     qj_mobile_apply_delete_drag_step, qj_mobile_apply_delete_line, qj_mobile_apply_delete_word,

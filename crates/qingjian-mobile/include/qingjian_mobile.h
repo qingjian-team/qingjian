@@ -191,6 +191,15 @@ void qj_mobile_set_show_period_key(
 
 void qj_mobile_set_toolbar_csv(QjMobileHandle *handle, const char *csv);
 
+void qj_mobile_set_symbol_prefs(
+    QjMobileHandle *handle,
+    const char *nine_key_punct,
+    const char *common_symbols,
+    uint8_t pin_common_symbols
+);
+
+const char *qj_mobile_symbol_presets_json(void);
+
 void qj_mobile_set_quick_toggles(
     QjMobileHandle *handle,
     uint8_t haptic,

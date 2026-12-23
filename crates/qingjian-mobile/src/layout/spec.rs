@@ -96,6 +96,8 @@ pub struct LayoutSpec {
 
     /// 全键盘底排空格右侧是否显示句号键（关掉后宽度并入空格，减少误触，#1370）。
     pub show_period_key: bool,
+    /// 九宫格非组句时左侧栏自定义标点（为空时使用内置默认序列，#1017）。
+    pub nine_key_punct: Vec<String>,
 
     /// 顶部浮条（常用语/剪贴板编辑条、快捷翻译条）占用的逻辑高度（点；未打开时为 0）。
     pub top_bar_height_pt: f32,
@@ -135,6 +137,7 @@ impl Default for LayoutSpec {
             text_scale_pct: 100,
             key_text_scale_pct: 100,
             show_period_key: true,
+            nine_key_punct: Vec::new(),
             top_bar_height_pt: 0.0,
         }
     }

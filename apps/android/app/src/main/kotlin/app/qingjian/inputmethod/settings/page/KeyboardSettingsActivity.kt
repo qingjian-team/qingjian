@@ -7,6 +7,7 @@ import app.qingjian.inputmethod.keyboard.HapticStrength
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.SymbolListStore
 import app.qingjian.inputmethod.theme.TextSize
 
 /**
@@ -46,6 +47,12 @@ class KeyboardSettingsActivity : PageActivity() {
                 arrangementPicker(settings),
                 ui.toggle(R.string.show_period_key_title, R.string.show_period_key_note, settings.showPeriodKey) {
                     prefs.edit().putBoolean(Settings.KEY_SHOW_PERIOD_KEY, it).apply()
+                },
+                ui.link(R.string.nine_key_punct_title, nineKeyPunctSummary(settings), R.string.nine_key_punct_note) {
+                    startActivity(SymbolListActivity.intent(this, SymbolListActivity.MODE_NINE_KEY))
+                },
+                ui.link(R.string.common_symbols_title, commonSymbolsSummary(settings), R.string.common_symbols_note) {
+                    startActivity(SymbolListActivity.intent(this, SymbolListActivity.MODE_COMMON))
                 },
                 ui.toggle(R.string.enter_sends_message_title, R.string.enter_sends_message_note, settings.enterSendsMessage) {
                     prefs.edit().putBoolean(Settings.KEY_ENTER_SENDS_MESSAGE, it).apply()
@@ -151,6 +158,24 @@ class KeyboardSettingsActivity : PageActivity() {
             if (picked == other && picked != BottomAction.NONE) editor.putString(otherKey, current.name)
             editor.apply()
             rebuild()
+        }
+    }
+
+    private fun nineKeyPunctSummary(settings: Settings): String {
+        val items = SymbolListStore.parseJson(settings.nineKeyPunct)
+        return if (items.isEmpty()) {
+            getString(R.string.symbol_summary_default)
+        } else {
+            items.take(4).joinToString("")
+        }
+    }
+
+    private fun commonSymbolsSummary(settings: Settings): String {
+        val items = SymbolListStore.parseJson(settings.commonSymbols)
+        return when {
+            items.isNotEmpty() -> getString(R.string.symbol_summary_custom_count, items.size)
+            settings.pinCommonSymbols -> getString(R.string.symbol_summary_pinned)
+            else -> getString(R.string.symbol_summary_auto)
         }
     }
 

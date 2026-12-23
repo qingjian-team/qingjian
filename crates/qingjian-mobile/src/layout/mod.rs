@@ -8,9 +8,11 @@ mod keyboard;
 mod metrics;
 mod mode;
 mod side;
+mod side_punct;
 mod spec;
 
 pub use action::KeyAction;
+pub(crate) use build::nine_key::NINE_KEY_SIDE_PUNCT_FULL;
 pub use candidate::{CandidateSlot, GlossTone};
 pub use key::KeySlot;
 pub use key::style::KeyStyle;
@@ -18,4 +20,5 @@ pub use keyboard::{KeyboardLayout, STRIP_HEIGHT_PT};
 pub use metrics::SurfaceMetrics;
 pub use mode::KeyboardMode;
 pub use side::SideSlot;
+pub(crate) use side_punct::half_of_full;
 pub use spec::{LayoutSpec, ThumbSide};

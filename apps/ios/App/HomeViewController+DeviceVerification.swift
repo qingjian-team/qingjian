@@ -29,6 +29,9 @@ extension HomeViewController {
         let savedTrad = SharedStore.traditional
         let savedHapticLevel = SharedStore.hapticLevel
         let savedShowPeriodKey = SharedStore.showPeriodKey
+        let savedNineKeyPunct = SharedStore.nineKeyPunctJson
+        let savedCommonSymbols = SharedStore.commonSymbolsJson
+        let savedPinCommonSymbols = SharedStore.pinCommonSymbols
         let userDir = SharedStore.userDataDirectory()
         let clipFile = userDir?.appendingPathComponent("clipboard.jsonl")
         let phraseFile = userDir?.appendingPathComponent("phrases.tsv")
@@ -44,6 +47,9 @@ extension HomeViewController {
             SharedStore.traditional = savedTrad
             SharedStore.hapticLevel = savedHapticLevel
             SharedStore.showPeriodKey = savedShowPeriodKey
+            SharedStore.nineKeyPunctJson = savedNineKeyPunct
+            SharedStore.commonSymbolsJson = savedCommonSymbols
+            SharedStore.pinCommonSymbols = savedPinCommonSymbols
             if let clipFile {
                 if let clipBackup {
                     try? clipBackup.write(to: clipFile, options: .atomic)
@@ -708,6 +714,37 @@ extension HomeViewController {
             "7E_backspace_and_candidate_haptic_1375_1054",
             candHapticOk && bsDownHaptic && bsRepeatHaptic,
             "cand=\(candHapticOk) bs_down=\(bsDownHaptic) bs_repeat=\(bsRepeatHaptic)"
+        )
+
+        // 7F: #1017 九宫格左侧自定义标点顺序生效
+        SharedStore.keyboardLayout = "NINE_KEY"
+        SharedStore.nineKeyPunctJson = SharedStore.encodeSymbolListJson(["！", "？", "~", "。"])
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let customSideLabels = kb.debugNodeRects().filter { $0.role == "side_item" }.map(\.label)
+        SharedStore.nineKeyPunctJson = nil
+        SharedStore.keyboardLayout = savedLayout
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "7F_custom_nine_key_punct_1017",
+            customSideLabels == ["！", "？", "~", "。"],
+            "side=\(customSideLabels)"
+        )
+
+        // 7G: #1198 符号面板内置常用列表 FFI + 固定/自定义常用符号同步无异常
+        let defaultsCommon = SharedStore.commonSymbolsPreset.defaults
+        SharedStore.commonSymbolsJson = SharedStore.encodeSymbolListJson(["★", "→", "【】", "·"])
+        SharedStore.pinCommonSymbols = true
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        let tappedSym = tapKey("打开符号面板")
+        let symOpened = kb.debugHasOpenPanel()
+        kb.debugClosePanel()
+        SharedStore.commonSymbolsJson = nil
+        SharedStore.pinCommonSymbols = false
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "7G_pinned_common_symbols_1198",
+            !defaultsCommon.isEmpty && tappedSym && symOpened,
+            "defaults=\(defaultsCommon.count) opened=\(symOpened)"
         )
 
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")

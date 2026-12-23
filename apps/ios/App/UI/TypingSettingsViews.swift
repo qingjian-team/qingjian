@@ -284,6 +284,33 @@ struct KeyboardSettingsView: View {
                         Text(opt.name).tag(opt.key)
                     }
                 }
+
+                NavigationLink {
+                    SymbolListEditorView(mode: .nineKey)
+                } label: {
+                    HStack {
+                        Text("九宫格左侧标点")
+                        Spacer()
+                        let custom = SharedStore.parseSymbolListJson(SharedStore.nineKeyPunctJson)
+                        Text(custom.isEmpty ? "默认" : custom.prefix(4).joined())
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
+
+                NavigationLink {
+                    SymbolListEditorView(mode: .commonSymbols)
+                } label: {
+                    HStack {
+                        Text("常用符号")
+                        Spacer()
+                        let custom = SharedStore.parseSymbolListJson(SharedStore.commonSymbolsJson)
+                        let summary = !custom.isEmpty
+                            ? "自定义 \(custom.count) 个"
+                            : (SharedStore.pinCommonSymbols ? "固定顺序" : "自动")
+                        Text(summary)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
             } header: {
                 Text("按键")
             } footer: {
@@ -338,5 +365,195 @@ struct KeyboardSettingsView: View {
             set(val)
             store.notifyChanged()
         })
+    }
+}
+
+/// 九宫格左侧标点（#1017）与常用符号（#1198）自定义编辑页。
+struct SymbolListEditorView: View {
+    enum Mode {
+        case nineKey
+        case commonSymbols
+    }
+
+    let mode: Mode
+    @EnvironmentObject private var store: AppStore
+    @State private var inputText = ""
+    @State private var showResetConfirm = false
+
+    private var preset: SharedStore.SymbolPreset {
+        mode == .nineKey ? SharedStore.nineKeyPreset : SharedStore.commonSymbolsPreset
+    }
+
+    private var customItems: [String] {
+        SharedStore.parseSymbolListJson(
+            mode == .nineKey ? SharedStore.nineKeyPunctJson : SharedStore.commonSymbolsJson
+        )
+    }
+
+    private var currentItems: [String] {
+        customItems.isEmpty ? preset.defaults : customItems
+    }
+
+    private func save(_ items: [String]) {
+        let encoded = SharedStore.encodeSymbolListJson(items)
+        if mode == .nineKey {
+            SharedStore.nineKeyPunctJson = encoded
+        } else {
+            SharedStore.commonSymbolsJson = encoded
+            if encoded != nil {
+                SharedStore.pinCommonSymbols = true
+            }
+        }
+        store.notifyChanged()
+    }
+
+    private func appendSymbols(_ toAdd: [String]) {
+        var next = currentItems
+        var seen = Set(next)
+        for raw in toAdd {
+            if next.count >= preset.max { break }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && seen.insert(trimmed).inserted {
+                next.append(trimmed)
+            }
+        }
+        if next != currentItems {
+            save(next)
+        }
+    }
+
+    var body: some View {
+        let _ = store.revision
+        let items = currentItems
+        let hasCustom = !customItems.isEmpty
+        Form {
+            if mode == .commonSymbols {
+                Section {
+                    Toggle("固定常用符号顺序", isOn: Binding(
+                        get: { SharedStore.pinCommonSymbols || hasCustom },
+                        set: { val in
+                            SharedStore.pinCommonSymbols = val
+                            store.notifyChanged()
+                        }
+                    ))
+                    .disabled(hasCustom)
+                } footer: {
+                    Text(hasCustom
+                        ? "自定义了符号时总是固定"
+                        : "「常用」不再按使用次数排，位置不变")
+                }
+            }
+
+            Section {
+                ForEach(Array(items.enumerated()), id: \.element) { idx, sym in
+                    HStack {
+                        Text("\(idx + 1)")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .frame(width: 24)
+                        Text(sym)
+                            .font(.title3.weight(.medium))
+                        Spacer()
+                        Button {
+                            var copy = items
+                            copy.swapAt(idx, idx - 1)
+                            save(copy)
+                        } label: {
+                            Image(systemName: "arrow.up")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == 0)
+
+                        Button {
+                            var copy = items
+                            copy.swapAt(idx, idx + 1)
+                            save(copy)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == items.count - 1)
+
+                        Button(role: .destructive) {
+                            var copy = items
+                            copy.remove(at: idx)
+                            save(copy)
+                        } label: {
+                            Image(systemName: "xmark.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(items.count <= 1)
+                    }
+                }
+                .onMove { from, to in
+                    var copy = items
+                    copy.move(fromOffsets: from, toOffset: to)
+                    save(copy)
+                }
+            } header: {
+                Text("当前列表（\(items.count)/\(preset.max)）")
+            } footer: {
+                Text(mode == .nineKey
+                    ? "前 4 个直接显示，其余在左侧栏上下滑动；关掉全角标点时，逗号、句号等显示成半角"
+                    : "改过之后「常用」只放这里的符号，按这里的顺序，不再按使用次数排")
+            }
+
+            let missing = preset.quick.filter { !items.contains($0) }
+            if !missing.isEmpty && items.count < preset.max {
+                Section("快捷添加") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                        ForEach(missing, id: \.self) { sym in
+                            Button {
+                                appendSymbols([sym])
+                            } label: {
+                                Text(sym)
+                                    .font(.body)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(AppTheme.fieldFill))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            Section("手动添加") {
+                HStack {
+                    TextField("输入符号（空格分隔多个）", text: $inputText)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    Button("添加") {
+                        let tokens = inputText.split(whereSeparator: \.isWhitespace).map(String.init)
+                        appendSymbols(tokens)
+                        inputText = ""
+                    }
+                    .disabled(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || items.count >= preset.max)
+                }
+            }
+
+            if hasCustom || (mode == .commonSymbols && SharedStore.pinCommonSymbols) {
+                Section {
+                    Button("恢复默认", role: .destructive) {
+                        showResetConfirm = true
+                    }
+                }
+            }
+        }
+        .navigationTitle(mode == .nineKey ? "九宫格左侧标点" : "常用符号")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("恢复默认顺序？", isPresented: $showResetConfirm, titleVisibility: .visible) {
+            Button("恢复默认", role: .destructive) {
+                if mode == .nineKey {
+                    SharedStore.nineKeyPunctJson = nil
+                } else {
+                    SharedStore.commonSymbolsJson = nil
+                    SharedStore.pinCommonSymbols = false
+                }
+                store.notifyChanged()
+            }
+            Button("取消", role: .cancel) {}
+        }
     }
 }

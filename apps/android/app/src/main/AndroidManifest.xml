@@ -61,6 +61,7 @@
         <activity android:name=".settings.page.VoiceSettingsActivity" android:exported="false" />
         <activity android:name=".settings.page.ClipboardSyncActivity" android:exported="false" />
         <activity android:name=".settings.page.GameKeyboardActivity" android:exported="false" />
+        <activity android:name=".settings.page.SymbolListActivity" android:exported="false" />
 
         <!-- 系统文字选择菜单里的「青简翻译」，见 translate/ProcessTextActivity.kt -->
         <activity

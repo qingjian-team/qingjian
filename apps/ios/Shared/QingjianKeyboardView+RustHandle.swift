@@ -113,6 +113,7 @@ extension QingjianKeyboardView {
         } else {
             qj_mobile_set_toolbar_csv(handle, nil)
         }
+        syncSymbolPrefs(handle: handle)
         qj_mobile_set_quick_toggles(
             handle,
             SharedStore.haptic ? 1 : 0,
@@ -214,6 +215,25 @@ extension QingjianKeyboardView {
             qj_mobile_set_contacts_with_details(handle, cStr, details ? 1 : 0)
         }
         DiagnosticsLog.info("contacts synced count=\(loaded) details=\(details ? 1 : 0)")
+    }
+
+    private func syncSymbolPrefs(handle: OpaquePointer) {
+        let pin: UInt8 = SharedStore.pinCommonSymbols ? 1 : 0
+        let nk = SharedStore.nineKeyPunctJson
+        let common = SharedStore.commonSymbolsJson
+        let call: (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void = { nkPtr, commonPtr in
+            qj_mobile_set_symbol_prefs(handle, nkPtr, commonPtr, pin)
+        }
+        switch (nk, common) {
+        case let (a?, b?):
+            a.withCString { ap in b.withCString { bp in call(ap, bp) } }
+        case let (a?, nil):
+            a.withCString { ap in call(ap, nil) }
+        case let (nil, b?):
+            b.withCString { bp in call(nil, bp) }
+        case (nil, nil):
+            call(nil, nil)
+        }
     }
 
     private func restoreUserModeAndLanguage(handle: OpaquePointer) {

@@ -389,6 +389,16 @@ internal object Native {
 
     external fun mobileSetToolbar(handle: Long, csv: String?)
 
+    external fun mobileSetSymbolPrefs(
+        handle: Long,
+        nineKeyPunct: String?,
+        commonSymbols: String?,
+        pinCommonSymbols: Boolean,
+    )
+
+    /** 符号自定义页的缺省内容、快捷添加候选与上限，JSON 对象 `{nine_key, common}`。 */
+    external fun symbolPresetsJson(): String
+
     external fun mobileSetQuickToggles(
         handle: Long,
         haptic: Boolean,

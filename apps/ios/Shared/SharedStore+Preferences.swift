@@ -89,6 +89,87 @@ extension SharedStore {
         }
     }
 
+    static var nineKeyPunctJson: String? {
+        get { defaults.string(forKey: nineKeyPunctKey) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                defaults.set(newValue, forKey: nineKeyPunctKey)
+            } else {
+                defaults.removeObject(forKey: nineKeyPunctKey)
+            }
+        }
+    }
+
+    static var commonSymbolsJson: String? {
+        get { defaults.string(forKey: commonSymbolsKey) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                defaults.set(newValue, forKey: commonSymbolsKey)
+            } else {
+                defaults.removeObject(forKey: commonSymbolsKey)
+            }
+        }
+    }
+
+    static var pinCommonSymbols: Bool {
+        get { defaults.bool(forKey: pinCommonSymbolsKey) }
+        set { defaults.set(newValue, forKey: pinCommonSymbolsKey) }
+    }
+
+    static func parseSymbolListJson(_ raw: String?) -> [String] {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let data = raw.data(using: .utf8),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [String] else {
+            return []
+        }
+        var seen = Set<String>()
+        var out: [String] = []
+        for item in arr {
+            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && seen.insert(trimmed).inserted {
+                out.append(trimmed)
+            }
+        }
+        return out
+    }
+
+    static func encodeSymbolListJson(_ items: [String]) -> String? {
+        var seen = Set<String>()
+        var cleaned: [String] = []
+        for item in items {
+            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && seen.insert(trimmed).inserted {
+                cleaned.append(trimmed)
+            }
+        }
+        guard !cleaned.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: cleaned),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
+    /// 一种符号列表的缺省内容、「快捷添加」候选与条数上限，都由 Rust 侧给。
+    struct SymbolPreset: Decodable {
+        var defaults: [String] = []
+        var quick: [String] = []
+        var max = 0
+    }
+
+    private struct SymbolPresets: Decodable {
+        var nine_key = SymbolPreset()
+        var common = SymbolPreset()
+    }
+
+    private static let symbolPresets: SymbolPresets = {
+        guard let ptr = qj_mobile_symbol_presets_json() else { return SymbolPresets() }
+        return (try? JSONDecoder().decode(SymbolPresets.self, from: Data(String(cString: ptr).utf8))) ?? SymbolPresets()
+    }()
+
+    static var nineKeyPreset: SymbolPreset { symbolPresets.nine_key }
+    static var commonSymbolsPreset: SymbolPreset { symbolPresets.common }
+
     static var fullWidthPunct: Bool {
         get { bool(forKey: fullWidthPunctKey, defaultValue: true) }
         set { defaults.set(newValue, forKey: fullWidthPunctKey) }

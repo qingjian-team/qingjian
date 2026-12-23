@@ -3,7 +3,7 @@
 use qingjian_core::{SwipeKey, SwipeLexicon, SwipePoint};
 
 use crate::gesture::ShiftState;
-use crate::layout::KeyboardMode;
+use crate::layout::{KeyboardMode, half_of_full};
 use crate::session::ShellCommand;
 use crate::session::input::InputSession;
 
@@ -185,6 +185,20 @@ impl InputSession {
                 half.to_string()
             }
         }
+    }
+
+    /// 左侧栏的一个符号点下去要上屏的文字：全角标点经 Core 转换（数字后的句点仍是半角），其余与键面一致。
+    pub(crate) fn side_symbol(&mut self, label: &str) -> String {
+        if let Some(half) = half_of_full(label) {
+            return self.punctuate(half);
+        }
+        let mut chars = label.chars();
+        if let (Some(c), None) = (chars.next(), chars.next())
+            && c.is_ascii()
+        {
+            self.engine.note_passthrough(c);
+        }
+        label.to_owned()
     }
 
     /// 九宫格左侧栏点选一个拼音音节。

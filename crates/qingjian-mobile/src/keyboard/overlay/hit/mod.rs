@@ -137,7 +137,11 @@ impl MobileKeyboard {
             PanelHit::CommitItem(item) => {
                 match self.panel {
                     ActivePanel::Catalog { kind, locked, .. } => {
-                        record_catalog_use(self.session.user_dir(), &item);
+                        let symbols_pinned = kind == CatalogKind::Symbols
+                            && (self.pin_common_symbols || !self.custom_common_symbols.is_empty());
+                        if !symbols_pinned {
+                            record_catalog_use(self.session.user_dir(), &item);
+                        }
                         if kind == CatalogKind::Symbols {
                             commands.extend(self.session.commit_symbol(&item));
                             if !locked {

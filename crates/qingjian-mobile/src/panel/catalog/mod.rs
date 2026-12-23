@@ -26,13 +26,28 @@ pub fn catalog_category_names(kind: CatalogKind) -> Vec<&'static str> {
 }
 
 /// 取出指定分组、指定分类下标的全部条目文本。
+///
+/// 符号面板的「常用」（#1198）：
+/// - 配置了 `custom_common_symbols` 时固定展示自定义顺序；
+/// - 未自定义但开启 `pin_common_symbols` 时固定展示内置默认顺序（忽略使用历史）；
+/// - 否则按使用历史动态排布。
 pub fn catalog_items(
     kind: CatalogKind,
     category_idx: usize,
     user_dir: Option<&Path>,
+    custom_common_symbols: &[String],
+    pin_common_symbols: bool,
 ) -> Vec<String> {
     let group = kind.to_panel_group();
     if category_idx == 0 {
+        if kind == CatalogKind::Symbols {
+            if !custom_common_symbols.is_empty() {
+                return custom_common_symbols.to_vec();
+            }
+            if pin_common_symbols {
+                return common_items(group, &[]);
+            }
+        }
         let uses = user_dir
             .map(|dir| PanelUsage::open(dir).uses().to_vec())
             .unwrap_or_default();

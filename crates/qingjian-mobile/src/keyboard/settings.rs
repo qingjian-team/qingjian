@@ -200,6 +200,37 @@ impl MobileKeyboard {
         self.toolbar_scroll_px = 0.0;
     }
 
+    /// 配置九宫格左侧自定义标点（#1017）与符号面板「常用」自定义/固定顺序（#1198）。
+    pub fn set_symbol_prefs(
+        &mut self,
+        nine_key_punct: Vec<String>,
+        common_symbols: Vec<String>,
+        pin_common_symbols: bool,
+    ) {
+        let side_changed = self.layout_spec.nine_key_punct != nine_key_punct;
+        if side_changed {
+            self.layout_spec.nine_key_punct = nine_key_punct;
+            self.side_scroll_px = 0.0;
+            self.rebuild_layout();
+        }
+        let catalog_changed = self.custom_common_symbols != common_symbols
+            || self.pin_common_symbols != pin_common_symbols;
+        if catalog_changed {
+            self.custom_common_symbols = common_symbols;
+            self.pin_common_symbols = pin_common_symbols;
+            if matches!(
+                self.panel,
+                ActivePanel::Catalog {
+                    kind: crate::panel::CatalogKind::Symbols,
+                    ..
+                }
+            ) {
+                self.refresh_panel_data();
+                self.surface.invalidate();
+            }
+        }
+    }
+
     /// 当前定制工具栏列表只读引用。
     pub fn toolbar_tools(&self) -> &[ToolbarTool] {
         &self.toolbar_tools

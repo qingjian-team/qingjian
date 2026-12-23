@@ -32,7 +32,10 @@ pub use layout::{
     CandidateSlot, KeyAction, KeySlot, KeyStyle, KeyboardLayout, KeyboardMode, LayoutSpec,
     STRIP_HEIGHT_PT, SideSlot, SurfaceMetrics, ThumbSide,
 };
-pub use panel::{ActivePanel, CatalogKind, QuickToggles, ToolbarAction, ToolbarTool};
+pub use panel::{
+    ActivePanel, CatalogKind, MAX_COMMON_SYMBOL_ITEMS, MAX_NINE_KEY_PUNCT_ITEMS, QuickToggles,
+    ToolbarAction, ToolbarTool, parse_symbol_list, symbol_presets_json,
+};
 pub use session::{
     CursorDirection, DisplayCandidate, EditAction, InputLanguage, InputSession, MobileOptions,
     ShellCommand, assemble_mobile_engine,

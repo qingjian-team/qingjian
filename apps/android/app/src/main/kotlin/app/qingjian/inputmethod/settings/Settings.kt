@@ -73,6 +73,12 @@ data class Settings(
     val enterSendsMessage: Boolean,
     /** 全键盘底排空格右侧是否显示句号键（缺省开；关掉后宽度并入空格减少误触，#1370）。 */
     val showPeriodKey: Boolean,
+    /** 九宫格左侧栏自定义标点（JSON 字符串数组；空表示用内置默认，#1017）。 */
+    val nineKeyPunct: String?,
+    /** 符号面板「常用」自定义列表（JSON 字符串数组；空表示用内置或自动常用，#1198）。 */
+    val commonSymbols: String?,
+    /** 固定符号面板「常用」顺序，不随点击重排（#1198）。 */
+    val pinCommonSymbols: Boolean,
     /** 双拼方案（Core 的方案名，同 PC 的 `[general] shuangpin`），键盘选「双拼」时用。 */
     val shuangpinScheme: String,
     /** 双拼的 preedit 显示敲的键，不展开成全拼（同 PC 的 `shuangpin_raw_preedit`）。 */
@@ -152,6 +158,9 @@ data class Settings(
         const val KEY_ARRANGEMENT = "arrangement"
         const val KEY_ENTER_SENDS_MESSAGE = "enter_sends_message"
         const val KEY_SHOW_PERIOD_KEY = "show_period_key"
+        const val KEY_NINE_KEY_PUNCT = "nine_key_punct"
+        const val KEY_COMMON_SYMBOLS = "common_symbols"
+        const val KEY_PIN_COMMON_SYMBOLS = "pin_common_symbols"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
         const val KEY_SHUANGPIN_RAW = "shuangpin_raw_preedit"
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
@@ -247,6 +256,9 @@ data class Settings(
                     ?: Arrangement.STANDARD,
                 enterSendsMessage = prefs.getBoolean(KEY_ENTER_SENDS_MESSAGE, false),
                 showPeriodKey = prefs.getBoolean(KEY_SHOW_PERIOD_KEY, true),
+                nineKeyPunct = prefs.getString(KEY_NINE_KEY_PUNCT, null),
+                commonSymbols = prefs.getString(KEY_COMMON_SYMBOLS, null),
+                pinCommonSymbols = prefs.getBoolean(KEY_PIN_COMMON_SYMBOLS, false),
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),

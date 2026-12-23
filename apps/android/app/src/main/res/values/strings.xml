@@ -276,6 +276,32 @@
     <string name="show_period_key_note">全键盘空格右侧放句号键；关掉后空格变宽，减少误触</string>
     <string name="enter_sends_message_title">回车键发送消息</string>
     <string name="enter_sends_message_note">聊天框里回车键写「发送」，按下就发出去，按住换行</string>
+    <string name="nine_key_punct_title">九宫格左侧标点</string>
+    <string name="nine_key_punct_note">放哪些标点、按什么顺序</string>
+    <string name="nine_key_punct_intro">前 4 个直接显示，其余在左侧栏上下滑动；关掉「中文用全角标点」时，逗号、句号等显示成半角</string>
+    <string name="common_symbols_title">常用符号</string>
+    <string name="common_symbols_note">符号面板「常用」里放哪些、按什么顺序</string>
+    <string name="common_symbols_intro">改过之后「常用」只放这里的符号，按这里的顺序，不再按使用次数排</string>
+    <string name="pin_common_symbols_title">固定常用符号顺序</string>
+    <string name="pin_common_symbols_note">「常用」不再按使用次数排，位置不变</string>
+    <string name="pin_common_symbols_custom_note">自定义了符号时总是固定</string>
+    <string name="symbol_list_current_nine_key">当前标点（%1$d/%2$d）</string>
+    <string name="symbol_list_current_common">当前常用符号（%1$d/%2$d）</string>
+    <string name="symbol_list_quick_add">快捷添加</string>
+    <string name="symbol_list_add_custom">添加自定义符号</string>
+    <string name="symbol_list_add_custom_note">可一次输入多个，用空格分隔</string>
+    <string name="symbol_list_add_hint">如 ~ —— 【】 →</string>
+    <string name="symbol_list_add_button">添加</string>
+    <string name="symbol_list_already_exists">这些符号已在列表里，或已达上限</string>
+    <string name="symbol_list_reset">恢复默认</string>
+    <string name="symbol_list_reset_note">清掉自己排的列表，回到默认</string>
+    <string name="symbol_list_move_up">上移</string>
+    <string name="symbol_list_move_down">下移</string>
+    <string name="symbol_list_remove">移除</string>
+    <string name="symbol_summary_default">默认</string>
+    <string name="symbol_summary_auto">自动</string>
+    <string name="symbol_summary_pinned">固定顺序</string>
+    <string name="symbol_summary_custom_count">自定义 %1$d 个</string>
 
     <string name="tab_vocabulary">生词本</string>
 

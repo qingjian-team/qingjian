@@ -255,6 +255,51 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetToolba
     });
 }
 
+/// 同步九宫格左侧自定义标点（#1017）与符号面板「常用」自定义列表/固定顺序开关（#1198）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetSymbolPrefs<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    nine_key_punct: JString<'local>,
+    common_symbols: JString<'local>,
+    pin_common_symbols: jboolean,
+) {
+    let nk_str = if nine_key_punct.is_null() {
+        None
+    } else {
+        env.get_string(&nine_key_punct).ok().map(String::from)
+    };
+    let common_str = if common_symbols.is_null() {
+        None
+    } else {
+        env.get_string(&common_symbols).ok().map(String::from)
+    };
+    let nk = qingjian_mobile::parse_symbol_list(
+        nk_str.as_deref(),
+        qingjian_mobile::MAX_NINE_KEY_PUNCT_ITEMS,
+    );
+    let common = qingjian_mobile::parse_symbol_list(
+        common_str.as_deref(),
+        qingjian_mobile::MAX_COMMON_SYMBOL_ITEMS,
+    );
+    let _ = with_handle(handle, |h| {
+        h.keyboard
+            .set_symbol_prefs(nk, common, pin_common_symbols == JNI_TRUE);
+    });
+}
+
+/// 符号自定义页的缺省内容、快捷添加候选与上限（JSON）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_symbolPresetsJson<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jni::sys::jstring {
+    env.new_string(qingjian_mobile::symbol_presets_json())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
 /// 同步功能面板「键盘设置」就地开关状态（震动 / 气泡 / 全面屏适配 / 保留中文）。
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]

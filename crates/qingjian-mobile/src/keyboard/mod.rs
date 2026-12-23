@@ -119,6 +119,12 @@ pub struct MobileKeyboard {
     /// 当前目录面板缓存条目列表（符号 / Emoji 分类内容）。
     catalog_cache: Vec<String>,
 
+    /// 用户自定义的符号面板「常用」列表（非空时固定顺序，不再随点击重排，#1198）。
+    custom_common_symbols: Vec<String>,
+
+    /// 固定符号面板「常用」顺序（为 true 时即使未自定义列表也保持内置固定顺序，#1198）。
+    pin_common_symbols: bool,
+
     /// 剪贴板与常用语面板缓存数据（打开面板或宿主通知变化时按需加载）。
     clipboard_cache: ClipboardData,
 
@@ -293,6 +299,8 @@ impl MobileKeyboard {
             candidates_dirty: true,
             panel: ActivePanel::None,
             catalog_cache: Vec::new(),
+            custom_common_symbols: Vec::new(),
+            pin_common_symbols: false,
             clipboard_cache: ClipboardData::default(),
             panel_drag: None,
             strip_button_pointer: None,
@@ -383,6 +391,11 @@ impl MobileKeyboard {
     /// 当前覆盖面板只读引用。
     pub fn active_panel(&self) -> &ActivePanel {
         &self.panel
+    }
+
+    /// 当前目录面板（符号 / 表情）已加载条目快照。
+    pub fn catalog_items(&self) -> &[String] {
+        &self.catalog_cache
     }
 
     /// 当前打开的长按选择气泡只读引用（供测试与无障碍检查）。

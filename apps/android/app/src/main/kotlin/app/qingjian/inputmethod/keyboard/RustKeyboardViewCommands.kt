@@ -149,6 +149,12 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
     Native.mobileSetCodeHighlight(h, current.codeHighlight)
     Native.mobileSetTraditional(h, current.traditional)
     Native.mobileSetToolbar(h, ToolbarTool.format(current.toolbar))
+    Native.mobileSetSymbolPrefs(
+        h,
+        current.nineKeyPunct,
+        current.commonSymbols,
+        current.pinCommonSymbols,
+    )
     Native.mobileSetQuickToggles(
         h,
         current.haptic,
