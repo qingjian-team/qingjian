@@ -6,10 +6,12 @@
 
 use qingjian_platform::protocol::KeyEvent;
 use windows::Win32::Foundation::LPARAM;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DELETE, VK_TAB};
 use windows::Win32::UI::TextServices::ITfContext;
 use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::Ref;
 
+use crate::com::key::event::is_nav;
 use crate::com::log::log;
 use crate::com::service::TextService_Impl;
 use crate::com::service::next::Next;
@@ -52,6 +54,10 @@ impl TextService_Impl {
         self.last_passthrough_key.set(Some(stamp));
         if passthrough_native(&next) {
             log("digit or punctuation passthrough: releasing key to app in OnTestKeyDown");
+            // 应用自己插入的字也算刚上屏：紧接着的空格、退格、方向键才会报给 Server，数字后的 `.` 靠它判断
+            if let Some(c) = event.character {
+                self.shared.note_committed(c.encode_utf8(&mut [0; 4]));
+            }
             return Some(false);
         }
         *self.pending_preflight.borrow_mut() = Some(next);
@@ -70,6 +76,15 @@ pub(super) fn is_direct_key(event: &KeyEvent) -> bool {
         && event
             .character
             .is_some_and(|c| c.is_ascii_digit() || c.is_ascii_punctuation())
+}
+
+/// 会把光标挪离数字的键（方向键、翻页、Home / End、Tab、Delete）。只在刚打完数字时报给 Server：
+/// 补成对符号时本输入法自己会模拟方向键，那时前面是符号，不会报。
+pub(super) fn moves_caret(event: &KeyEvent) -> bool {
+    !event.modifiers.has_command_key()
+        && (is_nav(event.virtual_key)
+            || event.virtual_key == u32::from(VK_TAB.0)
+            || event.virtual_key == u32::from(VK_DELETE.0))
 }
 
 /// Server 回的结果能否在 Test 阶段直接放行（不吃、不 InsertText）。

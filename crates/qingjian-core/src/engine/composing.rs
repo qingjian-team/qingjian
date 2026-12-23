@@ -67,6 +67,7 @@ impl Engine {
     /// 上次断开之后有过上屏才往输入日志记一条 `break`，连着失焦几次只记一次。
     pub fn break_chain(&mut self) {
         self.chain.reset();
+        self.punctuation.note_caret_moved();
         self.punctuation.pairs().clear();
         self.recent_commits.clear();
         self.flush_passthrough();
@@ -77,6 +78,12 @@ impl Engine {
                 app: self.application.clone(),
             });
         }
+    }
+
+    /// 壳告知没在组句时按了会挪光标的键（方向键、Tab 等）：之后的 `.` 不再当作跟在数字后面。
+    /// 只管标点，上屏链与成对符号不受影响。
+    pub fn note_caret_moved(&mut self) {
+        self.punctuation.note_caret_moved();
     }
 
     /// 壳告知正在输入的应用（macOS bundle identifier / Windows exe 名），写进输入日志；不知道就给 `None`。
@@ -153,6 +160,7 @@ impl Engine {
     /// 删得比记着的几次上屏加起来还多说明在改别处，全忘掉。
     pub fn note_backspace(&mut self) {
         self.chain.clear_code_words();
+        self.punctuation.note_backspace();
         self.history.pop_char();
         let Some(commit) = self
             .recent_commits

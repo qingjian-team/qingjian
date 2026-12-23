@@ -46,8 +46,8 @@ pub struct Punctuation {
     /// 下一个 `'` 是左引号。
     single_quote_open: bool,
 
-    /// 上一个上屏字符是 ASCII 数字：`3.14` 里的 `.` 保持半角。
-    after_digit: bool,
+    /// 光标前紧挨着几个 ASCII 数字；不为零时 `.` 保持半角（`3.14`）。
+    digits_before: usize,
 
     /// 补过、还没跳过的右半边。
     pairs: Pairs,
@@ -56,7 +56,11 @@ pub struct Punctuation {
 impl Punctuation {
     /// 半角字符对应的全角标点；不需要转换的返回 `None`，壳把原字符交给应用。
     pub fn convert(&mut self, c: char) -> Option<&'static str> {
-        let after_digit = std::mem::replace(&mut self.after_digit, false);
+        // 数字自己不转换，接着由 `note_passthrough` 续上计数；别的字符都把它断开
+        let after_digit = self.digits_before > 0;
+        if !c.is_ascii_digit() {
+            self.digits_before = 0;
+        }
         let converted = match c {
             ',' => "，",
             '.' if after_digit => return None,
@@ -96,14 +100,34 @@ impl Punctuation {
 
     /// 壳把没有转换的字符原样交给应用后调用，用来记住「刚打了数字」。
     pub fn note_passthrough(&mut self, c: char) {
-        self.after_digit = c.is_ascii_digit();
+        self.count_digits(c.encode_utf8(&mut [0; 4]));
         self.pairs.note_typed();
     }
 
     /// 有文本上屏后调用（候选、拼音、英文词），数字状态按最后一个字符更新。
     pub fn note_committed(&mut self, text: &str) {
-        self.after_digit = text.chars().last().is_some_and(|c| c.is_ascii_digit());
+        self.count_digits(text);
         self.pairs.note_typed();
+    }
+
+    /// 光标前删掉了一个字符：删完还是数字才接着算，再往前是什么不知道就当不是。
+    pub fn note_backspace(&mut self) {
+        self.digits_before = self.digits_before.saturating_sub(1);
+    }
+
+    /// 光标离开了刚才的位置（方向键、换输入框、切应用）：不知道前面是不是数字，当作不是。
+    pub fn note_caret_moved(&mut self) {
+        self.digits_before = 0;
+    }
+
+    /// 光标前又多了 `text`：数它末尾连着的数字，整段都是数字时接在原来的后面。
+    fn count_digits(&mut self, text: &str) {
+        let tail = text.bytes().rev().take_while(u8::is_ascii_digit).count();
+        self.digits_before = if tail == text.len() {
+            self.digits_before + tail
+        } else {
+            tail
+        };
     }
 
     /// 成对符号的记录，见 [`Pairs`]。
@@ -179,7 +203,39 @@ mod tests {
         assert_eq!(p.convert('.'), Some("。"));
     }
 
-    /// `converts` 与 `convert` 能转的字符集合一致（`after_digit` 的 `.` 除外，那是状态决定的）。
+    /// 数字后隔了空格、换行或挪了光标，`.` 就是句号；退格后按剩下的数字算。
+    #[test]
+    fn period_is_full_width_once_the_digit_is_no_longer_before_the_caret() {
+        // 壳对每个直通字符先问 `convert` 再 `note_passthrough`
+        fn typed(p: &mut Punctuation, text: &str) {
+            for c in text.chars() {
+                assert_eq!(p.convert(c), None);
+                p.note_passthrough(c);
+            }
+        }
+        for gap in [" ", "  ", "\n"] {
+            let mut p = Punctuation::default();
+            typed(&mut p, "3");
+            typed(&mut p, gap);
+            assert_eq!(p.convert('.'), Some("。"), "{gap:?}");
+        }
+        let mut p = Punctuation::default();
+        typed(&mut p, "3");
+        p.note_caret_moved();
+        assert_eq!(p.convert('.'), Some("。"));
+
+        typed(&mut p, "35");
+        p.note_backspace();
+        assert_eq!(p.convert('.'), None);
+        typed(&mut p, "3");
+        p.note_backspace();
+        assert_eq!(p.convert('.'), Some("。"));
+        p.note_committed("第12");
+        p.note_backspace();
+        assert_eq!(p.convert('.'), None);
+    }
+
+    /// `converts` 与 `convert` 能转的字符集合一致（数字后的 `.` 除外，那是状态决定的）。
     #[test]
     fn converts_covers_exactly_the_convertible_characters() {
         for c in ('\t'..='~').filter(char::is_ascii_graphic) {

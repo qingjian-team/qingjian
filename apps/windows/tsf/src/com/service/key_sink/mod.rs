@@ -17,7 +17,7 @@ use windows::core::{BOOL, GUID, Ref, Result};
 use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyOutcome};
 
-use self::preflight::{message_stamp, passthrough_native};
+use self::preflight::{message_stamp, moves_caret, passthrough_native};
 use super::TextService_Impl;
 use super::next::Next;
 use crate::client::KeyReply;
@@ -340,7 +340,8 @@ impl TextService_Impl {
             || self.shared.translating()
             || !self.shared.has_recent_commits()
             || self.would_eat(&event)
-            || !should_preflight_passthrough(&event)
+            || !(should_preflight_passthrough(&event)
+                || self.shared.after_digit() && moves_caret(&event))
         {
             return None;
         }

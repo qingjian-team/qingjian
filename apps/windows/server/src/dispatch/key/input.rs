@@ -306,6 +306,8 @@ impl Router {
             if event.virtual_key == codes::RETURN {
                 // 回车交给应用：文本流里是一个段落边界（macOS 壳同样记）
                 self.engine.note_passthrough('\n');
+            } else if codes::moves_caret(event.virtual_key) {
+                self.engine.note_caret_moved();
             }
             return Effect::Passthrough;
         }

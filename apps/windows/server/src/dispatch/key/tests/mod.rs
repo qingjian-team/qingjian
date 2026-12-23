@@ -319,6 +319,34 @@ fn digit_then_composition_resets_decimal_point_state() {
     let result = key(&mut router, 0xBE, Some('.'), normal);
     assert_eq!(result.1.as_deref(), Some("你。"));
 }
+/// 数字后的 `.` 只在光标前确实是数字时保持半角：隔了空格、回车或挪了光标就是句号，退格后看剩下的。
+#[test]
+fn period_after_digit_needs_the_digit_right_before_the_caret() {
+    let normal = KeyModifiers::default();
+    let digit = |router: &mut Router, c: char| key(router, c as u32, Some(c), normal);
+    let period = |router: &mut Router| key(router, 0xBE, Some('.'), normal);
+    let mut router = router(5);
+    digit(&mut router, '3');
+    assert_eq!(period(&mut router).0, KeyOutcome::Passthrough);
+    for (code, character) in [
+        (0x20, Some(' ')),
+        (0x0D, None),
+        (0x09, None),
+        (0x25, None),
+        (0x24, None),
+    ] {
+        digit(&mut router, '3');
+        assert_eq!(
+            key(&mut router, code, character, normal).0,
+            KeyOutcome::Passthrough
+        );
+        assert_eq!(period(&mut router).1.as_deref(), Some("。"), "{code:#x}");
+    }
+    digit(&mut router, '3');
+    digit(&mut router, '5');
+    key(&mut router, 0x08, None, normal);
+    assert_eq!(period(&mut router).0, KeyOutcome::Passthrough);
+}
 /// `[general] punct_commits` 关着（缺省）：组句中的标点进英文直输段，不上屏候选；打开后上屏候选再补标点。
 #[test]
 fn punct_commits_off_keeps_punctuation_in_raw_segment() {

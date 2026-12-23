@@ -55,6 +55,7 @@ impl QingjianInputController {
                 || selector == sel!(moveToRightEndOfLine:)
                 || selector == sel!(pageUp:)
                 || selector == sel!(pageDown:)
+                || selector == sel!(insertTab:)
             {
                 host::with(|h| h.engine.break_chain());
             } else if selector == sel!(insertNewline:) {

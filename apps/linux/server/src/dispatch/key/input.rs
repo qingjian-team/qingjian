@@ -183,6 +183,8 @@ impl Router {
                 self.engine.note_passthrough('\n');
             } else if event.virtual_key == codes::DELETE {
                 self.engine.break_chain();
+            } else if codes::moves_caret(event.virtual_key) {
+                self.engine.note_caret_moved();
             }
             return Effect::Passthrough;
         }

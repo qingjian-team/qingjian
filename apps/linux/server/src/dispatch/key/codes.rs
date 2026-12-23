@@ -20,6 +20,14 @@ pub(crate) const UP: u32 = 0x26;
 pub(crate) const RIGHT: u32 = 0x27;
 pub(crate) const DOWN: u32 = 0x28;
 
+/// 没在组句时会让光标离开原处的功能键：方向键、翻页、Home / End、Tab 与向后删除。
+pub(crate) fn moves_caret(vk: u32) -> bool {
+    matches!(
+        vk,
+        TAB | PRIOR | NEXT | END | HOME | LEFT | UP | RIGHT | DOWN | DELETE
+    )
+}
+
 /// 翻页键对 `(上一页, 下一页)`：返回 -1 / +1。
 pub(crate) fn page_key(event: &KeyEvent, page_keys: (char, char)) -> Option<isize> {
     let c = event.character?;

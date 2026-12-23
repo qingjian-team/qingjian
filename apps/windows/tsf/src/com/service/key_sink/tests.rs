@@ -4,7 +4,7 @@ use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{KeyEvent, KeyModifiers};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_RETURN, VK_SPACE};
 
-use super::preflight::{is_direct_key, passthrough_native};
+use super::preflight::{is_direct_key, moves_caret, passthrough_native};
 use super::{
     eats_key, eats_without_server, guard_backspace, passthrough_digit_to_app, pronounce_key,
     should_preflight_passthrough, should_preflight_syllable_jump,
@@ -355,4 +355,7 @@ fn passthrough_context_keys_preflight_outside_composition() {
     assert!(!should_preflight_passthrough(&english_upper));
     assert!(!should_preflight_passthrough(&ctrl_space));
     assert!(!should_preflight_passthrough(&left));
+    // 方向键只在刚打完数字时另外报
+    assert!(moves_caret(&left));
+    assert!(!moves_caret(&space));
 }

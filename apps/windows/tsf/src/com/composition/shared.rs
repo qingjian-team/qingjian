@@ -109,6 +109,9 @@ pub(crate) struct Shared {
     /// 大于 0 时，组句外的空格 / 回车 / 退格 / Shift 大写会先通知 Server 同步上下文，再把键放行给应用。
     recent_commit_chars: Cell<usize>,
 
+    /// 见 [`Self::after_digit`]。
+    after_digit: Cell<bool>,
+
     /// 组句被应用强行终止过：拼音已成普通文本，但 Server 的缓冲还在，下次说话前先让它清空。
     server_stale: Cell<bool>,
 
@@ -172,6 +175,7 @@ impl Shared {
             translating: Cell::new(false),
             last_context: RefCell::new(None),
             recent_commit_chars: Cell::new(0),
+            after_digit: Cell::new(false),
             server_stale: Cell::new(false),
             foreground: Cell::new(false),
             injected_shift: Cell::new(0),
@@ -546,7 +550,14 @@ impl Shared {
         if added > 0 {
             let next = self.recent_commit_chars.get().saturating_add(added).min(64);
             self.recent_commit_chars.set(next);
+            self.after_digit
+                .set(text.ends_with(|c: char| c.is_ascii_digit()));
         }
+    }
+
+    /// 最近交给应用的最后一个字是数字，之后还没敲过空格、回车或挪过光标。
+    pub(crate) fn after_digit(&self) -> bool {
+        self.after_digit.get()
     }
 
     pub(crate) fn has_recent_commits(&self) -> bool {
@@ -562,6 +573,7 @@ impl Shared {
     /// 组句外敲了空格 / 回车 / Shift 大写，已把上下文断开同步给 Server，后续连按不再发 IPC。
     pub(crate) fn clear_recent_commits(&self) {
         self.recent_commit_chars.set(0);
+        self.after_digit.set(false);
     }
 
     /// 清掉一切本地组句状态，不碰文档。

@@ -1,5 +1,6 @@
 //! 数字缺席、直输、英文候选与小键盘的实际上屏结果。
 use super::support::{compose, key, router};
+use crate::dispatch::Router;
 use qingjian_platform::protocol::{KeyModifiers, KeyOutcome};
 
 #[test]
@@ -262,4 +263,32 @@ fn configurable_separator_key_maps_to_core_separator_and_can_be_disabled() {
     let (outcome, commit, _) = key(&mut r, 0xDE, Some('\''), normal);
     assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
     assert_eq!(r.engine.composition().text(), "umu'");
+}
+/// 数字后的 `.` 只在光标前确实是数字时保持半角：隔了空格、回车或挪了光标就是句号，退格后看剩下的。
+#[test]
+fn period_after_digit_needs_the_digit_right_before_the_caret() {
+    let normal = KeyModifiers::default();
+    let digit = |router: &mut Router, c: char| key(router, c as u32, Some(c), normal);
+    let period = |router: &mut Router| key(router, 0xBE, Some('.'), normal);
+    let mut router = router(5);
+    digit(&mut router, '3');
+    assert_eq!(period(&mut router).0, KeyOutcome::Passthrough);
+    for (code, character) in [
+        (0x20, Some(' ')),
+        (0x0D, None),
+        (0x09, None),
+        (0x25, None),
+        (0x24, None),
+    ] {
+        digit(&mut router, '3');
+        assert_eq!(
+            key(&mut router, code, character, normal).0,
+            KeyOutcome::Passthrough
+        );
+        assert_eq!(period(&mut router).1.as_deref(), Some("。"), "{code:#x}");
+    }
+    digit(&mut router, '3');
+    digit(&mut router, '5');
+    key(&mut router, 0x08, None, normal);
+    assert_eq!(period(&mut router).0, KeyOutcome::Passthrough);
 }
