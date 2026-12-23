@@ -1,16 +1,16 @@
 //! 粘贴回原来的程序：写剪贴板，等面板藏好后把原程序切回前台，再模拟 ⌘V。
-//! 模拟按键要「辅助功能」权限：没给时第一次会弹系统的授权提示，这次内容仍留在剪贴板上，用户自己按 ⌘V 也行。
+//! 模拟按键要系统允许控制原来的程序：没允许时系统会弹授权提示，这次内容仍留在剪贴板上，用户自己按 ⌘V 也行。
 
 use std::ptr;
 use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
-use objc2_foundation::{NSDictionary, NSNumber, NSString};
 
+use super::accessibility::may_control_or_ask;
 use super::ffi::{
-    AXIsProcessTrustedWithOptions, CFRelease, CGEventCreateKeyboardEvent, CGEventPost,
-    CGEventSetFlags, FLAG_COMMAND, HID_EVENT_TAP, kAXTrustedCheckOptionPrompt,
+    CFRelease, CGEventCreateKeyboardEvent, CGEventPost, CGEventSetFlags, FLAG_COMMAND,
+    SESSION_EVENT_TAP,
 };
 use super::keycode;
 use super::pasteboard::write_payload;
@@ -53,14 +53,11 @@ fn bring_to_front(target: isize) -> bool {
     false
 }
 
-/// 有没有辅助功能权限；没有时让系统弹授权提示（系统自己记着弹过没有，不会每次都弹）。
-fn may_send_keys() -> bool {
-    // SAFETY: 系统定义的常量字符串，与 NSString 免费桥接。
-    let key: &NSString = unsafe { &*kAXTrustedCheckOptionPrompt.cast::<NSString>() };
-    let options = NSDictionary::from_slices(&[key], &[&*NSNumber::new_bool(true)]);
-    let options = Retained::as_ptr(&options).cast();
-    // SAFETY: 字典在调用期间有效，键值都是 CF 能读的类型。
-    unsafe { AXIsProcessTrustedWithOptions(options) }
+/// 程序的 bundle identifier；已经退出或没有时为 `None`。
+fn bundle_identifier(target: isize) -> Option<String> {
+    let pid = i32::try_from(target).ok()?;
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    Some(app.bundleIdentifier()?.to_string())
 }
 
 fn send_command_v() {
@@ -73,7 +70,7 @@ fn send_command_v() {
                 return;
             }
             CGEventSetFlags(event, FLAG_COMMAND);
-            CGEventPost(HID_EVENT_TAP, event);
+            CGEventPost(SESSION_EVENT_TAP, event);
             CFRelease(event);
         }
     }
@@ -86,8 +83,12 @@ pub fn paste(payload: Payload, target: isize) {
         if !bring_to_front(target) {
             return;
         }
-        if !may_send_keys() {
-            tracing::warn!("no accessibility permission, content left on the clipboard");
+        let app = bundle_identifier(target);
+        if !may_control_or_ask(app.as_deref()) {
+            tracing::warn!(
+                app = app.as_deref().unwrap_or("-"),
+                "not allowed to control this app, content left on the clipboard"
+            );
             return;
         }
         std::thread::sleep(FOCUS_DELAY);

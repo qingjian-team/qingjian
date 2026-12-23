@@ -137,6 +137,9 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   退格删一对：系统自带的记事本这类应用没组句时不把退格交给 TIP（`OnTestKeyDown` 收不到），所以刚补完时临时登记一个退格保留键（`GUID_PAIR_BACKSPACE`），按下别的键就撤掉。
 - 两个桌面平台挪光标都是异步的：发出的左移 250 ms 内敲右半边直接当跳过，免得读到旧光标又插一个；读不到光标后文时退格只在补完 2 秒内删两边，防光标已被鼠标挪走。
 - macOS（`imk/controller/pairing.rs`、`imk/synthetic.rs`）要「辅助功能」权限，缺省关、用户打开时才申请，未授权时不补右半边。
+  - 查授权要带上当前应用的 bundle identifier（`imk/accessibility.rs`）：macOS 27.3 起可以只允许几个应用，不带目标的 `AXIsProcessTrusted` 只表示「至少允许了一个」。
+  - 合成按键投到 `kCGSessionEventTap`；`kCGHIDEventTap` 要整体授权。
+  - 剪贴板的自动粘贴（`system/macos/{accessibility,paste}.rs`）是同样的规则，改一边时看另一边。
 
 **越南语**（`vietnamese/`，Simple Telex）
 

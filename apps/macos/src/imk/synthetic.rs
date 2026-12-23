@@ -2,7 +2,7 @@
 //!
 //! macOS 的 `IMKTextInput` 没有设置光标位置的接口，且微信、终端等客户端会忽略 `insertText:` 的
 //! `replacementRange`，因此统一由 `CGEventPost` 发方向键 / Forward Delete。
-//! 投递需要系统的「辅助功能 / 发送事件」权限（`CGPreflightPostEventAccess`）；未授权时绝不补全右半边。
+//! 投递要系统的「辅助功能」授权（[`super::accessibility`]），由调用方先查，没授权就不发。
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -35,8 +35,6 @@ const PENDING_TTL: Duration = Duration::from_millis(250);
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
-    fn CGPreflightPostEventAccess() -> bool;
-    fn CGRequestPostEventAccess() -> bool;
     fn CGEventSourceCreate(state_id: i32) -> *mut c_void;
     fn CGEventCreateKeyboardEvent(
         source: *mut c_void,
@@ -50,25 +48,7 @@ unsafe extern "C" {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
-    static kCFBooleanTrue: *const c_void;
-    static kCFTypeDictionaryKeyCallBacks: c_void;
-    static kCFTypeDictionaryValueCallBacks: c_void;
-    fn CFDictionaryCreate(
-        allocator: *const c_void,
-        keys: *const *const c_void,
-        values: *const *const c_void,
-        num_values: isize,
-        key_callbacks: *const c_void,
-        value_callbacks: *const c_void,
-    ) -> *const c_void;
     fn CFRelease(cf: *const c_void);
-}
-
-#[link(name = "ApplicationServices", kind = "framework")]
-unsafe extern "C" {
-    static kAXTrustedCheckOptionPrompt: *const c_void;
-    fn AXIsProcessTrusted() -> bool;
-    fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
 }
 
 #[derive(Default)]
@@ -126,54 +106,8 @@ thread_local! {
     static PENDING: RefCell<PendingKeys> = RefCell::new(PendingKeys::default());
 }
 
-/// 当前进程是否已有向会话投递合成按键的权限（系统「辅助功能」）。
-/// 优先查 `AXIsProcessTrusted()`：`CGPreflightPostEventAccess()` 在 macOS 上会按进程缓存首次结果，
-/// 用户勾选辅助功能后不重启输入法进程仍可能返回旧的 `false`。
-pub fn has_access() -> bool {
-    // SAFETY: 无参数查询，纯只读。
-    unsafe { AXIsProcessTrusted() || CGPreflightPostEventAccess() }
-}
-
-/// 向系统申请「辅助功能」权限并弹出系统引导对话框。
-/// 后台输入法进程调 `CGRequestPostEventAccess` 在现代 macOS 上常静默返回不弹窗，
-/// 改走 `AXIsProcessTrustedWithOptions({ kAXTrustedCheckOptionPrompt: true })` 才会弹出带「打开系统设置」的系统框。
-pub fn request_access() -> bool {
-    // SAFETY: 传入静态 CF 键/值指针构造单元素字典，并在返回后立即 CFRelease。
-    unsafe {
-        let key = kAXTrustedCheckOptionPrompt;
-        let value = kCFBooleanTrue;
-        let options = CFDictionaryCreate(
-            std::ptr::null(),
-            &key,
-            &value,
-            1,
-            &kCFTypeDictionaryKeyCallBacks,
-            &kCFTypeDictionaryValueCallBacks,
-        );
-        let ax_trusted = AXIsProcessTrustedWithOptions(options);
-        if !options.is_null() {
-            CFRelease(options);
-        }
-        let post_event = if ax_trusted {
-            true
-        } else {
-            // 同步补登记一次 PostEvent 记录，确保设置页里能直接看到青简条目。
-            CGRequestPostEventAccess()
-        };
-        tracing::info!(
-            ax_trusted,
-            post_event,
-            "requested macOS Accessibility access for paired punctuation"
-        );
-        ax_trusted || post_event
-    }
-}
-
-/// 向当前登录会话投递一次无修饰键的按下与抬起；没权限返回 `false`。
+/// 向当前登录会话投递一次无修饰键的按下与抬起；事件建不出来返回 `false`。
 pub fn post_key(key_code: u16) -> bool {
-    if !has_access() {
-        return false;
-    }
     // SAFETY: CoreGraphics 创建的 CF 对象在函数末尾成对释放；flags 清零避免按住 Shift 时变成选区。
     unsafe {
         let source = CGEventSourceCreate(EVENT_SOURCE_STATE_PRIVATE);

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use qingjian_core::punctuation::PairEdit;
 
 use super::{QingjianInputController, TextClient, host};
-use crate::imk::synthetic;
+use crate::imk::{accessibility, synthetic};
 
 /// 避免每次敲标点重复刷「未获辅助功能权限」日志；授权通过后再清回 `false`。
 static NO_ACCESS_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -23,11 +23,15 @@ thread_local! {
 
 impl QingjianInputController {
     /// 在 `text` 上屏前套用成对符号规则：返回 `true` 表示已经完成插入或跳过，调用方不再照常上屏。
-    /// 没有系统「辅助功能 / 发送事件」权限时不补全右半边，避免光标停在右半边外。
+    /// 系统不允许向当前应用发按键时不补全右半边，避免光标停在右半边外。
     pub(super) fn apply_paired(&self, text: &str, english: bool, client: TextClient<'_>) -> bool {
-        if !synthetic::has_access() {
+        let app = client.bundle_identifier();
+        if !accessibility::may_control(app.as_deref()) {
             if !NO_ACCESS_LOGGED.swap(true, Ordering::Relaxed) {
-                tracing::info!("paired punctuation skipped: Accessibility access not granted");
+                tracing::info!(
+                    app = app.as_deref().unwrap_or("-"),
+                    "paired punctuation skipped: Accessibility access not granted for this app"
+                );
             }
             return false;
         }
@@ -71,7 +75,7 @@ impl QingjianInputController {
     /// - 读得到前后文：严格核对光标前后正是 `(opener, closer)` 再双删；
     /// - 读不到前后文（如终端）：仅在补全后的短窗口（[`BLIND_BACKSPACE_TTL`]）内信任配对栈双删，超时不盲删。
     pub(super) fn pair_backspace_forward_delete(&self, repeat: bool, client: TextClient<'_>) {
-        if repeat || !synthetic::has_access() {
+        if repeat || !accessibility::may_control(client.bundle_identifier().as_deref()) {
             return;
         }
         let Some((opener, closer)) = host::with(|h| h.engine.pair_backspace()).flatten() else {

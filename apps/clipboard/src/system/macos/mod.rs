@@ -1,5 +1,6 @@
 //! 和 macOS 打交道的部分：后台线程轮询剪贴板，主线程上收全局快捷键、挂菜单栏图标，读写系统剪贴板，粘贴回原来的程序，霓虹灯的窗口。
 
+mod accessibility;
 mod autostart;
 mod ffi;
 mod hotkey;

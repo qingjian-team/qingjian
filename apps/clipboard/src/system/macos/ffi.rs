@@ -1,6 +1,6 @@
 //! objc2 没有封装的几组 C 接口：Carbon 的全局快捷键、Core Graphics 的按键状态与模拟按键、辅助功能权限。
 
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 
 /// `EventHotKeyID`：注册时给的标识，按下时原样带回来。
 #[repr(C)]
@@ -34,11 +34,19 @@ pub const CONTROL_KEY: u32 = 1 << 12;
 /// `kCGEventSourceStateCombinedSessionState`：这个登录会话里所有键盘合起来的状态。
 pub const COMBINED_SESSION_STATE: i32 = 0;
 
-/// `kCGHIDEventTap`：从最底层发出，跟真按键走同一条路。
-pub const HID_EVENT_TAP: u32 = 0;
+/// `kCGSessionEventTap`：投到当前登录会话。macOS 27.3 上用户只允许控制几个应用时，从更底层的
+/// `kCGHIDEventTap` 发的按键到不了应用，从这里发的能到。
+pub const SESSION_EVENT_TAP: u32 = 1;
 
 /// `kCGEventFlagMaskCommand`。
 pub const FLAG_COMMAND: u64 = 1 << 20;
+
+/// `RTLD_DEFAULT`：在进程已加载的所有动态库里找符号。
+pub const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+
+unsafe extern "C" {
+    pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {

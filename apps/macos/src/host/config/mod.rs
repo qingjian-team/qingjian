@@ -31,8 +31,8 @@ impl Host {
             .applied_pair_punctuation
             .is_some_and(|(prev_zh, _)| pair.0 && !prev_zh);
         self.applied_pair_punctuation = Some(pair);
-        if newly_enabled && !crate::imk::synthetic::has_access() {
-            crate::imk::synthetic::request_access();
+        if newly_enabled {
+            crate::imk::accessibility::request_if_missing();
         }
         self.apply_custom_phrases(&config);
         self.reload_chinese_glossary_if_changed(force);
