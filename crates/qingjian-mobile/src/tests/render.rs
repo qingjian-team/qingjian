@@ -192,6 +192,20 @@ fn export_visual_previews() {
         kb.push_voice_level(level);
     }
     save(&mut kb, "15_voice_panel.png");
+
+    // 16) 墨岩浅色主题下长按字母键选择气泡（高亮格白字压深底，#1222）
+    kb.reset_session();
+    kb.set_appearance("slate", false);
+    let (gx, gy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'g', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 99,
+        phase: TouchPhase::Down,
+        x: gx,
+        y: gy,
+        time_ms: 5000,
+    });
+    let _ = kb.on_tick(5450);
+    save(&mut kb, "16_slate_light_choice_popup.png");
 }
 
 #[test]

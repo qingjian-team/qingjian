@@ -182,7 +182,9 @@ pub(in crate::surface) fn draw_choice_popup(
         if selected {
             canvas.fill_round_rect(rx, ry, rw, rh, item_radius, palette.pressed);
         }
-        let title_color = if item.fresh {
+        let title_color = if selected {
+            palette.on_pressed
+        } else if item.fresh {
             palette.fresh
         } else {
             palette.text
@@ -204,11 +206,16 @@ pub(in crate::surface) fn draw_choice_popup(
                 ry + (rh - tsz.height) * 0.5,
             );
         } else {
+            let note_color = if selected {
+                palette.on_pressed_gloss
+            } else {
+                palette.gloss
+            };
             let note_style = text_style(
                 11.5,
                 scale,
                 FontWeight::REGULAR,
-                palette.gloss,
+                note_color,
                 palette.text_gamma,
             );
             let nsz = painter.measure(&item.note, &note_style);

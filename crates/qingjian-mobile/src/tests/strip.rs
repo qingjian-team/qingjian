@@ -331,3 +331,47 @@ fn nine_key_backspace_all_keeps_chinese_period() {
     );
     assert_eq!(cmds, vec![ShellCommand::CommitText("。".to_owned())]);
 }
+
+/// 墨岩浅色的高亮底是深色：九宫格键按下时，主字母与数字角标都要是浅色（#1222）。
+#[test]
+fn pressed_nine_key_has_no_dark_text_on_dark_highlight() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    kb.set_appearance("slate", false);
+    kb.set_mode(KeyboardMode::NineKey);
+    let key = kb
+        .layout()
+        .keys
+        .iter()
+        .find(|k| matches!(k.action, KeyAction::NineKeyDigit('6')))
+        .expect("digit 6")
+        .clone();
+    let _ = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: key.x + key.width * 0.5,
+        y: key.y + key.height * 0.5,
+        time_ms: 10,
+    });
+    let _ = kb.render().expect("pressed render");
+    let bg = crate::theme::MobilePalette::from_theme_id("slate", false).pressed;
+    let sum = |r: u8, g: u8, b: u8| i32::from(r) + i32::from(g) + i32::from(b);
+    let (w, _) = kb.size();
+    let pixels = kb.pixels().expect("pixels");
+    let mut light_rows = std::collections::BTreeSet::new();
+    for y in (key.y + 4.0) as usize..(key.y + key.height - 4.0) as usize {
+        for x in (key.x + 4.0) as usize..(key.x + key.width - 4.0) as usize {
+            let at = (y * w as usize + x) * 4;
+            let delta = sum(pixels[at], pixels[at + 1], pixels[at + 2]) - sum(bg.r, bg.g, bg.b);
+            assert!(delta > -12, "({x}, {y}) 比高亮底还暗");
+            if delta > 150 {
+                light_rows.insert(y);
+            }
+        }
+    }
+    let upper = key.y + key.height * 0.36;
+    assert!(light_rows.iter().any(|y| (*y as f32) < upper), "角标看不见");
+    assert!(
+        light_rows.iter().any(|y| (*y as f32) > upper),
+        "主字母看不见"
+    );
+}

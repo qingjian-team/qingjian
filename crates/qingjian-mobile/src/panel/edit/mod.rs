@@ -154,10 +154,16 @@ pub(in crate::panel) fn draw_edit_panel(
         (EditTile::Left, PanelIcon::Left, cx - arrow_x, cy),
         (EditTile::Right, PanelIcon::Right, cx + arrow_x, cy),
     ] {
-        if pressed == Some(tile) {
+        let is_pressed = pressed == Some(tile);
+        if is_pressed {
             fill_circle(canvas, ax, ay, arrow_r, palette.pressed);
         }
-        draw_panel_icon(canvas, icon, ax, ay, 30.0 * scale, arrow_color);
+        let icon_color = if is_pressed {
+            palette.on_pressed
+        } else {
+            arrow_color
+        };
+        draw_panel_icon(canvas, icon, ax, ay, 30.0 * scale, icon_color);
     }
 
     // 中心「开始选择 / 取消选择」：未选描 1dp 边无底色（按压时填 pressed），选中填品牌色
@@ -206,6 +212,8 @@ pub(in crate::panel) fn draw_edit_panel(
         FontWeight::REGULAR,
         if selecting {
             palette.on_brand
+        } else if pressed == Some(EditTile::Select) {
+            palette.on_pressed
         } else {
             palette.text
         },
@@ -255,8 +263,15 @@ pub(in crate::panel) fn draw_edit_panel(
         (EditTile::Paste, geom.paste, PanelIcon::Paste, "粘贴", true),
     ];
     for (tile, rect, icon, label, enabled) in tiles {
-        let content_color = if enabled { palette.text } else { palette.faint };
-        let bg = if pressed == Some(tile) && enabled {
+        let is_pressed = pressed == Some(tile) && enabled;
+        let content_color = if is_pressed {
+            palette.on_pressed
+        } else if enabled {
+            palette.text
+        } else {
+            palette.faint
+        };
+        let bg = if is_pressed {
             palette.pressed
         } else {
             palette.function_key

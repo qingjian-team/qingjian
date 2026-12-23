@@ -34,6 +34,12 @@ pub struct MobilePalette {
     /// 按下态与首选候选高亮色。
     pub pressed: Color,
 
+    /// `pressed` 底色上的字。
+    pub on_pressed: Color,
+
+    /// `pressed` 底色上的小字（译词、角标）。
+    pub on_pressed_gloss: Color,
+
     /// 回车键与品牌强调色。
     pub brand: Color,
 
@@ -117,6 +123,8 @@ impl MobilePalette {
             key: colors.key,
             function_key: colors.function_key,
             pressed: colors.pressed,
+            on_pressed: colors.on_pressed,
+            on_pressed_gloss: colors.on_pressed_gloss,
             brand: colors.brand,
             on_brand: colors.on_brand,
             shadow: colors.shadow,

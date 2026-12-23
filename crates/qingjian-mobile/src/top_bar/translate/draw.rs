@@ -414,7 +414,11 @@ fn draw_language_picker(
                 max_w,
                 scale,
                 FontWeight::REGULAR,
-                palette.text,
+                if lang == other {
+                    palette.on_pressed
+                } else {
+                    palette.text
+                },
                 palette.text_gamma,
             );
             draw_centered(canvas, painter, lang.label(), &st, rx + rw * 0.5, geom.cy);

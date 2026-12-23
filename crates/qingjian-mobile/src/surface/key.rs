@@ -152,21 +152,36 @@ pub(in crate::surface) fn draw_key(
         );
     }
 
-    // 锁定大写：右上角一个品牌色小圆点（半径 3.5dp，距边 9dp）
+    // 锁定大写：右上角一个高亮小圆点（半径 3.5dp，距边 9dp）
     if shift == ShiftState::Locked && is_shift_key {
         fill_circle(
             canvas,
             key.x + key.width - 9.0 * scale,
             key.y + 9.0 * scale,
             3.5 * scale,
-            palette.brand,
+            if is_shift_active {
+                palette.on_pressed
+            } else {
+                palette.brand
+            },
         );
     }
 
+    let on_highlight = !is_brand && (pressed || is_shift_active);
     let fg = if is_brand {
         palette.on_brand
+    } else if on_highlight {
+        palette.on_pressed
     } else {
         palette.text
+    };
+    // 角标、韵母这些小字：高亮底上统一用 `on_pressed_gloss`，平时各用各的颜色
+    let minor = |normal: Color| {
+        if on_highlight {
+            palette.on_pressed_gloss
+        } else {
+            normal
+        }
     };
     let cx = key.x + key.width * 0.5;
     let cy = key.y + key.height * 0.5;
@@ -269,7 +284,7 @@ pub(in crate::surface) fn draw_key(
                 cx,
                 key.y + key.height * 0.22,
                 13.0 * scale,
-                palette.gloss,
+                minor(palette.gloss),
             );
             draw_centered(
                 canvas,
@@ -286,7 +301,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     finals,
                     9.0,
-                    palette.gloss,
+                    minor(palette.gloss),
                     cx,
                     key.y + key.height * 0.8,
                     key.width * 0.92,
@@ -301,7 +316,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     init,
                     10.0,
-                    palette.brand,
+                    minor(palette.brand),
                     cx,
                     key.y + key.height * 0.2,
                 );
@@ -311,7 +326,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     hint,
                     10.0,
-                    palette.gloss,
+                    minor(palette.gloss),
                     cx,
                     key.y + key.height * 0.2,
                 );
@@ -331,7 +346,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     finals,
                     9.0,
-                    palette.gloss,
+                    minor(palette.gloss),
                     cx,
                     key.y + key.height * 0.8,
                     key.width * 0.92,
@@ -346,7 +361,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     hint,
                     11.0,
-                    palette.gloss,
+                    minor(palette.gloss),
                     cx,
                     key.y + key.height * 0.24,
                 );
@@ -370,7 +385,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     hint,
                     10.0,
-                    palette.gloss,
+                    minor(palette.gloss),
                     key.x + key.width * 0.78,
                     key.y + key.height * 0.24,
                 );
@@ -385,7 +400,7 @@ pub(in crate::surface) fn draw_key(
                     painter,
                     digit,
                     11.0,
-                    palette.faint,
+                    minor(palette.faint),
                     cx,
                     key.y + key.height * 0.24,
                 );
@@ -396,7 +411,7 @@ pub(in crate::surface) fn draw_key(
                 painter,
                 &display_label,
                 18.0,
-                palette.text,
+                fg,
                 cx,
                 key.y + key.height * below_hint,
             );
@@ -408,7 +423,7 @@ pub(in crate::surface) fn draw_key(
                 KeyAction::ZhuyinKey(_) | KeyAction::Text(_) | KeyAction::Punct { .. } => {
                     (20.0, fg)
                 }
-                KeyAction::Space => (13.0, palette.faint),
+                KeyAction::Space => (13.0, minor(palette.faint)),
                 _ => (15.0, fg),
             };
             draw_centered(canvas, painter, &display_label, sp, color, cx, cy);

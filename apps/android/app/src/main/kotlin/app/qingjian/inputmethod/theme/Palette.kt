@@ -19,6 +19,10 @@ class Palette(
     val functionalKey: Int,
     /** 按下与首选高亮，对应桌面候选窗的高亮条。 */
     val accent: Int,
+    /** 高亮底色（[accent]）上的前景字色。 */
+    val onAccent: Int,
+    /** 高亮底色上的小字（译词）。 */
+    val onAccentGloss: Int,
     /** 回车键与品牌色。 */
     val brand: Int,
     val onBrand: Int,
@@ -60,6 +64,8 @@ class Palette(
                 surface = color("key"),
                 functionalKey = color("function_key"),
                 accent = color("pressed"),
+                onAccent = color("on_pressed"),
+                onAccentGloss = color("on_pressed_gloss"),
                 brand = color("brand"),
                 onBrand = color("on_brand"),
                 keyShadow = color("shadow"),

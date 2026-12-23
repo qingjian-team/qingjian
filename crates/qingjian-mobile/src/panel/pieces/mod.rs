@@ -49,10 +49,11 @@ pub fn draw_pieces_panel(
             continue;
         }
         let is_sel = selected.get(i).copied().unwrap_or(false);
-        // 选中填 palette.pressed + 加粗正文，不刺眼
         let bg = if is_sel { palette.pressed } else { palette.key };
         let is_blank = piece.chars().all(char::is_whitespace);
-        let fg = if is_blank {
+        let fg = if is_sel {
+            palette.on_pressed
+        } else if is_blank {
             palette.gloss
         } else {
             palette.text

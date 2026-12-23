@@ -166,19 +166,24 @@ internal class RustChoicePopupOverlay(private val view: RustKeyboardView) {
                 rw = size
                 rh = (height - margin * 2f - view.density).coerceAtLeast(1f)
             }
-            if (i == highlighted) {
+            val selected = i == highlighted
+            if (selected) {
                 rect.set(rx, ry, rx + rw, ry + rh)
                 fill.color = p.accent
                 canvas.drawRoundRect(rect, itemRadius, itemRadius, fill)
             }
             val cx = rx + rw * 0.5f
-            titlePaint.color = if (item.fresh) p.fresh else p.text
+            titlePaint.color = when {
+                selected -> p.onAccent
+                item.fresh -> p.fresh
+                else -> p.text
+            }
             if (item.note.isEmpty()) {
                 val fm = titlePaint.fontMetrics
                 val baseline = ry + (rh - (fm.descent - fm.ascent)) * 0.5f - fm.ascent
                 canvas.drawText(item.title, cx, baseline, titlePaint)
             } else {
-                notePaint.color = p.gloss
+                notePaint.color = if (selected) p.onAccentGloss else p.gloss
                 val tfm = titlePaint.fontMetrics
                 val nfm = notePaint.fontMetrics
                 val th = tfm.descent - tfm.ascent

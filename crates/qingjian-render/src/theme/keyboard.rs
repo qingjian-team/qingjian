@@ -1,5 +1,5 @@
 //! 手机键盘的配色：从主题的颜色变量推出来，主题文件里不用另写，新加的主题手机上自动有一套。
-//! 键面取 `surface`，按下取 `accent`，文字取 `text` / `gloss` / `faint` / `fresh` / `cloud`；底板、功能键、回车键按下面的规则从它们推。
+//! 键面取 `surface`，按下取 `accent`、上面的字取 `hl_text` / `hl_gloss`，其余文字取 `text` / `gloss` / `faint` / `fresh` / `cloud`；底板、功能键、回车键按下面的规则从它们推。
 //! 主题想要别的样子（比如不带色相的灰底板）可以写 `kb_board` / `kb_function` / `kb_brand` 直接给底板、功能键、回车键的颜色。
 //! 推导规则见 `docs/design/theme.md`「手机键盘」。
 
@@ -26,6 +26,12 @@ pub struct KeyboardColors {
 
     /// 按下的键与首选高亮（主题的 `accent` 叠在键面上）。
     pub pressed: Color,
+
+    /// `pressed` 底色上的字（主题的 `hl_text`，与桌面候选窗高亮行同色）。
+    pub on_pressed: Color,
+
+    /// `pressed` 底色上的小字：译词、角标（主题的 `hl_gloss`）。
+    pub on_pressed_gloss: Color,
 
     /// 回车键与品牌色。
     pub brand: Color,
@@ -104,25 +110,30 @@ impl KeyboardColors {
         };
         // 主题直接给的颜色优先；叠在键面上成不透明，回车键照样保证白字看得清
         let given = |name: &str| theme.variable(name).map(|color| over(color, key));
+        let pressed = over(accent, key);
+        let text = get(
+            "text",
+            Color::rgba(0, 0, 0, 0xd8),
+            Color::rgba(255, 255, 255, 0xd8),
+        );
+        let gloss = get(
+            "gloss",
+            Color::rgba(0, 0, 0, 0xa6),
+            Color::rgba(255, 255, 255, 0xb3),
+        );
         Self {
             dark,
             board: given("kb_board").unwrap_or(board),
             key,
             function_key: given("kb_function").unwrap_or(function_key),
-            pressed: over(accent, key),
+            pressed,
+            on_pressed: get("hl_text", text, text),
+            on_pressed_gloss: get("hl_gloss", gloss, gloss),
             brand: readable_on_white(given("kb_brand").unwrap_or(tint)),
             on_brand: white,
             shadow,
-            text: get(
-                "text",
-                Color::rgba(0, 0, 0, 0xd8),
-                Color::rgba(255, 255, 255, 0xd8),
-            ),
-            gloss: get(
-                "gloss",
-                Color::rgba(0, 0, 0, 0xa6),
-                Color::rgba(255, 255, 255, 0xb3),
-            ),
+            text,
+            gloss,
             faint: get(
                 "faint",
                 Color::rgba(0, 0, 0, 0x73),
@@ -268,6 +279,27 @@ mod tests {
         let dark = KeyboardColors::of(&Theme::dark());
         assert!(dark.dark);
         assert!(luminance(dark.board) < luminance(dark.key));
+    }
+
+    /// 高亮上的字用主题自己写的颜色：系统蓝、微信绿、墨岩、玻璃深浅两套都是浅色字（#1222）。
+    #[test]
+    fn highlight_text_comes_from_the_theme() {
+        for id in ["system-blue", "wechat", "slate", "glass"] {
+            for dark in [false, true] {
+                let theme = Theme::builtin(id, dark).unwrap();
+                let colors = KeyboardColors::of(&theme);
+                assert_eq!(Some(colors.on_pressed), theme.variable("hl_text"), "{id}");
+                assert_eq!(
+                    Some(colors.on_pressed_gloss),
+                    theme.variable("hl_gloss"),
+                    "{id}"
+                );
+                assert!(
+                    luminance(colors.on_pressed) > luminance(colors.pressed),
+                    "{id}"
+                );
+            }
+        }
     }
 
     /// 手机键盘的圆角只由主题显式写的 `touch_*` 决定：只有墨岩写了方角，其余内置主题保持手机壳缺省。

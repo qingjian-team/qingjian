@@ -184,7 +184,11 @@ pub fn draw_panel_header(
             } else {
                 FontWeight::REGULAR
             },
-            if chosen { palette.text } else { palette.gloss },
+            if chosen {
+                palette.on_pressed
+            } else {
+                palette.gloss
+            },
             palette.text_gamma,
         );
         let sz = painter.measure(label, &style);
@@ -450,7 +454,11 @@ pub fn draw_pill_tabs(
             } else {
                 FontWeight::REGULAR
             },
-            if chosen { palette.text } else { palette.gloss },
+            if chosen {
+                palette.on_pressed
+            } else {
+                palette.gloss
+            },
             palette.text_gamma,
         );
         let sz = painter.measure(label, &style);
@@ -509,7 +517,11 @@ pub fn draw_column_tabs(
             } else {
                 FontWeight::REGULAR
             },
-            if chosen { palette.text } else { palette.gloss },
+            if chosen {
+                palette.on_pressed
+            } else {
+                palette.gloss
+            },
             palette.text_gamma,
         );
         let sz = painter.measure(label, &style);

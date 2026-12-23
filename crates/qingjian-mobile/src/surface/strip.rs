@@ -153,19 +153,42 @@ pub(in crate::surface) fn draw_strip(
                 palette.pressed,
             );
         }
-        let word_style = if slot.index == 0 {
+        let word_style_pressed = highlighted.then(|| {
+            text_style(
+                18.0 * ts,
+                scale,
+                if slot.index == 0 {
+                    FontWeight(500)
+                } else {
+                    FontWeight::REGULAR
+                },
+                palette.on_pressed,
+                palette.text_gamma,
+            )
+        });
+        let word_style = if let Some(pressed_style) = word_style_pressed.as_ref() {
+            pressed_style
+        } else if slot.index == 0 {
             &word_style_lead
         } else if slot.cloud {
             &word_style_cloud
         } else {
             &word_style_normal
         };
+        // 高亮底上的译词、云朵、人头统一用 `on_pressed_gloss`
+        let minor = |normal: Color| {
+            if highlighted {
+                palette.on_pressed_gloss
+            } else {
+                normal
+            }
+        };
         let word_size = painter.measure(&slot.word, word_style);
         let icon_w = if slot.cloud { cloud_total_w } else { 0.0 };
         let group_x = slot.x + (slot.width - (word_size.width + icon_w)) * 0.5;
         let word_x = group_x + icon_w;
         let diff_spans: Vec<(std::ops::Range<usize>, Color)> =
-            if slot.index > 0 && !slot.diff.is_empty() {
+            if !highlighted && slot.index > 0 && !slot.diff.is_empty() {
                 build_diff_spans(slot.word.len(), &slot.diff, word_style.color, palette.brand)
             } else {
                 Vec::new()
@@ -179,7 +202,7 @@ pub(in crate::surface) fn draw_strip(
                     group_x + cloud_icon_px * 0.5,
                     word_y + word_size.height * 0.5,
                     cloud_icon_px,
-                    palette.cloud,
+                    minor(palette.cloud),
                 );
             }
             if diff_spans.is_empty() {
@@ -212,7 +235,7 @@ pub(in crate::surface) fn draw_strip(
                     group_x + cloud_icon_px * 0.5,
                     top + word_size.height * 0.5,
                     cloud_icon_px,
-                    palette.cloud,
+                    minor(palette.cloud),
                 );
             }
             if diff_spans.is_empty() {
@@ -230,11 +253,11 @@ pub(in crate::surface) fn draw_strip(
             let mut gx = slot.x + (slot.width - slot.gloss_width_px) * 0.5;
             let gy = top + word_size.height - 1.0 * scale;
             for (seg_text, tone) in &slot.gloss_segments {
-                let color = match tone {
+                let color = minor(match tone {
                     GlossTone::Pos | GlossTone::Gloss => palette.gloss,
                     GlossTone::Fresh => palette.fresh,
                     GlossTone::Faint => palette.faint,
-                };
+                });
                 let seg_style = text_style(
                     10.5 * ts,
                     scale,
@@ -257,7 +280,7 @@ pub(in crate::surface) fn draw_strip(
                 cx,
                 cy,
                 contact_mark_px,
-                palette.gloss,
+                minor(palette.gloss),
             );
         }
     }

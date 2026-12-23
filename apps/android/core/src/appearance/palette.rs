@@ -19,6 +19,10 @@ pub struct KeyboardPalette {
 
     pub pressed: u32,
 
+    pub on_pressed: u32,
+
+    pub on_pressed_gloss: u32,
+
     pub brand: u32,
 
     pub on_brand: u32,
@@ -51,6 +55,8 @@ impl KeyboardPalette {
             key: argb(colors.key),
             function_key: argb(colors.function_key),
             pressed: argb(colors.pressed),
+            on_pressed: argb(colors.on_pressed),
+            on_pressed_gloss: argb(colors.on_pressed_gloss),
             brand: argb(colors.brand),
             on_brand: argb(colors.on_brand),
             shadow: argb(colors.shadow),
