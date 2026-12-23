@@ -13,7 +13,7 @@ data class Settings(
     val layout: Layout,
     /** 键盘高度，相对缺省行高的百分比。 */
     val heightPercent: Int,
-    /** 全面屏适配：手势条那一截不留白，左右两个角放 [bottomLeft] / [bottomRight]。 */
+    /** 全面屏适配：键盘下面接一条底栏，左右两个角放 [bottomLeft] / [bottomRight]。 */
     val fullscreenAdapt: Boolean,
     val bottomLeft: BottomAction,
     val bottomRight: BottomAction,

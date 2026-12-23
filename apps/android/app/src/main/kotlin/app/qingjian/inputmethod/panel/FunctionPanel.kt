@@ -57,7 +57,7 @@ class FunctionPanel(
         get() = listOf(
             Toggle(Settings.KEY_HAPTIC, "按键震动", "", settings.haptic),
             Toggle(Settings.KEY_POPUP, "按键气泡", "按下字母时在上面放大显示", settings.keyPopup),
-            Toggle(Settings.KEY_FULLSCREEN, "全面屏适配", "手势条那一截不留白，两个角各放一个键", settings.fullscreenAdapt),
+            Toggle(Settings.KEY_FULLSCREEN, "全面屏适配", "抬高键盘底部，两个角可以各放一个键", settings.fullscreenAdapt),
             Toggle(Settings.KEY_KEEP_CHINESE, "换语言时保留中文", "开着时总在中文和选的语言之间切", settings.keepChinese),
         )
 

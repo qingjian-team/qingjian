@@ -78,7 +78,7 @@ pub(in crate::panel) const QUICK_TOGGLE_SPECS: [(&str, &str, &str); 4] = [
     (
         "fullscreen_adapt",
         "全面屏适配",
-        "手势条那一截不留白，两个角各放一个键",
+        "抬高键盘底部，两个角可以各放一个键",
     ),
     (
         "keep_chinese",

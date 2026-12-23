@@ -10,8 +10,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -87,7 +85,6 @@ class QingjianInputMethodService :
     internal var rustInlineSuggestions: InlineSuggestionsHost? = null
     internal var rustNotice: RustNoticeStrip? = null
     internal var rustPreview: RustImagePreview? = null
-    internal var rustBottomInset: Int = -1
     /** 删除键按下前快照的光标前文字（上滑清空后撤销可完整恢复含首删字在内的全文）。 */
     internal var beforeRustBackspace: String? = null
     internal val verification = Presenter(this, { rustInlineSuggestions ?: panel?.inlineSuggestions }, { editor != null || rustKeyboard?.hasTopBar() == true })
@@ -335,12 +332,12 @@ class QingjianInputMethodService :
                 "imeOptions 0x${Integer.toHexString(info.imeOptions)}, restarting $restarting",
         )
         game.rememberLandscapeApp(info.packageName)
-        val navStale = panel?.stale() == true ||
-            (rustKeyboard != null && rustBottomInset >= 0 && rustBottomInset != currentNavBarInset())
-        if (navStale || game.target() != game.packageName) {
+        if (game.target() != game.packageName) {
             setInputView(onCreateInputView())
             updateFullscreenMode()
         } else {
+            rustRoot?.requestApplyInsets()
+            panel?.view?.requestApplyInsets()
             rustKeyboard?.setGameKeyboard(game.enabledHere)
         }
         rustKeyboard?.setWindowVisible(true)
@@ -690,14 +687,6 @@ class QingjianInputMethodService :
             return
         }
         openPanel(PanelKind.CLIPBOARD)
-    }
-
-    internal fun currentNavBarInset(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
-            .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-    } else {
-        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-        if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     override val clipboardLimit: Int get() = Settings.load(this).clipboardLimit

@@ -8,9 +8,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.qingjian.inputmethod.clipboard.sync.NeonEdgeView
 import app.qingjian.inputmethod.core.InputOptions
-import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.keyboard.acceptsInlineSuggestions
+import app.qingjian.inputmethod.keyboard.attachBottomBarInsets
 import app.qingjian.inputmethod.keyboard.closePanel
 import app.qingjian.inputmethod.keyboard.openFunctionsPanel
 import app.qingjian.inputmethod.keyboard.setContacts
@@ -24,7 +24,6 @@ import app.qingjian.inputmethod.service.input.wantsDirectInput
 import app.qingjian.inputmethod.service.input.wantsNumbers
 import app.qingjian.inputmethod.service.input.wantsPlainPunctuation
 import app.qingjian.inputmethod.service.input.wantsPrivacy
-import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.theme.Palette
@@ -70,8 +69,6 @@ internal fun QingjianInputMethodService.createRustInputView(
     }
     rustKeyboard = view
 
-    val inset = currentNavBarInset()
-    rustBottomInset = inset
     val inlineHost = InlineSuggestionsHost(this, palette)
     rustInlineSuggestions = inlineHost
     val noticeBar = RustNoticeStrip(
@@ -166,24 +163,16 @@ internal fun QingjianInputMethodService.createRustInputView(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-        if (!floating) {
-            val corners = effectiveSettings.bottomLeft != BottomAction.NONE ||
-                effectiveSettings.bottomRight != BottomAction.NONE
-            if (effectiveSettings.fullscreenAdapt && corners) {
-                addView(
-                    BottomActionsView(
-                        this@createRustInputView,
-                        palette,
-                        inset,
-                        effectiveSettings.bottomLeft,
-                        effectiveSettings.bottomRight,
-                        this@createRustInputView::onBottomAction,
-                    ),
-                )
-            } else {
-                setPadding(0, 0, 0, inset)
-            }
-        }
+        attachBottomBarInsets(
+            root = this,
+            context = this@createRustInputView,
+            palette = palette,
+            fullscreenAdapt = effectiveSettings.fullscreenAdapt,
+            floating = floating,
+            left = effectiveSettings.bottomLeft,
+            right = effectiveSettings.bottomRight,
+            onBottomAction = this@createRustInputView::onBottomAction,
+        )
     }
     rustRoot = root
     game.wrap(gameTarget, effectiveSettings, gameSettings, root)?.let { frame ->

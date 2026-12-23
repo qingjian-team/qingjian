@@ -1,19 +1,16 @@
 package app.qingjian.inputmethod.service
 
 import android.content.Context
-import android.os.Build
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.candidates.CandidateGrid
 import app.qingjian.inputmethod.candidates.StripSource
 import app.qingjian.inputmethod.core.frame.Candidate
-import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.KeyboardView
+import app.qingjian.inputmethod.keyboard.attachBottomBarInsets
 import app.qingjian.inputmethod.panel.CatalogPanel
 import app.qingjian.inputmethod.panel.EditPanel
 import app.qingjian.inputmethod.panel.FunctionPanel
@@ -30,7 +27,7 @@ import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.theme.Palette
 
 /**
- * 输入法的整块视图：候选条 + 键盘，全面屏适配开着且角上放了键时底下再接一条操作条，否则只让出导航栏的高度（游戏键盘里两样都不要）。
+ * 输入法的整块视图：候选条 + 键盘，底下的底栏与给导航栏让出的高度见 [attachBottomBarInsets]。
  * 面板（[PanelKind]）盖在候选条与键盘那一整块上，高度跟键盘走；底下的键盘留着占位，关面板就露出来。
  */
 class InputPanel(
@@ -91,24 +88,22 @@ class InputPanel(
         addView(main)
     }
 
-    /** 建视图时量到的导航栏高度；用户换导航方式（手势 ↔ 三键）后会过时，见 [stale]。 */
-    private val bottomInset = navigationBarHeight(context)
-
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(palette.board)
         clipChildren = false
         clipToPadding = false
         addView(stack)
-        val inset = bottomInset
-        if (floating) return@apply
-        // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
-        val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
-        if (settings.fullscreenAdapt && corners) {
-            addView(BottomActionsView(context, palette, inset, settings.bottomLeft, settings.bottomRight, onBottomAction))
-        } else {
-            setPadding(0, 0, 0, inset)
-        }
+        attachBottomBarInsets(
+            root = this,
+            context = context,
+            palette = palette,
+            fullscreenAdapt = settings.fullscreenAdapt,
+            floating = floating,
+            left = settings.bottomLeft,
+            right = settings.bottomRight,
+            onBottomAction = onBottomAction,
+        )
     }
 
     /** 打开 [kind]；拆词要带上那段文字 [text]。 */
@@ -206,21 +201,5 @@ class InputPanel(
             }
             setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), main.measuredHeight)
         }
-    }
-
-    /**
-     * 导航栏高度变了（换了手势 / 三键导航）：输入法进程不一定重建视图，留着旧的底边，三键的导航栏会盖住最下一排键。
-     * 服务每次弹键盘时问一次，变了就重建。
-     */
-    fun stale(): Boolean = navigationBarHeight(context) != bottomInset
-
-    /** 系统导航栏 / 手势条的高度。输入法窗口自己收不到这份 inset，从窗口度量里取。 */
-    private fun navigationBarHeight(context: Context): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
-                .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-        }
-        val id = context.resources.getIdentifier("navigation_bar_height", "dimen", "android")
-        return if (id > 0) context.resources.getDimensionPixelSize(id) else 0
     }
 }

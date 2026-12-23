@@ -58,7 +58,7 @@ The right side of each row shows the current setting, such as the input method o
 
 设置 → 键盘 (Settings → Keyboard):
 
-- **尺寸 (Size)**: keyboard height, which you can also drag directly on the keyboard with ↕ in the toolbar; with full-screen adaptation on, a key is placed on each side of the gesture bar, and you can choose which; if both sides are set to 不放 (None), the strip goes away and the keyboard sits right above the gesture bar.
+- **尺寸 (Size)**: keyboard height, which you can also drag directly on the keyboard with ↕ in the toolbar; with 全面屏适配 (Full-screen adaptation) on, the bottom of the keyboard is raised and each corner holds a key of your choice; if both corners are set to 不放 (None), the space is still kept with gesture navigation but not with three-button navigation. To put the keyboard at the very bottom, turn 全面屏适配 off.
 - **按键 (Keys)**: key vibration (off / light / standard / strong; standard is the original feel), key label size (small / standard / large / extra large, separate from the candidate size), key popups, hand layout (default / left-handed / right-handed), and Enter sends message (off by default).
 - **手势 (Gestures)**: swipe typing, swipe up for symbols, swipe down to edit, long press for capitals, swipe up on delete to clear, slide space to move the cursor, hold space to talk, and keep Chinese when switching languages; see [Android: keyboard and typing](android.md).
 - **游戏键盘 (Game keyboard)**: a small, semi-transparent floating keyboard in landscape in the apps you tick; the transparency, size, glosses and the list of apps are on this page; see [Android: keyboard and typing](android.md#Game-keyboard).

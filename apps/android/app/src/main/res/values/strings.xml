@@ -141,7 +141,7 @@
     <string name="height_title">键盘高度</string>
     <string name="height_note">也可以点工具栏的 ↕ 直接拖</string>
     <string name="fullscreen_title">全面屏适配</string>
-    <string name="fullscreen_note">手势条那一截不留白，两个角各放一个键</string>
+    <string name="fullscreen_note">抬高键盘底部，两个角可以各放一个键</string>
     <string name="bottom_left">左下角</string>
     <string name="bottom_right">右下角</string>
     <string name="bottom_switch">切换输入法</string>

@@ -11,14 +11,14 @@ import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.theme.Palette
 
 /**
- * 全面屏适配：键盘下面、手势条所在的那一截不留白，左右两个角各放一个键，放什么在键盘设置里选。
- * [inset] 是系统导航栏 / 手势条的高度，图标画在它上面的那一段里。
+ * 全面屏适配的底栏：键盘下面 40dp，左右两个角各放一个键，也可以空着。
+ * [inset] 是底栏再往下让给系统导航栏的高度，图标画在它上面的那一段里。
  */
 @SuppressLint("ViewConstructor")
 class BottomActionsView(
     context: Context,
     palette: Palette,
-    private val inset: Int,
+    private var inset: Int,
     private val left: BottomAction,
     private val right: BottomAction,
     private val onAction: (BottomAction) -> Unit,
@@ -30,6 +30,14 @@ class BottomActionsView(
 
     init {
         setBackgroundColor(palette.board)
+    }
+
+    fun updateInset(newInset: Int) {
+        val clamped = newInset.coerceAtLeast(0)
+        if (inset == clamped) return
+        inset = clamped
+        requestLayout()
+        invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
