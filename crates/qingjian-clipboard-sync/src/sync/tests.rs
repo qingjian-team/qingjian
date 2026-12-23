@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 
-use super::{Replica, run_initiator, run_responder};
+use super::{MAX_STAMPS, Replica, run_initiator, run_responder};
 use crate::channel::{accept, connect, read_opening};
 use crate::error::SyncError;
 use crate::identity::Identity;
@@ -135,4 +135,19 @@ fn forgetting_stays_local_and_does_not_bring_the_item_back() {
     assert_eq!((left_applied, right_applied), (0, 0));
     assert!(!left.0[&text.stamp.id].stamp.deleted);
     assert!(right.0[&text.stamp.id].stamp.forgotten);
+}
+
+/// 清单报满后，比最旧一条还旧的不要：收下也排不进清单，会每一轮都再要一次。
+#[test]
+fn full_list_does_not_ask_for_older_items() {
+    let full = (0..MAX_STAMPS)
+        .map(|index| Record::text(format!("item {index}"), 1_000 + index as i64))
+        .collect();
+    let other = Memory::with(vec![
+        Record::text("too old".into(), 1),
+        Record::text("new".into(), 9_000_000),
+    ]);
+    let (left, _, left_applied, _) = round(Memory::with(full), other);
+    assert_eq!(left_applied, 1);
+    assert_eq!(left.0.len(), MAX_STAMPS + 1);
 }

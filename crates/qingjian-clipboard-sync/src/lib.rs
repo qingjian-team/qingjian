@@ -22,4 +22,4 @@ pub use record::{Record, RecordKind, Stamp};
 pub use service::{
     Nearby, PeerState, PeerStatus, ReceivedItem, SyncEvent, SyncOptions, SyncService,
 };
-pub use sync::Replica;
+pub use sync::{MAX_STAMPS, Replica};

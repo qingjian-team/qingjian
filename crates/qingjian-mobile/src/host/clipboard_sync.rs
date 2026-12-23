@@ -12,8 +12,8 @@ use qingjian_clipboard_sync::default_name::default_device_name;
 use qingjian_clipboard_sync::discovery::Found;
 use qingjian_clipboard_sync::record::content_id;
 use qingjian_clipboard_sync::{
-    Identity, PeerStatus, Record, RecordKind, Replica, Stamp, SyncError, SyncEvent, SyncOptions,
-    SyncService,
+    Identity, MAX_STAMPS, PeerStatus, Record, RecordKind, Replica, Stamp, SyncError, SyncEvent,
+    SyncOptions, SyncService,
 };
 use qingjian_learning::{ClipboardEntry, ClipboardHistory, MAX_CLIPBOARD_TEXT_CHARS};
 use serde::{Deserialize, Serialize};
@@ -23,8 +23,6 @@ use super::into_c_string;
 use crate::ffi::c_str_opt;
 
 const STATE_FILE: &str = "clipboard-sync-state.json";
-const MAX_STATE: usize = 5000;
-
 static HISTORY_LOCK: Mutex<()> = Mutex::new(());
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 
@@ -140,14 +138,14 @@ impl HistoryReplica {
             }
         }
         state.items.extend(live);
-        if state.items.len() > MAX_STATE {
+        if state.items.len() > MAX_STAMPS {
             let mut order: Vec<_> = state
                 .items
                 .iter()
                 .map(|(id, known)| (known.at, id.clone()))
                 .collect();
             order.sort();
-            for (_, id) in order.iter().take(order.len() - MAX_STATE) {
+            for (_, id) in order.iter().take(order.len() - MAX_STAMPS) {
                 state.items.remove(id);
             }
         }

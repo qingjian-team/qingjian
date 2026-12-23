@@ -19,6 +19,9 @@ use crate::error::SyncError;
 use crate::record::Stamp;
 use wire::{decode_record, encode_record};
 
+/// 清单最多报多少条，超出的只报最新的这些。各端的存储都按它截。
+pub const MAX_STAMPS: usize = 5000;
+
 /// 主动发起的一方跑一轮，返回收到并记下了几条。
 pub fn run_initiator<S: Read + Write>(
     channel: &mut SecureChannel<S>,
@@ -59,7 +62,11 @@ pub fn run_responder<S: Read + Write>(
 }
 
 /// `remote` 里比本机新或本机没有的 id。本机没有的删除标记也要：别处删了的以后不该再被别的设备带回来。
+/// 本机清单报满时，不比最旧一条新的不要：收下也排不进清单，下一轮又会当成没有。
 fn wanted(local: &[Stamp], remote: &[Stamp]) -> Vec<String> {
+    let oldest = (local.len() >= MAX_STAMPS)
+        .then(|| local.iter().map(|stamp| stamp.at).min())
+        .flatten();
     let local: HashMap<&str, &Stamp> = local
         .iter()
         .map(|stamp| (stamp.id.as_str(), stamp))
@@ -67,6 +74,7 @@ fn wanted(local: &[Stamp], remote: &[Stamp]) -> Vec<String> {
     remote
         .iter()
         .filter(|stamp| !stamp.forgotten)
+        .filter(|stamp| oldest.is_none_or(|oldest| stamp.at > oldest))
         .filter(|stamp| {
             local
                 .get(stamp.id.as_str())

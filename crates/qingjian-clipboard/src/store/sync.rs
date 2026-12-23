@@ -1,11 +1,10 @@
 //! 存储的同步一面：每条多一个按内容算的 `sync_id`，各设备各自复制的同样内容才认得出是同一条。
 //! 文件不同步（路径到别的设备没有意义），所以没有 `sync_id`。
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use qingjian_clipboard_sync::record::content_id;
-use qingjian_clipboard_sync::{Record, RecordKind, Replica, Stamp, SyncError};
+use qingjian_clipboard_sync::{MAX_STAMPS, Record, RecordKind, Replica, Stamp, SyncError};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{ClipStore, SCHEMA_VERSION, SELECT_ITEM, read_item};
@@ -18,9 +17,6 @@ use crate::kind::ClipKind;
 const FORMAT_SYNC_ORIGINAL: &str = "sync_original";
 
 const FORMAT_SYNC_EXTENSION: &str = "sync_extension";
-
-/// 清单最多带多少条，再旧的不再比较。
-const MAX_STAMPS: i64 = 5000;
 
 /// 把收到的图片文件转成 `(PNG, 缩略图 PNG)`，解不开为 `None`。窗口层的图片库在壳里，这里不依赖它。
 pub type ImageDecoder = fn(&[u8]) -> Option<(Vec<u8>, Vec<u8>)>;
@@ -274,12 +270,14 @@ impl Replica for StoreReplica {
         let connection = &self.store.connection;
         let mut statement = connection
             .prepare(
-                "SELECT sync_id, updated_at, deleted, forgotten FROM items
-                 WHERE sync_id IS NOT NULL ORDER BY updated_at DESC LIMIT ?1",
+                // 同样文字、不同格式的几条 id 相同，只报最新的；MAX 所在的那一行决定其余几列
+                "SELECT sync_id, MAX(updated_at), deleted, forgotten FROM items
+                 WHERE sync_id IS NOT NULL GROUP BY sync_id
+                 ORDER BY MAX(updated_at) DESC LIMIT ?1",
             )
             .map_err(storage)?;
         let rows = statement
-            .query_map([MAX_STAMPS], |row| {
+            .query_map([MAX_STAMPS as i64], |row| {
                 Ok(Stamp {
                     id: row.get(0)?,
                     at: row.get(1)?,
@@ -288,16 +286,7 @@ impl Replica for StoreReplica {
                 })
             })
             .map_err(storage)?;
-        // 同样文字、不同格式的两条 id 相同，只报最新的
-        let mut seen = HashSet::new();
-        let mut stamps = Vec::new();
-        for row in rows {
-            let stamp = row.map_err(storage)?;
-            if seen.insert(stamp.id.clone()) {
-                stamps.push(stamp);
-            }
-        }
-        Ok(stamps)
+        rows.collect::<Result<_, _>>().map_err(storage)
     }
 
     fn record(&self, id: &str) -> Result<Option<Record>, SyncError> {

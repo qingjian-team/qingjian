@@ -5,16 +5,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use qingjian_clipboard_sync::record::content_id;
-use qingjian_clipboard_sync::{Record, RecordKind, Replica, Stamp, SyncError};
+use qingjian_clipboard_sync::{MAX_STAMPS, Record, RecordKind, Replica, Stamp, SyncError};
 use qingjian_learning::{ClipboardEntry, ClipboardHistory, MAX_CLIPBOARD_TEXT_CHARS};
 use serde::{Deserialize, Serialize};
 
 use super::LOCK;
 
 const STATE_FILE: &str = "clipboard-sync-state.json";
-
-/// 状态文件最多记多少条，再旧的不再比较。
-const MAX_STATE: usize = 5000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -164,14 +161,14 @@ impl HistoryReplica {
             }
         }
         state.items.extend(live);
-        if state.items.len() > MAX_STATE {
+        if state.items.len() > MAX_STAMPS {
             let mut order: Vec<_> = state
                 .items
                 .iter()
                 .map(|(id, known)| (known.at, id.clone()))
                 .collect();
             order.sort();
-            for (_, id) in order.iter().take(order.len() - MAX_STATE) {
+            for (_, id) in order.iter().take(order.len() - MAX_STAMPS) {
                 state.items.remove(id);
             }
         }
