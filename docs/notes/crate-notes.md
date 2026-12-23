@@ -61,7 +61,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **零声母简写**（`Syllable::implied`，`[general] zero_initial_abbreviation` 缺省关，只作用于全拼）
 
-- `a` 代表 a / ai / an / ang / ao，`e`、`o` 同理；`Syllable.text` 仍是敲的字母，`implied` 只在 `pattern()` 里生效。三条边界与对应测试在 `engine/tests/lookup.rs`。
+- `a` 代表 a / ai / an / ang / ao，`e`、`o` 同理；`Syllable.text` 仍是敲的字母，`implied` 只在 `pattern()` 里生效。三条边界与对应测试在 `engine/tests/zero_initial.rs`。
 - 开关下发用线程本地而不是全局静态，测试并行时互不影响（`Abbreviation` 守卫负责开关回来）。
 
 **双拼与注音**
