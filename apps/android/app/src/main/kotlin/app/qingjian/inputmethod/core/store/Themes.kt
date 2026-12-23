@@ -30,12 +30,38 @@ object Themes {
         previews.getOrPut("$id/$dark/$scale/$textScale") {
             val bytes = runCatching { Native.themePreview(id, dark, scale, textScale) }.getOrNull()
                 ?: return@getOrPut null
-            val header = ByteBuffer.wrap(bytes, 0, 8)
-            val width = header.int
-            val height = header.int
-            if (width <= 0 || height <= 0) return@getOrPut null
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                copyPixelsFromBuffer(ByteBuffer.wrap(bytes, 8, bytes.size - 8))
+            val decoded = decodePreviewPixels(bytes) ?: return@getOrPut null
+            Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888).apply {
+                copyPixelsFromBuffer(decoded.pixels)
             }
         }
+
+    internal data class PreviewPixels(
+        val width: Int,
+        val height: Int,
+        val pixels: ByteBuffer,
+    )
+
+    /**
+     * 解析 `Native.themePreview` 返回的 `[width: u32 BE][height: u32 BE][RGBA...]` 字节流。
+     *
+     * 像素段放进从 0 开始的直接缓冲：Android 9 的 `Bitmap.copyPixelsFromBuffer`
+     * 收到起点不为 0 的堆缓冲会在原生层崩溃（#1223、#1317）。
+     */
+    internal fun decodePreviewPixels(bytes: ByteArray): PreviewPixels? {
+        if (bytes.size < 8) return null
+        val header = ByteBuffer.wrap(bytes, 0, 8)
+        val width = header.int
+        val height = header.int
+        if (width <= 0 || height <= 0) return null
+        val pixelBytesLong = width.toLong() * height.toLong() * 4L
+        if (pixelBytesLong <= 0L || pixelBytesLong > Int.MAX_VALUE) return null
+        val pixelBytes = pixelBytesLong.toInt()
+        if (bytes.size - 8 < pixelBytes) return null
+        val pixels = ByteBuffer.allocateDirect(pixelBytes).apply {
+            put(bytes, 8, pixelBytes)
+            rewind()
+        }
+        return PreviewPixels(width, height, pixels)
+    }
 }
