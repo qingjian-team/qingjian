@@ -104,6 +104,13 @@ impl Punctuation {
         self.pairs.note_typed();
     }
 
+    /// 组句缓冲区收进了一个按键：断开数字计数，不再等着跳过右半边。
+    /// 九宫格、大千注音的键码本身就是数字，没有上屏，不计入（#1367）。
+    pub fn note_composing(&mut self) {
+        self.digits_before = 0;
+        self.pairs.note_typed();
+    }
+
     /// 有文本上屏后调用（候选、拼音、英文词），数字状态按最后一个字符更新。
     pub fn note_committed(&mut self, text: &str) {
         self.count_digits(text);

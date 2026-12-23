@@ -294,3 +294,15 @@ fn syllable_jump_mask_matches_move_cursor_for_all_letters() {
     nk.set_input("64426");
     assert_eq!(nk.syllable_jump_mask(), 0);
 }
+
+#[test]
+fn nine_key_backspace_all_keeps_full_width_period() {
+    let mut nk = nine_key();
+    nk.push('6');
+    nk.push('4');
+    nk.backspace(false);
+    nk.backspace(false);
+    assert!(nk.composition().is_empty());
+    // 九宫格按键数字删空后不应误触发「数字后的 `.` 保持半角」（#1367）
+    assert_eq!(nk.punctuate('.'), Some("。"));
+}

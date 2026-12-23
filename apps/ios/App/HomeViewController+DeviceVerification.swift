@@ -586,6 +586,25 @@ extension HomeViewController {
         kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
         check("6B_demote_and_grid_longpress_1018", stripDemoteOk && gridLongPressOk, "\(stripDemoteDetail) | \(gridDetail)")
 
+        // 7B: #1367 九宫格删空拼音后点左侧句号仍输出中文全角「。」
+        SharedStore.keyboardLayout = "NINE_KEY"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        _ = tapKey("MNO")
+        _ = tapKey("GHI")
+        _ = tapKey("删除")
+        _ = tapKey("删除")
+        let tappedPeriod = tapKey("。") || tapKey(".")
+        let afterNineKeyPeriod = textView.text ?? ""
+        SharedStore.keyboardLayout = "QWERTY"
+        kb.configure(needsGlobeKey: true, themeId: SharedStore.themeId, traditional: false)
+        check(
+            "7B_nine_key_backspace_period_1367",
+            tappedPeriod && afterNineKeyPeriod == "。",
+            "tapped=\(tappedPeriod) text='\(afterNineKeyPeriod)'"
+        )
+
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")
         fflush(stdout)
         statusLabel.text = String(format: "验收 %d/%d · FP %.1f/%.1fM", passCount, passCount + failCount, fpAfterRecover, peakFp)

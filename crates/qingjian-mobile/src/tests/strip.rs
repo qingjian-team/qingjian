@@ -3,9 +3,9 @@
 use bamboo_slip::{TouchEvent, TouchPhase};
 
 use crate::panel::ActivePanel;
-use crate::{KeyAction, MobileKeyboard, ShellCommand, SurfaceMetrics};
+use crate::{KeyAction, KeyboardMode, MobileKeyboard, ShellCommand, SurfaceMetrics};
 
-use super::{SAMPLE_DICT, find_key_center, tap_at};
+use super::{SAMPLE_DICT, find_key_center, sample_keyboard, tap_at};
 
 #[test]
 fn strip_grid_catalog_pieces_clipboard_and_edit() {
@@ -301,4 +301,33 @@ fn strip_grid_catalog_pieces_clipboard_and_edit() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn nine_key_backspace_all_keeps_chinese_period() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    kb.set_mode(KeyboardMode::NineKey);
+
+    let (d6x, d6y) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('6')));
+    let (d4x, d4y) = find_key_center(&kb, |a| matches!(a, KeyAction::NineKeyDigit('4')));
+    let (bsx, bsy) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+
+    let _ = tap_at(&mut kb, 1, d6x, d6y, 10);
+    let _ = tap_at(&mut kb, 2, d4x, d4y, 40);
+    assert!(kb.session().is_composing());
+
+    let _ = tap_at(&mut kb, 3, bsx, bsy, 80);
+    let _ = tap_at(&mut kb, 4, bsx, bsy, 120);
+    assert!(!kb.session().is_composing());
+
+    // 九宫格默认左侧栏第 2 格是句号 `.`：删空拼音后仍应输出中文全角句号「。」（#1367）
+    let (side_x, side_y, side_w, side_h) = kb.layout().side_bounds.expect("nine key side bounds");
+    let cmds = tap_at(
+        &mut kb,
+        5,
+        side_x + side_w * 0.5,
+        side_y + side_h * 0.35,
+        160,
+    );
+    assert_eq!(cmds, vec![ShellCommand::CommitText("。".to_owned())]);
 }
