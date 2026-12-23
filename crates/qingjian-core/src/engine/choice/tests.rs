@@ -354,7 +354,7 @@ fn incomplete_word_competes_with_a_single_composed_sentence_on_the_same_scale() 
     assert_eq!(items[0].text, "餐卡");
     items[0].kind = CandidateKind::Sentence;
     settle(&mut engine);
-    assert!(engine.rerank_choices(&mut items).is_none());
+    assert!(engine.rerank_choices(&mut items, None).is_none());
     assert_eq!(items[0].text, "参考");
     assert_eq!(engine.last_choice_scores()[0].language_model, -12.0);
 }

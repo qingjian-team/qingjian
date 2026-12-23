@@ -23,7 +23,7 @@ use std::sync::Arc;
 use super::input_log::ChoiceNote;
 use super::{Engine, Learner};
 use crate::sentence::{LanguageModel, segment_text};
-use crate::{Candidate, CandidateKind};
+use crate::{Candidate, CandidateKind, Correction};
 
 use crate::engine::keys::take_last_chars;
 pub use char_table::CharTable;
@@ -157,11 +157,19 @@ impl Engine {
     }
 
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
-    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) -> Option<ChoiceRequest> {
+    /// `correction` 是这次查询生效的整段纠错：候选按纠正后的拼音查出来，对齐也要用纠正后的拼音。
+    pub(super) fn rerank_choices(
+        &self,
+        items: &mut Vec<Candidate>,
+        correction: Option<&Correction>,
+    ) -> Option<ChoiceRequest> {
         let choice = self.choice.as_ref()?;
         let english = self.english_mode;
         let scope = self.composition.scope();
-        let keys = self.choice_alignment_keys(scope, items, english, &*choice.model)?;
+        let keys = match correction {
+            Some(correction) if !english => correction.segmentation.joined(""),
+            _ => self.choice_alignment_keys(scope, items, english, &*choice.model)?,
+        };
         // 英文模式只比英文补全，和敲的一样的那个词留在原位；中文模式只比中文，夹在里面的英文词、emoji 不动。
         // 敲错边读出的备选不比：知意把 `suran` 的 虽然 当成 `su` 是 `sui` 的简拼对齐上，重排里的语言模型分与位置先验
         // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）。
@@ -422,7 +430,7 @@ impl Engine {
                 best = preferred;
             }
         }
-        if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, best) {
+        if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, correction, best) {
             best = chosen;
         }
         *self.last_choice_scores.borrow_mut() = scores;
@@ -521,9 +529,15 @@ impl Engine {
         items: &[Candidate],
         whole: &[(usize, Vec<u32>)],
         keys: &str,
+        correction: Option<&Correction>,
         best: usize,
     ) -> Option<usize> {
-        let weight = |k: usize| self.learner.choice_weight(keys, &items[whole[k].0].text);
+        // 全拼打错时选择记在敲的原串名下，打对时记在正确的拼音名下，两边都算
+        let weight = |k: usize| {
+            let text = &items[whole[k].0].text;
+            let typed = correction.map_or(0, |c| self.learner.choice_weight(&c.original, text));
+            typed.max(self.learner.choice_weight(keys, text))
+        };
         (0..whole.len())
             .filter(|&k| {
                 let candidate = &items[whole[k].0];

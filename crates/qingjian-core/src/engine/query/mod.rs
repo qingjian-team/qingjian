@@ -89,7 +89,9 @@ impl Engine {
             self.order_by_context(&mut query.candidates.items);
             query
         };
-        if let Some(pending_request) = self.rerank_choices(&mut query.candidates.items) {
+        if let Some(pending_request) =
+            self.rerank_choices(&mut query.candidates.items, query.correction.as_ref())
+        {
             self.save_choice_snapshot(pending_request, &query);
         }
         self.lift_contact(&mut query.candidates.items);

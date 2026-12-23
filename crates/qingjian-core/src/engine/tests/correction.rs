@@ -456,3 +456,88 @@ fn words_shared_with_the_correction_do_not_make_the_typed_reading_incredible() {
     assert_eq!(items[0].text, "美感洗菩提伽耶", "{items:?}");
     assert_eq!(items[1].text, "没关系菩提伽耶", "{items:?}");
 }
+
+/// 假选词模型：候选的读音要与键串逐字一致才对得上，偏爱某个文本。
+struct ExactReading(&'static str);
+
+impl crate::ChoiceModel for ExactReading {
+    fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
+        (syllables.concat() == keys).then(|| vec![1; syllables.len()])
+    }
+
+    fn letter_units(&self, _keys: &str) -> Vec<u32> {
+        vec![1]
+    }
+
+    fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
+        texts
+            .iter()
+            .map(|t| if *t == self.0 { 100.0 } else { 0.0 })
+            .collect()
+    }
+}
+
+/// 等选词模型把这一页排完，返回首位。
+fn lead_after_choice(engine: &mut Engine) -> String {
+    let started = std::time::Instant::now();
+    engine.query().unwrap();
+    while engine.rescoring_pending() {
+        assert!(engine.request_rescoring());
+        while !engine.poll_rescoring() {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(5),
+                "后台没回结果"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        engine.query().unwrap();
+    }
+    engine.query().unwrap().candidates.items[0].text.clone()
+}
+
+/// 整段纠错生效时，选词模型按纠正后的拼音对齐候选，打错与打对选出同一个词；全拼与双拼一样。
+#[test]
+fn choice_model_ranks_candidates_of_a_corrected_spelling() {
+    let words = "开发\tkai fa\t9000\n开罚\tkai fa\t8000\n";
+    let mut engine = Engine::new(Dictionary::parse(words).unwrap());
+    engine.set_choice_model(Some(std::sync::Arc::new(ExactReading("开罚"))));
+    for (scheme, typed, corrected) in [
+        (None, "kaifa", false),
+        (None, "kiafa", true),
+        (Some(Scheme::Xiaohe), "kdfa", false),
+        (Some(Scheme::Xiaohe), "kdaf", true),
+    ] {
+        engine.set_shuangpin(scheme);
+        engine.set_input(typed);
+        assert_eq!(
+            engine.query().unwrap().correction.is_some(),
+            corrected,
+            "{typed}"
+        );
+        assert_eq!(lead_after_choice(&mut engine), "开罚", "{typed}");
+    }
+}
+
+/// 打错时选过的长词，下次同样打错仍压过模型；打对时选过的，打错时也算。
+#[test]
+fn chosen_long_word_survives_choice_model_when_misspelled() {
+    let words = "左上角\tzuo shang jiao\t10\n做上脚\tzuo shang jiao\t9000\n";
+    for chosen_as in ["zuoshagnjiao", "zuoshangjiao"] {
+        let mut engine = Engine::new(Dictionary::parse(words).unwrap())
+            .with_learner(Box::new(CountingLearner(HashMap::new())));
+        engine.set_input(chosen_as);
+        let picked = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "左上角")
+            .unwrap();
+        engine.commit(&picked);
+        engine.set_choice_model(Some(std::sync::Arc::new(ExactReading("做上脚"))));
+        engine.set_input("zuoshagnjiao");
+        assert!(engine.query().unwrap().correction.is_some());
+        assert_eq!(lead_after_choice(&mut engine), "左上角", "{chosen_as}");
+    }
+}
