@@ -131,3 +131,33 @@ fn split_prefix_keeps_choice_history_when_no_word_covers_the_input() {
     let after = texts_of(&learned);
     assert!(position(&after, "个") < position(&after, "给"), "{after:?}");
 }
+
+#[test]
+fn a_word_inside_the_first_syllable_does_not_carry_its_choice_history_over() {
+    // `jietu` 也切得成 `ji e tu`：在 `jie` 下选过的 饥饿 用不上后面的 `tu`，不排到读音正好对上的 捷途
+    // （补充词库，自己没有选词记录）前面；单敲 `jie` 时记录照常生效
+    let main_dict = concat!(
+        "截图\tjie tu\t50000\n",
+        "饥饿\tji e\t1500\n",
+        "接\tjie\t90000\n",
+        "姐\tjie\t80000\n",
+    );
+    let mut learner = CountingLearner(HashMap::new());
+    for _ in 0..5 {
+        learner.record_choice("jie", "ji e", "饥饿");
+    }
+    let mut general = Dictionary::parse("捷途\tjie tu\t100\n").unwrap();
+    general.set_secondary(true);
+    let mut engine =
+        Engine::new(Dictionary::parse(main_dict).unwrap()).with_learner(Box::new(learner));
+    engine.set_extra_dictionaries(vec![general]);
+
+    engine.set_input("jietu");
+    let jietu = texts_of(&engine);
+    assert_eq!(&jietu[..2], ["截图", "捷途"], "{jietu:?}");
+    assert!(jietu.iter().any(|t| t == "饥饿"), "{jietu:?}");
+
+    engine.set_input("jie");
+    let jie = texts_of(&engine);
+    assert_eq!(jie[0], "饥饿", "{jie:?}");
+}

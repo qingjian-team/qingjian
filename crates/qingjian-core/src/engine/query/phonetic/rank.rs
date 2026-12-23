@@ -79,13 +79,17 @@ impl Engine {
             || !mixed_abbr_choices.is_empty()
             || stream_has_choice;
         // 有不拆音节、盖住整段的词时，拆开完整音节产生的短前缀（`gongfang` → `g…` 个/给、`g… o` 乖哦）
-        // 不继承单/双字母选词记录；没有这种词时拆开的读法本来就当词排（见 `ranking::arrange`），照常认记录
+        // 不继承单/双字母选词记录；没有这种词时拆开的读法本来就当词排（见 `ranking::arrange`），照常认记录。
+        // 只读到首音节的多字词（`jietu` 按 `ji e tu` 读出的 饥饿）也是拆开了首音节，一样不继承在 `jie` 下的记录
         let worded = scored
             .iter()
             .any(|item| !item.split && item.coverage >= whole);
+        let splits_first = |item: &Scored<'_>| {
+            item.split || (item.coverage <= first && item.hit.text.chars().count() > 1)
+        };
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
         let choice = |item: &Scored<'_>| {
-            if !any_choice_possible || (worded && item.split && item.coverage < whole) {
+            if !any_choice_possible || (worded && item.coverage < whole && splits_first(item)) {
                 return 0;
             }
             let covered = if shuangpin_corrected {
