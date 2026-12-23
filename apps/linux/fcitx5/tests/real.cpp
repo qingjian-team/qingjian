@@ -51,8 +51,9 @@ int main(int argc, char **argv) {
         list->candidate(0).select(&context);
         assert(context.committed == "你好");
         // 同一上下文失焦 / 回焦保留 Server 的英文模式；框架 reset 只清输入。
-        engine.process(&context, fcitx::Key(FcitxKey_Shift_L));
-        assert(engine.process(&context, fcitx::Key(FcitxKey_Shift_L), true));
+        // 单击 Shift 切换中英照做；切换键的抬起保持 Passthrough（交还应用），不返回 consumed。
+        assert(!engine.process(&context, fcitx::Key(FcitxKey_Shift_L)));
+        assert(!engine.process(&context, fcitx::Key(FcitxKey_Shift_L), true));
         context.focusOut();
         fcitx::InputMethodEntry entry("qingjian", "qingjian", "zh_CN", "qingjian");
         fcitx::FocusOutEvent out(&context);
