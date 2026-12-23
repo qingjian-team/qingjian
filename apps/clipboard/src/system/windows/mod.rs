@@ -8,7 +8,7 @@ mod paste;
 mod source;
 mod tray;
 
-pub use clipboard::write_payload;
+pub use clipboard::{own_write_is_current, write_payload};
 pub use listener::{Watch, spawn_listener};
 pub(crate) use neon_strips::{Strips, animations_on, should_hide};
 pub use paste::{copy, paste, refocus};

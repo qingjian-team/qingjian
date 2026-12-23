@@ -19,15 +19,15 @@ use qingjian_clipboard_sync::SyncEvent;
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    Watch, claim_single_instance, computer_name, copy, key_down, load_icon, paste, refocus,
-    spawn_listener, write_payload,
+    Watch, claim_single_instance, computer_name, copy, key_down, load_icon, own_write_is_current,
+    paste, refocus, spawn_listener, write_payload,
 };
 pub use neon::Neon;
 pub use payload::Payload;
 #[cfg(windows)]
 pub use windows::{
-    Watch, claim_single_instance, computer_name, copy, key_down, load_icon, paste, refocus,
-    spawn_listener, write_payload,
+    Watch, claim_single_instance, computer_name, copy, key_down, load_icon, own_write_is_current,
+    paste, refocus, spawn_listener, write_payload,
 };
 
 /// 后台线程送给面板的事。

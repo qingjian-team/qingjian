@@ -1,16 +1,16 @@
 //! 系统剪贴板（`NSPasteboard`）的读写。macOS 没有「剪贴板变了」的通知，监听线程按 `changeCount` 轮询；
 //! HTML、RTF 按原始字节存，写回去时一字不差，粘贴才能保留格式。文件列表存成一行一个的 `file://` 地址。
 
-use std::borrow::Cow;
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
+use objc2::AllocAnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardTypeFileURL,
-    NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeRTF, NSPasteboardTypeString,
-    NSPasteboardTypeTIFF, NSPasteboardWriting,
+    NSImage, NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardType,
+    NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeRTF,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardWriting,
 };
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 use qingjian_clipboard::{
@@ -44,6 +44,11 @@ fn board() -> Retained<NSPasteboard> {
 /// 现在的 `changeCount`，每次有人写剪贴板就加一。
 pub fn change_count() -> isize {
     board().changeCount()
+}
+
+/// 剪贴板上还是自己最后一次写的内容。
+pub fn own_write_is_current() -> bool {
+    change_count() == OWN_CHANGE.load(Ordering::Relaxed)
 }
 
 fn has_type(types: &NSArray<NSPasteboardType>, wanted: &NSPasteboardType) -> bool {
@@ -173,9 +178,20 @@ pub fn write_payload(payload: &Payload) {
     OWN_CHANGE.store(change_count(), Ordering::Relaxed);
 }
 
-fn write_text(payload: &Payload) {
+/// 清空剪贴板准备写；`local_only` 的内容不进通用剪贴板。
+fn start_writing(payload: &Payload) -> Retained<NSPasteboard> {
     let board = board();
-    board.clearContents();
+    let options = if payload.local_only {
+        NSPasteboardContentsOptions::CurrentHostOnly
+    } else {
+        NSPasteboardContentsOptions::empty()
+    };
+    board.prepareForNewContentsWithOptions(options);
+    board
+}
+
+fn write_text(payload: &Payload) {
+    let board = start_writing(payload);
     // SAFETY: 系统定义的常量字符串。
     let (string, html, rtf) = unsafe {
         (
@@ -225,29 +241,26 @@ fn write_files(payload: &Payload) {
             ProtocolObject::from_retained(item)
         })
         .collect();
-    let board = board();
-    board.clearContents();
+    let board = start_writing(payload);
     if !board.writeObjects(&NSArray::from_retained_slice(&items)) {
         tracing::warn!("clipboard file write failed");
     }
 }
 
 fn write_image(payload: &Payload) {
-    let decoded = payload
+    let image = payload
         .formats
         .iter()
         .find(|format| format.name == FORMAT_PNG)
-        .and_then(|format| picture::decode(&format.data));
-    let Some((width, height, rgba)) = decoded else {
+        .and_then(|format| picture::to_rgba_png(&format.data))
+        .and_then(|png| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&png)));
+    let Some(image) = image else {
         tracing::warn!("clipboard image missing or unreadable");
         return;
     };
-    let image = arboard::ImageData {
-        width: width as usize,
-        height: height as usize,
-        bytes: Cow::Owned(rgba),
-    };
-    if let Err(error) = arboard::Clipboard::new().and_then(|mut board| board.set_image(image)) {
-        tracing::warn!(%error, "clipboard image write failed");
+    let items = [ProtocolObject::from_retained(image)];
+    let board = start_writing(payload);
+    if !board.writeObjects(&NSArray::from_retained_slice(&items)) {
+        tracing::warn!("clipboard image write failed");
     }
 }

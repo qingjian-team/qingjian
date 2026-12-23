@@ -285,7 +285,8 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
                         SharedStore.publishSyncNeonEvent(phase: type, speed: speed)
                     }
                     if type == "finished", let text = obj["text"] as? String, !text.isEmpty {
-                        UIPasteboard.general.string = text
+                        // 只放在本机：进了通用剪贴板，电脑会当成新复制的又同步过来，来回循环
+                        UIPasteboard.general.setObjects([text as NSString], localOnly: true, expirationDate: nil)
                     }
                     NotificationCenter.default.post(
                         name: Self.didReceiveEventNotification,

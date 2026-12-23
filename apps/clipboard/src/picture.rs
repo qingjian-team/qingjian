@@ -60,7 +60,14 @@ pub fn from_file(bytes: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((if is_png { bytes.to_vec() } else { png }, thumbnail))
 }
 
+/// 转成 RGBA 的 PNG：调色板格式的图原样交给系统，写到剪贴板上有的程序读不了。
+#[cfg(target_os = "macos")]
+pub fn to_rgba_png(png: &[u8]) -> Option<Vec<u8>> {
+    Pixmap::decode_png(png).ok()?.encode_png().ok()
+}
+
 /// PNG 解回 `(宽, 高, RGBA)`，写回系统剪贴板用。
+#[cfg(any(windows, test))]
 pub fn decode(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let pixmap = Pixmap::decode_png(png).ok()?;
     let mut rgba = Vec::with_capacity(pixmap.data().len());

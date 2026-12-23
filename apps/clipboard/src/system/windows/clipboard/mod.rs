@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::time::Duration;
 
 use qingjian_clipboard::{
@@ -11,8 +11,8 @@ use qingjian_clipboard::{
 };
 use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-    RegisterClipboardFormatW, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -50,6 +50,9 @@ const OPEN_RETRY: Duration = Duration::from_millis(20);
 const SELF_WRITE_SETTLE: Duration = Duration::from_millis(100);
 
 static SELF_WRITE: AtomicBool = AtomicBool::new(false);
+
+/// 自己最后一次写完时的剪贴板序号，每次有人写剪贴板就变；0 为还没写过。
+static OWN_SEQUENCE: AtomicU32 = AtomicU32::new(0);
 
 /// 监听线程的消息窗口：`SetClipboardData` 要求剪贴板有主人，否则系统可以让它失败。
 static OWNER: AtomicIsize = AtomicIsize::new(0);
@@ -137,6 +140,11 @@ fn html_format() -> u32 {
 
 fn rtf_format() -> u32 {
     unsafe { RegisterClipboardFormatW(w!("Rich Text Format")) }
+}
+
+/// 值为 0 时不上传到云剪贴板。
+fn cloud_upload_format() -> u32 {
+    unsafe { RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")) }
 }
 
 fn sensitive() -> bool {
@@ -228,9 +236,19 @@ pub fn write_payload(payload: &Payload) {
             };
             opened.write(id, &format.data);
         }
+        if payload.local_only {
+            opened.write(cloud_upload_format(), &0u32.to_le_bytes());
+        }
     }
+    OWN_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::Relaxed);
     std::thread::sleep(SELF_WRITE_SETTLE);
     SELF_WRITE.store(false, Ordering::Relaxed);
+}
+
+/// 剪贴板上还是自己最后一次写的内容。
+pub fn own_write_is_current() -> bool {
+    let own = OWN_SEQUENCE.load(Ordering::Relaxed);
+    own != 0 && own == unsafe { GetClipboardSequenceNumber() }
 }
 
 fn write_image(payload: &Payload) {
@@ -251,6 +269,12 @@ fn write_image(payload: &Payload) {
     if let Err(error) = arboard::Clipboard::new().and_then(|mut board| board.set_image(image)) {
         tracing::warn!(%error, "clipboard image write failed");
         return;
+    }
+    // arboard 写图片时不理会 `exclude_from_cloud`，写完自己补上
+    if payload.local_only
+        && let Some(opened) = Opened::new()
+    {
+        opened.write(cloud_upload_format(), &0u32.to_le_bytes());
     }
     // 文件还在才加上：目标程序可能优先读文件，读到失效的路径就什么都粘贴不了。这里不清空，图片留着
     let files = payload

@@ -20,11 +20,13 @@ impl ClipboardApp {
             kind: item.kind,
             text: item.text.clone(),
             formats,
+            local_only: false,
         };
         if let Err(error) = self.store.touch(&item.id, now_millis()) {
             tracing::warn!(%error, "clipboard touch failed");
         }
         self.link.changed();
+        self.last_received = None;
         Some(payload)
     }
 

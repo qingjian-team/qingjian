@@ -117,13 +117,18 @@ object ClipboardSync {
         }
     }
 
-    /** 输入法在后台也可以写系统剪贴板；读才受限。 */
+    /**
+     * 输入法在后台也可以写系统剪贴板；读才受限。
+     * 剪贴板上还是上次收到的同一段时不重写：厂商的互联服务会把每次写入再传给电脑，在那边算成新复制的，又同步回来。
+     */
     private fun putOnClipboard(context: Context, text: String) {
+        val again = text == lastReceived
         lastReceived = text
         main.post {
             runCatching {
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Qingjian", text))
+                val manager = context.getSystemService(ClipboardManager::class.java) ?: return@runCatching
+                val current = if (again) manager.primaryClip?.getItemAt(0)?.text?.toString() else null
+                if (current != text) manager.setPrimaryClip(ClipData.newPlainText("Qingjian", text))
             }
         }
     }

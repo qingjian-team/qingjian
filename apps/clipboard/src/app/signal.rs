@@ -120,7 +120,11 @@ impl ClipboardApp {
     }
 
     /// 收到的最新内容放上系统剪贴板，这边直接就能粘贴。监听线程认得这是自己写的，不会再记一遍、再传回去。
-    fn put_on_clipboard(&self, received: &ReceivedItem) {
+    /// 剪贴板上还是上次收到的同一条时不重写：手机厂商的互联软件会把每次写入再传回对方，在那边算成新复制的。
+    fn put_on_clipboard(&mut self, received: &ReceivedItem) {
+        if self.last_received.as_ref() == Some(&received.id) && system::own_write_is_current() {
+            return;
+        }
         let item = match self.store.item_by_sync_id(&received.id) {
             Ok(Some(item)) => item,
             Ok(None) => return,
@@ -134,7 +138,9 @@ impl ClipboardApp {
             kind: item.kind,
             text: item.text,
             formats,
+            local_only: true,
         };
+        self.last_received = Some(received.id.clone());
         std::thread::spawn(move || system::write_payload(&payload));
     }
 }

@@ -21,7 +21,7 @@ use std::path::PathBuf;
 pub use listener::{Watch, spawn_listener};
 pub(crate) use neon_strips::{Strips, animations_on, should_hide};
 pub use paste::{copy, paste, refocus};
-pub use pasteboard::write_payload;
+pub use pasteboard::{own_write_is_current, write_payload};
 pub use source::load_icon;
 
 /// 锁住本用户唯一的锁文件；已经开着一个时为 `false`。文件不关，进程退出时系统收回锁。

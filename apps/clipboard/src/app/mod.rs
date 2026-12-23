@@ -104,6 +104,9 @@ pub struct ClipboardApp {
     /// 同步时亮霓虹灯。
     neon_on: bool,
 
+    /// 最近一次由同步放上系统剪贴板的那条的同步 id。
+    last_received: Option<String>,
+
     /// 上次的配置，看同步相关的键变了没有。
     settings: ClipSettings,
 
@@ -136,6 +139,7 @@ impl ClipboardApp {
             link: SyncLink::new(database),
             neon: Neon::spawn(),
             neon_on: settings.sync_neon,
+            last_received: None,
             name_edit: TextEdit::new(settings.device_name.as_str()),
             settings,
             config,
