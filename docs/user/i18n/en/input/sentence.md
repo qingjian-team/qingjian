@@ -67,25 +67,25 @@ To use your own model, see [Data files and logs](../advanced/data-files.md#Using
 On macOS, Windows and Linux, 设置 → 实验功能 (Settings → Experimental features) offers four downloadable local models across two distinct architectures, all running on the same native CPU inference engine:
 
 - **Zhiyi (Feather / Flash / Pumpkin) · Contextual reranking**: trained and licensed by the author of [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). Working on top of dictionary sentence candidates, it reads the preceding text to pick the best sentence — delivering the **highest everyday top-1 accuracy**, especially with context:
-  - **Zhiyi Feather** (~41 MB download): ultra-fast (~4.5 ms/key on Apple M5 Pro, ~15.9 ms/key on Ryzen AI 9) with only ~54–65 MB extra RAM — ideal for laptops, older machines, or battery-conscious setups.
-  - **Zhiyi Flash** (recommended, ~167 MB download): balanced speed and accuracy for everyday 16 GB+ machines.
+  - **Zhiyi Feather** (recommended, ~37 MB download): compact and fast, with everyday accuracy close to Flash; a good fit for most machines.
+  - **Zhiyi Flash** (~167 MB download): balanced speed and accuracy for 16 GB+ machines.
   - **Zhiyi Pumpkin** (~194 MB download): highest top-1 sentence accuracy with long context for well-spec'd machines.
   - While Zhiyi is on you can also pick a performance mode: 省电 (Power saver), 均衡 (Balanced) or 准确 (Accurate) — on macOS, 自动 (Auto) switches automatically between Accurate on AC power, Balanced on battery, and Power saver in Low Power Mode.
-- **Hanzhang Tongbian (~40 MB download) · P2C direct generation**: trained by Qingjian as an end-to-end pinyin-to-Chinese (P2C) model. Its key difference from Zhiyi is that it **does not rely on dictionary word segmentation** — it generates whole sentences directly from pinyin and preceding context, then ranks them jointly with dictionary paths. This makes it particularly strong when dictionary segmentation breaks down (**out-of-vocabulary terms, mixed Chinese–English clauses, Shuangpin sentences, and typos**), while keeping a compact ~52–59 MB RAM footprint.
+- **Hanzhang Tongbian (~40 MB download) · P2C direct generation**: trained by Qingjian as an end-to-end pinyin-to-Chinese (P2C) model. Its key difference from Zhiyi is that it **does not rely on dictionary word segmentation** — it generates whole sentences directly from pinyin and preceding context, then ranks them jointly with dictionary paths. This makes it particularly strong when dictionary segmentation breaks down (**out-of-vocabulary terms, mixed Chinese–English clauses, and typos**), using about 50–90 MB of extra RAM.
 
 #### Choosing between Zhiyi and Hanzhang Tongbian
 
-In short: **pick Zhiyi for the highest everyday top-1 accuracy (Feather / Flash / Pumpkin by hardware); pick Hanzhang Tongbian for lexicon-free P2C generation (new words, mixed CN/EN, Shuangpin) or a compact footprint.**
+In short: **pick Zhiyi for the highest everyday top-1 accuracy (Feather / Flash / Pumpkin by hardware); pick Hanzhang Tongbian for lexicon-free P2C generation (new words, mixed CN/EN).**
 
-Measured on a 5,000-sentence multi-domain blind benchmark (with context) and 300-sentence keystroke latency test (pure local CPU; Apple M5 Pro on macOS, AMD Ryzen AI 9 H 465 on Windows):
+Measured on a 5,000-sentence multi-domain benchmark of recent text (with context) and 300-sentence keystroke latency test (pure local CPU; Apple M5 Pro on macOS, AMD Ryzen AI 9 H 465 on Windows):
 
 | Tier | Approach | Download / Disk | Extra RAM (ΔRSS) | Full Pinyin (Top-1 / Top-3) | Xiaohe Shuangpin (Top-1 / Top-3) | Median Latency / Key (Mac / Win) | Best for |
 |---|---|---:|---:|---:|---:|---:|---|
-| Built-in Hanzhang Zhangju | Bundled trigram | Bundled | +0 MB | 57.7% / 63.5% | 55.7% / 61.2% | 0.8 ms / 3.3 ms | Lowest resource usage, older hardware, or pure Wubi |
-| Hanzhang Tongbian | P2C generation | ~40 / 44 MB | +52–59 MB | 64.2% / 79.1% | 63.5% / **79.2%** | 7.5 ms / 25.1 ms | Lexicon-free generation: OOV words, mixed CN/EN, Shuangpin, compact size |
-| Zhiyi Feather | Context rerank | ~41 / 46 MB | +54–65 MB | 68.5% / 79.5% | 65.9% / 76.4% | **4.5 ms / 15.9 ms** | Speed/RAM sweet spot for laptops & low-RAM machines |
-| Zhiyi Flash (recommended) | Context rerank | ~167 / 209 MB | +167–233 MB | 70.1% / 80.9% | 67.4% / 77.9% | 7.4 ms / 22.0 ms | Everyday 16 GB+ daily drivers |
-| Zhiyi Pumpkin | Context rerank | ~194 / 238 MB | +214–265 MB | **72.2% / 82.0%** | **69.5%** / 78.8% | 11.4 ms / 31.3 ms | Maximum top-1 direct-commit accuracy |
+| Built-in Hanzhang Zhangju | Bundled trigram | Bundled | +0 MB | 58.0% / 67.4% | 58.5% / 68.5% | **0.7 ms / 2.9 ms** | Lowest resource usage, older hardware, or pure Wubi |
+| Hanzhang Tongbian | P2C generation | ~40 / 44 MB | +51–88 MB | 64.4% / 76.0% | 64.9% / 76.2% | 7.2 ms / 24.0 ms | Lexicon-free generation: new words, mixed CN/EN |
+| Zhiyi Feather (recommended) | Context rerank + decoder | ~37 / 42 MB | +76–77 MB | 69.6% / 78.8% | 70.2% / 79.5% | 4.3 ms / 13.8 ms | Compact, the fastest of the models, accuracy close to Flash; fits most machines |
+| Zhiyi Flash | Context rerank | ~167 / 209 MB | +165–255 MB | 70.2% / 79.6% | 70.8% / 80.2% | 7.2 ms / 20.3 ms | 16 GB+ machines, slightly higher top-3 than Feather |
+| Zhiyi Pumpkin | Context rerank | ~194 / 238 MB | +210–282 MB | **72.2% / 81.0%** | **72.8% / 81.7%** | 11.2 ms / 29.9 ms | Maximum top-1 direct-commit accuracy |
 
 > Note: "Top-1" commits directly with `Space`; "Top-3" appears within the first 3 candidates without paging (selectable with number keys or `;`/`'`). For full corpus cleaning, keystroke latency, and statistical verification details, see [Model benchmark methodology](model-benchmark.md).
 
