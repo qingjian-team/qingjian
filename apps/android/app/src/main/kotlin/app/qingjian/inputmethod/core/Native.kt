@@ -286,6 +286,12 @@ internal object Native {
     /** 学习语言 [language]（代码，如 `ja`）有没有释义表（随包的或下载的）；首页据此提示去下载。 */
     external fun hasGlossary(dataDir: String, userDir: String, language: String): Boolean
 
+    /** 读取本地缓存的检查更新状态（不联网），回 `{dev, due, checked_at, available, passive_available}` JSON。 */
+    external fun updateStatus(userDir: String, currentVersion: String, autoCheck: Boolean, channel: String): String?
+
+    /** 阻塞检查一次更新并落盘（只能在后台线程调），回 `{status, available, error}` JSON。 */
+    external fun checkUpdate(userDir: String, currentVersion: String, channel: String): String?
+
     /** 识别出的一段文字上屏（Core 转繁体、记历史与统计），回一帧。 */
     external fun commitVoice(handle: Long, text: String): String?
 

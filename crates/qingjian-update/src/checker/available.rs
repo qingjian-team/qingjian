@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::Mirror;
+
 /// 查到的新版本，够菜单和「关于」页显示用。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Available {
@@ -12,4 +14,12 @@ pub struct Available {
 
     /// 更新日志，一行一条。
     pub notes: Vec<String>,
+
+    /// 匹配当前平台与 CPU 的安装包下载链接；旧缓存里缺省为空。
+    #[serde(default)]
+    pub url: String,
+
+    /// 备用镜像链接（如网盘）；旧缓存里缺省为空。
+    #[serde(default)]
+    pub mirrors: Vec<Mirror>,
 }

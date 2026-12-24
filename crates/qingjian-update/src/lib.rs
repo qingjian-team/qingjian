@@ -5,15 +5,17 @@
 
 #![forbid(unsafe_code)]
 
+mod channel;
 mod checker;
 mod error;
 mod index;
 mod target;
 mod version;
 
+pub use channel::{Channel, CheckConfig};
 pub use checker::{Available, Checker, UpdateState};
 pub use error::UpdateError;
-pub use index::{Asset, Index, PUBLIC_KEYS, Release, SCHEMA_VERSION, verify};
+pub use index::{Asset, Index, Mirror, PUBLIC_KEYS, Release, SCHEMA_VERSION, verify};
 pub use target::Target;
 pub use version::Version;
 

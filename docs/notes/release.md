@@ -68,8 +68,7 @@ Rust 工具链由 `rust-toolchain.toml` 钉版本（现在 1.100.0），各 work
   安装与源码安装走同一份清单与校验；打完先装进临时目录冒烟测试（文件齐、校验过、`ldd` 无缺库）再上传。
   插件链接构建机的 Fcitx5（`build-info.json` 的 `platforms.linux.runner` 记了版本），所以只承诺 Ubuntu 26.04，其他发行版走源码安装。
 - **Android**：runner 自带 SDK 与 JDK，job 里按 `app/build.gradle.kts` 的 `ndkVersion` 装 NDK、装 cargo-ndk，`./gradlew assembleRelease` 带产品数据出 arm64 APK，
-  签名用 Secrets 里的密钥库（见下文「签名与公证」），`apksigner verify` 过了才上传。只出 APK，不进应用商店；官网下载页与软件内检查更新现在都不认 `android`，
-  `releases.json` 里有这条但它们会跳过，用户从 GitHub Release 下载。
+  签名用 Secrets 里的密钥库（见下文「签名与公证」），`apksigner verify` 过了才上传。只出 APK，不进应用商店；Android 宿主应用的「关于」页会读签过名的 `releases.json` 检查新版本（支持正式版 / 测试版渠道，点下载跳浏览器打开 APK 或镜像链接），官网下载页目前跳过 `android`。
 - **官网**：安装包按文件名识别平台（`ASSET_KINDS`），下载页按访问者平台取「有该平台安装包的最新版本」（`latestFor`）；0.1.3 及更早按平台分开的 Release 照样识别，同版本号合在一条里。
 
 ## 提交前检查与 CI

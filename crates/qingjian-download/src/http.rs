@@ -10,7 +10,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) fn client() -> Result<reqwest::Client, DownloadError> {
-    builder()
+    client_builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
         .user_agent(format!("qingjian/{}", env!("CARGO_PKG_VERSION")))
@@ -18,14 +18,15 @@ pub(crate) fn client() -> Result<reqwest::Client, DownloadError> {
         .map_err(|error| DownloadError::CantStart(error.to_string()))
 }
 
+/// 按平台配好 TLS 的客户端构造器；检查更新也用这一份。
 #[cfg(feature = "native-tls")]
-fn builder() -> reqwest::ClientBuilder {
+pub fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
 }
 
-/// 不碰平台证书库（安卓上那要 Java 侧组件）。
+/// 按平台配好 TLS 的客户端构造器；检查更新也用这一份。不碰平台证书库（安卓上那要 Java 侧组件）。
 #[cfg(all(feature = "rustls", not(feature = "native-tls")))]
-fn builder() -> reqwest::ClientBuilder {
+pub fn client_builder() -> reqwest::ClientBuilder {
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)

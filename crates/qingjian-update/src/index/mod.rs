@@ -5,14 +5,12 @@ mod signature;
 
 pub use asset::Asset;
 pub(crate) use fetch::fetch_index;
-pub use release::Release;
+pub use release::{Mirror, Release};
 pub use signature::{PUBLIC_KEYS, verify};
 
 use serde::Deserialize;
 
-use qingjian_platform::UpdateChannel;
-
-use crate::{Available, Target, UpdateError, Version};
+use crate::{Available, Channel, Target, UpdateError, Version};
 
 /// 认得的索引格式版本；发版侧改了已有字段的含义才会加一，见到别的号就不读。
 pub const SCHEMA_VERSION: u32 = 1;
@@ -41,25 +39,28 @@ impl Index {
         &self,
         current: &Version,
         target: Target,
-        channel: UpdateChannel,
+        channel: impl Into<Channel>,
     ) -> Option<Available> {
+        let channel = channel.into();
         self.releases
             .iter()
             .filter(|release| channel.includes(&release.channel))
-            .filter(|release| {
-                release
+            .filter_map(|release| {
+                let asset = release
                     .assets
                     .iter()
-                    .any(|asset| asset.platform == target.platform && asset.cpu == target.cpu)
+                    .find(|asset| asset.platform == target.platform && asset.cpu == target.cpu)?;
+                let version = Version::parse(&release.version)?;
+                (version > *current).then_some((version, release, asset))
             })
-            .filter_map(|release| Some((Version::parse(&release.version)?, release)))
-            .filter(|(version, _)| version > current)
-            .max_by(|(left, _), (right, _)| left.cmp(right))
-            .map(|(_, release)| Available {
+            .max_by(|(left, ..), (right, ..)| left.cmp(right))
+            .map(|(_, release, asset)| Available {
                 version: release.version.clone(),
                 channel: release.channel.clone(),
                 date: release.date.clone(),
                 notes: release.notes.clone(),
+                url: asset.url.clone(),
+                mirrors: release.mirrors.clone(),
             })
     }
 }
@@ -93,7 +94,7 @@ mod tests {
         .unwrap()
     }
 
-    fn newest(current: &str, target: Target, channel: UpdateChannel) -> Option<String> {
+    fn newest(current: &str, target: Target, channel: Channel) -> Option<String> {
         index()
             .newest(&Version::parse(current).unwrap(), target, channel)
             .map(|available| available.version)
@@ -102,21 +103,21 @@ mod tests {
     #[test]
     fn stable_channel_skips_prereleases() {
         assert_eq!(
-            newest("0.1.3", MAC, UpdateChannel::Stable).as_deref(),
+            newest("0.1.3", MAC, Channel::Stable).as_deref(),
             Some("0.1.4")
         );
-        assert_eq!(newest("0.1.4", MAC, UpdateChannel::Stable), None);
+        assert_eq!(newest("0.1.4", MAC, Channel::Stable), None);
     }
 
     #[test]
     fn beta_channel_takes_the_newest_of_both() {
         assert_eq!(
-            newest("0.1.3", MAC, UpdateChannel::Beta).as_deref(),
+            newest("0.1.3", MAC, Channel::Beta).as_deref(),
             Some("0.1.5-beta.1")
         );
         // 测试版用户在正式版出来后升到正式版
         assert_eq!(
-            newest("0.1.4-beta.2", WINDOWS, UpdateChannel::Beta).as_deref(),
+            newest("0.1.4-beta.2", WINDOWS, Channel::Beta).as_deref(),
             Some("0.1.4")
         );
     }
@@ -124,7 +125,43 @@ mod tests {
     #[test]
     fn only_releases_with_a_package_for_this_machine_count() {
         // 0.1.5-beta.1 只发了 macOS
-        assert_eq!(newest("0.1.4", WINDOWS, UpdateChannel::Beta), None);
+        assert_eq!(newest("0.1.4", WINDOWS, Channel::Beta), None);
+    }
+
+    #[test]
+    fn android_release_carries_apk_url_and_mirrors() {
+        let index = Index::parse(
+            r#"{
+              "schema_version": 1,
+              "releases": [
+                {
+                  "version": "0.4.3-beta.1",
+                  "channel": "beta",
+                  "date": "2026-12-24",
+                  "notes": ["Android：支持检查更新"],
+                  "mirrors": [{"name": "夸克网盘", "url": "https://pan.quark.cn/s/demo"}],
+                  "assets": [{"platform": "android", "cpu": "arm64", "url": "https://github.com/qingjian-team/qingjian/releases/download/android-v0.4.3-beta.1/qingjian-0.4.3-beta.1-android-arm64.apk"}]
+                }
+              ]
+            }"#
+            .as_bytes(),
+        )
+        .unwrap();
+        let android = Target {
+            platform: "android",
+            cpu: "arm64",
+        };
+        assert_eq!(
+            index.newest(&Version::parse("0.4.2").unwrap(), android, Channel::Stable),
+            None
+        );
+        let found = index
+            .newest(&Version::parse("0.4.2").unwrap(), android, Channel::Beta)
+            .unwrap();
+        assert_eq!(found.version, "0.4.3-beta.1");
+        assert!(found.url.ends_with(".apk"));
+        assert_eq!(found.mirrors.len(), 1);
+        assert_eq!(found.mirrors[0].name, "夸克网盘");
     }
 
     #[test]

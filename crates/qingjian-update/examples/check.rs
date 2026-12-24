@@ -3,27 +3,26 @@
 
 use std::time::Duration;
 
-use qingjian_platform::{UpdateChannel, UpdateConfig};
-use qingjian_update::Checker;
+use qingjian_update::{Channel, CheckConfig, Checker};
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let current = args.next().unwrap_or_else(|| "0.1.2".to_owned());
     let channel = match args.next().as_deref() {
-        Some("beta") => UpdateChannel::Beta,
-        _ => UpdateChannel::Stable,
+        Some("beta") => Channel::Beta,
+        _ => Channel::Stable,
     };
-    let config = UpdateConfig {
+    let config = CheckConfig {
         check: true,
         channel,
     };
     let state = std::env::temp_dir().join(format!("qingjian-update-{}.json", std::process::id()));
     let checker = Checker::new(state.clone(), &current);
-    checker.poll(&config);
+    checker.poll(config);
     while checker.checking() {
         std::thread::sleep(Duration::from_millis(100));
     }
-    match checker.available(&config) {
+    match checker.available(config) {
         Some(found) => println!(
             "{current} → {} ({}, {})",
             found.version, found.channel, found.date

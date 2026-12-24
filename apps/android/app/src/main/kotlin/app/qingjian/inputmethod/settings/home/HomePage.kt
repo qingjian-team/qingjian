@@ -17,6 +17,7 @@ import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.core.store.AppUpdate
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.core.store.StatsDetail
 import app.qingjian.inputmethod.core.store.Themes
@@ -77,7 +78,7 @@ class HomePage(
         settings.inputOptions.vocabulary,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
         CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
-        glossaryMissing(settings),
+        glossaryMissing(settings), AppUpdate.status(activity).passiveAvailable?.version,
     )
 
     fun stale() = signature(Settings.load(activity)) != shown
@@ -138,6 +139,7 @@ class HomePage(
         val settings = Settings.load(activity)
         shown = signature(settings)
         val state = ImeState.of(activity)
+        val update = AppUpdate.status(activity).passiveAvailable
         val top = if (state.ready) listOf(statusCard(settings), todayRow()) else listOf(setupCard(state))
         return top + listOf(
             ui.group(
@@ -195,7 +197,12 @@ class HomePage(
                 null,
                 listOf(
                     ui.entry(Icon.SETTINGS, R.string.page_advanced, null, colors.tileMuted) { open(AdvancedActivity::class.java) },
-                    ui.entry(Icon.INFO, R.string.page_about, null, colors.tileMuted) { open(AboutActivity::class.java) },
+                    ui.entry(
+                        Icon.INFO,
+                        R.string.page_about,
+                        update?.let { activity.getString(R.string.home_update_badge, it.version) },
+                        colors.tileMuted,
+                    ) { open(AboutActivity::class.java) },
                 ),
             ),
         )

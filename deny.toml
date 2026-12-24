@@ -125,5 +125,5 @@ reason = "Core 不依赖渲染层；只有下面这些包可以直接用 render"
 
 [[bans.deny]]
 name = "qingjian-update"
-wrappers = ["qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
+wrappers = ["qingjian-android", "qingjian-macos", "qingjian-release-sign", "qingjian-settings", "qingjian-windows-server", "qingjian-windows-settings"]
 reason = "Core 不依赖更新层；只有下面这些包可以直接用 update"
