@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::align;
+use super::{StrokeHit, align};
 
 /// 一个候选的档位：全读音最自然，混输次之，全笔画再次，倒着的笔画最后。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -92,8 +92,8 @@ struct Alias {
 
 #[derive(Debug)]
 pub struct ChaiziTable {
-    /// 字与它最常见的读音，按字频从高到低；下标即字频序。
-    entries: Vec<(char, &'static str)>,
+    /// 字、最常见读音与全部读音（空格分隔），按字频从高到低；下标即字频序。
+    entries: Vec<(char, &'static str, &'static str)>,
 
     /// 全部拆法。
     splits: Vec<Split>,
@@ -110,8 +110,8 @@ pub struct ChaiziTable {
     /// 字符 → 别名。
     parts: HashMap<char, Alias>,
 
-    /// 笔顺表按字频序：`(字, 读音, 笔顺, 字频序)`，纯笔画的候选从这儿出。
-    stroke_order: Vec<(char, &'static str, &'static str, u32)>,
+    /// 笔顺表按字频序：`(字, 最常见读音, 全部读音, 笔顺, 字频序)`，纯笔画的候选从这儿出。
+    stroke_order: Vec<(char, &'static str, &'static str, &'static str, u32)>,
 
     /// 笔顺开头一到三笔 → `stroke_order` 的下标：`uhspn` 这类输入不必扫全表。
     ///
@@ -126,7 +126,7 @@ pub struct ChaiziTable {
 impl ChaiziTable {
     /// 解析三张表。行首 `#` 是注释，空行跳过。
     pub fn parse(chaizi: &'static str, stroke: &'static str, parts: &'static str) -> Self {
-        let mut entries: Vec<(char, &'static str)> = Vec::new();
+        let mut entries: Vec<(char, &'static str, &'static str)> = Vec::new();
         let mut index_of: HashMap<char, u32> = HashMap::new();
         let mut splits: Vec<Split> = Vec::new();
         let mut joined: BTreeMap<String, Vec<u32>> = BTreeMap::new();
@@ -144,7 +144,7 @@ impl ChaiziTable {
                 Some(&known) => known,
                 None => {
                     index_of.insert(ch, entries.len() as u32);
-                    entries.push((ch, reading.split(' ').next().unwrap_or_default()));
+                    entries.push((ch, reading.split(' ').next().unwrap_or_default(), reading));
                     entries.len() as u32 - 1
                 }
             };
@@ -169,7 +169,8 @@ impl ChaiziTable {
         }
 
         let mut strokes: HashMap<char, &'static str> = HashMap::new();
-        let mut stroke_order: Vec<(char, &'static str, &'static str, u32)> = Vec::new();
+        let mut stroke_order: Vec<(char, &'static str, &'static str, &'static str, u32)> =
+            Vec::new();
         let mut unknown = 0u32;
         for line in stroke.lines().filter(|line| !line.starts_with('#')) {
             let mut fields = line.split('\t');
@@ -182,16 +183,16 @@ impl ChaiziTable {
             if fields.next() == Some("aux") {
                 continue;
             }
-            let rank = match index_of.get(&ch) {
-                Some(&known) => (known, entries[known as usize].1),
+            let (rank, primary, all) = match index_of.get(&ch) {
+                Some(&known) => (known, entries[known as usize].1, entries[known as usize].2),
                 None => {
                     unknown += 1;
-                    (entries.len() as u32 + unknown, "")
+                    (entries.len() as u32 + unknown, "", "")
                 }
             };
-            stroke_order.push((ch, rank.1, sequence, rank.0));
+            stroke_order.push((ch, primary, all, sequence, rank));
         }
-        stroke_order.sort_unstable_by_key(|(_, _, _, rank)| *rank);
+        stroke_order.sort_unstable_by_key(|(_, _, _, _, rank)| *rank);
 
         let mut alias: HashMap<char, Alias> = HashMap::new();
         for line in parts.lines().filter(|line| !line.starts_with('#')) {
@@ -260,7 +261,7 @@ impl ChaiziTable {
         // 笔顺索引：前缀桶给精确匹配用、长度桶给容错用
         let mut stroke_prefix: HashMap<&'static str, Vec<u32>> = HashMap::new();
         let mut stroke_by_len: HashMap<usize, Vec<u32>> = HashMap::new();
-        for (index, (_, _, sequence, _)) in stroke_order.iter().enumerate() {
+        for (index, (_, _, _, sequence, _)) in stroke_order.iter().enumerate() {
             // 笔顺键都是 ASCII（h / s / p / n / z），按字节切前 1~3 个是安全的
             let bytes = sequence.len();
             for take in 1..=3.min(bytes) {
@@ -368,7 +369,7 @@ impl ChaiziTable {
             return;
         };
         for index in bucket {
-            let (ch, reading, sequence, rank) = &self.stroke_order[*index as usize];
+            let (ch, reading, _, sequence, rank) = &self.stroke_order[*index as usize];
             if sequence.starts_with(body) {
                 out.push((
                     Hit {
@@ -407,7 +408,7 @@ impl ChaiziTable {
     /// 在一个长度桶里比编辑距离，差一两笔的字收进来。
     fn fuzzy_in_bucket(&self, body: &str, bucket: &[u32], out: &mut Vec<(Hit, u32)>) {
         for index in bucket {
-            let (ch, reading, sequence, rank) = &self.stroke_order[*index as usize];
+            let (ch, reading, _, sequence, rank) = &self.stroke_order[*index as usize];
             let distance = edit_distance(body, sequence);
             if distance == 0 || distance > 2 {
                 continue;
@@ -427,6 +428,97 @@ impl ChaiziTable {
                 *rank,
             ));
         }
+    }
+
+    /// 笔画输入法单字查询：精确打全在前，其次按字频序的前缀命中；支持 `?` 匹配任意一笔。
+    /// 精确与前缀都为空且无 `?`、长度 ≥ 3 时回退到编辑距离 ≤ 2 的笔顺容错。
+    pub(crate) fn lookup_stroke_chars(&self, pattern: &str, limit: usize) -> Vec<StrokeHit> {
+        if pattern.is_empty() || limit == 0 || !pattern.chars().all(crate::stroke::is_stroke_unit) {
+            return Vec::new();
+        }
+        let mut exact = Vec::new();
+        let mut prefix = Vec::new();
+
+        // 前 1..=3 位不含 `?` 时走前缀桶，避免扫全表
+        let fixed_head_len = pattern.bytes().take(3).take_while(|&b| b != b'?').count();
+
+        let mut visit = |&(ch, reading, all_readings, sequence, rank): &(
+            char,
+            &'static str,
+            &'static str,
+            &'static str,
+            u32,
+        )| {
+            if !crate::stroke::matches_prefix(sequence, pattern) {
+                return;
+            }
+            let is_exact = sequence.len() == pattern.len();
+            let hit = StrokeHit {
+                ch,
+                reading,
+                all_readings,
+                exact: is_exact,
+                fuzzy: false,
+                rank,
+            };
+            if is_exact {
+                exact.push(hit);
+            } else if prefix.len() < limit {
+                prefix.push(hit);
+            }
+        };
+
+        if fixed_head_len > 0 {
+            if let Some(bucket) = self.stroke_prefix.get(&pattern[..fixed_head_len]) {
+                for &idx in bucket {
+                    visit(&self.stroke_order[idx as usize]);
+                }
+            }
+        } else {
+            for row in &self.stroke_order {
+                visit(row);
+            }
+        }
+
+        let mut out = Vec::with_capacity((exact.len() + prefix.len()).min(limit));
+        out.extend(exact.into_iter().take(limit));
+        if out.len() < limit {
+            out.extend(prefix.into_iter().take(limit - out.len()));
+        }
+
+        // 无精确与前缀命中时走轻量笔顺容错（不带通配符且至少敲了 3 笔）
+        if out.is_empty() && !pattern.contains('?') && pattern.len() >= 3 {
+            let typed = pattern.len();
+            let mut fuzzy: Vec<(usize, StrokeHit)> = Vec::new();
+            for length in typed.saturating_sub(2)..=typed + 2 {
+                let Some(bucket) = self.stroke_by_len.get(&length) else {
+                    continue;
+                };
+                for &idx in bucket {
+                    let (ch, reading, all_readings, sequence, rank) =
+                        self.stroke_order[idx as usize];
+                    let distance = edit_distance(pattern, sequence);
+                    if distance == 0 || distance > 2 {
+                        continue;
+                    }
+                    fuzzy.push((
+                        distance,
+                        StrokeHit {
+                            ch,
+                            reading,
+                            all_readings,
+                            exact: false,
+                            fuzzy: true,
+                            rank,
+                        },
+                    ));
+                }
+            }
+            fuzzy.sort_by_key(|(dist, hit)| (*dist, hit.rank));
+            out.extend(fuzzy.into_iter().take(limit).map(|(_, hit)| hit));
+        }
+
+        out
     }
 
     /// 有没有字的部件读音连写以 `keys` 开头（`umumu` / `umu'mu` → `mumu`）：问字模式据此判断数字键是选字还是码点的一部分。

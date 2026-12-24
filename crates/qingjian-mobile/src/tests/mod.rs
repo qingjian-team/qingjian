@@ -15,6 +15,7 @@ mod render;
 mod session;
 mod spatial_typo;
 mod strip;
+mod stroke;
 mod symbol_prefs;
 mod top_bar;
 mod typing;

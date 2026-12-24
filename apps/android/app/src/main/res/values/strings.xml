@@ -63,6 +63,7 @@
     <string name="layout_shuangpin">双拼</string>
     <string name="layout_nine_note">九宫格左边一列点一下可以定下拼音；英文都用全键盘</string>
     <string name="layout_fourteen_note">相邻两个字母并成一个键；英文都用全键盘</string>
+    <string name="layout_stroke_note">一 丨 丿 丶 乛 五种笔画，支持通配与分隔连打，左列组字时出高频部首；英文都用全键盘</string>
     <string name="shuangpin_scheme">双拼方案</string>
     <string name="shuangpin_raw_title">输入时显示按键</string>
     <string name="shuangpin_raw_note">输入框里显示敲的字母（ljse），关掉显示全拼（lan\'se）</string>
@@ -389,6 +390,7 @@
     <string name="layout_fourteen_short">14 键</string>
     <string name="layout_wubi_short">五笔</string>
     <string name="layout_zhuyin_short">注音</string>
+    <string name="layout_stroke_short">笔画</string>
     <string name="layout_english_note">英文都用全键盘。</string>
     <string name="setup_pick_step">切换成青简</string>
     <string name="stats_today_unit">字 · 英文 %1$d 词</string>

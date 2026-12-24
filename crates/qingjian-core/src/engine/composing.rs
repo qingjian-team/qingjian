@@ -128,7 +128,9 @@ impl Engine {
     /// 日志里必须能分辨这几种：形码那些行的「拼音」列其实是编码，回放要照着它装配引擎，
     /// 混输的行两边都要装配。形码键单独出现是「只用形码」，不是「全拼 + 形码」。
     pub(super) fn scheme_key(&self) -> String {
-        let phonetic = if self.zhuyin {
+        let phonetic = if self.stroke {
+            "stroke".to_owned()
+        } else if self.zhuyin {
             "zhuyin".to_owned()
         } else {
             self.shuangpin
@@ -358,8 +360,11 @@ impl Engine {
         self.note_edit();
         let cursor = self.composition.cursor();
         let before = &self.composition.text()[..cursor];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_before(
             before,
             self.shuangpin.is_some(),
@@ -377,8 +382,11 @@ impl Engine {
     pub fn move_cursor_syllable_left(&mut self) -> bool {
         let cursor = self.composition.cursor();
         let before = &self.composition.text()[..cursor];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_before(
             before,
             self.shuangpin.is_some(),
@@ -392,8 +400,11 @@ impl Engine {
     pub fn move_cursor_syllable_right(&mut self) -> bool {
         let cursor = self.composition.cursor();
         let after = &self.composition.text()[cursor..];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_after(
             after,
             self.shuangpin.is_some(),
@@ -497,6 +508,7 @@ impl Engine {
             || self.expression_mode()
             || self.question_mode()
             || self.zhuyin
+            || self.stroke
             || !self.phonetic
             || self.nine_key)
     }
@@ -603,6 +615,7 @@ impl Engine {
     /// 英文模式下模式键是普通字母。
     pub fn expression_mode(&self) -> bool {
         !self.english_mode
+            && !self.stroke
             && !self.has_custom_phrase()
             && self
                 .modes()
@@ -649,6 +662,7 @@ impl Engine {
     /// 英文模式下模式键是普通字母（`un` 是 under 的开头）；英文模式里用 `?` 问字时，壳先 [`Self::set_english_mode`]`(false)` 再推入。
     pub fn question_mode(&self) -> bool {
         !self.english_mode
+            && !self.stroke
             && !self.has_custom_phrase()
             && self
                 .modes()
@@ -658,6 +672,9 @@ impl Engine {
     /// 问字模式下正在敲的还可能是 Unicode 码点（前缀后为空，或到目前为止全是十六进制 / 开头 `+`）：
     /// 此时壳应把数字交给 [`Self::push`] 而不是当选词键。全是字母又拆得出字（`udada`）时数字留给选字。
     pub fn unicode_entry(&self) -> bool {
+        if self.stroke {
+            return false;
+        }
         let text = self.composition.text();
         if !self.modes().is_question(text, self.zhuyin) {
             return false;

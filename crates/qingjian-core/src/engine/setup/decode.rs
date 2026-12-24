@@ -169,6 +169,9 @@ impl Engine {
         if self.nine_key {
             return self.nine_key_rest(rest);
         }
+        if self.stroke {
+            return crate::stroke::format_preedit(rest);
+        }
         match self.decode(rest) {
             Some(decoded) => decoded.marked(),
             None => marked_rest(rest, self.fuzzy_trie.as_ref()),

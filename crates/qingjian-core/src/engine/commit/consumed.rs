@@ -9,7 +9,7 @@ impl Engine {
     /// 双拼不记（键与全拼对不上）。
     pub(in crate::engine) fn accepted_typos(&self, candidate: &Candidate) -> Vec<(String, String)> {
         let keys = self.composition.scope();
-        if self.nine_key || self.decode(keys).is_some() {
+        if self.nine_key || self.stroke || self.decode(keys).is_some() {
             return Vec::new();
         }
         match self.active_correction(keys) {
@@ -33,6 +33,10 @@ impl Engine {
                 self.nine_key_consumed(candidate),
                 candidate.syllables.concat(),
             );
+        }
+        // 笔画：按候选字数消耗对应数量的 `'` 分隔段
+        if self.stroke {
+            return self.stroke_consumed(candidate);
         }
         // 双拼直接辅码：按最近一次查询记下的精确字节数消耗（把 3 键辅码 / 5 键聚拢锁一并吃净），
         // 学习键仍用解码后的纯全拼串（不含辅码与聚拢键）
@@ -149,7 +153,7 @@ impl Engine {
     /// 和真在简拼下的选择分开记：在 `zj` 下选过 自己 的不被全拼选的 直接 盖过，`cd` 原样上屏的英文也不被挤到后面。
     /// 注音、九宫格或不足两个音节、或本来就是按简拼敲的时返回空串。
     pub(in crate::engine) fn abbreviation_key(&self, syllables: &[String], input: &str) -> String {
-        if syllables.len() < 2 || self.zhuyin || self.nine_key {
+        if syllables.len() < 2 || self.zhuyin || self.nine_key || self.stroke {
             return String::new();
         }
         let key: String = if self.shuangpin.is_some() {

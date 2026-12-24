@@ -213,6 +213,21 @@ fn export_visual_previews() {
     });
     let _ = kb.on_tick(5450);
     save(&mut kb, "17_slate_light_choice_popup.png");
+
+    // 18) 笔画空闲态与组字态（左侧栏高频部首）
+    kb.reset_session();
+    kb.set_appearance("qingjian", false);
+    kb.set_mode(KeyboardMode::Stroke);
+    save(&mut kb, "18_stroke_idle.png");
+
+    let (hx, hy) = find_key_center(&kb, |a| {
+        *a == KeyAction::StrokeKey {
+            code: 'h',
+            digit: '1',
+        }
+    });
+    let _ = tap_at(&mut kb, 100, hx, hy, 6000);
+    save(&mut kb, "19_stroke_composing.png");
 }
 
 #[test]

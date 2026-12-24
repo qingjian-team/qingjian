@@ -14,7 +14,7 @@ impl Engine {
     /// 这段作用域生效的拼写纠正（带缓存）：拼音不像话、用户没对它回车原样上屏过、
     /// 且一处编辑后能凑出至少一个两音节词时，取整句转换得分最高的那个纠正。
     pub(super) fn active_correction(&self, scope: &str) -> Option<Correction> {
-        if self.zhuyin || self.nine_key {
+        if self.zhuyin || self.nine_key || self.stroke {
             return None;
         }
         // 形码敲的是字根编码，不是拼音；混输下码长以内可能是编码，超过码长才只剩拼音

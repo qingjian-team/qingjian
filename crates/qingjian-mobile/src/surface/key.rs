@@ -392,8 +392,8 @@ pub(in crate::surface) fn draw_key(
             }
             draw_centered(canvas, painter, &display_label, 17.0, fg, cx, cy);
         }
-        // 九宫格数字键：上方 11sp 数字（faint），下方 18sp 字母/分词
-        KeyAction::NineKeyDigit(_) => {
+        // 九宫格数字键与笔画九键：上方 11sp 数字（faint），下方主字
+        KeyAction::NineKeyDigit(_) | KeyAction::StrokeKey { .. } => {
             if let Some(digit) = &key.sub_label {
                 draw_centered(
                     canvas,
@@ -405,12 +405,21 @@ pub(in crate::surface) fn draw_key(
                     key.y + key.height * 0.24,
                 );
             }
+            let main_sp = if matches!(key.action, KeyAction::StrokeKey { .. }) {
+                if display_label.chars().count() == 1 {
+                    20.0
+                } else {
+                    16.0
+                }
+            } else {
+                18.0
+            };
             let below_hint = 0.6 + (kts - 1.0).max(0.0) * 0.15;
             draw_centered(
                 canvas,
                 painter,
                 &display_label,
-                18.0,
+                main_sp,
                 fg,
                 cx,
                 key.y + key.height * below_hint,

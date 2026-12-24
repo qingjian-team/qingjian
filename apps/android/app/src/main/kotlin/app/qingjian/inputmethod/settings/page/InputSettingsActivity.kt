@@ -23,7 +23,7 @@ class InputSettingsActivity : PageActivity() {
         return listOf(
             ui.group(
                 getString(R.string.section_layout),
-                listOf(layoutBlock(settings.layout)) + schemeRows(settings),
+                listOf(layoutBlock(settings)) + schemeRows(settings),
             ),
             ui.group(
                 getString(R.string.section_pinyin),
@@ -79,9 +79,10 @@ class InputSettingsActivity : PageActivity() {
     }
 
     /** 方案方块一行，下面一行小字说明选中的方案。 */
-    private fun layoutBlock(current: Settings.Layout) = LinearLayout(this).apply {
+    private fun layoutBlock(settings: Settings) = LinearLayout(this).apply {
+        val current = settings.layout
         orientation = LinearLayout.VERTICAL
-        addView(layoutPicker(current))
+        addView(layoutPicker(current, settings.rustKeyboard))
         addView(ui.text(getString(layoutNote(current)), 13f, ui.colors.secondary).apply {
             gravity = Gravity.CENTER
             setLineSpacing(0f, 1.2f)
@@ -89,39 +90,50 @@ class InputSettingsActivity : PageActivity() {
         })
     }
 
-    /** 五种方案排成一行方块，选中的描品牌色边。 */
-    private fun layoutPicker(current: Settings.Layout) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(12))
-        LAYOUTS.forEach { (layout, glyph) ->
-            val on = layout == current
-            val color = if (on) ui.colors.brand else ui.colors.text
+    /** 输入方案按每行 4 个排成两行方块，选中的描品牌色边；笔画只有新版键盘有，用旧版键盘时不列。 */
+    private fun layoutPicker(current: Settings.Layout, rustKeyboard: Boolean) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(8))
+        val cols = 4
+        LAYOUTS.filter { (layout, _) -> rustKeyboard || layout != Settings.Layout.STROKE }.chunked(cols).forEachIndexed { rowIdx, rowItems ->
             addView(LinearLayout(this@InputSettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                isSelected = on
-                contentDescription = getString(HomePage.layoutName(layout))
-                setOnClickListener {
-                    prefs.edit().putString(Settings.KEY_LAYOUT, layout.name).apply()
-                    rebuild()
+                orientation = LinearLayout.HORIZONTAL
+                if (rowIdx > 0) setPadding(0, ui.dp(12), 0, 0)
+                rowItems.forEach { (layout, glyph) ->
+                    val on = layout == current
+                    val color = if (on) ui.colors.brand else ui.colors.text
+                    addView(LinearLayout(this@InputSettingsActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        isSelected = on
+                        contentDescription = getString(HomePage.layoutName(layout))
+                        setOnClickListener {
+                            prefs.edit().putString(Settings.KEY_LAYOUT, layout.name).apply()
+                            rebuild()
+                        }
+                        addView(ui.text(glyph, 15f, color, bold = true).apply {
+                            gravity = Gravity.CENTER
+                            background = ui.rounded(if (on) ui.colors.brandSoft else ui.colors.field, 14f).apply {
+                                if (on) setStroke(ui.dp(2), ui.colors.brand)
+                            }
+                        }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+                        addView(ui.text(getString(HomePage.layoutName(layout)), 12f, color).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, ui.dp(8), 0, 0)
+                        })
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 }
-                addView(ui.text(glyph, 15f, color, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    background = ui.rounded(if (on) ui.colors.brandSoft else ui.colors.field, 14f).apply {
-                        if (on) setStroke(ui.dp(2), ui.colors.brand)
-                    }
-                }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-                addView(ui.text(getString(HomePage.layoutName(layout)), 12f, color).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, ui.dp(8), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                repeat(cols - rowItems.size) {
+                    addView(View(this@InputSettingsActivity), LinearLayout.LayoutParams(0, 0, 1f))
+                }
+            })
         }
     }
 
     private fun layoutNote(layout: Settings.Layout) = when (layout) {
         Settings.Layout.NINE_KEY -> R.string.layout_nine_note
         Settings.Layout.FOURTEEN_KEY -> R.string.layout_fourteen_note
+        Settings.Layout.STROKE -> R.string.layout_stroke_note
         else -> R.string.layout_english_note
     }
 
@@ -179,6 +191,7 @@ class InputSettingsActivity : PageActivity() {
             Settings.Layout.SHUANGPIN to "双",
             Settings.Layout.WUBI to "五",
             Settings.Layout.ZHUYIN to "ㄅ",
+            Settings.Layout.STROKE to "笔",
         )
     }
 }

@@ -772,6 +772,9 @@ extension HomeViewController {
             "defaults=\(defaultsCommon.count) opened=\(symOpened)"
         )
 
+        // 7H: #907 笔画键盘
+        peakFp = max(peakFp, verifyStrokeKeyboard(savedLayout: savedLayout, clock: &t, check: check))
+
         print("PARITY_VERIFY_RESULT pass=\(passCount) fail=\(failCount)")
         fflush(stdout)
         statusLabel.text = String(format: "验收 %d/%d · FP %.1f/%.1fM", passCount, passCount + failCount, fpAfterRecover, peakFp)

@@ -131,7 +131,9 @@ impl InputSession {
         if !self.is_composing() {
             return commands;
         }
-        let committed = if let Some(first) = self.raw_candidates.items.first().cloned() {
+        let committed = if self.typing_strokes() {
+            self.commit_every_segment()
+        } else if let Some(first) = self.raw_candidates.items.first().cloned() {
             let text = self.engine.commit(&first);
             if text.is_empty() {
                 self.engine.take_raw()
@@ -191,6 +193,22 @@ impl InputSession {
         None
     }
 
+    /// 输入笔画键码（`h`/`s`/`p`/`n`/`z`/`?`）。
+    pub fn push_stroke(&mut self, code: char) -> Option<ShellCommand> {
+        if self.direct_input || !self.chinese_mode() {
+            return Some(ShellCommand::CommitText(
+                qingjian_core::stroke::display_char(code).to_string(),
+            ));
+        }
+        if self.active_mode != KeyboardMode::Stroke {
+            self.active_mode = KeyboardMode::Stroke;
+            self.sync_scheme_to_engine();
+        }
+        self.engine.push(code);
+        self.refresh();
+        None
+    }
+
     /// 中文标点键转换（经 Core 处理全半角与数字后的小数点、引号配对）。
     pub fn punctuate(&mut self, half: char) -> String {
         if self.direct_input || self.plain_punctuation || !self.chinese_mode() {
@@ -224,6 +242,13 @@ impl InputSession {
     pub fn pin_pinyin(&mut self, syllable: &str) {
         self.engine.pin_nine_key(syllable);
         self.refresh();
+    }
+
+    /// 笔画左侧栏点选一个高频偏旁部首。
+    pub fn apply_stroke_radical(&mut self, label: &str) {
+        if self.engine.apply_stroke_radical(label) {
+            self.refresh();
+        }
     }
 
     /// 滑行输入解码：中文按拼音词库、英文按英文词表解出字母串后推入组句；

@@ -101,12 +101,15 @@ impl GestureTracker {
                     actions.push(GestureAction::EditAction(edit));
                 } else {
                     // 高速重叠连打时，第二根手指已经落下，九宫格数字键按正常点按提交，避免拇指移向下键带出的微小上移误触出数字打断整句
-                    let commit_flicked =
-                        if composing && matches!(prev_slot.action, KeyAction::NineKeyDigit(_)) {
-                            false
-                        } else {
-                            *flick_dir == FlickDir::Up
-                        };
+                    let commit_flicked = if composing
+                        && matches!(
+                            prev_slot.action,
+                            KeyAction::NineKeyDigit(_) | KeyAction::StrokeKey { .. }
+                        ) {
+                        false
+                    } else {
+                        *flick_dir == FlickDir::Up
+                    };
                     actions.push(GestureAction::Key {
                         action: prev_slot.action.clone(),
                         flicked: commit_flicked,
@@ -185,10 +188,12 @@ impl GestureTracker {
         // 拇指 46ms 内常带出 (+23, -40)pt 的斜上滑，若触发数字上滑会把半截句子强行顶上屏（如 `我就8`）；
         // 非组句空闲态仍保留九键上滑出数字，组句中想输入单个数字或字母仍可长按弹出选择气泡。
         let disable_flick = composing
-            && layout
-                .keys
-                .get(key_id)
-                .is_some_and(|slot| matches!(slot.action, KeyAction::NineKeyDigit(_)));
+            && layout.keys.get(key_id).is_some_and(|slot| {
+                matches!(
+                    slot.action,
+                    KeyAction::NineKeyDigit(_) | KeyAction::StrokeKey { .. }
+                )
+            });
 
         self.pointers.insert(
             event.id,

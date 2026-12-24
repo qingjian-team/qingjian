@@ -35,6 +35,7 @@ pub mod shortcut;
 pub mod shuangpin;
 pub mod spacing;
 pub mod storage;
+pub mod stroke;
 pub mod swipe;
 pub mod text;
 pub mod touch_hint;

@@ -210,6 +210,20 @@ impl Engine {
         self.zhuyin
     }
 
+    /// 设置是否启用笔画模式。开启后缓冲区按笔画（`h`/`s`/`p`/`n`/`z`/`?`/`'`）查询。
+    pub fn set_stroke_mode(&mut self, on: bool) {
+        if self.stroke != on {
+            self.chain.clear_code_words();
+        }
+        self.stroke = on;
+        self.forget_span_cache();
+    }
+
+    /// 当前是否处于笔画模式。
+    pub fn is_stroke_mode(&self) -> bool {
+        self.stroke
+    }
+
     /// 设繁体输出：候选与上屏文本在出 Core 时换成繁体，词库与学习数据仍是简体（见 [`crate::traditional`]）。
     /// 变体没变就不重建，建一次要把 OpenCC 的字典装起来。
     pub fn set_traditional(&mut self, variant: TraditionalVariant) {
