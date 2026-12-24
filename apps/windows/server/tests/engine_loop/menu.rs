@@ -1,5 +1,7 @@
 //! 候选右键菜单：右键一格给出这格能做的几项，点中一项就做、提示随下一帧下发、下一次按键清。
 
+use std::sync::atomic::Ordering;
+
 use qingjian_platform::candidate_menu::CandidateAction;
 use qingjian_platform::{Config, KeyCombo};
 
@@ -162,4 +164,27 @@ fn pick_char_shortcut_yields_to_page_keys() {
             key: 'e',
         })
     );
+}
+
+#[test]
+fn escape_closes_the_menu_before_it_clears_the_pinyin() {
+    let mut router = router();
+    let sink = RecordingCandidates::default();
+    router.set_candidate_sink(Box::new(sink.clone()));
+    type_letters(&mut router, "nihao");
+    let _ = router.handle(ClientMessage::PositionCandidates {
+        session: SESSION,
+        rect: rect(),
+    });
+    router.handle_candidate_mouse(CandidateMouse::Menu {
+        offset: 0,
+        point: (10, 10),
+    });
+
+    let escape = || KeyEvent::new(0x1B, None, Default::default());
+    let (_, _, frame) = press(&mut router, escape());
+    assert!(!sink.4.load(Ordering::Relaxed));
+    assert_eq!(preedit(&frame), "ni'hao");
+    let (_, _, frame) = press(&mut router, escape());
+    assert_eq!(preedit(&frame), "");
 }

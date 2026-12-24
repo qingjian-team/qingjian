@@ -1,6 +1,10 @@
 //! 候选右键菜单：某个候选能做哪几件事，以及做完给用户看的一句话。
 //! 各壳只管弹菜单、认点中的项；置顶与取消置顶改的是配置里的自定义短语，壳做完要重读配置。
 
+mod card;
+
+pub use card::MenuCard;
+
 use std::path::Path;
 
 use qingjian_core::{Candidate, CandidateKind, CustomPhrase, Engine, Language, custom_phrase};
