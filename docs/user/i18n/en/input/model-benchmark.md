@@ -1,16 +1,16 @@
 ---
 title: Model benchmark methodology
 order: 9
-description: How the five local model tiers shown on the homepage and in the docs are measured — fresh zero-contamination sampling, text cleaning, context simulation, keystroke latency, extra RAM, and statistical checks.
+description: How the five local model tiers shown on the homepage and in the docs are measured — corpus selection, text cleaning, context simulation, keystroke latency, extra RAM, and statistical checks.
 ---
 
 All five-tier numbers shown on the homepage and on [Sentences, abbreviation and correction](sentence.md#Choosing-between-Zhiyi-and-Hanzhang-Tongbian) come from Qingjian's unified offline benchmark pipeline. This page explains how those numbers are collected and verified so you can judge what they mean in practice.
 
-## 1. Fresh, zero-contamination corpus
+## 1. Corpus principles
 
-Testing an input method on older corpora that may already appear in training data or dictionaries inflates scores. Qingjian's benchmark follows three strict rules:
+Testing an input method on text that already appears in training data or dictionaries inflates scores. Qingjian picks its benchmark set by three rules:
 
-- **Published after model cutoffs**: All 5,000 sentences were collected from fresh public text published between late November and early December 2026 — strictly after every evaluated model's training cutoff.
+- **Recent text**: All 5,000 sentences come from public text published between late November and early December 2026, which makes it less likely that a model saw them in training. The exact date ranges of the models' training data are not on record, so some overlap cannot be ruled out.
 - **No tuning on the benchmark**: The benchmark set is strictly read-only — never used for model training, dictionary edits, or weight tuning.
 - **No cherry-picking**: After deterministic cleaning, sentences are sampled with a fixed random seed (`20261207`), keeping hard sentences intact.
 
@@ -42,7 +42,7 @@ Raw online comments and Q&A posts contain URLs, emoji codes, mixed scripts, and 
 To verify that gaps between tiers are real rather than sampling noise:
 
 - **Bootstrap 95% confidence intervals** (1,000 resamples): at 5,000 sentences, single-point uncertainty is roughly ±1.2%.
-- **Paired McNemar tests**: every adjacent step across all five tiers is statistically significant on both Full Pinyin and Xiaohe Shuangpin (`p ≤ 0.0001`).
+- **Paired McNemar tests**: on both Full Pinyin and Xiaohe Shuangpin, the top-1 differences between the built-in model and Tongbian, Tongbian and Feather, and Flash and Pumpkin are statistically significant (`p < 0.0001`). **Feather and Flash don't differ significantly** (0.5 points on Full Pinyin, `p = 0.22`), so treat them as the same level.
 
 ## 5. Keystroke latency & extra RAM (`ΔRSS`)
 
