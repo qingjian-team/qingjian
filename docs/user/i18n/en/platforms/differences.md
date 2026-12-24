@@ -14,6 +14,7 @@ The macOS and Windows versions are in beta with nearly the same features; keys f
 |---|---|---|---|---|
 | Full pinyin, sentences, abbreviated pinyin, spelling correction | ✓ | ✓ | ✓ | ✓ |
 | 9-key keypad | — | — | — | ✓ |
+| Stroke keypad | — | — | — | ✓ |
 | Double pinyin, fuzzy pinyin | ✓ | ✓ | ✓ | ✓ |
 | Dachen Zhuyin | ✓ | ✓ | ✓ | ✓ |
 | Wubi, Wubi–pinyin mixed input | ✓ | ✓ | ✓ | ✓ |

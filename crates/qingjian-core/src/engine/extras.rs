@@ -1,14 +1,26 @@
 //! 附加候选：日期时间等快捷项、中英混输的英文词与补全、emoji 与颜文字、符号。
 
 use super::{
-    EMOJI_PER_WORD, EMOJI_SCAN, ENGLISH_COMPLETIONS, Engine, INLINE_SHORTCUTS, KAOMOJI_PER_WORD,
-    KEYWORD_SCAN, Learner, MIN_COMPLETION_FREQUENCY, MIN_COMPLETION_LETTERS,
+    ENGLISH_COMPLETIONS, Engine, Learner, MIN_COMPLETION_FREQUENCY, MIN_COMPLETION_LETTERS,
 };
 use crate::candidate::{Candidate, CandidateKind};
 use crate::custom_phrase::{CustomPhrase, expand_variables};
 use crate::emoji::EmojiTable;
 use crate::shortcut;
 use qingjian_dictionary::WordList;
+
+/// emoji、颜文字、符号只配给前几个候选，每个词最多几个。
+/// 颜文字宽，一个词只跟一个，免得把横排撑长。
+const EMOJI_SCAN: usize = 5;
+const EMOJI_PER_WORD: usize = 2;
+const KAOMOJI_PER_WORD: usize = 1;
+
+/// 「日期 / 时间 / 星期」这几个词排在前几条里才跟快捷写法（同 emoji 配词的范围；九宫格 7474 的日期常排第四）：再往后多半是长输入的前缀词。
+const KEYWORD_SCAN: usize = 5;
+
+/// 快捷写法最多几条紧跟第一个词（sj 的十五条全插在前面，会把简拼原来第一页的
+/// 词——世纪、时间——整片推到后面去）。其余垫到候选末尾。
+const INLINE_SHORTCUTS: usize = 3;
 
 impl Engine {
     /// 叹词的标准音（嗯 ng、哼 hng、噷 hm）不是拼音音节（音节表不收叹词写法，`n` / `m` 要留给简拼），

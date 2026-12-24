@@ -36,9 +36,15 @@ impl InputSession {
         } else if self.is_composing() {
             let prefer_raw = self.plain_punctuation
                 || (!self.chinese_mode() && self.kana.is_none())
-                || (text == "@" && self.active_mode != KeyboardMode::Zhuyin);
+                || (text == "@"
+                    && !matches!(
+                        self.active_mode,
+                        KeyboardMode::Zhuyin | KeyboardMode::Stroke
+                    ));
             let committed = if prefer_raw {
                 self.engine.take_raw()
+            } else if self.typing_strokes() {
+                self.commit_every_segment()
             } else if let Some(first) = self.raw_candidates.items.first().cloned() {
                 self.engine.commit(&first)
             } else {
@@ -193,7 +199,28 @@ impl InputSession {
         commit
     }
 
-    /// 收尾当前组句：日语提交平假名，注音提交首候选（避免上屏大千 ASCII），其余模式提交原始字母串。
+    /// 正在用笔画打中文（切到英文后仍记着笔画键盘，那时敲的是字母）。
+    pub(in crate::session::input) fn typing_strokes(&self) -> bool {
+        self.active_mode == KeyboardMode::Stroke && self.chinese_mode() && self.kana.is_none()
+    }
+
+    /// 笔画分隔连打没有整词时首候选只管第一个字：逐段上首候选直到打完，哪段没有候选就从那里原样收尾。
+    pub(in crate::session::input) fn commit_every_segment(&mut self) -> String {
+        let mut committed = String::new();
+        while self.is_composing() {
+            let before = self.engine.composition().text().len();
+            if let Some(first) = self.raw_candidates.items.first().cloned() {
+                committed.push_str(&self.engine.commit(&first));
+            }
+            if self.engine.composition().text().len() >= before {
+                committed.push_str(&self.engine.take_raw());
+            }
+            self.refresh();
+        }
+        committed
+    }
+
+    /// 收尾当前组句：日语提交平假名，笔画逐段提交首候选，注音提交首候选（避免上屏大千 ASCII），其余提交原始字母串。
     pub fn settle(&mut self) -> Option<ShellCommand> {
         if let Some(kana) = &mut self.kana {
             if !kana.is_empty() {
@@ -207,7 +234,9 @@ impl InputSession {
         if !self.is_composing() {
             return None;
         }
-        let committed = if self.active_mode == KeyboardMode::Zhuyin {
+        let committed = if self.typing_strokes() {
+            self.commit_every_segment()
+        } else if self.active_mode == KeyboardMode::Zhuyin && self.chinese_mode() {
             if let Some(first) = self.raw_candidates.items.first().cloned() {
                 let text = self.engine.commit(&first);
                 if text.is_empty() {
@@ -225,7 +254,7 @@ impl InputSession {
         (!committed.is_empty()).then_some(ShellCommand::CommitText(committed))
     }
 
-    /// 回车键：组句中收尾上屏（日语平假名 / 注音首候选 / 其余原始字母）；非组句发送换行。
+    /// 回车键：组句中收尾上屏（日语平假名 / 注音与笔画首候选 / 其余原始字母）；非组句发送换行。
     pub fn return_key(&mut self) -> Option<ShellCommand> {
         if self.is_composing() {
             return self.settle();

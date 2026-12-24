@@ -16,6 +16,7 @@ impl Engine {
         if !self.show_tones
             || self.zhuyin
             || self.nine_key
+            || self.stroke
             || !matches!(
                 candidate.kind,
                 CandidateKind::Chinese | CandidateKind::Sentence | CandidateKind::Cloud

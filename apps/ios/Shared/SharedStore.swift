@@ -48,6 +48,7 @@ enum SharedStore {
         ("SHUANGPIN", "双拼"),
         ("WUBI", "五笔"),
         ("ZHUYIN", "注音"),
+        ("STROKE", "笔画"),
     ]
 
     /// 输入语言列表。

@@ -198,6 +198,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。
+- 手机笔画键盘：`Engine::set_stroke_mode`，缓冲区存 `h` / `s` / `p` / `n` / `z` / `?`（任意一笔）/ `'`（分字），查询在 `engine/query/stroke.rs`，单字查笔顺表、多字词用首段常用字的读音扫词库再逐字核笔顺，不另建索引。
+  左列部首的笔顺（`stroke/mod.rs` 的 `RADICALS`）必须与笔顺表一致，有测试比对。笔画模式下不走纠错、辅码、问字与联网预测。
 - 九宫格 / 十四键的模糊音与中英混输在 `engine/query/nine_key/{fuzzy,english}.rs`：模糊音按键盘增量建表，拼音行与上屏消耗沿 DAG 对齐，保证模糊音节长度与键数不等时（`94` 对 `zhi`）精确消耗输入键。
 - 时间衰减（`frequency_learner/decay.rs`）只用在排序权重上，记录本身冷了一年（`COLD_DAYS`）才清；最近使用日记在 `*-days.tsv` 侧车里，主表保持旧格式，旧版本读到新文件不丢数据。`--tune decay-days=` 可覆盖半衰期。
 - `InputLog`（`input-log.jsonl`，`[general] input_log` 缺省开，只写本机）：每次上屏一行，给离线回放评测与个人模型用。

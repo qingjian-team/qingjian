@@ -228,6 +228,14 @@ impl MobileKeyboard {
                 let items = choices.into_iter().map(ChoiceItem::simple).collect();
                 (items, initial, false)
             }
+            KeyAction::StrokeKey { code, digit } => {
+                let mut list = vec![digit.to_string()];
+                if matches!(code, ':' | ';') {
+                    list.push(code.to_string());
+                }
+                let items = list.into_iter().map(ChoiceItem::simple).collect();
+                (items, 0, true)
+            }
             KeyAction::PairKey {
                 code: _,
                 flick: Some(hint),

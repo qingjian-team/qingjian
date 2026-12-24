@@ -49,6 +49,7 @@ mod single_chars;
 mod spacing;
 mod spelling;
 mod split_reading;
+mod stroke;
 mod traditional;
 mod umlaut;
 mod vocabulary;

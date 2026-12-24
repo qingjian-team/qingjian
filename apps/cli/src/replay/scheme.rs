@@ -10,6 +10,9 @@ use std::sync::Arc;
 use qingjian_core::{CodeScheme, Engine, ShuangpinLayout};
 use qingjian_platform::Scheme;
 
+/// 手机笔画键盘在日志里的方案串，见 `Engine::scheme_key`。
+const STROKE: &str = "stroke";
+
 /// 按日志里的方案串装配引擎，并记住当前装的是哪套。
 pub struct SchemeSwitcher {
     /// 当前已装配的方案串；没装过是 `None`。
@@ -45,6 +48,7 @@ impl SchemeSwitcher {
             _ => engine.set_shuangpin(pinyin.shuangpin()),
         }
         engine.set_zhuyin_mode(pinyin == Scheme::Zhuyin);
+        engine.set_stroke_mode(key == STROKE);
         engine.set_phonetic(pinyin.is_on());
         if self.current.as_deref() == Some(key) {
             return;
@@ -74,6 +78,9 @@ fn split<'a>(key: &'a str, custom: Option<&str>) -> (Scheme, Option<&'a str>) {
     if Some(key) == custom {
         return (Scheme::Custom, None);
     }
+    if key == STROKE {
+        return (Scheme::Off, None);
+    }
     // `wubi` 在拼音侧是老配置的写法（解成「关」），在日志里是只用 86 五笔
     if key == "wubi" {
         return (Scheme::Off, Some(key));
@@ -101,6 +108,7 @@ mod tests {
         assert!(without.can_replay(""));
         assert!(without.can_replay("xiaohe"));
         assert!(without.can_replay("zhuyin"));
+        assert!(without.can_replay("stroke"));
         assert!(!without.can_replay("wubi"));
         assert!(!without.can_replay("huma"));
 
@@ -128,6 +136,21 @@ mod tests {
         assert!(!texts.contains(&"一".to_owned()));
     }
 
+    /// 笔画的键不走码表，给了 `--code` 也一样；换回别的方案要关掉笔画。
+    #[test]
+    fn stroke_entries_switch_the_engine_in_and_out_of_stroke_mode() {
+        use qingjian_dictionary::Dictionary;
+
+        let mut switcher = SchemeSwitcher::new(Some(wubi()), None);
+        let mut engine = Engine::new(Dictionary::parse("开\tkai\t100\n").unwrap());
+        switcher.apply(&mut engine, "stroke");
+        assert!(engine.is_stroke_mode());
+        switcher.apply(&mut engine, "");
+        assert!(!engine.is_stroke_mode());
+        engine.set_input("kai");
+        assert_eq!(engine.query().unwrap().candidates.items[0].text, "开");
+    }
+
     #[test]
     fn scheme_strings_split_into_the_two_axes() {
         // 老日志没有 scheme 字段，解出来是全拼、不开形码
@@ -143,6 +166,7 @@ mod tests {
         // 只用形码
         assert_eq!(split("wubi", None), (Scheme::Off, Some("wubi")));
         assert_eq!(split("huma", None), (Scheme::Off, Some("huma")));
+        assert_eq!(split("stroke", None), (Scheme::Off, None));
         // 混输：拼音侧那部分照解，形码跟着开
         assert_eq!(
             split("xiaohe+wubi", None),

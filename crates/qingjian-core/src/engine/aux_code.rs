@@ -62,6 +62,7 @@ impl Engine {
             && !self.english_mode
             && !self.nine_key
             && !self.zhuyin
+            && !self.stroke
     }
 
     /// 双拼直接辅码下，敲下 `key` 是否作为聚拢键收进缓冲区（将前 4 码锁定为「2 码双拼 + 2 码辅码」单字）。

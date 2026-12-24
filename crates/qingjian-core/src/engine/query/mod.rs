@@ -23,6 +23,7 @@ mod phonetic;
 mod result;
 mod shuangpin_abbr;
 mod snapshot;
+mod stroke;
 
 pub(in crate::engine) use converting::sentence_display_limit;
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
@@ -188,6 +189,10 @@ impl Engine {
         // 九宫格的数字不是英文直输段，要赶在原样上屏那条路之前分岔
         if self.nine_key {
             return Ok(self.query_nine_key(keys, rest, start));
+        }
+        // 笔画输入法（含 `?` 通配符）同样要赶在问字模式与原样上屏之前分岔
+        if self.stroke {
+            return Ok(self.query_stroke(keys, rest, start));
         }
         if self.modes().is_expression(keys, self.zhuyin) {
             return Ok(self.query_expression(keys, rest, start));

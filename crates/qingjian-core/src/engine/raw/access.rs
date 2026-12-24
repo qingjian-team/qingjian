@@ -18,6 +18,12 @@ impl Engine {
                 text: decoded.marked(),
                 cursor_bytes,
             }
+        } else if self.is_stroke_mode() && !self.english_mode {
+            let (text, cursor_bytes) = crate::stroke::format_preedit_at(
+                self.composition.text(),
+                self.composition.cursor(),
+            );
+            RawPreedit { text, cursor_bytes }
         } else {
             let text = self.composition.typed_text();
             let mut cursor_bytes = self.composition.cursor().min(text.len());

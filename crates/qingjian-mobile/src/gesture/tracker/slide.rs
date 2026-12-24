@@ -224,12 +224,16 @@ impl GestureTracker {
                     return (false, false, actions);
                 }
 
-                let is_nine_key_digit = matches!(slot.action, KeyAction::NineKeyDigit(_));
+                let is_nine_key_digit = matches!(
+                    slot.action,
+                    KeyAction::NineKeyDigit(_) | KeyAction::StrokeKey { .. }
+                );
                 let can_flick_up = match &slot.action {
                     KeyAction::SemicolonShift => true,
                     KeyAction::Letter { flick: Some(_), .. }
                     | KeyAction::PairKey { flick: Some(_), .. }
-                    | KeyAction::NineKeyDigit(_) => self.config.flick_symbols,
+                    | KeyAction::NineKeyDigit(_)
+                    | KeyAction::StrokeKey { .. } => self.config.flick_symbols,
                     _ => false,
                 };
                 let can_flick_down = !composing

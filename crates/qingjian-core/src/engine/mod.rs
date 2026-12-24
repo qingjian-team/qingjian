@@ -416,6 +416,9 @@ pub struct Engine {
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
 
+    /// 笔画模式开关，开着时缓冲区里是笔画键码（`h`/`s`/`p`/`n`/`z`/`?`/`'`），见 [`crate::stroke`]。
+    stroke: bool,
+
     /// 九宫格 / 十四键方案：缓冲区里是键码（可混着已选定的字母），见 [`crate::nine_key`]。
     nine_key: bool,
 
@@ -553,19 +556,8 @@ const ENGLISH_SWITCH_PENALTY: f64 = 3.0;
 /// 英文词频的下限（Zipf）：没有词频的词按百万分之一算。
 const ENGLISH_ZIPF_FLOOR: f64 = 3.0;
 
-/// emoji、颜文字、符号只配给前几个候选，每个词最多几个、每样一次最多几个。
-/// 颜文字宽，一个词只跟一个，免得把横排撑长。
-const EMOJI_SCAN: usize = 5;
-const EMOJI_PER_WORD: usize = 2;
-const KAOMOJI_PER_WORD: usize = 1;
+/// emoji、颜文字、符号每样一次最多配几个。
 const EMOJI_TOTAL: usize = 3;
-
-/// 「日期 / 时间 / 星期」这几个词排在前几条里才跟快捷写法（同 emoji 配词的范围；九宫格 7474 的日期常排第四）：再往后多半是长输入的前缀词。
-const KEYWORD_SCAN: usize = 5;
-
-/// 快捷写法最多几条紧跟第一个词（sj 的十五条全插在前面，会把简拼原来第一页的
-/// 词——世纪、时间——整片推到后面去）。其余垫到候选末尾。
-const INLINE_SHORTCUTS: usize = 3;
 
 /// 自动造词：用户连着选出的两个词，合起来不在词库里、且这条接续已记过这么多次，就记成用户词。
 /// 同一段拼音里连着选出来的（`qingjian` 选 青 再选 简）是「用户把它当一个词打」的强信号，一次就造：
@@ -762,6 +754,7 @@ impl Engine {
             shuangpin_full_pinyin: false,
             shuangpin_abbreviation: false,
             zhuyin: false,
+            stroke: false,
             nine_key: false,
             keypad: Keypad::Nine,
             nine_key_fuzzy_table: None,

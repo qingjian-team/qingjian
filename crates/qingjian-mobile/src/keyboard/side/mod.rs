@@ -96,7 +96,11 @@ impl MobileKeyboard {
                 ) {
                     haptic = true;
                     if slot.is_pinyin {
-                        self.session.pin_pinyin(&slot.label);
+                        if self.mode == crate::layout::KeyboardMode::Stroke {
+                            self.session.apply_stroke_radical(&slot.label);
+                        } else {
+                            self.session.pin_pinyin(&slot.label);
+                        }
                     } else {
                         let text = self.session.side_symbol(&slot.label);
                         commands.extend(self.session.commit_symbol(&text));

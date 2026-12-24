@@ -126,6 +126,7 @@ impl Engine {
             None
         };
         if self.english_mode
+            || self.stroke
             || self.modes().is_expression(scope, self.zhuyin)
             || (nine_key_pinyin.is_none()
                 && is_raw(

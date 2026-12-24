@@ -11,6 +11,7 @@ struct InputSettingsView: View {
         ("SHUANGPIN", "双", "双拼"),
         ("WUBI", "五", "五笔"),
         ("ZHUYIN", "ㄅ", "注音"),
+        ("STROKE", "笔", "笔画"),
     ]
 
     var body: some View {

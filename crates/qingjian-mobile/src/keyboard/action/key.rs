@@ -82,6 +82,21 @@ impl MobileKeyboard {
                 self.candidates_dirty = true;
                 true
             }
+            KeyAction::StrokeKey { code, digit } => {
+                if flicked {
+                    commands.extend(self.session.commit_symbol(&digit.to_string()));
+                } else if code == '\'' {
+                    self.session.push_separator();
+                } else if matches!(code, ':' | ';') {
+                    let text = self.session.punctuate(code);
+                    commands.extend(self.session.commit_symbol(&text));
+                } else if let Some(cmd) = self.session.push_stroke(code) {
+                    commands.push(cmd);
+                }
+                self.gesture.reset_candidate_scroll();
+                self.candidates_dirty = true;
+                true
+            }
             KeyAction::SemicolonShift => {
                 if let Some(cmd) = self.session.push_letter(';', false) {
                     commands.push(cmd);
