@@ -2,6 +2,7 @@
 
 mod alignment;
 mod compose;
+mod decoder;
 mod learned;
 
 use std::collections::HashMap;

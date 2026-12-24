@@ -175,6 +175,18 @@ pub(in crate::engine) fn reads_as_typed(segmentation: &Segmentation) -> bool {
     segmentation.incomplete_count() == 0
 }
 
+/// 这串音节逐个对得上敲的音节：数目相同、每个都是敲的那个（没打完的以它开头），没经过敲错边。
+pub(in crate::engine) fn matches_patterns(
+    syllables: &[String],
+    patterns: &[SyllablePattern<'_>],
+) -> bool {
+    syllables.len() == patterns.len()
+        && syllables
+            .iter()
+            .zip(patterns)
+            .all(|(syllable, pattern)| pattern.accepts(syllable))
+}
+
 /// 切分里非末尾的简拼音节数，见 `ranking::Scored::abbreviated`。
 pub(in crate::engine) fn abbreviated_count(patterns: &[SyllablePattern<'_>]) -> usize {
     patterns

@@ -241,6 +241,22 @@ fn prefix_cache_matches_uncached() {
     for (a, b) in score_cold.iter().zip(&score_hit) {
         assert!((a - b).abs() < 1e-4, "score cache diff: {a} vs {b}");
     }
+
+    if scorer.has_sentence_decoder() {
+        let _ = scorer
+            .compose_sentences("挤出整句前缀缓存", &syls, 5, 4)
+            .unwrap();
+        let dec_cold = scorer.compose_sentences(ctx, &syls, 5, 4).unwrap();
+        let dec_hit = scorer.compose_sentences(ctx, &syls, 5, 4).unwrap();
+        assert_eq!(dec_cold.len(), dec_hit.len());
+        for ((ta, sa), (tb, sb)) in dec_cold.iter().zip(&dec_hit) {
+            assert_eq!(ta, tb, "compose prefix cache text mismatch");
+            assert!(
+                (sa - sb).abs() < 1e-4,
+                "compose prefix cache score diff: {sa} vs {sb}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -314,9 +330,60 @@ fn profile_zhiyi_latency() {
     let compose_miss_ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
 
     let seq = scorer.sequence(ctx, &typed, &cands).unwrap();
+    let dec_line = if scorer.has_sentence_decoder() {
+        let t = std::time::Instant::now();
+        let mut top = Vec::new();
+        for _ in 0..iters {
+            top = scorer.compose_sentences(ctx, &syllables, 4, 4).unwrap();
+        }
+        let ms = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+        format!(" | sentences: hit={ms:.2}ms top={:?}", top.first())
+    } else {
+        String::new()
+    };
     eprintln!(
-        "dir={} seq_len={} load={load_ms:.1}ms tok={tok_ms:.3}ms | score: miss={score_miss_ms:.2}ms hit={score_hit_ms:.2}ms | compose: miss={compose_miss_ms:.2}ms hit={compose_hit_ms:.2}ms",
+        "dir={} seq_len={} load={load_ms:.1}ms tok={tok_ms:.3}ms | score: miss={score_miss_ms:.2}ms hit={score_hit_ms:.2}ms | compose: miss={compose_miss_ms:.2}ms hit={compose_hit_ms:.2}ms{dec_line}",
         dir.file_name().unwrap().to_string_lossy(),
         seq.ids.len(),
     );
+}
+
+/// 测试向量里的简体整句（`comp0` 起，参考实现 fp32 算的）首选一致。
+#[test]
+fn sentence_decoder_matches_reference_vectors() {
+    let Some(dir) = std::env::var_os("QINGJIAN_ZHIYI_DIR").map(PathBuf::from) else {
+        eprintln!("没设 QINGJIAN_ZHIYI_DIR，跳过");
+        return;
+    };
+    let scorer = ChoiceScorer::load(&dir).unwrap();
+    if !scorer.has_sentence_decoder() {
+        eprintln!("模型不带整句解码器，跳过");
+        return;
+    }
+    let vectors: HashMap<String, Tensor> =
+        candle_core::safetensors::load(dir.join("test_vectors.safetensors"), &Device::Cpu).unwrap();
+    let ints = |name: &str| -> Vec<u32> {
+        let values = vectors[name].to_vec1::<i64>().unwrap();
+        values.into_iter().map(|v| v as u32).collect()
+    };
+    // 后面的 comp3、comp4 是繁体
+    for case in 0..3 {
+        let expected = vectors[&format!("comp{case}.text")]
+            .to_vec1::<u8>()
+            .unwrap();
+        let expected = String::from_utf8(expected).unwrap();
+        let got = scorer
+            .compose_sentences_ids(
+                &ints(&format!("comp{case}.input_ids")),
+                &ints(&format!("comp{case}.unit_ids")),
+                5,
+                8,
+            )
+            .unwrap();
+        assert_eq!(
+            got.first().map(|(text, _)| text.as_str()),
+            expected.lines().next(),
+            "comp{case}: {got:?}"
+        );
+    }
 }

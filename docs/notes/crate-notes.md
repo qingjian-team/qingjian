@@ -262,12 +262,19 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - candle / safetensors 版（macOS、Linux 与 Windows 新代模型，Linux 仅开 feature `zhiyi`、不引 ONNX）与 int8 ONNX 版（feature `zhiyi-onnx`，Windows 兼容旧包）共用分词、对齐与序列拼法。`ort` 用 `load-dynamic`，运行时加载 `onnxruntime.dll` 1.24.4，由 `apps/windows/installer/fetch-onnxruntime.ps1` 取并核对 SHA-256。
   ORT 两线程；关掉它的空转（`intra_op.allow_spinning`）查询反而变慢，没关。DirectML 不用：序列长度每次都不同，集显比 CPU 慢好几倍。
 - 分词是自己的 `zhiyi::bpe`（只编码），不用 `tokenizers`（常驻与加载峰值都大得多）。两组对拍测试要设环境变量才跑：`onnx_agrees_with_candle`、`tokenizes_like_the_reference_tokenizer`。
-- 两代模型（L12 与 feather）同一份代码、按模型包认格式；格式差异（`choice_compact`、`prefix_mask`）见 `zhiyi/` 的注释。
+- 两代模型（L12 与 feather）同一份代码、按模型包认格式；格式差异（`choice_compact`、`prefix_mask`、`next_word_decoder`）见 `zhiyi/` 的注释。
 - 字分布头 `char_logits` 每行只在这个音节读得出的字里做 log softmax：Core 的字分数以这一行最好的字为参照，参照得是读得出的字。它不管字与字之间连贯，所以只当整句词图里的字分数，成词交给词图。
-- 各模型的权重档案在 `zhiyi/profile.rs` 的 `builtin_profile`，每个模型单独扫参（同一个值换了模型不一定还好）。整句候选的语言模型分与位置先验乘 `sentence_terms_scale`：整句先后本来就是词图按语言模型排的，照算等于数三遍。
+- 整句解码器（`cpu_fast/decoder/`，模型包带 `next.start_comp` 与 `next.slot_in` 才加载）：看着整句编码器的输出做束搜索，每步只许写读得出接下来几个音节的词元（字音表来自 `unified_vocab.json`），音节写完才许结尾。
+  - 束宽 `COMPOSE_BEAM`、给 Core 的条数 `DECODED_SENTENCES`；落后太多的束按 `DONE_PRUNE_GAP` / `OPEN_PRUNE_GAP` 剪掉。后面还有选词头与语言模型重排，所以不再拿解码器自己当语言模型重打一遍分。
+  - 读出矩阵只留简体汉字与结尾那些行（`ComposeVocab`），全词表算一遍白费一半以上。上文不变时编码器前缀、交叉注意力 K/V 与 n-gram 记忆位复用 `CachedComposePrefix`。
+  - 同一套权重还能预测下一词，没有加载。
+  - 这类模型没有字分布头，`char_logits` 那一路对它不生效。
+- 各模型的权重档案在 `zhiyi/profile.rs` 的 `builtin_profile`，每个模型单独扫参（同一个值换了模型不一定还好）。整句候选的语言模型分乘 `sentence_terms_scale`、位置先验乘 `sentence_rank_scale`（未设时沿用 `sentence_terms_scale`）：整句先后本来就是词图按语言模型排的，照算等于数三遍；解码器整句模型的词图首位不含模型意见，单独压低整句位置先验而不影响词级先验与个人学习。三个音节以内的整句改乘 `short_sentence_rank_scale`（未设时与长句相同）：线索少，同音候选的模型分接近，词图的先后带着词频与个人学习，更可靠。
 
 **Core 侧怎么用**（`engine/choice`、`engine/rescoring/`、`engine/query/generating.rs`）
 
+- 带解码器的模型不给词图字分布，整句在胜出的切分上要一次（`engine/choice/compose/`），和词图的整句一条隔一条排进重排池（`converting/decoded.rs`），词图首选留在第一：它带着个人学习与用户词。
+  解码器只认敲的读音，末音节没打完、词图按敲错边读通、注音敲了声调时不用它；后面有英文尾巴时只拿它写前面那段中文（`english_mix/tail.rs`），那段用户选过就不换。
 - `SentenceScorer` 一个 trait 给两种条件：`context`（光标前文）与 `keys`（这批路径共同解释的那段按键，不是整个作用域，免得英文尾那条背上没覆盖的字母）。
   字级的知微用 `context`，P2C 的通变用 `keys`。字级模型没有下岗：它是移动端「光标联想」那类 `P(下一段 | 前文)` 的基础，P2C 的 `<eos>` 切断上文，结构上做不了。
 - **神经分只决定名次，不写回 `Conversion::score`**：P2C 分比静态分高十几二十 nat 且随句长变，写回去会污染拼写纠错（原样 vs 纠正）与中英混输（头段 vs 整段）这些按静态尺度定门槛的比较。

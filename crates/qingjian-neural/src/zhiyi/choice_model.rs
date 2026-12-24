@@ -4,6 +4,9 @@ use qingjian_core::{CharTable, ChoiceModel, ChoiceProfile};
 
 use super::ChoiceScorer;
 
+/// 整句解码器的束宽。后面还有选词头与语言模型重排，再宽准确度不见涨，只会更慢。
+const COMPOSE_BEAM: usize = 4;
+
 impl ChoiceModel for ChoiceScorer {
     fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
         ChoiceScorer::align(self, keys, syllables)
@@ -30,8 +33,27 @@ impl ChoiceModel for ChoiceScorer {
                 rows.map(|rows| CharTable::new(self.char_index(), rows).with_profile(profile))
             }
             Err(error) => {
-                tracing::warn!(%error, "知意按音节出字失败，本次整句不用它");
+                tracing::warn!(%error, "zhiyi char table compose failed");
                 None
+            }
+        }
+    }
+
+    fn has_sentence_composer(&self) -> bool {
+        ChoiceScorer::has_sentence_decoder(self)
+    }
+
+    fn compose_sentences(
+        &self,
+        context: &str,
+        syllables: &[(&str, bool)],
+        k: usize,
+    ) -> Vec<String> {
+        match ChoiceScorer::compose_sentences(self, context, syllables, k, COMPOSE_BEAM) {
+            Ok(items) => items.into_iter().map(|(text, _)| text).collect(),
+            Err(error) => {
+                tracing::warn!(%error, "zhiyi decoder sentence compose failed");
+                Vec::new()
             }
         }
     }

@@ -1,5 +1,6 @@
 //! 「拼音头 + 英文尾」的中英混输：`woxiangxuehaorust` → 我想学好rust，切分、与整段拼音读法比分、拼出整句。
 
+use crate::engine::keys::matches_patterns;
 use crate::engine::query::english_mix::{
     english_log_prob, is_known_acronym, is_two_letter_acronym, personal_english_bonus,
     plain_partial_omission_penalty,
@@ -362,7 +363,21 @@ impl Engine {
         } else {
             tail.word.clone()
         };
-        let head_text = self.preferred_mixed_head_text(head, &word, &conversion.text, raw_scope);
+        let mut head_text =
+            self.preferred_mixed_head_text(head, &word, &conversion.text, raw_scope);
+        let head_patterns = head.patterns();
+        let head_clean = head.syllables.len() >= 2
+            && !head.last_is_partial()
+            && head_text == conversion.text
+            && self.learner.weight(&conversion.text) == 0
+            && matches_patterns(&conversion.syllables, &head_patterns);
+        if head_clean
+            && let Some(composed) = self.composed_sentences(&head_patterns)
+            && let Some(top) = composed.first()
+            && top.chars().count() == head_patterns.len()
+        {
+            head_text = top.clone();
+        }
         let mut syllables = conversion.syllables;
         syllables.push(typed.to_owned());
         Some(Candidate {

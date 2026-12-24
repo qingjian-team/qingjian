@@ -1,5 +1,6 @@
 //! 拼音侧的附加候选（整句、英文词与补全、快捷、emoji）按「中文优先」与否排进词级候选后面。
 
+use crate::engine::keys::matches_patterns;
 use crate::engine::query::EnglishTail;
 use crate::{Candidate, CandidateKind, Engine, Segmentation, correction};
 
@@ -88,12 +89,7 @@ impl Engine {
 /// 词级候选里有没有一个词逐音节盖满整段切分。
 fn has_whole_word(items: &[Candidate], best: &Segmentation) -> bool {
     let patterns = best.patterns();
-    items.iter().any(|c| {
-        c.kind == CandidateKind::Chinese
-            && c.syllables.len() == patterns.len()
-            && c.syllables
-                .iter()
-                .zip(&patterns)
-                .all(|(syllable, pattern)| pattern.accepts(syllable))
-    })
+    items
+        .iter()
+        .any(|c| c.kind == CandidateKind::Chinese && matches_patterns(&c.syllables, &patterns))
 }

@@ -2,6 +2,7 @@
 
 mod alternates;
 mod boundary;
+mod decoded;
 mod guarded;
 #[cfg(test)]
 mod tests;
@@ -10,7 +11,7 @@ use alternates::has_oov_single_char;
 pub(in crate::engine) use alternates::sentence_display_limit;
 
 use crate::engine::choice::char_emission;
-use crate::engine::keys::{choice_key, reads_as_typed};
+use crate::engine::keys::{choice_key, matches_patterns, reads_as_typed};
 use crate::engine::query::generating::GeneratedSentences;
 use crate::engine::query::{EnglishTail, leading_english};
 use crate::engine::{
@@ -87,6 +88,9 @@ impl Engine {
                     best_conversion,
                     boundary_scope,
                 );
+                let lattice_had_sentences = !sentences.is_empty();
+                let sentences = self.with_decoded_sentences(items, best, sentences, tail_empty);
+                let decoder_appended = !lattice_had_sentences && !sentences.is_empty();
                 let position = leading_english(items);
                 // 词图读不通整段时模型直接生成的整句排在词图那几条前面：这时词图给的是把英文段
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
@@ -185,6 +189,11 @@ impl Engine {
                         .is_some_and(|c| c.text == word && choice_of(&c.text) >= lead_choice)
                 });
                 let word_first = deferred_matches_lead
+                    || (decoder_appended
+                        && items.get(position).is_some_and(|c| {
+                            c.kind == CandidateKind::Chinese
+                                && c.syllables.len() == best.syllables.len()
+                        }))
                     || items.get(position).is_some_and(|c| {
                         c.syllables.len() == best.syllables.len()
                             && self.chosen_word_beats_sentence(c, choice_of(&c.text), lead_choice)
@@ -329,11 +338,7 @@ impl Engine {
         if trailing_single_initial
             && items.iter().any(|c| {
                 c.kind == CandidateKind::Chinese
-                    && c.syllables.len() == patterns.len()
-                    && c.syllables
-                        .iter()
-                        .zip(&patterns)
-                        .all(|(syllable, pattern)| pattern.accepts(syllable))
+                    && matches_patterns(&c.syllables, &patterns)
                     && (wanted == 1
                         || !self.is_user_word(c)
                         || self.in_non_user_primary_dictionary(&c.text, &c.syllables))

@@ -21,6 +21,21 @@ pub trait ChoiceModel: Send + Sync {
         None
     }
 
+    /// 模型带不带整句解码器。带的不出字分布，整句用 [`Self::compose_sentences`] 要。
+    fn has_sentence_composer(&self) -> bool {
+        false
+    }
+
+    /// 按音节生成最多 `k` 条整句，最好的在前；不带整句解码器时返回空。
+    fn compose_sentences(
+        &self,
+        _context: &str,
+        _syllables: &[(&str, bool)],
+        _k: usize,
+    ) -> Vec<String> {
+        Vec::new()
+    }
+
     /// 该模型的打分融合与上下文参数档案；未覆盖时用缺省值。
     fn profile(&self) -> ChoiceProfile {
         ChoiceProfile::default()

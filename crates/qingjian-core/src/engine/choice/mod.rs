@@ -363,17 +363,20 @@ impl Engine {
                                 * text_log_prob(previous.as_deref(), &request.texts[k], model)
                         }
                     };
-                    let scale = if multi_sentence_pool {
-                        if all_sentences {
-                            profile.sentence_terms_scale
-                        } else {
-                            1.0
-                        }
-                    } else if lead.kind == CandidateKind::Sentence
-                        && items[rank].kind == CandidateKind::Sentence
-                        && !(k == 0 && compare_as_words)
-                    {
+                    let use_sentence_scale = if multi_sentence_pool {
+                        all_sentences
+                    } else {
+                        lead.kind == CandidateKind::Sentence
+                            && items[rank].kind == CandidateKind::Sentence
+                            && !(k == 0 && compare_as_words)
+                    };
+                    let lm_scale = if use_sentence_scale {
                         profile.sentence_terms_scale
+                    } else {
+                        1.0
+                    };
+                    let prior_scale = if use_sentence_scale {
+                        profile.sentence_prior_scale(lead.syllables.len())
                     } else {
                         1.0
                     };
@@ -395,8 +398,8 @@ impl Engine {
                         )
                     } else {
                         (
-                            scale * lm,
-                            scale
+                            lm_scale * lm,
+                            prior_scale
                                 * profile.rank_weight
                                 * CHINESE_RANK_LOG_PROB[prior_rank.min(WINDOW - 1)],
                         )
@@ -587,47 +590,6 @@ impl Engine {
             .filter(|&k| weight(k) > weight(best))
     }
 
-    /// 这段音节的字分布（选词模型按音节出的），整句词图给路径上的字打分用。算好了就给；没算过就记下来，
-    /// 等壳停顿后和选词打分一起送去后台（[`Self::request_choice`]），这次先不用。
-    pub(in crate::engine) fn char_table(
-        &self,
-        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
-    ) -> Option<Arc<CharTable>> {
-        let choice = self.choice.as_ref()?;
-        let profile = choice.model.profile();
-        let limit = self
-            .choice_tier
-            .context_chars_capped(false, profile.max_context_chars);
-        let context = match &self.rescoring_before {
-            Some(before) => take_last_chars(before, limit),
-            None => self.history.recent(limit).to_owned(),
-        };
-        let key = compose_key(&context, patterns);
-        if let Some(table) = choice.table(&key) {
-            return table;
-        }
-        let mut wanted = choice.compose_wanted.borrow_mut();
-        if !wanted.iter().any(|request| request.key == key) {
-            wanted.push(ComposeRequest {
-                key,
-                context,
-                syllables: patterns
-                    .iter()
-                    .map(|p| (p.text.to_owned(), p.complete))
-                    .collect(),
-            });
-        }
-        None
-    }
-
-    /// 查询开头：上一次查询记下、还没送出的出字请求作废，只留这次要的。逐键打字时每个前缀都会记一条，
-    /// 不清的话停键后几十个过时前缀排队先算，整句那张表要等好几百毫秒（空格早就上屏了）。
-    pub(super) fn forget_stale_compose(&self) {
-        if let Some(choice) = &self.choice {
-            choice.compose_wanted.borrow_mut().clear();
-        }
-    }
-
     /// 有一页等着选词模型打分，或有输入等着出字。
     pub(super) fn choice_pending(&self) -> bool {
         self.choice.as_ref().is_some_and(|choice| {
@@ -679,6 +641,12 @@ impl Engine {
                         choice.insert_table(key, table);
                     }
                 }
+                Finished::ComposedSentences(list) => {
+                    choice.clear_snapshot();
+                    for (key, items) in list {
+                        choice.insert_sentences(key, items);
+                    }
+                }
             }
             updated |= serial == latest;
         }
@@ -719,18 +687,6 @@ pub(in crate::engine) fn char_emission(
         })
         .sum::<f64>()
         * table.weight()
-}
-
-/// 字分布的缓存键：前文与音节串（敲全的音节后跟 `|`，没敲全的跟 `~`）。
-fn compose_key(context: &str, patterns: &[qingjian_dictionary::SyllablePattern<'_>]) -> String {
-    let mut key = String::with_capacity(context.len() + 8 * patterns.len());
-    key.push_str(context);
-    key.push('\x01');
-    for pattern in patterns {
-        key.push_str(pattern.text);
-        key.push(if pattern.complete { '|' } else { '~' });
-    }
-    key
 }
 
 fn log_softmax(logits: &[f32]) -> Vec<f64> {

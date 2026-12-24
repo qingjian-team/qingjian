@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use candle_core::safetensors::MmapedSafetensors;
 
-use super::ops::{QLinearCpu, read_f32_vec, read_i32_vec};
+use super::config::{NGramConfig, NextWordConfig};
+use super::ops::{QLinearCpu, layer_norm_rows, read_f32_vec, read_i32_vec};
 use super::q8_row::QuantScratch;
 use crate::NeuralError;
 
@@ -21,7 +22,18 @@ fn hash_row(salt: i64, keys: &[i64], rows: i64) -> usize {
     x.rem_euclid(rows) as usize
 }
 
-/// 编码器侧的 PQ16 n-gram 记忆表（词元键 + 可选音节槽位键）。
+/// 解码器侧的 4 个 n-gram 记忆位投影与归一化。
+struct DecoderMemoryProj {
+    salt_offset: i64,
+    old_ids: bool,
+    eps: f32,
+    proj: QLinearCpu,
+    norm_w: Vec<f32>,
+    norm_b: Vec<f32>,
+    mem_type: Vec<f32>,
+}
+
+/// 编码器侧的 PQ16 n-gram 记忆表（词元键 + 可选音节槽位键 + 可选解码器记忆位）。
 pub(super) struct NGramCpu {
     /// 16 × 256 × 4 = 16,384 floats（64 KB，常驻 L2 缓存）。
     books: Vec<f32>,
@@ -31,13 +43,15 @@ pub(super) struct NGramCpu {
     sep: u32,
     proj: QLinearCpu,
     sproj: Option<QLinearCpu>,
+    dec_mem: Option<DecoderMemoryProj>,
 }
 
 impl NGramCpu {
     pub fn load(
         st: &MmapedSafetensors,
-        rows: i64,
+        config: &NGramConfig,
         sep: u32,
+        decoder: Option<&NextWordConfig>,
         q4_0: &HashMap<String, Vec<usize>>,
     ) -> Result<Option<Self>, NeuralError> {
         if st.get("ngram.codes").is_err() {
@@ -63,14 +77,86 @@ impl NGramCpu {
         } else {
             None
         };
+        let dec_mem = if let Some(decoder) = decoder
+            && st.get("next.mem_proj.weight").is_ok()
+        {
+            let keys = config.decoder.as_ref();
+            Some(DecoderMemoryProj {
+                salt_offset: keys.map_or(0, |k| k.salt_offset),
+                old_ids: keys.is_some_and(|k| k.old_ids),
+                eps: decoder.layer_norm_epsilon,
+                proj: QLinearCpu::load(
+                    st,
+                    "next.mem_proj.weight",
+                    Some("next.mem_proj.bias"),
+                    q4_0,
+                )?,
+                norm_w: read_f32_vec(st, "next.mem_norm.weight")?,
+                norm_b: read_f32_vec(st, "next.mem_norm.bias")?,
+                mem_type: read_f32_vec(st, "next.mem_type")?,
+            })
+        } else {
+            None
+        };
         Ok(Some(Self {
             books,
             idmap,
-            rows,
+            rows: config.rows,
             sep,
             proj,
             sproj,
+            dec_mem,
         }))
+    }
+
+    /// 解码器记忆后面接的 4 个 n-gram 位（`[4, dec_dim]`）：键是上文末尾几个词元，`gap_pos` 是上文后的第一个 `<eos>`。
+    /// 训练时第 3、4 位还看右边的词元，整句生成没有右文，按缺省键算。
+    pub fn decoder_memory(
+        &self,
+        st: &MmapedSafetensors,
+        ids: &[u32],
+        gap_pos: usize,
+        q_scratch: &mut QuantScratch,
+        out: &mut Vec<f32>,
+    ) -> Result<bool, NeuralError> {
+        let Some(dec) = &self.dec_mem else {
+            return Ok(false);
+        };
+        if ids.is_empty() {
+            return Ok(false);
+        }
+        let codes = st.get("ngram.codes")?.data();
+        let l = ids.len() as i64;
+        let g = gap_pos as i64;
+        let tok = |t: u32| {
+            if dec.old_ids {
+                self.key_id(t)
+            } else {
+                i64::from(t)
+            }
+        };
+        let at = |off: i64| tok(ids[(g + off).clamp(0, l - 1) as usize]);
+        let (l1, l2, l3) = (at(-1), at(-2), at(-3));
+        let s = dec.salt_offset;
+        let keys = [
+            hash_row(1 + s, &[l2, l1], self.rows),
+            hash_row(2 + s, &[l3, l2, l1], self.rows),
+            hash_row(3 + s, &[ABSENT, ABSENT], self.rows),
+            hash_row(4 + s, &[l1, ABSENT], self.rows),
+        ];
+        let mut raw = [0f32; 4 * 64];
+        for (j, &k) in keys.iter().enumerate() {
+            self.gather_row(codes, k, &mut raw[j * 64..(j + 1) * 64]);
+        }
+        let dim = dec.proj.weight.rows();
+        let mut proj = vec![0f32; 4 * dim];
+        dec.proj.matmul_into(&raw, 4, q_scratch, &mut proj);
+        for (dst, &ty) in proj.iter_mut().zip(&dec.mem_type) {
+            *dst += ty;
+        }
+        out.resize(4 * dim, 0.0);
+        layer_norm_rows(&proj, 4, dim, &dec.norm_w, Some(&dec.norm_b), dec.eps, out);
+        Ok(true)
     }
 
     #[inline]

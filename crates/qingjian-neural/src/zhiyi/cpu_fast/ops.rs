@@ -211,6 +211,9 @@ pub(super) fn read_i32_vec(st: &MmapedSafetensors, name: &str) -> Result<Vec<i32
     Ok(out)
 }
 
+/// 把一行原始权重展开成 `f32`。
+type UnpackRow = fn(&[u8], &mut [f32]);
+
 /// 按行对称 int8 线性层（`i8mm` / `dotprod` / `avx512vnni` / `avx2`）+ 可选偏置。
 pub(super) struct QLinearCpu {
     pub weight: Q8RowMatrix,
@@ -224,44 +227,66 @@ impl QLinearCpu {
         bias_name: Option<&str>,
         q4_0: &HashMap<String, Vec<usize>>,
     ) -> Result<Self, NeuralError> {
+        Self::load_selected(st, weight_name, bias_name, q4_0, None)
+    }
+
+    /// 只载入 `rows` 这些行（权重与偏置一起），按给的顺序排。
+    pub fn load_rows(
+        st: &MmapedSafetensors,
+        weight_name: &str,
+        bias_name: Option<&str>,
+        q4_0: &HashMap<String, Vec<usize>>,
+        rows: &[usize],
+    ) -> Result<Self, NeuralError> {
+        Self::load_selected(st, weight_name, bias_name, q4_0, Some(rows))
+    }
+
+    fn load_selected(
+        st: &MmapedSafetensors,
+        weight_name: &str,
+        bias_name: Option<&str>,
+        q4_0: &HashMap<String, Vec<usize>>,
+        selected: Option<&[usize]>,
+    ) -> Result<Self, NeuralError> {
         let view = st.get(weight_name)?;
         let data = view.data();
-        let weight = if let Some(dims) = q4_0.get(weight_name) {
-            if dims.len() != 2 {
-                return Err(NeuralError::Corrupt("invalid q4_0 linear shape"));
-            }
-            let (rows, cols) = (dims[0], dims[1]);
-            let stride = cols / 32 * 18;
-            Q8RowMatrix::quantize_from_rows(rows, cols, |r, buf| {
-                unpack_q4_0_row(&data[r * stride..(r + 1) * stride], buf);
-            })
+        let packed = q4_0.get(weight_name);
+        let shape = packed.map_or(view.shape(), Vec::as_slice);
+        let &[total, cols] = shape else {
+            return Err(NeuralError::Corrupt("expected 2-D linear weight"));
+        };
+        if selected.is_some_and(|rows| rows.iter().any(|&r| r >= total)) {
+            return Err(NeuralError::Corrupt("linear row out of range"));
+        }
+        let count = selected.map_or(total, <[usize]>::len);
+        let source = |r: usize| selected.map_or(r, |rows| rows[r]);
+        let (stride, unpack): (usize, UnpackRow) = if packed.is_some() {
+            (cols / 32 * 18, unpack_q4_0_row)
         } else {
-            let shape = view.shape();
-            if shape.len() != 2 {
-                return Err(NeuralError::Corrupt("expected 2-D linear weight"));
-            }
-            let (rows, cols) = (shape[0], shape[1]);
             match DType::try_from(view.dtype())? {
-                DType::F16 => {
-                    let stride = cols * 2;
-                    Q8RowMatrix::quantize_from_rows(rows, cols, |r, buf| {
-                        unpack_f16_row(&data[r * stride..(r + 1) * stride], buf);
-                    })
-                }
-                DType::F32 => {
-                    let stride = cols * 4;
-                    Q8RowMatrix::quantize_from_rows(rows, cols, |r, buf| {
-                        unpack_f32_row(&data[r * stride..(r + 1) * stride], buf);
-                    })
-                }
+                DType::F16 => (cols * 2, unpack_f16_row),
+                DType::F32 => (cols * 4, unpack_f32_row),
                 _ => return Err(NeuralError::Corrupt("unsupported linear weight dtype")),
             }
-        }
+        };
+        let weight = Q8RowMatrix::quantize_from_rows(count, cols, |r, buf| {
+            let at = source(r) * stride;
+            unpack(&data[at..at + stride], buf);
+        })
         .ok_or(NeuralError::Corrupt(
             "linear weight cols not multiple of 32",
         ))?;
 
         let bias = bias_name.map(|b| read_f32_vec(st, b)).transpose()?;
+        let bias = match (bias, selected) {
+            (Some(all), Some(rows)) => Some(
+                rows.iter()
+                    .map(|&r| all.get(r).copied())
+                    .collect::<Option<Vec<f32>>>()
+                    .ok_or(NeuralError::Corrupt("linear bias row out of range"))?,
+            ),
+            (bias, _) => bias,
+        };
         Ok(Self { weight, bias })
     }
 
@@ -425,7 +450,7 @@ pub(super) fn split_qkv(
 
 /// 快速 5 阶极小极大 `expf`（用于注意力 softmax，输入 `<= 0`，精度 `< 1e-6`）。
 #[inline]
-fn fast_exp_neg(x: f32) -> f32 {
+pub(super) fn fast_exp_neg(x: f32) -> f32 {
     if x < -87.0 {
         return 0.0;
     }

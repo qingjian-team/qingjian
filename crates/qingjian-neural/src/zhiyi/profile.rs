@@ -15,6 +15,7 @@ pub(super) enum ModelFamily {
     LongL12,
     Feather1121,
     Feather1127,
+    FeatherE25M,
     MlFlash,
     MlPumpkin,
     Unknown {
@@ -29,6 +30,8 @@ struct ConfigProbe {
     name: String,
     #[serde(default)]
     compact: bool,
+    #[serde(default)]
+    choice_only: bool,
     #[serde(default)]
     choice_context_tokens: usize,
     #[serde(default)]
@@ -54,6 +57,8 @@ struct ProfileOverride {
     phrase_weight: Option<f64>,
     rank_weight: Option<f64>,
     sentence_terms_scale: Option<f64>,
+    sentence_rank_scale: Option<f64>,
+    short_sentence_rank_scale: Option<f64>,
     english_rank_weight: Option<f64>,
     emission_weight: Option<f64>,
     emission_floor: Option<f64>,
@@ -77,6 +82,12 @@ impl ProfileOverride {
         }
         if let Some(v) = self.sentence_terms_scale {
             base.sentence_terms_scale = v;
+        }
+        if let Some(v) = self.sentence_rank_scale {
+            base.sentence_rank_scale = Some(v);
+        }
+        if let Some(v) = self.short_sentence_rank_scale {
+            base.short_sentence_rank_scale = Some(v);
         }
         if let Some(v) = self.english_rank_weight {
             base.english_rank_weight = v;
@@ -137,6 +148,7 @@ fn detect_family(dir: &Path, vocab_compact: bool, vocab_context_tokens: usize) -
         .unwrap_or(onnx_name.as_str())
         .to_ascii_lowercase();
     let compact = vocab_compact || config.as_ref().is_some_and(|c| c.compact);
+    let choice_only = config.as_ref().is_some_and(|c| c.choice_only);
     let has_ngram = config.as_ref().is_some_and(|c| c.ngram.is_some());
     let context_tokens = config
         .as_ref()
@@ -150,7 +162,9 @@ fn detect_family(dir: &Path, vocab_compact: bool, vocab_context_tokens: usize) -
     } else if name.contains("flash") {
         ModelFamily::MlFlash
     } else if name.contains("feather") {
-        if has_ngram || name.contains("1127") {
+        if choice_only || name.contains("e25m") {
+            ModelFamily::FeatherE25M
+        } else if has_ngram || name.contains("1127") {
             ModelFamily::Feather1127
         } else {
             ModelFamily::Feather1121
@@ -181,6 +195,13 @@ fn builtin_profile(family: ModelFamily) -> ChoiceProfile {
         ModelFamily::Feather1127 => ChoiceProfile {
             emission_weight: 0.4,
             sentence_terms_scale: 0.3,
+            ..ChoiceProfile::default()
+        },
+        ModelFamily::FeatherE25M => ChoiceProfile {
+            emission_weight: 0.4,
+            sentence_terms_scale: 0.45,
+            sentence_rank_scale: Some(0.12),
+            short_sentence_rank_scale: Some(0.7),
             ..ChoiceProfile::default()
         },
         ModelFamily::MlFlash => ChoiceProfile::default(),
