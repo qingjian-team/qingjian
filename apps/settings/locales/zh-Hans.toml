@@ -828,6 +828,8 @@ available = "有新版本 {version}"
 latest = "已是最新版本"
 
 [vocabulary]
+record = "记录生词本"
+record_info = "把见过的译词和例句记在这台电脑上；关掉后译词仍随候选显示"
 filter = "筛选"
 sort = "排序"
 search_placeholder = "译词、中文或例句"

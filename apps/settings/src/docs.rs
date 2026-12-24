@@ -121,6 +121,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Vocabulary,
+        "vocabulary.record",
+        "learning/vocabulary",
+        "",
+    ),
+    (
+        PageId::Vocabulary,
         "vocabulary.clear_book",
         "learning/vocabulary",
         "两个视图共用",

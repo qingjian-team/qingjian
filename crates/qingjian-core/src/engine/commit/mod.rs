@@ -326,7 +326,7 @@ impl Engine {
         // 自定义短语不标译文）。壳按布局下标上屏时，候选可能是从 `query()` 直接拿的、没经过 `annotate`：
         // 这时照候选窗的查法补一份（[`Self::displayed_translation`]）。`candidate` 在开头已换回简体，
         // 繁体输出开着时也是按简体查释义表，与 `annotate` 一致。
-        let can_record_vocab = !self.private
+        let can_record_vocab = self.recording_vocabulary()
             && !matches!(
                 candidate.kind,
                 CandidateKind::English | CandidateKind::Custom(_)

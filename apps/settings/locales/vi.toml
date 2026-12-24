@@ -827,6 +827,8 @@ available = "Có phiên bản mới {version}"
 latest = "Đã là phiên bản mới nhất"
 
 [vocabulary]
+record = "Ghi vào sổ từ vựng"
+record_info = "Lưu bản dịch đã thấy và câu ví dụ trên máy tính này; khi tắt, bản dịch vẫn hiện cùng từ gợi ý"
 filter = "Lọc"
 sort = "Sắp xếp"
 search_placeholder = "Bản dịch, tiếng Trung hoặc câu ví dụ"

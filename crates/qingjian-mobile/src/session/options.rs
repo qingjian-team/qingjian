@@ -58,6 +58,10 @@ pub struct MobileOptions {
     #[serde(default = "default_true")]
     pub learning: bool,
 
+    /// 是否往本机生词本记录译词与例句。
+    #[serde(default = "default_true")]
+    pub vocabulary: bool,
+
     /// 是否学习连续上屏的五笔新词。
     #[serde(default = "default_true")]
     pub auto_phrase: bool,
@@ -123,6 +127,7 @@ impl Default for MobileOptions {
             learning_language: "en".to_owned(),
             traditional_variant: TraditionalVariant::Taiwan,
             learning: true,
+            vocabulary: true,
             auto_phrase: true,
             auto_phrase_max_chars: 4,
             hold_selections: true,

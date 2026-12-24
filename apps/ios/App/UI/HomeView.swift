@@ -355,7 +355,7 @@ struct HomeView: View {
                     icon: "books.vertical.fill",
                     tint: AppTheme.tileTeal,
                     title: "生词本",
-                    detail: SharedStore.learningLanguage == "off"
+                    detail: SharedStore.learningLanguage == "off" || !SharedStore.vocabulary
                         ? "不记录"
                         : "\(NumberFormatter.localizedString(from: NSNumber(value: store.vocabSeen), number: .decimal)) 个"
                 ) {

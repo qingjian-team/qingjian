@@ -306,6 +306,8 @@
 
     <string name="tab_vocabulary">生词本</string>
 
+    <string name="vocabulary_record_title">记录生词本</string>
+    <string name="vocabulary_record_note">把见过的译词和例句记在这台手机上；关掉后译词仍随候选显示</string>
     <string name="vocabulary_intro">打字时候选旁见过的译词都记在这里</string>
     <string name="vocabulary_off">学习语言选了「不显示」，没有在记生词
 点右上角的语言重新选</string>

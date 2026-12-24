@@ -27,7 +27,7 @@ Everything is kept in Qingjian's data folder on your own computer, as text files
 
 - **Settings**. The AI service key is stored separately and is readable only by your user account.
 - **Typing habits**: words you've picked, words you've created, which words go together, remembered English words and accepted corrections; see [Typing habits](../personalize/habits.md).
-- **Vocabulary book**: glosses you've seen, with the matching Chinese and example sentences; see [Vocabulary book](../learning/vocabulary.md).
+- **Vocabulary book**: glosses you've seen, with the matching Chinese and example sentences; see [Vocabulary book](../learning/vocabulary.md). You can turn off 记录生词本 (Record to vocabulary book) in 设置 → 生词本 (Settings → Vocabulary book) and clear what's recorded.
 - **Statistics**: hourly character counts, keystrokes and so on — numbers only; see [Statistics](../learning/statistics.md).
 - **Glosses filled in by AI** and AI service usage (numbers only).
 - **Input log** and **runtime logs**: see below.

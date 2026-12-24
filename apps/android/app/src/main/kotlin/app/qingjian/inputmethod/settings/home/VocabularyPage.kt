@@ -110,6 +110,15 @@ class VocabularyPage(private val activity: Activity, private val ui: SettingsWid
             addView(messageCard(activity.getString(R.string.vocabulary_off)))
             return
         }
+        val prefs = Settings.preferences(activity)
+        val record = ui.toggle(
+            R.string.vocabulary_record_title,
+            R.string.vocabulary_record_note,
+            prefs.getBoolean(Settings.KEY_VOCABULARY, true),
+        ) {
+            prefs.edit().putBoolean(Settings.KEY_VOCABULARY, it).apply()
+        }
+        addView(ui.group(null, listOf(record)), spaced(14))
         if (vocabulary.levels.isNotEmpty()) {
             val levels = listOf("") + vocabulary.levels
             addView(chips(levels.map { (it.ifEmpty { activity.getString(R.string.vocabulary_all_levels) }) to (it == query.level) }) { index ->

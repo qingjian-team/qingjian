@@ -58,6 +58,7 @@ extension SharedStore {
             "learning_language": learningLanguage,
             "traditional_variant": traditionalVariant,
             "learning": learning,
+            "vocabulary": vocabulary,
             "auto_phrase": autoPhrase,
             "auto_phrase_max_chars": autoPhraseMaxChars,
             "hold_selections": holdSelections,

@@ -33,7 +33,7 @@ impl Engine {
             }
         }
         for encounter in self.gloss_filler.poll_translations() {
-            if encounter.language == self.translator.language() {
+            if self.recording_vocabulary() && encounter.language == self.translator.language() {
                 self.vocabulary.record_encounter(&encounter);
             }
         }
@@ -42,7 +42,7 @@ impl Engine {
 
     /// 上屏了带译词的中文：记一次相遇，说法取直接打出的那条（没有就第一条）。单字不记，满屏的 的 了 是 没有复习价值。
     pub(super) fn record_encounter(&mut self, text: &str, translation: &Translation, sense: usize) {
-        if self.private || !worth_encounter(text) {
+        if !self.recording_vocabulary() || !worth_encounter(text) {
             return;
         }
         let senses = translation.senses();
@@ -60,7 +60,7 @@ impl Engine {
     /// 上屏了一段没有现成译词的中文（整句、云端整句、分几次上屏拼成的一句）：释义兜底开着时交给它整段翻译，翻好了进相遇。
     pub(super) fn translate_for_encounter(&mut self, text: &str) {
         let language = self.translator.language();
-        if self.private
+        if !self.recording_vocabulary()
             || language == Language::Chinese
             || !self.gloss_filler.is_enabled()
             || !worth_encounter(text)
@@ -97,8 +97,8 @@ impl Engine {
 
     /// 上屏了：当前页上的译词都算看到过一轮。
     pub(super) fn record_exposures(&mut self) {
-        if self.private {
-            // 私密输入中的候选页不能污染词汇记录；同时丢掉暂存页，避免之后恢复普通输入时补记。
+        if !self.recording_vocabulary() {
+            // 私密输入或关掉生词本期间不能污染词汇记录；同时丢掉暂存页，避免之后恢复时补记。
             self.displayed.clear();
             return;
         }
@@ -107,10 +107,11 @@ impl Engine {
         }
     }
 
-    /// 上屏文字进本会话历史，也接到等着当例句的那句话后面。私密输入中的文字不进例句。
+    /// 上屏文字进本会话历史，也接到等着当例句的那句话后面。私密输入或关掉生词本时不进例句。
     pub(super) fn note_text(&mut self, text: &str) {
         self.history.record(text);
-        if self.private {
+        if !self.recording_vocabulary() {
+            self.examples.clear();
             return;
         }
         let vocabulary = &mut self.vocabulary;
@@ -126,6 +127,10 @@ impl Engine {
 
     /// 上文断开：手上那句话就算写完了。
     pub(super) fn finish_examples(&mut self) {
+        if !self.recording_vocabulary() {
+            self.examples.clear();
+            return;
+        }
         let vocabulary = &mut self.vocabulary;
         let finished = self.examples.break_off(|language, word, source, example| {
             vocabulary.record_example(language, word, source, example);
@@ -135,11 +140,12 @@ impl Engine {
         }
     }
 
-    /// 按词汇记录给译词标生词：看到的轮次不到 [`FRESH_UNTIL`] 的算。
+    /// 按词汇记录给译词标生词：看到的轮次不到 [`FRESH_UNTIL`] 的算；关掉生词本时不标生词。
     pub(super) fn mark_fresh(&self, translation: &mut Translation) {
         let language = translation.language;
         for sense in translation.senses_mut() {
-            sense.fresh = self.vocabulary.exposures(language, &sense.text) < FRESH_UNTIL;
+            sense.fresh = self.vocabulary_enabled
+                && self.vocabulary.exposures(language, &sense.text) < FRESH_UNTIL;
         }
     }
 

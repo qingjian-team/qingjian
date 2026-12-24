@@ -95,7 +95,7 @@ pub fn cloud(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             Some(tr("cloud.vocabulary_translation_info")),
             ("predict", "vocabulary_translation"),
             predict.vocabulary_translation,
-            off,
+            off || !page.settings.config.general.vocabulary,
         )?);
     }
     out.push(section_title(ui, theme, tr("cloud.section_prediction"))?);

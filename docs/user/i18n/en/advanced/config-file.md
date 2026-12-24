@@ -44,6 +44,7 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | `[general] traditional_variant` | 候选 → 输出字形 (Candidates → Output characters) | `off`, `taiwan`, `hongkong`, `standard`; `traditional = true` from 0.2.1 and earlier is read as `taiwan` |
 | `[general] emoji`, `kaomoji`, `symbols` | 候选 → emoji / 颜文字 / 符号 (Candidates → emoji / Kaomoji / Symbols) | `0`–`3`, default 3 / 1 / 1; the older `emoji = true / false` means 3 / 0 |
 | `[general] learning` | 候选 → 学习输入习惯 (Candidates → Learn typing habits) | `true` / `false` |
+| `[general] vocabulary` | 生词本 → 记录生词本 (Vocabulary book → Record to vocabulary book) | `true` (default) / `false`: off stops recording new words; glosses still show beside candidates |
 | `[general] learning_language` | 候选 → 译文 (Candidates → Gloss) | `off` hides glosses |
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 (Candidates → English words while typing pinyin) | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 (Candidates → Maximum English candidates) | `1`–`4`, default `4` |

@@ -15,7 +15,7 @@ use crate::message::Message;
 use crate::stats::language_name;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
-use crate::view::parts::controls::dropdown;
+use crate::view::parts::controls::{dropdown, toggle_info};
 use crate::view::parts::views::view_switch;
 use crate::vocabulary::{Format, View, Vocabulary};
 use parts::row;
@@ -36,7 +36,17 @@ pub fn vocabulary(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             }
         },
     };
-    let mut out = vec![switches(ui, page, book)?];
+    let toggle = toggle_info(
+        ui,
+        page,
+        tr("vocabulary.record"),
+        Some(tr("vocabulary.record_info")),
+        ("general", "vocabulary"),
+        page.settings.config.general.vocabulary,
+        false,
+    )?;
+    let record = group(ui, theme, &[toggle])?;
+    let mut out = vec![record, switches(ui, page, book)?];
     match book.view {
         View::Timeline => out.extend(timeline::timeline(ui, page, book)?),
         View::Words => out.extend(words::words(ui, page, book)?),

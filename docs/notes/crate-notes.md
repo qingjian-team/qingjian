@@ -206,7 +206,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - `UsageStats`（`usage-hourly.tsv`）：每次上屏当场追加一行，读时同一时段相加，行数多了才整理重写；0.2.2 以前的 `usage.tsv` 照读不写，降级回老版本两份不冲突。
   壳把输入引到自己的工具框时 `Engine::set_metered(false)`。派生数统一在 `usage_stats::figures`，PC 设置与安卓 App 都只调这里，以后多端同步按同一口径。
 - `VocabularyBook`（`user-vocab.tsv`、时间线 `vocab-log.tsv`）：生词本，例句由 Core `ExampleCollector` 攒、整句经 `qingjian-predict` 的整段翻译线程补译。
-  设置程序的生词本页也写这个文件，两边写前 `refresh` 合并对方的删除与「认识」；私密输入只读不写。「看到」按上屏那一刻屏幕上那一页算（壳画完调 `note_displayed`）。
+  设置程序的生词本页也写这个文件，两边写前 `refresh` 合并对方的删除与「认识」；私密输入只读不写；`[general] vocabulary = false` 时也不写、不标生词，候选旁的译词不受影响。「看到」按上屏那一刻屏幕上那一页算（壳画完调 `note_displayed`）。
 - `ClipboardHistory`（`clipboard.jsonl` + `clipboard-images/`，图片按内容哈希取名）：安卓用的剪贴板历史，增删整份原子重写；上万条或要全文搜索时再换 SQLite。桌面的剪贴板见「青简剪贴板」一节。
 - `PhraseBook`（`phrases.json`）：常用语，`custom_phrases` 把带码的换成 Core `CustomPhrase`。
 - 各表落盘走 `storage::write_atomic`，加载按行容错；壳激活期间每 60 秒 `flush_learning`。崩溃时缓冲区字母原样上屏，见 architecture.md「崩溃不丢」。

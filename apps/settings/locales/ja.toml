@@ -827,6 +827,8 @@ available = "新しいバージョン {version} があります"
 latest = "最新バージョンです"
 
 [vocabulary]
+record = "単語帳に記録"
+record_info = "表示された訳語と例文をこのコンピュータに記録します。オフにしても訳語は候補とともに表示されます"
 filter = "絞り込み"
 sort = "並べ替え"
 search_placeholder = "訳語・中国語・例文"

@@ -827,6 +827,8 @@ available = "Hay una versión nueva: {version}"
 latest = "Tienes la versión más reciente"
 
 [vocabulary]
+record = "Guardar en el vocabulario"
+record_info = "Guarda en este ordenador las traducciones vistas y sus ejemplos; al desactivarlo, las traducciones siguen apareciendo con los candidatos"
 filter = "Filtrar"
 sort = "Ordenar"
 search_placeholder = "Traducción, chino o ejemplo"
