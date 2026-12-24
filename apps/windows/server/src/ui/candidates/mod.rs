@@ -35,6 +35,7 @@ use crate::dispatch::{CandidateMenu, KeyHintView};
 
 pub use self::click::CandidateClicks;
 use self::key_hint::KeyHintWindow;
+pub(super) use self::menu::take_open as take_menu_open;
 pub(crate) use self::render_data::RenderData;
 use self::theme::Theme;
 use super::layered::backdrop::Backdrop;
@@ -460,6 +461,7 @@ impl CandidateWindow {
 
 impl Drop for CandidateWindow {
     fn drop(&mut self) {
+        menu::close();
         let _ = unsafe { DestroyWindow(self.hwnd) };
     }
 }

@@ -59,8 +59,10 @@ pub trait CandidateSink: Send {
     /// 弹出系统原生译文编辑框，确认后的文本经 [`CandidateMouse::TranslationEdited`] 回来。
     fn edit_translation(&self, _offset: usize, _current: String) {}
 
-    /// 收起还弹着的右键菜单（敲了键、候选窗收起）。
-    fn close_menu(&self) {}
+    /// 收起还弹着的右键菜单，返回它原来是不是弹着。窗口可以稍后才收，但再调一次必须返回 `false`。
+    fn close_menu(&self) -> bool {
+        false
+    }
 
     /// 候选窗口当前是不是在光标上方倒着排（1 号在最底，9 号在最顶）。
     fn reversed(&self) -> bool {

@@ -10,7 +10,7 @@ use std::time::Instant;
 use qingjian_platform::logs::SLOW_MESSAGE;
 
 use super::Router;
-use super::key::Effect;
+use super::key::{ESCAPE, Effect};
 use super::session::SessionInfo;
 
 impl Router {
@@ -169,7 +169,18 @@ impl Router {
         self.ensure_focus(session);
         self.pending_caret = None;
         self.notice = None;
-        self.candidates.close_menu();
+        let menu_closed = self.candidates.close_menu();
+        // 右键菜单弹着：Esc 只关菜单、不清输入；别的键关菜单后照常处理
+        if menu_closed && event.virtual_key == ESCAPE {
+            return ServerMessage::KeyResult {
+                session,
+                outcome: KeyOutcome::Consumed,
+                commit: None,
+                frame: self.current_frame(),
+                english: None,
+                caret: None,
+            };
+        }
         if self.translation.is_some() {
             return self.handle_translation_review(session, &event);
         }

@@ -1,19 +1,24 @@
 //! 候选右键菜单的窗口：候选窗上面一块不抢焦点的分层窗口，菜单由青简渲染器画成位图贴上去（与 macOS 同一份画法）。
 //! 左上角贴着鼠标，下面 / 右边放不下就往上 / 往左翻；鼠标移动换悬停项重画，点中一项就关窗、经点击回调交回 Router。
-//! 敲键、候选窗重画或收起时关掉。窗口与状态都在 UI 线程上（只有一个菜单）。
+//! 菜单可见期间临时挂低级鼠标钩子，点在卡片内容区外即异步收起而不吞原点击；敲键、候选窗重画或收起时也关掉。
+//! 窗口与状态都在 UI 线程上（只有一个菜单）。
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_ARROW, LoadCursorW,
-    MA_NOACTIVATE, SW_HIDE, SW_SHOWNA, ShowWindow, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_NCHITTEST, WM_RBUTTONDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CallNextHookEx, CreateWindowExW, DefWindowProcW, GetCursorPos, HC_ACTION, HHOOK, HTCLIENT,
+    HTTRANSPARENT, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSLLHOOKSTRUCT, PostMessageW, SW_HIDE,
+    SW_SHOWNA, SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, WH_MOUSE_LL, WM_APP,
+    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONDOWN,
+    WM_XBUTTONDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 use windows::core::{PCWSTR, Result, w};
 
+use qingjian_platform::candidate_menu::MenuCard;
 use qingjian_render::{FontLibrary, HitTarget, MenuStyle, Rendered, Renderer, Theme};
 
 use super::click::{self, CandidateMouse};
@@ -25,7 +30,15 @@ const CLASS_NAME: PCWSTR = w!("QingjianCandidateMenu");
 
 /// `TrackMouseEvent` 登记后鼠标离开窗口时来的消息（定义在 `Win32_UI_Controls`，为一个常量不开那个特性）。
 const WM_MOUSELEAVE: u32 = 0x02A3;
+
+/// 低级鼠标钩子发现菜单外按下时投递给菜单窗口的关闭消息。
+/// 不能用 `WM_APP`：那已是 UI 线程消息循环的 `WM_WAKE`，在 `DispatchMessageW` 前就会被截走。
+const WM_DISMISS_OUTSIDE: u32 = WM_APP + 1;
+
 static CLASS: WindowClass = WindowClass::new();
+
+/// 菜单弹着没有，给工人线程看（窗口与其余状态只在 UI 线程上）。
+static OPEN: AtomicBool = AtomicBool::new(false);
 
 struct Menu {
     hwnd: HWND,
@@ -50,10 +63,16 @@ struct Menu {
 
     dpi: u32,
 
+    /// 卡片的屏幕矩形（物理像素）。
+    card: MenuCard,
+
     /// 位图左上角的屏幕坐标。
     position: (i32, i32),
 
     rendered: Option<Rendered>,
+
+    /// 菜单弹着时挂的 `WH_MOUSE_LL`。
+    hook: Option<HHOOK>,
 }
 
 thread_local! {
@@ -95,8 +114,15 @@ pub(super) fn install() -> Result<()> {
             dark: false,
             style: MenuStyle::system(false),
             dpi: 96,
+            card: MenuCard {
+                left: 0.0,
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+            },
             position: (0, 0),
             rendered: None,
+            hook: None,
         });
     });
     Ok(())
@@ -104,6 +130,7 @@ pub(super) fn install() -> Result<()> {
 
 /// 在 `menu.point` 弹出菜单；`theme` 是候选窗渲染器那份已解析的主题（系统绘制时为 `None`）。
 pub(super) fn open(menu: CandidateMenu, dark: bool, dpi: u32, theme: Option<Theme>) {
+    close();
     let point = POINT {
         x: menu.point.0,
         y: menu.point.1,
@@ -118,22 +145,25 @@ pub(super) fn open(menu: CandidateMenu, dark: bool, dpi: u32, theme: Option<Them
         state.dpi = dpi;
         state.refresh_style();
         let rendered = state.render()?;
-        let (width, height) = (
-            rendered.content_width as i32,
-            rendered.content_height as i32,
-        );
         let work = monitor::work_area_near(point);
-        let x = if point.x + width > work.right {
-            point.x - width
-        } else {
-            point.x
-        };
-        let y = if point.y + height > work.bottom {
-            point.y - height
-        } else {
-            point.y
-        };
-        state.position = (x - rendered.content_x as i32, y - rendered.content_y as i32);
+        let card = MenuCard::place(
+            (point.x.into(), point.y.into()),
+            (
+                rendered.content_width.into(),
+                rendered.content_height.into(),
+            ),
+            MenuCard {
+                left: work.left.into(),
+                top: work.top.into(),
+                right: work.right.into(),
+                bottom: work.bottom.into(),
+            },
+        );
+        state.position = (
+            card.left as i32 - rendered.content_x as i32,
+            card.top as i32 - rendered.content_y as i32,
+        );
+        state.card = card;
         Some(state.hwnd)
     });
     // 显示放在借用之外：ShowWindow 会同步发 WM_NCHITTEST 之类回到窗口过程
@@ -141,21 +171,57 @@ pub(super) fn open(menu: CandidateMenu, dark: bool, dpi: u32, theme: Option<Them
         && present()
     {
         let _ = unsafe { ShowWindow(hwnd, SW_SHOWNA) };
+        OPEN.store(true, Ordering::Relaxed);
+        watch_outside_clicks();
+    } else {
+        close();
     }
+}
+
+/// 挂上低级鼠标钩子：菜单不抢焦点，收不到别的窗口上的点击。挂不上时菜单照常用，只是点外面不收起。
+fn watch_outside_clicks() {
+    let hook = unsafe {
+        SetWindowsHookExW(
+            WH_MOUSE_LL,
+            Some(mouse_proc),
+            Some(super::super::module_handle()),
+            0,
+        )
+    };
+    match hook {
+        Ok(hook) => MENU.with(|cell| {
+            if let Some(state) = cell.borrow_mut().as_mut() {
+                state.hook = Some(hook);
+            }
+        }),
+        Err(error) => tracing::warn!(%error, "candidate menu mouse hook install failed"),
+    }
+}
+
+/// 读出菜单弹着没有并记成收起；哪个线程都能调，窗口由随后的 [`close`] 收。
+pub(in crate::ui) fn take_open() -> bool {
+    OPEN.swap(false, Ordering::Relaxed)
 }
 
 /// 收起菜单；没弹着就什么都不做。
 pub(super) fn close() {
-    let hwnd = MENU.with(|cell| {
+    let closed = MENU.with(|cell| {
         let mut cell = cell.borrow_mut();
         let state = cell.as_mut()?;
         state.open.take()?;
         state.hovered = None;
-        Some(state.hwnd)
+        Some((state.hwnd, state.hook.take()))
     });
-    if let Some(hwnd) = hwnd {
-        let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
+    let Some((hwnd, hook)) = closed else {
+        return;
+    };
+    OPEN.store(false, Ordering::Relaxed);
+    if let Some(hook) = hook
+        && let Err(error) = unsafe { UnhookWindowsHookEx(hook) }
+    {
+        tracing::warn!(%error, "candidate menu mouse hook removal failed");
     }
+    let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
 }
 
 impl Menu {
@@ -201,6 +267,11 @@ impl Menu {
         };
     }
 
+    /// 屏幕上这一点在不在菜单卡片上（投影不算）。
+    fn covers(&self, pt: POINT) -> bool {
+        self.open.is_some() && self.card.contains(pt.x.into(), pt.y.into())
+    }
+
     /// 屏幕上这一点落在第几项上。
     fn item_at(&self, x: i32, y: i32) -> Option<usize> {
         let rendered = self.rendered.as_ref()?;
@@ -220,7 +291,7 @@ impl Menu {
     }
 }
 
-/// 把最近画的位图贴上去；成功返回 `true`。
+/// 把最近画的位图贴上去，返回贴没贴成。
 fn present() -> bool {
     MENU.with(|cell| {
         let cell = cell.borrow();
@@ -291,27 +362,44 @@ fn pick() {
     }
 }
 
+/// 鼠标键按下（滚轮、移动、抬起不算）。
+fn is_button_down(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+    )
+}
+
+/// 菜单弹着时的低级鼠标钩子：在内容区外按下就投递收起消息，点击照常传给下面的窗口。
+unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && is_button_down(wparam.0 as u32) {
+        // SAFETY: `HC_ACTION` 时 `lparam` 指向系统给的 `MSLLHOOKSTRUCT`，回调期间有效
+        let pt = unsafe { (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt };
+        let outside = MENU.with(|cell| {
+            let cell = cell.try_borrow().ok()?;
+            let state = cell.as_ref()?;
+            (state.open.is_some() && !state.covers(pt)).then_some(state.hwnd)
+        });
+        if let Some(hwnd) = outside {
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_DISMISS_OUTSIDE, WPARAM(0), LPARAM(0)) };
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         // 投影那圈穿透，只有卡片本身收鼠标
         WM_NCHITTEST => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let pt = POINT {
+                x: (lparam.0 & 0xFFFF) as i16 as i32,
+                y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
+            };
             let inside = MENU.with(|cell| {
-                cell.try_borrow().ok().and_then(|cell| {
-                    let state = cell.as_ref()?;
-                    let rendered = state.rendered.as_ref()?;
-                    let left = state.position.0 + rendered.content_x as i32;
-                    let top = state.position.1 + rendered.content_y as i32;
-                    Some(
-                        x >= left
-                            && x < left + rendered.content_width as i32
-                            && y >= top
-                            && y < top + rendered.content_height as i32,
-                    )
-                })
+                cell.try_borrow()
+                    .is_ok_and(|cell| cell.as_ref().is_some_and(|state| state.covers(pt)))
             });
-            LRESULT(if inside == Some(true) {
+            LRESULT(if inside {
                 HTCLIENT as isize
             } else {
                 HTTRANSPARENT as isize
@@ -330,6 +418,29 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             pick();
             LRESULT(0)
         }
+        WM_DISMISS_OUTSIDE => {
+            close();
+            LRESULT(0)
+        }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONUP, WM_MOUSEWHEEL, WM_RBUTTONUP};
+
+    use super::*;
+
+    #[test]
+    fn only_button_downs_count() {
+        assert!(is_button_down(WM_LBUTTONDOWN));
+        assert!(is_button_down(WM_RBUTTONDOWN));
+        assert!(is_button_down(WM_MBUTTONDOWN));
+        assert!(is_button_down(WM_XBUTTONDOWN));
+        assert!(!is_button_down(WM_MOUSEMOVE));
+        assert!(!is_button_down(WM_LBUTTONUP));
+        assert!(!is_button_down(WM_RBUTTONUP));
+        assert!(!is_button_down(WM_MOUSEWHEEL));
     }
 }
