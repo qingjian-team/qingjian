@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use candle_core::safetensors::MmapedSafetensors;
 
 use super::config::Config;
+use super::decoder::DecoderCpu;
 use super::ngram::NGramCpu;
 use super::ops::{MmapTable, QLinearCpu, read_f32_vec, read_i32_vec};
 use super::{ComposeHeadCpu, CpuForward, CpuState, EncoderLayerCpu, HeadLayerCpu};
@@ -55,15 +56,19 @@ impl CpuForward {
             })
             .flatten()
             .transpose()?;
+        let decoder_cfg = config
+            .next_word
+            .as_ref()
+            .filter(|_| config.next_word_decoder && DecoderCpu::available(&st));
         let ngram = match &config.ngram {
-            Some(ng) => NGramCpu::load(&st, ng.rows, config.tokens.sep, q4_0)?,
+            Some(ng) => NGramCpu::load(&st, ng, config.tokens.sep, decoder_cfg, q4_0)?,
             None => None,
         };
 
         let emb_norm = read_f32_vec(&st, "encoder.embeddings.norm.weight")?;
         let final_norm = read_f32_vec(&st, "encoder.final_norm.weight")?;
 
-        let (layers, choice_head, scorer_hidden, compose) = run_in_pool(|| {
+        let (layers, choice_head, scorer_hidden, compose, decoder) = run_in_pool(|| {
             let mut layers = Vec::with_capacity(config.encoder.layer_types.len());
             for (i, kind) in config.encoder.layer_types.iter().enumerate() {
                 let p = format!("encoder.layers.{i}");
@@ -113,7 +118,11 @@ impl CpuForward {
                 None
             };
 
-            Ok::<_, NeuralError>((layers, choice_head, scorer_hidden, compose))
+            let decoder = decoder_cfg
+                .map(|cfg| DecoderCpu::load(dir, &st, cfg, width, q4_0))
+                .transpose()?;
+
+            Ok::<_, NeuralError>((layers, choice_head, scorer_hidden, compose, decoder))
         })?;
 
         let type_emb_all = read_f32_vec(&st, "type_emb.weight")?;
@@ -153,6 +162,7 @@ impl CpuForward {
             scorer_out_w,
             scorer_out_b,
             compose,
+            decoder,
             width,
             intermediate,
             heads,

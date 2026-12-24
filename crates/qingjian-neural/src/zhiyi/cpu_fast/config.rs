@@ -15,9 +15,13 @@ pub(super) struct Config {
     #[serde(default)]
     pub(super) compact: bool,
     #[serde(default)]
+    pub(super) next_word_decoder: bool,
+    #[serde(default)]
     pub(super) tokens: TokensConfig,
     #[serde(default)]
     pub(super) ngram: Option<NGramConfig>,
+    #[serde(default)]
+    pub(super) next_word: Option<NextWordConfig>,
     #[serde(default)]
     pub(super) q4_0: HashMap<String, Vec<usize>>,
 }
@@ -59,6 +63,37 @@ impl Default for TokensConfig {
 #[derive(Deserialize)]
 pub(super) struct NGramConfig {
     pub(super) rows: i64,
+    #[serde(default)]
+    pub(super) decoder: Option<NGramDecoderConfig>,
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct NGramDecoderConfig {
+    #[serde(default)]
+    pub(super) salt_offset: i64,
+    #[serde(default)]
+    pub(super) old_ids: bool,
+}
+
+#[derive(Deserialize)]
+pub(super) struct NextWordConfig {
+    pub(super) dim: usize,
+    pub(super) block_count: usize,
+    pub(super) head_count: usize,
+    #[serde(default = "default_eps")]
+    pub(super) layer_norm_epsilon: f32,
+    #[serde(default = "default_end_row")]
+    pub(super) end_row: usize,
+    #[serde(default)]
+    pub(super) rows_are_tokens: bool,
+    #[serde(default)]
+    pub(super) compose: Option<ComposeDecoderConfig>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ComposeDecoderConfig {
+    #[serde(default = "default_compose_max_positions")]
+    pub(super) max_positions: usize,
 }
 
 pub(super) fn default_window() -> usize {
@@ -72,4 +107,10 @@ pub(super) fn default_eps() -> f32 {
 }
 pub(super) fn default_sep() -> u32 {
     1
+}
+pub(super) fn default_end_row() -> usize {
+    1
+}
+pub(super) fn default_compose_max_positions() -> usize {
+    21
 }

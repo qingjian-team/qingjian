@@ -24,4 +24,19 @@ pub(super) trait Forward: Send + Sync {
     fn uses_compose_prefix(&self) -> bool {
         false
     }
+
+    /// 带不带整句解码器（[`Self::compose_sentences`]）。
+    fn has_sentence_decoder(&self) -> bool {
+        false
+    }
+
+    /// 解码器束搜索出整句，返回最多 `k` 条 `(文本, log 概率)`，最好的在前。
+    fn compose_sentences(
+        &self,
+        _sequence: &Sequence,
+        _k: usize,
+        _beam: usize,
+    ) -> Result<Vec<(String, f64)>, NeuralError> {
+        Ok(Vec::new())
+    }
 }

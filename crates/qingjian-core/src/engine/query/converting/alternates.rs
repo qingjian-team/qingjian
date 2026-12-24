@@ -1,6 +1,6 @@
 //! 整句备选策略：按音节长度递减的前台展示上限、静态备选分差与生僻硬拼过滤。
 
-use crate::engine::keys::reads_as_typed;
+use crate::engine::keys::{matches_patterns, reads_as_typed};
 use crate::engine::{Learner, SENTENCE_CANDIDATES, STATIC_ALTERNATE_SCORE_MARGIN};
 use crate::sentence::{Conversion, LanguageModel};
 use crate::{Candidate, CandidateKind, Engine, Segmentation, parser};
@@ -252,13 +252,8 @@ impl Engine {
         let log_total = (self.total_frequency() as f64).max(1.0).ln();
         items.iter().any(|c| {
             if c.kind != CandidateKind::Chinese
-                || c.syllables.len() != count
+                || !matches_patterns(&c.syllables, &patterns)
                 || c.syllables[count - 1].len() <= last.text.len()
-                || !c
-                    .syllables
-                    .iter()
-                    .zip(&patterns)
-                    .all(|(syllable, pattern)| pattern.accepts(syllable))
             {
                 return false;
             }

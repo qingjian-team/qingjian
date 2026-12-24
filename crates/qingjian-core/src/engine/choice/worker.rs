@@ -96,26 +96,44 @@ fn run_score(model: &dyn ChoiceModel, request: ChoiceRequest) -> Finished {
     }
 }
 
+/// 解码器给重排池几条整句：和词图的整句交错排，均衡档的窗口里正好装下这么多。
+const DECODED_SENTENCES: usize = 4;
+
 fn run_compose(model: &dyn ChoiceModel, requests: &[ComposeRequest]) -> Finished {
     let started = std::time::Instant::now();
-    let tables = requests
-        .iter()
-        .map(|request| {
-            let syllables: Vec<(&str, bool)> = request
-                .syllables
+    let decodes = model.has_sentence_composer();
+    let finished = if decodes {
+        Finished::ComposedSentences(
+            requests
                 .iter()
-                .map(|(text, complete)| (text.as_str(), *complete))
-                .collect();
-            let table = model.compose(&request.context, &syllables).map(Arc::new);
-            (request.key.clone(), table)
-        })
-        .collect();
+                .map(|request| {
+                    let sentences = model.compose_sentences(
+                        &request.context,
+                        &request.syllables(),
+                        DECODED_SENTENCES,
+                    );
+                    (request.key.clone(), sentences)
+                })
+                .collect(),
+        )
+    } else {
+        Finished::Composed(
+            requests
+                .iter()
+                .map(|request| {
+                    let table = model.compose(&request.context, &request.syllables());
+                    (request.key.clone(), table.map(Arc::new))
+                })
+                .collect(),
+        )
+    };
     tracing::debug!(
         requests = requests.len(),
+        decodes,
         ms = started.elapsed().as_millis() as u64,
-        "选词模型出字完成"
+        "choice compose finished"
     );
-    Finished::Composed(tables)
+    finished
 }
 
 impl Drop for ChoiceWorker {

@@ -6,6 +6,7 @@
 //! - 统一支持 1.4V2-Long-L12（含独立 `p2c_head`）、zhen-feather-1121/1127、ml-flash-1130、ml-pumpkin-1202。
 
 mod config;
+mod decoder;
 mod encoder;
 mod head;
 mod load;
@@ -21,6 +22,7 @@ use super::forward::Forward;
 use super::input::Sequence;
 use crate::NeuralError;
 use crate::hanzhang::{dot_f32, gelu_erf_inplace, run_in_pool};
+use decoder::{DecoderCpu, DecoderScratch};
 use ngram::NGramCpu;
 use ops::{MmapTable, QLinearCpu, build_rope_table, layer_norm_rows};
 use q8_row::QuantScratch;
@@ -70,6 +72,15 @@ struct CachedPrefix {
     head_kv: Vec<(Vec<f32>, Vec<f32>)>,
 }
 
+/// 缓存整句解码的上文前缀（`<bos> [tag] 已输入的上文: context <eos>`）：
+/// 连续逐键打字时上文不变，命中即可跳过 8 层编码器前缀、解码器前缀记忆投影与 4 位 n-gram 记忆计算。
+struct CachedComposePrefix {
+    ids: Vec<u32>,
+    enc_kv: KvLayers,
+    dec_prefix_kv: KvLayers,
+    dec_ngram_kv: KvLayers,
+}
+
 /// 跨次调用复用的工作缓冲与前缀缓存。
 struct CpuState {
     rope_len: usize,
@@ -95,6 +106,11 @@ struct CpuState {
 
     /// 2 槽 LRU：常见场景下槽 0 存 `compose` 上文（带前缀），槽 1 存 `score` 上文。
     prefix_cache: Vec<CachedPrefix>,
+
+    /// 解码器整句上文前缀单槽缓存（逐键输入同一句时连续命中）。
+    compose_prefix: Option<CachedComposePrefix>,
+
+    decoder: DecoderScratch,
 }
 
 impl CpuState {
@@ -121,6 +137,8 @@ impl CpuState {
             ng_active: Vec::new(),
             row_scratch: vec![0f32; width],
             prefix_cache: Vec::with_capacity(PREFIX_CACHE_SLOTS),
+            compose_prefix: None,
+            decoder: DecoderScratch::default(),
         }
     }
 
@@ -156,6 +174,7 @@ pub(super) struct CpuForward {
     scorer_out_w: Vec<f32>,
     scorer_out_b: f32,
     compose: Option<ComposeHeadCpu>,
+    decoder: Option<DecoderCpu>,
 
     width: usize,
     intermediate: usize,
@@ -272,5 +291,171 @@ impl Forward for CpuForward {
 
     fn uses_compose_prefix(&self) -> bool {
         true
+    }
+
+    fn has_sentence_decoder(&self) -> bool {
+        self.decoder.is_some()
+    }
+
+    fn compose_sentences(
+        &self,
+        sequence: &Sequence,
+        k: usize,
+        beam: usize,
+    ) -> Result<Vec<(String, f64)>, NeuralError> {
+        let Some(decoder) = &self.decoder else {
+            return Ok(Vec::new());
+        };
+        run_in_pool(|| {
+            let mut guard = self
+                .state
+                .lock()
+                .map_err(|_| NeuralError::Corrupt("zhiyi cpu state poisoned"))?;
+            let state = &mut *guard;
+            let t = sequence.ids.len();
+            if t < 3 {
+                return Ok(Vec::new());
+            }
+            let first_sep = sequence
+                .ids
+                .iter()
+                .position(|&id| id == self.sep_token)
+                .ok_or(NeuralError::Corrupt("compose sequence lacks sep"))?;
+            let prefix_len = first_sep + 1;
+            let suf_len = t.saturating_sub(prefix_len);
+            let w = self.width;
+            let mut slot_pos: Vec<usize> = Vec::new();
+            let mut slot_units: Vec<u32> = Vec::new();
+            for (pos, &u) in sequence.units.iter().enumerate() {
+                if u > 0 {
+                    slot_pos.push(pos);
+                    slot_units.push(u);
+                }
+            }
+            if slot_pos.is_empty() {
+                return Ok(Vec::new());
+            }
+            slot_pos.push(t - 1);
+
+            let can_cache = self.prefix_mask
+                && suf_len > 0
+                && sequence.units[..prefix_len].iter().all(|&u| u == 0);
+            let prefix_ids = &sequence.ids[..prefix_len];
+
+            let (mem_kv, base_pos) = if can_cache
+                && state
+                    .compose_prefix
+                    .as_ref()
+                    .is_some_and(|c| c.ids == prefix_ids)
+            {
+                let cached = state.compose_prefix.take().expect("checked above");
+                let res = self.embed_range(
+                    &sequence.ids,
+                    &sequence.units,
+                    &[],
+                    prefix_len,
+                    suf_len,
+                    state,
+                );
+                let mem_kv = if res.is_ok() {
+                    self.run_encoder(
+                        suf_len,
+                        prefix_len,
+                        None,
+                        Some(&cached.enc_kv),
+                        prefix_len,
+                        None,
+                        state,
+                    );
+                    for pos in 0..suf_len {
+                        let dst = &mut state.x[pos * w..(pos + 1) * w];
+                        for i in 0..w {
+                            dst[i] += self.type_emb_choice[i];
+                        }
+                    }
+                    Some(decoder.prepare_memory_with_prefix(
+                        &state.x[..suf_len * w],
+                        suf_len,
+                        prefix_len,
+                        &cached.dec_prefix_kv,
+                        &cached.dec_ngram_kv,
+                        &mut state.decoder,
+                    ))
+                } else {
+                    None
+                };
+                state.compose_prefix = Some(cached);
+                res?;
+                (mem_kv.expect("ok branch set mem_kv"), prefix_len)
+            } else {
+                let block = self.prefix_mask.then_some(prefix_len);
+                self.embed_range(&sequence.ids, &sequence.units, &[], 0, t, state)?;
+                let mut enc_kv = Vec::new();
+                let record = can_cache.then_some((prefix_len, &mut enc_kv));
+                self.run_encoder(t, 0, block, None, 0, record, state);
+                for pos in 0..t {
+                    let dst = &mut state.x[pos * w..(pos + 1) * w];
+                    for i in 0..w {
+                        dst[i] += self.type_emb_choice[i];
+                    }
+                }
+                let mut extra_buf = Vec::new();
+                let has_extra = match &self.ngram {
+                    Some(ng) => ng.decoder_memory(
+                        &self.st,
+                        &sequence.ids,
+                        first_sep,
+                        &mut state.q_scratch,
+                        &mut extra_buf,
+                    )?,
+                    None => false,
+                };
+                let mem_kv = if can_cache {
+                    let (mem_kv, dec_prefix_kv, dec_ngram_kv) = decoder.prepare_memory_split(
+                        &state.x[..t * w],
+                        t,
+                        prefix_len,
+                        has_extra.then_some(extra_buf.as_slice()),
+                        &mut state.decoder,
+                    );
+                    state.compose_prefix = Some(CachedComposePrefix {
+                        ids: prefix_ids.to_vec(),
+                        enc_kv,
+                        dec_prefix_kv,
+                        dec_ngram_kv,
+                    });
+                    mem_kv
+                } else {
+                    decoder.prepare_memory(
+                        &state.x[..t * w],
+                        t,
+                        has_extra.then_some(extra_buf.as_slice()),
+                        &mut state.decoder,
+                    )
+                };
+                (mem_kv, 0)
+            };
+
+            let rel_slots: Vec<usize> = slot_pos
+                .iter()
+                .map(|&p| {
+                    p.checked_sub(base_pos)
+                        .ok_or(NeuralError::Corrupt("compose slot outside hidden slice"))
+                })
+                .collect::<Result<_, _>>()?;
+            let slice_len = t - base_pos;
+            let slot_states =
+                decoder.project_slots(&state.x[..slice_len * w], &rel_slots, &mut state.decoder);
+            decoder.compose(
+                &self.st,
+                &self.tok_emb,
+                &mem_kv,
+                &slot_states,
+                &slot_units,
+                k,
+                beam,
+                &mut state.decoder,
+            )
+        })
     }
 }

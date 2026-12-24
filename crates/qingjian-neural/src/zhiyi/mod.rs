@@ -219,14 +219,9 @@ impl ChoiceScorer {
         if self.chars.is_empty() || syllables.is_empty() {
             return Ok(None);
         }
-        let mut typed = Vec::with_capacity(syllables.len());
-        for (text, complete) in syllables {
-            let name = format!("{}:{text}", if *complete { 'f' } else { 'p' });
-            let Some(&unit) = self.units.get(&name) else {
-                return Ok(None);
-            };
-            typed.push(unit);
-        }
+        let Some(typed) = self.syllable_units(syllables) else {
+            return Ok(None);
+        };
         let sequence = if self.format.compact || self.forward.uses_compose_prefix() {
             self.compose_sequence(context, &typed)
         } else {
@@ -254,6 +249,58 @@ impl ChoiceScorer {
                 })
                 .collect(),
         ))
+    }
+
+    /// 模型带不带整句解码器；带的没有字分布（[`Self::compose`] 给 `None`），整句用 [`Self::compose_sentences`] 要。
+    pub fn has_sentence_decoder(&self) -> bool {
+        self.forward.has_sentence_decoder()
+    }
+
+    /// 解码器按音节写整句，返回最多 `k` 条 `(文本, log 概率)`，最好的在前；`beam` 是束宽。
+    /// 模型不带整句解码器、有音节对不上输入单元时返回空。
+    pub fn compose_sentences(
+        &self,
+        context: &str,
+        syllables: &[(&str, bool)],
+        k: usize,
+        beam: usize,
+    ) -> Result<Vec<(String, f64)>, NeuralError> {
+        if !self.has_sentence_decoder() || syllables.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(typed) = self.syllable_units(syllables) else {
+            return Ok(Vec::new());
+        };
+        self.forward
+            .compose_sentences(&self.compose_sequence(context, &typed), k, beam)
+    }
+
+    /// 直接按 token 序列写整句（测试向量用）。
+    #[cfg(test)]
+    fn compose_sentences_ids(
+        &self,
+        ids: &[u32],
+        units: &[u32],
+        k: usize,
+        beam: usize,
+    ) -> Result<Vec<(String, f64)>, NeuralError> {
+        let sequence = Sequence {
+            ids: ids.to_vec(),
+            units: units.to_vec(),
+            markers: Vec::new(),
+        };
+        self.forward.compose_sentences(&sequence, k, beam)
+    }
+
+    /// 每个音节的输入单元号；有一个对不上就是 `None`。
+    fn syllable_units(&self, syllables: &[(&str, bool)]) -> Option<Vec<u32>> {
+        syllables
+            .iter()
+            .map(|(text, complete)| {
+                let kind = if *complete { 'f' } else { 'p' };
+                self.units.get(&format!("{kind}:{text}")).copied()
+            })
+            .collect()
     }
 
     fn encode(&self, text: &str) -> Vec<u32> {

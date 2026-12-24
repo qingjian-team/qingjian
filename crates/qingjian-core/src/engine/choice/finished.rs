@@ -14,4 +14,7 @@ pub(crate) enum Finished {
 
     /// 按音节出的字分布，按请求的缓存键；`None` 是模型出不了。
     Composed(Vec<(String, Option<Arc<CharTable>>)>),
+
+    /// 解码器按音节生成的整句（最好的在前），按请求的缓存键。
+    ComposedSentences(Vec<(String, Vec<String>)>),
 }
