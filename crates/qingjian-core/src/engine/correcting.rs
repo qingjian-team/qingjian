@@ -1,7 +1,7 @@
 //! 整段拼写纠错：找一处编辑的纠正并按个人敲错表打折。
 
-use crate::engine::Learner;
 use crate::engine::keys::reads_as_typed;
+use crate::engine::{Learner, TIED_SEGMENTATIONS};
 use crate::sentence::Conversion;
 use crate::shuangpin::{Layout, shuangpin_adjacent};
 use crate::touch_hint::TouchHint;
@@ -261,10 +261,8 @@ impl Engine {
         // 敲的拼音个个音节都完整（`shabi`、`nihaoa`）就照原样读，不拿整段换成别的拼音；
         // 整句里按敲错边读出的那条只当备选（[`Self::plain_sentence`]）。有落点提示的只试那一键（`eomen` → `women`）
         if tail.is_empty() && segmentations.iter().any(reads_as_typed) {
-            if self.composition.has_touch_hints()
-                && let Some(raw_seg) = segmentations.iter().find(|s| reads_as_typed(s))
-            {
-                return self.find_pinyin_spatial_edge_correction(scope, raw_seg);
+            if self.composition.has_touch_hints() {
+                return self.find_pinyin_spatial_edge_correction(scope, &segmentations);
             }
             return None;
         }
@@ -392,12 +390,16 @@ impl Engine {
     fn find_pinyin_spatial_edge_correction(
         &self,
         scope: &str,
-        raw_seg: &Segmentation,
+        segmentations: &[Segmentation],
     ) -> Option<Correction> {
         let (index, from, hint, corrected) =
             self.most_edged_key(scope, correction::typo::adjacent)?;
-        let segmentation = correction::complete_segmentation(&corrected)?;
-        let found = self.clearly_better(raw_seg, &segmentation, hint.cost)?;
+        let (_, typed) = self.best_complete_reading(segmentations)?;
+        let variants = parser::segment(&corrected).ok()?;
+        let (segmentation, found) = self.best_complete_reading(&variants)?;
+        if segmentation.syllables.len() < 2 || !clearly_better(&typed, &found, hint.cost) {
+            return None;
+        }
         let static_score = found.static_score - found.penalty - hint.cost;
         if self
             .mixed_score_against_correction(scope)
@@ -409,7 +411,7 @@ impl Engine {
             original: scope.to_owned(),
             corrected,
             edit: correction::Edit::Substitute { index, from },
-            segmentation,
+            segmentation: segmentation.clone(),
         })
     }
 
@@ -432,10 +434,14 @@ impl Engine {
             return None;
         }
         let segmentation = decoded.segmentation()?;
-        if segmentation.incomplete_count() > 0 {
+        if segmentation.incomplete_count() > 0 || segmentation.syllables.len() < 2 {
             return None;
         }
-        self.clearly_better(&raw_seg, &segmentation, hint.cost)?;
+        let typed = self.convert_sentence(&raw_seg.patterns(), false)?;
+        let found = self.convert_sentence(&segmentation.patterns(), false)?;
+        if !clearly_better(&typed, &found, hint.cost) {
+            return None;
+        }
         Some(Correction {
             original: scope.to_owned(),
             corrected,
@@ -466,24 +472,27 @@ impl Engine {
         Some((index, from, hint, keys.into_iter().collect()))
     }
 
-    /// `corrected` 至少两个音节、扣掉代价后仍比原样高出 [`SPATIAL_EDGE_WIN_MARGIN`] 时，返回它的整句转换。
-    fn clearly_better(
+    /// 音节都完整的切法里整句得分最高的一种；带占位音节的不算（`ken'eng` 的 eng 没有字，按 `ke'neng` 读）。
+    fn best_complete_reading<'s>(
         &self,
-        typed: &Segmentation,
-        corrected: &Segmentation,
-        cost: f64,
-    ) -> Option<Conversion> {
-        if corrected.syllables.len() < 2 {
-            return None;
-        }
-        let found = self.convert_sentence(&corrected.patterns(), false)?;
-        let typed = self.convert_sentence(&typed.patterns(), false)?;
-        (!found.has_placeholder()
-            && !typed.has_placeholder()
-            && found.text != typed.text
-            && found.score - cost > typed.score + SPATIAL_EDGE_WIN_MARGIN)
-            .then_some(found)
+        segmentations: &'s [Segmentation],
+    ) -> Option<(&'s Segmentation, Conversion)> {
+        segmentations
+            .iter()
+            .filter(|s| reads_as_typed(s))
+            .take(TIED_SEGMENTATIONS)
+            .filter_map(|s| Some((s, self.convert_sentence(&s.patterns(), false)?)))
+            .filter(|(_, conversion)| !conversion.has_placeholder())
+            .max_by(|a, b| a.1.score.total_cmp(&b.1.score))
     }
+}
+
+/// `corrected` 扣掉代价后仍比原样高出 [`SPATIAL_EDGE_WIN_MARGIN`]，且两边都没有占位音节。
+fn clearly_better(typed: &Conversion, corrected: &Conversion, cost: f64) -> bool {
+    !corrected.has_placeholder()
+        && !typed.has_placeholder()
+        && corrected.text != typed.text
+        && corrected.score - cost > typed.score + SPATIAL_EDGE_WIN_MARGIN
 }
 
 /// 这处纠正正是落点提示指向的替换时，返回提示的代价。

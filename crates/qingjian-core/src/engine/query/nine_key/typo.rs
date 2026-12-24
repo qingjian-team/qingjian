@@ -96,6 +96,22 @@ impl Engine {
             .find(|c| c.text == candidate.text && c.syllables == candidate.syllables)
     }
 
+    /// `candidate` 是不是容错给出的整句：原样转不出它，某个纠正写法转得出。
+    pub(super) fn is_nine_key_correction(
+        &self,
+        keys: &str,
+        lattice: &Lattice,
+        candidate: &Candidate,
+    ) -> bool {
+        candidate.kind == CandidateKind::Sentence
+            && self
+                .convert_nine_key(keys, lattice)
+                .is_none_or(|c| c.text != candidate.text || c.syllables != candidate.syllables)
+            && self
+                .nine_key_corrected_conversion(keys, lattice, candidate)
+                .is_some()
+    }
+
     fn nine_key_typo_applies(&self, keys: &str) -> bool {
         self.spelling_correction
             && self.keypad == Keypad::Nine
@@ -158,13 +174,13 @@ impl Engine {
         variants
     }
 
-    /// 纠正后的数字串转成整句；要求每个音节都打完，不拿另一段残缺的来换。
+    /// 纠正后的数字串转成整句；只走每个音节都打完的切法，不拿另一段残缺的来换。
     fn convert_corrected(&self, keys: &str) -> Option<Conversion> {
         let (lattice, tail) = nine_key::lattice_with_table(keys, self.nine_key_table());
-        if !tail.is_empty() || !lattice.has_full_complete_path() {
+        if !tail.is_empty() {
             return None;
         }
-        self.convert_nine_key(keys, &lattice)
+        self.convert_nine_key(keys, &lattice.into_complete()?)
             .filter(|c| !c.has_placeholder() && !c.words.is_empty())
     }
 }
