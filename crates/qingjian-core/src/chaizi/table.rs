@@ -1,6 +1,6 @@
 //! 拆字表 + 笔顺表 + 部件别名，与它们的索引。
 //!
-//! 三张表都是 `&'static str`（`include_str!`），解析时只切出切片，用到时才在后面按 `'` / `,` 切。
+//! 三张表都是 `&'static str`，解析时只切出切片，用到时才在后面按 `'` / `,` 切。
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -73,6 +73,7 @@ pub struct Hit {
 }
 
 /// 一种拆法：部件连写（`木木`）与每个部件的读音（`mu'mu`，部件内多读音用 `,`）。
+#[derive(Debug)]
 pub(super) struct Split {
     pub entry: u32,
     pub parts: &'static str,
@@ -82,12 +83,14 @@ pub(super) struct Split {
     pub traditional: bool,
 }
 
-/// 部件别名：额外的读音（囗 认 kou）与笔顺（CNS 里没有的笔画符号）。
+/// 部件别名：额外的读音（囗 认 kou）与笔顺（笔顺表里没有的笔画符号）。
+#[derive(Debug)]
 struct Alias {
     readings: Box<[&'static str]>,
     strokes: Option<&'static str>,
 }
 
+#[derive(Debug)]
 pub struct ChaiziTable {
     /// 字与它最常见的读音，按字频从高到低；下标即字频序。
     entries: Vec<(char, &'static str)>,
@@ -175,6 +178,10 @@ impl ChaiziTable {
                 continue;
             };
             strokes.insert(ch, sequence);
+            // 第三列写 `aux` 的只给辅码用，繁体字形并到了简体字上：能当部件（`淤` 里的 `於`），不单独出字
+            if fields.next() == Some("aux") {
+                continue;
+            }
             let rank = match index_of.get(&ch) {
                 Some(&known) => (known, entries[known as usize].1),
                 None => {
@@ -281,7 +288,8 @@ impl ChaiziTable {
         }
     }
 
-    /// 按 `body` 找字，见 [`super::lookup`]。
+    /// 按 `body` 找字，最多 `limit` 个，按「吃得最多的、切得最省的、刚好对上的」排在前面。
+    /// `body` 为空时没有结果。
     pub fn lookup(&self, body: &str, limit: usize) -> Vec<Hit> {
         if body.is_empty() || limit == 0 {
             return Vec::new();
@@ -421,7 +429,10 @@ impl ChaiziTable {
         }
     }
 
-    /// 老的「整串读音」口径：`umumu` / `umu'mu` → 部件读音连写 `mumu` 的整串或前缀。
+    /// 有没有字的部件读音连写以 `keys` 开头（`umumu` / `umu'mu` → `mumu`）：问字模式据此判断数字键是选字还是码点的一部分。
+    ///
+    /// 不含笔画与混输：`uface` 这类十六进制串要是被笔画解释成有候选，数字键就再也进不了码点输入
+    /// （`hex_looking_letters_select_instead_of_typing_a_code_point`）。
     pub fn has_reading_match(&self, keys: &str) -> bool {
         let stripped: String = keys.chars().filter(|&ch| ch != '\'').collect();
         let keys = stripped.as_str();
@@ -447,7 +458,7 @@ impl ChaiziTable {
         self.entries[index as usize].1
     }
 
-    /// 一个部件的笔顺：先查笔顺表，再查部件别名的补录。
+    /// 一个字或部件的标准笔顺（`hszhhsn` 这种键位写法）：先查笔顺表，再查部件别名的补录。
     pub fn strokes_of(&self, ch: char) -> Option<&'static str> {
         self.strokes
             .get(&ch)

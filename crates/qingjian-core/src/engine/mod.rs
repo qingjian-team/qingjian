@@ -118,6 +118,9 @@ pub struct Engine {
     /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
     reigns: Option<crate::shortcut::ReignTable>,
 
+    /// 问字模式的拆字表与笔顺表（平台用 [`Self::set_char_tables`] 给目录）。缺省没有。
+    char_tables: crate::chaizi::CharTables,
+
     /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，配置 `[general] calendar_shortcuts`，缺省开；双拼 / 注音下这几个缩写是正常音节，不出）。
     calendar_shortcuts: bool,
 
@@ -666,6 +669,7 @@ impl Engine {
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
             reigns: None,
+            char_tables: Default::default(),
             calendar_shortcuts: true,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),

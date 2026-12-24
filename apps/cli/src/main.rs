@@ -293,6 +293,13 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
     let mut engine = Engine::new(dictionary)
         .with_translator(Box::new(glossary))
         .with_learner(Box::new(learner));
+    // 拆字表与笔顺表：产品数据优先，没有就用样例
+    let chars = Path::new("data/generated/chars");
+    engine.set_char_tables(if chars.is_dir() {
+        chars
+    } else {
+        Path::new("assets/sample/chars")
+    });
     // 回放按日志逐键重喂：日志里选词之后的退格删的是字母，不是撤回选择
     engine.set_hold_selections(false);
     let general = args

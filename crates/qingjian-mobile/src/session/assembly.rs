@@ -21,7 +21,7 @@ pub(in crate::session) const WUBI_TABLE_FILE: &str = "wubi86.qj";
 pub(in crate::session) const WUBI_LOG_KEY: &str = "wubi";
 
 /// 装配移动端轻量 `Engine`：
-/// - `data_dir` 放随包只读数据（`dict.qj`、`zhangju-lite.qjm`、`english.qj`、`glossary-en.qj`、`emoji-zh.tsv`、`reigns.tsv`），
+/// - `data_dir` 放随包只读数据（`dict.qj`、`zhangju-lite.qjm`、`english.qj`、`glossary-en.qj`、`emoji-zh.tsv`、`reigns.tsv`、`chars/`），
 ///   `.qj` / `.qjm` 均走只读 mmap，不计入 iOS `phys_footprint` 匿名内存。
 /// - `user_dir` 可选；提供时加载个人词频、生词与统计（如 iOS App Group 共享目录或 Android 私有目录）。
 pub fn assemble_mobile_engine(
@@ -62,6 +62,7 @@ pub fn assemble_mobile_engine(
     if reigns_path.is_file() {
         engine.load_reigns(&reigns_path);
     }
+    engine.set_char_tables(data_dir.join("chars"));
 
     let english_path = packed_or_tsv(data_dir, "english");
     if english_path.is_file() {

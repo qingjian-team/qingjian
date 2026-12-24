@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::chaizi::ChaiziOptions;
-use crate::mmh::MmhReferenceOptions;
 use crate::stroke::StrokeOptions;
 
 #[derive(Debug, Parser)]
@@ -104,8 +103,8 @@ pub enum Command {
     },
 
     /// 拆字表：開放詞典網拆字字典（简体 + 繁体）+ 词库读音 + 繁简索引
-    /// → `chaizi.tsv`（`字\t读音\t拆法部件\t拆法读音`），编进 Core 给问字模式按部件读音或笔画找字。
-    /// 生成后放到 `crates/qingjian-core/data/chaizi.tsv`（`--out-dir crates/qingjian-core/data`）
+    /// → `chaizi.tsv`（`字\t读音\t拆法部件\t拆法读音\t来源`），问字模式按部件读音找字用。
+    /// 数据在词库仓库 `official/chars/chaizi`（`--out-dir ../qingjian-dicts/official/chars/chaizi`）
     Chaizi(ChaiziOptions),
 
     /// 形码码表（五笔）：Rime `.dict.yaml` → `词\t编码\t词频`。词频由青简词库按词面回填，不用码表自带的权重
@@ -268,13 +267,9 @@ pub enum Command {
         max_chars: usize,
     },
 
-    /// 笔画表：CNS11643 全字庫「筆順資料」+ 大陆序覆盖表 → `codes/stroke.tsv`（随包笔画码表的源数据，见模块文档）。
+    /// 笔顺表：汉字笔画排序数据库（CC0）→ `chars/stroke-order.tsv`（见模块文档）。
     /// 参数的 clap 定义在 `stroke::StrokeOptions`，加参数只动那一处
     Stroke(StrokeOptions),
-
-    /// 笔画对照表：从 hanzi-writer-data（Make Me a Hanzi；Arphic 许可，不进仓库）生成 `stroke --verify`
-    /// 用的两张开发期对照表到 `data/mmh/`（笔画数、首笔几何类别，见模块文档与 ../qingjian-dicts/official/upstream/stroke/README.md）
-    MmhReference(MmhReferenceOptions),
 
     /// 把 `.qj` 压成分发用的 `.qjz`（词库仓库的 Release 附件、设置页导入与下载）：每个输入写 <输出目录>/<主干>.qjz
     Qjz {
@@ -295,7 +290,7 @@ pub enum Command {
         #[arg(long, num_args = 1..)]
         input: Vec<PathBuf>,
 
-        /// `codes` 用：笔画表（`stroke` 子命令的产物，`字\t序列`）；缺省 <输出目录>/codes/stroke.tsv
+        /// `codes` 用：笔画表（`stroke` 子命令的产物，`字\t序列`）；缺省 <输出目录>/chars/stroke-order.tsv
         #[arg(long)]
         stroke: Option<PathBuf>,
 

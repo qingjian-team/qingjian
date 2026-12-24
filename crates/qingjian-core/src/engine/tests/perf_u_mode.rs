@@ -25,14 +25,21 @@ const ROUNDS: usize = 15;
 #[ignore = "手动基准：只在 release 下有判断力，见文件头注释"]
 fn perf_u_mode_keeps_each_key_within_budget() {
     let mut engine = engine();
+    // 样例表只有几百个字，量不出全表的成本
+    let product = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/generated/chars");
+    assert!(
+        std::path::Path::new(product).is_dir(),
+        "先跑 tools/release/data-fetch.sh 取产品数据"
+    );
+    engine.set_char_tables(product);
     // 先热一次：笔画表第一次解析是一次性成本（release 37–45 ms），不该算进每次按键
-    engine.set_input("uhszhhsn");
+    engine.set_input("uhpzhhsn");
     let _ = engine.query().unwrap();
 
     let mut samples: Vec<Duration> = Vec::with_capacity(ROUNDS);
     for _ in 0..ROUNDS {
         // 每轮改一下输入，别走到「输入没变就复用上一帧」的缓存上
-        engine.set_input("uhszhhs");
+        engine.set_input("uhpzhhs");
         engine.push('n');
         let start = Instant::now();
         let _ = engine.query().unwrap();

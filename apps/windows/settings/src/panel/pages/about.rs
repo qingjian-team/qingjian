@@ -42,8 +42,8 @@ const ATTRIBUTIONS: &[(&str, &str)] = &[
         "86 五笔极点码表（sxjudya/rime-wubi86-jidian，Apache-2.0）；编码来自上游，词频由青简词库按词面回填。",
     ),
     (
-        "笔画码表",
-        "CNS11643 全字庫筆順資料（數位發展部，政府資料開放授權條款第 1 版 / OFL-1.1）；大陆笔顺按通用规范字表校正。",
+        "笔顺与笔画码表",
+        "han-ideographs-stroke-order（takushun-wu，CC0），按《通用规范汉字笔顺规范》（GF 0023—2020）整理。",
     ),
 ];
 

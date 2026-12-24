@@ -53,6 +53,7 @@ pub fn assemble(data_dir: &Path, user_dir: &Path) -> Result<Engine, AndroidError
     if reigns.is_file() {
         engine.load_reigns(&reigns);
     }
+    engine.set_char_tables(data_dir.join("chars"));
     if let Some(files) = LanguageModelFiles::find_lite(data_dir) {
         let started = Instant::now();
         match files.load() {

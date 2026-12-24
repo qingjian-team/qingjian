@@ -190,6 +190,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   整句一次上屏顺带合成（全是多字词、最多 6 字）或连选跨段拼出的词（合计最多 4 字）记为低意图自动造词，初始词频低且走短半衰期，复用达标后转正。新造的词退格改选时删掉，已有的只回退选择记录。
 - 跳过首位隐式降权（Skip Decay）：用户跳过首位改选其它完整候选时，衰减首位在当前输入串下的选择计数；若首位是用户词且本次输入命中其完整拼音，同步减半全局词频（简拼下跳过只减简拼选择，不误伤全拼）。
   退格撤回时连同原 `last_used` 精确还原，不把旧词刷新成今天；从首位单取一字（`pick_char`）与私密通讯录首位不触发。
+- 拆字表与笔顺表由壳用 `Engine::set_char_tables` 给目录，第一次用到才读，同一个目录一个进程只读一次；没装时问字只剩码点输入。
 - 拆字（U 模式）支持 `'` 手动切分部件；选字上屏按候选真实读音记入词频与选择记忆，退格可撤回。
 - 个人英文词只学「像一个词」的原样上屏：切不成完整拼音、也读不成「拼音头 + 英文尾」，否则打不出来时整串上屏的失败拼音会反过来堵住混输。
 - 五笔组词：`[auto_phrase]`（缺省开、4 字）只管五笔连续组词，拼音学习不受它影响；随包 `wubi86.qj` 由加载器登记 `phrase_rule`，用户方案要在 `scheme.toml` 显式声明。
@@ -496,11 +497,11 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
   各项输入缺省全并、缺文件报错，不要的用 `--no-*` 排除：手列时漏过一份，那批词就从 `dict.tsv` 里悄悄没了（C盘 / U盘 打不出来，#807）；`lexicon/tests.rs` 核对那几份额外词都在。
   改了词库的词发数据时要重跑 `bigram --phrases`，否则新词只拿兜底分、会被同音的模型词压过。
 - 通用大词库（`lexicon/general.rs`）：规则与词库仓库的 `tools/general.py` 是同一套，**改一边要同步另一边**。它的词不进 `bigram` 分词词表（一元最大概率切分会把片段整块切走），所以并不并都不用重跑语言模型；领域词不挪进基础词库（会让人名进第一档）。
-- `english`：转词库仓库的英文词表，同编码优先全小写，专名写法靠 `07_display_forms.tsv` 补。`tones`：生成 Core 的 `data/tones.tsv`（进 git）。`chaizi`：生成 Core 的 `data/chaizi.tsv`（開放詞典網，CC BY 3.0），拆字查询的对齐规则在 Core 的 `chaizi` 模块。
+- `english`：转词库仓库的英文词表，同编码优先全小写，专名写法靠 `07_display_forms.tsv` 补。`tones`：生成 Core 的 `data/tones.tsv`（进 git）。`chaizi`：生成拆字表（開放詞典網，CC BY 3.0），数据在词库仓库 `official/chars/chaizi`，拆字查询的对齐规则在 Core 的 `chaizi` 模块。
 - `wubi`：Rime 形码码表 → `词\t编码\t词频`。码表自带的权重不用（那是码表顺序不是语料词频，用了同一个词在形码和拼音下排得不一样），词频按词面从青简词库回填；解析复用用户导入 Rime 词库的同一个解析器。
 - `bigram`（语料统计；`--brand` 的品牌词与中英混杂词词表里没有就报错，跳过的话模型里也跟着没有）、`mine`（挖缺词）、`phrases`（挖短语层，词库已并入过短语时加 `--refresh`）。
-- `pack dict|lm|glossary|codes|model|trigram`：打 `.qj` / `.qjm`。`pack codes` 把笔画表与词库算成随包笔画码表 `codes/stroke.qj`（单字前 4 笔 + 末笔，词组按字首笔），在词库仓库 `official/codes/stroke` 发版，笔画表改了要拷过去升版本重发。
-- `stroke`：CNS11643 筆順 + 大陆序覆盖表生成 `codes/stroke.tsv`；`--verify` 按 hanzi-writer-data 双对照（`mmh-reference` 生成到 `data/mmh/`，Arphic 许可不进仓库），白名单之外一处不符即非 0 退出。来源与验收见 `../qingjian-dicts/official/upstream/stroke/README.md`。
+- `pack dict|lm|glossary|codes|model|trigram`：打 `.qj` / `.qjm`。`pack codes` 把笔顺表与词库算成随包笔画码表 `codes/stroke.qj`（单字前 4 笔 + 末笔，词组按字首笔），在词库仓库 `official/codes/stroke` 发版，笔顺改了那本也要升版本重发。
+- `stroke`：从 han-ideographs-stroke-order（CC0，按 GF 0023—2020）按字表白名单筛出笔顺表 `chars/stroke-order.tsv`，数据在词库仓库 `official/chars/stroke-order`，问字模式与辅码共用这一份，第三列 `aux` 的只给辅码。来源见 `../qingjian-dicts/official/upstream/stroke/README.md`。
 - `ipa`：从 CMUdict 生成英文音标，规则见 `ipa.rs`。
 
 ## apps/linux

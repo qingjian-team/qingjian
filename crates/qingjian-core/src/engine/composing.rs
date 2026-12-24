@@ -664,10 +664,12 @@ impl Engine {
         }
         let body = self.modes().question_body(text, self.zhuyin);
         let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic() || b == b'\'')
-            && (crate::chaizi::has_match(body)
-                || self
-                    .shuangpin_chaizi_decoded(body)
-                    .is_some_and(|(decoded, _)| crate::chaizi::has_match(&decoded)));
+            && self.char_tables.get().is_some_and(|table| {
+                table.has_reading_match(body)
+                    || self
+                        .shuangpin_chaizi_decoded(body)
+                        .is_some_and(|(decoded, _)| table.has_reading_match(&decoded))
+            });
         shortcut::could_be_unicode(body) && !chaizi_hit
     }
 

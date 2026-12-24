@@ -30,13 +30,6 @@ pub enum ConvertError {
         kind: &'static str,
     },
 
-    /// 抽样对照出现白名单之外的不符。
-    #[error("stroke verification failed: {unmatched} character(s) differ outside the whitelist")]
-    Verify {
-        /// 不符的字数。
-        unmatched: usize,
-    },
-
     /// 缺省并入的输入文件不在。
     #[error("missing input {path}: {hint}")]
     MissingInput {

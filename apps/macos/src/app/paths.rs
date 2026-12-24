@@ -37,6 +37,12 @@ pub fn bundled_codes_dir() -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
+/// 随包的拆字表与笔顺表目录：`.app/Contents/Resources/chars/`；包里没有就是 `None`。
+pub fn bundled_chars_dir() -> Option<PathBuf> {
+    let dir = resources_dir().ok()?.join("chars");
+    dir.is_dir().then_some(dir)
+}
+
 /// 随包的形码方案目录 `Resources/schemes/`；包里没有是 `None`。用户方案由
 /// [`qingjian_platform::code_schemes`] 在用户数据目录里找。
 pub fn bundled_schemes_dir() -> Option<PathBuf> {

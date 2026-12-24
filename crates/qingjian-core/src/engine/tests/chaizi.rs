@@ -33,9 +33,9 @@ fn strokes_find_the_character() {
     assert_eq!(first_texts(&engine, 1), ["木"]);
     engine.set_input("uhspnhspn");
     assert_eq!(first_texts(&engine, 1), ["林"]);
-    // 打一半也出，按「还差几笔」排
+    // 打一半也出，按「还差几笔」排：才 刚好三笔，木 还差一笔
     engine.set_input("uhsp");
-    assert_eq!(first_texts(&engine, 1), ["木"]);
+    assert_eq!(first_texts(&engine, 2), ["才", "木"]);
 }
 
 /// 倒笔画：整串反过来打，`木` 是 `npsh`。
@@ -62,6 +62,9 @@ fn readings_and_strokes_mix_within_one_input() {
     // 第一个部件按笔顺、第二个按读音：禾(phspn) + 口(kou)
     engine.set_input("uphspnkou");
     assert_eq!(first_texts(&engine, 1), ["和"]);
+    // 部首变体也按笔顺打：亠 的两笔 + 口(kou)
+    engine.set_input("unhkou");
+    assert!(texts_of(&engine).contains(&"高".to_owned()));
 }
 
 /// 部件的俗名：囗 的字表读音是 wei，用户按 kou 打也要认。
@@ -253,8 +256,8 @@ fn a_long_english_string_stays_clean() {
 /// 错一笔、错两笔都能出字（错得少的排前面由 `chaizi::table` 的排序键保证）。
 #[test]
 fn a_couple_of_wrong_strokes_still_find_the_character() {
-    // 甫 的笔顺是 hpzhhsn：`hszhhsn` 差一笔，`hsshhsn` 差两笔
-    for (input, expected) in [("uhszhhsn", "甫"), ("uhsshhsn", "芙")] {
+    // 甫 的笔顺是 hszhhsn：`hpzhhsn` 差一笔，`hpphhsn` 差两笔
+    for (input, expected) in [("uhpzhhsn", "甫"), ("uhpphhsn", "甫")] {
         let mut engine = engine();
         engine.set_input(input);
         let texts = engine
@@ -276,7 +279,7 @@ fn a_couple_of_wrong_strokes_still_find_the_character() {
 #[test]
 fn the_stroke_hint_can_be_turned_off() {
     let mut engine = engine();
-    engine.set_input("uhszhhsn");
+    engine.set_input("uhpzhhsn");
     let with_hint = engine.query().unwrap().candidates.items;
     assert!(
         with_hint
@@ -286,7 +289,7 @@ fn the_stroke_hint_can_be_turned_off() {
     );
 
     engine.set_u_mode_stroke_hint(false);
-    engine.set_input("uhszhhsn");
+    engine.set_input("uhpzhhsn");
     let without = engine.query().unwrap().candidates.items;
     assert!(!without.is_empty(), "关掉提示不影响候选本身");
     assert!(
@@ -299,8 +302,8 @@ fn the_stroke_hint_can_be_turned_off() {
 #[test]
 fn a_slightly_wrong_stroke_order_still_finds_the_character() {
     let mut engine = engine();
-    // 甫 的标准笔顺是 hpzhhsn（横撇折横横竖捺）；这里第二笔敲成竖
-    engine.set_input("uhszhhsn");
+    // 甫 的标准笔顺是 hszhhsn（横竖折横横竖点）；这里第二笔敲成撇
+    engine.set_input("uhpzhhsn");
     let query = engine.query().unwrap();
     let fu = query
         .candidates
@@ -312,12 +315,12 @@ fn a_slightly_wrong_stroke_order_still_finds_the_character() {
     // 文字里不夹任何私用区字符（读屏与复制都不该带上标记）
     assert_eq!(
         fu.reading.as_deref(),
-        Some("hpzhhsn"),
+        Some("hszhhsn"),
         "旁边该给标准笔顺：{:?}",
         fu.reading
     );
     // 打对的还是排在打错的前面
-    engine.set_input("uhpzhhsn");
+    engine.set_input("uhszhhsn");
     assert_eq!(first_texts(&engine, 1), ["甫"]);
 }
 
@@ -349,6 +352,7 @@ fn manual_apostrophe_splits_work_in_u_mode() {
 fn chaizi_commit_learns_reading_and_retracts_on_backspace() {
     let dict = Dictionary::parse("森\tsen\t10\n椮\tsen\t1000\n").unwrap();
     let mut engine = Engine::new(dict).with_learner(Box::new(WordLearner::default()));
+    engine.set_char_tables(SAMPLE_CHARS);
 
     engine.set_input("umu'mu'mu");
     let sen = engine
@@ -386,4 +390,31 @@ fn chaizi_commit_learns_reading_and_retracts_on_backspace() {
     );
     engine.set_input("sen");
     assert_eq!(first_texts(&engine, 1), ["椮"]);
+}
+
+/// 笔顺表里标了 `aux` 的繁体字形只给辅码用：`瞭` 并到 `了`，打它的笔顺也不单独出。
+#[test]
+fn strokes_marked_for_aux_codes_only_never_become_candidates() {
+    let mut engine = engine();
+    engine.set_input("uszhhhhpnnpszhhspn");
+    assert!(!texts_of(&engine).contains(&"瞭".to_owned()));
+    // 当部件时照样能按笔顺打：淤 = 氵(shui) + 於 的笔顺
+    engine.set_input("ushuinhzppnnn");
+    assert_eq!(first_texts(&engine, 1), ["淤"]);
+}
+
+/// 没装拆字表与笔顺表：问字不出字，码点输入照常。
+#[test]
+fn without_the_tables_only_code_points_work() {
+    let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap());
+    engine.set_input("umumu");
+    assert!(texts_of(&engine).is_empty());
+    engine.set_input("udada");
+    assert!(engine.unicode_entry());
+    engine.set_input("u4e00");
+    assert_eq!(first_texts(&engine, 1), ["一"]);
+
+    engine.set_char_tables("no/such/dir");
+    engine.set_input("umumu");
+    assert!(texts_of(&engine).is_empty());
 }

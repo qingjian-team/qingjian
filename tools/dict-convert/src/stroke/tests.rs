@@ -1,111 +1,86 @@
-//! stroke 子命令的规则与抽样对照测试。
+//! 笔顺表：上游数据解析、繁简归并与产物格式。
 
-use std::collections::{HashMap, HashSet};
-use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::stroke::normalize;
-use crate::stroke::rules::PrcRules;
-use crate::stroke::verify::{compare, compare_first, sample};
+use crate::error::ConvertError;
+use crate::stroke::{StrokeOptions, convert, read_fanjian, read_order};
 
-/// 覆盖表里的四类锚点各来一条，看改写落在哪里。
-#[test]
-fn rewrites_follow_anchor() {
-    let table = "rule\tcao\t2112\t122\tany\n\
-                 rule\tzou\t4554\t454\tsuffix\n\
-                 rule\tfu\t552\t55\tboth\n\
-                 rule\tyi\t413234\t45234\tprefix\n";
-    let rules = PrcRules::parse(Path::new("test"), Cursor::new(table)).unwrap();
-    // any 取最左一处，不在开头也命中（佳 这种跨部件边界的模式由 skip 挡）
-    assert_eq!(rules.apply('花', "21123215"), "1223215");
-    assert_eq!(rules.apply('佳', "32121121"), "3211221");
-    // suffix 与 both 先看结尾，再退回开头
-    assert_eq!(rules.apply('边', "534554"), "53454");
-    assert_eq!(rules.apply('邓', "54552"), "5455");
-    assert_eq!(rules.apply('阴', "5523511"), "553511");
-    // prefix
-    assert_eq!(rules.apply('补', "41323424"), "4523424");
-}
+/// 一次测试一个目录，结束删掉。
+struct TempDir(PathBuf);
 
-/// 例外字跳过该规则，别的规则照常生效。
-#[test]
-fn skip_exempts_a_character() {
-    let table = "rule\tcao\t2112\t122\tany\nskip\tcao\t卡\nrule\tzhi\t4134\t454\tsuffix\n";
-    let rules = PrcRules::parse(Path::new("test"), Cursor::new(table)).unwrap();
-    assert_eq!(rules.apply('卡', "21124"), "21124");
-    assert_eq!(rules.apply('芝', "21124134"), "122454");
-}
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("qingjian-stroke-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
 
-/// 整字覆盖优先于所有规则。
-#[test]
-fn override_wins_over_rules() {
-    let table = "rule\tcao\t2112\t122\tany\nchar\t闹\t42541252\n";
-    let rules = PrcRules::parse(Path::new("test"), Cursor::new(table)).unwrap();
-    assert_eq!(rules.apply('闹', "1"), "42541252");
-    assert_eq!(rules.rule_count(), 1);
-    assert_eq!(rules.override_count(), 1);
-}
-
-/// 认不出的行与认不出的锚点直接报错，不静默吞掉。
-#[test]
-fn rejects_bad_lines() {
-    for table in [
-        "rule\tcao\t2112\t122\tmiddle\n",
-        "skip\tcao\t卡\n",
-        "rule\tcao\t2112\t122\tany\nchar\t闹\t4x\n",
-        "nonsense\n",
-    ] {
-        assert!(
-            PrcRules::parse(Path::new("test"), Cursor::new(table)).is_err(),
-            "应当报错：{table}"
-        );
+    fn write(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
     }
 }
 
-/// 点与捺合并成 n，1 2 3 5 原样保留。
-#[test]
-fn normalize_merges_dot_and_na() {
-    assert_eq!(normalize("12345"), "123n5");
-    assert_eq!(normalize("4134"), "n13n");
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
-/// 抽样按表序每 stride 字取一个。
+const ORDER: &str = "1\t一\tU+4E00\t1\t1\t\t\r\n\
+                     2\t打\tU+6253\t5\t12112\t\t\r\n\
+                     3\t内\tU+5185\t4\t2534\t\t\r\n\
+                     4\t內\tU+5167\t4\t2534\t\t\r\n\
+                     5\t珊\tU+73CA\t9\t112135351\t\t\r\n";
+
 #[test]
-fn sample_picks_every_nth() {
-    let chars: Vec<char> = "一二三四五六七".chars().collect();
-    assert_eq!(sample(&chars, 3), vec!['三', '六']);
-    assert!(sample(&chars, 8).is_empty());
+fn digits_become_keys_and_bad_rows_are_rejected() {
+    let dir = TempDir::new("order");
+    let order = read_order(&dir.write("order.tsv", ORDER)).unwrap();
+    assert_eq!(order[&'打'], "hshhs");
+    assert_eq!(order.len(), 5);
+    for bad in [
+        "1\t一\tU+4E00\t1\n",
+        "1\t一\tU+4E00\t1\t6\n",
+        "1\t一\tU+4E00\t2\t1\n",
+    ] {
+        assert!(matches!(
+            read_order(&dir.write("bad.tsv", bad)),
+            Err(ConvertError::Format { line: 1, .. })
+        ));
+    }
 }
 
-/// 对照只放白名单之外的不过。
+/// 繁简索引里写 □ 的字没有对应简体，不能并到占位符上丢掉。
 #[test]
-fn compare_flags_only_unwhitelisted() {
-    let sampled: Vec<char> = "一瓦卸".chars().collect();
-    let produced: HashMap<char, usize> = [('一', 1), ('瓦', 5), ('卸', 8)].into_iter().collect();
-    let expected: HashMap<char, usize> = [('一', 1), ('瓦', 4), ('卸', 9)].into_iter().collect();
-    let whitelist: HashSet<char> = ['瓦'].into_iter().collect();
-    let (count, used, unmatched) = compare(&sampled, &produced, &expected, &whitelist);
-    assert_eq!(count, 3);
-    assert_eq!(used, whitelist);
-    assert_eq!(unmatched, 1);
+fn characters_without_a_simplified_form_stay_themselves() {
+    let dir = TempDir::new("fanjian");
+    let map = read_fanjian(&dir.write("fanjian.txt", "珊\t□\n內\t内\n一\t一\n")).unwrap();
+    assert_eq!(map.get(&'內'), Some(&'内'));
+    assert_eq!(map.len(), 1);
 }
-/// 首笔对照不按几何近似放行：类别不符的都要在白名单里，只有不可判的 ? 不算。
+
+/// 按白名单的顺序出，繁体字形并到简体；辅码字表里被并走的补在末尾标 `aux`，没有笔顺的不出。
 #[test]
-fn first_compare_requires_whitelist_for_every_mismatch() {
-    let chars: Vec<char> = "一月主皮".chars().collect();
-    let produced: HashMap<char, char> = [('一', 'h'), ('月', 'p'), ('主', 'h'), ('皮', 'p')]
-        .into_iter()
-        .collect();
-    let expected: HashMap<char, char> = [('一', 'h'), ('月', 's'), ('主', '?'), ('皮', 'h')]
-        .into_iter()
-        .collect();
-    let whitelist: HashSet<char> = ['皮'].into_iter().collect();
-    let outcome = compare_first(&chars, &produced, &expected, &whitelist);
-    // 只有 一 相等
-    assert_eq!(outcome.compared, 1);
-    // 主 的对照不可判
-    assert_eq!(outcome.incomparable, 1);
-    assert_eq!(outcome.used, whitelist);
-    // 月 是竖撇（p 对 s），不在白名单里就算不符
-    assert_eq!(outcome.unmatched, 1);
+fn the_table_follows_the_lists_and_marks_merged_characters() {
+    let dir = TempDir::new("table");
+    let out = dir.0.join("out.tsv");
+    convert(
+        &StrokeOptions {
+            source: dir.write("order.tsv", ORDER),
+            filter: vec![dir.write("filter.tsv", "珊\n內\n打\n缺\n")],
+            aux_filter: dir.write("aux.tsv", "打\n內\n"),
+            fanjian: dir.write("fanjian.txt", "內\t内\n珊\t□\n"),
+            output: Some(out.clone()),
+        },
+        Path::new("unused"),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        "珊\thhshpzpzh\n内\tszpn\n打\thshhs\n內\tszpn\taux\n"
+    );
 }

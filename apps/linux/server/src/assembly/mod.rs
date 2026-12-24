@@ -74,6 +74,9 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     if let Some(path) = &spec.bundled_reigns {
         engine.load_reigns(path);
     }
+    if let Some(dir) = &spec.bundled_chars_dir {
+        engine.set_char_tables(dir);
+    }
     engine.set_blocked_words(spec.dictionaries.blocked.clone());
     engine.set_base_words(spec.dictionaries.base);
     if let Some(glossary) = spec

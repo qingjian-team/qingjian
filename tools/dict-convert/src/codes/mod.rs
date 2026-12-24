@@ -2,14 +2,14 @@
 //!
 //! 取码规则照 `docs/design/aux-code.md` 的「原生表：只带笔画」：
 //!
-//! - 键位：CNS 的 1 → `h` 横、2 → `s` 竖、3 → `p` 撇、5 → `z` 折，点与捺（4 / `n`）→ `n`；
+//! - 键位：`h` 横、`s` 竖、`p` 撇、`n` 点与捺、`z` 折；
 //! - 单字：前 4 笔 + 末笔（不足 5 笔按实际取，1 画的字就是 1 码）；
 //! - 词组：每字首笔——二字 2 码、三字 3 码、四字及以上 = 前三字首笔 + 末字首笔（4 码）；
 //! - 词里有一个字不在笔画表里，整词没有码、跳过并计入统计：宁可不出，也不用缺字的词凑半条码
 //!   （四字以上按规则用不到中间的字，同样要求整词都在表里）。
 //!
 //! 产物是 `AuxCodeTable` 的 `.qj`（辅码态两段式查询用的 `Kind::AuxCodeTable` 容器）；元数据的缺省值
-//! （名称「笔画」、OFL-1.1、CNS11643 署名）在 `pack` 里，许可依据见设计文档「许可」一节。
+//! （名称「笔画」、CC0-1.0、笔顺数据的出处）在 `pack` 里，许可依据见设计文档「许可」一节。
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -33,7 +33,7 @@ pub struct StrokeTable {
 }
 
 impl StrokeTable {
-    /// 读 `stroke` 子命令的产物：每行 `字\t序列`，序列是 `[1235n]+`，`#` 开头为注释。
+    /// 读 `stroke` 子命令的产物：每行 `字\t序列`，后面的列不看，序列写键位或国标编号都行，`#` 开头为注释。
     pub fn from_path(path: &Path) -> Result<Self, ConvertError> {
         Self::parse(path, BufReader::new(File::open(path)?))
     }
@@ -62,7 +62,7 @@ impl StrokeTable {
                 return Err(malformed(
                     path,
                     number,
-                    "expected a stroke sequence of 1 2 3 4 5 n",
+                    "expected a stroke sequence of h s p n z or 1 2 3 4 5",
                 ));
             };
             if sequences.insert(ch, sequence).is_some() {
@@ -211,7 +211,7 @@ fn heads(sequences: &[&str]) -> Option<String> {
         .collect()
 }
 
-/// 把一个字的 CNS 笔画序列映射成键；认不出的符号返回 `None`。
+/// 把一个字的笔画序列映射成键；认不出的符号返回 `None`。
 fn key_sequence(sequence: &str) -> Option<String> {
     if sequence.is_empty() {
         return None;
@@ -219,14 +219,14 @@ fn key_sequence(sequence: &str) -> Option<String> {
     sequence.chars().map(key).collect()
 }
 
-/// 单个笔画码的键位（`stroke` 的产物已经把点捺写成 `n`，`4` 是 CNS 的原始写法）。
+/// 单个笔画码的键位：键位写法原样，国标编号转过来。
 fn key(stroke: char) -> Option<char> {
     match stroke {
-        '1' => Some('h'),
-        '2' => Some('s'),
-        '3' => Some('p'),
+        '1' | 'h' => Some('h'),
+        '2' | 's' => Some('s'),
+        '3' | 'p' => Some('p'),
         '4' | 'n' => Some('n'),
-        '5' => Some('z'),
+        '5' | 'z' => Some('z'),
         _ => None,
     }
 }

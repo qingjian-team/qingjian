@@ -35,7 +35,7 @@ install -m 755 apps/linux/scripts/package-install.sh "$stage/install.sh"
 install -m 755 apps/linux/scripts/uninstall.sh "$stage/"
 install -m 644 apps/linux/scripts/files.py "$stage/"
 # 产品数据只带下载缓存，install.sh 装前不联网解开（files.py 按 dicts.lock / models.lock 校验缓存与解出的文件）
-cp -r --parents LICENSE apps/settings/linux assets/icon/linux/hicolor assets/stroke/LICENSE-CNS11643.txt apps/linux/fcitx5/data assets/sample assets/levels assets/emoji \
+cp -r --parents LICENSE apps/settings/linux assets/icon/linux/hicolor apps/linux/fcitx5/data assets/sample assets/levels assets/emoji \
   tools/release/mirror.py tools/release/dicts.lock tools/release/dicts-fetch.py target/release-data/dicts \
   tools/release/models.lock tools/release/models-fetch.py "$stage/"
 # 只带 Linux 随包的模型缓存，避免把其他平台（如安卓轻量版）的缓存打进包

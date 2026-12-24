@@ -51,11 +51,13 @@ fn maps_stroke_codes_to_keys() {
     assert_eq!(key('3'), Some('p'));
     assert_eq!(key('4'), Some('n'));
     assert_eq!(key('5'), Some('z'));
-    assert_eq!(key('n'), Some('n'));
+    for stroke in ['h', 's', 'p', 'n', 'z'] {
+        assert_eq!(key(stroke), Some(stroke));
+    }
     assert_eq!(key('x'), None);
     assert_eq!(key(' '), None);
 
-    let table = table("一\t1235\n丶\t4\n捺\tn\n# 注释\n");
+    let table = table("一\t1235\n丶\tn\n捺\tn\taux\n# 注释\n");
     assert_eq!(table.get('一'), Some("hspz"));
     assert_eq!(table.get('丶'), Some("n"));
     assert_eq!(table.get('捺'), Some("n"));
@@ -70,7 +72,7 @@ fn rejects_bad_stroke_table_lines() {
     for source in [
         "开\t1\nx\n",     // 缺第二个字段
         "开 1\n",         // 没有分隔符
-        "开\tx\n",        // 认不出的笔画码（产物只有 1 2 3 5 与 n）
+        "开\tx\n",        // 认不出的笔画码
         "开\t\n",         // 空序列
         "开\t1\n开\t2\n", // 一个字两条序列
     ] {
