@@ -78,8 +78,8 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "zhiyi-flash",
                 "zhiyi-feather",
+                "zhiyi-flash",
                 "zhiyi-pumpkin",
                 "zhiyi",
                 "hanzhang-tongbian",

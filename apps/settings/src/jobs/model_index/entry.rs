@@ -25,8 +25,9 @@ impl Engine {
     fn supported_format(self) -> u16 {
         match self {
             // 1 是 1.4V2-Long-L12，2 是 zhen-feather（候选紧凑排、前缀掩码、选词整句共用一个头），
-            // 3 是带 Unigram 分词 / Q4_0 嵌入 / PQ16 n-gram 表 / 256 上文的统一模型
-            Self::Zhiyi => 3,
+            // 3 是带 Unigram 分词 / Q4_0 嵌入 / PQ16 n-gram 表 / 256 上文的统一模型，
+            // 4 是去掉字分布头、改由解码器直接写整句的模型
+            Self::Zhiyi => 4,
             // 1 是旧版通变（无前文），2 是带 p2c-context-v1 左文与四模式条件 token 的新版通变
             Self::Hanzhang => 2,
             Self::Unknown => 0,
