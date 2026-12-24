@@ -1,4 +1,4 @@
-//! 从词库仓库（`qingjian-dicts`）与模型仓库（`qingjian-models`）下载：
+//! 从词库仓库（`qingjian-dicts`）、模型仓库（`qingjian-models`）与主题仓库（`qingjian-themes`）下载：
 //! 取仓库根的清单 `index.json`（[`RemoteIndex`]），按 Release 里的 `manifest.json` 分块下载、逐块与整包核对 SHA-256，
 //! 再装进下载目录（[`Install`]）。在自己的线程里下，一次只下一个、别的排队（[`Downloads`]），进度放在共享的槽里，有变化调 [`Notify`]。
 //!
@@ -9,6 +9,7 @@
 #[cfg(feature = "rustls")]
 use webpki_roots as _;
 
+mod author;
 pub mod dicts;
 mod downloads;
 mod error;
@@ -23,7 +24,9 @@ mod repo;
 mod shared;
 mod stage;
 mod target;
+pub mod themes;
 
+pub use author::{Author, is_safe_link};
 pub use downloads::Downloads;
 pub use error::DownloadError;
 pub use fetch::fetch_small;

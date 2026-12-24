@@ -73,12 +73,7 @@ impl<T: Listing> RemoteIndex<T> {
         let finished = Arc::clone(&self.finished);
         let cache = self.cache_dir.as_deref().map(|dir| dir.join(T::CACHE_FILE));
         std::thread::spawn(move || {
-            let urls = T::REPO
-                .raw_hosts()
-                .into_iter()
-                .map(|host| format!("{host}/index.json"))
-                .collect();
-            let result = fetch_small(urls, |bytes| {
+            let result = fetch_small(T::REPO.raw_urls("index.json"), |bytes| {
                 T::parse(bytes).map(|items| (items, bytes.to_vec()))
             });
             if let Ok(mut slot) = state.lock() {

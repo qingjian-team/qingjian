@@ -1,4 +1,4 @@
-//! 候选窗预览卡与主题卡片：都由 qingjian-render 真画，跟着外观、排布、字号变。
+//! 候选窗预览卡与主题卡片：都由 qingjian-render 真画，跟着外观、排布、字号变。用户主题的卡片有右键菜单。
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use bamboo_slip::{BoxPaint, Easing, Fill, Interact, RenderError, Ui, Visual};
 use qingjian_platform::LayoutMode;
 use qingjian_render::Pixmap;
 
-use crate::message::{Message, SizeKind};
+use crate::message::{Message, Popup, SizeKind};
 use crate::view::Page;
 
 /// 主题卡片最窄多大（点）：一排放得下几张就放几张，再一起拉宽把这一排铺满，高与缩略图跟着等比放大。
@@ -84,7 +84,8 @@ pub fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let (width, height) = tile_size(page);
     let zoom = width / page.px(TILE.0);
     let mut cards = Vec::new();
-    for listed in settings.themes.themes() {
+    let builtins = settings.themes.themes().len() - settings.user_themes().len();
+    for (position, listed) in settings.themes.themes().iter().enumerate() {
         let id = listed.id().to_owned();
         let theme = settings.theme(&id);
         let key = ui.scope("themes", |ui| ui.key(&id));
@@ -156,13 +157,20 @@ pub fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
             &[tile, name],
         )?;
         ui.transition(tile, key, page.theme.hover, Easing::Ease);
-        ui.interact(
-            card,
-            key,
-            Interact::new()
-                .on_click(Message::set("general", "theme", id))
-                .focusable(),
-        );
+        let mut interact = Interact::new()
+            .on_click(Message::set("general", "theme", id))
+            .focusable();
+        // 内置的不能移除，没有右键菜单
+        if let Some(index) = position.checked_sub(builtins) {
+            interact = interact.on_secondary(move |(x, y)| {
+                Message::OpenMenu(Popup::ThemeCard {
+                    index,
+                    x: x as i32,
+                    y: y as i32,
+                })
+            });
+        }
+        ui.interact(card, key, interact);
         cards.push(card);
     }
     ui.scene().node(
@@ -187,7 +195,7 @@ fn tile_size(page: &Page) -> (f32, f32) {
 }
 
 /// 一张位图按原像素贴（已按要放的地方画好大小）。
-fn picture(ui: &mut Ui<Message>, pixmap: Arc<Pixmap>) -> Result<NodeId, RenderError> {
+pub fn picture(ui: &mut Ui<Message>, pixmap: Arc<Pixmap>) -> Result<NodeId, RenderError> {
     ui.scene().node(
         Style {
             size: Size {

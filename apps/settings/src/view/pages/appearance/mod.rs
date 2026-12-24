@@ -1,6 +1,6 @@
 //! 「外观」页：预览卡，外观（外观、主题），排布（排布、拼音显示位置），文字（渲染引擎、字体、两个字号、候选字粗细），动效。
 
-mod themes;
+pub mod themes;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
@@ -8,8 +8,9 @@ use bamboo_slip::{
 };
 use qingjian_platform::{Appearance, CandidateRenderer, LayoutMode, PreeditMode};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_args};
 use crate::message::{Message, Popup, SizeKind};
+use crate::page_id::PageId;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
@@ -34,23 +35,32 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(appearance)
         .build(ui, theme)?;
     let cards = themes::cards(ui, page)?;
-    let import_theme = Button::new(tr("appearance.import_theme")).build(
-        ui,
-        theme,
-        "import-theme",
-        Message::ImportTheme,
-    )?;
     let themes = with_notice(
         ui,
         page,
         SettingRow::new(tr("appearance.theme"))
             .control(cards)
-            .accessory(import_theme)
             .stacked(),
         "themes",
     )?;
     out.push(section_title(ui, theme, tr("appearance.appearance"))?);
-    out.push(group(ui, theme, &[appearance, themes])?);
+    let updates = page.settings.theme_updates();
+    let summary = if updates > 0 {
+        tr_args("more_themes.updates", &[("n", &updates)])
+    } else {
+        String::new()
+    };
+    let more = SettingRow::new(tr("more_themes.title"))
+        .unsearchable()
+        .build_link(ui, theme, &summary, Message::Page(PageId::MoreThemes))?;
+    let import_button =
+        Button::new(tr("common.import")).build(ui, theme, "import-theme", Message::ImportTheme)?;
+    let import = SettingRow::new(tr("appearance.import_theme"))
+        .info(tr("appearance.import_theme_info"))
+        .control(import_button)
+        .build(ui, theme)?;
+    out.push(group(ui, theme, &[appearance, themes, more, import])?);
+    super::more_themes::dialogs(ui, page)?;
 
     let layout = choice(
         ui,

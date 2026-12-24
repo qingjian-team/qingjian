@@ -12,6 +12,9 @@ impl Settings {
         for id in FieldId::ALL {
             self.commit(id);
         }
+        if self.page == PageId::MoreThemes && page != PageId::MoreThemes {
+            self.leave_theme_gallery();
+        }
         self.page = page;
         self.recording = None;
         self.close_phrase();
@@ -23,6 +26,8 @@ impl Settings {
         self.blocked_delete_confirm = None;
         self.gloss_delete_confirm = None;
         self.remove_confirm = None;
+        self.gallery.detail = None;
+        self.gallery.removing = None;
         match page {
             PageId::Words => {
                 self.refresh_phrases();
@@ -37,6 +42,7 @@ impl Settings {
             PageId::Dictionaries | PageId::MoreDicts | PageId::Glossaries | PageId::Codes => {
                 self.library.refresh();
             }
+            PageId::MoreThemes => self.enter_theme_gallery(),
             PageId::ChineseGloss => self.reload_chinese_gloss(),
             PageId::Input => self.library.rescan_schemes(),
             PageId::Stats => self.stats = Some(Stats::load(&self.config.general)),

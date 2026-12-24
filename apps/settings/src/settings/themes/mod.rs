@@ -3,6 +3,7 @@
 
 mod archive;
 mod error;
+pub mod gallery;
 mod staging;
 
 #[cfg(test)]
@@ -61,7 +62,7 @@ impl Settings {
         match import_theme_archive(&source, &themes_dir) {
             Ok(imported) => {
                 tracing::info!(id = imported.id, "theme imported");
-                self.themes = ThemeLibrary::load(Some(&themes_dir));
+                self.reload_themes();
                 self.previews.borrow_mut().clear_theme(&imported.id);
                 self.migrate_legacy_font();
                 self.write("general", "theme", imported.id.clone());

@@ -3,10 +3,12 @@
 mod field_id;
 mod popup;
 mod size_kind;
+mod theme;
 
 pub use field_id::FieldId;
 pub use popup::Popup;
 pub use size_kind::SizeKind;
+pub use theme::{Surface, ThemeMessage};
 
 use bamboo_slip::{Edit, KeyPress, TableEvent};
 use qingjian_core::Language;
@@ -117,6 +119,8 @@ pub enum Message {
     Undo,
     /// 选文件导入 `.qjt` / `.zip` 主题包。
     ImportTheme,
+    /// 在线主题的浏览、下载、移除。
+    Theme(ThemeMessage),
     /// 选文件导入设置（短语、密钥、状态条位置不动）。
     ImportConfig,
     /// 把设置存成一个文件（不含短语、密钥与状态条位置）。

@@ -61,7 +61,7 @@ At the top:
 | `code_dicts/` | Imported shape-based dictionaries such as Wubi |
 | `codes/` | Imported auxiliary code tables |
 | `schemes/` | Custom double pinyin, shape-based and auxiliary code schemes; see [Custom schemes and code tables](custom-schemes.md) |
-| `themes/` | Custom themes; see [Custom themes](custom-themes.md) |
+| `themes/` | Downloaded, imported and custom themes; see [Custom themes](custom-themes.md) |
 
 `downloads/`: what you've downloaded in Settings (under `%LOCALAPPDATA%\Qingjian` on Windows).
 
@@ -76,6 +76,8 @@ At the top:
 | File | Contents |
 |---|---|
 | `dict-index.json` | The list of downloadable dictionaries fetched last time |
+| `theme-index.json` | The list of downloadable themes fetched last time |
+| `theme-images/` | Theme covers and pictures you've viewed |
 | `update.json` | When updates were last checked and the new version found |
 
 `clipboard/` holds the Qingjian Clipboard history and device sync data; see [Clipboard sync](../personalize/clipboard-sync.md).

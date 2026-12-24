@@ -14,6 +14,8 @@ mod sidebar;
 mod titlebar;
 
 pub use page::Page;
+#[cfg(test)]
+pub use pages::more_themes::more_themes;
 
 use bamboo_slip::FontSpec;
 use bamboo_slip::taffy::{Dimension, FlexDirection, LengthPercentageAuto, NodeId, Size, Style};
@@ -127,7 +129,9 @@ pub fn view(
         || settings.learned_clear_confirm
         || settings.blocked_delete_confirm.is_some()
         || settings.gloss_delete_confirm.is_some()
-        || settings.remove_confirm.is_some();
+        || settings.remove_confirm.is_some()
+        || settings.gallery.detail.is_some()
+        || settings.gallery.removing.is_some();
     // 没存成的那一行还开着、焦点又不在它上面时，Esc 先放弃它
     let inline_cancel = if settings.blocked_edit.is_some() {
         Some(Message::CancelBlockedInline)
@@ -216,6 +220,7 @@ fn page_children(
         PageId::Candidates => pages::candidates::candidates(ui, page)?,
         PageId::Language => pages::language::language(ui, page)?,
         PageId::Appearance => pages::appearance::appearance(ui, page)?,
+        PageId::MoreThemes => pages::more_themes::more_themes(ui, page)?,
         PageId::Shortcuts => pages::shortcuts::shortcuts(ui, page)?,
         PageId::Words => pages::words::words(ui, page)?,
         PageId::Phrases => pages::phrases::phrases(ui, page)?,

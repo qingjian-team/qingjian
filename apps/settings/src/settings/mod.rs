@@ -13,7 +13,7 @@ mod navigation;
 pub mod phrases;
 mod search;
 mod shortcuts;
-mod themes;
+pub mod themes;
 mod transfer;
 mod vocabulary;
 
@@ -52,6 +52,8 @@ use crate::system::file_stamp::{FileStamp, file_stamp};
 use crate::system::paths;
 use crate::view::previews::Previews;
 use crate::vocabulary::Vocabulary;
+
+use themes::gallery::ThemeGallery;
 
 /// 字号步进的范围（点）。
 const SIZES: std::ops::RangeInclusive<f32> = 6.0..=72.0;
@@ -125,6 +127,9 @@ pub struct Settings {
 
     /// 「词库」页从词库仓库取的可下载清单。
     pub dict_index: DictIndex,
+
+    /// 「获取更多主题」页：主题清单与这一页的状态。
+    pub gallery: ThemeGallery,
 
     /// 「实验功能」从模型仓库取的模型清单。
     pub model_index: ModelIndex,
@@ -344,6 +349,7 @@ impl Settings {
             export: ExportJob::default(),
             download: Downloads::new(downloads_dir()),
             dict_index: DictIndex::new(cache_dir()),
+            gallery: ThemeGallery::new(cache_dir()),
             model_index: ModelIndex::new(cache_dir()),
             restore: Restore::default(),
             remove_confirm: None,

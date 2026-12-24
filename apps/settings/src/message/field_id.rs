@@ -31,11 +31,13 @@ pub enum FieldId {
     GlossText,
     /// 生词本页的搜索框，不存进配置。
     VocabularySearch,
+    /// 「获取更多主题」页的搜索框，不存进配置。
+    ThemeSearch,
 }
 
 impl FieldId {
     /// 启动时自动初始化的输入框（弹窗与行内编辑字段随编辑生命周期创建与销毁）。
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::BaseUrl,
         Self::Model,
         Self::ApiKey,
@@ -45,6 +47,7 @@ impl FieldId {
         Self::LearnedSearch,
         Self::BlockedSearch,
         Self::GlossSearch,
+        Self::ThemeSearch,
     ];
 
     /// 配置文件里的键（[`Self::HalfWidthSymbols`] 在 `[general]`，[`Self::FuzzyCustom`] 在 `[fuzzy]`，其余在 `[predict]`）。
@@ -67,6 +70,7 @@ impl FieldId {
             Self::GlossWord => "gloss-word",
             Self::GlossText => "gloss-text",
             Self::VocabularySearch => "vocabulary-search",
+            Self::ThemeSearch => "theme-search",
         }
     }
 }

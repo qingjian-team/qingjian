@@ -61,7 +61,7 @@ description: 青简数据文件夹的位置、每个文件记的是什么、搬�
 | `code_dicts/` | 导入的五笔这类形码词库 |
 | `codes/` | 导入的辅码码表 |
 | `schemes/` | 自制双拼、形码与辅码方案，见 [自制方案与码表](custom-schemes.md) |
-| `themes/` | 自制主题，见 [自制主题](custom-themes.md) |
+| `themes/` | 下载、导入与自制的主题，见 [自制主题](custom-themes.md) |
 
 `downloads/`：在「设置」里下载的（Windows 在 `%LOCALAPPDATA%\Qingjian` 下）。
 
@@ -76,6 +76,8 @@ description: 青简数据文件夹的位置、每个文件记的是什么、搬�
 | 文件 | 内容 |
 |---|---|
 | `dict-index.json` | 上次取到的可下载词库列表 |
+| `theme-index.json` | 上次取到的可下载主题列表 |
+| `theme-images/` | 看过的主题封面与截图 |
 | `update.json` | 上次检查更新的时间与查到的新版本 |
 
 `clipboard/` 是青简剪贴板的历史与设备同步数据，见 [剪贴板同步](../personalize/clipboard-sync.md)。

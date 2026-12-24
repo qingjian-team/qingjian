@@ -5,8 +5,8 @@ use qingjian_format::{FORMAT_VERSION, Kind};
 use qingjian_translate::DOWNLOADED_DIR;
 use serde::Deserialize;
 
-use super::{Author, DictKind};
-use crate::{Install, Item, Repo, Target, is_safe_name};
+use super::DictKind;
+use crate::{Author, Install, Item, Repo, Target, is_safe_name};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DictEntry {

@@ -192,8 +192,8 @@ fn decode_svg(data: &[u8]) -> Result<SvgImage, &'static str> {
     Ok(svg)
 }
 
-/// 按扩展名挑解码器，解成预乘位图。
-fn decode_raster(path: &str, data: &[u8]) -> Result<Pixmap, &'static str> {
+/// 按扩展名把一张 PNG / JPG / WebP 解成预乘位图，边长上限 4096；错误是给日志的英文原因。
+pub fn decode_raster(path: &str, data: &[u8]) -> Result<Pixmap, &'static str> {
     if has_extension(path, &["jpg", "jpeg"]) {
         decode_jpeg(data)
     } else if has_extension(path, &["webp"]) {

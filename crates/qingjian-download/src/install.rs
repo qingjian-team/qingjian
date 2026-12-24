@@ -1,4 +1,4 @@
-//! 下完、核对过之后怎么装：模型是 tar.gz 里的一个目录，词库是一个 `.qjz`。中途失败都不动原来装着的。
+//! 下完、核对过之后怎么装：模型是 tar.gz 里的一个目录，词库是一个 `.qjz`，主题包原样放好、由使用方解开。中途失败都不动原来装着的。
 
 use std::fs::File;
 use std::io::BufReader;
@@ -23,6 +23,9 @@ pub enum Install {
 
     /// 词库：`.qjz` 解成下载目录（`downloads/`）下的 `dest`（相对路径，如 `dicts/domain-medicine.qj`），解出来要是 `kind`。
     Qjz { dest: String, kind: Kind },
+
+    /// 主题包：核对过的文件原样放到下载目录下的 `dest`。解包要校验主题内容，由使用方做，这里不认识主题格式。
+    File { dest: String },
 }
 
 impl Install {
@@ -40,7 +43,7 @@ impl Install {
                 archive_dir,
                 install_dir,
             } => (Some(archive_dir.as_str()), install_dir.as_str()),
-            Self::Qjz { dest, .. } => (None, dest.as_str()),
+            Self::Qjz { dest, .. } | Self::File { dest } => (None, dest.as_str()),
         };
         let unsafe_path =
             !is_safe_rel_path(install_dir) || archive_dir.is_some_and(|dir| !is_safe_rel_path(dir));
@@ -55,7 +58,7 @@ impl Install {
     fn target(&self, downloads: &Path) -> PathBuf {
         match self {
             Self::Archive { install_dir, .. } => downloads.join(install_dir),
-            Self::Qjz { dest, .. } => downloads.join(dest),
+            Self::Qjz { dest, .. } | Self::File { dest } => downloads.join(dest),
         }
     }
 
@@ -81,6 +84,8 @@ impl Install {
             Self::Qjz { kind, .. } => qjz::unpack(archive, &target, *kind)
                 .map(|_| ())
                 .map_err(|error| DownloadError::UnpackFailed(error.to_string())),
+            Self::File { .. } => std::fs::rename(archive, &target)
+                .map_err(|error| DownloadError::CantInstall(error.to_string())),
         }
     }
 }
@@ -187,6 +192,32 @@ mod tests {
         for install in escapes {
             assert!(install.check().is_err());
         }
+    }
+
+    #[test]
+    fn plain_file_replaces_the_previous_one() {
+        let root = std::env::temp_dir().join(format!(
+            "qingjian-download-file-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let (downloads, work) = (root.join("downloads"), root.join("work"));
+        std::fs::create_dir_all(&work).unwrap();
+        let install = Install::File {
+            dest: "themes/dawn.qjt".to_owned(),
+        };
+        for content in [b"first".as_slice(), b"second"] {
+            let archive = work.join("archive");
+            std::fs::write(&archive, content).unwrap();
+            install
+                .run(&archive, &work, &downloads, "dawn-v0.1.0")
+                .unwrap();
+            assert_eq!(
+                std::fs::read(downloads.join("themes/dawn.qjt")).unwrap(),
+                content
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn make_archive(path: &Path, dir: &str, file: &str, content: &[u8]) {

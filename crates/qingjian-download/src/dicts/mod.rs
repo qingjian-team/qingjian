@@ -1,11 +1,9 @@
 //! 词库仓库的清单 `index.json`，缓存成 `dict-index.json`；怎么取见 [`crate::RemoteIndex`]。
 
-mod author;
 mod entry;
 mod index_file;
 mod kind;
 
-pub use author::{Author, is_safe_link};
 pub use entry::DictEntry;
 pub use kind::DictKind;
 
