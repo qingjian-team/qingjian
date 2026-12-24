@@ -827,6 +827,8 @@ available = "Version {version} ist verfügbar"
 latest = "Du bist auf dem neuesten Stand"
 
 [vocabulary]
+record = "Im Vokabelheft aufzeichnen"
+record_info = "Merkt sich gesehene Übersetzungen und Beispielsätze auf diesem Computer; ausgeschaltet erscheinen Übersetzungen weiterhin bei den Kandidaten"
 filter = "Filter"
 sort = "Sortieren"
 search_placeholder = "Übersetzung, Chinesisch oder Beispiel"

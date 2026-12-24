@@ -48,6 +48,27 @@ struct VocabularySwiftUIView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if SharedStore.learningLanguage != "off" {
+                        QJCard {
+                            Toggle(
+                                isOn: Binding(
+                                    get: { SharedStore.vocabulary },
+                                    set: {
+                                        SharedStore.vocabulary = $0
+                                        store.notifyChanged()
+                                    }
+                                )
+                            ) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("记录生词本")
+                                        .font(.subheadline.weight(.medium))
+                                    Text("把见过的译词和例句记在这台手机上；关掉后译词仍随候选显示")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.secondaryText)
+                                }
+                            }
+                            .tint(AppTheme.brand)
+                        }
+
                         Picker("筛选", selection: $filterKey) {
                             ForEach(filterOptions, id: \.key) { opt in
                                 Text(opt.title).tag(opt.key)

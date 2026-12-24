@@ -6,6 +6,8 @@ description: "The 生词本 (Vocabulary book) page in Settings: a daily timeline
 
 The 生词本 (Vocabulary book) page in Settings records the Chinese you've typed and how it's said in your learning language, in two views: 时间线 (Timeline) and 词表 (Word list). It's stored only on your device; text typed in password fields and in input fields an app marks as private isn't recorded.
 
+You can turn off 记录生词本 (Record to vocabulary book) at the top of the page: glosses still show beside candidates, but new words, examples, the timeline and sentence translations are no longer recorded, and new words aren't marked in orange. What's already recorded stays; export or clear it as you like.
+
 ## Timeline
 
 Arranged by day, one entry per commit: the learning-language version in large text on top, the Chinese below, and the time on the right.

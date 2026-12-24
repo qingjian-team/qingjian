@@ -346,6 +346,10 @@ pub struct Engine {
     /// 学习语言的词汇记录（见过 / 上屏过哪些译词）；缺省不记也不标生词。
     vocabulary: Box<dyn VocabularyTracker>,
 
+    /// 用户开关：是否往生词本记录曝光、上屏、例句与时间线（`[general] vocabulary`）。缺省开；
+    /// 关掉后候选旁仍照常显示译词，但不再标生词、也不写生词本与整句翻译。
+    vocabulary_enabled: bool,
+
     /// 释义兜底：释义表里没有的词上屏后问云端；缺省不问。
     gloss_filler: Box<dyn GlossFiller>,
 
@@ -734,6 +738,7 @@ impl Engine {
             meter: Box::new(NoUsageMeter),
             metered: true,
             vocabulary: Box::new(NoVocabularyTracker),
+            vocabulary_enabled: true,
             gloss_filler: Box::new(NoGlossFiller),
             displayed: Vec::new(),
             examples: vocabulary::ExampleCollector::default(),

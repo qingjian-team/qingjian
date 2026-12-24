@@ -286,6 +286,7 @@ final class SettingsViewController: UITableViewController {
                 .toggle(title: "中文上屏后下一词联想", get: { SharedStore.followUps }, set: { SharedStore.followUps = $0 }),
                 .toggle(title: "长候选差异字高亮", get: { SharedStore.candidateDiffHighlight }, set: { SharedStore.candidateDiffHighlight = $0 }),
                 .toggle(title: "学习个人输入习惯", get: { SharedStore.learning }, set: { SharedStore.learning = $0 }),
+                .toggle(title: "记录生词本", get: { SharedStore.vocabulary }, set: { SharedStore.vocabulary = $0 }),
                 .picker(
                     title: "候选 Emoji 数量",
                     detail: { SharedStore.emojiCount == 0 ? "关闭" : "\(SharedStore.emojiCount) 个" },

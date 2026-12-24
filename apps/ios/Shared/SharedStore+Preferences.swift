@@ -341,6 +341,11 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: learningKey) }
     }
 
+    static var vocabulary: Bool {
+        get { bool(forKey: vocabularyKey, defaultValue: true) }
+        set { defaults.set(newValue, forKey: vocabularyKey) }
+    }
+
     static var autoPhrase: Bool {
         get { bool(forKey: autoPhraseKey, defaultValue: true) }
         set { defaults.set(newValue, forKey: autoPhraseKey) }

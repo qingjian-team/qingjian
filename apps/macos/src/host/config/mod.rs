@@ -100,6 +100,8 @@ impl Host {
             .set_context_memory(config.model.context_memory_seconds);
         self.engine.set_learning(config.general.learning);
         self.engine
+            .set_vocabulary_enabled(config.general.vocabulary);
+        self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         logging::set_level(config.general.log_level);
         self.translation_keys = config.shortcut.translation_keys();

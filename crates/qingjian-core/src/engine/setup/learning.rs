@@ -11,6 +11,25 @@ impl Engine {
         }
     }
 
+    /// 生词本开关（`[general] vocabulary`）：关掉后不再往生词本记录译词、例句、时间线与整句翻译，
+    /// 候选旁仍照常显示译词，但不再标生词；已记下的记录保留。
+    pub fn set_vocabulary_enabled(&mut self, enabled: bool) {
+        self.vocabulary_enabled = enabled;
+        if !enabled {
+            self.displayed.clear();
+            self.examples.clear();
+        }
+    }
+
+    pub fn vocabulary_enabled(&self) -> bool {
+        self.vocabulary_enabled
+    }
+
+    /// 当前是否允许往生词本写入：用户开关开着且不在私密输入框中。
+    pub(in crate::engine) fn recording_vocabulary(&self) -> bool {
+        self.vocabulary_enabled && !self.private
+    }
+
     /// 五笔连续上屏组词；不改变拼音学习规则、已有词与词频学习。
     pub fn set_auto_phrase(&mut self, enabled: bool, max_chars: usize) {
         let max_chars = max_chars.clamp(2, 10);

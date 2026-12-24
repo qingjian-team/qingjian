@@ -83,6 +83,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     engine.set_context_memory(config.model.context_memory_seconds);
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_learning(config.general.learning);
+    engine.set_vocabulary_enabled(config.general.vocabulary);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);

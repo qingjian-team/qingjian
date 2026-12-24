@@ -182,6 +182,7 @@ data class Settings(
         const val KEY_LEARNING_LANGUAGE = "learning_language"
         const val KEY_TRADITIONAL_VARIANT = "traditional_variant"
         const val KEY_LEARNING = "learning"
+        const val KEY_VOCABULARY = "vocabulary"
         const val KEY_HOLD_SELECTIONS = "hold_selections"
         const val KEY_SPELLING_CORRECTION = "spelling_correction"
         const val KEY_ZERO_INITIAL_ABBREVIATION = "zero_initial_abbreviation"
@@ -285,6 +286,7 @@ data class Settings(
                     learningLanguage = learningLanguage(context),
                     traditionalVariant = prefs.getString(KEY_TRADITIONAL_VARIANT, null) ?: SettingChoices.defaultTraditionalVariant,
                     learning = prefs.getBoolean(KEY_LEARNING, true),
+                    vocabulary = prefs.getBoolean(KEY_VOCABULARY, true),
                     holdSelections = prefs.getBoolean(KEY_HOLD_SELECTIONS, true),
                     spellingCorrection = prefs.getBoolean(KEY_SPELLING_CORRECTION, true),
                     zeroInitialAbbreviation = prefs.getBoolean(KEY_ZERO_INITIAL_ABBREVIATION, false),

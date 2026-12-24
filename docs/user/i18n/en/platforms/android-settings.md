@@ -16,6 +16,7 @@ All of the following are in the 青简 (Qingjian) app and take effect immediatel
 ## Vocabulary book and statistics
 
 - The 生词本 (Vocabulary book) tab lists glosses in your learning language that you've seen beside candidates while typing, most recently seen first. The language at the right above the word list changes the learning language directly.
+- Turning off 记录生词本 (Record to vocabulary book) at the top stops recording new words and examples; glosses still show beside candidates, and what's recorded stays.
 - The search box finds words by the word itself, the matching Chinese or the example sentence, case-insensitively, and can be combined with filters.
 - Filter by 生词 / 近 7 天新见 / 认识了 (New / First seen in the last 7 days / Known) (the last 7 days include today and roll; they don't reset on Monday or Sunday); filter English by A1–C2 and Japanese by N5–N1.
 - Tap a word to see its Chinese, example sentence and counts; you can mark it 认识了 (Known) (no longer marked as new among candidates) or delete it from the vocabulary book.

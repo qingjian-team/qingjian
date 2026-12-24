@@ -828,6 +828,8 @@ available = "Version {version} is available"
 latest = "You're up to date"
 
 [vocabulary]
+record = "Record to vocabulary book"
+record_info = "Keeps glosses you've seen and example sentences on this computer; when off, glosses still show with candidates"
 filter = "Filter"
 sort = "Sort"
 search_placeholder = "Translation, Chinese or example"

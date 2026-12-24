@@ -14,6 +14,7 @@ import app.qingjian.inputmethod.settings.page.DictionariesActivity
 import app.qingjian.inputmethod.settings.page.GameKeyboardActivity
 import app.qingjian.inputmethod.settings.page.InputSettingsActivity
 import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
+import app.qingjian.inputmethod.settings.page.VocabularyActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 
 /**
@@ -32,6 +33,9 @@ object SearchIndex {
         page(
             MainActivity::class.java, R.string.app_name,
             R.string.learning_language_title to R.string.learning_language_note,
+        ) + page(
+            VocabularyActivity::class.java, R.string.tab_vocabulary,
+            R.string.vocabulary_record_title to R.string.vocabulary_record_note,
         ) + page(
             InputSettingsActivity::class.java, R.string.page_input,
             R.string.section_layout to null,

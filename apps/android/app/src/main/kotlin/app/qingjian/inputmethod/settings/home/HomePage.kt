@@ -74,6 +74,7 @@ class HomePage(
 
     private fun signature(settings: Settings) = listOf(
         ImeState.of(activity), settings.layout, settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
+        settings.inputOptions.vocabulary,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
         CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
         glossaryMissing(settings),
@@ -212,7 +213,8 @@ class HomePage(
     private fun setOrNot(set: Boolean) = activity.getString(if (set) R.string.value_set else R.string.value_unset)
 
     private fun vocabularyValue(settings: Settings): String? {
-        if (settings.inputOptions.learningLanguage == InputOptions.LEARNING_OFF) return activity.getString(R.string.home_vocabulary_off)
+        val options = settings.inputOptions
+        if (options.learningLanguage == InputOptions.LEARNING_OFF || !options.vocabulary) return activity.getString(R.string.home_vocabulary_off)
         val seen = runCatching { Vocabulary.load(activity).seen }.getOrNull() ?: return null
         return activity.getString(R.string.home_vocabulary_count, number(seen))
     }

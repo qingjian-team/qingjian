@@ -26,6 +26,8 @@ data class InputOptions(
     val traditionalVariant: String = SettingChoices.defaultTraditionalVariant,
     /** 学习输入习惯：关了不再记新的，已学的照常参与排序。 */
     val learning: Boolean = true,
+    /** 记录生词本：关了候选旁仍显示译词，不再记新词与例句。 */
+    val vocabulary: Boolean = true,
     val autoPhrase: Boolean = true,
     val autoPhraseMaxChars: Int = 4,
     /** 打开的随包领域词库（文件名不含扩展名）。 */
@@ -62,6 +64,7 @@ data class InputOptions(
         .put("learning_language", learningLanguage)
         .put("traditional_variant", traditionalVariant)
         .put("learning", learning)
+        .put("vocabulary", vocabulary)
         .put("auto_phrase", autoPhrase)
         .put("auto_phrase_max_chars", autoPhraseMaxChars.coerceIn(2, 10))
         .put("domains", JSONArray(domains.sorted()))

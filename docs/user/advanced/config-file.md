@@ -46,6 +46,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] traditional_variant` | 候选 → 输出字形 | `off`、`taiwan`、`hongkong`、`standard`；0.2.1 及以前的 `traditional = true` 按 `taiwan` 读 |
 | `[general] emoji`、`kaomoji`、`symbols` | 候选 → emoji / 颜文字 / 符号 | `0`–`3`，缺省 3 / 1 / 1；以前写的 `emoji = true / false` 相当于 3 / 0 |
 | `[general] learning` | 候选 → 学习输入习惯 | `true` / `false` |
+| `[general] vocabulary` | 生词本 → 记录生词本 | `true`（缺省）/ `false`：关掉后不再记新词，候选旁仍显示译词 |
 | `[general] learning_language` | 候选 → 译文 | `off` 为不显示译词 |
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 | `1`–`4`，缺省 `4` |

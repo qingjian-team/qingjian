@@ -155,6 +155,7 @@ enum SharedStore {
     static let englishMinPositionKey = "qingjian.english_min_position"
     static let chineseFirstKey = "qingjian.chinese_first"
     static let learningKey = "qingjian.learning"
+    static let vocabularyKey = "qingjian.vocabulary"
     static let autoPhraseKey = "qingjian.auto_phrase"
     static let autoPhraseMaxCharsKey = "qingjian.auto_phrase_max_chars"
     static let holdSelectionsKey = "qingjian.hold_selections"

@@ -306,6 +306,10 @@ pub struct GeneralConfig {
     /// 学习输入习惯：按选择调整候选顺序、记新词与敲错纠正。关掉后不再记，已学的仍参与排序。
     pub learning: bool,
 
+    /// 记录生词本：将上屏的译词、例句与时间线记入本机生词本（`user-vocab.tsv` / `vocab-log.tsv`）。
+    /// 缺省开；关掉后候选旁仍照常显示译词，但不再记新记录、也不标生词，已记的保留，可在生词本页清空。
+    pub vocabulary: bool,
+
     /// 把系统的文本替换（macOS「键盘 → 文本替换」）并进自定义短语：输入码敲全后短语排在候选前面，同权重时排在用户自己的短语之后。只有 macOS 用。
     pub system_text_replacements: bool,
 
@@ -397,6 +401,7 @@ impl Default for GeneralConfig {
             log_level: LogLevel::default(),
             input_log: true,
             learning: true,
+            vocabulary: true,
             system_text_replacements: true,
             menubar_indicator: true,
         }
