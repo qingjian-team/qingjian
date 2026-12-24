@@ -16,7 +16,10 @@ mod i18n;
 pub mod input_indicator;
 pub mod logs;
 #[cfg(windows)]
+pub mod monitor;
+#[cfg(windows)]
 pub mod pipe;
+pub mod placement;
 pub mod pronunciations;
 pub mod protocol;
 pub mod resources;

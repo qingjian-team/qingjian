@@ -314,6 +314,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   桌面、Android 与 iOS 共用 `qingjian_dictionary::select_extra_dictionaries`：`downloads/` 与随包同名词库按版本去重（旧版或未启用领域跳过），`custom/` 一律加载并统一覆盖同名随包或下载副本，且 `general` 不管在哪都标成补充词库。
   辅码只装一套：`AuxCodeConfig::pick` 选（`[aux_code] scheme`），设置程序下拉框用同一个 `pick`，显示的就是输入法实际用的那套；随包笔画表 `codes/stroke.qj` 挂词码规则，自造词靠它现算。
 - `pipe`（只在 Windows 编）：命名管道的名字、安全描述符与身份校验（#699），Server 与 DLL 共用。管道名带用户 SID 与登录会话号；`client_is_same_user` 要在收到第一帧之后调（先读过数据才能模拟客户端）。
+- `placement`：候选窗与符号面板贴光标行、键位提示贴候选窗、右键菜单贴鼠标各放在哪，macOS 与 Windows 共用；坐标 y 向下，macOS 在 `candidates/screen_rect.rs` 换算。与光标行的间隙由壳给（macOS 4 点，Windows 2 像素再让开主题投影）。
+- `monitor`（只在 Windows 编）：显示器工作区与缩放查询、按光标所在显示器摆窗口，Server 与 DLL 共用。
 - `protocol`：Windows Server ↔ DLL 的 IPC 类型（`PROTOCOL_VERSION`）。加 `#[serde(default)]` 的字段新老互通、不 bump 协议版本；新增枚举变体必须 bump。
 
 ## crates/qingjian-render

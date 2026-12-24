@@ -11,6 +11,7 @@ mod menu;
 mod panel;
 mod preedit;
 mod row;
+mod screen_rect;
 mod theme;
 mod view;
 mod window;

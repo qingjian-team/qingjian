@@ -10,7 +10,6 @@ mod candidates;
 mod command;
 mod indicator_menu;
 mod layered;
-mod monitor;
 mod painter;
 mod panel;
 mod status;

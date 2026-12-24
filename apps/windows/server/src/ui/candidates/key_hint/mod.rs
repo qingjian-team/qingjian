@@ -1,9 +1,8 @@
 //! 键位提示窗口：候选窗旁一块不抢焦点、点击穿透的分层窗口，键盘由青简渲染器画成位图贴上去。
 //! 跟着候选窗显示与收起（[`super::CandidateWindow`] 管）；没开青简渲染器（GDI 画法）时不显示。
-//! 键盘内容在 [`keyboard`]，摆在哪在 [`place`]，与 macOS 壳 `candidates::key_hint` 同一套规则。
+//! 键盘内容在 [`keyboard`]，摆在哪由平台层的 [`beside_candidates`] 定。
 
 mod keyboard;
-mod place;
 
 use std::cell::{Cell, RefCell};
 
@@ -14,11 +13,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, Result, w};
 
+use qingjian_platform::monitor;
+use qingjian_platform::placement::{KEY_HINT_GAP, KeyHintSide, beside_candidates};
 use qingjian_render::{FontLibrary, Keyboard, Renderer, Theme, system_fonts};
 
-use self::place::Side;
 use super::super::layered;
-use super::super::monitor;
 use super::super::window_class::WindowClass;
 use crate::dispatch::{KeyHintContent, KeyHintView};
 
@@ -36,7 +35,7 @@ pub(super) struct KeyHintWindow {
     roots: RefCell<Option<Keyboard>>,
 
     /// 这一段显示里用的那一侧，收起时忘掉；下次显示先试它，键盘不随光标左右跳。
-    side: Cell<Option<Side>>,
+    side: Cell<Option<KeyHintSide>>,
 }
 
 impl KeyHintWindow {
@@ -116,21 +115,29 @@ impl KeyHintWindow {
             }
         };
         let size = (
-            rendered.content_width as i32,
-            rendered.content_height as i32,
+            f64::from(rendered.content_width),
+            f64::from(rendered.content_height),
         );
         let work = monitor::work_area_near(POINT {
             x: caret.left,
             y: caret.top,
         });
-        let gap = (place::GAP * dpi as i32 / 96).max(1);
-        let Some(((x, y), side)) = place::place(size, candidate, caret, work, gap, self.side.get())
-        else {
+        let gap = (KEY_HINT_GAP * f64::from(scale)).floor();
+        let placed = beside_candidates(
+            size,
+            candidate.into(),
+            caret.into(),
+            work.into(),
+            gap,
+            self.side.get(),
+        );
+        let Some((rect, side)) = placed else {
             tracing::debug!(?candidate, ?caret, "键位提示放不下，这次不显示");
             self.hide();
             return;
         };
         self.side.set(Some(side));
+        let (x, y) = rect.origin_px();
         let position = (x - rendered.content_x as i32, y - rendered.content_y as i32);
         let alpha = (view.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
         if layered::present_with_alpha(self.hwnd, &rendered.pixmap, position, alpha).is_ok() {

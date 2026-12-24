@@ -18,13 +18,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, Result, w};
 
-use qingjian_platform::candidate_menu::MenuCard;
+use qingjian_platform::monitor;
+use qingjian_platform::placement::{Rect, at_pointer};
 use qingjian_render::{FontLibrary, HitTarget, MenuStyle, Rendered, Renderer, Theme};
 
 use super::click::{self, CandidateMouse};
 use crate::dispatch::CandidateMenu;
+use crate::ui::layered;
 use crate::ui::window_class::WindowClass;
-use crate::ui::{layered, monitor};
 
 const CLASS_NAME: PCWSTR = w!("QingjianCandidateMenu");
 
@@ -64,7 +65,7 @@ struct Menu {
     dpi: u32,
 
     /// 卡片的屏幕矩形（物理像素）。
-    card: MenuCard,
+    card: Rect,
 
     /// 位图左上角的屏幕坐标。
     position: (i32, i32),
@@ -114,12 +115,7 @@ pub(super) fn install() -> Result<()> {
             dark: false,
             style: MenuStyle::system(false),
             dpi: 96,
-            card: MenuCard {
-                left: 0.0,
-                top: 0.0,
-                right: 0.0,
-                bottom: 0.0,
-            },
+            card: Rect::default(),
             position: (0, 0),
             rendered: None,
             hook: None,
@@ -146,23 +142,16 @@ pub(super) fn open(menu: CandidateMenu, dark: bool, dpi: u32, theme: Option<Them
         state.refresh_style();
         let rendered = state.render()?;
         let work = monitor::work_area_near(point);
-        let card = MenuCard::place(
+        let card = at_pointer(
             (point.x.into(), point.y.into()),
             (
                 rendered.content_width.into(),
                 rendered.content_height.into(),
             ),
-            MenuCard {
-                left: work.left.into(),
-                top: work.top.into(),
-                right: work.right.into(),
-                bottom: work.bottom.into(),
-            },
+            work.into(),
         );
-        state.position = (
-            card.left as i32 - rendered.content_x as i32,
-            card.top as i32 - rendered.content_y as i32,
-        );
+        let (x, y) = card.origin_px();
+        state.position = (x - rendered.content_x as i32, y - rendered.content_y as i32);
         state.card = card;
         Some(state.hwnd)
     });

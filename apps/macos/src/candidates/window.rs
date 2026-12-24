@@ -8,11 +8,13 @@ use objc2_app_kit::{
     NSWindowLevel, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
+use qingjian_platform::placement::{CaretGaps, beside_caret};
 use qingjian_platform::{Appearance, CandidateRenderer, LayoutMode};
 
 use super::backdrop::Backdrop;
 use super::frame::Frame;
 use super::key_hint::KeyHintPanel;
+use super::screen_rect::{from_ns, to_ns};
 use super::theme::Theme;
 use super::view::{CandidateView, ClickHandler, PanelMouseHandler};
 
@@ -317,7 +319,17 @@ impl CandidateWindow {
     /// 光标矩形是零或落在所有屏幕之外（应用不支持、或给的是胡话）时以鼠标位置为准，至少落在用户看着的屏幕上。
     fn place(&self, size: NSSize, anchor: NSRect) -> (NSPoint, bool) {
         let (anchor, screen) = self.caret(anchor);
-        place_in_screen(size, anchor, screen)
+        let gaps = CaretGaps {
+            below: CARET_GAP,
+            above: CARET_GAP,
+        };
+        let placed = beside_caret(
+            from_ns(anchor),
+            (size.width, size.height),
+            gaps,
+            from_ns(screen),
+        );
+        (to_ns(placed.rect).origin, placed.above)
     }
 
     /// 应用给得出光标就用它并记下；给不出时沿用这一段记下的，一段里第一次就给不出才用鼠标位置，同样记下。
@@ -412,29 +424,6 @@ fn main_screen_or_anywhere(mtm: MainThreadMarker) -> NSRect {
         })
 }
 
-/// 在给定屏幕可见区域内放置内容区，返回左下角坐标及窗口是否位于光标上方。
-fn place_in_screen(size: NSSize, anchor: NSRect, screen: NSRect) -> (NSPoint, bool) {
-    let min_x = screen.origin.x;
-    let max_x = (screen.origin.x + screen.size.width - size.width).max(min_x);
-    let x = anchor.origin.x.clamp(min_x, max_x);
-    let below = anchor.origin.y - CARET_GAP - size.height;
-    let above = anchor.origin.y + anchor.size.height + CARET_GAP;
-    let top = screen.origin.y + screen.size.height;
-    let y = if below >= screen.origin.y {
-        below
-    } else if above + size.height <= top {
-        above
-    } else {
-        // 上下都放不下（屏幕很矮或窗口很高）：贴屏幕底边，宁可盖住光标也别出屏
-        screen.origin.y
-    };
-    // 无论怎么算，最后都要落在这块屏幕里：出屏等于不显示
-    let max_y = (top - size.height).max(screen.origin.y);
-    let y = y.clamp(screen.origin.y, max_y);
-    let placed_above = y >= anchor.origin.y + anchor.size.height;
-    (NSPoint::new(x, y), placed_above)
-}
-
 /// 只有在开关启用、竖排、不是符号面板、且窗口放到了光标上方时，候选才倒着排（#293）。
 fn should_reverse_above(
     enabled: bool,
@@ -448,13 +437,9 @@ fn should_reverse_above(
 #[cfg(test)]
 mod tests {
     use objc2_app_kit::NSWindowLevel;
-    use objc2_foundation::{NSPoint, NSRect, NSSize};
     use qingjian_platform::LayoutMode;
 
-    use super::{
-        CARET_GAP, MAX_CANDIDATE_LEVEL, POPUP_MENU_LEVEL, level_for_client, place_in_screen,
-        should_reverse_above,
-    };
+    use super::{MAX_CANDIDATE_LEVEL, POPUP_MENU_LEVEL, level_for_client, should_reverse_above};
 
     #[test]
     fn level_for_client_keeps_default_for_normal_and_missing_clients() {
@@ -485,32 +470,6 @@ mod tests {
             level_for_client(Some(NSWindowLevel::MAX)),
             MAX_CANDIDATE_LEVEL
         );
-    }
-
-    #[test]
-    fn places_below_when_space_allows_and_above_near_bottom() {
-        let screen = NSRect::new(NSPoint::new(0.0, 40.0), NSSize::new(1440.0, 860.0));
-        let size = NSSize::new(220.0, 200.0);
-
-        let high_anchor = NSRect::new(NSPoint::new(300.0, 500.0), NSSize::new(2.0, 20.0));
-        let (below_pos, below_above) = place_in_screen(size, high_anchor, screen);
-        assert!(!below_above);
-        assert_eq!(below_pos.y, 500.0 - CARET_GAP - 200.0);
-
-        let low_anchor = NSRect::new(NSPoint::new(300.0, 100.0), NSSize::new(2.0, 20.0));
-        let (above_pos, is_above) = place_in_screen(size, low_anchor, screen);
-        assert!(is_above);
-        assert_eq!(above_pos.y, 100.0 + 20.0 + CARET_GAP);
-    }
-
-    #[test]
-    fn tight_screen_fallback_is_not_treated_as_above_cursor() {
-        let screen = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 260.0));
-        let size = NSSize::new(220.0, 200.0);
-        let anchor = NSRect::new(NSPoint::new(100.0, 120.0), NSSize::new(2.0, 20.0));
-        let (pos, is_above) = place_in_screen(size, anchor, screen);
-        assert_eq!(pos.y, 0.0);
-        assert!(!is_above);
     }
 
     #[test]
