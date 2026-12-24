@@ -163,3 +163,25 @@ fn the_choice_model_does_not_promote_a_corrected_sentence() {
     settle(&mut engine);
     assert_eq!(first_texts(&engine)[0], "肃然");
 }
+
+#[test]
+fn rerank_orders_runner_up_sentence_before_trimming() {
+    let mut engine = Engine::new(
+        Dictionary::parse(
+            "去\tqu\t5000\n公园\tgong yuan\t5000\n三部\tsan bu\t9000\n散步\tsan bu\t500\n散布\tsan bu\t400\n",
+        )
+        .unwrap(),
+    );
+    engine.set_choice_model(Some(Arc::new(PrefixPrefers(vec![
+        ("去公园散步", 8.0),
+        ("去公园散布", 6.0),
+        ("去公园三部", -4.0),
+    ]))));
+    engine.set_input("qugongyuansanbu");
+    let _ = engine.query();
+    settle(&mut engine);
+    let texts = first_texts(&engine);
+    // 5 音节前台只留 2 条整句：次优应保留模型排第 2 的「去公园散布」，而非静态词图第 1 但模型打分更低的「去公园三部」
+    assert_eq!(texts[0], "去公园散步", "{texts:?}");
+    assert_eq!(texts[1], "去公园散布", "{texts:?}");
+}
