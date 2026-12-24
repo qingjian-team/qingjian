@@ -9,10 +9,14 @@ impl Engine {
     /// 候选按音节消耗九宫格缓冲区：开模糊音时音节长度可能与输入键数不同（如 `z=zh` 下 `94` 对 `zhi`），
     /// 沿音节 DAG 对齐拿到精确消耗字节数；否则按音节长度消耗、跳过 `'`，不超过作用域；
     /// 末尾没打完的音节（候选音节比剩下的输入长）把输入吃完。
+    /// 容错给出的整句对应整段输入，音节与敲错的数字对不齐，整段吃完。
     pub(in crate::engine) fn nine_key_consumed(&self, candidate: &Candidate) -> usize {
         let scope_str = self.composition.scope();
         if self.fuzzy.any() && !candidate.syllables.is_empty() {
             let (lattice, _) = nine_key::lattice_with_table(scope_str, self.nine_key_table());
+            if self.is_nine_key_correction(scope_str, &lattice, candidate) {
+                return scope_str.len();
+            }
             if let Some(consumed) =
                 display::align_consumed(&lattice, &candidate.syllables, &self.fuzzy)
             {
