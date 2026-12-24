@@ -35,6 +35,9 @@ pub struct AssemblySpec {
     /// 随包年号表（随包根 `data/generated/reigns.tsv`）。
     pub bundled_reigns: Option<PathBuf>,
 
+    /// 随包拆字表与笔顺表的目录（随包根 `data/generated/chars/`，没有就用样例）。
+    pub bundled_chars_dir: Option<PathBuf>,
+
     /// `[dictionaries]` 配置。
     pub dictionaries: DictionariesConfig,
 
@@ -57,6 +60,7 @@ impl AssemblySpec {
             language_model: None,
             bundled_dicts_dir: None,
             bundled_reigns: None,
+            bundled_chars_dir: None,
             dictionaries: DictionariesConfig::default(),
             user: None,
             input_log: false,

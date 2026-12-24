@@ -218,6 +218,10 @@ fn main() -> ExitCode {
         dictionaries: config.dictionaries.clone(),
         bundled_codes_dir: bundled_codes_dir.clone(),
         bundled_reigns: generated(&root, "reigns.tsv"),
+        bundled_chars_dir: ["data/generated/chars", "assets/sample/chars"]
+            .into_iter()
+            .map(|dir| root.join(dir))
+            .find(|dir| dir.is_dir()),
         bundled_schemes_dir: dispatch::find_bundled_schemes(&root),
         aux_code: config.aux_code.clone(),
         user: user.clone(),

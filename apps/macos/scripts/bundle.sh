@@ -106,19 +106,18 @@ cp assets/levels/levels-*.tsv "$APP/Contents/Resources/"
 if [[ "$SAMPLE_DATA" == 0 ]]; then
   # 语言模型（含章·章句完整版）按 models.lock 从模型仓库取（data-fetch.sh）
   cp data/generated/zhangju-full.qjm "$APP/Contents/Resources/"
-  # 随包词库（基础词库、通用扩展词库、成语词库、英文词表与音标表、英语与中文释义表、越南语词表与对照、五笔与笔画码表）：dicts.lock 里列的逐本拷，附加词库放 Resources/dicts/、形码方案放 Resources/schemes/、辅码码表放 Resources/codes/。
+  # 随包词库（基础词库、通用扩展词库、成语词库、英文词表与音标表、英语与中文释义表、越南语词表与对照、五笔与笔画码表、拆字表与笔顺表）：dicts.lock 里列的逐本拷，附加词库放 Resources/dicts/、形码方案放 Resources/schemes/、辅码码表放 Resources/codes/、单字表放 Resources/chars/。
   # 别的词库与释义表在设置里下载到用户目录，不随包
   while read -r _ _ _ installed; do
     mkdir -p "$(dirname "$APP/Contents/Resources/$installed")"
     cp "data/generated/$installed" "$APP/Contents/Resources/$installed"
   done < <(grep -v '^#' tools/release/dicts.lock)
-  # 笔画码表派生自 CNS11643 筆順資料，许可要求随数据带上原文
-  cp assets/stroke/LICENSE-CNS11643.txt "$APP/Contents/Resources/codes/"
   # 本地整句模型不随包：缺省不用模型，含章·通变与知意都在设置的「实验功能」里下载到用户目录 models/
   echo "使用 data/generated/ 的产品数据"
 else
   # 样例只在这里带：和产品数据同放会被当成随包的表，不随包、该下载的释义表就会退到几行的样例上
   cp assets/sample/*.tsv "$APP/Contents/Resources/"
+  cp -R assets/sample/chars "$APP/Contents/Resources/"
   echo "只带样例词库（--sample-data），不是可分发的包"
 fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"

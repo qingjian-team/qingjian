@@ -36,6 +36,7 @@ mod p2c_placement;
 mod pairing;
 mod panel;
 mod panel_translate;
+mod perf_u_mode;
 mod polyphone;
 mod privacy;
 mod raw;
@@ -71,8 +72,13 @@ const SAMPLE: &str = "开发\tkai fa\t9000\n开发者\tkai fa zhe\t3000\n开饭\
 /// 带「时间」的小词库，试全拼出快捷写法。
 const KEYWORDS: &str = "时间\tshi jian\t12000\n是\tshi\t9000\n见\tjian\t5000\n";
 
+/// 样例拆字表与笔顺表。
+const SAMPLE_CHARS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/sample/chars");
+
 fn engine() -> Engine {
-    Engine::new(Dictionary::parse(SAMPLE).unwrap())
+    let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap());
+    engine.set_char_tables(SAMPLE_CHARS);
+    engine
 }
 
 fn texts(input: &str) -> Vec<String> {

@@ -17,14 +17,14 @@ use crate::lexicon::CLEANED_FILE;
 /// 随包笔画码表的名称（`pack codes` 的元数据缺省值）。
 const CODES_NAME: &str = "笔画";
 
-/// 许可：CNS11643 筆順資料开放数据「政府資料開放授權條款第 1 版 / OFL-1.1」二选一，取 OFL-1.1。
-const CODES_LICENSE: &str = "OFL-1.1";
+/// 许可：笔顺数据是 CC0。
+const CODES_LICENSE: &str = "CC0-1.0";
 
-/// 署名：与 `../qingjian-dicts/official/upstream/stroke/README.md` 的「随包时的许可合规」一致。
-const CODES_ATTRIBUTION: &str = "CNS11643 全字庫筆順資料（數位發展部）";
+/// 署名：笔顺数据的出处。
+const CODES_ATTRIBUTION: &str = "takushun-wu/han-ideographs-stroke-order";
 
-/// 来源：全字庫开放数据的数据集页。
-const CODES_SOURCE: &str = "https://data.gov.tw/dataset/5961";
+/// 来源：笔顺数据的仓库。
+const CODES_SOURCE: &str = "https://github.com/takushun-wu/han-ideographs-stroke-order";
 
 /// `pack codes` 的三个路径（`model`、`wordlist`、`pronunciations`、`codetable` 只用 `output`）。都不给时都从 `out_dir` 里找。
 #[derive(Debug, Default)]
@@ -167,7 +167,7 @@ pub fn pack(
             let stroke = paths
                 .stroke
                 .map(Path::to_path_buf)
-                .unwrap_or_else(|| out_dir.join("codes").join("stroke.tsv"));
+                .unwrap_or_else(|| out_dir.join("chars").join("stroke-order.tsv"));
             let dict = paths
                 .dict
                 .map(Path::to_path_buf)
@@ -198,7 +198,7 @@ fn codes_metadata(mut metadata: Metadata, stroke: &Path) -> Metadata {
         metadata.source = CODES_SOURCE.to_owned();
     }
     if metadata.version.is_empty() {
-        // 上游没有版本号：取笔画表（CNS 筆順資料的快照）的日期当数据版本。
+        // 上游没有版本号：取笔顺表的日期当数据版本。
         metadata.version = source_date(stroke)
             .map(|date| date.to_string())
             .unwrap_or_default();

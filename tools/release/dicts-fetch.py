@@ -5,13 +5,14 @@
     tools/release/dicts-fetch.py --verify   # 不联网，只核对缓存的 .qjz 与 data/generated/ 里解开的 .qj
     tools/release/dicts-fetch.py --update   # 按词库仓库 index.json 的 bundled 重写 dicts.lock（换随包词库或版本时用）
 
-Gitee 与 GitHub 两边同时请求，先回来的用（mirror.py）。
+下载时 Gitee 与 GitHub 两边同时请求，先回来的用（mirror.py）；`--update` 的清单只从 GitHub 取。
 锁文件一行一本：`<标签> = <.qjz 的 SHA-256> <装成的文件>`，文件相对 data/generated/，壳按这个名字找。
 data-fetch.sh 最后会调它，CI 与各平台打包脚本都不用另外跑。
 """
 
 from __future__ import annotations
 
+import base64
 import gzip
 import json
 import shutil
@@ -28,13 +29,11 @@ RELEASE_HOSTS = (
     "https://gitee.com/qingjian-team/qingjian-dicts/releases/download",
     "https://github.com/qingjian-team/qingjian-dicts/releases/download",
 )
-RAW_HOSTS = (
-    "https://gitee.com/qingjian-team/qingjian-dicts/raw/main",
-    "https://raw.githubusercontent.com/qingjian-team/qingjian-dicts/main",
-)
+# 清单只走 GitHub 的接口：Gitee 是镜像，没同步时给的是旧清单；raw.githubusercontent.com 有几分钟缓存。拿到旧清单，锁文件会写回旧版本
+INDEX_URL = "https://api.github.com/repos/qingjian-team/qingjian-dicts/contents/index.json?ref=main"
 # 壳认得的 .qj 格式版本；词库仓库升了格式要先改壳再改这里
 QJ_FORMAT = 1
-# 装成的文件名缺省是 `<id>.qj`，附加词库放 dicts/、形码方案放 schemes/（id 就是方案 id）、辅码码表放 codes/；基础词库沿用壳一直找的 dict.qj，成语词库沿用配置 `[dictionaries] domains` 里的 idioms
+# 装成的文件名缺省是 `<id>.qj`，附加词库放 dicts/、形码方案放 schemes/（id 就是方案 id）、辅码码表放 codes/、单字表（纯 TSV）放 chars/；基础词库沿用壳一直找的 dict.qj，成语词库沿用配置 `[dictionaries] domains` 里的 idioms
 NAMES = {"base": "dict.qj", "domain-idioms": "idioms.qj", "reigns": "reigns.tsv"}
 
 
@@ -95,13 +94,13 @@ def fetch(verify_only: bool) -> None:
 
 
 def update() -> None:
-    index = json.loads(fetch_bytes([f"{host}/index.json" for host in RAW_HOSTS]))
+    index = json.loads(base64.b64decode(json.loads(fetch_bytes([INDEX_URL]))["content"]))
     lines = ["# 随包词库：tools/release/dicts-fetch.py --update 按词库仓库 index.json 的 bundled 写，不要手改", "# 标签 = .qjz 的 SHA-256 装成的文件（相对 data/generated/）"]
     for entry in index["bundled"]:
-        if entry["kind"] == "reigns":
+        if entry["kind"] in ("reigns", "chars"):
             if entry["qj_format"] != 0:
-                sys.exit(f"{entry['tag']} 是年号表（纯 TSV），格式应记 0，实际是 {entry['qj_format']}")
-            installed = "reigns.tsv"
+                sys.exit(f"{entry['tag']} 是纯 TSV，格式应记 0，实际是 {entry['qj_format']}")
+            installed = "reigns.tsv" if entry["kind"] == "reigns" else f"chars/{entry['id']}.tsv"
         else:
             if entry["qj_format"] != QJ_FORMAT:
                 sys.exit(f"{entry['tag']} 是 .qj 格式 {entry['qj_format']}，壳只认 {QJ_FORMAT}")

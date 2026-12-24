@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 use crate::engine::{ENGLISH_MODE_CANDIDATES, Learner};
 use crate::{Candidate, CandidateKind, CandidateList, Engine, Query, Timings, english, shortcut};
 
+/// 问字模式里拆字最多出几个候选（短前缀能命中几千个字）。
+const CHAIZI_LIMIT: usize = 50;
+
 impl Engine {
     /// 表达式模式（`v` 开头）：不解析拼音，候选是算式结果 / 中文数字，再加上整段是英文词的情况（`very`）。
     /// preedit 原样显示输入。
@@ -205,11 +208,11 @@ impl Engine {
                     format!("{prefix}{}", self.marked_rest(body))
                 };
                 let mut items: Vec<Candidate> = english.into_iter().collect();
-                let raw_chaizi = chaizi_candidates(body, self.u_stroke_hint);
+                let raw_chaizi = self.chaizi_candidates(body);
                 if let Some((decoded_body, marked)) = self.shuangpin_chaizi_decoded(body)
                     && decoded_body != body
                 {
-                    let decoded_chaizi = chaizi_candidates(&decoded_body, self.u_stroke_hint);
+                    let decoded_chaizi = self.chaizi_candidates(&decoded_body);
                     let short_strokes = body.len() <= 2
                         && body
                             .bytes()
@@ -357,51 +360,50 @@ impl Engine {
         let flat: String = decoded.pinyin().chars().filter(|&c| c != '\'').collect();
         Some((flat, decoded.marked()))
     }
-}
 
-/// 问字模式里拆字最多出几个候选（短前缀能命中几千个字）。
-const CHAIZI_LIMIT: usize = 50;
-
-/// 按部件读音、笔画或两者混着找出的字，带上这个字最常见的读音（有声调的标上调号），生僻字也知道怎么念。
-fn chaizi_candidates(keys: &str, stroke_hint: bool) -> Vec<Candidate> {
-    crate::chaizi::lookup(keys, CHAIZI_LIMIT)
-        .into_iter()
-        .map(|hit| {
-            let syllables = if !hit.reading.is_empty()
-                && hit.reading.bytes().all(|b| b.is_ascii_alphabetic())
-            {
-                vec![hit.reading.to_owned()]
-            } else {
-                Vec::new()
-            };
-            Candidate {
-                text: hit.ch.to_string(),
-                kind: CandidateKind::Shortcut,
-                syllables,
-                // 设置里关掉「u 模式笔顺提示」（`[general] u_mode_stroke_hint`）时整行小字都不要。
-                // 笔画打错位的那一批（`Tier::Fuzzy`）旁边给标准笔顺，让用户照着补对；
-                // 那是纯文本，不夹任何标记字符。
-                reading: if !stroke_hint {
-                    None
-                } else if hit.tier == crate::chaizi::Tier::Fuzzy {
-                    crate::chaizi::strokes_of(hit.ch)
-                        .map(str::to_owned)
-                        .or_else(|| {
+    /// 按部件读音、笔画或两者混着找出的字，带上这个字最常见的读音（有声调的标上调号），生僻字也知道怎么念。
+    fn chaizi_candidates(&self, keys: &str) -> Vec<Candidate> {
+        let Some(table) = self.char_tables.get() else {
+            return Vec::new();
+        };
+        table
+            .lookup(keys, CHAIZI_LIMIT)
+            .into_iter()
+            .map(|hit| {
+                let syllables = if !hit.reading.is_empty()
+                    && hit.reading.bytes().all(|b| b.is_ascii_alphabetic())
+                {
+                    vec![hit.reading.to_owned()]
+                } else {
+                    Vec::new()
+                };
+                Candidate {
+                    text: hit.ch.to_string(),
+                    kind: CandidateKind::Shortcut,
+                    syllables,
+                    // 设置里关掉「u 模式笔顺提示」（`[general] u_mode_stroke_hint`）时整行小字都不要。
+                    // 笔画打错位的那一批（`Tier::Fuzzy`）旁边给标准笔顺，让用户照着补对；
+                    // 那是纯文本，不夹任何标记字符。
+                    reading: if !self.u_stroke_hint {
+                        None
+                    } else if hit.tier == crate::chaizi::Tier::Fuzzy {
+                        table.strokes_of(hit.ch).map(str::to_owned).or_else(|| {
                             Some(qingjian_dictionary::marked(
                                 hit.reading,
                                 crate::zhuyin::tone::usual(hit.ch, hit.reading),
                             ))
                         })
-                } else {
-                    Some(qingjian_dictionary::marked(
-                        hit.reading,
-                        crate::zhuyin::tone::usual(hit.ch, hit.reading),
-                    ))
-                },
-                translation: None,
-                aux_code: None,
-                comment: None,
-            }
-        })
-        .collect()
+                    } else {
+                        Some(qingjian_dictionary::marked(
+                            hit.reading,
+                            crate::zhuyin::tone::usual(hit.ch, hit.reading),
+                        ))
+                    },
+                    translation: None,
+                    aux_code: None,
+                    comment: None,
+                }
+            })
+            .collect()
+    }
 }

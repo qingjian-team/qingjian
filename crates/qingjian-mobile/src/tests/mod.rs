@@ -35,7 +35,11 @@ const SAMPLE_DICT: &str = "\
 
 fn sample_keyboard(metrics: SurfaceMetrics) -> MobileKeyboard {
     let dict = Dictionary::parse(SAMPLE_DICT).expect("valid sample dictionary");
-    let engine = Engine::new(dict);
+    let mut engine = Engine::new(dict);
+    engine.set_char_tables(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/sample/chars"
+    ));
     MobileKeyboard::from_engine(engine, metrics, false).expect("mobile keyboard init")
 }
 

@@ -154,7 +154,6 @@ def main():
         if not directory.is_absolute():
             raise SystemExit('XDG_DATA_HOME / XDG_CONFIG_HOME 必须是绝对路径')
     files = {prefix / 'share/licenses/qingjian/LICENSE': root / 'LICENSE',
-             prefix / 'share/licenses/qingjian/LICENSE-CNS11643.txt': root / 'assets/stroke/LICENSE-CNS11643.txt',
              prefix / 'bin/qingjian-linux-server': Path(options.server)}
     if options.settings:
         files[prefix / 'bin/qingjian-settings'] = Path(options.settings)

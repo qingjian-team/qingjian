@@ -150,6 +150,24 @@ For a character you can't read, type `u` followed by the pinyin of each componen
 - No AI services needed. With AI services on, the same pinyin is still sent as a question (see below).
 - The splits come from the Chinese character decomposition dictionary of [Kaifangcidian](http://kaifangcidian.com/) (CC BY 3.0).
 
+## Finding a character by stroke order
+
+When you know how a character is written but not how it is read or split, type `u` followed by its strokes. Five keys stand for the five kinds of stroke:
+
+| Key | Stroke |
+|---|---|
+| `h` | horizontal |
+| `s` | vertical |
+| `p` | left-falling |
+| `n` | dot, right-falling |
+| `z` | turning (fold) |
+
+Stroke order follows the Chinese national standard GF 0023-2020: a vertical hook counts as a vertical, a rising stroke as a horizontal, and any stroke with a turn as a fold (打 = `hshhs`).
+
+`uhspn` gives 木 and `uhspnhspn` gives 林. Candidates appear while you type, with exact matches first. Typing the strokes backwards works too: `unpsh` also gives 木.
+
+Readings and strokes can be mixed without a separator: `umuhspn` (木 read as mu, then the strokes of 木) gives 林.
+
 ## Typing characters by code point
 
 `u` followed by a hexadecimal character code (a Unicode code point) gives that character: `u4e00` gives 一, `u+1f600` gives 😀.
