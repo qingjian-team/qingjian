@@ -28,7 +28,8 @@ impl Settings {
             | FieldId::LearnedSearch
             | FieldId::BlockedSearch
             | FieldId::GlossSearch
-            | FieldId::VocabularySearch => String::new(),
+            | FieldId::VocabularySearch
+            | FieldId::ThemeSearch => String::new(),
             FieldId::PhraseCode
             | FieldId::PhraseWeight
             | FieldId::PhraseComment
@@ -99,7 +100,8 @@ impl Settings {
             | FieldId::GlossSearch
             | FieldId::GlossWord
             | FieldId::GlossText
-            | FieldId::VocabularySearch => return,
+            | FieldId::VocabularySearch
+            | FieldId::ThemeSearch => return,
             FieldId::ApiKey if text.is_empty() => {}
             // 密码框看不见内容，粘贴多了（带上了终端提示符、命令）用户发现不了
             FieldId::ApiKey if text.chars().any(|c| !c.is_ascii_graphic()) => {

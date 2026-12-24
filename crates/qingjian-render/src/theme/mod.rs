@@ -31,6 +31,7 @@ pub struct PanelCorners {
     pub cell_radius: f32,
 }
 
+pub use assets::decode_raster;
 pub use error::ThemeError;
 use font::FontFamilies;
 pub use keyboard::KeyboardColors;
@@ -496,6 +497,11 @@ impl Theme {
         &self.file.meta.author
     }
 
+    /// 主题自己的版本号，没写是空的。
+    pub fn version(&self) -> &str {
+        &self.file.meta.version
+    }
+
     /// SPDX 许可证标识。
     pub fn license(&self) -> &str {
         &self.file.meta.license
@@ -535,7 +541,7 @@ impl Theme {
     }
 
     /// 锁定的外观：`Some(true)` 只有深色，`Some(false)` 只有浅色。
-    pub(crate) fn locked_dark(&self) -> Option<bool> {
+    pub fn locked_dark(&self) -> Option<bool> {
         self.file
             .meta
             .appearance

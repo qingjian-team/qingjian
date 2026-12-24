@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use qingjian_download::dicts::Author;
+use qingjian_download::Author;
 use qingjian_download::{Install, Item, Repo, Target};
 use qingjian_platform::LocalModel;
 use serde::Deserialize;

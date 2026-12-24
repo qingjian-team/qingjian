@@ -6,8 +6,7 @@ use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, FlexWrap, LengthPercentage, NodeId, Rect, Size, Style,
 };
 use bamboo_slip::{Button, Link, Look, RenderError, SettingRow, Ui, Visual};
-use qingjian_download::Status;
-use qingjian_download::dicts::{Author, IndexState};
+use qingjian_download::{Author, IndexState, Status};
 
 use crate::i18n::{tr, tr_args};
 use crate::jobs::download::describe;
@@ -201,8 +200,8 @@ pub fn license_label(spdx: &str) -> String {
         .join(" / ")
 }
 
-/// 词库清单是什么时候取的、这次取得怎么样；取到了但一本也没有时写 `empty`。
-pub fn index_status_text(index: &IndexState, none: bool, empty: &str) -> String {
+/// 词库、主题清单是什么时候取的、这次取得怎么样；取到了但一本也没有时写 `empty`。
+pub fn index_status_text<T>(index: &IndexState<T>, none: bool, empty: &str) -> String {
     let time = index.fetched_at.map(fetched_time);
     match (&index.status, &time) {
         (Status::Loading, Some(_)) => tr("dictionaries.list_refreshing").to_owned(),

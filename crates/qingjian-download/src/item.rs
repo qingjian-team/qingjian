@@ -7,4 +7,7 @@ pub enum Item {
 
     /// 词库仓库 `index.json` 里的 id。
     Dict(String),
+
+    /// 主题仓库 `index.json` 里的 id。
+    Theme(String),
 }

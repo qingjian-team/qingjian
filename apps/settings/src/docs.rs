@@ -369,6 +369,7 @@ const PAGES: &[(PageId, &str, &str)] = &[
     (PageId::Blocked, "personalize/dictionaries", "屏蔽词"),
     (PageId::Dictionaries, "personalize/dictionaries", ""),
     (PageId::MoreDicts, "personalize/dictionaries", "下载词库"),
+    (PageId::MoreThemes, "personalize/appearance", "下载主题"),
     (PageId::Glossaries, "personalize/dictionaries", "下载词库"),
     (PageId::ChineseGloss, "learning/translation", "中文词条释义"),
     (PageId::Codes, "input/aux-code", "码表"),

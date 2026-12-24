@@ -190,7 +190,7 @@ fn tint(id: PageId) -> Color {
         PageId::Input => Color::rgb(0x8E, 0x8E, 0x93),
         PageId::Candidates => Color::rgb(0x30, 0xA4, 0x6C),
         PageId::Language => Color::rgb(0x2F, 0x6F, 0xED),
-        PageId::Appearance => Color::rgb(0xD6, 0x40, 0x9F),
+        PageId::Appearance | PageId::MoreThemes => Color::rgb(0xD6, 0x40, 0x9F),
         PageId::Shortcuts | PageId::Advanced => Color::rgb(0x6E, 0x77, 0x87),
         PageId::Words
         | PageId::Phrases

@@ -9,7 +9,7 @@ use bamboo_slip::{
 };
 
 use qingjian_download::Item;
-use qingjian_download::dicts::is_safe_link;
+use qingjian_download::is_safe_link;
 
 use super::gloss::GlossColumn;
 use super::{SIZES, Settings};
@@ -61,6 +61,10 @@ impl App for Settings {
                 | Message::ExportChineseGloss
         ) {
             self.notice = None;
+        }
+        // 「撤销」只跟着刚换主题的那句话，做了别的就作废；主题自己的消息由 theme_message 收
+        if !matches!(message, Message::Theme(_)) {
+            self.gallery.undo = None;
         }
         // 几选一的下拉菜单点了一项发的是那一项自己的消息，这里统一收起
         if matches!(self.menu, Some(Popup::Choice(_))) && !matches!(message, Message::OpenMenu(_)) {
@@ -219,6 +223,7 @@ impl App for Settings {
                 _ => {}
             },
             Message::ImportTheme => self.import_theme(),
+            Message::Theme(message) => self.theme_message(message),
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
             Message::Import(kind) => {
@@ -505,11 +510,13 @@ impl App for Settings {
         text.use_families(&Arc::new(table));
     }
 
-    /// 窗口起来、拿到叫醒的句柄时取一次词库与模型清单：进「词库」「实验功能」页时多半已经取好了。
+    /// 窗口起来、拿到叫醒的句柄时取一次词库、模型与主题清单：进「词库」「实验功能」页时多半已经取好了。
     /// 有上次缓存的清单就先按它补下升级前开着的词库。
     fn set_waker(&mut self, waker: Waker) {
         self.dict_index.start(notify(Some(waker.clone())));
         self.model_index.start(notify(Some(waker.clone())));
+        self.gallery.index.start(notify(Some(waker.clone())));
+        self.gallery.images.borrow_mut().set_waker(waker.clone());
         self.waker = Some(waker);
         if let Some(path) = self.learning_path.clone() {
             self.habits_job.start(path);
@@ -556,6 +563,7 @@ impl App for Settings {
                 self.restore.done(&id);
                 self.restore_next();
             }
+            Some(Item::Theme(id)) => self.theme_downloaded(&id),
             None => {
                 if let Some(id) = self.paused_for_update.as_ref() {
                     let item = Item::Model(id.clone());
@@ -582,6 +590,12 @@ impl App for Settings {
             changed = true;
             self.restore_next();
         }
+        if self.gallery.index.take_finished() {
+            changed = true;
+            self.theme_index_fetched();
+        }
+        // 取图线程每取到一张叫醒一次
+        changed |= self.page == crate::page_id::PageId::MoreThemes || self.gallery.detail.is_some();
         changed |= self.model_index.take_finished();
         if let Some(text) = self.update.finish(&self.config.update) {
             self.notice = Some(("update", text));

@@ -10,7 +10,7 @@ use qingjian_platform::{
 
 use crate::i18n::{CATALOG, tr, tr_args};
 use crate::library::Kind;
-use crate::message::{Message, Popup};
+use crate::message::{Message, Popup, ThemeMessage};
 use crate::support::Feature;
 use crate::view::Page;
 
@@ -39,6 +39,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
         | Popup::BlockedRow(..)
         | Popup::GlossRow(..) => "row-action",
         Popup::Choice(local) => return (local, 0),
+        Popup::ThemeCard { index, .. } => return ("theme-card", index),
         Popup::Font => "font",
         Popup::Scheme => "scheme",
         Popup::Code => "code",
@@ -128,6 +129,9 @@ pub fn menu(
     popup: Popup,
     window: (f32, f32),
 ) -> Result<Option<NodeId>, RenderError> {
+    if let Popup::ThemeCard { index, x, y } = popup {
+        return theme_card_menu(ui, page, index, (x as f32, y as f32), window);
+    }
     let rect_key = match popup {
         Popup::PhraseRow(id, _) => ui.key("phrases-table").child(("row-action", id)),
         Popup::LearnedRow(id, _) => ui.key("learned-table").child(("row-action", id)),
@@ -394,6 +398,7 @@ pub fn menu(
             | Popup::BlockedRow(..)
             | Popup::ChineseGlossTransfer
             | Popup::GlossRow(..)
+            | Popup::ThemeCard { .. }
             | Popup::Choice(_) => return Ok(None),
             Popup::Emoji | Popup::Kaomoji | Popup::Symbols => {
                 let (key, count) = match popup {
@@ -501,6 +506,45 @@ fn glossary_row_menu(
             &page.theme,
             "menu",
             move |_| Message::RemoveGlossary(stem.clone()),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 用户主题卡片的右键菜单，左上角在指针处：有新版时能更新，都能看详情、移除。
+fn theme_card_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    index: usize,
+    (x, y): (f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let settings = page.settings;
+    let Some(theme) = settings.user_themes().get(index) else {
+        return Ok(None);
+    };
+    let id = theme.id().to_owned();
+    let outdated = settings
+        .gallery
+        .index
+        .entry(&id)
+        .is_some_and(|entry| settings.theme_outdated(&entry) == Some(true));
+    let mut items = Vec::new();
+    let mut messages = Vec::new();
+    if outdated {
+        items.push(tr("dictionaries.update"));
+        messages.push(ThemeMessage::Download(id.clone()));
+    }
+    items.push(tr("more_themes.detail"));
+    messages.push(ThemeMessage::Open(id.clone()));
+    items.push(tr("lists.remove"));
+    messages.push(ThemeMessage::RequestRemove(id));
+    Menu::new(&items, None, (x, y, 0.0, 0.0), window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| Message::Theme(messages[index].clone()),
             Message::CloseMenu,
         )
         .map(Some)

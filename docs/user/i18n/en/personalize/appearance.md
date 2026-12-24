@@ -27,6 +27,23 @@ On macOS, turn on Reduce transparency under System Settings → Accessibility �
 
 To make a theme of your own, see [Custom themes](../advanced/custom-themes.md); once you've added a finished theme, reopen Settings and it appears among the theme cards.
 
+### Download themes
+
+设置 → 外观 → 获取更多主题 (Settings → Appearance → Get More Themes) lists the themes on the [website](https://qingjian.app/themes), so you can download them without opening a browser.
+
+- **Find a theme**: search by name, author or description, or filter by style. Click a cover for larger pictures of the horizontal and vertical layouts, symbol panel, key hints and status bar, in light and dark.
+- **Download**: click 下载 (Download). The theme is applied as soon as it's downloaded; a line above the list lets you go back with 撤销 (Undo).
+- **Update**: when installed themes have new versions, the 获取更多主题 row shows how many. Inside, those themes come first; click 更新 (Update). Themes are never updated automatically.
+- **Needs a newer Qingjian**: if a theme says 需要 0.4.2+ (Needs 0.4.2+) or similar, update Qingjian before downloading it.
+
+The `.qjt` package is requested from Gitee and GitHub at the same time, downloaded from whichever answers first, and checked against its checksum.
+To install a package someone sent you, click 导入主题 (Import theme).
+
+### Remove themes
+
+Right-click a theme card and choose 移除 (Remove); 查看详情 (Details) has the same button. Built-in themes can't be removed.
+Downloaded themes are removed right away and can be downloaded again; themes you imported yourself ask for confirmation first. Removing the theme in use switches back to 青简绿.
+
 ## Layout
 
 - **Vertical or horizontal**: vertical shows one candidate per row; horizontal puts the candidates in one row, with only the highlighted candidate's gloss on a separate line below and the page number at the end of the row.

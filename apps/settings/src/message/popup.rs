@@ -52,4 +52,10 @@ pub enum Popup {
     GlossRow(u64, usize),
     /// 照 Windows 设置画时几选一的设置行用下拉框（不用分段），按它的本地名区分；菜单建行时当场建。
     Choice(&'static str),
+    /// 主题卡片的右键菜单：用户主题里的第几个，指针在窗口里的位置（像素）。
+    ThemeCard {
+        index: usize,
+        x: i32,
+        y: i32,
+    },
 }

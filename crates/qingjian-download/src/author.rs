@@ -1,4 +1,4 @@
-//! 一本词库的作者：名字，加一个可选的主页。主页地址来自网上取的清单，点名字会交给系统打开，所以只认像样的 https 域名。
+//! 词库或主题的作者：名字，加一个可选的主页。主页地址来自网上取的清单，点名字会交给系统打开，所以只认像样的 https 域名。
 
 use serde::Deserialize;
 
@@ -17,7 +17,7 @@ impl Author {
     }
 }
 
-/// 交给系统打开前的检查，与词库仓库 `tools/check.py` 收录时的规则一致：
+/// 交给系统打开前的检查，与词库、主题仓库 `tools/check.py` 收录时的规则一致：
 /// 只要 https；不带用户名（`user@host` 能把真实域名藏在后面）；要是域名，不收 IP 与 `xn--` 开头的国际化域名（仿冒字形）。
 pub fn is_safe_link(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {

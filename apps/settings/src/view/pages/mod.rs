@@ -15,6 +15,7 @@ pub mod input;
 pub mod language;
 pub mod learned;
 pub mod more_dicts;
+pub mod more_themes;
 pub mod phrases;
 pub mod shortcuts;
 pub mod stats;

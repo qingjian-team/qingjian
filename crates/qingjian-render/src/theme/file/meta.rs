@@ -17,6 +17,10 @@ pub(crate) struct Meta {
     #[serde(default)]
     pub(crate) license: String,
 
+    /// 主题自己的版本号，如 `"1.0.0"`；从主题仓库下载的按它判断有没有更新。
+    #[serde(default)]
+    pub(crate) version: String,
+
     /// 能正确显示这个主题的最低青简版本，如 `"0.4.2"`；用到某一版才有的写法时要写。
     /// 不认识这个键的旧版青简照常读主题，所以它只能在导入时拦住版本太旧的青简。
     #[serde(default)]
