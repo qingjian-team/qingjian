@@ -433,6 +433,16 @@ impl Engine {
         if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, correction, best) {
             best = chosen;
         }
+        // 在保持词级候选相对顺序不变的前提下，把重排窗口内其余整句也按融合总分降序排列，
+        // 避免后续 `trim_sentence_alternates` 按长度截断时把模型真次优整句裁掉而留下更差的静态词图路径。
+        let mut sentence_order: Vec<usize> = (0..whole.len())
+            .filter(|&k| k != best && items[whole[k].0].kind == CandidateKind::Sentence)
+            .collect();
+        sentence_order.sort_by(|&a, &b| {
+            total(&scores[b])
+                .total_cmp(&total(&scores[a]))
+                .then_with(|| a.cmp(&b))
+        });
         *self.last_choice_scores.borrow_mut() = scores;
         self.last_rescored.set(true);
         self.last_choice.set(Some(ChoiceNote {
@@ -441,9 +451,29 @@ impl Engine {
             app: request.from_app,
             ms,
         }));
+        let best_pos = whole[best].0;
         if best != 0 {
-            let candidate = items.remove(whole[best].0);
+            let candidate = items.remove(best_pos);
             items.insert(whole[0].0, candidate);
+        }
+        if sentence_order.len() >= 2 {
+            let shifted = |k: usize| {
+                let pos = whole[k].0;
+                if best != 0 && pos < best_pos {
+                    pos + 1
+                } else {
+                    pos
+                }
+            };
+            let mut slots: Vec<usize> = sentence_order.iter().map(|&k| shifted(k)).collect();
+            slots.sort_unstable();
+            let reordered: Vec<Candidate> = sentence_order
+                .iter()
+                .map(|&k| items[shifted(k)].clone())
+                .collect();
+            for (slot, cand) in slots.into_iter().zip(reordered) {
+                items[slot] = cand;
+            }
         }
         None
     }
