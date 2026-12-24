@@ -137,6 +137,14 @@ fn model(name: &str) -> (TempFile, TrigramModel) {
     (file, model)
 }
 
+fn successor_words(model: &TrigramModel, previous: &str, limit: usize) -> Vec<String> {
+    model
+        .successors_of(previous, limit)
+        .into_iter()
+        .map(|(word, _)| word)
+        .collect()
+}
+
 #[test]
 fn backs_off_from_trigram_to_bigram_to_unigram() {
     let (_file, model) = model("backoff");
@@ -254,8 +262,8 @@ fn sentence_start_transitions_and_successors_work_when_bos_exists() {
     assert!((scores[1] - ln(p_de)).abs() < 1e-3, "{scores:?}");
 
     // 后继联想按二元概率降序并过滤 </s> / <unk> 等控制记号
-    assert_eq!(model.successors("我", 5), vec!["想", "去"]);
-    assert_eq!(model.successors("我", 1), vec!["想"]);
+    assert_eq!(successor_words(&model, "我", 5), ["想", "去"]);
+    assert_eq!(successor_words(&model, "我", 1), ["想"]);
     assert!(model.successors("我", 0).is_empty());
     assert!(model.successors("不存在", 5).is_empty());
 }
@@ -318,8 +326,6 @@ fn qjm_round_trip_preserves_metadata_and_scores() {
 
 #[test]
 fn successors_merge_bigrams_and_compound_word_prefixes() {
-    use qingjian_core::sentence::LanguageModel;
-
     // 词表含复合词「谢谢你」「谢谢您」，二元表含「谢谢 大家」：合并后高频复合词后缀「你」排最前，
     // 二元「大家」校准后与「您」正确穿插排序，且不重复。
     let file = build(
@@ -337,9 +343,9 @@ fn successors_merge_bigrams_and_compound_word_prefixes() {
         "compound-successors",
     );
     let model = TrigramModel::open(file.path()).unwrap();
-    assert_eq!(model.successors("谢谢", 5), vec!["你", "大家", "您"]);
+    assert_eq!(successor_words(&model, "谢谢", 5), ["你", "大家", "您"]);
     // 词表里不存在的前词也能凭前缀复合词补全
-    assert_eq!(model.successors("谢", 2), vec!["谢", "谢你"]);
+    assert_eq!(successor_words(&model, "谢", 2), ["谢", "谢你"]);
 }
 
 #[test]

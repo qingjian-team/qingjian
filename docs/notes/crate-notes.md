@@ -291,7 +291,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 只有 `TrigramModel`：`LanguageModelFiles` 在数据目录找 `zhangju-full.qjm` / `zhangju-lite.qjm`（桌面先找完整版、Android 先找轻量版），都没有就退化为一元词频整句；不读二元 `lm.qj`。
   `.qjm` 是 `Kind::TrigramModel` 容器（`dict-convert pack trigram` 生成），也兼容裸 `ZYNGRAM1`（如知意 `zh.ngram`，LGPL-2.1-or-later，只在 CLI `--ngram` 评测对比时读，不随包；Windows Server 启动时清掉旧版留下的 `downloads\models\zhiyi-ngram`）。读取器按文件头注释的格式自己实现（知意的代码是 GPL-3.0-only，不搬）。
 - 一次映射经 `Arc` 同时挂成 `LanguageModel`（整句）与 `PhraseModel`（选词重排里给整段候选打 ln P(候选 | 上文)）。词表含 `<s>` 时句首查询按 `BOS_WEIGHT` 插值。
-- `successors` 给上屏后的联想（`Engine::follow_ups`，手机键盘的候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。整个词接不满时按词尾两字、一字补。标点只在「吗」「呢」后建议问号（`follow_up_question_mark`），不按词学标点：接哪个标点看整句，不看末尾的词。
+- `successors` 给上屏后的联想（`Engine::follow_ups`，手机键盘的候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。排序与整句转换同一套插值（`UserNgram::blend`，看前两个词），个人接续按占比算，不单独定插值常数，只取次数最多的 `MAX_PERSONAL_SUCCESSORS` 个；整个词接不满时按词尾两字、一字补。标点只在「吗」「呢」后建议问号（`follow_up_question_mark`），不按词学标点：接哪个标点看整句，不看末尾的词。
 - `dict-convert bigram` 只用来统计语料一元词频（`lm-unigram.tsv`，给 `lexicon` 建词库用）。
 
 ## crates/qingjian-platform
@@ -371,7 +371,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 Core 的验证工具，`cargo run -p qingjian-cli -- kaifa`；全部参数见 `--help`（文档在 `args.rs`）。排序、整句、纠错的改动先跑它再合。
 
-- 评测三件套：`--replay <input-log.jsonl>`（按日志回放，只在内存里学习，`--user-dict` 带上现有学习数据）、`--eval-text <文本>`（整句冷启动还原，`--eval-save` 冻结成 `句子\t拼音\t上文` 保证比的是同一份句子）、神经模型那几个见 qingjian-neural 一节。
+- 评测三件套：`--replay <input-log.jsonl>`（按日志回放，只在内存里学习，`--user-dict` 带上现有学习数据；同时统计上屏后联想的命中）、`--eval-text <文本>`（整句冷启动还原，`--eval-save` 冻结成 `句子\t拼音\t上文` 保证比的是同一份句子）、神经模型那几个见 qingjian-neural 一节。
   性能测试用 release 构建跑 `--typing`（目标每键 10 ms 以内）。
 - 回放按日志每条的 `scheme` 字段切方案（`replay/scheme.rs`），只在方案串变化时才换码表（换一次要克隆 8.9 万条）。日志里是形码但没给 `--code` 时那部分只计数：拿拼音读法喂形码的键会算出像真的、实则无意义的命中率。
 - 接模型：`--ngram` 换三元模型；`--zhiyi-onnx <目录> --onnx-runtime <dll>` 与 Windows Server 同一条路，评测、回放、查询都等后台分回来再取结果（`rescoring::settled`，最多三轮）。

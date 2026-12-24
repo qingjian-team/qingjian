@@ -6,7 +6,7 @@ use qingjian_core::sentence::LanguageModel;
 use super::TrigramModel;
 
 impl LanguageModel for TrigramModel {
-    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+    fn successors(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         self.successors_of(previous, limit)
     }
 

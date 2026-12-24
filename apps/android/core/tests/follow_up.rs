@@ -14,13 +14,16 @@ impl LanguageModel for FollowModel {
         None
     }
 
-    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+    fn successors(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         let words: &[&str] = match previous {
             "我们" => &["一起", "去"],
             "一起" => &["去"],
             _ => &[],
         };
-        words.iter().take(limit).map(|w| (*w).to_owned()).collect()
+        (1..)
+            .zip(words.iter().take(limit))
+            .map(|(rank, word)| ((*word).to_owned(), -f64::from(rank)))
+            .collect()
     }
 }
 

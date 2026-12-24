@@ -2,6 +2,7 @@ use std::fmt;
 
 use qingjian_core::InputSource;
 
+use super::follow_up::FollowUpTally;
 use super::tally::Tally;
 
 /// 回放报告：按来源分组的计数，加上几条没命中的例子。
@@ -18,6 +19,9 @@ pub struct Report {
 
     /// 快捷候选与 emoji。
     pub other: Tally,
+
+    /// 上屏后联想。
+    pub follow_up: FollowUpTally,
 
     /// 不评的来源（云端词、云端整句、原样上屏、译词）各自的条数。
     pub skipped: Vec<(InputSource, usize)>,
@@ -151,6 +155,21 @@ impl fmt::Display for Report {
         write_tally(f, "整句", &self.sentence)?;
         write_tally(f, "英文", &self.english)?;
         write_tally(f, "其他", &self.other)?;
+        if self.follow_up.total > 0 {
+            let tally = &self.follow_up;
+            writeln!(
+                f,
+                "上屏后联想 {} 次：给得出 {}  首位命中 {}  前三 {}  前八 {}  命中数 {} / {} / {}",
+                tally.total,
+                percent(tally.offered, tally.total),
+                percent(tally.top1, tally.total),
+                percent(tally.top3, tally.total),
+                percent(tally.any, tally.total),
+                tally.top1,
+                tally.top3,
+                tally.any,
+            )?;
+        }
         if !self.skipped.is_empty() {
             let parts: Vec<String> = self
                 .skipped

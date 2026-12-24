@@ -42,3 +42,14 @@ fn question_mark_leads_after_a_question_and_commits_as_punctuation() {
     type_and_pick(&mut kb, "kaifa");
     assert_eq!(first_word(&kb), None, "没有语气词的词后面不给标点");
 }
+
+#[test]
+fn question_mark_stays_out_of_half_width_fields() {
+    let dict = Dictionary::parse("你好吗\tni hao ma\t12000\n").expect("valid dictionary");
+    let engine = Engine::new(dict).with_learner(Box::new(FrequencyLearner::default()));
+    let mut kb = MobileKeyboard::from_engine(engine, SurfaceMetrics::default(), false)
+        .expect("mobile keyboard init");
+    kb.set_input_context(false, true, false, false);
+    type_and_pick(&mut kb, "nihaoma");
+    assert_eq!(first_word(&kb), None);
+}

@@ -5,6 +5,7 @@
 //! 云端词、云端整句、原样上屏、译词不评：它们不是本地排序的结果，只计数。
 //! 其他事件（重打、直通、云端联想、上文断开、会话）按 `docs/plan/model-eval.md` 里的尺子计数。
 
+mod follow_up;
 pub(crate) mod line;
 mod report;
 mod scheme;
@@ -132,6 +133,12 @@ fn replay_commit(
         return;
     }
     switcher.apply(engine, &commit.scheme);
+    if matches!(
+        commit.source,
+        InputSource::Word | InputSource::Sentence | InputSource::FollowUp
+    ) {
+        report.follow_up.note(engine, &commit.text);
+    }
     // 上屏后点的联想词没有敲键可评，但它接着上文：照样上屏，学习与上文链和当时一致
     if commit.source == InputSource::FollowUp {
         report.skip(commit.source);

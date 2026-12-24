@@ -205,11 +205,11 @@ impl TrigramModel {
         self.unknown
     }
 
-    /// 前词 `previous` 最可能接续的至多 `limit` 个后继词（过滤 `<s>`/`<unk>` 等控制记号）。
+    /// 前词 `previous` 最可能接续的至多 `limit` 个后继词与 ln P（过滤 `<s>`/`<unk>` 等控制记号）。
     ///
     /// 同时查两处并取最高分：二元表 `(previous, w)` 的条件概率，以及词表里以 `previous` 为前缀的
     /// 复合词 `previous + w` 的后缀 `w`（分词器最大匹配会把「谢谢你」「今天晚上」整词切走，不扫前缀会漏掉这些高频搭配）。
-    pub(super) fn successors_of(&self, previous: &str, limit: usize) -> Vec<String> {
+    pub(super) fn successors_of(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         if limit == 0 || previous.is_empty() {
             return Vec::new();
         }
@@ -263,7 +263,9 @@ impl TrigramModel {
             next.truncate(limit);
         }
         next.sort_by(by_score);
-        next.into_iter().map(|(word, _)| word.to_owned()).collect()
+        next.into_iter()
+            .map(|(word, log10)| (word.to_owned(), log10 * std::f64::consts::LN_10))
+            .collect()
     }
 
     /// 词的编号：词表按字节序排好，二分查。

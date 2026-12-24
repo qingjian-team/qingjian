@@ -12,14 +12,18 @@ impl LanguageModel for FollowModel {
         None
     }
 
-    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+    fn successors(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         let words: &[&str] = match previous {
             "开发" => &["，", "了", "开发区管委会", "者"],
             "了" => &["吧"],
             "吗" => &["我", "你"],
             _ => &[],
         };
-        words.iter().take(limit).map(|w| (*w).to_owned()).collect()
+        // 越靠后概率越低
+        (1..)
+            .zip(words.iter().take(limit))
+            .map(|(rank, word)| ((*word).to_owned(), -f64::from(rank)))
+            .collect()
     }
 }
 
@@ -54,6 +58,43 @@ fn the_users_own_continuations_come_first() {
     commit_first(&mut engine, "kafei");
     commit_first(&mut engine, "kaifa");
     assert_eq!(engine.follow_ups(8), ["咖啡", "了", "者"]);
+}
+
+#[test]
+fn a_rare_continuation_does_not_outrank_the_usual_one() {
+    let mut engine = follow_engine();
+    for _ in 0..5 {
+        commit_first(&mut engine, "kaifa");
+        engine.commit_follow_up("者");
+        engine.break_chain();
+    }
+    commit_first(&mut engine, "kaifa");
+    commit_first(&mut engine, "kafei");
+    engine.break_chain();
+    commit_first(&mut engine, "kaifa");
+    let words = engine.follow_ups(8);
+    assert_eq!(words[0], "者");
+    assert!(words.contains(&"咖啡".to_owned()), "{words:?}");
+}
+
+#[test]
+fn the_word_before_the_last_one_changes_the_order() {
+    let mut engine = follow_engine();
+    for (earlier, next) in [("kafei", "者"), ("kaifa", "了")] {
+        for _ in 0..3 {
+            commit_first(&mut engine, earlier);
+            commit_first(&mut engine, "kaifa");
+            engine.commit_follow_up(next);
+            engine.break_chain();
+        }
+    }
+    commit_first(&mut engine, "kafei");
+    commit_first(&mut engine, "kaifa");
+    assert_eq!(engine.follow_ups(1), ["者"]);
+    engine.break_chain();
+    commit_first(&mut engine, "kaifa");
+    commit_first(&mut engine, "kaifa");
+    assert_eq!(engine.follow_ups(1), ["了"]);
 }
 
 #[test]

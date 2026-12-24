@@ -43,8 +43,8 @@ pub trait LanguageModel: Send {
         None
     }
 
-    /// 最常跟在 `previous` 后面的词，最多 `limit` 个、最常见的在前（上屏后的联想用）；模型列不出来时为空。
-    fn successors(&self, _previous: &str, _limit: usize) -> Vec<String> {
+    /// 最常跟在 `previous` 后面的词与 `ln P(词 | previous)`，最多 `limit` 个、最常见的在前（上屏后的联想用）；模型列不出来时为空。
+    fn successors(&self, _previous: &str, _limit: usize) -> Vec<(String, f64)> {
         Vec::new()
     }
 
@@ -107,7 +107,7 @@ impl<T: LanguageModel + Sync + ?Sized> LanguageModel for std::sync::Arc<T> {
         (**self).log_prob_trigram_by_id(has_previous, at_sentence_second, previous, history, word)
     }
 
-    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+    fn successors(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         (**self).successors(previous, limit)
     }
 
