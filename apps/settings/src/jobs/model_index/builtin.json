@@ -2,6 +2,28 @@
   "format": 1,
   "models": [
     {
+      "id": "zhiyi-feather",
+      "name": "知意 轻量",
+      "engine": "zhiyi",
+      "engine_format": 4,
+      "version": "2026-12-22",
+      "description": "体积小、响应快，日常整句准确度接近均衡档",
+      "license": "Apache-2.0",
+      "author": {
+        "name": "知意",
+        "url": "https://github.com/dd1000001000/zhiyi_ime"
+      },
+      "recommended": true,
+      "variants": [
+        {
+          "runtime": "candle",
+          "tag": "zhiyi-feather-2026-12-22",
+          "archive_dir": "zhiyi/feather",
+          "bytes": 39143735
+        }
+      ]
+    },
+    {
       "id": "zhiyi-flash",
       "name": "知意 均衡",
       "engine": "zhiyi",
@@ -13,34 +35,12 @@
         "name": "知意",
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
-      "recommended": true,
       "variants": [
         {
           "runtime": "candle",
           "tag": "zhiyi-flash-2026-11-30",
           "archive_dir": "zhiyi/flash",
           "bytes": 175428412
-        }
-      ]
-    },
-    {
-      "id": "zhiyi-feather",
-      "name": "知意 轻量",
-      "engine": "zhiyi",
-      "engine_format": 3,
-      "version": "2026-11-27",
-      "description": "按前文挑首选，适合配置较低的设备",
-      "license": "Apache-2.0",
-      "author": {
-        "name": "知意",
-        "url": "https://github.com/dd1000001000/zhiyi_ime"
-      },
-      "variants": [
-        {
-          "runtime": "candle",
-          "tag": "zhiyi-feather-2026-11-27",
-          "archive_dir": "zhiyi/feather",
-          "bytes": 42994492
         }
       ]
     },
