@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Error, PCWSTR, Result, w};
 
-use qingjian_platform::Appearance;
+use qingjian_platform::{Appearance, monitor};
 use qingjian_render::StatusCell;
 
 use self::cell::CellSpec;
@@ -41,7 +41,6 @@ use super::candidates::resolve_dark;
 use super::candidates::theme::Theme;
 use super::candidates::view;
 use super::layered::{self, Layered};
-use super::monitor;
 use super::painter::SharedPainter;
 use super::window_class::WindowClass;
 use crate::dispatch::StatusView;

@@ -22,11 +22,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, Result, w};
 
 use qingjian_core::GRID_ROWS;
+use qingjian_platform::monitor;
 use qingjian_render::{FontLibrary, HitRegion, HitTarget, PanelHit, Renderer, Theme, system_fonts};
 
-use super::candidates::{place, resolve_dark};
+use super::candidates::resolve_dark;
 use super::layered;
-use super::monitor;
 use super::painter::SharedPainter;
 use super::window_class::WindowClass;
 use crate::dispatch::{PanelFrame, PanelMouse};
@@ -163,7 +163,10 @@ impl PanelWindow {
         let origin = match anchor {
             Some(rect) => {
                 let overhang = rendered.visible_overhang();
-                place(rect, size, (overhang.0 as i32, overhang.1 as i32))
+                let overhang = (overhang.0 as i32, overhang.1 as i32);
+                monitor::place_beside_caret(rect, size, overhang)
+                    .rect
+                    .origin_px()
             }
             None => self.shared.origin.get(),
         };

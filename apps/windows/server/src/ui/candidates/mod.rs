@@ -28,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Error, PCWSTR, Result, w};
 
 use qingjian_platform::protocol::Frame;
-use qingjian_platform::{Appearance, LayoutMode};
+use qingjian_platform::{Appearance, LayoutMode, monitor};
 use qingjian_render::{Mode, Rendered};
 
 use crate::dispatch::{CandidateMenu, KeyHintView};
@@ -40,7 +40,6 @@ pub(crate) use self::render_data::RenderData;
 use self::theme::Theme;
 use super::layered::backdrop::Backdrop;
 use super::layered::{self, Layered};
-use super::monitor;
 use super::painter::SharedPainter;
 use super::window_class::WindowClass;
 
@@ -49,9 +48,6 @@ static CLASS: WindowClass = WindowClass::new();
 
 /// 动画定时器的 id（间隔按渲染器给的 `next_frame`；系统定时器精度约 15.6 ms）。
 const ANIMATION_TIMER: usize = 1;
-
-/// 光标行与候选窗之间的间隙（逻辑像素）。
-const CARET_GAP: i32 = 2;
 
 /// 按外观模式解析深浅；`System` 读系统主题。
 pub(super) fn resolve_dark(mode: Appearance) -> bool {
@@ -213,7 +209,9 @@ impl CandidateWindow {
                 }
                 let overhang = rendered.visible_overhang();
                 let overhang = (overhang.0 as i32, overhang.1 as i32);
-                let (content_x, content_y) = place(anchor, content, overhang);
+                let (content_x, content_y) = monitor::place_beside_caret(anchor, content, overhang)
+                    .rect
+                    .origin_px();
                 let position = (
                     content_x - rendered.content_x as i32,
                     content_y - rendered.content_y as i32,
@@ -289,8 +287,8 @@ impl CandidateWindow {
             rendered.content_height as i32,
         );
         let overhang = rendered.visible_overhang();
-        let (_, y) = place(anchor, content, (overhang.0 as i32, overhang.1 as i32));
-        y < anchor.top
+        let overhang = (overhang.0 as i32, overhang.1 as i32);
+        monitor::place_beside_caret(anchor, content, overhang).above
     }
 
     /// 候选窗画好之后在它旁边贴键位提示；没有键位提示、或走 GDI 画法（`content` 为 `None`）时收起。
@@ -321,7 +319,9 @@ impl CandidateWindow {
             return Err(Error::from(E_INVALIDARG));
         }
         // GDI 画法的投影顶影为 0，只有底边那一圈要避
-        let (content_x, content_y) = place(anchor, content, (0, margin));
+        let (content_x, content_y) = monitor::place_beside_caret(anchor, content, (0, margin))
+            .rect
+            .origin_px();
         let data = self.data.borrow();
         layered::composite(
             self.hwnd,
@@ -464,29 +464,6 @@ impl Drop for CandidateWindow {
         menu::close();
         let _ = unsafe { DestroyWindow(self.hwnd) };
     }
-}
-
-/// 内容左上角：贴光标下方，放不下放上方，再放不下贴屏幕内；都夹在所在显示器工作区里。
-/// `overhang` 是位图在内容区上、下伸出去、看得见的像素（投影、装饰），按主题而定：
-/// 贴下方让开上沿那截，贴上方让开下沿那截，投影才不会罩在输入行刚打的字上（微信聊天框实测）。
-pub(super) fn place(anchor: RECT, content: (i32, i32), overhang: (i32, i32)) -> (i32, i32) {
-    let work = monitor::work_area_near(POINT {
-        x: anchor.left,
-        y: anchor.top,
-    });
-    let x = anchor
-        .left
-        .clamp(work.left, (work.right - content.0).max(work.left));
-    let below = anchor.bottom + CARET_GAP + overhang.0.max(0);
-    let above = anchor.top - CARET_GAP - overhang.1.max(0) - content.1;
-    let y = if below + content.1 <= work.bottom {
-        below
-    } else if above >= work.top {
-        above
-    } else {
-        (work.bottom - content.1).max(work.top)
-    };
-    (x, y)
 }
 
 /// 分层窗口无需 `WM_PAINT`；鼠标交给 [`click`]，设置变更顺带同步输入法图标，其余全交默认处理。

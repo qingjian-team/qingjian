@@ -1,8 +1,6 @@
 //! 双拼键位提示窗口：候选窗旁一块不抢焦点、点击穿透的面板，键盘由 `qingjian-render` 画成位图贴上去。
 //! 跟着候选窗显示与收起（[`super::CandidateWindow`] 管），透明度设在窗口上，拖滑条不用重画。
 
-mod place;
-
 use std::cell::Cell;
 
 use objc2::MainThreadMarker;
@@ -12,11 +10,12 @@ use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSImageView, NSPanel, NSWindowLevel, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
+use qingjian_platform::placement::{KEY_HINT_GAP, KeyHintSide, beside_candidates};
 use qingjian_render::{FontLibrary, Keyboard, Renderer, Theme};
 
 use super::bitmap::{bounds, family_files, to_image};
+use super::screen_rect::{from_ns, to_ns};
 use super::window::{POPUP_MENU_LEVEL, collection_behavior};
-use place::Side;
 
 pub struct KeyHintPanel {
     /// 面板本体。不在当前 Space 时整个换新，同候选窗。
@@ -42,7 +41,7 @@ pub struct KeyHintPanel {
     zoom: f32,
 
     /// 这一段显示里用的那一侧，收起时忘掉；下次显示先试它，键盘不随光标左右跳。
-    side: Cell<Option<Side>>,
+    side: Cell<Option<KeyHintSide>>,
 
     mtm: MainThreadMarker,
 }
@@ -84,19 +83,22 @@ impl KeyHintPanel {
             }
         };
         let bounds = bounds(&rendered);
-        let placed = place::place(
-            bounds.content.size,
-            candidate,
-            caret,
-            screen,
+        let size = bounds.content.size;
+        let placed = beside_candidates(
+            (size.width, size.height),
+            from_ns(candidate),
+            from_ns(caret),
+            from_ns(screen),
+            KEY_HINT_GAP,
             self.side.get(),
         );
-        let Some((content, side)) = placed else {
+        let Some((rect, side)) = placed else {
             tracing::debug!(?candidate, ?caret, "键位提示放不下，这次不显示");
             self.hide();
             return;
         };
         self.side.set(Some(side));
+        let content = to_ns(rect).origin;
         let origin = NSPoint::new(
             content.x - bounds.content.origin.x,
             content.y - bounds.content.origin.y,

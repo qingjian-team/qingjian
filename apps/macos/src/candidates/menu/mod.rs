@@ -17,8 +17,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSOperationQueue, NSPoint, NSRect, NSSize};
 
-use qingjian_platform::candidate_menu::MenuCard;
+use qingjian_platform::placement::{Rect, at_pointer};
 
+use super::screen_rect::{from_ns, to_ns};
 use super::window::{POPUP_MENU_LEVEL, collection_behavior};
 use view::MenuView;
 
@@ -51,7 +52,7 @@ struct MenuInner {
     panel: Retained<NSPanel>,
     view: Retained<MenuView>,
     /// 弹着的卡片的屏幕矩形；收着时为空。
-    card: Cell<Option<MenuCard>>,
+    card: Cell<Option<Rect>>,
     /// 每次弹出单调递增的非零轮次号，防止旧轮次延迟清理或回调误关新一轮菜单。
     epoch: Cell<usize>,
     monitors: RefCell<Option<OutsideMonitors>>,
@@ -169,21 +170,13 @@ impl MenuPanel {
             return;
         };
         let content = bounds.content;
-        // `MenuCard` 的 y 向下，屏幕坐标的 y 取负
-        let card = MenuCard::place(
+        let card = at_pointer(
             (at.x, -at.y),
             (content.size.width, content.size.height),
-            MenuCard {
-                left: screen.origin.x,
-                top: -(screen.origin.y + screen.size.height),
-                right: screen.origin.x + screen.size.width,
-                bottom: -screen.origin.y,
-            },
+            from_ns(screen),
         );
-        let origin = NSPoint::new(
-            card.left - content.origin.x,
-            -card.bottom - content.origin.y,
-        );
+        let corner = to_ns(card).origin;
+        let origin = NSPoint::new(corner.x - content.origin.x, corner.y - content.origin.y);
         self.inner
             .panel
             .setFrame_display(NSRect::new(origin, bounds.size), true);
