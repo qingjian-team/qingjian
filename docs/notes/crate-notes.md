@@ -373,6 +373,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 ## crates/qingjian-update
 
 - 设计见 `docs/design/update.md`。`index/` 是索引的下载（20 秒超时、2 MB 上限）与验签（`PUBLIC_KEYS`，`verify_strict`），`checker/` 是调度与落盘状态 `update.json`；`Version` 自己实现语义化版本比较，不引 semver。
+  HTTP 客户端用 `qingjian-download::client_builder`（桌面系统 TLS，安卓 ring 加内置根证书）；渠道与开关是本 crate 自己的 `Channel` / `CheckConfig`，`platform` 特性提供与桌面配置的互转。安卓只在宿主 App 进前台时查，键盘服务不调。
 - `examples/check.rs` 手动走一遍；发版侧的签名工具是 `tools/release-sign`。
 
 ## apps/cli

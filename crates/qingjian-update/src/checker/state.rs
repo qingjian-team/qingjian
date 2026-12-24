@@ -3,9 +3,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use qingjian_platform::UpdateChannel;
+use crate::Channel;
 
-use super::Available;
+use super::{Available, CHECK_INTERVAL_SECS};
 
 /// 上次检查的结果，存在数据目录的 `update.json`；Windows 的设置程序直接读这个文件。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +15,7 @@ pub struct UpdateState {
     pub checked_at: u64,
 
     /// 那次查的是哪个渠道；换了渠道要立刻重查。
-    pub channel: Option<UpdateChannel>,
+    pub channel: Option<Channel>,
 
     /// 那次查到的新版本。
     pub available: Option<Available>,
@@ -38,6 +38,13 @@ impl UpdateState {
         let temporary = path.with_extension("json.tmp");
         std::fs::write(&temporary, serde_json::to_vec_pretty(self)?)?;
         std::fs::rename(&temporary, path)
+    }
+
+    /// 是否该自动重查：换了渠道或距离上次查成功已满 24 小时。
+    pub fn is_due(&self, channel: impl Into<Channel>) -> bool {
+        let channel = channel.into();
+        self.channel != Some(channel)
+            || Self::now().saturating_sub(self.checked_at) >= CHECK_INTERVAL_SECS
     }
 
     pub(crate) fn now() -> u64 {

@@ -11,12 +11,23 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-qingjian-platform.workspace = true
+# 只用它按平台配好的 HTTP 客户端
+qingjian-download = { path = "../qingjian-download", default-features = false }
+qingjian-platform = { workspace = true, optional = true }
 base64.workspace = true
 ed25519-dalek.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-reqwest = { workspace = true, features = ["native-tls", "system-proxy"] }
 tokio.workspace = true
 tracing.workspace = true
+
+[features]
+default = ["native-tls", "platform"]
+# 桌面：系统 TLS 与系统代理
+native-tls = ["qingjian-download/native-tls"]
+# 安卓没有可链的系统 TLS：ring 做加密、内置 Mozilla 根证书
+rustls = ["qingjian-download/rustls"]
+# 桌面配置类型互转（qingjian_platform::UpdateConfig / UpdateChannel）
+platform = ["dep:qingjian-platform"]

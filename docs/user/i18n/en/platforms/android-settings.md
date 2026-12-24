@@ -28,7 +28,7 @@ The top of the 设置 (Settings) tab shows whether Qingjian is the current input
 - **打字 (Typing)**: 输入 (Input), 键盘 (Keyboard), 外观 (Appearance) and 词库 (Dictionaries), each its own page, described below.
 - **学语言 (Learning a language)**: the learning language; changing it changes the glosses on the keyboard immediately. Choosing 不显示 (Don't show) hides glosses and stops recording new words.
 - **剪贴板 (Clipboard)**: the clipboard and local network sync; see [Android: tools and AI](android-tools.md#Clipboard-and-saved-phrases).
-- **联网服务 (Online services)**: the cloud LLM and speech recognition, both using a provider you enter yourself; if you don't, Qingjian doesn't go online. For the cloud LLM see [Android: tools and AI](android-tools.md#Setting-up-AI-services); for speech recognition see [Android: keyboard and typing](android.md).
+- **联网服务 (Online services)**: the cloud LLM and speech recognition, both using a provider you enter yourself; if you don't, they aren't used. For the cloud LLM see [Android: tools and AI](android-tools.md#Setting-up-AI-services); for speech recognition see [Android: keyboard and typing](android.md).
 - **数据 (Data)** and **关于 (About)**, see the end of this page.
 
 The right side of each row shows the current setting, such as the input method or theme in use.
@@ -89,3 +89,13 @@ The preview at the top of the page shows the current theme, light/dark mode and 
 - Export data: saves learned words, the vocabulary book, typing statistics and saved phrases as a zip file; choose where to save it in the system's save screen. Clipboard history and imported dictionaries aren't included.
 - Clear learning data: choose to clear typing habits (words you pick often, words you created, English words, your personal word order), the vocabulary book (all languages), or both; it takes effect immediately after confirming and can't be undone. Typing statistics, saved phrases, the clipboard, dictionaries and settings aren't affected.
 - 新版键盘引擎 (New keyboard engine): on by default; Qingjian draws the whole keyboard itself. If a particular phone shows garbled drawing or unresponsive keys, turn it off to go back to the old keyboard. The old one is only a fallback; new features are added to the new keyboard only.
+
+## Checking for updates
+
+The 关于 (About) page:
+
+- 自动检查更新 (Check for updates automatically): on by default. Opening the Qingjian app reads the version list on the official site at most once a day and tells you when there's a new version; nothing is downloaded or installed automatically, and typing with the keyboard never triggers a check. When off, it checks only when you tap 检查更新 (Check for updates).
+- 更新渠道 (Update channel): 正式版 (Stable) announces stable releases only; 测试版 (Beta) also announces beta / rc previews.
+- When a new version is found, its number and main changes are shown; 前往下载 (Download) opens the package's download address in your browser, with any mirror links listed below it.
+
+For what the request contains, see [Privacy](../help/privacy.md#Checking-for-updates).

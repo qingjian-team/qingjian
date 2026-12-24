@@ -175,3 +175,47 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_clearLearning<'
     catch_unwind(|| crate::clear_learning(Path::new(&user_dir), habits != 0, vocabulary != 0))
         .map_or(-1, |removed| jint::try_from(removed).unwrap_or(jint::MAX))
 }
+
+/// 读取本地缓存的检查更新状态（不联网），回 [`crate::UpdateStatus`] 的 JSON；出错返回 null。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_updateStatus<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    user_dir: JString<'local>,
+    current_version: JString<'local>,
+    auto_check: jboolean,
+    channel: JString<'local>,
+) -> jstring {
+    let Some([user_dir, current_version, channel]) =
+        strings(&mut env, [&user_dir, &current_version, &channel])
+    else {
+        return std::ptr::null_mut();
+    };
+    respond(&mut env, "读更新状态", || {
+        crate::store::update::update_status_json(
+            Path::new(&user_dir),
+            &current_version,
+            auto_check != 0,
+            &channel,
+        )
+    })
+}
+
+/// 阻塞检查一次更新并落盘（只能在后台线程调），回 [`crate::UpdateCheckResult`] 的 JSON；出错返回 null。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_checkUpdate<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    user_dir: JString<'local>,
+    current_version: JString<'local>,
+    channel: JString<'local>,
+) -> jstring {
+    let Some([user_dir, current_version, channel]) =
+        strings(&mut env, [&user_dir, &current_version, &channel])
+    else {
+        return std::ptr::null_mut();
+    };
+    respond(&mut env, "检查更新", || {
+        crate::store::update::check_update_json(Path::new(&user_dir), &current_version, &channel)
+    })
+}

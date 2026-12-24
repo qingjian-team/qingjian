@@ -118,6 +118,10 @@ data class Settings(
     val toolbar: List<ToolbarTool>,
     /** 实验开关：启用 Rust 全自绘键盘（`qingjian-mobile` + `AndroidBitmap_lockPixels`）。 */
     val rustKeyboard: Boolean,
+    /** 自动检查更新（仅宿主 App 每天最多读一次官网版本索引，输入法服务不查更新）。 */
+    val updateCheck: Boolean,
+    /** 更新渠道：`stable` 正式版 / `beta` 测试版。 */
+    val updateChannel: String,
 ) {
     enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI, STROKE }
 
@@ -202,6 +206,8 @@ data class Settings(
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_TOOLBAR = "toolbar"
         const val KEY_RUST_KEYBOARD = "rust_keyboard"
+        const val KEY_UPDATE_CHECK = "update_check"
+        const val KEY_UPDATE_CHANNEL = "update_channel"
 
         /** 没选过时的主题，同 PC 的缺省主题。 */
         const val DEFAULT_THEME = "qingjian"
@@ -308,6 +314,8 @@ data class Settings(
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
                 rustKeyboard = rustKeyboard,
+                updateCheck = prefs.getBoolean(KEY_UPDATE_CHECK, true),
+                updateChannel = prefs.getString(KEY_UPDATE_CHANNEL, null) ?: "stable",
             )
         }
     }

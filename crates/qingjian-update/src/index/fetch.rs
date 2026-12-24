@@ -17,7 +17,7 @@ pub(crate) fn fetch_index(current_version: &str) -> Result<Index, UpdateError> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let client = reqwest::Client::builder()
+        let client = qingjian_download::client_builder()
             .timeout(TIMEOUT)
             .user_agent(format!("qingjian/{current_version}"))
             .build()?;

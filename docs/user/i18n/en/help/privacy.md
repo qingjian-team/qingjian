@@ -16,7 +16,7 @@ Only in these cases:
 
 ### Checking for updates
 
-Once a day, the macOS and Windows versions read the version list (a static file) from the official site qingjian.app. When there's a new version, it's announced in the input method menu (macOS), the right-click menu of the 中 / 英 icon on the taskbar (Windows) and the 关于 (About) page in Settings; nothing is downloaded or installed automatically.
+Once a day, the macOS and Windows versions read the version list (a static file) from the official site qingjian.app. When there's a new version, it's announced in the input method menu (macOS), the right-click menu of the 中 / 英 icon on the taskbar (Windows) and the 关于 (About) page in Settings. The Android version reads it only when you open the Qingjian app, at most once a day, never while you type. Nothing is downloaded or installed automatically.
 The request carries no account, device identifier or anything you've typed, only what any network request necessarily carries (your IP address and Qingjian's version number). The version list is digitally signed, and anything that fails verification is ignored.
 
 Turn off 自动检查更新 (Check for updates automatically) under 设置 → 关于 (Settings → About) and it no longer checks online; 渠道 (Channel) lets you see only stable releases or betas too.

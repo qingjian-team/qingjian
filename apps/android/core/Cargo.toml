@@ -20,6 +20,8 @@ qingjian-core.workspace = true
 qingjian-dictionary.workspace = true
 # 词库仓库的清单与下载；与云联想同理只开 rustls
 qingjian-download = { path = "../../../crates/qingjian-download", default-features = false, features = ["rustls"] }
+# 检查更新：与下载词库同理只开 rustls，不拉进桌面配置 crate
+qingjian-update = { path = "../../../crates/qingjian-update", default-features = false, features = ["rustls"] }
 qingjian-format.workspace = true
 qingjian-learning.workspace = true
 qingjian-lm.workspace = true

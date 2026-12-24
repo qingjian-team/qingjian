@@ -7,6 +7,7 @@ import android.util.Log
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.core.store.AppUpdate
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.Screen
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
@@ -58,6 +59,14 @@ class MainActivity : Activity() {
 
     private companion object {
         const val EXTRA_M2_BENCH = "m2_bench"
+    }
+
+    /** 回到前台时：数据变了才重建，滚动位置保留；满足 24 小时间隔时后台检查一次更新。 */
+    override fun onResume() {
+        super.onResume()
+        AppUpdate.checkInBackgroundIfDue(this) {
+            if (!isFinishing && !isDestroyed && home.stale()) show()
+        }
     }
 
     /** 从系统设置回来、选输入法的弹窗关掉、从二级页回来：数据变了才重建，滚动位置保留。 */

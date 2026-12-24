@@ -8,13 +8,11 @@ mod state;
 pub use available::Available;
 pub use state::UpdateState;
 
-use qingjian_platform::{UpdateChannel, UpdateConfig};
-
 use crate::index::fetch_index;
-use crate::{Target, UpdateError, Version};
+use crate::{Channel, CheckConfig, Target, UpdateError, Version};
 
 /// 查成功后隔多久再查。
-const CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
+pub(super) const CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 
 /// 查失败（断网、验签不过）后隔多久再试。
 const RETRY_INTERVAL_SECS: u64 = 60 * 60;
@@ -50,16 +48,13 @@ impl Checker {
     }
 
     /// 到点就查：开关开着、上次成功超过一天（或换了渠道）、上次尝试超过一小时、没有正在查的。
-    pub fn poll(&self, config: &UpdateConfig) {
+    pub fn poll(&self, config: impl Into<CheckConfig>) {
+        let config = config.into();
         if !config.check {
             return;
         }
         let now = UpdateState::now();
-        let due = {
-            let state = self.lock();
-            state.channel != Some(config.channel)
-                || now.saturating_sub(state.checked_at) >= CHECK_INTERVAL_SECS
-        };
+        let due = self.lock().is_due(config.channel);
         let retry_ok =
             now.saturating_sub(self.attempted_at.load(Ordering::Relaxed)) >= RETRY_INTERVAL_SECS;
         if due && retry_ok {
@@ -68,7 +63,8 @@ impl Checker {
     }
 
     /// 立刻查一次（「检查更新」按钮），不看间隔；已有正在查的就不重复起。
-    pub fn check_now(&self, config: &UpdateConfig) {
+    pub fn check_now(&self, config: impl Into<CheckConfig>) {
+        let config = config.into();
         let Some(version) = self.version.clone() else {
             return;
         };
@@ -97,14 +93,16 @@ impl Checker {
     }
 
     /// 要提示的新版本：开关开着、渠道里看得到、比当前新（装完新版后旧结果自然失效）。
-    pub fn available(&self, config: &UpdateConfig) -> Option<Available> {
+    pub fn available(&self, config: impl Into<CheckConfig>) -> Option<Available> {
+        let config = config.into();
         let version = self.version.as_ref()?;
         let state = self.lock();
         Self::relevant(&state, version, config, true).cloned()
     }
 
     /// 设置页用，同上但不看「自动检查更新」开关。
-    pub fn available_manual(&self, config: &UpdateConfig) -> Option<Available> {
+    pub fn available_manual(&self, config: impl Into<CheckConfig>) -> Option<Available> {
+        let config = config.into();
         let version = self.version.as_ref()?;
         let state = self.lock();
         Self::relevant(&state, version, config, false).cloned()
@@ -139,8 +137,9 @@ impl Checker {
     pub fn check_blocking(
         state_path: &Path,
         current: &str,
-        config: &UpdateConfig,
+        config: impl Into<CheckConfig>,
     ) -> Option<Result<UpdateState, UpdateError>> {
+        let config = config.into();
         let current = Self::effective_version(current);
         let version = Version::parse(&current).filter(|version| !version.is_dev())?;
         Some(check_once(
@@ -156,8 +155,9 @@ impl Checker {
     pub fn available_in(
         state: &UpdateState,
         current: &str,
-        config: &UpdateConfig,
+        config: impl Into<CheckConfig>,
     ) -> Option<Available> {
+        let config = config.into();
         let version = Version::parse(&Self::effective_version(current))
             .filter(|version| !version.is_dev())?;
         Self::relevant(state, &version, config, true).cloned()
@@ -169,8 +169,9 @@ impl Checker {
     pub fn available_in_manual(
         state: &UpdateState,
         current: &str,
-        config: &UpdateConfig,
+        config: impl Into<CheckConfig>,
     ) -> Option<Available> {
+        let config = config.into();
         let version = Version::parse(&Self::effective_version(current))
             .filter(|version| !version.is_dev())?;
         Self::relevant(state, &version, config, false).cloned()
@@ -181,7 +182,7 @@ impl Checker {
     fn relevant<'a>(
         state: &'a UpdateState,
         version: &Version,
-        config: &UpdateConfig,
+        config: CheckConfig,
         require_switch_on: bool,
     ) -> Option<&'a Available> {
         if require_switch_on && !config.check {
@@ -206,7 +207,7 @@ fn check_once(
     current: &str,
     version: &Version,
     target: Target,
-    channel: UpdateChannel,
+    channel: Channel,
 ) -> Result<UpdateState, UpdateError> {
     let index = fetch_index(current)?;
     let next = UpdateState {
@@ -233,61 +234,57 @@ mod tests {
     fn state(version: &str, channel: &str) -> UpdateState {
         UpdateState {
             checked_at: 1,
-            channel: Some(UpdateChannel::Beta),
+            channel: Some(Channel::Beta),
             available: Some(Available {
                 version: version.to_owned(),
                 channel: channel.to_owned(),
                 date: String::new(),
                 notes: Vec::new(),
+                url: String::new(),
+                mirrors: Vec::new(),
             }),
         }
     }
 
-    fn config(check: bool, channel: UpdateChannel) -> UpdateConfig {
-        UpdateConfig { check, channel }
+    fn config(check: bool, channel: Channel) -> CheckConfig {
+        CheckConfig { check, channel }
     }
 
     #[test]
     fn saved_result_expires_once_the_new_version_is_installed() {
         let state = state("0.1.4", "stable");
-        let on = config(true, UpdateChannel::Stable);
-        assert!(Checker::available_in(&state, "0.1.3", &on).is_some());
-        assert!(Checker::available_in(&state, "0.1.4", &on).is_none());
+        let on = config(true, Channel::Stable);
+        assert!(Checker::available_in(&state, "0.1.3", on).is_some());
+        assert!(Checker::available_in(&state, "0.1.4", on).is_none());
     }
 
     #[test]
     fn saved_prerelease_is_hidden_on_the_stable_channel_and_when_off() {
         let state = state("0.1.4-beta.1", "beta");
-        assert!(
-            Checker::available_in(&state, "0.1.3", &config(true, UpdateChannel::Beta)).is_some()
-        );
-        assert!(
-            Checker::available_in(&state, "0.1.3", &config(true, UpdateChannel::Stable)).is_none()
-        );
-        assert!(
-            Checker::available_in(&state, "0.1.3", &config(false, UpdateChannel::Beta)).is_none()
-        );
+        assert!(Checker::available_in(&state, "0.1.3", config(true, Channel::Beta)).is_some());
+        assert!(Checker::available_in(&state, "0.1.3", config(true, Channel::Stable)).is_none());
+        assert!(Checker::available_in(&state, "0.1.3", config(false, Channel::Beta)).is_none());
     }
 
     #[test]
     fn dev_builds_are_never_prompted() {
         let state = state("0.1.4", "stable");
-        let on = config(true, UpdateChannel::Stable);
-        assert!(Checker::available_in(&state, "0.1.3-dev-d893e1e", &on).is_none());
+        let on = config(true, Channel::Stable);
+        assert!(Checker::available_in(&state, "0.1.3-dev-d893e1e", on).is_none());
     }
 
     /// 自动检查关着时，手动检查的结果照样能看见；开关只管自动查询与被动提示。
     #[test]
     fn a_manual_check_is_shown_with_the_automatic_check_off() {
         let state = state("0.1.4", "beta");
-        let off = config(false, UpdateChannel::Beta);
-        assert!(Checker::available_in(&state, "0.1.3", &off).is_none());
+        let off = config(false, Channel::Beta);
+        assert!(Checker::available_in(&state, "0.1.3", off).is_none());
         assert_eq!(
-            Checker::available_in_manual(&state, "0.1.3", &off).map(|found| found.version),
+            Checker::available_in_manual(&state, "0.1.3", off).map(|found| found.version),
             Some("0.1.4".to_owned())
         );
         // 装了新版 / 开发包两项照旧过滤
-        assert!(Checker::available_in_manual(&state, "0.1.4", &off).is_none());
-        assert!(Checker::available_in_manual(&state, "0.1.3-dev-d893e1e", &off).is_none());
+        assert!(Checker::available_in_manual(&state, "0.1.4", off).is_none());
+        assert!(Checker::available_in_manual(&state, "0.1.3-dev-d893e1e", off).is_none());
     }
 }

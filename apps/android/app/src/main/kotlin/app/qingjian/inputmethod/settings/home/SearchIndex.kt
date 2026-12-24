@@ -131,6 +131,9 @@ object SearchIndex {
             R.string.logs_export_title to R.string.logs_export_short_note,
         ) + page(
             AboutActivity::class.java, R.string.page_about,
+            R.string.about_auto_check to R.string.about_auto_check_note,
+            R.string.about_channel to R.string.about_channel_note,
+            R.string.about_check_update to null,
             R.string.about_local_title to R.string.about_local_note,
             R.string.about_license_title to R.string.about_license_note,
         )

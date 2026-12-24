@@ -11,6 +11,7 @@ mod phrases;
 mod settings;
 mod shuangpin;
 pub(crate) mod stats;
+pub(crate) mod update;
 pub(crate) mod vocabulary;
 
 pub use catalog::{CatalogSection, catalog};
@@ -27,6 +28,9 @@ pub use shuangpin::{ShuangpinChoice, ShuangpinKeycap, shuangpin_choices, shuangp
 pub use stats::{
     StatsCount, StatsDay, StatsDetail, StatsLevel, StatsSummary, StatsVocabulary, stats,
     stats_detail,
+};
+pub use update::{
+    UpdateCheckResult, UpdateInfo, UpdateMirror, UpdateStatus, check_update, update_status,
 };
 pub use vocabulary::{
     VocabularyChange, VocabularyFilter, VocabularyPage, VocabularyRequest, VocabularyWord,
