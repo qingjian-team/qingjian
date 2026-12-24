@@ -291,7 +291,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 只有 `TrigramModel`：`LanguageModelFiles` 在数据目录找 `zhangju-full.qjm` / `zhangju-lite.qjm`（桌面先找完整版、Android 先找轻量版），都没有就退化为一元词频整句；不读二元 `lm.qj`。
   `.qjm` 是 `Kind::TrigramModel` 容器（`dict-convert pack trigram` 生成），也兼容裸 `ZYNGRAM1`（如知意 `zh.ngram`，LGPL-2.1-or-later，只在 CLI `--ngram` 评测对比时读，不随包；Windows Server 启动时清掉旧版留下的 `downloads\models\zhiyi-ngram`）。读取器按文件头注释的格式自己实现（知意的代码是 GPL-3.0-only，不搬）。
 - 一次映射经 `Arc` 同时挂成 `LanguageModel`（整句）与 `PhraseModel`（选词重排里给整段候选打 ln P(候选 | 上文)）。词表含 `<s>` 时句首查询按 `BOS_WEIGHT` 插值。
-- `successors` 给上屏后的联想（`Engine::follow_ups`，现在只有 Android 候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。
+- `successors` 给上屏后的联想（`Engine::follow_ups`，手机键盘的候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。整个词接不满时按词尾两字、一字补。标点只在「吗」「呢」后建议问号（`follow_up_question_mark`），不按词学标点：接哪个标点看整句，不看末尾的词。
 - `dict-convert bigram` 只用来统计语料一元词频（`lm-unigram.tsv`，给 `lexicon` 建词库用）。
 
 ## crates/qingjian-platform

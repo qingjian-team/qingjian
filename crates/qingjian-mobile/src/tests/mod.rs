@@ -5,6 +5,7 @@ mod backspace;
 mod clipboard;
 mod delete_drag;
 mod ffi;
+mod follow_up;
 mod interaction;
 mod layout;
 mod options;

@@ -120,6 +120,11 @@ impl InputSession {
             let Some(word) = self.follow_up_words.get(index).cloned() else {
                 return commands;
             };
+            // 问号不是词：与按键盘上的问号走同一条路，不记词频与接续
+            if matches!(word.as_str(), "？" | "?") {
+                let mark = self.punctuate('?');
+                return self.commit_symbol(&mark);
+            }
             let committed = self.engine.commit_follow_up(&word);
             self.refresh();
             self.offer_follow_ups(&committed);

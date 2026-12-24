@@ -200,7 +200,13 @@ impl InputSession {
         {
             return;
         }
-        let words = self.engine.follow_ups(FOLLOW_UP_COUNT);
+        let mut words = self.engine.follow_ups(FOLLOW_UP_COUNT);
+        if !self.plain_punctuation
+            && let Some(mark) = self.engine.follow_up_question_mark()
+        {
+            words.insert(0, mark.to_owned());
+            words.truncate(FOLLOW_UP_COUNT);
+        }
         if words.is_empty() {
             return;
         }

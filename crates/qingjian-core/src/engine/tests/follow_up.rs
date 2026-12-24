@@ -16,6 +16,7 @@ impl LanguageModel for FollowModel {
         let words: &[&str] = match previous {
             "开发" => &["，", "了", "开发区管委会", "者"],
             "了" => &["吧"],
+            "吗" => &["我", "你"],
             _ => &[],
         };
         words.iter().take(limit).map(|w| (*w).to_owned()).collect()
@@ -74,4 +75,36 @@ fn follow_ups_follow_traditional_output() {
     assert_eq!(engine.follow_ups(8), ["了", "者"]);
     assert_eq!(engine.commit_follow_up("了"), "了");
     assert_eq!(engine.follow_ups(8), ["吧"]);
+}
+
+#[test]
+fn long_words_fall_back_to_their_tail() {
+    let dict =
+        Dictionary::parse("你好吗\tni hao ma\t10000\n软件开发\truan jian kai fa\t9000\n").unwrap();
+    let mut engine = Engine::new(dict)
+        .with_language_model(Box::new(FollowModel))
+        .with_learner(Box::new(WordLearner::default()));
+    assert_eq!(commit_first(&mut engine, "nihaoma"), "你好吗");
+    assert_eq!(engine.follow_ups(8), ["我", "你"]);
+    assert_eq!(commit_first(&mut engine, "ruanjiankaifa"), "软件开发");
+    assert_eq!(engine.follow_ups(8), ["了", "者"]);
+}
+
+#[test]
+fn question_mark_follows_only_question_particles() {
+    let dict =
+        Dictionary::parse("你好吗\tni hao ma\t10000\n什么\tshen me\t9000\n呢\tne\t8000\n").unwrap();
+    let mut engine = Engine::new(dict).with_learner(Box::new(WordLearner::default()));
+    assert_eq!(engine.follow_up_question_mark(), None, "句首没有上文");
+    commit_first(&mut engine, "shenme");
+    assert_eq!(engine.follow_up_question_mark(), None);
+    commit_first(&mut engine, "ne");
+    assert_eq!(engine.follow_up_question_mark(), Some("？"));
+    commit_first(&mut engine, "nihaoma");
+    assert_eq!(engine.follow_up_question_mark(), Some("？"));
+    engine.set_full_width_punctuation(false);
+    assert_eq!(engine.follow_up_question_mark(), Some("?"));
+    // 问号上屏后上文断开，不再建议第二个
+    engine.punctuate('?');
+    assert_eq!(engine.follow_up_question_mark(), None);
 }
