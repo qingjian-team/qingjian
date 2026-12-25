@@ -51,6 +51,10 @@ pub const COMPLETIONS_BEFORE_PREFIXES: usize = 3;
 /// 第一二页就能逐字选（#769、#812）；长句的前缀词绝大多数凑不成话（`niyouhualema` 的 你邮、泥涌、尼永）。
 pub const WORDS_BEFORE_SINGLE_CHARS: usize = 6;
 
+/// 单字之前已经有 [`WORDS_BEFORE_SINGLE_CHARS`] 个词时，完整同音词（主词库里读音正好、没有纠错或模糊音的整词）还能排到这么多个：
+/// 用户打全了读音，想要的多半就在这几个里（`jushou` 的 句首 是第 7 个）；再多就把第一个单字挤到第一页末尾了。
+pub const EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS: usize = 7;
+
 /// 多音节输入时首音节的单字单独留这么多个（不和词一起预选）：简拼 `ss` 读得出几万个两字词，
 /// 合在一起按覆盖字母数预选会把单字全砍掉；几页够逐字选了。
 pub const FIRST_SYLLABLE_CHARS_KEPT: usize = 100;
@@ -189,7 +193,7 @@ fn defer_altered_chars(
 }
 
 /// 排好序之后按类别重排一次，各类内部保持 [`rank`] 的顺序。输入不止一个音节时：
-/// 1. 词，至多 [`WORDS_BEFORE_SINGLE_CHARS`] 个：先是盖住整段、读音就是敲的那几个音节的词（主词库的在前），再是至多
+/// 1. 词，至多 [`WORDS_BEFORE_SINGLE_CHARS`] 个（完整同音词至多 [`EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS`] 个）：先是盖住整段、读音就是敲的那几个音节的词（主词库的在前），再是至多
 ///    [`COMPLETIONS_BEFORE_PREFIXES`] 条猜测（比敲的多出音节的长词 `shishan` → 时尚潮流、把打完的末音节读成更长音节的词：
 ///    `shan` 读成 `shang` 的 事上；只在 `clean`，即输入有一种全是完整音节的切法时算猜测，末音节还没打完时 `jixub`
 ///    补全正是用户要往下打的，算作整词），最后是只盖住开头一段的主词库前缀词；
@@ -294,12 +298,24 @@ pub fn arrange(
     } else {
         usize::MAX
     };
-    let (front, rest): (Vec<_>, Vec<_>) = words.into_iter().partition(|(_, kept)| {
-        if *kept {
-            return true;
+    let exact_homophone = |item: &Scored<'_>| {
+        !item.split
+            && !item.hit.secondary
+            && !item.altered()
+            && item.coverage >= whole
+            && item.hit.exact
+            && item.full_last
+            && item.tone_cost == 0
+    };
+    let mut placed = 0;
+    let (front, rest): (Vec<_>, Vec<_>) = words.into_iter().partition(|(item, kept)| {
+        let fits = *kept
+            || budget > 0
+            || (placed < EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS && exact_homophone(item));
+        if !kept {
+            budget = budget.saturating_sub(1);
         }
-        let fits = budget > 0;
-        budget = budget.saturating_sub(1);
+        placed += usize::from(fits);
         fits
     });
     let (rest_whole, rest): (Vec<_>, Vec<_>) = rest

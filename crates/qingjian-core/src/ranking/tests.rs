@@ -523,3 +523,205 @@ fn unworded_clean_input_with_clean_prefix_does_not_let_split_prefix_jump_ahead()
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["前两", "前", "钱", "前两月"]);
 }
+
+#[test]
+fn seventh_place_before_single_chars_goes_to_an_exact_homophone() {
+    // 完整同音词再多，单字之前也是 7 个：多一个同音词不会让已经排进去的退出来；其余的紧跟在头一批单字之后
+    let single_chars: Vec<&str> = vec![
+        "据", "巨", "居", "聚", "举", "局", "剧", "具", "距", "句", "菊", "俱", "拒", "橘",
+    ];
+    for count in [6usize, 7, 8, 15] {
+        let word_names: Vec<String> = (1..=count).map(|i| format!("词{i}")).collect();
+        let mut items: Vec<Scored<'_>> = word_names
+            .iter()
+            .map(|name| candidate(name, 6, false))
+            .collect();
+        items.extend(single_chars.iter().map(|ch| candidate(ch, 2, false)));
+        arrange(
+            &mut items,
+            6,
+            6,
+            2,
+            true,
+            |_| false,
+            |_| SplitProximity::Far,
+        );
+        let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+        let expected_front = count.min(EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS);
+        assert_eq!(
+            texts.iter().position(|t| *t == "据"),
+            Some(expected_front),
+            "count={count}: {texts:?}"
+        );
+        assert_eq!(
+            &texts[expected_front..expected_front + SINGLE_CHARS_BEFORE_SPLIT],
+            &single_chars[..SINGLE_CHARS_BEFORE_SPLIT],
+            "count={count}: {texts:?}"
+        );
+        if count > expected_front {
+            let seventh = format!("词{}", expected_front + 1);
+            assert_eq!(
+                texts[expected_front + SINGLE_CHARS_BEFORE_SPLIT],
+                seventh,
+                "count={count}: {texts:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_exact_homophones_take_the_seventh_place() {
+    // 6 个完整同音主词库词 + 1 个模糊音词 + 1 个补充词库整词 + 2 条长词猜测：
+    // 第 7 个位置谁都不占
+    let single_chars = [
+        "据", "巨", "居", "聚", "举", "局", "剧", "具", "距", "句", "菊", "俱", "拒", "橘",
+    ];
+    let mut items: Vec<Scored<'_>> = ["举手", "巨兽", "聚首", "拒收", "据守", "沮授"]
+        .into_iter()
+        .map(|w| candidate(w, 6, false))
+        .collect();
+    items.push(Scored {
+        penalty: FUZZY_PENALTY,
+        ..candidate("模糊词", 6, false)
+    });
+    items.push(candidate("居首", 6, true));
+    items.push(Scored {
+        hit: hit("举手投足", "ju shou tou zu", 500, false),
+        ..candidate("举手投足", 6, false)
+    });
+    items.push(Scored {
+        hit: hit("举手之劳", "ju shou zhi lao", 400, false),
+        ..candidate("举手之劳", 6, false)
+    });
+    items.extend(single_chars.iter().map(|ch| candidate(ch, 2, false)));
+
+    arrange(
+        &mut items,
+        6,
+        6,
+        2,
+        true,
+        |_| false,
+        |_| SplitProximity::Far,
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    let (front, rest) = texts.split_at(WORDS_BEFORE_SINGLE_CHARS);
+    assert!(front.iter().all(|t| t.chars().count() == 2), "{texts:?}");
+    let (lead, rest) = rest.split_at(SINGLE_CHARS_BEFORE_SPLIT);
+    let (typed_lead, typed_rest) = single_chars.split_at(SINGLE_CHARS_BEFORE_SPLIT);
+    assert_eq!(lead, typed_lead, "{texts:?}");
+    // 其余的词都在头一批单字与其余单字之间
+    let expected: Vec<&str> = ["模糊词", "居首", "举手投足", "举手之劳"]
+        .into_iter()
+        .chain(typed_rest.iter().copied())
+        .collect();
+    assert_eq!(rest, expected, "{texts:?}");
+}
+
+#[test]
+fn first_page_moves_the_second_emoji_before_the_seventh_word() {
+    use crate::candidate::{Candidate, CandidateKind};
+
+    let make =
+        |text: &str, kind: CandidateKind, reading: Option<&str>, syllables: &[&str]| Candidate {
+            text: text.to_owned(),
+            kind,
+            syllables: syllables.iter().map(|s| (*s).to_owned()).collect(),
+            reading: reading.map(str::to_owned),
+            translation: None,
+            aux_code: None,
+            comment: None,
+            misreading: Vec::new(),
+        };
+    let word = |text: &str| make(text, CandidateKind::Chinese, None, &[]);
+    let emoji = |text: &str, reading: &str, syl: &[&str]| {
+        make(text, CandidateKind::Emoji, Some(reading), syl)
+    };
+
+    // 7 个没选过的词 + 2 个表情：挪走第 2 个表情，7 个词与第一个单字都留在第一页
+    let mut jushou = vec![
+        word("举手"),
+        emoji("🙋", "举手", &["ju", "shou"]),
+        emoji("🙋‍♀", "举手", &["ju", "shou"]),
+        word("巨兽"),
+        word("聚首"),
+        word("拒收"),
+        word("据守"),
+        word("沮授"),
+        word("句首"),
+        word("据"),
+        word("巨"),
+        word("居首"),
+    ];
+    keep_single_char_on_first_page(&mut jushou, true, |_| false);
+    let jushou_texts: Vec<&str> = jushou.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(
+        jushou_texts,
+        [
+            "举手",
+            "🙋",
+            "巨兽",
+            "聚首",
+            "拒收",
+            "据守",
+            "沮授",
+            "句首",
+            "据",
+            "巨",
+            "🙋‍♀",
+            "居首"
+        ]
+    );
+    let deferred = jushou.iter().find(|c| c.text == "🙋‍♀").unwrap();
+    assert_eq!(deferred.reading.as_deref(), Some("举手"));
+    assert_eq!(deferred.syllables, ["ju", "shou"]);
+
+    // 没选过的词只有 6 个：两个表情都留着，挪走离单字最近的词
+    let mut haode = vec![
+        word("好的"),
+        emoji("🫡", "好的", &["hao", "de"]),
+        emoji("👌", "好的", &["hao", "de"]),
+        word("好地"),
+        word("好得"),
+        word("好德"),
+        word("耗得"),
+        word("好的好的"),
+        word("好大"),
+        word("好"),
+    ];
+    keep_single_char_on_first_page(&mut haode, true, |c| c.text == "好的");
+    let haode_texts: Vec<&str> = haode.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(
+        haode_texts,
+        [
+            "好的",
+            "🫡",
+            "👌",
+            "好地",
+            "好得",
+            "好德",
+            "耗得",
+            "好的好的",
+            "好",
+            "好大"
+        ]
+    );
+}
+
+#[test]
+fn a_chosen_word_counts_toward_the_seventh_place() {
+    // 选过的词不占前 6 个名额，但排在前面的已经有 7 个词时，不再给完整同音词加位置
+    let names: Vec<String> = (1..=9).map(|i| format!("词{i}")).collect();
+    let mut items: Vec<Scored<'_>> = names.iter().map(|n| candidate(n, 6, false)).collect();
+    items.extend(["据", "巨"].map(|ch| candidate(ch, 2, false)));
+    arrange(
+        &mut items,
+        6,
+        6,
+        2,
+        true,
+        |item| item.hit.text == "词1",
+        |_| SplitProximity::Far,
+    );
+    assert_eq!(items[7].hit.text, "据");
+}
