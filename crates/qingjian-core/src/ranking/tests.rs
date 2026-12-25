@@ -205,7 +205,15 @@ fn a_few_words_then_single_chars_and_secondary_prefix_words_last() {
         candidate("日", 2, false),
         candidate("驲", 2, false),
     ];
-    arrange(&mut items, 5, 5, 2, true, |_| false, |_| false);
+    arrange(
+        &mut items,
+        5,
+        5,
+        2,
+        true,
+        |_| false,
+        |_| SplitProximity::Far,
+    );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(
         texts,
@@ -231,7 +239,15 @@ fn a_single_syllable_keeps_the_ranked_order() {
         candidate("尼", 2, true),
         candidate("妮", 2, false),
     ];
-    arrange(&mut items, 2, 2, 2, true, |_| false, |_| false);
+    arrange(
+        &mut items,
+        2,
+        2,
+        2,
+        true,
+        |_| false,
+        |_| SplitProximity::Far,
+    );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["你", "尼", "妮"]);
 }
@@ -254,7 +270,7 @@ fn a_single_syllable_puts_fuzzy_chars_after_the_first_typed_chars() {
         2,
         true,
         |item| item.hit.text == "知",
-        |_| false,
+        |_| SplitProximity::Far,
     );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     let mut expected = vec!["知"];
@@ -283,7 +299,7 @@ fn chosen_first_syllable_chars_stay_after_prefix_words_in_multi_syllable_input()
         2,
         true,
         |item| matches!(item.hit.text, "那就" | "那" | "拿"),
-        |_| false,
+        |_| SplitProximity::Far,
     );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["那就", "那就只能", "那", "拿", "哪", "纳", "娜"]);
@@ -323,7 +339,7 @@ fn split_prefix_with_prior_choice_stays_in_split_behind_whole_secondary_and_sing
         4,
         true,
         |item| matches!(item.hit.text, "乖哦" | "个" | "给"),
-        |_| false,
+        |_| SplitProximity::Far,
     );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(
@@ -353,7 +369,7 @@ fn split_whole_word_with_prior_choice_remains_promoted() {
         3,
         true,
         |item| item.hit.text == "是啥呢",
-        |_| false,
+        |_| SplitProximity::Far,
     );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["石山", "是啥呢", "是"]);
@@ -378,7 +394,7 @@ fn shorter_alternate_first_syllable_single_char_stays_in_singles() {
         4,
         true,
         |item| item.hit.text == "反",
-        |_| false,
+        |_| SplitProximity::Far,
     );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["方案", "反感", "方", "放", "反", "凡"]);
@@ -401,7 +417,109 @@ fn first_syllable_single_char_from_split_reading_stays_in_singles() {
             ..candidate("米", 2, false)
         },
     ];
-    arrange(&mut items, 7, 7, 4, true, |_| false, |_| false);
+    arrange(
+        &mut items,
+        7,
+        7,
+        4,
+        true,
+        |_| false,
+        |_| SplitProximity::Far,
+    );
     let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
     assert_eq!(texts, ["明天", "命题", "明", "名", "米"]);
+}
+
+#[test]
+fn unworded_clean_input_isolates_split_prefixes_and_keeps_at_most_one_near_whole_fallback() {
+    // 无原样整词、无可靠原样多字前缀的完整输入（`yanpai` 模型）：
+    // 主词库 `NearWhole` 拆读前缀至多留 1 个在单字前兜底，其余近的排在头一批单字之后，远的排在全部单字之后
+    let split_prefix = |text, coverage, secondary| Scored {
+        hit: Match {
+            secondary,
+            ..hit(text, "", 100, false)
+        },
+        full_last: true,
+        coverage,
+        abbreviated: 0,
+        weight: 0,
+        penalty: 0.0,
+        tone_cost: 0,
+        split: true,
+    };
+    let mut items = vec![
+        // 补充词库的 NearWhole 拆读前缀不触发单字前兜底
+        split_prefix("补兜", 4, true),
+        split_prefix("研判", 4, false),
+        split_prefix("眼皮", 4, false),
+        split_prefix("议案", 3, false),
+    ];
+    let chars = [
+        "严", "颜", "演", "燕", "言", "眼", "沿", "研", "烟", "岩", "验",
+    ];
+    items.extend(chars.iter().map(|t| candidate(t, 3, false)));
+    arrange(
+        &mut items,
+        6,
+        6,
+        3,
+        true,
+        |_| false,
+        |item| match item.hit.text {
+            "补兜" | "研判" | "眼皮" => SplitProximity::NearWhole,
+            _ => SplitProximity::Far,
+        },
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts[0], "研判");
+    assert_eq!(&texts[1..10], &chars[..SINGLE_CHARS_BEFORE_SPLIT]);
+    assert_eq!(&texts[10..], ["补兜", "眼皮", "岩", "验", "议案"]);
+}
+
+#[test]
+fn unworded_clean_input_with_clean_prefix_does_not_let_split_prefix_jump_ahead() {
+    // 已有可靠原样多字前缀（`qianliangye` 的 前两）时，拆读近似前缀（前两月）不抢到 前两 或单字前面
+    let split_prefix = Scored {
+        hit: hit("前两月", "qian liang yue", 47, false),
+        full_last: true,
+        coverage: 10,
+        abbreviated: 0,
+        weight: 0,
+        penalty: 0.0,
+        tone_cost: 0,
+        split: true,
+    };
+    let clean_prefix = Scored {
+        hit: hit("前两", "qian liang", 5000, false),
+        full_last: true,
+        coverage: 9,
+        abbreviated: 0,
+        weight: 0,
+        penalty: 0.0,
+        tone_cost: 0,
+        split: false,
+    };
+    let mut items = vec![
+        split_prefix,
+        clean_prefix,
+        candidate("前", 4, false),
+        candidate("钱", 4, false),
+    ];
+    arrange(
+        &mut items,
+        11,
+        11,
+        4,
+        true,
+        |_| false,
+        |item| {
+            if item.hit.text == "前两月" {
+                SplitProximity::NearWhole
+            } else {
+                SplitProximity::Far
+            }
+        },
+    );
+    let texts: Vec<&str> = items.iter().map(|s| s.hit.text).collect();
+    assert_eq!(texts, ["前两", "前", "钱", "前两月"]);
 }
