@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use bamboo_slip::taffy::{Dimension, NodeId, Style};
+use bamboo_slip::taffy::{Dimension, JustifyContent, LengthPercentageAuto, NodeId, Style};
 
 use super::layout_style;
 use super::{Builder, Context};
@@ -56,7 +56,13 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                self.scene.node(style, visual, &[])?
+                match bind.as_deref().and_then(|bind| ctx.sized_for(bind)) {
+                    Some(widest) => {
+                        let width = self.text.measure(widest, &text_style).width;
+                        self.reserved(style, visual, width)?
+                    }
+                    None => self.scene.node(style, visual, &[])?,
+                }
             }
             NodeKind::Icon { icon, size, color } => {
                 let size = size * self.scale;
@@ -147,6 +153,20 @@ impl Builder<'_> {
         };
         self.apply_layer(node, layout, ctx, true);
         Ok(Some(node))
+    }
+
+    /// 至少 `width` 像素宽的一格，内容居中。
+    fn reserved(
+        &mut self,
+        mut style: Style,
+        visual: Visual,
+        width: f32,
+    ) -> Result<NodeId, RenderError> {
+        let content = self.scene.node(Style::default(), visual, &[])?;
+        style.min_size.width = LengthPercentageAuto::length(width);
+        style.justify_content = JustifyContent::CENTER;
+        let style = layout_style::flex(style, Direction::Row);
+        self.scene.node(style, Visual::Group, &[content])
     }
 
     /// 拼音各段 + 行尾留出光标宽度；光标绝对定位在光标前文字的宽度处，最后画、压在字形上。

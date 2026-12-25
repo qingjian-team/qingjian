@@ -118,7 +118,7 @@ If the 中 / 英 indicator on the taskbar is easy to miss, you can open a floati
 
 | Cell | Shows | Click to |
 | --- | --- | --- |
-| `中` / `注` / `英` | The current mode (注 for Dachen Zhuyin; double pinyin and Wubi show something like 中 · 小鹤双拼) | Switch Chinese / English; always 中 when English mode is off |
+| `中` / `注` / `英` / `越` | The current mode (注 for Dachen Zhuyin, 越 for [Vietnamese](vietnamese.md)) | Switch Chinese / English; always 中 when English mode is off |
 | `，。` / `,.` | Whether punctuation is full-width or half-width in the current mode; Chinese and English each keep their own | Switch full-width / half-width for the current mode |
 | `符` | | Open the [symbol panel](punctuation.md#Symbol-panel) |
 | ⚙ | | Open Settings |

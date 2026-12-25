@@ -44,7 +44,7 @@ fn status_tree_cells_and_mode() {
     let mut renderer = Renderer::new(library);
     let theme = theme();
     let cells = [
-        StatusCell::text("中 · 小鹤", true),
+        StatusCell::text("中", true),
         StatusCell::text(",.", false),
         StatusCell::Gear,
     ];
@@ -90,6 +90,41 @@ fn status_tree_cells_and_mode() {
         english.rendered.pixmap.data(),
         chinese.rendered.pixmap.data()
     );
+}
+
+/// 切中 / 英、全角 / 半角时状态条长度与各格边界不变：固定排法、内置主题与节点树都一样。
+#[test]
+fn switching_mode_or_punctuation_keeps_the_length() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let cells = |input: &str, punctuation: &str, active: bool| {
+        [
+            StatusCell::text(input, true),
+            StatusCell::text(punctuation, active).sized_for("，。"),
+            StatusCell::text("符", false),
+            StatusCell::Gear,
+        ]
+    };
+    let mut themes = vec![("tree", theme())];
+    for id in ["qingjian", "sakura", "dafeiyu", "miku", "bocchi"] {
+        themes.push((id, Theme::builtin(id, false).unwrap()));
+    }
+    for (id, theme) in themes {
+        for scale in [1.0, 1.5, 2.0] {
+            let mut edges = |cells: [StatusCell; 4]| {
+                renderer
+                    .render_status(&cells, &Mode::default(), &theme, scale)
+                    .unwrap()
+                    .cell_edges
+            };
+            let chinese = edges(cells("中", "，。", true));
+            assert_eq!(chinese, edges(cells("英", ",.", false)), "{id} {scale}");
+            assert_eq!(chinese, edges(cells("越", ",.", false)), "{id} {scale}");
+        }
+    }
 }
 
 /// 设置里调大候选字号，状态条不跟着变：和不调字号画出来一模一样。

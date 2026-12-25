@@ -8,7 +8,7 @@ Custom schemes go in the `schemes` folder of the [data folder](data-files.md#Dat
 The subfolder must contain a `scheme.toml`; a folder without one isn't a scheme. The following fields are common to all kinds of scheme and can all be omitted; when sharing a scheme, fill them in so others know whose it is and whether they may redistribute it:
 
 ```toml
-name = "My scheme"     # The name shown in Settings and the status bar; defaults to the folder name
+name = "My scheme"     # The name shown in Settings; defaults to the folder name
 author = "Someone"
 version = "1.0"
 description = "A sentence or two about what this scheme is"

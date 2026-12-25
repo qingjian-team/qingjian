@@ -107,7 +107,7 @@ fn the_slot_loads_a_custom_layout_and_falls_back_to_full_pinyin() {
     config.general.scheme = "mine".to_owned();
     slot.apply(&mut engine, &config, Some(&user), None);
     assert_eq!(engine.shuangpin().unwrap().key(), "mine");
-    assert_eq!(slot.scheme_label(Scheme::Custom), "我的小鹤");
+    assert_eq!(slot.scheme_name(Scheme::Custom), "我的小鹤");
 
     config.general.scheme = "xiaohe".to_owned();
     slot.apply(&mut engine, &config, Some(&user), None);

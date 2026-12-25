@@ -253,10 +253,9 @@ impl RecordingStatus {
 
 impl StatusSink for RecordingStatus {
     fn show_status(&self, view: StatusView) {
-        let label = match (view.mode.input.as_str(), view.scheme) {
-            ("中", _) if view.zhuyin => "注".to_owned(),
-            ("中", Some(scheme)) => format!("中 · {scheme}"),
-            (input, _) => input.to_owned(),
+        let label = match view.mode.input.as_str() {
+            "中" if view.zhuyin => "注".to_owned(),
+            input => input.to_owned(),
         };
         self.0.lock().unwrap().push(Some(label));
     }

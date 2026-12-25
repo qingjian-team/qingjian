@@ -9,6 +9,9 @@ use super::placement::StatusAction;
 pub(super) struct CellSpec {
     pub(super) text: String,
 
+    /// 宽度至少够放这段文字：换文字时状态条长度不变，内容居中。
+    pub(super) sized_for: Option<&'static str>,
+
     pub(super) font: HFONT,
 
     pub(super) color: COLORREF,

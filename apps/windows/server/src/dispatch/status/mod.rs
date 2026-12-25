@@ -209,8 +209,6 @@ impl Router {
                 self.status.show_status(StatusView {
                     english,
                     zhuyin: self.config.scheme == Scheme::Zhuyin,
-                    scheme: Some(self.scheme_slot.scheme_label(self.config.scheme))
-                        .filter(|label| !label.is_empty()),
                     full_width: self.full_width_for(english),
                     appearance: self.config.appearance,
                     anchor: self.config.status_pos,

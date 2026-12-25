@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// `[status_bar]` 分节：桌面上常驻、可拖动的悬浮状态条（显示当前中 / 英，可选双拼方案）。
+/// `[status_bar]` 分节：桌面上常驻、可拖动的悬浮状态条（显示当前中 / 英）。
 /// 与任务栏的中 / 英指示器（语言栏按钮）并存，各是一条。位置记在这里，重启后回到原处。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

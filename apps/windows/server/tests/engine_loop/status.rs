@@ -115,7 +115,7 @@ fn status_bar_and_mode_sync_show_vietnamese() {
 }
 
 #[test]
-fn status_bar_shows_shuangpin_scheme_in_chinese() {
+fn status_bar_shows_only_the_mode_with_a_shuangpin_scheme() {
     let config = RouterConfig {
         status_enabled: true,
         scheme: Scheme::Shuangpin(ShuangpinScheme::Xiaohe),
@@ -131,7 +131,7 @@ fn status_bar_shows_shuangpin_scheme_in_chinese() {
         vietnamese: false,
     });
 
-    assert_eq!(recorder.calls(), vec![Some("中 · 小鹤双拼".to_owned())]);
+    assert_eq!(recorder.calls(), vec![Some("中".to_owned())]);
 }
 
 #[test]
