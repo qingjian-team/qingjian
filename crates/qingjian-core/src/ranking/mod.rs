@@ -25,7 +25,7 @@ mod split_proximity;
 
 use std::collections::HashSet;
 
-pub use first_page::{FIRST_SINGLE_CHAR_BY, keep_single_char_on_first_page};
+pub use first_page::{FIRST_SINGLE_CHAR_BY, insert_circled_number, keep_single_char_on_first_page};
 pub use scored::{PreselectKey, Scored, SortKey};
 pub use single_chars::keep_only_single_chars;
 pub use split_proximity::SplitProximity;

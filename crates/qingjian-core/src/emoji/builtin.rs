@@ -39,7 +39,9 @@ mod tests {
     fn built_in_tables_parse() {
         assert!(emoji_supplement().lookup("笑死").any(|e| e == "🤣"));
         assert_eq!(KAOMOJI.lookup("哭").next(), Some("(T_T)"));
-        assert!(SYMBOLS.lookup("alpha").eq(["α", "Α"]));
+        assert!(SYMBOLS.lookup("delta").eq(["δ", "Δ"]));
+        // 与拉丁字母同形的大写不收
+        assert!(SYMBOLS.lookup("alpha").eq(["α"]));
         assert!(SYMBOLS.lookup("约等于").eq(["≈"]));
     }
 

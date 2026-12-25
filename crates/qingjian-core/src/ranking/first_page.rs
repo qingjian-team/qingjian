@@ -75,6 +75,51 @@ fn extra_attached_emoji(prefix: &[Candidate]) -> Option<usize> {
     })
 }
 
+/// 一到十配的带圈数字，见 [`insert_circled_number`]。
+const CIRCLED_NUMBERS: [(&str, &str); 10] = [
+    ("一", "①"),
+    ("二", "②"),
+    ("三", "③"),
+    ("四", "④"),
+    ("五", "⑤"),
+    ("六", "⑥"),
+    ("七", "⑦"),
+    ("八", "⑧"),
+    ("九", "⑨"),
+    ("十", "⑩"),
+];
+
+/// 单打 `yi`、`er` 这类音节时，第一页有「一」「二」就把 ①、② 放在第一页最后一个（第 [`FIRST_SINGLE_CHAR_BY`] 位）。
+/// 数字的读音打得太勤，像别的符号那样紧跟在字后面会把「以」「已」挤开（#1342）。
+pub fn insert_circled_number(items: &mut Vec<Candidate>) {
+    let slot = FIRST_SINGLE_CHAR_BY - 1;
+    let Some((number, symbol)) = items
+        .iter()
+        .take(slot)
+        .filter(|c| c.kind == CandidateKind::Chinese)
+        .find_map(|c| {
+            let (_, symbol) = CIRCLED_NUMBERS.iter().find(|(text, _)| *text == c.text)?;
+            Some((c.clone(), *symbol))
+        })
+    else {
+        return;
+    };
+    if items.iter().any(|c| c.text == symbol) {
+        return;
+    }
+    let circled = Candidate {
+        text: symbol.to_owned(),
+        kind: CandidateKind::Symbol,
+        syllables: number.syllables,
+        reading: Some(number.text),
+        translation: None,
+        aux_code: None,
+        comment: None,
+        misreading: Vec::new(),
+    };
+    items.insert(slot.min(items.len()), circled);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
