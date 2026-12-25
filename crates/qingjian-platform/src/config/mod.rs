@@ -88,7 +88,7 @@ pub use phrases::{
 };
 pub use preedit_mode::PreeditMode;
 pub use quick_select::QuickSelectKeys;
-pub use scheme::{Scheme, scheme_label, scheme_name};
+pub use scheme::{Scheme, scheme_name};
 pub use shift_letter::ShiftLetter;
 pub use shortcut::ShortcutConfig;
 pub use status_bar::StatusBarConfig;
@@ -558,7 +558,7 @@ sentence = true
 vocabulary_translation = true
 
 [status_bar]
-# 桌面上常驻、可拖动的悬浮状态条（Windows）：「中 / 英」格点一下切换模式（开着双拼时还显示方案名）、「，。」格切全角 / 半角标点、齿轮打开设置。
+# 桌面上常驻、可拖动的悬浮状态条（Windows）：「中 / 英」格点一下切换模式、「，。」格切全角 / 半角标点、齿轮打开设置。
 # 只在当前输入法是青简时显示；与任务栏的中 / 英指示器并存
 # 默认关；开着时可以拖到任意位置，拖到哪下次还在哪（拖动结束时把位置写进下面的 x / y，不用手填）
 enabled = false

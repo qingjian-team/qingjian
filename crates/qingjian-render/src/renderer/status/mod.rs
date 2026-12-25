@@ -140,11 +140,18 @@ impl Renderer {
     /// 一格内容的宽度（像素，不含内边距）。
     fn status_cell_width(&mut self, cell: &StatusCell, m: &Metrics) -> f32 {
         match cell {
-            StatusCell::Text { text, emphasized } => {
-                self.stage
-                    .text()
-                    .measure(text, &m.text_style(*emphasized))
-                    .width
+            StatusCell::Text {
+                text,
+                emphasized,
+                sized_for,
+            } => {
+                let style = m.text_style(*emphasized);
+                let engine = self.stage.text();
+                let width = engine.measure(text, &style).width;
+                match sized_for {
+                    Some(widest) => width.max(engine.measure(widest, &style).width),
+                    None => width,
+                }
             }
             StatusCell::Gear => m.px(m.theme.file().status.gear_size),
         }
@@ -181,7 +188,9 @@ fn status_cell(
         children.push(scene.node(style, visual, &[])?);
     }
     let (content_style, content) = match cell {
-        StatusCell::Text { text, emphasized } => (
+        StatusCell::Text {
+            text, emphasized, ..
+        } => (
             Style::default(),
             Visual::Text {
                 text: text.clone(),
@@ -235,7 +244,7 @@ mod tests {
         };
         let mut renderer = Renderer::new(library);
         let cells = [
-            StatusCell::text("中 · 小鹤", true),
+            StatusCell::text("中", true),
             StatusCell::text(",.", false),
             StatusCell::Gear,
         ];

@@ -136,6 +136,14 @@ impl<'a> Context<'a> {
         }
     }
 
+    /// 状态条的格子要求按哪段文字留宽度（[`StatusCell::sized_for`]），只对绑定 `text` 的文字生效。
+    pub(super) fn sized_for(&self, name: &str) -> Option<&'a str> {
+        match self.cell?.cell {
+            StatusCell::Text { sized_for, .. } if name == "text" => sized_for.as_deref(),
+            _ => None,
+        }
+    }
+
     /// 文字绑定。
     pub(super) fn text(&self, name: &str) -> Option<&'a str> {
         if let Some(CellContext {

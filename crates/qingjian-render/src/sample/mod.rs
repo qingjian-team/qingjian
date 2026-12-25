@@ -99,7 +99,7 @@ pub fn annotated(index: usize, text: &str, annotation: &[(&str, Tone)], cloud: b
 /// Windows 悬浮状态条的四格，与 Server 的 `status_cells` 同序：模式、标点、符号面板、齿轮。
 pub fn status_cells() -> Vec<StatusCell> {
     vec![
-        StatusCell::text("中 · 小鹤", true),
+        StatusCell::text("中", true),
         StatusCell::text("，。", true),
         StatusCell::text("符", false),
         StatusCell::Gear,

@@ -12,7 +12,7 @@ use qingjian_core::Engine;
 use super::PreparedScheme;
 use crate::code_schemes::{self, CodeSchemeEntry};
 use crate::shuangpin_schemes::{self, ShuangpinSchemeEntry};
-use crate::{Config, DictionariesConfig, Scheme, scheme_label, scheme_name};
+use crate::{Config, DictionariesConfig, Scheme, scheme_name};
 
 /// 码表与各本形码词库的修改时间与长度：都没变就当没改。
 type Stamp = Vec<(Option<SystemTime>, u64)>;
@@ -157,11 +157,6 @@ impl SchemeSlot {
     /// 装上的形码方案的名字。
     pub fn code_label(&self) -> Option<&str> {
         self.code.as_ref().map(|(entry, _)| entry.label.as_str())
-    }
-
-    /// 状态条上的方案名，见 [`scheme_label`]。
-    pub fn scheme_label(&self, pinyin: Scheme) -> String {
-        scheme_label(pinyin, self.shuangpin_label(), self.code_label())
     }
 
     /// 主题显示的方案名，见 [`scheme_name`]。

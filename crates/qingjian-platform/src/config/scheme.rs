@@ -100,32 +100,18 @@ impl Scheme {
     }
 }
 
-/// 状态条上显示的方案名，形码在前（与候选顺序一致）；全拼且不开形码时为空串。
-/// 全拼只在同时开着形码时才写出来——单开全拼是缺省，标它没意义。
+/// 主题显示的方案名，形码在前（与候选顺序一致），总有内容；拼音关着时只写形码。
 /// `shuangpin` 是装上的用户双拼方案的名字（[`Scheme::Custom`] 没装上时按全拼算，与引擎一致），
 /// `code` 是形码方案的名字（[`crate::code_schemes::CodeSchemeEntry::label`]）。
 ///
 /// 做成跟 [`Scheme`] 与装上的方案一起算的自由函数，而不是存进 `RouterConfig`：
-/// 存下来的话它会与那几项冗余、手搓配置的地方就会漂移（测试正是这么发现的）。
-pub fn scheme_label(pinyin: Scheme, shuangpin: Option<&str>, code: Option<&str>) -> String {
-    let (pinyin, pinyin_label) = pinyin_side(pinyin, shuangpin);
-    let mut parts: Vec<&str> = Vec::new();
-    if let Some(code) = code {
-        parts.push(code);
-    }
-    if pinyin.is_on() && (code.is_some() || pinyin != Scheme::Pinyin) {
-        parts.push(pinyin_label);
-    }
-    parts.join(" + ")
-}
-
-/// 主题显示的方案名：同 [`scheme_label`]，只是单开全拼时也写出「全拼」（主题要一个总有内容的名字）。
+/// 存下来会与那几项冗余，手搓配置的地方就会漂移。
 pub fn scheme_name(pinyin: Scheme, shuangpin: Option<&str>, code: Option<&str>) -> String {
-    let label = scheme_label(pinyin, shuangpin, code);
-    if label.is_empty() {
-        pinyin_side(pinyin, shuangpin).1.to_owned()
-    } else {
-        label
+    let (pinyin, pinyin_label) = pinyin_side(pinyin, shuangpin);
+    match code {
+        Some(code) if pinyin.is_on() => format!("{code} + {pinyin_label}"),
+        Some(code) => code.to_owned(),
+        None => pinyin_label.to_owned(),
     }
 }
 
@@ -178,12 +164,7 @@ mod tests {
             scheme_name(Scheme::Custom, Some("我的双拼"), None),
             "我的双拼"
         );
-        assert_eq!(
-            scheme_label(Scheme::Custom, Some("我的双拼"), None),
-            "我的双拼"
-        );
         assert_eq!(scheme_name(Scheme::Custom, None, None), tr("scheme.pinyin"));
-        assert_eq!(scheme_label(Scheme::Custom, None, None), "");
     }
 
     #[test]

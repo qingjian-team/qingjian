@@ -90,6 +90,9 @@ const ACTIONS: [StatusAction; 4] = [
     StatusAction::OpenSettings,
 ];
 
+/// 标点格在全角时的字，也是这一格最宽的样子。
+const FULL_WIDTH_TEXT: &str = "，。";
+
 /// 打开符号面板那一格的字。
 const PANEL_TEXT: &str = "符";
 
@@ -187,12 +190,20 @@ impl StatusBar {
         }
     }
 
-    /// 模式格的文字：中 / 英 / 越；中文开着双拼等方案时跟方案名，大千注音格子放不下「中 · 大千注音」，缩写成「注」。
+    /// 模式格的文字：中 / 英 / 越，中文开着大千注音时是「注」。总是一个字，切换时状态条长度不变。
     fn mode_text(view: &StatusView) -> String {
-        match (view.mode.input.as_str(), &view.scheme) {
-            ("中", _) if view.zhuyin => "注".to_owned(),
-            ("中", Some(scheme)) => format!("中 · {scheme}"),
-            (input, _) => input.to_owned(),
+        match view.mode.input.as_str() {
+            "中" if view.zhuyin => "注".to_owned(),
+            input => input.to_owned(),
+        }
+    }
+
+    /// 标点格的文字：当前模式下标点是全角还是半角。
+    fn punctuation_text(view: &StatusView) -> &'static str {
+        if view.full_width {
+            FULL_WIDTH_TEXT
+        } else {
+            ",."
         }
     }
 
@@ -200,7 +211,8 @@ impl StatusBar {
     fn status_cells(view: &StatusView) -> Vec<StatusCell> {
         vec![
             StatusCell::text(Self::mode_text(view), true),
-            StatusCell::text(if view.full_width { "，。" } else { ",." }, view.full_width),
+            StatusCell::text(Self::punctuation_text(view), view.full_width)
+                .sized_for(FULL_WIDTH_TEXT),
             StatusCell::text(PANEL_TEXT, false),
             StatusCell::Gear,
         ]
@@ -216,12 +228,14 @@ impl StatusBar {
         vec![
             CellSpec {
                 text: Self::mode_text(view),
+                sized_for: None,
                 font: theme.text_font,
                 color: theme.cloud_color,
                 action: StatusAction::ToggleMode,
             },
             CellSpec {
-                text: if punctuation_active { "，。" } else { ",." }.to_owned(),
+                text: Self::punctuation_text(view).to_owned(),
+                sized_for: Some(FULL_WIDTH_TEXT),
                 font: theme.text_font,
                 color: if punctuation_active {
                     theme.cloud_color
@@ -232,12 +246,14 @@ impl StatusBar {
             },
             CellSpec {
                 text: PANEL_TEXT.to_owned(),
+                sized_for: None,
                 font: theme.text_font,
                 color: theme.gloss_color,
                 action: StatusAction::OpenSymbolPanel,
             },
             CellSpec {
                 text: "\u{2699}".to_owned(),
+                sized_for: None,
                 font: theme.symbol_font,
                 color: theme.gloss_color,
                 action: StatusAction::OpenSettings,
@@ -322,12 +338,20 @@ impl StatusBar {
             .iter()
             .map(|cell| view::measure(hdc, cell.font, &cell.text))
             .collect();
+        let reserved: Vec<i32> = cells
+            .iter()
+            .map(|cell| {
+                cell.sized_for
+                    .map_or(0, |widest| view::measure(hdc, cell.font, widest).cx)
+            })
+            .collect();
         unsafe { ReleaseDC(Some(self.hwnd), hdc) };
         let line = sizes.iter().map(|size| size.cy).max().unwrap_or(0);
         // 每格：左右各一个 padding；格间一条细线。
         let widths: Vec<i32> = sizes
             .iter()
-            .map(|size| size.cx + theme.padding * 2)
+            .zip(&reserved)
+            .map(|(size, reserved)| size.cx.max(*reserved) + theme.padding * 2)
             .collect();
         let content = (widths.iter().sum::<i32>(), line + theme.padding);
         if content.0 <= 0 || content.1 <= 0 || cells.is_empty() {
