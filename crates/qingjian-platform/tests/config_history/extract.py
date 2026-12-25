@@ -8,7 +8,11 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PATHS = ('crates/qingjian-platform/src/config/mod.rs', 'crates/qingjian-platform/src/config.rs')
+PATHS = (
+    'crates/qingjian-platform/src/config/template.rs',
+    'crates/qingjian-platform/src/config/mod.rs',
+    'crates/qingjian-platform/src/config.rs',
+)
 
 
 def source(commit):
