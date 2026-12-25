@@ -465,6 +465,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         })
     }
 
@@ -672,6 +673,7 @@ impl Engine {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             });
         }
         (out, deferred_lead_word)

@@ -173,6 +173,7 @@ impl Engine {
                             translation: None,
                             aux_code,
                             comment: None,
+                            misreading: Vec::new(),
                         }
                     })
                 })
@@ -368,6 +369,7 @@ impl Engine {
                             translation: None,
                             aux_code,
                             comment: None,
+                            misreading: Vec::new(),
                         },
                         consumed,
                     ));

@@ -30,6 +30,7 @@ mod gestures;
 mod held;
 mod learning;
 mod lookup;
+mod misreading;
 mod nine_key;
 mod nine_key_typo;
 mod p2c_placement;

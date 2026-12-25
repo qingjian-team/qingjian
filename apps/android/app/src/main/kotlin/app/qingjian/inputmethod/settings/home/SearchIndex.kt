@@ -40,6 +40,7 @@ object SearchIndex {
             InputSettingsActivity::class.java, R.string.page_input,
             R.string.section_layout to null,
             R.string.spelling_correction_title to R.string.spelling_correction_note,
+            R.string.misreading_correction_title to R.string.misreading_correction_note,
             R.string.zero_initial_abbreviation_title to R.string.zero_initial_abbreviation_note,
             R.string.hold_selections_title to R.string.hold_selections_note,
             R.string.fuzzy_title to R.string.fuzzy_note,

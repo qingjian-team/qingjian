@@ -308,6 +308,8 @@ impl Engine {
                 &mut items,
                 &Extras {
                     segmentations: &parsed.segmentations,
+                    raw_segmentations: &parsed.raw_segmentations,
+                    raw_tail_empty: parsed.raw_tail_empty,
                     keys,
                     decoded: parsed.decoded().is_some(),
                     inner_unlikely: parsed.inner_unlikely,

@@ -154,6 +154,7 @@ impl Engine {
         // 以词定字（`picked_char`）是从首位词里挑字，不算跳过首位。
         let mut skipped_penalty = None;
         if !picked_char
+            && !candidate.is_misreading()
             && let Some(lead) = skipped_lead.as_deref()
             && matches!(
                 candidate.kind,
@@ -210,6 +211,10 @@ impl Engine {
         let chaizi_learned =
             candidate.kind == CandidateKind::Shortcut && !candidate.syllables.is_empty();
         let (consumed, input) = match candidate.kind {
+            CandidateKind::Chinese if candidate.is_misreading() => {
+                // 错音容错候选绝不写入个人词频 / 选择记忆 / 简拼反哺 / 敲错表，避免错读被学成永久首选
+                self.whole_scope()
+            }
             CandidateKind::Chinese => {
                 self.learner.record(candidate);
                 let (consumed, input) = self.consumed_by(candidate);
@@ -407,6 +412,10 @@ impl Engine {
                     buffer_left,
                 );
             }
+            CandidateKind::Chinese if candidate.is_misreading() => {
+                // 不把错音音节送进上下文链，避免 `finish_buffer` 用错音合成用户词
+                self.chain.reset();
+            }
             CandidateKind::Chinese | CandidateKind::Cloud => {
                 let explicit = self.learner.weight(&candidate.text) > 0;
                 self.record_word(
@@ -495,10 +504,11 @@ impl Engine {
         // 统一记入 `user-choices`（同键串下记住纠偏选择，退格撤销时一并撤回）；默认上屏的首选整句不写 `user-choices`，
         // 避免误按空格发出的错整句（如 版本好 / 开发这）反过来挡住用户后续手选的正确整词或备选整句
         let mut recorded_choice = chaizi_learned
-            || matches!(
-                candidate.kind,
-                CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
-            );
+            || (!candidate.is_misreading()
+                && matches!(
+                    candidate.kind,
+                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
+                ));
         let max_choice_chars = if candidate.text.bytes().any(|b| b.is_ascii_alphabetic()) {
             BUFFER_PHRASE_MAX_CHARS
         } else {
@@ -523,14 +533,15 @@ impl Engine {
         self.note_text(&candidate.text);
         let learned = chaizi_learned
             || phrase.is_some()
-            || matches!(
-                candidate.kind,
-                CandidateKind::Chinese
-                    | CandidateKind::Code
-                    | CandidateKind::Cloud
-                    | CandidateKind::Sentence
-                    | CandidateKind::Generated
-            );
+            || (!candidate.is_misreading()
+                && matches!(
+                    candidate.kind,
+                    CandidateKind::Chinese
+                        | CandidateKind::Code
+                        | CandidateKind::Cloud
+                        | CandidateKind::Sentence
+                        | CandidateKind::Generated
+                ));
         // 自动空格补在上屏文本里，退格撤销按补过空格的字数数；自定义短语与快捷候选是用户 / 规则给定的原文，不改
         let verbatim = matches!(
             candidate.kind,

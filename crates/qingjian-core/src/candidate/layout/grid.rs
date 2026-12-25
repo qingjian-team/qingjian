@@ -183,6 +183,7 @@ mod tests {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             })
             .collect();
         CandidateLayout::new(candidates, page_size, 0)
@@ -251,6 +252,7 @@ mod tests {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             })
             .collect();
         // 第二行第一列有个三字词：哪怕不在视口里，第一列也按它留宽

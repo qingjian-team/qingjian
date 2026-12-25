@@ -21,6 +21,9 @@ pub(super) struct ParsedPhonetic {
     pub head_wins: bool,
     pub shuangpin_head_decoded: Option<EngineDecoded>,
     pub segmentations: Vec<Segmentation>,
+    /// 拼写纠错生效前原本完整覆盖输入的切分（供错音表按原读音查词，避免被拼写纠错吞掉）。
+    pub raw_segmentations: Vec<Segmentation>,
+    pub raw_tail_empty: bool,
     pub tail: String,
     pub sources: Vec<usize>,
     pub inner_unlikely: bool,
@@ -239,11 +242,25 @@ impl Engine {
         } else {
             None
         };
-        let (mut segmentations, tail, mut sources): (Vec<Segmentation>, String, Vec<usize>) =
-            match &correction {
-                Some(c) => (vec![c.segmentation.clone()], String::new(), vec![0]),
-                None => (segmentations, tail.to_owned(), sources),
-            };
+        let raw_tail_empty = tail.is_empty();
+        let (raw_segmentations, mut segmentations, tail, mut sources): (
+            Vec<Segmentation>,
+            Vec<Segmentation>,
+            String,
+            Vec<usize>,
+        ) = match &correction {
+            Some(c) => (
+                if raw_tail_empty {
+                    segmentations
+                } else {
+                    Vec::new()
+                },
+                vec![c.segmentation.clone()],
+                String::new(),
+                vec![0],
+            ),
+            None => (Vec::new(), segmentations, tail.to_owned(), sources),
+        };
         // 混输时同一段键有多条读法，切分的全拼长度在不同读法之间不可比（双拼展开与全拼不一定同长），
         // 覆盖量一律换算成敲了多少键来比；非混输（以及英文尾胜出或纠错生效时）仍是字母数
         let mixed_readings =
@@ -299,6 +316,8 @@ impl Engine {
             head_wins,
             shuangpin_head_decoded,
             segmentations,
+            raw_segmentations,
+            raw_tail_empty,
             tail,
             sources,
             inner_unlikely,

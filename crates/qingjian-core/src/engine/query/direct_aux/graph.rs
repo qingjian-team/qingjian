@@ -456,6 +456,7 @@ impl Engine {
                     translation: None,
                     aux_code: display_aux.clone(),
                     comment: None,
+                    misreading: Vec::new(),
                 },
                 display_aux,
             ));
@@ -514,6 +515,7 @@ impl Engine {
             translation: None,
             aux_code,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 

@@ -55,6 +55,14 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   全拼与双拼用它降低对应那处替换的代价；拼音个个音节完整时也只试最压边的那一键，原样与纠正后各取前 `TIED_SEGMENTATIONS` 种完整切法里得分最高、没有占位音节的一种，后者要高出 `SPATIAL_EDGE_WIN_MARGIN` 才换。同一串拼音落点不同结果可能不同，所以带提示时不用 `correction_cache`。
 - 九宫格不展开邻键，只补一条纠正整句（`query/nine_key/typo.rs`）：数字串走不通时试压边键、相邻换位与断点附近的邻键，走得通时只试最压边的那一键。纠正只走每个音节都打完的切法，上屏时吃完整段输入。
 
+**常见错音**
+
+- 错音表是 qingjian-dicts 的 `misreadings`（六列 TSV，`dicts.lock` 装成 `data/generated/misreadings.tsv`），壳在启动时 `Engine::load_misreadings` 读一次，不热加载；有一行读不懂就整张不用，只记日志。
+- 只认整段输入恰好是一条误读、每个音节都打完的情形，不进整句。全拼按纠错前的切分查，双拼按解码后的音节查，九宫格与十四键按键码查；注音不用。
+- 插在音节数相同的整词之后（最多让 `WORDS_BEFORE_SINGLE_CHARS` 个），没有整词时放第 2 位。目标词已经由拼写纠错或模糊音排在这个位置之前时留在原位，只加标注。已经由整句候选给出的也留在原位，不加标注。
+- 错音候选（`Candidate::misreading` 非空）不进选词重排，上屏不记词频、选择与上下文链，也不给首选降权。各端显示用 `Candidate::display_text`，上屏用 `text`。
+- 开关 `[general] misreading_correction`（缺省开，CLI `--no-misreading-correction`）。
+
 **模糊音**
 
 - `FuzzyRules::virtual_syllables` 把规则展开出的补充音节（`z=zh` 的 `zuang`、`in=ing` 的 `din`）建成 `fuzzy_trie`，作为完整音节参与切分；同音节数时标准音节先于补充音节。

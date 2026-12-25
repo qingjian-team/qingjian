@@ -31,6 +31,9 @@ class InputSettingsActivity : PageActivity() {
                     ui.toggle(R.string.spelling_correction_title, R.string.spelling_correction_note, options.spellingCorrection) {
                         prefs.edit().putBoolean(Settings.KEY_SPELLING_CORRECTION, it).apply()
                     },
+                    ui.toggle(R.string.misreading_correction_title, R.string.misreading_correction_note, options.misreadingCorrection) {
+                        prefs.edit().putBoolean(Settings.KEY_MISREADING_CORRECTION, it).apply()
+                    },
                     ui.toggle(
                         R.string.zero_initial_abbreviation_title,
                         R.string.zero_initial_abbreviation_note,

@@ -134,6 +134,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         });
         // 没有音节：联想词不参与两词自动造词（`try_auto_word` 要字数与音节数对上）
         self.record_word(&word, &[], EXPLICIT_TRANSITION_WEIGHT, false, false);

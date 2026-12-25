@@ -76,7 +76,7 @@ pub(crate) fn from_candidate(
     }
     Row {
         index: qingjian_platform::slot_label(position),
-        text: candidate.text.clone(),
+        text: candidate.display_text().into_owned(),
         diff: Vec::new(),
         code,
         annotation,
@@ -108,6 +108,7 @@ mod tests {
             )),
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 
@@ -213,5 +214,23 @@ mod tests {
             .map(|(text, _)| text.as_str())
             .collect();
         assert_eq!(joined, "kāi · v. develop");
+    }
+
+    #[test]
+    fn misreading_marks_appear_inline_and_keep_translation() {
+        let mut candidate = candidate_with_gloss();
+        candidate.text = "藤蔓".to_owned();
+        candidate.misreading = vec![qingjian_core::CharReading {
+            index: 1,
+            reading: "wàn".to_owned(),
+        }];
+        let row = from_candidate(0, &candidate, false, true, false);
+        let joined: String = row
+            .annotation
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect();
+        assert_eq!(row.text, "藤蔓(wàn)");
+        assert_eq!(joined, "v. develop");
     }
 }

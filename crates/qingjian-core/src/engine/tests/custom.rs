@@ -27,6 +27,7 @@ fn custom_positions_survive_normal_candidates_and_cloud() {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }]);
         assert_eq!(layout.candidate(1).unwrap().text, "；");
     }
@@ -308,6 +309,7 @@ fn pinned_custom_phrase_prevents_duplicate_user_word() {
         translation: None,
         aux_code: None,
         comment: None,
+        misreading: Vec::new(),
     };
 
     // 分次手选「青」+「简」拼出「青简」，达到自动造词阈值；因已有同码自定义短语，不应再写进用户词表

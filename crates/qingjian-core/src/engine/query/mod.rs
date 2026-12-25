@@ -233,6 +233,7 @@ pub(super) fn chinese_candidate(item: &Scored<'_>, aux_code: Option<&str>) -> Ca
         translation: None,
         aux_code: aux_code.map(str::to_owned),
         comment: None,
+        misreading: Vec::new(),
     }
 }
 

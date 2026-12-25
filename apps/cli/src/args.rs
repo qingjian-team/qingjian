@@ -122,6 +122,10 @@ pub struct Args {
     #[arg(long)]
     pub no_spelling_correction: bool,
 
+    /// 关掉常见错音容错与正音标注（配置 `[general] misreading_correction = false`）
+    #[arg(long)]
+    pub no_misreading_correction: bool,
+
     /// 打开零声母简写（配置 `[general] zero_initial_abbreviation = true`）：`aquan` 出安全、`e'liao` 出饵料
     #[arg(long)]
     pub zero_initial_abbreviation: bool,

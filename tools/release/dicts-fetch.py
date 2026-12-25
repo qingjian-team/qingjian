@@ -34,7 +34,12 @@ INDEX_URL = "https://api.github.com/repos/qingjian-team/qingjian-dicts/contents/
 # 壳认得的 .qj 格式版本；词库仓库升了格式要先改壳再改这里
 QJ_FORMAT = 1
 # 装成的文件名缺省是 `<id>.qj`，附加词库放 dicts/、形码方案放 schemes/（id 就是方案 id）、辅码码表放 codes/、单字表（纯 TSV）放 chars/；基础词库沿用壳一直找的 dict.qj，成语词库沿用配置 `[dictionaries] domains` 里的 idioms
-NAMES = {"base": "dict.qj", "domain-idioms": "idioms.qj", "reigns": "reigns.tsv"}
+NAMES = {
+    "base": "dict.qj",
+    "domain-idioms": "idioms.qj",
+    "reigns": "reigns.tsv",
+    "misreadings": "misreadings.tsv",
+}
 
 
 def read_lock() -> list[tuple[str, str, str]]:
@@ -97,10 +102,13 @@ def update() -> None:
     index = json.loads(base64.b64decode(json.loads(fetch_bytes([INDEX_URL]))["content"]))
     lines = ["# 随包词库：tools/release/dicts-fetch.py --update 按词库仓库 index.json 的 bundled 写，不要手改", "# 标签 = .qjz 的 SHA-256 装成的文件（相对 data/generated/）"]
     for entry in index["bundled"]:
-        if entry["kind"] in ("reigns", "chars"):
+        if entry["kind"] in ("reigns", "chars", "misreadings"):
             if entry["qj_format"] != 0:
                 sys.exit(f"{entry['tag']} 是纯 TSV，格式应记 0，实际是 {entry['qj_format']}")
-            installed = "reigns.tsv" if entry["kind"] == "reigns" else f"chars/{entry['id']}.tsv"
+            if entry["kind"] == "chars":
+                installed = f"chars/{entry['id']}.tsv"
+            else:
+                installed = NAMES.get(entry["id"], f"{entry['id']}.tsv")
         else:
             if entry["qj_format"] != QJ_FORMAT:
                 sys.exit(f"{entry['tag']} 是 .qj 格式 {entry['qj_format']}，壳只认 {QJ_FORMAT}")

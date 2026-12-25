@@ -263,6 +263,8 @@
     <string name="space_cursor_title">空格滑动移动光标</string>
     <string name="space_cursor_note">按住空格左右滑，按滑过的距离逐字移动光标；打拼音时不响应</string>
     <string name="spelling_correction_title">拼写纠错</string>
+    <string name="misreading_correction_title">常见错音容错</string>
+    <string name="misreading_correction_note">按常见误读打字时给出目标词并在错字后标出正确读音，如 tengman → 藤蔓(wàn)</string>
     <string name="zero_initial_abbreviation_title">零声母简写</string>
     <string name="zero_initial_abbreviation_note">全拼下用 a / e / o 代表零声母音节，如 aquan → 安全；可能与全拼重码</string>
     <string name="follow_ups_title">上屏后联想</string>

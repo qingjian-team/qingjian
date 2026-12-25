@@ -366,6 +366,11 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: spellingCorrectionKey) }
     }
 
+    static var misreadingCorrection: Bool {
+        get { bool(forKey: misreadingCorrectionKey, defaultValue: true) }
+        set { defaults.set(newValue, forKey: misreadingCorrectionKey) }
+    }
+
     static var zeroInitialAbbreviation: Bool {
         get { defaults.bool(forKey: zeroInitialAbbreviationKey) }
         set { defaults.set(newValue, forKey: zeroInitialAbbreviationKey) }

@@ -160,6 +160,7 @@ enum SharedStore {
     static let autoPhraseMaxCharsKey = "qingjian.auto_phrase_max_chars"
     static let holdSelectionsKey = "qingjian.hold_selections"
     static let spellingCorrectionKey = "qingjian.spelling_correction"
+    static let misreadingCorrectionKey = "qingjian.misreading_correction"
     static let zeroInitialAbbreviationKey = "qingjian.zero_initial_abbreviation"
     static let emojiCountKey = "qingjian.emoji_count"
     static let kaomojiCountKey = "qingjian.kaomoji_count"

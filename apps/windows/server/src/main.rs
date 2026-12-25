@@ -218,6 +218,7 @@ fn main() -> ExitCode {
         dictionaries: config.dictionaries.clone(),
         bundled_codes_dir: bundled_codes_dir.clone(),
         bundled_reigns: generated(&root, "reigns.tsv"),
+        bundled_misreadings: generated(&root, "misreadings.tsv"),
         bundled_chars_dir: ["data/generated/chars", "assets/sample/chars"]
             .into_iter()
             .map(|dir| root.join(dir))
@@ -270,6 +271,7 @@ fn main() -> ExitCode {
     engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);
+    engine.set_misreading_correction(config.general.misreading_correction);
     engine.set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
     engine.set_emoji_limit(usize::from(config.general.emoji.get()));
     engine.set_kaomoji_limit(usize::from(config.general.kaomoji.get()));

@@ -183,6 +183,7 @@ fn window_renders_a_candidate_frame() {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 },
                 Candidate {
                     text: "拟好".to_owned(),
@@ -192,6 +193,7 @@ fn window_renders_a_candidate_frame() {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 },
             ],
         },

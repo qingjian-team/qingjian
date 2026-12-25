@@ -57,6 +57,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         language_model: LanguageModelFiles::find(&root.join("data/generated")),
         bundled_dicts_dir: Some(root.join("data/generated/dicts")),
         bundled_reigns: paths::generated(&root, "reigns.tsv"),
+        bundled_misreadings: paths::generated(&root, "misreadings.tsv"),
         bundled_chars_dir: ["data/generated/chars", "assets/sample/chars"]
             .into_iter()
             .map(|dir| root.join(dir))
@@ -87,6 +88,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);
+    engine.set_misreading_correction(config.general.misreading_correction);
     engine.set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
     engine.set_emoji_limit(usize::from(config.general.emoji.get()));
     engine.set_kaomoji_limit(usize::from(config.general.kaomoji.get()));

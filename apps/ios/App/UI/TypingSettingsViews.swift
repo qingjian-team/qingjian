@@ -77,6 +77,7 @@ struct InputSettingsView: View {
 
             Section("拼音") {
                 Toggle("拼写纠错", isOn: binding(get: { SharedStore.spellingCorrection }, set: { SharedStore.spellingCorrection = $0 }))
+                Toggle("常见错音容错", isOn: binding(get: { SharedStore.misreadingCorrection }, set: { SharedStore.misreadingCorrection = $0 }))
                 Toggle("零声母简写", isOn: binding(get: { SharedStore.zeroInitialAbbreviation }, set: { SharedStore.zeroInitialAbbreviation = $0 }))
                 Toggle("整段确认后上屏", isOn: binding(get: { SharedStore.holdSelections }, set: { SharedStore.holdSelections = $0 }))
                 NavigationLink {

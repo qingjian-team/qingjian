@@ -134,6 +134,10 @@ pub struct GeneralConfig {
     /// 敲的拼音照原样读得通时纠正只当备选，不排第一。关掉后只按敲的原样（与模糊音）读，学过的敲错也不再用。
     pub spelling_correction: bool,
 
+    /// 常见错音容错与正音标注：按大众常见误读拼音打字时（如 `tengman` → `藤蔓(wàn)`）给出目标词并在错字后标注带调正音，
+    /// 排在读音对得上的整词之后，不记入个人词频学习。缺省开。
+    pub misreading_correction: bool,
+
     /// 零声母简写：全拼下零声母音节可以用韵头的单韵母代表（`aquan` → 安全、`e'liao` → 饵料）。
     /// 缺省关，关着时切分与不带这个功能完全一致 —— 简拼本来就有歧义，要不要多这一条让用户自己定。
     pub zero_initial_abbreviation: bool,
@@ -353,6 +357,7 @@ impl Default for GeneralConfig {
             english_candidates: true,
             chinese_first: false,
             spelling_correction: true,
+            misreading_correction: true,
             zero_initial_abbreviation: false,
             english_in_chinese: true,
             english_max_in_chinese: qingjian_core::ENGLISH_CANDIDATES_MAX,

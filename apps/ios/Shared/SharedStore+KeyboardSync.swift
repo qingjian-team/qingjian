@@ -63,6 +63,7 @@ extension SharedStore {
             "auto_phrase_max_chars": autoPhraseMaxChars,
             "hold_selections": holdSelections,
             "spelling_correction": spellingCorrection,
+            "misreading_correction": misreadingCorrection,
             "zero_initial_abbreviation": zeroInitialAbbreviation,
             "emoji": emojiCount,
             "kaomoji": kaomojiCount,

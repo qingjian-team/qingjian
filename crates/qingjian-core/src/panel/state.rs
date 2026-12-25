@@ -291,6 +291,7 @@ fn ranked_common(uses: &[PanelUse]) -> Vec<PanelSection> {
                         translation: None,
                         aux_code: None,
                         comment: None,
+                        misreading: Vec::new(),
                     })
                 })
                 .collect(),
@@ -311,6 +312,7 @@ mod tests {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 

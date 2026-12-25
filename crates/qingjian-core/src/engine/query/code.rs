@@ -169,6 +169,7 @@ impl Engine {
                 translation: None,
                 aux_code: show_code.then(|| s.hit.pinyin.to_owned()),
                 comment: None,
+                misreading: Vec::new(),
             })
             .collect();
         let query = Query {

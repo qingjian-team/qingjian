@@ -107,6 +107,8 @@ impl Engine {
         // 中英混输：英文词按中文优先与 `english_min_position` 规则排位
         self.insert_nine_key_english(keys, &lattice, tail, &mut items);
         self.place_english(&mut items);
+        // 常见错音容错：严格压在合法整词之后
+        self.insert_nine_key_misreadings(&mut items, keys, tail.is_empty());
         // 数字串不认 `rq` 这些（`77` 多半是别的词）；拼音列或长按把字母都定下来了才算
         let letters: String = keys.chars().filter(|&c| c != '\'').collect();
         if letters.bytes().all(|b| b.is_ascii_lowercase()) {

@@ -183,7 +183,8 @@ impl Engine {
         let direct_aux = self.direct_aux_consumptions.borrow();
         let direct_aux_active = direct_aux.scope == scope && !direct_aux.consumptions.is_empty();
         let align_candidate = |candidate: &Candidate| -> Option<Vec<u32>> {
-            if corrected.contains(&candidate.text)
+            if candidate.is_misreading()
+                || corrected.contains(&candidate.text)
                 || self.learner.demotion(scope, &candidate.text) > 0
             {
                 return None;

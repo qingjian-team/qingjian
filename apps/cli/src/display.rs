@@ -58,7 +58,7 @@ pub fn show(engine: &mut Engine, input: &str, limit: usize) -> Option<Query> {
         .items
         .iter()
         .take(limit)
-        .map(|c| display_width(&c.text))
+        .map(|c| display_width(&c.display_text()))
         .max()
         .unwrap_or(0);
     for (index, candidate) in query.candidates.items.iter().enumerate().take(limit) {
@@ -196,7 +196,8 @@ pub fn show_prediction(engine: &mut Engine, candidates: &[Candidate]) {
 /// 音标排在**最后**（`cargo [en] n. 货物 /ˈkɑrˌɡoʊ/`）：它是辅助信息，铺在译文后面读起来
 /// 与候选窗一致（候选窗里音标也跟在译词后面）。译文缺席时它紧跟候选词。
 fn format_candidate(candidate: &Candidate, width: usize) -> String {
-    let padding = " ".repeat(width.saturating_sub(display_width(&candidate.text)) + 2);
+    let text = candidate.display_text();
+    let padding = " ".repeat(width.saturating_sub(display_width(&text)) + 2);
     let reading = candidate
         .reading
         .as_ref()
@@ -249,12 +250,9 @@ fn format_candidate(candidate: &Candidate, width: usize) -> String {
         | qingjian_core::CandidateKind::Kaomoji
         | qingjian_core::CandidateKind::Symbol => "",
     };
-    format!(
-        "{}{padding}{marker}{aux}{annotation}{reading}",
-        candidate.text
-    )
-    .trim_end()
-    .to_owned()
+    format!("{text}{padding}{marker}{aux}{annotation}{reading}")
+        .trim_end()
+        .to_owned()
 }
 
 /// 终端显示宽度：CJK 算两格。够 CLI 对齐用，不引入 unicode-width。

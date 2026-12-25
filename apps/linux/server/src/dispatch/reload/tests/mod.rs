@@ -168,6 +168,7 @@ fn cloud_disable_clears_suspended_candidates_and_translation_review() {
         translation: None,
         aux_code: None,
         comment: None,
+        misreading: Vec::new(),
     };
     let composed = || {
         let mut layout = CandidateLayout::new(vec![local.clone()], 5, 1);

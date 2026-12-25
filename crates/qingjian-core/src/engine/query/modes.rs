@@ -95,6 +95,7 @@ impl Engine {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 }),
         );
         Query {
@@ -190,6 +191,7 @@ impl Engine {
                         translation: None,
                         aux_code: None,
                         comment: None,
+                        misreading: Vec::new(),
                     }],
                 },
                 scope.to_owned(),
@@ -293,6 +295,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 
@@ -402,6 +405,7 @@ impl Engine {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 }
             })
             .collect()

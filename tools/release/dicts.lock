@@ -1,15 +1,16 @@
 # 随包词库：tools/release/dicts-fetch.py --update 按词库仓库 index.json 的 bundled 写，不要手改
 # 标签 = .qjz 的 SHA-256 装成的文件（相对 data/generated/）
-base-v1.0.1 = 7d687567dfe75130eb57108dd5e7585e9af87195098bb1709ed4d2542eeac3e9 dict.qj
+base-v1.1.1 = 009d02bd33557ee35355f3967cfdc5938b2e855ab601a8f2b9ec8d0f8f393a17 dict.qj
 chaizi-v1.0.0 = c4d07416332bb46ea8e6b2a7c282603213fe61914b3aafcf79897ae2c8494895 chars/chaizi.tsv
 domain-idioms-v1.0.0 = 48d11037e135fd9657e51ad09cbfb3d141660bdb512375fb9485ba62e8a46798 dicts/idioms.qj
 english-v1.0.2 = 7a5b71c81a6123d9de0dc77af08d3420a533586637a3b6e0e79cb1258784f2f0 english.qj
 english-ipa-v1.0.0 = bc92605944f113b85ecf5371f200441fb8e341e89c373bd7a75ecc2cafddae75 english-ipa.qj
-general-v1.0.1 = d42ec2a20193396aaa967b1f2e05e31dfbc5bac790465b6464b975f4e439672b dicts/general.qj
+general-v1.0.3 = cde6ceb45b40782795ffd05f2d63a60aaf28db5021cf29c6a904fbf00cf8ebde dicts/general.qj
 glossary-en-v1.0.0 = 17f0b54d167736593373555686fa06a157e3af87d7b55b73e339a587cc70d80f glossary-en.qj
 glossary-zh-v1.0.1 = 423eabbef82fb38ce3029a1f8a407010df3c1dd3a0fc58d4debd1541022965e6 glossary-zh.qj
+misreadings-v1.0.1 = e2cb874a4389b5e4c0fd1f9ed26302a5efc99371f0c1ae45f321b823e1e3d351 misreadings.tsv
 reigns-v1.0.0 = e810904e44744b6f03ac6e03b86a26d6e9fa4ab1701f618ad403678909e49b08 reigns.tsv
-stroke-v1.1.0 = 4d43dd1c64f7645ed1a02e63af459bb175be400c69c579f056098253b5d9e5c3 codes/stroke.qj
+stroke-v1.1.1 = 12b24782092c4e68e05bee18c63d66fcdc00f99c95b9be0147c30e5686128876 codes/stroke.qj
 stroke-order-v1.0.0 = 846e710ab1709a2daa885687a295f6fe09b518784055a02632a21c1fbf12259f chars/stroke-order.tsv
 vietnamese-v1.0.0 = d039c9c624ea0a62c0a9b5a0695e1bfca781387e41d585ce1a0bb20c8cd9488b vietnamese.qj
 vietnamese-chinese-v1.0.0 = d61771f05b30d1cdffe3737f13ea19ef058a960c195dbe5e3d938eaf7536340a vietnamese-chinese.qj

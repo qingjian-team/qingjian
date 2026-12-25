@@ -24,6 +24,7 @@ impl CloudWord {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 }

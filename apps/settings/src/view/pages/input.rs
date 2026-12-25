@@ -136,8 +136,17 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         general.spelling_correction,
         pinyin_off,
     )?;
+    let misreading = toggle_info(
+        ui,
+        page,
+        tr("input.misreading_correction"),
+        Some(tr("input.misreading_correction_info")),
+        ("general", "misreading_correction"),
+        general.misreading_correction,
+        pinyin_off,
+    )?;
     out.push(section_title(ui, theme, tr("input.section_correction"))?);
-    out.push(group(ui, theme, &[correction])?);
+    out.push(group(ui, theme, &[correction, misreading])?);
 
     if Feature::AuxCode.here() {
         out.extend(aux_code(ui, page)?);

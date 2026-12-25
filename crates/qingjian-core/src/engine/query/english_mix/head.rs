@@ -229,6 +229,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         })
     }
 
@@ -273,6 +274,7 @@ impl Engine {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             });
         }
         // 附带英文头本身：选它只吃掉英文头，剩余拼音留在缓冲区继续组句
