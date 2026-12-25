@@ -13,6 +13,7 @@ fn candidates(count: usize) -> Vec<Candidate> {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         })
         .collect()
 }

@@ -95,6 +95,7 @@ impl Router {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 }],
             },
             highlight: 0,

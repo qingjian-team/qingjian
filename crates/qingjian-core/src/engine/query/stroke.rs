@@ -157,6 +157,7 @@ impl Engine {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 }
             })
             .collect()
@@ -310,6 +311,7 @@ impl Engine {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             })
             .collect()
     }

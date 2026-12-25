@@ -117,7 +117,7 @@ impl Row {
             text: if matches!(candidate.kind, qingjian_core::CandidateKind::Custom(_)) {
                 qingjian_core::CustomPhrase::preview(&candidate.text, 60)
             } else {
-                candidate.text.clone()
+                candidate.display_text().into_owned()
             },
             diff: Vec::new(),
             code: candidate
@@ -155,6 +155,7 @@ mod tests {
             )),
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 
@@ -203,5 +204,18 @@ mod tests {
             joined(&Row::from_candidate(0, &candidate, true, false, true)),
             "v. develop /ˈkɑrˌɡoʊ/"
         );
+    }
+
+    #[test]
+    fn misreading_marks_appear_inline_and_keep_translation() {
+        let mut candidate = candidate_with_gloss();
+        candidate.text = "藤蔓".to_owned();
+        candidate.misreading = vec![qingjian_core::CharReading {
+            index: 1,
+            reading: "wàn".to_owned(),
+        }];
+        let row = Row::from_candidate(0, &candidate, true, false, false);
+        assert_eq!(row.text, "藤蔓(wàn)");
+        assert_eq!(joined(&row), "v. develop");
     }
 }

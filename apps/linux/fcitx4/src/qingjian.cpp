@@ -310,7 +310,8 @@ void Engine::render(Session *session, const nlohmann::json &frame) {
             }
         }
         if (item.at("kind") == "Cloud") annotation = "☁ " + annotation;
-        word.strWord = ::strdup(item.at("text").get_ref<const std::string &>().c_str());
+        const auto text = item.value("display", item.at("text").get<std::string>());
+        word.strWord = ::strdup(text.c_str());
         word.strExtra = ::strdup(annotation.c_str());
         word.callback = onChoose;
         word.owner = this;

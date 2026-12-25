@@ -104,6 +104,10 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     if let Ok(path) = paths::resource("reigns.tsv") {
         engine.load_reigns(&path);
     }
+    // 随包常见错音纠错表（qingjian-dicts official/lexicon/zh/misreadings）：启动时读一次，不热加载
+    if let Ok(path) = paths::resource("misreadings.tsv") {
+        engine.load_misreadings(&path);
+    }
     if let Some(dir) = paths::bundled_chars_dir() {
         engine.set_char_tables(dir);
     }

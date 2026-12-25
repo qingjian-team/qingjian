@@ -80,6 +80,10 @@ pub struct InputOptions {
     #[serde(default = "default_true")]
     pub spelling_correction: bool,
 
+    /// 常见错音容错与正音标注（PC 的 `[general] misreading_correction`），缺省开。
+    #[serde(default = "default_true")]
+    pub misreading_correction: bool,
+
     /// 零声母简写（PC 的 `[general] zero_initial_abbreviation`）：全拼下 a / e / o 代表对应零声母音节，缺省关。
     #[serde(default)]
     pub zero_initial_abbreviation: bool,

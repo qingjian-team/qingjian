@@ -80,6 +80,7 @@ fn readings_that_do_not_fit_the_input_are_not_shown() {
         translation: None,
         aux_code: None,
         comment: None,
+        misreading: Vec::new(),
     };
     let toned = engine.toned_syllables(&other);
     assert_eq!(

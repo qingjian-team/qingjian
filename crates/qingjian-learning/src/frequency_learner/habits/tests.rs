@@ -33,6 +33,7 @@ fn cand(text: &str) -> Candidate {
         translation: None,
         aux_code: None,
         comment: None,
+        misreading: Vec::new(),
     }
 }
 

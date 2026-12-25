@@ -69,12 +69,50 @@ impl From<&Candidate> for FrameCandidate {
             });
         }
         Self {
-            text: candidate.text.clone(),
+            text: candidate.display_text().into_owned(),
             senses,
             forgettable: candidate.kind.forgettable(),
             cloud: candidate.kind == CandidateKind::Cloud,
             contact: false,
             diff: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FrameCandidate;
+    use qingjian_core::{
+        Candidate, CandidateKind, CharReading, Language, PartOfSpeech, Sense, Translation,
+    };
+
+    #[test]
+    fn misreading_inline_mark_coexists_with_senses() {
+        let candidate = Candidate {
+            text: "藤蔓".to_owned(),
+            kind: CandidateKind::Chinese,
+            syllables: vec!["teng".to_owned(), "man".to_owned()],
+            reading: None,
+            translation: Some(Translation::new(
+                Language::English,
+                vec![Sense {
+                    part_of_speech: Some(PartOfSpeech::Noun),
+                    text: "vine".to_owned(),
+                    reading: None,
+                    pronunciation: None,
+                    fresh: false,
+                }],
+            )),
+            aux_code: None,
+            comment: None,
+            misreading: vec![CharReading {
+                index: 1,
+                reading: "wàn".to_owned(),
+            }],
+        };
+        let frame = FrameCandidate::from(&candidate);
+        assert_eq!(frame.text, "藤蔓(wàn)");
+        assert_eq!(frame.senses.len(), 1);
+        assert_eq!(frame.senses[0].text, "vine");
     }
 }

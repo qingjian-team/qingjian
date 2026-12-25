@@ -40,6 +40,9 @@ pub struct AssemblySpec {
     /// 随包年号表（随包根 `data/generated/reigns.tsv`）。
     pub bundled_reigns: Option<PathBuf>,
 
+    /// 随包常见错音纠错表（随包根 `data/generated/misreadings.tsv`）。
+    pub bundled_misreadings: Option<PathBuf>,
+
     /// 随包拆字表与笔顺表的目录（随包根 `data/generated/chars/`，没有就用样例）。
     pub bundled_chars_dir: Option<PathBuf>,
 
@@ -70,6 +73,7 @@ impl AssemblySpec {
             dictionaries: DictionariesConfig::default(),
             bundled_codes_dir: None,
             bundled_reigns: None,
+            bundled_misreadings: None,
             bundled_chars_dir: None,
             bundled_schemes_dir: None,
             aux_code: AuxCodeConfig::default(),

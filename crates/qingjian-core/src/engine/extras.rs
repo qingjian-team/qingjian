@@ -50,6 +50,7 @@ impl Engine {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             },
         };
         items.insert(at.min(items.len()), candidate);
@@ -97,6 +98,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: phrase.comment.clone(),
+            misreading: Vec::new(),
         };
 
         let mut head = Vec::new();
@@ -497,6 +499,7 @@ fn insert_following(
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 },
             );
             index += 1;

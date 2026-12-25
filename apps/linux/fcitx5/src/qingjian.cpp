@@ -480,7 +480,7 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     size_t index = 0;
     for (const auto &item : items) {
         std::string annotation;
-        auto text = item.at("text").get<std::string>();
+        const auto text = item.value("display", item.at("text").get<std::string>());
         const auto &translation = item.at("translation");
         if (!text.empty() && translation.is_object() && !translation.at("senses").empty()) {
             const auto &sense = translation.at("senses").front();

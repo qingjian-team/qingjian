@@ -41,6 +41,7 @@ impl Engine {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         };
         Some(self.commit(&word))
     }

@@ -62,6 +62,10 @@ pub fn assemble_mobile_engine(
     if reigns_path.is_file() {
         engine.load_reigns(&reigns_path);
     }
+    let misreadings_path = data_dir.join("misreadings.tsv");
+    if misreadings_path.is_file() {
+        engine.load_misreadings(&misreadings_path);
+    }
     engine.set_char_tables(data_dir.join("chars"));
 
     let english_path = packed_or_tsv(data_dir, "english");

@@ -8,6 +8,12 @@ use crate::{Candidate, CandidateKind, Engine, Segmentation, correction};
 pub(super) struct Extras<'a> {
     pub segmentations: &'a [Segmentation],
 
+    /// 拼写纠错生效前的原始完整切分（未纠错时为空）。
+    pub raw_segmentations: &'a [Segmentation],
+
+    /// 原始输入是否无残尾。
+    pub raw_tail_empty: bool,
+
     /// 敲的键（快捷候选按键认，双拼下也是）。
     pub keys: &'a str,
 
@@ -79,6 +85,13 @@ impl Engine {
         }
         // 整句也是中文：英文候选按 `english_min_position` 让位（缺省不限制）
         self.place_english(items);
+        // 常见错音容错：严格压在合法整词之后、长补全与单字之前，排在 emoji 之前以免挤开首位词的配图
+        self.insert_phonetic_misreadings(
+            items,
+            extras.segmentations,
+            extras.raw_segmentations,
+            extras.raw_tail_empty,
+        );
         // 快捷候选按敲的键认（`rq` 日期），双拼下也是
         self.insert_shortcuts(items, extras.keys);
         self.insert_emoji(items);

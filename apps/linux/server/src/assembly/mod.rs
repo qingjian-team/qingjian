@@ -74,6 +74,10 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     if let Some(path) = &spec.bundled_reigns {
         engine.load_reigns(path);
     }
+    // 随包常见错音纠错表：启动时读一次，不热加载
+    if let Some(path) = &spec.bundled_misreadings {
+        engine.load_misreadings(path);
+    }
     if let Some(dir) = &spec.bundled_chars_dir {
         engine.set_char_tables(dir);
     }

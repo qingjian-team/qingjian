@@ -78,6 +78,10 @@ pub struct MobileOptions {
     #[serde(default = "default_true")]
     pub spelling_correction: bool,
 
+    /// 常见错音容错与正音标注开关。
+    #[serde(default = "default_true")]
+    pub misreading_correction: bool,
+
     /// 零声母简写开关。
     #[serde(default)]
     pub zero_initial_abbreviation: bool,
@@ -132,6 +136,7 @@ impl Default for MobileOptions {
             auto_phrase_max_chars: 4,
             hold_selections: true,
             spelling_correction: true,
+            misreading_correction: true,
             zero_initial_abbreviation: false,
             emoji: 3,
             kaomoji: 1,

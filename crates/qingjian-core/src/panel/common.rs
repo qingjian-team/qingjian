@@ -52,6 +52,7 @@ fn belongs(group: PanelGroup, text: &str) -> bool {
         translation: None,
         aux_code: None,
         comment: None,
+        misreading: Vec::new(),
     };
     kind == wanted && item_ems(&probe) <= NARROW_EMS
 }

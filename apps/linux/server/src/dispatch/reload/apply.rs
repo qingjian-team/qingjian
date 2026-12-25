@@ -78,6 +78,8 @@ impl Router {
         self.engine
             .set_spelling_correction(config.general.spelling_correction);
         self.engine
+            .set_misreading_correction(config.general.misreading_correction);
+        self.engine
             .set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
         self.engine
             .set_english_in_chinese(config.general.english_in_chinese);

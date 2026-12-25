@@ -23,6 +23,7 @@ fn frame(layout: LayoutMode, columns: usize) -> Frame {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 })
                 .collect(),
         },
@@ -87,6 +88,7 @@ fn a_frame_saves_a_png() {
                     translation: None,
                     aux_code: None,
                     comment: None,
+                    misreading: Vec::new(),
                 })
                 .collect(),
         },

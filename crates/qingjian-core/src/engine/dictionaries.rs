@@ -67,6 +67,31 @@ impl Engine {
         }
     }
 
+    /// 设置常见错音纠错表。空表等同没有。
+    pub fn set_misreadings(&mut self, table: crate::misreading::MisreadingTable) {
+        self.misreadings = (!table.is_empty()).then_some(table);
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 读随包常见错音纠错表（启动时读一次；之后不热加载）。读不出来或格式坏只记日志，功能留空。
+    pub fn load_misreadings(&mut self, path: impl AsRef<std::path::Path>) {
+        let path = path.as_ref();
+        match std::fs::read_to_string(path) {
+            Ok(text) => match crate::misreading::MisreadingTable::parse(&text) {
+                Ok(table) => {
+                    tracing::info!(path = %path.display(), rows = table.len(), "misreading table loaded");
+                    self.set_misreadings(table);
+                }
+                Err(error) => {
+                    tracing::warn!(path = %path.display(), %error, "misreading table rejected");
+                }
+            },
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "misreading table unreadable");
+            }
+        }
+    }
+
     /// 随包的拆字表与笔顺表放在 `dir`（`chaizi.tsv`、`stroke-order.tsv`）：问字模式第一次用到时读，之后不热加载。
     pub fn set_char_tables(&mut self, dir: impl Into<std::path::PathBuf>) {
         self.char_tables = crate::chaizi::CharTables::in_dir(dir.into());

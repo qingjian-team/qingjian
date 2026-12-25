@@ -13,6 +13,7 @@ mod automatic {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 
@@ -155,6 +156,7 @@ mod manual {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 

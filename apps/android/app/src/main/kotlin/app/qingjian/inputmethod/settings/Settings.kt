@@ -189,6 +189,7 @@ data class Settings(
         const val KEY_VOCABULARY = "vocabulary"
         const val KEY_HOLD_SELECTIONS = "hold_selections"
         const val KEY_SPELLING_CORRECTION = "spelling_correction"
+        const val KEY_MISREADING_CORRECTION = "misreading_correction"
         const val KEY_ZERO_INITIAL_ABBREVIATION = "zero_initial_abbreviation"
         const val KEY_FOLLOW_UPS = "follow_ups"
         const val KEY_CANDIDATE_DIFF_HIGHLIGHT = "candidate_diff_highlight"
@@ -295,6 +296,7 @@ data class Settings(
                     vocabulary = prefs.getBoolean(KEY_VOCABULARY, true),
                     holdSelections = prefs.getBoolean(KEY_HOLD_SELECTIONS, true),
                     spellingCorrection = prefs.getBoolean(KEY_SPELLING_CORRECTION, true),
+                    misreadingCorrection = prefs.getBoolean(KEY_MISREADING_CORRECTION, true),
                     zeroInitialAbbreviation = prefs.getBoolean(KEY_ZERO_INITIAL_ABBREVIATION, false),
                     followUps = prefs.getBoolean(KEY_FOLLOW_UPS, true),
                     candidateDiffHighlight = prefs.getBoolean(KEY_CANDIDATE_DIFF_HIGHLIGHT, true),

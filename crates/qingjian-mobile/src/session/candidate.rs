@@ -95,7 +95,7 @@ impl From<&Candidate> for DisplayCandidate {
             },
         };
         Self {
-            word: candidate.text.clone(),
+            word: candidate.display_text().into_owned(),
             gloss,
             gloss_pos,
             gloss_text,
@@ -105,5 +105,43 @@ impl From<&Candidate> for DisplayCandidate {
             contact: false,
             diff: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DisplayCandidate;
+    use qingjian_core::{
+        Candidate, CandidateKind, CharReading, Language, PartOfSpeech, Sense, Translation,
+    };
+
+    #[test]
+    fn misreading_inline_mark_coexists_with_translation_gloss() {
+        let candidate = Candidate {
+            text: "藤蔓".to_owned(),
+            kind: CandidateKind::Chinese,
+            syllables: vec!["teng".to_owned(), "man".to_owned()],
+            reading: None,
+            translation: Some(Translation::new(
+                Language::English,
+                vec![Sense {
+                    part_of_speech: Some(PartOfSpeech::Noun),
+                    text: "vine".to_owned(),
+                    reading: None,
+                    pronunciation: None,
+                    fresh: false,
+                }],
+            )),
+            aux_code: None,
+            comment: None,
+            misreading: vec![CharReading {
+                index: 1,
+                reading: "wàn".to_owned(),
+            }],
+        };
+        let display = DisplayCandidate::from(&candidate);
+        assert_eq!(display.word, "藤蔓(wàn)");
+        assert_eq!(display.gloss, "n. vine");
+        assert_eq!(display.gloss_text, "vine");
     }
 }

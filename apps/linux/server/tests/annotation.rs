@@ -1,5 +1,5 @@
 //! 面板注释显示词性和分段假名，译词快捷键仍提交原始译文。
-use qingjian_core::{Engine, Language};
+use qingjian_core::{Engine, Language, MisreadingTable};
 use qingjian_dictionary::Dictionary;
 use qingjian_linux_server::{Router, RouterConfig};
 use qingjian_platform::protocol::{
@@ -16,6 +16,10 @@ fn router_with(glosses: &str, config: RouterConfig) -> Router {
     let engine = Engine::new(Dictionary::parse("开发\tkai fa\t100\n").unwrap()).with_translator(
         Box::new(Glossary::parse(Language::Japanese, glosses).unwrap()),
     );
+    open(engine, config)
+}
+
+fn open(engine: Engine, config: RouterConfig) -> Router {
     let mut router = Router::new(engine, config);
     router.handle(ClientMessage::OpenSession {
         session: SessionId(1),
@@ -162,4 +166,28 @@ fn turning_off_part_of_speech_keeps_only_the_translation_and_readings() {
     let sense = &result["frame"]["candidates"]["items"][0]["translation"]["senses"][0];
     assert_eq!(sense["text"], "開発する");
     assert_eq!(sense["annotation"], "開発(かいはつ)する");
+}
+
+/// 插件照 `display` 画，`text` 仍是上屏的词；普通候选不带 `display`。
+#[test]
+fn misreading_candidates_carry_display_text_and_commit_the_plain_word() {
+    let mut engine =
+        Engine::new(Dictionary::parse("比赛\tbi sai\t1000\n闭塞\tbi se\t10\n").unwrap());
+    engine.set_misreadings(MisreadingTable::parse("闭塞\tbi sai\tbi4 se4\t1\tsè\t说明\n").unwrap());
+    let mut router = open(engine, RouterConfig::default());
+    let mut result = Value::Null;
+    for c in "bisai".chars() {
+        result = key(&mut router, c, KeyModifiers::default());
+    }
+    let items = result["frame"]["candidates"]["items"].as_array().unwrap();
+    assert_eq!(items[0]["text"], "比赛");
+    assert!(items[0].get("display").is_none());
+    let index = items
+        .iter()
+        .position(|item| item["text"] == "闭塞")
+        .unwrap();
+    assert_eq!(items[index]["display"], "闭塞(sè)");
+    let digit = char::from_digit(index as u32 + 1, 10).unwrap();
+    let committed = key(&mut router, digit, KeyModifiers::default());
+    assert_eq!(committed["commit"], "闭塞");
 }

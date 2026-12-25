@@ -39,15 +39,16 @@ pub fn differs_from_lead(lead: &Candidate, other: &Candidate) -> Vec<Range<usize
     ranges
 }
 
-/// 拼音打出来的中文候选（含模型按按键直接生成的整句）；表情、符号、英文、快捷候选和形码不比。
+/// 拼音打出来的中文候选（含模型按按键直接生成的整句）；表情、符号、英文、快捷候选、形码与错音标注候选不比。
 fn comparable(candidate: &Candidate) -> bool {
-    matches!(
-        candidate.kind,
-        CandidateKind::Chinese
-            | CandidateKind::Cloud
-            | CandidateKind::Sentence
-            | CandidateKind::Generated
-    )
+    !candidate.is_misreading()
+        && matches!(
+            candidate.kind,
+            CandidateKind::Chinese
+                | CandidateKind::Cloud
+                | CandidateKind::Sentence
+                | CandidateKind::Generated
+        )
 }
 
 #[cfg(test)]
@@ -63,6 +64,7 @@ mod tests {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 

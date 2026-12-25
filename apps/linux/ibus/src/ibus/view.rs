@@ -69,7 +69,7 @@ fn candidate_labels(frame: &Frame) -> Vec<String> {
         .items
         .iter()
         .map(|candidate| {
-            let mut label = candidate.text.clone();
+            let mut label = candidate.display_text().into_owned();
             if let Some(reading) = &candidate.reading {
                 label.push_str("  ");
                 label.push_str(reading);
@@ -138,6 +138,7 @@ mod tests {
             translation: None,
             comment: None,
             aux_code: None,
+            misreading: Vec::new(),
         }
     }
 
@@ -225,5 +226,16 @@ mod tests {
         };
         let view = View::from_frame(&frame);
         assert!(matches!(view.preedit[0].style, Style::Corrected));
+    }
+
+    #[test]
+    fn misreading_marks_appear_inline_in_ibus_label() {
+        let mut c = candidate("藤蔓");
+        c.misreading = vec![qingjian_core::CharReading {
+            index: 1,
+            reading: "wàn".to_owned(),
+        }];
+        let view = View::from_frame(&frame_with(vec![c]));
+        assert_eq!(view.candidates, vec!["藤蔓(wàn)"]);
     }
 }

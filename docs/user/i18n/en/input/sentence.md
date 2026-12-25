@@ -46,6 +46,15 @@ Corrections you accept are remembered: if you habitually type `shuo` as `shou`, 
 
 There's no correction with double pinyin or Wubi: a wrong key in double pinyin changes a whole initial or final, and Wubi keys are radical codes, so neither is a case of misspelling one letter.
 
+## Common misreadings
+
+When you type a word by a common misreading, Qingjian still offers it and marks the correct pronunciation right after the misread character:
+
+- `tengman` gives 藤蔓(wàn), `dafubianbian` gives 大腹便(pián)便(pián), and `yiqiuzhihao` or `yiqiuzhiluo` gives 一丘之貉(hé).
+- Only the word itself is committed (藤蔓). The pronunciation in brackets is just a hint.
+- These candidates come after common words that match what you typed: for `bisai`, 比赛 stays first, followed by 鼻塞(sè) and 闭塞(sè). Picking one doesn't teach Qingjian the misreading.
+- It works with full pinyin, double pinyin, and the nine-key and 14-key keyboards on phones. To turn it off, use 常见错音容错 (Common misreading tolerance) under 设置 → 输入 → 纠错 (Settings → Input → Correction), or set `[general] misreading_correction = false`.
+
 ## Local sentence model
 
 Qingjian bundles its own trigram language model, **Hanzhang Zhangju**, for whole-sentence typing out of the box — fastest, zero extra download, and no extra memory. For higher sentence and context accuracy, you can download an optional local neural model under the experimental features below: **Zhiyi** (Feather / Flash / Pumpkin) or **Hanzhang Tongbian**. All models run completely offline on your local CPU (no GPU or separate runtime required): no network, nothing sent anywhere. The Linux version also bundles Tongbian so you can turn on 本地整句模型 (Local sentence model) under 设置 → 候选 (Settings → Candidates) directly, or download Zhiyi and update Tongbian under 设置 → 实验功能 (Settings → Experimental features).

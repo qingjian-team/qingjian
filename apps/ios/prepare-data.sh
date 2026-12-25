@@ -22,7 +22,7 @@ mkdir -p "$OUT_DIR"
 
 if [[ -n "$GEN_DIR" && -f "$GEN_DIR/dict.qj" ]]; then
   echo "==> Bundling real mmap data from $GEN_DIR"
-  for file in dict.qj zhangju-lite.qjm english.qj glossary-en.qj glossary-zh.qj reigns.tsv; do
+  for file in dict.qj zhangju-lite.qjm english.qj glossary-en.qj glossary-zh.qj reigns.tsv misreadings.tsv; do
     if [[ -f "$GEN_DIR/$file" ]]; then
       cp "$GEN_DIR/$file" "$OUT_DIR/$file"
     fi

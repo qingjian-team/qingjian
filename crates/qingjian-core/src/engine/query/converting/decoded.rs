@@ -42,6 +42,7 @@ impl Engine {
                 translation: None,
                 aux_code: None,
                 comment: None,
+                misreading: Vec::new(),
             })
             .collect();
         interleave(lattice, decoded)
@@ -97,6 +98,7 @@ mod tests {
             translation: None,
             aux_code: None,
             comment: None,
+            misreading: Vec::new(),
         }
     }
 

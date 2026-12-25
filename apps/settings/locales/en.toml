@@ -470,6 +470,8 @@ fuzzy_custom_info = "Write each as sound=sound, separated by spaces; press Enter
 fuzzy_custom_bad = "Not recognized, not added: {rules}"
 spelling_correction = "Spelling correction"
 spelling_correction_info = "Offers corrected candidates for mistyped pinyin; if the input reads fine as is, corrections come later"
+misreading_correction = "Common misreading tolerance"
+misreading_correction_info = "Accepts common misreadings and marks the right pronunciation after the misread character, e.g. tengman → 藤蔓(wàn)"
 section_correction = "Correction"
 key_hint = "Key hints"
 key_hint_info = "Show the shuangpin layout or Wubi roots next to the candidate window"
