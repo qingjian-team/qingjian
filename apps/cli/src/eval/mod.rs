@@ -164,6 +164,7 @@ fn evaluate(
     engine.break_chain();
     engine.history_mut().clear();
     engine.history_mut().record(&pair.context);
+    engine.set_rescoring_context((!pair.context.is_empty()).then(|| pair.context.clone()));
     let nine_key = engine.is_nine_key();
     let input = if nine_key {
         keypad_codes(&pair.pinyin, engine.keypad())

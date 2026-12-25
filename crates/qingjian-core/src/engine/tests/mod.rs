@@ -17,6 +17,7 @@ mod correction;
 mod cross_boundary_transpose;
 mod cursor;
 mod custom;
+mod digit_unit;
 mod direct_aux;
 mod email;
 mod emoji;

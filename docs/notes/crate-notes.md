@@ -209,6 +209,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。
+- 紧邻数字后的单位与量词加分（`engine/digit_context.rs`）：`UNITS` 表里的词盖住整段、读音正好时，词级得分加 `DIGIT_UNIT_BONUS`，选择次数按同音里选得最多的算：次数比得分先比，又不分前面有没有数字，不这样算，用过一阵的人平时常打的 好、可 会一直压着 号、克。加分要小到压不过「和、是」这类常跟在数字后面的字，改表或改常数时拿真实文本里「数字 + 词」的样例比。
+  前面是不是数字，优先看应用给的光标前文（`rescoring_before`），没有时看 Core 自己记的 `DigitContext`（与标点用的 `digits_before` 分开：那个在打第一个字母时就清了）。数字透传照旧断开上屏链，两侧的中文不记成词对。
 - 手机笔画键盘：`Engine::set_stroke_mode`，缓冲区存 `h` / `s` / `p` / `n` / `z` / `?`（任意一笔）/ `'`（分字），查询在 `engine/query/stroke.rs`，单字查笔顺表、多字词用首段常用字的读音扫词库再逐字核笔顺，不另建索引。
   左列部首的笔顺（`stroke/mod.rs` 的 `RADICALS`）必须与笔顺表一致，有测试比对。笔画模式下不走纠错、辅码、问字与联网预测。
 - 九宫格 / 十四键的模糊音与中英混输在 `engine/query/nine_key/{fuzzy,english}.rs`：模糊音按键盘增量建表，拼音行与上屏消耗沿 DAG 对齐，保证模糊音节长度与键数不等时（`94` 对 `zhi`）精确消耗输入键。

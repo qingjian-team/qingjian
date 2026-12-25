@@ -530,6 +530,7 @@ impl Engine {
             recorded_choice = true;
         }
         self.punctuation.note_committed(&candidate.text);
+        self.digit_context.note_committed(&candidate.text);
         self.note_text(&candidate.text);
         let learned = chaizi_learned
             || phrase.is_some()

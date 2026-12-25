@@ -18,6 +18,7 @@ mod contacts;
 mod correcting;
 mod decoded;
 mod dictionaries;
+mod digit_context;
 mod extras;
 mod follow_up;
 mod gloss;
@@ -112,6 +113,7 @@ use crate::shuangpin::Layout;
 use crate::traditional::Traditional;
 
 use commit::CommitChain;
+use digit_context::DigitContext;
 
 pub struct Engine {
     /// 静态词库。
@@ -178,6 +180,9 @@ pub struct Engine {
 
     /// 全角标点与引号配对状态。
     punctuation: Punctuation,
+
+    /// 无应用光标前文时的紧邻数字缓存（供常用单位局部加分）。
+    digit_context: DigitContext,
 
     /// 中文标点转换开关。
     full_width_punctuation: bool,
@@ -574,6 +579,7 @@ impl Engine {
             english: None,
             english_mode: false,
             punctuation: Punctuation::default(),
+            digit_context: DigitContext::default(),
             full_width_punctuation: true,
             half_width_symbols: Vec::new(),
             half_width_period_after_digit: true,

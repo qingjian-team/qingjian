@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use crate::correction::edit_distance;
+use crate::engine::digit_context;
 use crate::engine::query::chinese_candidate;
 use crate::engine::query::phonetic::CHOICE_TIERS;
 use crate::engine::query::phonetic::extras::Extras;
@@ -154,6 +155,16 @@ impl Engine {
             .max(u32::from(user_word));
             chosen.saturating_mul(CHOICE_TIERS) + by_full_pinyin.min(CHOICE_TIERS - 1)
         };
+        // 紧接着数字时，单位词的选择次数按同音里选得最多的算，先后由得分定：选择次数不分前面有没有数字，
+        // 平时常打的 好、可 会一直压着 号、克
+        let most_chosen = self.has_adjacent_number().then(|| {
+            scored
+                .iter()
+                .filter(|item| item.coverage >= whole)
+                .map(choice)
+                .max()
+                .unwrap_or(0)
+        });
         // 多音节输入时首音节的单字（含次优完整切分的更短首音节如 `fangan` 的 `fan`）单独排、单独留名额：
         // 简拼 `ss` 读得出几万个两字词，合在一起预选会把单字全砍掉；且不能让短首音节单字挤进词组占位
         let mut singles = Vec::new();
@@ -164,7 +175,28 @@ impl Engine {
             singles = chars;
             scored = rest;
         }
-        let context = |item: &Scored<'_>| (choice(item), self.word_log_prob(&item.hit, log_total));
+        let context = |item: &Scored<'_>| {
+            let score = self.word_log_prob(&item.hit, log_total);
+            let unit = most_chosen.filter(|_| {
+                clean
+                    && !item.split
+                    && item.hit.exact
+                    && !item.hit.secondary
+                    && item.full_last
+                    && item.coverage >= whole
+                    && !item.altered()
+                    && item.abbreviated == 0
+                    && item.tone_cost == 0
+                    && digit_context::is_unit(item.hit.text)
+            });
+            match unit {
+                Some(most_chosen) => (
+                    choice(item).max(most_chosen),
+                    score + digit_context::DIGIT_UNIT_BONUS,
+                ),
+                None => (choice(item), score),
+            }
+        };
         let whole_char = |item: &Scored<'_>| item.is_whole_char(whole);
         // 这串键下选过的词不进预选，并按主词库的词排：预选只看结构与词频，排序先比是不是主词库，
         // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排；

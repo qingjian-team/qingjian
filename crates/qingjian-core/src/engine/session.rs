@@ -1,6 +1,7 @@
 //! 可挂起的会话输入状态；词库与用户学习服务仍由同一个 Engine 持有。
 
 use super::commit::CommitChain;
+use super::digit_context::DigitContext;
 use super::statistics::Typing;
 use super::vocabulary::ExampleCollector;
 use super::{Engine, LastCommit, Transition};
@@ -18,6 +19,9 @@ pub struct EngineSession {
 
     /// 中文标点与引号配对。
     punctuation: Punctuation,
+
+    /// 无应用光标前文时的紧邻数字缓存。
+    digit_context: DigitContext,
 
     /// 最近上屏记录，供撤销错误学习。
     recent_commits: Vec<LastCommit>,
@@ -70,6 +74,7 @@ impl Engine {
         std::mem::swap(&mut self.composition, &mut session.composition);
         std::mem::swap(&mut self.english_mode, &mut session.english_mode);
         std::mem::swap(&mut self.punctuation, &mut session.punctuation);
+        std::mem::swap(&mut self.digit_context, &mut session.digit_context);
         std::mem::swap(&mut self.recent_commits, &mut session.recent_commits);
         std::mem::swap(&mut self.recording, &mut session.recording);
         std::mem::swap(&mut self.retype_snapshot, &mut session.retype_snapshot);
@@ -106,6 +111,7 @@ impl EngineSession {
         self.composition.clear();
         self.english_mode = false;
         self.punctuation = Punctuation::default();
+        self.digit_context.clear();
         self.recent_commits.clear();
         self.recording.clear();
         self.retype_snapshot = None;
@@ -129,6 +135,7 @@ impl Engine {
         self.composition.clear();
         self.english_mode = false;
         self.punctuation = Punctuation::default();
+        self.digit_context.clear();
         self.recent_commits.clear();
         self.recording.clear();
         self.retype_snapshot = None;
