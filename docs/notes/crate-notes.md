@@ -387,6 +387,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-download
 
+- 词库清单顶层的 `contribute_url` 是官网的词条投稿页，由词库仓库的 `tools/index.py` 写；只认 `https://qingjian.app/` 下的地址，写坏了只是不显示入口，不影响列词库。
 - 词库、模型、主题三个仓库同一套，桌面设置程序与 Android 共用（主题只有桌面用）。`RemoteIndex` 同时取 Gitee 与 GitHub 的 `index.json`，先回来且读得懂的用；`Downloads` 一次一个，按 `manifest.json` 分块核对 SHA-256，中途失败不动原来装着的。
 - 主题包（`Install::File`）只核对后原样放到 `downloads/themes/`，解包、校验与安装由设置程序走手动导入那一段（`settings/themes`），装完删包；主题清单、封面与截图读主题仓库的 `index` 分支（发版任务每次整个换掉），不在 main；标签的译名也在清单里，来自那边的 `tags.json`。
 - `DownloadError` 不带文案，各端自己翻。连接类错误分类时丢了底层原因，`describe` 前先记一条 debug 日志（TLS 握手失败、连接被重置都显示成「连不上」）。

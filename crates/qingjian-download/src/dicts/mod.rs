@@ -1,5 +1,6 @@
 //! 词库仓库的清单 `index.json`，缓存成 `dict-index.json`；怎么取见 [`crate::RemoteIndex`]。
 
+mod contribute;
 mod entry;
 mod index_file;
 mod kind;
@@ -26,5 +27,9 @@ impl Listing for DictEntry {
 
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn contribute_url(bytes: &[u8]) -> Option<String> {
+        contribute::contribute_url(bytes)
     }
 }

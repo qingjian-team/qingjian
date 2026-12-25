@@ -15,6 +15,9 @@ pub struct DownloadPage {
     /// 清单里能列的，词库与释义表按清单顺序混在一起，壳按 `glossary` 分两组。
     pub items: Vec<DownloadItem>,
 
+    /// 官网的词条投稿页；没有时为 `null`，壳不显示入口。
+    pub contribute_url: Option<String>,
+
     /// 上次问过之后装好的 id：壳提示一声、通知输入法重挂。
     pub installed: Vec<String>,
 
