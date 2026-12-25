@@ -20,6 +20,7 @@ impl Engine {
             // 在飞的云结果不能再显示，前文也不能留
             self.cancel_prediction();
             self.rescoring_before = None;
+            self.digit_context.clear();
             self.examples.clear();
         }
     }
