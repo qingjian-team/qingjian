@@ -1,6 +1,6 @@
 //! 写配置文件：原地改一项再重读，输入法热加载它。
 
-use qingjian_platform::{Config, LocalModel};
+use qingjian_platform::{Config, FontSlot, LocalModel};
 
 use crate::jobs::model_index::ModelEntry;
 
@@ -29,11 +29,11 @@ impl Settings {
         self.write("general", "font", "");
     }
 
-    /// 记住当前主题的自定义字体（空串为「跟随主题」）。
-    pub(super) fn set_theme_font(&mut self, font: String) {
+    /// 记住当前主题在 `slot` 这一处的自定义字体（空串为跟随）。
+    pub(super) fn set_theme_font(&mut self, slot: FontSlot, font: String) {
         self.migrate_legacy_font();
         let theme_id = self.config.general.theme_id().to_owned();
-        self.write("theme_fonts", &theme_id, font);
+        self.write(slot.section(), &theme_id, font);
     }
 
     /// 开清单里的一个模型（写 `name`，知意再写用哪一版，最后打开 `enabled`），`None` 是关掉、不用模型（选的留着）。

@@ -8,9 +8,12 @@ mod decoration;
 #[cfg(not(target_os = "ios"))]
 mod fallback;
 pub mod font;
+#[cfg(not(target_os = "ios"))]
+mod latin;
 mod locale;
 #[cfg(not(target_os = "ios"))]
 mod measure_key;
+mod resolved_family;
 #[cfg(not(target_os = "ios"))]
 mod shaped;
 mod size;
@@ -46,6 +49,7 @@ pub use style::TextStyle;
 use font::{FamilyList, FamilyTable};
 #[cfg(not(target_os = "ios"))]
 use measure_key::MeasureKey;
+use resolved_family::ResolvedFamily;
 #[cfg(not(target_os = "ios"))]
 use shaped::ShapedText;
 
@@ -217,8 +221,8 @@ pub struct TextPainter {
     /// 当前的字族表；换了表或加载了新字体就重新挑。
     families: Option<Arc<FamilyTable>>,
 
-    /// 字族表每条回退链挑中的字族名（字体库里的写法），`None` 用界面字体。
-    resolved: Vec<Option<String>>,
+    /// 字族表每条回退链挑中的字族名（字体库里的写法）。
+    resolved: Vec<ResolvedFamily>,
 
     /// 要求加载过的字体文件（加载失败的也记，不反复试）。
     loaded: HashSet<PathBuf>,
@@ -377,7 +381,7 @@ impl TextPainter {
     fn resolved_family(&self, style: &TextStyle) -> Option<&str> {
         self.resolved
             .get(usize::from(style.family.0))
-            .and_then(|entry| entry.as_deref())
+            .and_then(|entry| entry.main.as_deref())
     }
 
     /// 加载字体文件；每个文件只试一次。加载了新文件就重新挑字族。
@@ -426,21 +430,30 @@ impl TextPainter {
         self.resolved = families
             .chains()
             .iter()
-            .map(|chain| {
-                for name in &chain.0 {
-                    if FamilyList::is_system(name) {
-                        return None;
-                    }
-                    if let Some(found) = self.family_name(name) {
-                        return Some(found);
-                    }
-                }
-                tracing::debug!(chain = ?chain.0, "回退链里的字体都没装，用界面字体");
-                None
+            .map(|chain| ResolvedFamily {
+                main: self.first_installed(&chain.main),
+                latin: chain
+                    .latin
+                    .as_ref()
+                    .and_then(|latin| self.first_installed(latin)),
             })
             .collect();
         self.families = Some(Arc::clone(families));
         self.clear_shaped();
+    }
+
+    /// 回退链里第一个装了的字族；先遇到 `system`、或一个都没装时为 `None`。
+    fn first_installed(&self, list: &FamilyList) -> Option<String> {
+        for name in &list.0 {
+            if FamilyList::is_system(name) {
+                return None;
+            }
+            if let Some(found) = self.family_name(name) {
+                return Some(found);
+            }
+        }
+        tracing::debug!(chain = ?list.0, "no family in the chain is installed");
+        None
     }
 
     /// 光学字号（点）：SF 这类带 `opsz` 轴的字体在小字号用文本视觉尺寸，CoreText 对系统字体自动做，这里要显式给。

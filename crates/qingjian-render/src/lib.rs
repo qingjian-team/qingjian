@@ -32,4 +32,7 @@ pub use renderer::{
     StatusCell, StatusMode,
 };
 pub use theme::PanelCorners;
-pub use theme::{KeyboardColors, TextSizes, Theme, ThemeError, ThemeLibrary, decode_raster};
+pub use theme::{
+    KeyboardColors, TextSizes, TextWeights, Theme, ThemeError, ThemeLibrary, UserFonts,
+    decode_raster,
+};

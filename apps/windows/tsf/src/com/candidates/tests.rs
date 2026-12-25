@@ -49,6 +49,7 @@ fn style_reads_the_settings_the_server_sends() {
         candidate_font_size: qingjian_platform::FontSize(20.0),
         annotation_font_size: qingjian_platform::FontSize(12.0),
         candidate_weight: Some(500),
+        annotation_weight: Some(700),
         reverse_above: true,
         ..InputSettings::default()
     };
@@ -56,6 +57,7 @@ fn style_reads_the_settings_the_server_sends() {
     assert_eq!(style.candidate, 20.0);
     assert_eq!(style.annotation, 12.0);
     assert_eq!(style.weight, Some(500));
+    assert_eq!(style.annotation_weight, Some(700));
     assert!(style.reverse_above);
 }
 

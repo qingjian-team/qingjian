@@ -70,8 +70,10 @@ impl Painter {
         let mut painter = shared.borrow_mut();
         match settings.renderer {
             CandidateRenderer::Qingjian => {
-                if painter.as_ref().map(|p| p.font.as_str()) != Some(settings.font.as_str()) {
-                    *painter = Self::new(&settings.font);
+                if painter.as_ref().map(|p| p.font.as_str())
+                    != Some(settings.fonts.candidate.as_str())
+                {
+                    *painter = Self::new(&settings.fonts.candidate);
                 }
                 // 设置变了才会走到这里（含主题文件的戳），每次都从主题目录重读
                 if let Some(painter) = painter.as_mut() {
@@ -84,8 +86,8 @@ impl Painter {
                             candidate: candidate.get(),
                             annotation: annotation.get(),
                         })
-                        .with_candidate_weight(settings.candidate_weight)
-                        .with_user_font(!settings.font.is_empty())
+                        .with_text_weights(settings.weights)
+                        .with_user_fonts(settings.fonts.clone())
                         .with_animations(settings.animations);
                     painter.reverse_above = settings.reverse_above;
                     painter

@@ -2,9 +2,11 @@
 
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    CreateRoundRectRgn, CreateSolidBrush, DeleteObject, FillRect, FillRgn, GetTextExtentPoint32W,
-    HDC, HFONT, SelectObject, SetTextColor, TextOutW,
+    CreateRoundRectRgn, CreateSolidBrush, DeleteObject, FillRect, FillRgn,
+    GGI_MARK_NONEXISTING_GLYPHS, GetGlyphIndicesW, GetTextExtentPoint32W, GetTextMetricsW, HDC,
+    HFONT, SelectObject, SetTextColor, TEXTMETRICW, TextOutW,
 };
+use windows::core::PCWSTR;
 
 use qingjian_platform::protocol::PreeditKind;
 
@@ -25,8 +27,8 @@ pub(super) fn draw_clipped(
     y: i32,
     budget: i32,
 ) -> i32 {
-    let (shown, _) = truncate(hdc, theme.annotation_font, text, budget.max(0) as f32);
-    draw_text(hdc, theme.annotation_font, color, x, y, &shown)
+    let (shown, _) = truncate(hdc, theme.small_font, text, budget.max(0) as f32);
+    draw_text(hdc, theme.small_font, color, x, y, &shown)
 }
 
 /// `text` 宽度超过 `max_width` 就从末尾去字、补上「…」直到放得下；返回显示文字与是否截断过。
@@ -65,7 +67,7 @@ pub(super) fn columns(hdc: HDC, theme: &Theme, rows: &[Row]) -> Columns {
         let annotation: i32 = row
             .annotation
             .iter()
-            .map(|seg| measure(hdc, theme.annotation_font, &seg.text).cx)
+            .map(|seg| gloss_width(hdc, theme, &seg.text))
             .sum();
         columns.index_width = columns.index_width.max(index.cx);
         columns.text_width = columns
@@ -79,12 +81,12 @@ pub(super) fn columns(hdc: HDC, theme: &Theme, rows: &[Row]) -> Columns {
 
 /// 小字相对候选词往下挪多少才纵向居中。
 pub(super) fn small_offset(hdc: HDC, theme: &Theme, text_height: i32) -> i32 {
-    ((text_height - line_height(hdc, theme.annotation_font)) / 2).max(0)
+    ((text_height - line_height(hdc, theme.small_font)) / 2).max(0)
 }
 
 /// 云朵字形加它与后面文字的间隔。
 pub(super) fn cloud_glyph_width(hdc: HDC, theme: &Theme) -> i32 {
-    measure(hdc, theme.annotation_font, CLOUD_GLYPH).cx + theme.column_gap / 2
+    measure(hdc, theme.small_font, CLOUD_GLYPH).cx + theme.column_gap / 2
 }
 
 pub(super) fn cloud_prefix_width(hdc: HDC, theme: &Theme, row: &Row) -> i32 {
@@ -99,7 +101,7 @@ pub(super) fn cloud_prefix_width(hdc: HDC, theme: &Theme, row: &Row) -> i32 {
 pub(super) fn code_width(hdc: HDC, theme: &Theme, row: &Row) -> i32 {
     row.code
         .as_ref()
-        .map_or(0, |code| measure(hdc, theme.annotation_font, code).cx)
+        .map_or(0, |code| measure(hdc, theme.small_font, code).cx)
 }
 
 /// 画候选词本体，云端词前带小云朵、后面紧跟辅码。返回占用宽度。
@@ -116,7 +118,7 @@ pub(super) fn draw_word(
     let color = if row.cloud {
         draw_text(
             hdc,
-            theme.annotation_font,
+            theme.small_font,
             theme.cloud(highlighted),
             x,
             baseline + small_offset,
@@ -131,7 +133,7 @@ pub(super) fn draw_word(
     if let Some(code) = &row.code {
         width += draw_text(
             hdc,
-            theme.annotation_font,
+            theme.small_font,
             tone_color(theme, Tone::Code, highlighted),
             x + width,
             baseline + small_offset,
@@ -156,7 +158,7 @@ pub(super) fn sense_spans(hdc: HDC, theme: &Theme, row: &Row) -> Vec<(usize, i32
     let mut spans: Vec<(usize, i32, i32)> = Vec::new();
     let mut x = 0;
     for seg in &row.annotation {
-        let width = measure(hdc, theme.annotation_font, &seg.text).cx;
+        let width = gloss_width(hdc, theme, &seg.text);
         if let Some(sense) = seg.sense {
             match spans.last_mut() {
                 Some((last, _, span)) if *last == sense => *span += width,
@@ -166,6 +168,62 @@ pub(super) fn sense_spans(hdc: HDC, theme: &Theme, row: &Row) -> Vec<(usize, i32
         x += width;
     }
     spans
+}
+
+/// 译文这一段用的字体：第一个字都全的，都缺字时用最后那个内置字体（GDI 不替用户选的字体补字，音标会画成方框）。
+pub(super) fn gloss_font(hdc: HDC, theme: &Theme, text: &str) -> HFONT {
+    let utf16: Vec<u16> = text.encode_utf16().collect();
+    let fonts = &theme.annotation_fonts;
+    fonts
+        .iter()
+        .copied()
+        .find(|font| has_glyphs(hdc, *font, &utf16))
+        .or(fonts.last().copied())
+        .unwrap_or(theme.small_font)
+}
+
+/// `font` 有没有 `text` 里的全部字形；问不出来当有。
+fn has_glyphs(hdc: HDC, font: HFONT, text: &[u16]) -> bool {
+    let mut glyphs = vec![0u16; text.len()];
+    let found = unsafe {
+        SelectObject(hdc, font.into());
+        GetGlyphIndicesW(
+            hdc,
+            PCWSTR(text.as_ptr()),
+            text.len() as i32,
+            glyphs.as_mut_ptr(),
+            GGI_MARK_NONEXISTING_GLYPHS,
+        )
+    };
+    found == u32::MAX || !glyphs.contains(&u16::MAX)
+}
+
+pub(super) fn gloss_width(hdc: HDC, theme: &Theme, text: &str) -> i32 {
+    let font = gloss_font(hdc, theme, text);
+    measure(hdc, font, text).cx
+}
+
+/// 画一段译文，`y` 是小字行的顶边；几种字体的底线对到小字那条上。返回宽度。
+pub(super) fn draw_gloss(
+    hdc: HDC,
+    theme: &Theme,
+    color: COLORREF,
+    x: i32,
+    y: i32,
+    text: &str,
+) -> i32 {
+    let font = gloss_font(hdc, theme, text);
+    let shift = ascent(hdc, theme.small_font) - ascent(hdc, font);
+    draw_text(hdc, font, color, x, y + shift, text)
+}
+
+fn ascent(hdc: HDC, font: HFONT) -> i32 {
+    let mut metrics = TEXTMETRICW::default();
+    unsafe {
+        SelectObject(hdc, font.into());
+        let _ = GetTextMetricsW(hdc, &mut metrics);
+    }
+    metrics.tmAscent
 }
 
 /// 拼音行光标前 `cursor` 个字符。

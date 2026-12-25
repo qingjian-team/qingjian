@@ -1,13 +1,19 @@
 //! 候选窗预览：用 qingjian-render 按主题、外观、排布画样例帧，同样的参数只画一次。
 
+mod text_look;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use bamboo_slip::FontLibrary;
 use qingjian_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
 
-/// 一张预览的参数：主题 id、深色、排布、显示几个候选、倍数与字号（位模式）。
-type PreviewKey = (String, bool, bool, usize, u32, [u32; 2]);
+use crate::system::fonts;
+
+pub use text_look::TextLook;
+
+/// 一张预览的参数：主题 id、深色、排布、显示几个候选、倍数与文字的样子。
+type PreviewKey = (String, bool, bool, usize, u32, TextLook);
 
 pub struct Previews {
     renderer: Option<Renderer>,
@@ -35,7 +41,7 @@ impl Previews {
         self.cache.retain(|key, _| key.0 != id);
     }
 
-    /// `theme` 已换好外观与字号；`dark` 只用来区分缓存。画不出来时为 `None`。
+    /// `theme` 已换好外观与 `text` 里的几样；`dark` 只用来区分缓存。画不出来时为 `None`。
     pub fn get(
         &mut self,
         theme: &Theme,
@@ -43,7 +49,7 @@ impl Previews {
         horizontal: bool,
         rows: usize,
         scale: f32,
-        sizes: [f32; 2],
+        text: &TextLook,
     ) -> Option<Arc<Pixmap>> {
         let key = (
             theme.id().to_owned(),
@@ -51,13 +57,25 @@ impl Previews {
             horizontal,
             rows,
             scale.to_bits(),
-            sizes.map(f32::to_bits),
+            text.clone(),
         );
         if let Some(pixmap) = self.cache.get(&key) {
             return Some(Arc::clone(pixmap));
         }
         let renderer = self.renderer.as_mut()?;
-        renderer.load_theme_fonts(theme, |_| Vec::new());
+        let picked = [
+            &text.fonts.candidate,
+            &text.fonts.candidate_latin,
+            &text.fonts.annotation,
+            &text.fonts.annotation_latin,
+        ];
+        renderer.load_theme_fonts(theme, |family| {
+            if picked.iter().any(|name| *name == family) {
+                fonts::family_files(family)
+            } else {
+                Vec::new()
+            }
+        });
         // 每张预览都从头画，不与上一张配对过渡
         renderer.forget();
         let layout = if horizontal {
@@ -91,16 +109,16 @@ impl Previews {
         horizontal: bool,
         rows: usize,
         scale: f32,
-        sizes: [f32; 2],
+        text: &TextLook,
         fit: (f32, f32),
     ) -> Option<Arc<Pixmap>> {
-        let full = self.get(theme, dark, horizontal, rows, scale, sizes)?;
+        let full = self.get(theme, dark, horizontal, rows, scale, text)?;
         let ratio = (fit.0 / full.width() as f32).min(fit.1 / full.height() as f32);
         if ratio >= 1.0 {
             return Some(full);
         }
         let ratio = ((ratio * 20.0).floor() / 20.0).max(0.05);
-        self.get(theme, dark, horizontal, rows, scale * ratio, sizes)
+        self.get(theme, dark, horizontal, rows, scale * ratio, text)
     }
 }
 

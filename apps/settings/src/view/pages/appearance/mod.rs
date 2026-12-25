@@ -1,21 +1,22 @@
-//! 「外观」页：预览卡，外观（外观、主题），排布（排布、拼音显示位置），文字（渲染引擎、字体、两个字号、候选字粗细），动效。
+//! 「外观」页：预览卡，外观（外观、主题），排布（排布、拼音显示位置），文字（渲染引擎），候选与译文各自的字体、字号、粗细，动效。
 
+pub mod text;
 pub mod themes;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
-    Branch, Button, Checkbox, Look, RenderError, SettingRow, Stepper, Ui, group, section_title,
+    Branch, Button, Checkbox, Look, RenderError, SettingRow, Ui, group, section_title,
 };
 use qingjian_platform::{Appearance, CandidateRenderer, LayoutMode, PreeditMode};
 
 use crate::i18n::{tr, tr_args};
-use crate::message::{Message, Popup, SizeKind};
+use crate::message::{Message, TextKind};
 use crate::page_id::PageId;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, check_row, nested};
-use crate::view::parts::controls::{choice, select, toggle, toggle_info};
+use crate::view::parts::controls::{choice, toggle, toggle_info};
 
 pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -118,54 +119,10 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     let renderer = SettingRow::new(tr("appearance.renderer"))
         .control(renderer)
         .build(ui, theme)?;
-    // 字体与字号只对青简渲染器生效
-    let own = general.renderer == CandidateRenderer::Qingjian;
-    let active_font = page.settings.config.active_font();
-    let font_name = if active_font.is_empty() {
-        tr("common.follow_theme")
-    } else {
-        active_font
-    };
-    let font = select(ui, page, Popup::Font, (font_name, &[]), 180.0, !own)?;
-    let font = SettingRow::new(tr("appearance.font"))
-        .control(font)
-        .build(ui, theme)?;
-    let candidate = size(ui, page, SizeKind::Candidate, own)?;
-    let candidate = SettingRow::new(tr("appearance.candidate_size"))
-        .control(candidate)
-        .build(ui, theme)?;
-    let annotation = size(ui, page, SizeKind::Annotation, own)?;
-    let customized = general.candidate_font_size.get().is_some()
-        || general.annotation_font_size.get().is_some()
-        || general.candidate_font_weight().is_some();
-    let reset = Button::new(tr("appearance.reset_sizes"))
-        .disabled(!own || !customized)
-        .build(ui, theme, "reset-sizes", Message::ResetSizes)?;
-    let annotation = SettingRow::new(tr("appearance.annotation_size"))
-        .control(annotation)
-        .below(reset)
-        .build(ui, theme)?;
-    let mut rows = vec![renderer, font, candidate];
-    if Feature::CandidateFontWeight.here() {
-        let value = page.settings.weight();
-        let weight = Stepper::new(&value.to_string())
-            .limits(value > 100, value < 900)
-            .disabled(!own)
-            .build(
-                ui,
-                theme,
-                "candidate-weight",
-                Message::Weight(-1),
-                Message::Weight(1),
-            )?;
-        rows.push(
-            SettingRow::new(tr("appearance.candidate_weight"))
-                .info(tr("appearance.candidate_weight_info"))
-                .control(weight)
-                .build(ui, theme)?,
-        );
-    }
-    rows.push(annotation);
+    out.push(section_title(ui, theme, tr("appearance.section_text"))?);
+    out.push(group(ui, theme, &[renderer])?);
+
+    let mut rows = text::rows(ui, page, TextKind::Candidate)?;
     if Feature::CandidateDiffHighlight.here() {
         rows.push(toggle_info(
             ui,
@@ -174,10 +131,21 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             Some(tr("appearance.diff_highlight_info")),
             ("general", "candidate_diff_highlight"),
             general.candidate_diff_highlight,
-            !own,
+            general.renderer != CandidateRenderer::Qingjian,
         )?);
     }
-    out.push(section_title(ui, theme, tr("appearance.section_text"))?);
+    out.push(section_title(
+        ui,
+        theme,
+        tr("appearance.section_candidate"),
+    )?);
+    out.push(group(ui, theme, &rows)?);
+    let rows = text::rows(ui, page, TextKind::Annotation)?;
+    out.push(section_title(
+        ui,
+        theme,
+        tr("appearance.section_annotation"),
+    )?);
     out.push(group(ui, theme, &rows)?);
 
     let animations = toggle(
@@ -190,39 +158,6 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
     out.push(group(ui, theme, &[animations])?);
     Ok(out)
-}
-
-fn size(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    kind: SizeKind,
-    enabled: bool,
-) -> Result<NodeId, RenderError> {
-    let value = page.settings.size(kind);
-    let text = format!("{} pt", trim(value));
-    let local = match kind {
-        SizeKind::Candidate => "candidate-size",
-        SizeKind::Annotation => "annotation-size",
-    };
-    Stepper::new(&text)
-        .limits(value > 6.0, value < 72.0)
-        .disabled(!enabled)
-        .build(
-            ui,
-            &page.theme,
-            local,
-            Message::Size(kind, -1),
-            Message::Size(kind, 1),
-        )
-}
-
-/// 整数不带小数点，其余留一位。
-fn trim(value: f32) -> String {
-    if value.fract() == 0.0 {
-        format!("{value:.0}")
-    } else {
-        format!("{value:.1}")
-    }
 }
 
 /// 排布的几个勾选：横排展开成多行、竖排倒着排、翻页键也展开，按平台有哪几个。

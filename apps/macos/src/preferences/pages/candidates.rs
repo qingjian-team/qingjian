@@ -4,7 +4,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSButton, NSPopUpButton, NSTextField};
 use objc2_foundation::NSString;
-use qingjian_platform::{Appearance, CandidateRenderer, Config, FontSize, LayoutMode, PreeditMode};
+use qingjian_platform::{
+    Appearance, CandidateRenderer, Config, FontSize, FontSlot, LayoutMode, PreeditMode,
+};
 use qingjian_render::ThemeLibrary;
 
 use crate::candidates::available_families;
@@ -194,7 +196,7 @@ impl CandidatesPage {
                 .iter()
                 .position(|r| *r == general.renderer),
         );
-        self.font.sync(config.active_font());
+        self.font.sync(config.active_font(FontSlot::Candidate));
         let theme = themes.resolve(general.theme_id(), false);
         set_size(
             &self.candidate_size,

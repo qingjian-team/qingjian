@@ -6,8 +6,8 @@ mod watch;
 pub(super) use text_replacements::TextReplacement;
 pub(super) use watch::ConfigWatch;
 
-use qingjian_platform::Config;
-use qingjian_render::TextSizes;
+use qingjian_platform::{Config, FontSlot};
+use qingjian_render::{TextSizes, TextWeights, UserFonts};
 
 use super::init::{glossary_files, glossary_path, load_english_glossary, load_glossary};
 use super::*;
@@ -168,7 +168,8 @@ impl Host {
             self.session.collapse();
         }
         self.grid_page_keys_by_row = config.general.grid_page_keys_by_row;
-        self.window.set_font(config.active_font());
+        self.window
+            .set_font(config.active_font(FontSlot::Candidate));
         self.themes.refresh();
         self.window.set_render_theme(self.render_theme(&config));
         self.window.set_renderer(config.general.renderer);
@@ -469,7 +470,7 @@ fn active_model_stamp(
     }
 }
 
-/// 按配置拼出渲染器主题：主题库里的基础主题叠加设置里的字号、候选字重、用户字体与动画开关。
+/// 按配置拼出渲染器主题：主题库里的基础主题叠加设置里的字号、字重、用户字体与动画开关。
 fn build_render_theme(
     themes: &qingjian_render::ThemeLibrary,
     config: &Config,
@@ -482,8 +483,16 @@ fn build_render_theme(
     themes
         .resolve(general.theme_id(), false)
         .with_text_sizes(sizes)
-        .with_candidate_weight(general.candidate_font_weight())
-        .with_user_font(!config.active_font().is_empty())
+        .with_text_weights(TextWeights {
+            candidate: general.candidate_font_weight(),
+            annotation: general.annotation_font_weight(),
+        })
+        .with_user_fonts(UserFonts {
+            candidate: config.active_font(FontSlot::Candidate).to_owned(),
+            candidate_latin: config.active_font(FontSlot::CandidateLatin).to_owned(),
+            annotation: config.active_font(FontSlot::Annotation).to_owned(),
+            annotation_latin: config.active_font(FontSlot::AnnotationLatin).to_owned(),
+        })
         .with_animations(general.animations)
 }
 

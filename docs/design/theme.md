@@ -74,7 +74,7 @@
   `candidate` 与 `annotation` 换成设置的字号，行高同比例；`index`、`preedit` 与表格 `row_height` 按候选字的比例缩放（`theme/text_sizes.rs`）。
   节点里在样式上写死的字号（`{ "base": "candidate", "size": 19 }`，手机候选条这样写）也按那个样式的比例缩放。
   表格行高是下限（`minmax(row_height, auto)`），内容更高时撑开。
-  `[general] candidate_font_weight`（100–900，0 用主题的）经 `Theme::with_candidate_weight` 只换 `candidate` 样式的字重；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
+  `[general] candidate_font_weight`（100–900，0 用主题的）与 `annotation_font_weight` 经 `Theme::with_text_weights`：前者只换 `candidate` 样式的字重，后者只换译文节点的；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
   状态条不跟设置的字号：`render_status` 去掉设置的字号按主题原样画，大小由壳按 `[status_bar] size` 乘进整条的倍数（文字、图标、边距、点击边界一起缩放）。
 - **状态条**：`status_bar.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，不带方案名）。主题换字写 `labels`（`chinese` / `english` / `vietnamese` / `zhuyin`，没写的用壳给的），固定排法与节点树都按它；节点树直接绑定 `text`，不要按 `mode.english` 自己写（越南语与注音分不出来）。标点格按最宽的「，。」留宽度（`StatusCell::sized_for`），绑定 `text` 的文字居中，切换时整条长度不变。
   格子里的条件 `emphasized`（当前模式、生效的全角标点）、`gear`、`first`、`last`，文字绑定 `text`；整条能用 `mode.*`（`Renderer::render_status` 收一份 `Mode`，Windows 的 `StatusView` 带着，与候选窗口同一个 `Router::input_mode`）。
@@ -124,6 +124,8 @@
   mac 的 SF 是可变字体、苹方是多字重集合；Windows 另加载 Segoe UI 与雅黑 / 正黑的粗细体文件，缺的字重挑最近的一档。
 - **行内改样式**：节点的 `font` 可以写 `{ "base": "index", "size": 12, "weight": "semibold", "style": "italic" }` 在某个样式上改几项，只改字号时行高等比缩放；字族不能在这里改，要换字族就定义命名样式。
 - **字族与斜体**：`text.family` 是缺省回退链，样式上 `family`（字符串或数组）覆盖它，`style: "italic"` 斜体；`system` 是界面字体（用户选的字体，没选就是平台界面字体）。
+  设置里选的四处字体经 `Theme::with_user_fonts` 换进去：候选字体换掉缺省链与 `candidate`、`annotation`、`index`、`preedit` 的字族；译文字体只用在译文节点（`Theme::annotation_font_ref`），
+  因为拼音行、页码也借用 `annotation` 样式，不该跟着译文变。链上可以另带一条 `latin`，画笔把拉丁字母、数字与 ASCII 标点切出来用它（`bamboo-slip` 的 `text/latin.rs`），没装就不切。
   加载主题时把缺省链与各样式的链（按样式名排）去重成字族表（`theme/font/families.rs`），`FontSpec` / `TextStyle` 里只存序号，仍可按值复制。
   渲染器换主题时给每条链挑第一个字体库里有的字族，一个都没有用界面字体；字体里缺的字由 cosmic-text 按 locale 回退。没有斜体面的字体倾斜 14° 合成（汉字也是）。
 - **字体加载**：字体库不扫系统字体目录（fontdb 全扫几百毫秒、几十 MB），所以主题写到的系统字族由壳查文件：`Renderer::load_theme_fonts(theme, family_files)`，

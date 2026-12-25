@@ -70,7 +70,7 @@ impl Harness {
                     | Message::SetThemeFont(..)
                     | Message::Size(..)
                     | Message::Weight(..)
-                    | Message::ResetSizes
+                    | Message::ResetSizes(..)
                     | Message::ModeKey(..)
                     | Message::Recorded(..)
                     | Message::ResetShortcuts

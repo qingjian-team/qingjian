@@ -13,6 +13,7 @@ use crate::library::Kind;
 use crate::message::{Message, Popup, ThemeMessage};
 use crate::support::Feature;
 use crate::view::Page;
+use crate::view::pages::appearance::text::follow_label;
 
 const CODE_OFF_KEY: &str = "off";
 
@@ -40,7 +41,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
         | Popup::GlossRow(..) => "row-action",
         Popup::Choice(local) => return (local, 0),
         Popup::ThemeCard { index, .. } => return ("theme-card", index),
-        Popup::Font => "font",
+        Popup::Font(slot) => return ("font", slot as usize),
         Popup::Scheme => "scheme",
         Popup::Code => "code",
         Popup::AutoPhraseLength => "auto-phrase-length",
@@ -249,15 +250,15 @@ pub fn menu(
                     Some(count - 2),
                 )
             }
-            Popup::Font => {
+            Popup::Font(slot) => {
                 let families = page.settings.fonts.as_deref().unwrap_or_default();
-                let labels = std::iter::once(tr("common.follow_theme").to_owned())
+                let labels = std::iter::once(follow_label(&page.settings.config, slot).to_owned())
                     .chain(families.iter().cloned())
                     .collect();
                 let values: Vec<String> = std::iter::once(String::new())
                     .chain(families.iter().cloned())
                     .collect();
-                let active_font = page.settings.config.active_font();
+                let active_font = page.settings.config.active_font(slot);
                 let selected = values.iter().position(|value| value == active_font);
                 ("font", labels, strings(values), selected)
             }
@@ -439,8 +440,11 @@ pub fn menu(
             &page.theme,
             "menu",
             move |index| {
-                if popup == Popup::Font {
-                    Message::SetThemeFont(values[index].as_str().unwrap_or_default().to_owned())
+                if let Popup::Font(slot) = popup {
+                    Message::SetThemeFont(
+                        slot,
+                        values[index].as_str().unwrap_or_default().to_owned(),
+                    )
                 } else {
                     Message::set(section, key, values[index].clone())
                 }

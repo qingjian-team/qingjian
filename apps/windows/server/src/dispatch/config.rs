@@ -1,10 +1,11 @@
 use qingjian_core::TraditionalVariant;
 use qingjian_platform::protocol::{CandidateSkin, KeyModifiers};
 use qingjian_platform::{
-    Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
-    KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PageKeys, PreeditMode,
+    Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, FontSlot,
+    HighlightKeys, KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PageKeys, PreeditMode,
     QuickSelectKeys, Scheme, SwitchKeys, ThirdInputMethod,
 };
+use qingjian_render::{TextWeights, UserFonts};
 
 use super::RenderSettings;
 
@@ -45,8 +46,8 @@ pub struct RouterConfig {
     /// 候选窗口 / 状态条由青简渲染器还是 GDI 画（`[general] renderer`）。
     pub renderer: CandidateRenderer,
 
-    /// 候选窗口字体的字族名（`[general] font`），空为系统字体；只对青简渲染器生效。
-    pub font: String,
+    /// 当前主题选的几处字体（[`FontSlot`]）；只对青简渲染器生效。
+    pub fonts: UserFonts,
 
     /// 候选窗口主题 id（`[general] theme`）；只对青简渲染器生效。
     pub theme: String,
@@ -54,8 +55,8 @@ pub struct RouterConfig {
     /// 候选字、译文字号（`[general] candidate_font_size` / `annotation_font_size`）。
     pub font_sizes: (FontSize, FontSize),
 
-    /// 候选字字重（`[general] candidate_font_weight`）；只对青简渲染器生效。
-    pub candidate_weight: Option<u16>,
+    /// 候选字与译文的字重（`[general] candidate_font_weight` / `annotation_font_weight`）；只对青简渲染器生效。
+    pub weights: TextWeights,
 
     /// 过渡动画（`[general] animations`）。
     pub animations: bool,
@@ -237,9 +238,9 @@ impl RouterConfig {
         self.candidate_skin = crate::fallback_skin::resolve(
             self.renderer,
             &self.theme,
-            &self.font,
+            &self.fonts,
             self.font_sizes,
-            self.candidate_weight,
+            self.weights,
         );
     }
 
@@ -247,10 +248,10 @@ impl RouterConfig {
     pub fn render_settings(&self) -> RenderSettings {
         RenderSettings {
             renderer: self.renderer,
-            font: self.font.clone(),
+            fonts: self.fonts.clone(),
             theme: self.theme.clone(),
             font_sizes: self.font_sizes,
-            candidate_weight: self.candidate_weight,
+            weights: self.weights,
             animations: self.animations,
             reverse_above: self.reverse_above,
             keep_annotation_line: self.keep_annotation_line,
@@ -273,13 +274,21 @@ impl From<&Config> for RouterConfig {
             grid_page_keys_by_row: config.general.grid_page_keys_by_row,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,
-            font: config.active_font().to_owned(),
+            fonts: UserFonts {
+                candidate: config.active_font(FontSlot::Candidate).to_owned(),
+                candidate_latin: config.active_font(FontSlot::CandidateLatin).to_owned(),
+                annotation: config.active_font(FontSlot::Annotation).to_owned(),
+                annotation_latin: config.active_font(FontSlot::AnnotationLatin).to_owned(),
+            },
             theme: config.general.theme_id().to_owned(),
             font_sizes: (
                 config.general.candidate_font_size,
                 config.general.annotation_font_size,
             ),
-            candidate_weight: config.general.candidate_font_weight(),
+            weights: TextWeights {
+                candidate: config.general.candidate_font_weight(),
+                annotation: config.general.annotation_font_weight(),
+            },
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
             candidate_skin: None,

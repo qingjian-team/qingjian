@@ -19,6 +19,8 @@ use crate::text::size::TextSize;
 use crate::text::style::TextStyle;
 
 #[cfg(not(target_os = "ios"))]
+use crate::text::latin;
+#[cfg(not(target_os = "ios"))]
 use crate::text::measure_key::MeasureKey;
 #[cfg(not(target_os = "ios"))]
 use crate::text::shaped::{ShapedGlyph, ShapedRun, ShapedText};
@@ -227,10 +229,11 @@ impl TextPainter {
         width: Option<f32>,
         spans: &[(Range<usize>, Color)],
     ) {
-        let family = match self.resolved.get(usize::from(style.family.0)) {
-            Some(Some(name)) => Family::Name(name),
-            _ => UI_FAMILY,
-        };
+        let resolved = self.resolved.get(usize::from(style.family.0));
+        let family = resolved
+            .and_then(|family| family.main.as_deref())
+            .map_or(UI_FAMILY, Family::Name);
+        let latin = resolved.and_then(|family| family.latin.as_deref());
         let attrs = Attrs::new()
             .family(family)
             .weight(cosmic_text::Weight(style.weight.0))
@@ -243,7 +246,32 @@ impl TextPainter {
         self.buffer
             .set_metrics(Metrics::new(style.size, style.line_height));
         self.buffer.set_size(width, None);
-        if spans.is_empty() {
+        if let Some(latin) = latin {
+            let whole = [(0..text.len(), style.color)];
+            let spans = if spans.is_empty() { &whole } else { spans };
+            let pieces: Vec<_> = spans
+                .iter()
+                .flat_map(|(range, color)| {
+                    let part = &text[range.clone()];
+                    latin::runs(part).into_iter().map(move |(run, is_latin)| {
+                        let family = if is_latin {
+                            Family::Name(latin)
+                        } else {
+                            family
+                        };
+                        (&part[run], family, *color)
+                    })
+                })
+                .collect();
+            self.buffer.set_rich_text(
+                pieces.into_iter().map(|(piece, family, color)| {
+                    (piece, attrs.clone().family(family).color(color.to_cosmic()))
+                }),
+                &attrs,
+                Shaping::Advanced,
+                None,
+            );
+        } else if spans.is_empty() {
             self.buffer.set_text(text, &attrs, Shaping::Advanced, None);
         } else {
             self.buffer.set_rich_text(

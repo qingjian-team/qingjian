@@ -65,6 +65,9 @@ pub(crate) struct Style {
     /// 候选字字重；`None` 用常规字重。
     pub weight: Option<u16>,
 
+    /// 译文字重；`None` 用常规字重。
+    pub annotation_weight: Option<u16>,
+
     /// 竖排窗口在光标上方时倒着排。
     pub reverse_above: bool,
 
@@ -78,6 +81,7 @@ impl Default for Style {
             candidate: 0.0,
             annotation: 0.0,
             weight: None,
+            annotation_weight: None,
             reverse_above: false,
             skin: None,
         }
@@ -91,6 +95,7 @@ impl Style {
             candidate: input.candidate_font_size.get().unwrap_or(0.0),
             annotation: input.annotation_font_size.get().unwrap_or(0.0),
             weight: input.candidate_weight,
+            annotation_weight: input.annotation_weight,
             reverse_above: input.reverse_above,
             skin: input.candidate_skin.clone(),
         }
@@ -394,9 +399,8 @@ impl CandidateWindow {
         let theme = paint::Theme::new(
             dpi,
             dark,
-            candidate.max(8),
-            annotation.max(6),
-            style.weight,
+            (candidate.max(8), style.weight),
+            (annotation.max(6), style.annotation_weight),
             style.skin.as_ref(),
         );
         log(&format!(

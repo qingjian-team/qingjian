@@ -117,6 +117,9 @@ pub struct GeneralConfig {
     /// 不在范围里的当 0，其余取最近的整百。只对青简渲染器生效。
     pub candidate_font_weight: u16,
 
+    /// 译文字重，写法同上，盖过主题 `annotation` 样式的。
+    pub annotation_font_weight: u16,
+
     /// 候选窗口的过渡与循环动画。关掉与系统「减弱动态效果」一样：高亮直接跳过去，循环动画停在第一帧。
     pub animations: bool,
 
@@ -352,6 +355,7 @@ impl Default for GeneralConfig {
             candidate_font_size: FontSize::default(),
             annotation_font_size: FontSize::default(),
             candidate_font_weight: 0,
+            annotation_font_weight: 0,
             animations: true,
             preedit: PreeditMode::default(),
             english_candidates: true,
@@ -411,6 +415,13 @@ impl Default for GeneralConfig {
             menubar_indicator: true,
         }
     }
+}
+
+/// 配置里的字重：100–900 取最近的整百，0 和范围外的为 `None`。
+fn font_weight(value: u16) -> Option<u16> {
+    (100..=900)
+        .contains(&value)
+        .then(|| ((value + 50) / 100 * 100).min(900))
 }
 
 impl GeneralConfig {
@@ -594,9 +605,12 @@ impl GeneralConfig {
 
     /// 设置里的候选字字重：100–900 取最近的整百，0 和范围外的为 `None`（用主题的）。
     pub fn candidate_font_weight(&self) -> Option<u16> {
-        (100..=900)
-            .contains(&self.candidate_font_weight)
-            .then(|| ((self.candidate_font_weight + 50) / 100 * 100).min(900))
+        font_weight(self.candidate_font_weight)
+    }
+
+    /// 设置里的译文字重，取法同上。
+    pub fn annotation_font_weight(&self) -> Option<u16> {
+        font_weight(self.annotation_font_weight)
     }
 
     /// 夹到合法范围的每页候选数。

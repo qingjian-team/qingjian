@@ -2,18 +2,19 @@
 
 mod field_id;
 mod popup;
-mod size_kind;
+mod text_kind;
 mod theme;
 
 pub use field_id::FieldId;
 pub use popup::Popup;
-pub use size_kind::SizeKind;
+pub use text_kind::TextKind;
 pub use theme::{Surface, ThemeMessage};
 
 use bamboo_slip::{Edit, KeyPress, TableEvent};
 use qingjian_core::Language;
 use qingjian_download::Item;
 use qingjian_learning::HabitKind;
+use qingjian_platform::FontSlot;
 
 use crate::library::Kind;
 use crate::page_id::PageId;
@@ -33,15 +34,16 @@ pub enum Message {
     SetList(&'static str, &'static str, Vec<String>),
     /// 改当前形码方案的一条按键规则（`[code.<id>] 键 = 值`，id 是 `[general] code` 选的那套）。
     SetCodeRule(&'static str, bool),
-    /// 改当前主题的自定义字体（`[theme_fonts] <theme_id> = "<font>"`，空串为「跟随主题」）。
-    SetThemeFont(String),
+    /// 改当前主题一处的自定义字体（`[<FontSlot::section>] <theme_id> = "<font>"`，空串为跟随）。
+    SetThemeFont(FontSlot, String),
     OpenMenu(Popup),
     /// 关掉弹出菜单（点了菜单外面、按了 Esc）。
     CloseMenu,
-    Size(SizeKind, i32),
-    /// 候选字字重加减一档（100）。
-    Weight(i32),
-    ResetSizes,
+    Size(TextKind, i32),
+    /// 字重加减一档（100）。
+    Weight(TextKind, i32),
+    /// 字号与字重回到主题的。
+    ResetSizes(TextKind),
     Run(Action),
     /// 输入框里的一次编辑（打字、挪光标、输入法组字）。
     Edit(FieldId, Edit),

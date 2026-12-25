@@ -4,6 +4,6 @@ mod family;
 mod spec;
 mod weight;
 
-pub use family::{FamilyId, FamilyList, FamilyTable};
+pub use family::{FamilyChain, FamilyId, FamilyList, FamilyTable};
 pub use spec::FontSpec;
 pub use weight::FontWeight;
