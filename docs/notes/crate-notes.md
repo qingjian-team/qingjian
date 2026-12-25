@@ -353,7 +353,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   - 清单之外的字靠按需回退（`text/fallback.rs`）：整形出 `glyph_id == 0` 时问一次系统回退链（macOS `CTFontCreateForString`，含用户自装字体；Windows `IDWriteFontFallback::MapCharacters` 只认系统按文字预设的名单，它给的字体画不出时再在系统字体集合里找第一个有这个字的，用户自装的补充字库靠这一步），能画的字体文件装进 fontdb 重新整形；每个字只问一次（正负都缓存），换 locale 或装新字体时清掉。macOS 上回退到 `hvgl` 字体（扩展 G 生僻字在 PingFangUI.ttc 里）时这个字交给 CoreText 测宽、画位图贴在基线上。
   - cosmic-text 只在认得出汉字时按 locale 回退，整段只有全角标点会落到港版 / 日版、标点画到字格正中；所以中日韩各地区字体都加载，`fonts/cjk_region.rs` 按帧里的 `locale` 每组只留一版（壳按 `qingjian_platform::glyph_locale` 填）。回退按库顺序挑面，顺序每次一样。
   - Windows 补 `simsunb.ttf` / `SimsunExtG.ttf` 给扩展区生僻字、`seguisym.ttf` 给 ➤ 这类符号。
-  - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成壳登记的那个。
+  - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成它。
   - 补缺档字重时（`fonts/weight_aliases.rs`），整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。

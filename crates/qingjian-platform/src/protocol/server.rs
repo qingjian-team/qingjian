@@ -89,6 +89,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub candidate_weight: Option<u16>,
 
+    /// 译文字重（`[general] annotation_font_weight`），同上；旧 Server 没有这项。
+    #[serde(default)]
+    pub annotation_weight: Option<u16>,
+
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     #[serde(default)]
     pub reverse_above: bool,
@@ -132,6 +136,7 @@ impl Default for InputSettings {
             candidate_font_size: crate::config::FontSize::default(),
             annotation_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
+            annotation_weight: None,
             reverse_above: false,
             candidate_skin: None,
             tsf_log: false,
@@ -219,6 +224,7 @@ mod tests {
                 dark: palette,
                 corner_radius: 10,
                 font_family: Some("Microsoft YaHei".to_owned()),
+                annotation_font_families: vec!["Georgia".to_owned()],
             }),
             ..InputSettings::default()
         };

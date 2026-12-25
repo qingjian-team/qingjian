@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bamboo_slip::{FamilyList, FamilyTable, FontSpec};
+use bamboo_slip::{FamilyChain, FamilyId, FamilyList, FamilyTable, FontSpec};
 
+use crate::theme::UserFonts;
 use crate::theme::file::{FontStyle, TextSettings};
 
 /// 设置里选了字体时改用它的样式：候选、注释、序号、拼音这些显示输入内容的字。
@@ -19,41 +20,85 @@ pub(crate) struct FontFamilies {
 
     /// 命名样式（点），字族已换成序号。
     styles: HashMap<String, FontSpec>,
+
+    /// 见 [`Self::annotation`]。
+    annotation: Option<FamilyId>,
+}
+
+/// 设置里选的字族接上界面字体兜底；空串是没选。
+fn chosen(font: &str) -> Option<FamilyList> {
+    let font = font.trim();
+    (!font.is_empty()).then(|| FamilyList(vec![font.to_owned(), FamilyList::SYSTEM.to_owned()]))
+}
+
+/// 在 `annotation` 样式的回退链上换掉用户给译文选的那几样；都没选为 `None`。
+/// 选的字体没装时接着用样式原来的链。
+fn annotation_chain(style: FamilyChain, fonts: &UserFonts) -> Option<FamilyChain> {
+    let (own, own_latin) = (chosen(&fonts.annotation), chosen(&fonts.annotation_latin));
+    match (own, own_latin) {
+        (None, None) => None,
+        (None, latin) => Some(FamilyChain { latin, ..style }),
+        (Some(_), latin) => {
+            let mut main = vec![fonts.annotation.trim().to_owned()];
+            main.extend(style.main.0);
+            Some(FamilyChain {
+                main: FamilyList(main),
+                latin,
+            })
+        }
+    }
 }
 
 impl FontFamilies {
-    /// `user_font`：设置里选了字体（壳已把它登记成 `system`），主题的缺省字族与 [`USER_FONT_STYLES`] 都换成它。
-    pub(crate) fn new(text: &TextSettings, user_font: bool) -> Self {
-        let default = match &text.family {
-            Some(family) if !user_font => family.clone(),
-            _ => FamilyList::system(),
+    /// `fonts` 是设置里选的字体：主题的缺省字族与 [`USER_FONT_STYLES`] 换成候选字体，译文另有一条（[`Self::annotation`]）。
+    pub(crate) fn new(text: &TextSettings, fonts: &UserFonts) -> Self {
+        let user_font = chosen(&fonts.candidate);
+        let latin = chosen(&fonts.candidate_latin);
+        let themed = |family: &Option<FamilyList>| FamilyChain {
+            main: user_font
+                .clone()
+                .or_else(|| family.clone())
+                .unwrap_or_else(FamilyList::system),
+            latin: latin.clone(),
         };
-        let mut table = FamilyTable::new(default);
+        let default = themed(&text.family);
+        let mut table = FamilyTable::new(default.clone());
         // 按样式名排，字族表的顺序（也是壳查字体的顺序）每次加载都一样
         let mut named: Vec<_> = text.styles.iter().collect();
         named.sort_by(|a, b| a.0.cmp(b.0));
+        let mut annotation = default.clone();
         let styles = named
             .into_iter()
             .map(|(name, spec)| {
+                let chain = match &spec.family {
+                    None => default.clone(),
+                    own if USER_FONT_STYLES.contains(&name.as_str()) => themed(own),
+                    Some(own) => own.clone().into(),
+                };
+                if name == "annotation" {
+                    annotation = chain.clone();
+                }
                 let font = FontSpec {
                     size: spec.size,
                     line_height: spec.line_height,
                     weight: spec.weight,
                     italic: spec.style == FontStyle::Italic,
-                    family: match &spec.family {
-                        Some(list) if !(user_font && USER_FONT_STYLES.contains(&name.as_str())) => {
-                            table.intern(list)
-                        }
-                        _ => bamboo_slip::FamilyId(0),
-                    },
+                    family: table.intern(chain),
                 };
                 (name.clone(), font)
             })
             .collect();
+        let annotation = annotation_chain(annotation, fonts).map(|chain| table.intern(chain));
         Self {
             table: Arc::new(table),
             styles,
+            annotation,
         }
+    }
+
+    /// 译文单独选了字体时用的回退链；没选为 `None`，照节点自己的样式。
+    pub(crate) fn annotation(&self) -> Option<FamilyId> {
+        self.annotation
     }
 
     pub(crate) fn style(&self, name: &str) -> Option<FontSpec> {
@@ -67,8 +112,15 @@ impl FontFamilies {
 
 #[cfg(test)]
 mod tests {
-    use crate::theme::Theme;
     use crate::theme::file::FontRef;
+    use crate::theme::{TextWeights, Theme, UserFonts};
+
+    fn picked() -> UserFonts {
+        UserFonts {
+            candidate: "Kaiti SC".to_owned(),
+            ..UserFonts::default()
+        }
+    }
 
     fn theme(text: &str) -> Theme {
         let json = format!(
@@ -83,7 +135,7 @@ mod tests {
         let candidate = theme.font("candidate");
         assert_eq!(candidate.family.0, 0);
         assert_eq!(
-            theme.families().chains()[0].0,
+            theme.families().chains()[0].main.0,
             ["Songti SC".to_owned(), "system".to_owned()]
         );
         assert_eq!(theme.font_families(), ["Songti SC"]);
@@ -128,26 +180,96 @@ mod tests {
     fn user_font_replaces_theme_families_for_text_styles() {
         let system = |theme: &Theme, name: &str| {
             let id = theme.font(name).family.0;
-            theme.families().chains()[id as usize].0.clone()
+            theme.families().chains()[id as usize].main.0.clone()
         };
         let sakura = Theme::builtin("sakura", false).unwrap();
         assert_eq!(system(&sakura, "candidate")[0], "Songti SC");
-        let sakura = sakura.with_user_font(true);
+        let sakura = sakura.with_user_fonts(picked());
         for name in ["candidate", "annotation", "index", "preedit"] {
-            assert_eq!(system(&sakura, name), ["system"], "{name}");
+            assert_eq!(system(&sakura, name), ["Kaiti SC", "system"], "{name}");
         }
         assert_eq!(system(&sakura, "tagline")[0], "Georgia");
 
         let dafeiyu = Theme::builtin("dafeiyu", false)
             .unwrap()
-            .with_user_font(true);
-        assert_eq!(system(&dafeiyu, "candidate"), ["system"]);
-        assert_eq!(system(&dafeiyu, "status"), ["system"]);
+            .with_user_fonts(picked());
+        assert_eq!(system(&dafeiyu, "candidate"), ["Kaiti SC", "system"]);
+        assert_eq!(system(&dafeiyu, "status"), ["Kaiti SC", "system"]);
         // 关掉（选回缺省字体）恢复主题的字族
         assert_eq!(
-            system(&dafeiyu.with_user_font(false), "candidate")[0],
+            system(&dafeiyu.with_user_fonts(UserFonts::default()), "candidate")[0],
             "PingFang SC"
         );
+    }
+
+    /// 译文与英文字体各自的跟随规则：译文的字体只落在译文上，拼音这些用 `annotation` 样式的不跟。
+    #[test]
+    fn annotation_and_latin_fonts_follow_the_candidate_until_chosen() {
+        let font: FontRef = serde_json::from_str(r#""annotation""#).unwrap();
+        // (译文字体, 译文英文字体)
+        let annotation = |fonts: UserFonts| {
+            let theme = Theme::light().with_user_fonts(fonts);
+            let chain = |id: bamboo_slip::FamilyId| {
+                let chain = theme.families().chains()[usize::from(id.0)].clone();
+                (
+                    chain.main.0[0].clone(),
+                    chain.latin.map(|latin| latin.0[0].clone()),
+                )
+            };
+            (
+                chain(theme.annotation_font_ref(&font).family),
+                chain(theme.font_ref(&font).family),
+            )
+        };
+        let own = |name: &str| name.to_owned();
+        let latin = UserFonts {
+            candidate_latin: own("Avenir Next"),
+            ..picked()
+        };
+        let candidate = (own("Kaiti SC"), Some(own("Avenir Next")));
+        assert_eq!(
+            annotation(latin.clone()),
+            (candidate.clone(), candidate.clone())
+        );
+        let translated = UserFonts {
+            annotation: own("Songti SC"),
+            ..latin.clone()
+        };
+        assert_eq!(
+            annotation(translated.clone()),
+            ((own("Songti SC"), None), candidate.clone())
+        );
+        let both = UserFonts {
+            annotation_latin: own("Georgia"),
+            ..translated
+        };
+        assert_eq!(
+            annotation(both),
+            ((own("Songti SC"), Some(own("Georgia"))), candidate.clone())
+        );
+        let latin_only = UserFonts {
+            annotation_latin: own("Georgia"),
+            ..latin
+        };
+        assert_eq!(
+            annotation(latin_only),
+            ((own("Kaiti SC"), Some(own("Georgia"))), candidate)
+        );
+    }
+
+    /// 译文字重只改译文；节点自己写了字重的不动。
+    #[test]
+    fn annotation_weight_applies_to_translations_only() {
+        let theme = Theme::light().with_text_weights(TextWeights {
+            annotation: Some(700),
+            ..TextWeights::default()
+        });
+        let named: FontRef = serde_json::from_str(r#""annotation""#).unwrap();
+        assert_eq!(theme.annotation_font_ref(&named).weight.0, 700);
+        assert_eq!(theme.font_ref(&named), Theme::light().font_ref(&named));
+        let written: FontRef =
+            serde_json::from_str(r#"{ "base": "annotation", "weight": "semibold" }"#).unwrap();
+        assert_eq!(theme.annotation_font_ref(&written).weight.0, 600);
     }
 
     #[test]

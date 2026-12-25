@@ -11,6 +11,7 @@ mod dictionaries;
 mod emoji_count;
 mod file;
 mod font_size;
+mod font_slot;
 mod general;
 mod highlight_keys;
 mod key_combo;
@@ -67,6 +68,7 @@ pub use commit_key::{CommitKey, CommitKeys, CommitRoute};
 pub use dictionaries::{DEFAULT_DOMAINS, DictionariesConfig};
 pub use emoji_count::EmojiCount;
 pub use font_size::FontSize;
+pub use font_slot::FontSlot;
 pub use general::{
     DEFAULT_KEY_HINT_OPACITY, DEFAULT_PAGE_KEYS, DEFAULT_PAGE_SIZE, DEFAULT_THEME, GeneralConfig,
     LEARNING_LANGUAGE_OFF, MAX_PAGE_SIZE, PAGE_KEY_OPTIONS, UI_LANGUAGE_DEFAULT,
@@ -147,6 +149,15 @@ pub struct Config {
 
     /// 按主题记住的自定义字体（`[theme_fonts]`，键为主题 id，值为字族名；空串或未写为「跟随主题」）。
     pub theme_fonts: BTreeMap<String, String>,
+
+    /// 同上，候选里的英文字母与数字用的字体（见 [`FontSlot`]，下同）。
+    pub theme_latin_fonts: BTreeMap<String, String>,
+
+    /// 同上，译文用的字体。
+    pub theme_annotation_fonts: BTreeMap<String, String>,
+
+    /// 同上，译文里的英文字母与数字用的字体。
+    pub theme_annotation_latin_fonts: BTreeMap<String, String>,
 }
 
 /// 模板的 `[apps]` 一节（Linux）：应用按 fcitx5 认到的名字（X11 是 WM_CLASS，Wayland 是 app_id）。
@@ -312,6 +323,8 @@ candidate_font_size = 0
 annotation_font_size = 0
 # 候选字的字重（粗细），100–900（400 常规、500 中等、700 粗体），盖过主题；0 用主题的。只对青简渲染器生效
 candidate_font_weight = 0
+# 译文的字重，写法同上；0 用主题的
+annotation_font_weight = 0
 # 候选窗口的过渡动画（高亮滑动、主题里的循环动画）；false 时直接跳到位，与系统「减弱动态效果」一样
 animations = true
 # 组句中的拼音显示在哪：both 行内和候选窗口 / inline 只在行内 / window 只在候选窗口（应用里不放 marked text）
@@ -592,22 +605,6 @@ impl Config {
     /// 用户给形码方案 `id` 改的按键规则；没改过时全是 `None`。
     pub fn code_rules(&self, id: &str) -> CodeRules {
         self.code.get(id).copied().unwrap_or_default()
-    }
-
-    /// 当前主题生效的自定义字族名；空串表示「跟随主题」（主题未指定时用系统字体）。
-    ///
-    /// 优先取 `[theme_fonts]` 里当前主题自己的记录（显式写 `""` 也算命中，不再吃旧全局值）；
-    /// 未记时回退到旧版 `[general] font`，等用户在设置里切主题或改字体时再自动迁到原主题名下。
-    pub fn active_font(&self) -> &str {
-        self.font_for_theme(self.general.theme_id())
-    }
-
-    /// 指定主题 `theme_id` 生效的自定义字族名（规则同 [`Self::active_font`]）。
-    pub fn font_for_theme(&self, theme_id: &str) -> &str {
-        if let Some(font) = self.theme_fonts.get(theme_id) {
-            return font.trim();
-        }
-        self.general.font.trim()
     }
 
     /// 读配置。文件不存在按默认值（同时加载同目录 `custom-phrases.tsv`）；存在但解析失败报错，不要静默吞掉用户的笔误。

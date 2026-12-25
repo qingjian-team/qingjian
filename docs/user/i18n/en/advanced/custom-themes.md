@@ -103,7 +103,7 @@ Parts such as the window and the highlight can have drop shadows (`drop-shadow`)
 
 Weights are `light`, `regular`, `medium`, `semibold`, `bold`, or a number from 100 to 900. If the system font doesn't have a given weight, the nearest one is used.
 
-When 候选字号 (Candidate size) or 译文字号 (Gloss size) is changed in Settings, it overrides the theme's `candidate` and `annotation` sizes, and line heights scale in proportion; `index`, `preedit` and table row heights scale along with the candidate size so that rows line up. Cells in a table row are aligned automatically on the text baseline, so themes don't need to adjust margins for different sizes. The floating status bar scales as a whole in proportion to the candidate size, which themes don't need to handle. Other styles you name yourself in the theme aren't affected. When 候选字粗细 (Candidate text weight) is set, only the `candidate` style's weight changes; nodes that set their own `weight` keep it.
+When 候选字号 (Candidate size) or 译文字号 (Gloss size) is changed in Settings, it overrides the theme's `candidate` and `annotation` sizes, and line heights scale in proportion; `index`, `preedit` and table row heights scale along with the candidate size so that rows line up. Cells in a table row are aligned automatically on the text baseline, so themes don't need to adjust margins for different sizes. The floating status bar scales as a whole in proportion to the candidate size, which themes don't need to handle. Other styles you name yourself in the theme aren't affected. When 候选字粗细 (Candidate text weight) is set, only the `candidate` style's weight changes; when 译文粗细 (Translation text weight) is set, only gloss nodes (`"type": "annotation"`) change. Nodes that set their own `weight` keep it.
 
 ## Fonts and italics
 
@@ -119,7 +119,7 @@ Each kind of text can use a different font, written as `family`; italics are `"s
 }
 ```
 
-- `family` is one font name, or several in order, of which the first installed one is used. `system` means the font chosen under 设置 → 外观 → 字体 (Settings → Appearance → Font) (the system font if none is chosen); it's also used when none of the fonts are installed.
+- `family` is one font name, or several in order, of which the first installed one is used. `system` means the font chosen under 设置 → 外观 → 候选字体 (Settings → Appearance → Candidate font) (the system font if none is chosen); it's also used when none of the fonts are installed.
 - When the user picks a font in Settings, it replaces the `family` under `text` and the `family` on `candidate`, `annotation`, `index` and `preedit`; other styles (taglines, decorations) keep what the theme wrote.
 - Write the font family name, the English name shown in the system's font list, such as `Songti SC`, `Microsoft YaHei` or `Georgia`. macOS and Windows have different fonts, so list names for both if it should look good on both.
 - Characters a font doesn't have (such as Chinese characters in an English font) are filled in from the system font automatically.

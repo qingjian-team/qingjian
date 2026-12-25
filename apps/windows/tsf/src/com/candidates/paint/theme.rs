@@ -118,7 +118,11 @@ impl Palette {
 pub(crate) struct Theme {
     pub(crate) text_font: HFONT,
 
-    pub(crate) annotation_font: HFONT,
+    /// 拼音行、云联想、编码与提示这些小字，字族与候选一样。
+    pub(crate) small_font: HFONT,
+
+    /// 译文可用的字体，按顺序用第一个字都全的：选的几种，再是候选的字族、内置字体；至少有一个。
+    pub(crate) annotation_fonts: Vec<HFONT>,
 
     pub(crate) index_font: HFONT,
 
@@ -170,23 +174,28 @@ pub(crate) struct Theme {
 }
 
 impl Theme {
-    /// `candidate` / `annotation` 是按 `dpi` 换算好的像素高度（负值在 [`create_font`] 里加）：
+    /// `candidate` / `annotation` 是（字高，字重），字高是按 `dpi` 换算好的像素高度（负值在 [`create_font`] 里加）：
     /// 字号来自 Server 下发的设置，缺省沿用 Server 的 16 / 12 像素。
     pub(crate) fn new(
         dpi: u32,
         dark: bool,
-        candidate: i32,
-        annotation: i32,
-        weight: Option<u16>,
+        (candidate, candidate_weight): (i32, Option<u16>),
+        (annotation, annotation_weight): (i32, Option<u16>),
         skin: Option<&CandidateSkin>,
     ) -> Self {
         let scale = |px: i32| (px * dpi as i32) / 96;
-        let weight = weight.map_or(FW_NORMAL, i32::from);
+        let weight = |weight: Option<u16>| weight.map_or(FW_NORMAL, i32::from);
         let family = skin
             .and_then(|skin| skin.font_family.as_deref())
             .filter(|name| !name.is_empty())
             .unwrap_or(DEFAULT_FAMILY);
-        let font = |px: i32| create_font(-px.max(1), weight, family);
+        let annotation_fonts = skin
+            .map_or(&[][..], |skin| &skin.annotation_font_families)
+            .iter()
+            .map(String::as_str)
+            .chain([family, DEFAULT_FAMILY])
+            .map(|family| create_font(-annotation.max(1), weight(annotation_weight), family))
+            .collect();
         let palette = match skin {
             Some(skin) if dark => Palette::from_skin(&skin.dark),
             Some(skin) => Palette::from_skin(&skin.light),
@@ -195,9 +204,10 @@ impl Theme {
         };
         let corner_radius = skin.map_or(8, |skin| i32::from(skin.corner_radius));
         Self {
-            text_font: font(candidate),
-            annotation_font: font(annotation),
-            index_font: font((annotation - 1).max(1)),
+            text_font: create_font(-candidate.max(1), weight(candidate_weight), family),
+            small_font: create_font(-annotation.max(1), weight(candidate_weight), family),
+            annotation_fonts,
+            index_font: create_font(-(annotation - 1).max(1), weight(candidate_weight), family),
             text_color: palette.text_color,
             gloss_color: palette.gloss_color,
             pos_color: palette.pos_color,
@@ -277,7 +287,8 @@ impl Theme {
 
 impl Drop for Theme {
     fn drop(&mut self) {
-        for font in [self.text_font, self.annotation_font, self.index_font] {
+        let fonts = [self.text_font, self.small_font, self.index_font];
+        for font in fonts.into_iter().chain(self.annotation_fonts.drain(..)) {
             if !font.is_invalid() {
                 let _ = unsafe { DeleteObject(font.into()) };
             }
@@ -309,12 +320,12 @@ fn create_font(height: i32, weight: i32, family: &str) -> HFONT {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use qingjian_platform::protocol::{CandidatePalette, CandidateSkin};
 
     use super::{Theme, rgb};
 
-    fn skin() -> CandidateSkin {
+    pub(in crate::com::candidates::paint) fn skin() -> CandidateSkin {
         let light = CandidatePalette {
             background: 0xFAF9F8,
             border: 0xE6DFDC,
@@ -337,13 +348,14 @@ mod tests {
             dark: light,
             corner_radius: 10,
             font_family: None,
+            annotation_font_families: Vec::new(),
         }
     }
 
     #[test]
     fn skin_supplies_background_highlight_and_foreground_colors() {
         let skin = skin();
-        let theme = Theme::new(96, false, 16, 12, None, Some(&skin));
+        let theme = Theme::new(96, false, (16, None), (12, None), Some(&skin));
         assert_eq!(theme.background, rgb(0xFA, 0xF9, 0xF8));
         assert_eq!(theme.highlight, rgb(0xC2, 0x21, 0x33));
         assert_eq!(theme.text(false), rgb(0x1F, 0x23, 0x28));
@@ -355,7 +367,7 @@ mod tests {
 
     #[test]
     fn no_skin_keeps_the_builtin_palette() {
-        let theme = Theme::new(96, false, 16, 12, None, None);
+        let theme = Theme::new(96, false, (16, None), (12, None), None);
         assert_eq!(theme.background, rgb(0xF8, 0xF8, 0xF8));
         assert_eq!(theme.text(true), theme.text(false));
         assert_eq!(theme.corner_radius, 8);

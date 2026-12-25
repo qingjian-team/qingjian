@@ -445,25 +445,51 @@ fn base_dictionary_switch_is_separate_from_disabled_files() {
 fn theme_fonts_remember_per_theme_and_fallback_to_legacy_font() {
     let legacy: Config =
         toml::from_str("[general]\ntheme = \"qingjian\"\nfont = \"Maple Mono NF CN\"\n").unwrap();
-    assert_eq!(legacy.active_font(), "Maple Mono NF CN");
+    assert_eq!(legacy.active_font(FontSlot::Candidate), "Maple Mono NF CN");
 
     let per_theme: Config = toml::from_str(
         "[general]\ntheme = \"retro-pixel\"\nfont = \"Legacy Font\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\nretro-pixel = \"\"\n",
     )
     .unwrap();
     // 显式空串表示「跟随主题」，不再回退到旧全局 font
-    assert_eq!(per_theme.active_font(), "");
-    assert_eq!(per_theme.font_for_theme("qingjian"), "Maple Mono NF CN");
-    assert_eq!(per_theme.font_for_theme("sakura"), "Legacy Font");
+    assert_eq!(per_theme.active_font(FontSlot::Candidate), "");
+    assert_eq!(
+        per_theme.font_for_theme("qingjian", FontSlot::Candidate),
+        "Maple Mono NF CN"
+    );
+    assert_eq!(
+        per_theme.font_for_theme("sakura", FontSlot::Candidate),
+        "Legacy Font"
+    );
 
     let clean: Config = toml::from_str(
         "[general]\ntheme = \"retro-pixel\"\n\n[theme_fonts]\nqingjian = \"Maple Mono NF CN\"\n",
     )
     .unwrap();
-    assert_eq!(clean.active_font(), "");
-    assert_eq!(clean.font_for_theme("qingjian"), "Maple Mono NF CN");
+    assert_eq!(clean.active_font(FontSlot::Candidate), "");
+    assert_eq!(
+        clean.font_for_theme("qingjian", FontSlot::Candidate),
+        "Maple Mono NF CN"
+    );
     assert_eq!(
         toml::from_str::<Config>(&toml::to_string(&clean).unwrap()).unwrap(),
         clean
     );
+}
+
+/// 四处字体各记各的；只有候选字认旧版的全局字体。
+#[test]
+fn font_slots_are_independent_and_only_the_candidate_reads_the_legacy_font() {
+    let config: Config = toml::from_str(
+        "[general]\ntheme = \"sakura\"\nfont = \"Legacy Font\"\n\n[theme_annotation_fonts]\nsakura = \" Kaiti SC \"\n",
+    )
+    .unwrap();
+    let fonts = FontSlot::ALL.map(|slot| config.active_font(slot));
+    assert_eq!(fonts, ["Legacy Font", "", "Kaiti SC", ""]);
+    // 分节名就是配置里的字段名，写进去能读回来
+    for slot in FontSlot::ALL {
+        let text = format!("[{}]\nqingjian = \"Georgia\"\n", slot.section());
+        let config: Config = toml::from_str(&text).unwrap();
+        assert_eq!(config.font_for_theme("qingjian", slot), "Georgia");
+    }
 }

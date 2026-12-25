@@ -17,7 +17,7 @@ use super::{SIZES, Settings};
 use crate::i18n::tr;
 use crate::jobs::download::{describe, notify};
 use crate::library::{self, Library};
-use crate::message::{Message, Popup, SizeKind};
+use crate::message::{Message, Popup, TextKind};
 use crate::system::action::{self, Action};
 use crate::system::fonts;
 use crate::view;
@@ -404,12 +404,12 @@ impl App for Settings {
                     self.write(&format!("code.{id}"), key, value);
                 }
             }
-            Message::SetThemeFont(font) => {
+            Message::SetThemeFont(slot, font) => {
                 self.menu = None;
-                self.set_theme_font(font);
+                self.set_theme_font(slot, font);
             }
             Message::OpenMenu(popup) => {
-                if popup == Popup::Font && self.fonts.is_none() {
+                if matches!(popup, Popup::Font(_)) && self.fonts.is_none() {
                     self.fonts = Some(fonts::families());
                 }
                 self.menu = Some(popup);
@@ -418,19 +418,26 @@ impl App for Settings {
             Message::Size(kind, delta) => {
                 let value = (self.size(kind) + delta as f32).clamp(*SIZES.start(), *SIZES.end());
                 let key = match kind {
-                    SizeKind::Candidate => "candidate_font_size",
-                    SizeKind::Annotation => "annotation_font_size",
+                    TextKind::Candidate => "candidate_font_size",
+                    TextKind::Annotation => "annotation_font_size",
                 };
                 self.write("general", key, f64::from(value));
             }
-            Message::Weight(delta) => {
-                let value = (i32::from(self.weight()) + delta * 100).clamp(100, 900);
-                self.write("general", "candidate_font_weight", i64::from(value));
+            Message::Weight(kind, delta) => {
+                let value = (i32::from(self.weight(kind)) + delta * 100).clamp(100, 900);
+                let key = match kind {
+                    TextKind::Candidate => "candidate_font_weight",
+                    TextKind::Annotation => "annotation_font_weight",
+                };
+                self.write("general", key, i64::from(value));
             }
-            Message::ResetSizes => {
-                self.write("general", "candidate_font_size", 0.0);
-                self.write("general", "annotation_font_size", 0.0);
-                self.write("general", "candidate_font_weight", 0_i64);
+            Message::ResetSizes(kind) => {
+                let (size, weight) = match kind {
+                    TextKind::Candidate => ("candidate_font_size", "candidate_font_weight"),
+                    TextKind::Annotation => ("annotation_font_size", "annotation_font_weight"),
+                };
+                self.write("general", size, 0.0);
+                self.write("general", weight, 0_i64);
             }
             Message::Run(action) => {
                 // 清空要点两下：第一下只是把按钮换成确认
@@ -502,7 +509,7 @@ impl App for Settings {
 
     fn setup(&mut self, text: &mut TextPainter) {
         let mut table = FamilyTable::new(FamilyList::system());
-        self.serif = table.intern(&FamilyList(vec![
+        self.serif = table.intern(FamilyList(vec![
             "Songti SC".to_owned(),
             "SimSun".to_owned(),
             "Noto Serif CJK SC".to_owned(),

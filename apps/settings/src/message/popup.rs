@@ -1,10 +1,13 @@
 //! 下拉框与「…」按钮弹出的菜单。
 
+use qingjian_platform::FontSlot;
+
 use crate::library::Kind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popup {
-    Font,
+    /// 一处字体。
+    Font(FontSlot),
     Scheme,
     /// 形码方案：关、内置五笔、用户目录里的方案。
     Code,

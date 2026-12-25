@@ -17,6 +17,8 @@ mod library;
 mod min_qingjian;
 mod surface_files;
 mod text_sizes;
+mod text_weights;
+mod user_fonts;
 mod validate;
 
 use std::path::{Path, PathBuf};
@@ -38,6 +40,8 @@ use font::FontFamilies;
 pub use keyboard::KeyboardColors;
 pub use library::ThemeLibrary;
 pub use text_sizes::TextSizes;
+pub use text_weights::TextWeights;
+pub use user_fonts::UserFonts;
 
 use assets::Assets;
 use file::{ColorRef, FontRef, LockedAppearance, SCHEMA, ThemeFile};
@@ -312,11 +316,11 @@ pub struct Theme {
     /// 设置里的字号，盖过主题的。
     sizes: TextSizes,
 
-    /// 设置里的候选字字重，盖过主题 `candidate` 样式的；节点上自己写了字重的（键位提示的键帽字）不动。
-    candidate_weight: Option<FontWeight>,
+    /// 设置里的字重，盖过主题的；节点上自己写了字重的（键位提示的键帽字）不动。
+    weights: TextWeights,
 
-    /// 设置里选了字体：主题写死的正文字族让给它（见 [`Theme::with_user_font`]）。
-    user_font: bool,
+    /// 设置里选的字体（见 [`Theme::with_user_fonts`]）。
+    user_fonts: UserFonts,
 
     /// 设置里关了过渡动画时为 `false`：过渡直接跳到终点，循环动画停在第一帧。
     animations: bool,
@@ -386,10 +390,10 @@ impl Theme {
             tracing::warn!(id = file.meta.id, "theme problem: {problem}");
         }
         let theme = Self {
-            families: Arc::new(FontFamilies::new(&file.text, false)),
+            families: Arc::new(FontFamilies::new(&file.text, &UserFonts::default())),
             sizes: TextSizes::default(),
-            candidate_weight: None,
-            user_font: false,
+            weights: TextWeights::default(),
+            user_fonts: UserFonts::default(),
             animations: true,
             file: Arc::new(file),
             dark,
@@ -419,8 +423,8 @@ impl Theme {
             embedded: self.embedded,
             families: Arc::clone(&self.families),
             sizes: self.sizes,
-            candidate_weight: self.candidate_weight,
-            user_font: self.user_font,
+            weights: self.weights,
+            user_fonts: self.user_fonts.clone(),
             animations: self.animations,
         }
     }
@@ -433,23 +437,24 @@ impl Theme {
         }
     }
 
-    /// 同一主题换上设置里的候选字字重（100–900）；`None` 用主题的。
-    pub fn with_candidate_weight(&self, weight: Option<u16>) -> Self {
+    /// 同一主题换上设置里的字重。
+    pub fn with_text_weights(&self, weights: TextWeights) -> Self {
         Self {
-            candidate_weight: weight.map(FontWeight),
+            weights,
             ..self.clone()
         }
     }
 
-    /// 设置里选了字体时传 `true`（壳已把那个字体登记成 `system`）：主题的缺省字族与候选、注释、序号、拼音的字族都换成它，
+    /// 换上设置里选的字体：主题的缺省字族与候选、注释、序号、拼音的字族都让给候选字体，
     /// 否则写死了字族的主题（樱花的宋体、大肥鱼的苹方 / 微软雅黑）里选字体没有效果（#957）。
-    pub fn with_user_font(&self, user_font: bool) -> Self {
-        if user_font == self.user_font {
+    /// 译文字体只用在译文上；`annotation` 样式的拼音、页码这些跟着候选字体。
+    pub fn with_user_fonts(&self, fonts: UserFonts) -> Self {
+        if fonts == self.user_fonts {
             return self.clone();
         }
         Self {
-            families: Arc::new(FontFamilies::new(&self.file.text, user_font)),
-            user_font,
+            families: Arc::new(FontFamilies::new(&self.file.text, &fonts)),
+            user_fonts: fonts,
             ..self.clone()
         }
     }
@@ -606,8 +611,11 @@ impl Theme {
     /// 主题里的命名样式，候选字换上设置里的字重。
     fn style(&self, name: &str) -> Option<FontSpec> {
         let spec = self.families.style(name)?;
-        Some(match self.candidate_weight {
-            Some(weight) if name == "candidate" => FontSpec { weight, ..spec },
+        Some(match self.weights.candidate {
+            Some(weight) if name == "candidate" => FontSpec {
+                weight: FontWeight(weight),
+                ..spec
+            },
             _ => spec,
         })
     }
@@ -620,12 +628,25 @@ impl Theme {
     /// 节点里的 `font`：样式名，或在样式上改字号 / 字重。
     /// 在样式上写死的字号也按设置里那个样式的比例缩放（手机候选条在 `candidate` 上写 19 点，用户调大候选字号时它跟着大）。
     pub(crate) fn font_ref(&self, font: &FontRef) -> FontSpec {
+        self.resolve_font(font, |base| base)
+    }
+
+    /// 同 [`Self::font_ref`]，给译文用：再换上设置里的译文字体与字重。
+    pub(crate) fn annotation_font_ref(&self, font: &FontRef) -> FontSpec {
+        self.resolve_font(font, |base| FontSpec {
+            family: self.families.annotation().unwrap_or(base.family),
+            weight: self.weights.annotation.map_or(base.weight, FontWeight),
+            ..base
+        })
+    }
+
+    fn resolve_font(&self, font: &FontRef, adjust: impl Fn(FontSpec) -> FontSpec) -> FontSpec {
         let Some(name) = font.base() else {
-            return font.apply(FALLBACK_FONT);
+            return font.apply(adjust(FALLBACK_FONT));
         };
         let ratio = self.sizes.ratio(name, |base| self.theme_size(base));
         let base = self.style(name).unwrap_or(FALLBACK_FONT);
-        text_sizes::scaled(font.apply(base), ratio)
+        text_sizes::scaled(font.apply(adjust(base)), ratio)
     }
 
     /// 当前外观下的文字覆盖率 gamma。

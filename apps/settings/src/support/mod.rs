@@ -83,8 +83,10 @@ pub enum Feature {
     NextWord,
     /// 组句时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母的音节前。
     SyllableJump,
-    /// 候选字字重。
+    /// 候选字与译文的字重。
     CandidateFontWeight,
+    /// 英文、译文单独选字体。
+    SeparateFonts,
     /// 成对符号（中文与英文两个开关）。
     PairPunctuation,
     /// 竖排窗口在光标上方时倒着排。
@@ -97,7 +99,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 45] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -138,6 +140,7 @@ impl Feature {
         Self::NextWord,
         Self::SyllableJump,
         Self::CandidateFontWeight,
+        Self::SeparateFonts,
         Self::PairPunctuation,
         Self::VerticalReverseAbove,
         Self::Pronounce,
@@ -216,7 +219,7 @@ impl Feature {
             Self::SyllableJump => [Yes, Yes, Todo],
             Self::PickChar => [Todo, Yes, Yes],
             // Linux 用 Fcitx 自己的候选面板
-            Self::CandidateFontWeight => [Yes, Yes, No],
+            Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, No],
             Self::VerticalReverseAbove => [Yes, Yes, No],
             Self::PairPunctuation => [Yes, Yes, Todo],
         }
@@ -265,7 +268,8 @@ impl Feature {
             Self::SingleChars => "组句时切换单字模式",
             Self::NextWord => "组句时按词跳",
             Self::SyllableJump => "按音节首字母跳光标",
-            Self::CandidateFontWeight => "候选字粗细",
+            Self::CandidateFontWeight => "候选字与译文粗细",
+            Self::SeparateFonts => "英文与译文单独选字体",
             Self::VerticalReverseAbove => "竖排在光标上方时倒着排",
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
@@ -330,7 +334,15 @@ impl Feature {
                 (PageId::Shortcuts, "shortcut.next_word"),
             ],
             Self::SyllableJump => &[(PageId::Shortcuts, "shortcuts.syllable_jump")],
-            Self::CandidateFontWeight => &[(PageId::Appearance, "appearance.candidate_weight")],
+            Self::CandidateFontWeight => &[
+                (PageId::Appearance, "appearance.candidate_weight"),
+                (PageId::Appearance, "appearance.annotation_weight"),
+            ],
+            Self::SeparateFonts => &[
+                (PageId::Appearance, "appearance.candidate_latin_font"),
+                (PageId::Appearance, "appearance.annotation_font"),
+                (PageId::Appearance, "appearance.annotation_latin_font"),
+            ],
             Self::VerticalReverseAbove => &[(PageId::Appearance, "appearance.reverse_above")],
             Self::VClipboardArg => &[(PageId::Shortcuts, "shortcuts.v_clipboard_cb")],
             Self::PairPunctuation => &[

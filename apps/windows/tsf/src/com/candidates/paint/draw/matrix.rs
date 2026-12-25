@@ -4,8 +4,8 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::HDC;
 
 use super::gdi::{
-    cloud_prefix_width, draw_clipped, draw_text, draw_word, estimated_ems, fill_round_rect,
-    line_height, measure, small_offset, tone_color, truncate,
+    cloud_prefix_width, draw_clipped, draw_gloss, draw_text, draw_word, estimated_ems,
+    fill_round_rect, gloss_font, line_height, measure, small_offset, tone_color, truncate,
 };
 use crate::com::candidates::paint::theme::Theme;
 use crate::com::candidates::paint::view::{HitRegion, HitTarget, View};
@@ -40,7 +40,7 @@ pub(super) fn matrix_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     }
     let cells = matrix_cells(hdc, theme, view);
     let grid_rows = view.rows.len().div_ceil(view.columns.max(1));
-    let info_height = line_height(hdc, theme.annotation_font) + theme.row_padding;
+    let info_height = line_height(hdc, theme.small_font) + theme.row_padding;
     (
         cells.width(theme.column_gap) + theme.padding / 2 * 2,
         cells.row_height * grid_rows as i32 + info_height,
@@ -155,15 +155,10 @@ pub(super) fn draw_matrix(
         if budget <= 0 {
             break;
         }
-        let used = draw_clipped(
-            hdc,
-            theme,
-            &seg.text,
-            tone_color(theme, seg.tone, false),
-            x,
-            info_top,
-            budget,
-        );
+        let font = gloss_font(hdc, theme, &seg.text);
+        let (shown, _) = truncate(hdc, font, &seg.text, budget as f32);
+        let color = tone_color(theme, seg.tone, false);
+        let used = draw_gloss(hdc, theme, color, x, info_top, &shown);
         x += used;
         budget -= used;
     }

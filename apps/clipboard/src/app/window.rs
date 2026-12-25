@@ -192,11 +192,11 @@ impl App for ClipboardApp {
         text.load_fonts(&font_files());
         let mut table = FamilyTable::new(FamilyList::system());
         let chain = MONO_FONTS.iter().map(|name| (*name).to_owned()).collect();
-        self.mono = table.intern(&FamilyList(chain));
+        self.mono = table.intern(FamilyList(chain));
         let chain = ICON_FONTS.iter().map(|name| (*name).to_owned()).collect();
-        self.icon_font = table.intern(&FamilyList(chain));
+        self.icon_font = table.intern(FamilyList(chain));
         let chain = UI_FONTS.iter().map(|name| (*name).to_owned()).collect();
-        self.ui_font = table.intern(&FamilyList(chain));
+        self.ui_font = table.intern(FamilyList(chain));
         text.use_families(&Arc::new(table));
     }
 

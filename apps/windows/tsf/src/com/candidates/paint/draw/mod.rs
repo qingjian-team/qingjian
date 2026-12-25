@@ -11,9 +11,9 @@ use qingjian_platform::LayoutMode;
 use qingjian_platform::protocol::PreeditKind;
 
 use self::gdi::{
-    cloud_glyph_width, cloud_prefix_width, code_width, columns, concat_before_cursor, draw_text,
-    draw_word, fill_rect, fill_round_rect, line_height, measure, scale_line, sense_spans,
-    small_offset, tone_color,
+    cloud_glyph_width, cloud_prefix_width, code_width, columns, concat_before_cursor, draw_gloss,
+    draw_text, draw_word, fill_rect, fill_round_rect, gloss_width, line_height, measure,
+    scale_line, sense_spans, small_offset, tone_color,
 };
 use self::matrix::{draw_matrix, matrix_size};
 use super::theme::Theme;
@@ -127,9 +127,9 @@ fn highlighted_annotation_size(hdc: HDC, theme: &Theme, view: &View) -> Option<(
     let width: i32 = row
         .annotation
         .iter()
-        .map(|seg| measure(hdc, theme.annotation_font, &seg.text).cx)
+        .map(|seg| gloss_width(hdc, theme, &seg.text))
         .sum();
-    let height = line_height(hdc, theme.annotation_font) + theme.row_padding;
+    let height = line_height(hdc, theme.small_font) + theme.row_padding;
     Some((width, height))
 }
 
@@ -137,18 +137,18 @@ fn top_line_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     if view.preedit.is_empty() && view.sentence.is_none() {
         return (0, 0);
     }
-    let height = line_height(hdc, theme.annotation_font);
+    let height = line_height(hdc, theme.small_font);
     // 没有拼音行时那段宽度为 0，但整句补全前面的间隔照旧。
     let mut width = if view.preedit.is_empty() {
         0
     } else {
         let full: String = view.preedit.iter().map(|(text, _)| text.as_str()).collect();
-        measure(hdc, theme.annotation_font, &full).cx + scale_line(theme)
+        measure(hdc, theme.small_font, &full).cx + scale_line(theme)
     };
     if let Some(sentence) = &view.sentence {
         width += theme.column_gap
             + cloud_glyph_width(hdc, theme)
-            + measure(hdc, theme.annotation_font, sentence).cx;
+            + measure(hdc, theme.small_font, sentence).cx;
     }
     (width, height + theme.row_padding * 2)
 }
@@ -157,10 +157,10 @@ fn notice_line_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     let Some(notice) = &view.notice else {
         return (0, 0);
     };
-    let width = measure(hdc, theme.annotation_font, notice).cx;
+    let width = measure(hdc, theme.small_font, notice).cx;
     (
         width,
-        line_height(hdc, theme.annotation_font) + theme.row_padding,
+        line_height(hdc, theme.small_font) + theme.row_padding,
     )
 }
 
@@ -169,7 +169,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
     if view.preedit.is_empty() && view.sentence.is_none() {
         return 0;
     }
-    let height = line_height(hdc, theme.annotation_font);
+    let height = line_height(hdc, theme.small_font);
     let top = y + theme.row_padding;
     let mut x = theme.padding;
     for (text, kind) in &view.preedit {
@@ -180,7 +180,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
             // 辅码码段：与剩余拼音同一个淡色，再压一道下划线把它们区分开
             PreeditKind::AuxCode => (theme.pos_color, false, true),
         };
-        let width = draw_text(hdc, theme.annotation_font, color, x, top, text);
+        let width = draw_text(hdc, theme.small_font, color, x, top, text);
         let weight = scale_line(theme);
         if strike {
             fill_rect(
@@ -210,7 +210,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
     }
     if !view.preedit.is_empty() {
         let before = concat_before_cursor(&view.preedit, view.cursor);
-        let caret_x = theme.padding + measure(hdc, theme.annotation_font, &before).cx;
+        let caret_x = theme.padding + measure(hdc, theme.small_font, &before).cx;
         fill_rect(
             hdc,
             RECT {
@@ -227,7 +227,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
         let cloud = cloud_glyph_width(hdc, theme);
         draw_text(
             hdc,
-            theme.annotation_font,
+            theme.small_font,
             theme.cloud_color,
             sentence_x,
             top,
@@ -235,7 +235,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
         );
         draw_text(
             hdc,
-            theme.annotation_font,
+            theme.small_font,
             theme.gloss_color,
             sentence_x + cloud,
             top,
@@ -252,13 +252,13 @@ fn draw_notice(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
     };
     draw_text(
         hdc,
-        theme.annotation_font,
+        theme.small_font,
         theme.pos_color,
         theme.padding,
         y,
         notice,
     );
-    line_height(hdc, theme.annotation_font) + theme.row_padding
+    line_height(hdc, theme.small_font) + theme.row_padding
 }
 
 fn draw_rows(hdc: HDC, theme: &Theme, view: &View, y: i32, width: i32, hits: &mut Vec<HitRegion>) {
@@ -301,9 +301,9 @@ fn draw_rows(hdc: HDC, theme: &Theme, view: &View, y: i32, width: i32, hits: &mu
         draw_word(hdc, theme, row, text_x, baseline, small_offset, highlighted);
         let mut x = annotation_x;
         for seg in &row.annotation {
-            x += draw_text(
+            x += draw_gloss(
                 hdc,
-                theme.annotation_font,
+                theme,
                 tone_color(theme, seg.tone, highlighted),
                 x,
                 baseline + small_offset,
@@ -430,9 +430,9 @@ fn draw_horizontal(
         let mut x = theme.padding + highlight_inset;
         let top = y + row_height + theme.row_padding / 2;
         for seg in &row.annotation {
-            x += draw_text(
+            x += draw_gloss(
                 hdc,
-                theme.annotation_font,
+                theme,
                 tone_color(theme, seg.tone, false),
                 x,
                 top,
@@ -445,7 +445,7 @@ fn draw_horizontal(
                 x: (theme.padding + highlight_inset + start) as f32,
                 y: top as f32,
                 width: span as f32,
-                height: (line_height(hdc, theme.annotation_font)) as f32,
+                height: (line_height(hdc, theme.small_font)) as f32,
                 target: HitTarget::Translation {
                     candidate: view.highlight,
                     sense,

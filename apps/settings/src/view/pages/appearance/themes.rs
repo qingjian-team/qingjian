@@ -7,8 +7,9 @@ use bamboo_slip::{BoxPaint, Easing, Fill, Interact, RenderError, Ui, Visual};
 use qingjian_platform::LayoutMode;
 use qingjian_render::Pixmap;
 
-use crate::message::{Message, Popup, SizeKind};
+use crate::message::{Message, Popup, TextKind};
 use crate::view::Page;
+use crate::view::previews::TextLook;
 
 /// 主题卡片最窄多大（点）：一排放得下几张就放几张，再一起拉宽把这一排铺满，高与缩略图跟着等比放大。
 const TILE: (f32, f32) = (144.0, 76.0);
@@ -26,11 +27,19 @@ const PREVIEW_HEIGHT: f32 = 200.0;
 
 const PREVIEW_PADDING: f32 = 12.0;
 
-/// 预览卡：当前主题、外观、排布、字号下敲 nihao 的候选窗。
+/// 预览卡：当前主题、外观、排布、字体字号下敲 nihao 的候选窗。
 pub fn preview(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let settings = page.settings;
     let general = &settings.config.general;
-    let theme = settings.theme(general.theme_id());
+    let text = TextLook {
+        sizes: [TextKind::Candidate, TextKind::Annotation]
+            .map(|kind| settings.size(kind).to_bits()),
+        weights: settings.text_weights(),
+        fonts: settings.user_fonts(),
+    };
+    let theme = settings
+        .theme(general.theme_id())
+        .with_user_fonts(text.fonts.clone());
     let fit = (
         page.content_width - page.px(PREVIEW_PADDING * 2.0),
         page.px(PREVIEW_HEIGHT - PREVIEW_PADDING * 2.0),
@@ -41,10 +50,7 @@ pub fn preview(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         general.layout == LayoutMode::Horizontal,
         5,
         page.scale,
-        [
-            settings.size(SizeKind::Candidate),
-            settings.size(SizeKind::Annotation),
-        ],
+        &text,
         fit,
     );
     let mut children = Vec::new();
@@ -101,7 +107,7 @@ pub fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
             true,
             3,
             page.scale * 0.5 * zoom,
-            [0.0, 0.0],
+            &TextLook::default(),
             fit,
         );
         let mut tile_children = Vec::new();

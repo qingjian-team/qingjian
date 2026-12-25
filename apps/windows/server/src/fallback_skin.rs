@@ -6,7 +6,7 @@
 
 use qingjian_platform::protocol::{CandidatePalette, CandidateSkin};
 use qingjian_platform::{CandidateRenderer, FontSize};
-use qingjian_render::{Color, TextSizes, Theme, ThemeLibrary};
+use qingjian_render::{Color, TextSizes, TextWeights, Theme, ThemeLibrary, UserFonts};
 
 /// 没有主题变量时沿用的内置配色（与 TSF 回退窗原有的两套一致）。
 #[derive(Clone, Copy)]
@@ -47,9 +47,9 @@ const DARK: Defaults = Defaults {
 pub(crate) fn resolve(
     renderer: CandidateRenderer,
     theme_id: &str,
-    font: &str,
+    fonts: &UserFonts,
     font_sizes: (FontSize, FontSize),
-    weight: Option<u16>,
+    weights: TextWeights,
 ) -> Option<CandidateSkin> {
     if renderer != CandidateRenderer::Qingjian {
         return None;
@@ -61,19 +61,28 @@ pub(crate) fn resolve(
             candidate: font_sizes.0.get(),
             annotation: font_sizes.1.get(),
         })
-        .with_candidate_weight(weight)
-        .with_user_font(!font.is_empty());
-    let font_family = if font.is_empty() {
+        .with_text_weights(weights);
+    let font_family = if fonts.candidate.is_empty() {
         theme_font_family(&base)
     } else {
-        available_family(font).then(|| font.to_owned())
+        installed(&fonts.candidate)
     };
+    // GDI 的一段文字只有一个字体，不能逐字分中英文；译文多半是外语，先试给英文的那个
+    let annotation_font_families = [
+        &fonts.annotation_latin,
+        &fonts.annotation,
+        &fonts.candidate_latin,
+    ]
+    .into_iter()
+    .filter_map(|font| installed(font))
+    .collect();
     let corner_radius = base.window_radius().round().clamp(0.0, 64.0) as u16;
     Some(CandidateSkin {
         light: palette(&base, false),
         dark: palette(&base.with_dark(true), true),
         corner_radius,
         font_family,
+        annotation_font_families,
     })
 }
 
@@ -82,6 +91,11 @@ fn theme_font_family(theme: &Theme) -> Option<String> {
         .font_families()
         .into_iter()
         .find(|name| name != "system" && available_family(name))
+}
+
+/// 选了而且装了的字族名。
+fn installed(font: &str) -> Option<String> {
+    (!font.is_empty() && available_family(font)).then(|| font.to_owned())
 }
 
 fn available_family(name: &str) -> bool {
@@ -166,7 +180,7 @@ fn channel(value: u32, shift: u32) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use qingjian_render::Color;
+    use qingjian_render::{Color, TextWeights, UserFonts};
 
     use super::{LIGHT, over, resolve};
     use qingjian_platform::protocol::CandidateSkin;
@@ -188,9 +202,9 @@ mod tests {
         let skin: CandidateSkin = resolve(
             CandidateRenderer::Qingjian,
             "qingjian",
-            "",
+            &UserFonts::default(),
             (FontSize::default(), FontSize::default()),
-            None,
+            TextWeights::default(),
         )
         .expect("qingjian renderer should produce a skin");
         assert_ne!(skin.light.background, skin.dark.background);
@@ -198,14 +212,43 @@ mod tests {
         assert!(skin.font_family.is_none() || skin.font_family.as_deref() != Some("system"));
     }
 
+    /// 译文整段一个字体，依次试译文英文、译文、候选英文；没选的跳过。
+    #[cfg(not(windows))]
+    #[test]
+    fn annotation_fonts_try_the_latin_choice_first() {
+        let families = |fonts: UserFonts| {
+            resolve(
+                CandidateRenderer::Qingjian,
+                "qingjian",
+                &fonts,
+                (FontSize::default(), FontSize::default()),
+                TextWeights::default(),
+            )
+            .unwrap()
+            .annotation_font_families
+        };
+        assert!(families(UserFonts::default()).is_empty());
+        let fonts = UserFonts {
+            candidate_latin: "Consolas".to_owned(),
+            annotation: "KaiTi".to_owned(),
+            ..UserFonts::default()
+        };
+        assert_eq!(families(fonts.clone()), ["KaiTi", "Consolas"]);
+        let fonts = UserFonts {
+            annotation_latin: "Georgia".to_owned(),
+            ..fonts
+        };
+        assert_eq!(families(fonts), ["Georgia", "KaiTi", "Consolas"]);
+    }
+
     #[test]
     fn system_renderer_keeps_dll_palette() {
         let skin = resolve(
             CandidateRenderer::System,
             "qingjian",
-            "",
+            &UserFonts::default(),
             (FontSize::default(), FontSize::default()),
-            None,
+            TextWeights::default(),
         );
         assert!(skin.is_none());
     }
@@ -215,9 +258,9 @@ mod tests {
         let skin = resolve(
             CandidateRenderer::Qingjian,
             "no-such-theme",
-            "",
+            &UserFonts::default(),
             (FontSize::default(), FontSize::default()),
-            None,
+            TextWeights::default(),
         )
         .expect("unknown theme should fall back to the default built-in");
         assert_ne!(skin.light.background, skin.dark.background);

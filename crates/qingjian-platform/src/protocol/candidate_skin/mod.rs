@@ -24,4 +24,8 @@ pub struct CandidateSkin {
     /// 候选字体族；`None` 用 DLL 内置的 `Microsoft YaHei UI`。
     #[serde(default)]
     pub font_family: Option<String>,
+
+    /// 译文可用的字体族，按顺序用第一个字都全的；都不行时与候选一样。旧 Server 不带这个字段。
+    #[serde(default)]
+    pub annotation_font_families: Vec<String>,
 }

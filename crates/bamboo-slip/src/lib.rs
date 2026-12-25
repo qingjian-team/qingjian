@@ -40,7 +40,7 @@ pub use host::{
 pub use scene::{BoxPaint, Effect, EffectKind, Fill, Icon, NineSlice, Scene, SliceRepeat, Visual};
 pub use stage::{Painted, Stage};
 pub use svg_image::SvgImage;
-pub use text::font::{FamilyId, FamilyList, FamilyTable, FontSpec, FontWeight};
+pub use text::font::{FamilyChain, FamilyId, FamilyList, FamilyTable, FontSpec, FontWeight};
 pub use text::{Decoration, TextPainter, TextSize, TextStyle};
 pub use ui::{
     Cursor, ElementState, Elements, Event, Interact, Interaction, Key, KeyCode, KeyPress,

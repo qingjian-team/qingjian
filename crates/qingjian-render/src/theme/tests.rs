@@ -125,7 +125,10 @@ fn text_sizes_scale_styles_and_rows() {
 #[test]
 fn candidate_weight_overrides_the_candidate_style_only() {
     let theme = Theme::light();
-    let bold = theme.with_candidate_weight(Some(700));
+    let bold = theme.with_text_weights(TextWeights {
+        candidate: Some(700),
+        ..TextWeights::default()
+    });
     assert_eq!(bold.font("candidate").weight, FontWeight(700));
     assert_eq!(bold.font("annotation"), theme.font("annotation"));
     assert_eq!(
@@ -143,7 +146,9 @@ fn candidate_weight_overrides_the_candidate_style_only() {
     let sized: FontRef = serde_json::from_str(r#"{ "base": "candidate", "size": 19 }"#).unwrap();
     assert_eq!(bold.font_ref(&sized).weight, FontWeight(700));
     assert_eq!(
-        theme.with_candidate_weight(None).font("candidate"),
+        theme
+            .with_text_weights(TextWeights::default())
+            .font("candidate"),
         theme.font("candidate")
     );
 }

@@ -21,6 +21,7 @@ use crate::view::Page;
 use crate::view::pages::appearance::themes::picture;
 use crate::view::parts::download::{DownloadStatus, megabytes};
 use crate::view::parts::lists::{license_label, secondary_text};
+use crate::view::previews::TextLook;
 
 /// 窗口宽、截图区高与里面留的边（点）。
 const WIDTH: f32 = 620.0;
@@ -183,7 +184,7 @@ fn stage(
                 surface == Surface::Horizontal,
                 5,
                 page.scale,
-                [0.0, 0.0],
+                &TextLook::default(),
                 room,
             )
             .map_or(Picture::Failed, Picture::Ready),

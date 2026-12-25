@@ -80,10 +80,20 @@ If you prefer candidates in a single colour, turn off 候选差异字高亮 (Hig
 ## Text
 
 - **渲染引擎 (Rendering engine)**: 青简渲染器 (Qingjian renderer, default) or system drawing. Themes, fonts, key hints and so on only apply with the Qingjian renderer.
-- **Font**: Follow theme by default (falling back to the system font when a theme does not specify one), and remembered **per theme**. Picking a custom font applies only to the current theme (overriding the theme's own body font such as 樱花's Songti or a theme's bundled pixel font, while decorative fonts such as 樱花's Georgia italic tagline stay as they are); switching to another theme or importing a new one keeps each theme's own font setting.
 - **Rare characters on Windows**: when the system's extended SimSun fonts are installed, the candidate window uses them automatically for rare characters. There is no need to change your theme or font. Characters not covered by the installed fonts may still appear as missing glyphs.
-- **Candidate size, gloss size**: the theme's sizes by default; 恢复主题字号与粗细 (Restore theme sizes and weight) goes back to them, and they then follow the new theme when you switch themes.
-- **Candidate text weight**: how bold candidates are, 100 thinnest, 400 regular, 500 medium, 700 bold, one step at a time; follows the theme by default and is restored together with the sizes. Only the candidate text changes; numbers, pinyin and glosses stay as they are. Applies with the Qingjian renderer on macOS and Windows; Linux uses Fcitx's own candidate panel.
+
+Candidates and glosses each have their own fonts, size and weight. They apply only with the Qingjian renderer. Linux uses Fcitx's own candidate panel, so they don't apply there.
+
+- **候选字体 (Candidate font)**: follows the theme by default (the system font when the theme doesn't set one). The font you pick replaces the theme's own body font, such as 樱花's Songti or a theme's bundled pixel font; decorative text such as 樱花's Georgia italic tagline stays as it is. Numbers, pinyin and page numbers use it too.
+- **候选英文字体 (Candidate Latin font)**: a separate font for Latin letters, digits and English punctuation in the candidate window; the same as the candidate font by default.
+- **译文字体 (Gloss font)**: changes glosses only; the same as the candidate font by default.
+- **译文英文字体 (Gloss Latin font)**: Latin letters, digits and English punctuation in glosses. By default it follows the gloss font if you picked one, otherwise the candidate Latin font.
+- **All four fonts are remembered per theme**: a font you pick applies only to the current theme; switching to another theme or importing a new one keeps each theme's own settings.
+- **Candidate size, gloss size**: the theme's sizes by default, following the new theme when you switch.
+- **Candidate weight, gloss weight**: 100 thinnest, 400 regular, 500 medium, 700 bold, one step at a time; both follow the theme by default. The candidate weight changes only the candidate text; numbers and pinyin stay as they are. If a font doesn't have a given weight, the nearest one is used.
+- **恢复主题字号与粗细 (Restore theme sizes and weight)**: there is one for candidates and one for glosses, and each restores only its own group; the fonts you picked stay.
+
+In the Windows Start menu and taskbar search, a gloss can use only one font: the first of the gloss Latin font, the gloss font, the candidate Latin font and the candidate font that has all of its characters. Candidate words there use only the candidate font.
 
 ## Motion
 

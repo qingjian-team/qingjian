@@ -29,8 +29,8 @@ use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TableState, TextEdit, U
 use qingjian_download::Downloads;
 use qingjian_download::dicts::DictIndex;
 use qingjian_learning::{FrequencyLearner, HabitEntry, HabitKind};
-use qingjian_platform::{Appearance, Config, phrases_path};
-use qingjian_render::{TextSizes, Theme, ThemeLibrary};
+use qingjian_platform::{Appearance, Config, FontSlot, phrases_path};
+use qingjian_render::{TextSizes, TextWeights, Theme, ThemeLibrary, UserFonts};
 
 use crate::jobs::cloud_test::CloudTest;
 use crate::jobs::download::{cache_dir, downloads_dir};
@@ -41,7 +41,7 @@ use crate::jobs::model_index::ModelIndex;
 use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
 use crate::library::Library;
-use crate::message::{FieldId, Popup, SizeKind};
+use crate::message::{FieldId, Popup, TextKind};
 use crate::page_id::PageId;
 use crate::phrase_editor::PhraseEditor;
 use crate::search::Search;
@@ -430,24 +430,46 @@ impl Settings {
                 general.candidate_font_size.0,
                 general.annotation_font_size.0,
             ))
-            .with_candidate_weight(general.candidate_font_weight())
+            .with_text_weights(self.text_weights())
+    }
+
+    /// 设置里的字重；没写的用主题的。
+    pub fn text_weights(&self) -> TextWeights {
+        let general = &self.config.general;
+        TextWeights {
+            candidate: general.candidate_font_weight(),
+            annotation: general.annotation_font_weight(),
+        }
+    }
+
+    /// 当前主题选的几处字体。
+    pub fn user_fonts(&self) -> UserFonts {
+        let font = |slot| self.config.active_font(slot).to_owned();
+        UserFonts {
+            candidate: font(FontSlot::Candidate),
+            candidate_latin: font(FontSlot::CandidateLatin),
+            annotation: font(FontSlot::Annotation),
+            annotation_latin: font(FontSlot::AnnotationLatin),
+        }
     }
 
     /// 字重框里显示的数：设置里写了用它，没写用主题的。
-    pub fn weight(&self) -> u16 {
+    pub fn weight(&self, kind: TextKind) -> u16 {
         let general = &self.config.general;
-        general
-            .candidate_font_weight()
-            .or_else(|| self.theme(general.theme_id()).theme_weight("candidate"))
+        let (own, name) = match kind {
+            TextKind::Candidate => (general.candidate_font_weight(), "candidate"),
+            TextKind::Annotation => (general.annotation_font_weight(), "annotation"),
+        };
+        own.or_else(|| self.theme(general.theme_id()).theme_weight(name))
             .unwrap_or(400)
     }
 
     /// 字号框里显示的数：设置里写了用它，没写用主题的。
-    pub fn size(&self, kind: SizeKind) -> f32 {
+    pub fn size(&self, kind: TextKind) -> f32 {
         let general = &self.config.general;
         let (own, name) = match kind {
-            SizeKind::Candidate => (general.candidate_font_size, "candidate"),
-            SizeKind::Annotation => (general.annotation_font_size, "annotation"),
+            TextKind::Candidate => (general.candidate_font_size, "candidate"),
+            TextKind::Annotation => (general.annotation_font_size, "annotation"),
         };
         own.get()
             .or_else(|| self.theme(general.theme_id()).theme_size(name))
