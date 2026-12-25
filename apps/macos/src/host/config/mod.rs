@@ -35,6 +35,7 @@ impl Host {
             crate::imk::accessibility::request_if_missing();
         }
         self.apply_custom_phrases(&config);
+        self.engine.set_blocked_words(config.blocked_words.clone());
         self.reload_chinese_glossary_if_changed(force);
         self.engine.set_mode_keys(config.shortcut.mode);
         self.engine.set_chinese_first(config.general.chinese_first);

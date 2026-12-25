@@ -212,15 +212,7 @@ pub fn menu(
         );
     }
     if let Popup::BlockedRow(_, index) = popup {
-        return row_action_menu(
-            ui,
-            page,
-            rect,
-            window,
-            tr("common.edit"),
-            Message::EditBlockedInline(index),
-            Message::DeleteBlockedDirect(vec![index]),
-        );
+        return blocked_row_menu(ui, page, index, rect, window);
     }
     if let Popup::GlossRow(_, index) = popup {
         return row_action_menu(
@@ -589,6 +581,41 @@ fn row_action_menu(
     let items = [edit_label, tr("common.delete")];
     let messages = [edit_msg, delete_msg];
     Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 屏蔽词一行的菜单：编辑、两种匹配方式（现在用的那种打勾）、删除。
+fn blocked_row_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    index: usize,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let Some(word) = page.settings.config.blocked_words.get(index) else {
+        return Ok(None);
+    };
+    let items = [
+        tr("common.edit"),
+        tr("blocked.match_exact"),
+        tr("blocked.match_contains"),
+        tr("common.delete"),
+    ];
+    let messages = [
+        Message::EditBlockedInline(index),
+        Message::SetBlockedExact(index, true),
+        Message::SetBlockedExact(index, false),
+        Message::DeleteBlockedDirect(vec![index]),
+    ];
+    let selected = if word.exact { 1 } else { 2 };
+    Menu::new(&items, Some(selected), rect, window)
         .build(
             ui,
             &page.theme,

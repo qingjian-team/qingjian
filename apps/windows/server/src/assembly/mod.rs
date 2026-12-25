@@ -79,7 +79,7 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     if let Some(dir) = &spec.bundled_chars_dir {
         engine.set_char_tables(dir);
     }
-    engine.set_blocked_words(spec.dictionaries.blocked.clone());
+    engine.set_blocked_words(spec.blocked_words.clone());
     engine.set_base_words(spec.dictionaries.base);
     let aux_sources = AuxCodeSources {
         bundled_codes: spec.bundled_codes_dir.clone(),

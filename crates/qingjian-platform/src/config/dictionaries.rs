@@ -17,11 +17,8 @@ pub struct DictionariesConfig {
     /// 关掉的用户词库（文件名，不含 `.qj`）。
     pub disabled: Vec<String>,
 
-    /// 屏蔽词：候选里**含有**这些词的整条都不出（`搜狗` 也挡掉 `搜狗拼音`、`搜狗输入法`）。
-    ///
-    /// 用在导入的词库带进来一堆用不上的品牌词时——某些第三方词库里「搜狗」这类词频被填得很高，
-    /// 打 `sougo` 这种错拼都能顶到第一页。自定义短语不受影响：那是用户自己写下的原文。
-    #[serde(default)]
+    /// 旧版存的或手写在这里的屏蔽词；`Config::load` 并进 `blocked-words.tsv` 后清空，用的是 `Config::blocked_words`。
+    #[serde(skip_serializing)]
     pub blocked: Vec<String>,
 }
 

@@ -1,19 +1,19 @@
 //! 屏蔽词页的数据管理：行内新增/编辑、搜索、50 步增量撤销、与 `.tsv` / `.txt` 导入导出。
-//! 数据仍存在 `config.toml` 的 `[dictionaries] blocked`。
+//! 数据存在配置同目录的 `blocked-words.tsv`，与导出的文件同一种格式。
 
 use std::collections::HashSet;
 
 use bamboo_slip::{TableEvent, TextEdit};
-use qingjian_platform::Config;
+use qingjian_core::BlockedWord;
+use qingjian_platform::{
+    Config, blocked_words_path, format_blocked_words, load_blocked_words, parse_blocked_words,
+};
 
 use super::Settings;
 use crate::i18n::{tr, tr_args};
 use crate::message::{FieldId, Popup};
 use crate::stats::group_digits;
 use crate::system::file_stamp::file_stamp;
-
-/// 屏蔽词 TSV 导出文件的首行标识。
-const BLOCKED_HEADER: &str = "# qingjian-blocked-v1";
 
 /// 正在行内新增或编辑的一条屏蔽词（`index: None` 时为插在最上面的临时空行，`id` 为 0）。
 #[derive(Debug, Clone)]
@@ -31,15 +31,15 @@ pub struct BlockedInlineEdit {
 /// 屏蔽词表格的一步增量撤销记录。
 #[derive(Debug, Clone)]
 pub enum BlockedUndo {
-    RestoreDeleted(Vec<(usize, String)>),
+    RestoreDeleted(Vec<(usize, BlockedWord)>),
 
     RemoveInserted(Vec<usize>),
 
-    Rename { index: usize, previous: String },
+    Replace { index: usize, previous: BlockedWord },
 }
 
 impl Settings {
-    /// 按搜索词筛选屏蔽词，返回 `config.dictionaries.blocked` 下标；完全匹配排最前。
+    /// 按搜索词筛选屏蔽词，返回 `config.blocked_words` 下标；完全匹配排最前。
     pub fn matching_blocked_indices(&self) -> Vec<usize> {
         let query = self
             .fields
@@ -47,13 +47,13 @@ impl Settings {
             .map(|edit| edit.text().trim())
             .unwrap_or_default();
         if query.is_empty() {
-            return (0..self.config.dictionaries.blocked.len()).collect();
+            return (0..self.config.blocked_words.len()).collect();
         }
         let needle = query.to_lowercase();
         let mut exact = Vec::new();
         let mut contains = Vec::new();
-        for (index, word) in self.config.dictionaries.blocked.iter().enumerate() {
-            let lower = word.to_lowercase();
+        for (index, word) in self.config.blocked_words.iter().enumerate() {
+            let lower = word.text.to_lowercase();
             if lower == needle {
                 exact.push(index);
             } else if lower.contains(&needle) {
@@ -152,7 +152,7 @@ impl Settings {
         let focus_epoch = self.alloc_row_id();
         let (edit, initial) = match index {
             Some(real) => {
-                let Some(word) = self.config.dictionaries.blocked.get(real).cloned() else {
+                let Some(word) = self.config.blocked_words.get(real).cloned() else {
                     return;
                 };
                 let id = self.blocked_ids.get(real).copied().unwrap_or(0);
@@ -163,7 +163,7 @@ impl Settings {
                         error: None,
                         focus_epoch,
                     },
-                    word,
+                    word.text,
                 )
             }
             None => {
@@ -187,6 +187,15 @@ impl Settings {
         self.blocked_edit = Some(edit);
     }
 
+    /// 正在编辑的那一行现在的匹配方式；新增的缺省只挡这个词。
+    pub fn blocked_edit_exact(&self) -> bool {
+        self.blocked_edit
+            .as_ref()
+            .and_then(|edit| edit.index)
+            .and_then(|index| self.config.blocked_words.get(index))
+            .is_none_or(|word| word.exact)
+    }
+
     pub(super) fn cancel_blocked_inline(&mut self) {
         self.blocked_edit = None;
         self.fields.remove(&FieldId::BlockedWord);
@@ -205,21 +214,21 @@ impl Settings {
         let Some(edit) = self.blocked_edit.clone() else {
             return;
         };
-        let word = self
+        let exact = self.blocked_edit_exact();
+        let typed = self
             .fields
             .get(&FieldId::BlockedWord)
-            .map(|field| field.text().trim().to_owned())
-            .unwrap_or_default();
-        if word.is_empty() {
+            .and_then(|field| BlockedWord::exact(field.text()));
+        let Some(word) = typed.map(|word| BlockedWord { exact, ..word }) else {
             self.cancel_blocked_inline();
             return;
-        }
+        };
         // 整份写回之前先跟上配置（候选右键可能刚加过一个），正在改的那个按词找回现在的下标
         let editing = edit
             .index
-            .and_then(|index| self.config.dictionaries.blocked.get(index).cloned());
+            .and_then(|index| self.config.blocked_words.get(index).cloned());
         self.refresh_blocked();
-        let blocked = &self.config.dictionaries.blocked;
+        let blocked = &self.config.blocked_words;
         let index = editing.and_then(|old| blocked.iter().position(|word| *word == old));
         if edit.index.is_some() && index.is_none() {
             self.cancel_blocked_inline();
@@ -227,16 +236,15 @@ impl Settings {
         }
         let duplicate = self
             .config
-            .dictionaries
-            .blocked
+            .blocked_words
             .iter()
             .enumerate()
-            .any(|(i, existing)| index != Some(i) && existing == &word);
+            .any(|(i, existing)| index != Some(i) && existing.text == word.text);
         if duplicate {
-            self.refuse_blocked_inline(tr_args("blocked.duplicate", &[("word", &word)]));
+            self.refuse_blocked_inline(tr_args("blocked.duplicate", &[("word", &word.text)]));
             return;
         }
-        let mut words = self.config.dictionaries.blocked.clone();
+        let mut words = self.config.blocked_words.clone();
         let undo = match index {
             Some(index) => {
                 if words.get(index).is_some_and(|old| old == &word) {
@@ -245,7 +253,7 @@ impl Settings {
                 }
                 let previous = words[index].clone();
                 words[index] = word;
-                BlockedUndo::Rename { index, previous }
+                BlockedUndo::Replace { index, previous }
             }
             None => {
                 words.insert(0, word);
@@ -262,6 +270,29 @@ impl Settings {
         }
         self.blocked_undo.push(undo, None);
         self.cancel_blocked_inline();
+    }
+
+    /// 改一条的匹配方式，可以撤销。
+    pub(super) fn set_blocked_exact(&mut self, index: usize, exact: bool) {
+        let Some(previous) = self.config.blocked_words.get(index).cloned() else {
+            return;
+        };
+        // 整份写回之前先跟上配置，按词找回现在的下标
+        self.refresh_blocked();
+        let mut words = self.config.blocked_words.clone();
+        let Some(index) = words.iter().position(|word| *word == previous) else {
+            return;
+        };
+        if previous.exact == exact {
+            return;
+        }
+        words[index].exact = exact;
+        if let Err(error) = self.write_blocked(&words) {
+            self.blocked_undo.set_notice(error);
+            return;
+        }
+        self.blocked_undo
+            .push(BlockedUndo::Replace { index, previous }, None);
     }
 
     pub(super) fn request_delete_blocked(&mut self, indices: Vec<usize>) {
@@ -285,20 +316,20 @@ impl Settings {
         let mut sorted: Vec<usize> = indices
             .iter()
             .copied()
-            .filter(|&i| i < self.config.dictionaries.blocked.len())
+            .filter(|&i| i < self.config.blocked_words.len())
             .collect();
         sorted.sort_unstable();
         sorted.dedup();
         if sorted.is_empty() {
             return;
         }
-        let removed: Vec<(usize, String)> = sorted
+        let removed: Vec<(usize, BlockedWord)> = sorted
             .iter()
-            .map(|&index| (index, self.config.dictionaries.blocked[index].clone()))
+            .map(|&index| (index, self.config.blocked_words[index].clone()))
             .collect();
         // 写盘前重读配置，保留设置窗口开着时候选右键刚加入的新屏蔽词
         self.refresh_blocked();
-        let mut words = self.config.dictionaries.blocked.clone();
+        let mut words = self.config.blocked_words.clone();
         let mut ids = self.blocked_ids.clone();
         for (_, word) in &removed {
             if let Some(pos) = words.iter().position(|existing| existing == word) {
@@ -315,7 +346,7 @@ impl Settings {
         self.blocked_ids = ids;
         self.blocked_table.clear();
         let notice = if removed.len() == 1 {
-            tr_args("common.deleted_one", &[("name", &removed[0].1)])
+            tr_args("common.deleted_one", &[("name", &removed[0].1.text)])
         } else {
             tr_args(
                 "common.deleted",
@@ -330,10 +361,9 @@ impl Settings {
         if !self.blocked_undo.can_undo() {
             return;
         }
-        if let Ok(disk) = Config::load(&self.path)
-            && disk.dictionaries.blocked != self.config.dictionaries.blocked
-        {
-            self.set_loaded_blocked(disk.dictionaries.blocked);
+        let disk = load_blocked_words(&self.path);
+        if disk != self.config.blocked_words {
+            self.set_loaded_blocked(disk);
             self.blocked_undo.clear();
             self.blocked_undo
                 .set_notice(tr("phrases.changed_elsewhere"));
@@ -342,7 +372,7 @@ impl Settings {
         let Some(patch) = self.blocked_undo.pop(tr("table.undone")) else {
             return;
         };
-        let mut words = self.config.dictionaries.blocked.clone();
+        let mut words = self.config.blocked_words.clone();
         let mut ids = self.blocked_ids.clone();
         match patch {
             BlockedUndo::RestoreDeleted(mut items) => {
@@ -366,7 +396,7 @@ impl Settings {
                     }
                 }
             }
-            BlockedUndo::Rename { index, previous } => {
+            BlockedUndo::Replace { index, previous } => {
                 if index < words.len() {
                     words[index] = previous;
                 }
@@ -399,14 +429,14 @@ impl Settings {
                 return;
             }
         };
-        let incoming = parse_blocked_file(&text);
+        let incoming = parse_blocked_words(&text);
         self.refresh_blocked();
-        let mut words = self.config.dictionaries.blocked.clone();
+        let mut words = self.config.blocked_words.clone();
         let before_len = words.len();
         let mut existing = 0usize;
-        let known: HashSet<String> = words.iter().cloned().collect();
+        let known: HashSet<String> = words.iter().map(|word| word.text.clone()).collect();
         for word in incoming {
-            if known.contains(&word) {
+            if known.contains(&word.text) {
                 existing += 1;
             } else {
                 words.push(word);
@@ -447,7 +477,7 @@ impl Settings {
 
     /// 导出全部屏蔽词为 UTF-8 单列 `.tsv`（首行带文件标识）。
     pub(super) fn export_blocked(&mut self) {
-        let words = &self.config.dictionaries.blocked;
+        let words = &self.config.blocked_words;
         if words.is_empty() {
             self.blocked_undo
                 .set_notice(tr("blocked.nothing_to_export"));
@@ -466,7 +496,7 @@ impl Settings {
         else {
             return;
         };
-        let content = format_blocked_tsv(words);
+        let content = format_blocked_words(words);
         let notice = match std::fs::write(&target, content) {
             Ok(()) => tr_args(
                 "phrases.exported",
@@ -480,80 +510,46 @@ impl Settings {
         self.blocked_undo.set_notice(notice);
     }
 
-    /// 配置文件变过就重读屏蔽词：设置窗口开着时，候选右键可能刚加过一个。
+    /// 屏蔽词文件变过就重读：设置窗口开着时，候选右键可能刚加过一个。
     pub(super) fn refresh_blocked(&mut self) {
         // 先取戳再读：读的途中又变了的，下次对不上会再读
-        let stamp = file_stamp(&self.path);
+        let stamp = file_stamp(&blocked_words_path(&self.path));
         if stamp == self.blocked_stamp {
             return;
         }
         self.blocked_stamp = stamp;
-        if let Ok(disk) = Config::load(&self.path)
-            && disk.dictionaries.blocked != self.config.dictionaries.blocked
-        {
-            self.set_loaded_blocked(disk.dictionaries.blocked);
+        let disk = load_blocked_words(&self.path);
+        if disk != self.config.blocked_words {
+            self.set_loaded_blocked(disk);
         }
     }
 
-    /// 换成配置里读来的；撤销记录按下标记，列表换了就对不上，一并作废。
-    fn set_loaded_blocked(&mut self, loaded: Vec<String>) {
+    /// 换成文件里读来的；撤销记录按下标记，列表换了就对不上，一并作废。
+    fn set_loaded_blocked(&mut self, loaded: Vec<BlockedWord>) {
         self.blocked_undo.clear();
-        self.config.dictionaries.blocked = loaded;
-        self.blocked_ids = (0..self.config.dictionaries.blocked.len())
+        self.config.blocked_words = loaded;
+        self.blocked_ids = (0..self.config.blocked_words.len())
             .map(|_| self.alloc_row_id())
             .collect();
         self.blocked_table.clear();
     }
 
-    fn write_blocked(&mut self, words: &[String]) -> Result<(), String> {
-        Config::set_array(&self.path, "dictionaries", "blocked", words)
-            .map_err(|error| error.to_string())?;
-        self.config.dictionaries.blocked = words.to_vec();
+    fn write_blocked(&mut self, words: &[BlockedWord]) -> Result<(), String> {
+        Config::set_blocked_words(&self.path, words)?;
+        self.config.blocked_words = words.to_vec();
         Ok(())
     }
-}
-
-/// 解析屏蔽词 `.tsv` / `.txt`：跳过空行与 `#` 注释/文件标识行，去重保序。
-pub fn parse_blocked_file(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for line in text.lines() {
-        let trimmed = line.trim().trim_start_matches('\u{feff}');
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let word = trimmed.split('\t').next().unwrap_or(trimmed).trim();
-        if !word.is_empty() && seen.insert(word) {
-            out.push(word.to_owned());
-        }
-    }
-    out
-}
-
-/// 序列化屏蔽词为单列 UTF-8 TSV（首行写文件标识）。
-pub fn format_blocked_tsv(words: &[String]) -> String {
-    let mut out = String::from(BLOCKED_HEADER);
-    out.push('\n');
-    for word in words {
-        out.push_str(word);
-        out.push('\n');
-    }
-    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn blocked_tsv_round_trips_and_accepts_plain_txt() {
-        let tsv = format_blocked_tsv(&["优惠券".to_owned(), "广告".to_owned()]);
-        assert!(tsv.starts_with("# qingjian-blocked-v1\n"));
-        assert_eq!(parse_blocked_file(&tsv), ["优惠券", "广告"]);
-        assert_eq!(
-            parse_blocked_file("\u{feff}优惠券\n\n广告\n优惠券\n# 注释\n"),
-            ["优惠券", "广告"]
-        );
+    fn texts(words: &[BlockedWord]) -> Vec<(&str, bool)> {
+        words
+            .iter()
+            .map(|word| (word.text.as_str(), word.exact))
+            .collect()
     }
 
     #[test]
@@ -572,7 +568,14 @@ mod tests {
             .insert(FieldId::BlockedWord, TextEdit::new("优惠券"));
         settings.commit_blocked_inline();
         assert!(settings.blocked_edit.is_none());
-        assert_eq!(settings.config.dictionaries.blocked, ["优惠券"]);
+        assert_eq!(texts(&settings.config.blocked_words), [("优惠券", true)]);
+
+        // 改匹配方式并撤销
+        settings.set_blocked_exact(0, false);
+        assert_eq!(texts(&settings.config.blocked_words), [("优惠券", false)]);
+        settings.undo_blocked();
+        assert_eq!(texts(&settings.config.blocked_words), [("优惠券", true)]);
+        settings.set_blocked_exact(0, false);
 
         // 重复词报错并保持编辑态
         settings.start_blocked_edit(None);
@@ -591,10 +594,10 @@ mod tests {
 
         // 删除并撤销
         settings.delete_blocked(&[0]);
-        assert!(settings.config.dictionaries.blocked.is_empty());
+        assert!(settings.config.blocked_words.is_empty());
         assert!(settings.blocked_undo.offered());
         settings.undo_blocked();
-        assert_eq!(settings.config.dictionaries.blocked, ["优惠券"]);
+        assert_eq!(texts(&settings.config.blocked_words), [("优惠券", false)]);
 
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -609,30 +612,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut settings = Settings::load(dir.join("config.toml"));
-        settings.write_blocked(&["广告".to_owned()]).unwrap();
+        let ad = BlockedWord::containing("广告").unwrap();
+        settings.write_blocked(&[ad]).unwrap();
         settings.refresh_blocked();
-        let block = |settings: &Settings, words: &[&str]| {
-            let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
-            Config::set_array(&settings.path, "dictionaries", "blocked", &words).unwrap();
+        let block = |settings: &Settings, index: usize, text: &str| {
+            let mut words = load_blocked_words(&settings.path);
+            words.insert(index, BlockedWord::exact(text).unwrap());
+            Config::set_blocked_words(&settings.path, &words).unwrap();
         };
-        let on_disk =
-            |settings: &Settings| Config::load(&settings.path).unwrap().dictionaries.blocked;
 
         settings.start_blocked_edit(None);
         settings
             .fields
             .insert(FieldId::BlockedWord, TextEdit::new("优惠券"));
-        block(&settings, &["广告", "右键加的"]);
+        block(&settings, 1, "右键加的");
         settings.commit_blocked_inline();
-        assert_eq!(on_disk(&settings), ["优惠券", "广告", "右键加的"]);
+        assert_eq!(
+            texts(&load_blocked_words(&settings.path)),
+            [("优惠券", true), ("广告", false), ("右键加的", true)]
+        );
 
         settings.start_blocked_edit(Some(1));
         settings
             .fields
             .insert(FieldId::BlockedWord, TextEdit::new("推广"));
-        block(&settings, &["又一个", "优惠券", "广告", "右键加的"]);
+        block(&settings, 0, "又一个");
         settings.commit_blocked_inline();
-        assert_eq!(on_disk(&settings), ["又一个", "优惠券", "推广", "右键加的"]);
+        assert_eq!(
+            texts(&load_blocked_words(&settings.path)),
+            [
+                ("又一个", true),
+                ("优惠券", true),
+                ("推广", false),
+                ("右键加的", true)
+            ]
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

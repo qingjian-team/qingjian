@@ -49,6 +49,7 @@ impl Router {
             scheme_files: Vec::new(),
             last_mtime: mtime(&config_path),
             phrases_mtime: mtime(&qingjian_platform::phrases_path(&config_path)),
+            blocked_mtime: mtime(&qingjian_platform::blocked_words_path(&config_path)),
             chinese_gloss_mtime: mtime(&qingjian_platform::chinese_gloss_path(&config_path)),
             config_path,
             last_check: Instant::now(),

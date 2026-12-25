@@ -2,6 +2,7 @@ mod appearance;
 mod apps;
 mod auto_phrase;
 mod aux_code;
+mod blocked;
 mod candidate_renderer;
 mod chinese_gloss;
 mod clipboard;
@@ -56,6 +57,10 @@ pub use apps::{
 };
 pub use auto_phrase::AutoPhraseConfig;
 pub use aux_code::AuxCodeConfig;
+pub use blocked::{
+    BLOCKED_WORDS_FILE, blocked_words_path, format_blocked_words, load_blocked_words,
+    parse_blocked_words,
+};
 pub use candidate_renderer::CandidateRenderer;
 pub use chinese_gloss::{
     CHINESE_GLOSS_FILE, chinese_gloss_path, clear_chinese_glossary, import_chinese_glossary,
@@ -116,6 +121,10 @@ pub struct Config {
     #[serde(deserialize_with = "phrases::deserialize")]
     pub custom_phrases: Vec<qingjian_core::CustomPhrase>,
 
+    /// 屏蔽词，存在同目录的 `blocked-words.tsv`（见 `blocked`）。
+    #[serde(skip)]
+    pub blocked_words: Vec<qingjian_core::BlockedWord>,
+
     /// 快捷键：前缀模式键（表达式 / 问字）与上屏译词的修饰键组合。
     pub shortcut: ShortcutConfig,
 
@@ -168,13 +177,14 @@ impl Config {
         self.code.get(id).copied().unwrap_or_default()
     }
 
-    /// 读配置。文件不存在按默认值（同时加载同目录 `custom-phrases.tsv`）；存在但解析失败报错，不要静默吞掉用户的笔误。
+    /// 读配置。文件不存在按默认值（同时加载同目录的 `custom-phrases.tsv` 与 `blocked-words.tsv`）；存在但解析失败报错，不要静默吞掉用户的笔误。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let source = match std::fs::read_to_string(path) {
             Ok(source) => source,
             Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
                 let mut config = Self::default();
                 phrases::load_or_migrate(path, &mut config);
+                blocked::load_or_migrate(path, &mut config);
                 return Ok(config);
             }
             Err(source) => {
@@ -189,6 +199,7 @@ impl Config {
             source: Box::new(source),
         })?;
         phrases::load_or_migrate(path, &mut config);
+        blocked::load_or_migrate(path, &mut config);
         // 配置或环境变量里的密钥登记给日志掩码；各进程都从这里加载配置，登记在这一处就够
         if let Some(key) = config.predict.resolve_api_key() {
             crate::logs::secrets::register(&key);

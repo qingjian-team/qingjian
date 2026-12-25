@@ -114,10 +114,12 @@ fn forgetting_a_short_sentence_clears_its_internal_transitions() {
         items[0].clone()
     };
     let first = sentence(&mut engine);
+    assert!(!engine.can_forget(&first));
     engine.commit(&first);
     assert!(shared.lock().unwrap().1.pair(Some("同"), "以") > 0);
 
     let again = sentence(&mut engine);
+    assert!(engine.can_forget(&again));
     assert!(engine.forget(&again).learning);
     assert_eq!(shared.lock().unwrap().1.pair(Some("同"), "以"), 0);
 }

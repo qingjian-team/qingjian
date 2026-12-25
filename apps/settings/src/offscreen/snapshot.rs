@@ -26,6 +26,7 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
             for extra in [
                 qingjian_platform::CUSTOM_PHRASES_FILE,
                 qingjian_platform::CHINESE_GLOSS_FILE,
+                qingjian_platform::BLOCKED_WORDS_FILE,
             ] {
                 let src = path.with_file_name(extra);
                 let dst = directory.join(extra);
@@ -40,6 +41,7 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
             let _ = std::fs::remove_file(&copy);
             let _ = std::fs::remove_file(directory.join(qingjian_platform::CUSTOM_PHRASES_FILE));
             let _ = std::fs::remove_file(directory.join(qingjian_platform::CHINESE_GLOSS_FILE));
+            let _ = std::fs::remove_file(directory.join(qingjian_platform::BLOCKED_WORDS_FILE));
         }
     }
     let settings = Settings::load(copy);
@@ -153,6 +155,16 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
         Key::ROOT.child(("row", PageId::Blocked.label())),
     )?;
     shot(&mut runner, "词库与短语：屏蔽词")?;
+    if let Some(&id) = runner.app().blocked_ids.first() {
+        let action = Key::ROOT.child("blocked-table").child(("row-action", id));
+        click(&mut runner, action)?;
+        shot(&mut runner, "屏蔽词：一行的「⋯」菜单")?;
+        runner.handle(&Event::Key(KeyPress::new(
+            KeyCode::Escape,
+            Modifiers::default(),
+        )));
+        runner.rebuild(SCALE, size(), Instant::now())?;
+    }
     click(&mut runner, Key::ROOT.child("add-blocked"))?;
     shot(&mut runner, "屏蔽词：点「新增」行内编辑")?;
     runner.handle(&Event::Key(KeyPress::new(
