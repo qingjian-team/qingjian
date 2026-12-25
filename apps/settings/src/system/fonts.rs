@@ -47,5 +47,26 @@ fn directories() -> Vec<std::path::PathBuf> {
             dirs.push(home.join(".fonts"));
         }
     }
+    if cfg!(target_os = "macos") {
+        dirs.extend(downloaded_by_macos());
+    }
     dirs
+}
+
+/// macOS 按需下载的系统字体（楷体、圆体、苹方等）放在单独的资源目录里，目录名末尾带版本号。
+#[cfg(not(windows))]
+fn downloaded_by_macos() -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir("/System/Library/AssetsV2") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("com_apple_MobileAsset_Font")
+        })
+        .map(|entry| entry.path())
+        .collect()
 }

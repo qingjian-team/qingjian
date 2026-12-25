@@ -1,6 +1,7 @@
 //! 补齐字族缺的字重。cosmic-text 挑字体只认字重完全相等的面（可变字体除外）：微软雅黑只有 290 / 400 / 700，
 //! 要 500 / 600 时整个字族被筛掉，汉字逐字落到恰好有这档字重的 Yu Gothic，一句话里中日字形、大小混排。
 //! 这里给每个字族缺的整百字重补登记一张面，指向按 CSS 字重匹配规则挑出的真实面；数据与原面共用同一份文件映射，不另读。
+//! macOS 的楷体、圆体等把常规、粗、黑几张面全标成 400，补的时候按面的名字认它实际多粗。
 
 use std::collections::HashMap;
 
@@ -19,7 +20,7 @@ impl WeightAliases {
         }
         // 按字族在库里第一次出现的顺序补：补的面排在库尾，回退挑字体时按库里的顺序找，顺序要每次一样
         let mut slots: HashMap<(String, Style, Stretch), usize> = HashMap::new();
-        let mut groups: Vec<Vec<(u16, ID)>> = Vec::new();
+        let mut groups: Vec<Vec<Face>> = Vec::new();
         for face in db.faces() {
             let Some((family, _)) = face.families.first() else {
                 continue;
@@ -30,21 +31,26 @@ impl WeightAliases {
                     groups.push(Vec::new());
                     groups.len() - 1
                 });
-            groups[slot].push((face.weight.0, face.id));
+            groups[slot].push(Face {
+                id: face.id,
+                marked: face.weight.0,
+                named: weight_in_name(&face.post_script_name),
+            });
         }
         for faces in &groups {
-            let weights: Vec<u16> = faces.iter().map(|&(weight, _)| weight).collect();
+            let marked: Vec<u16> = faces.iter().map(|face| face.marked).collect();
+            let weights = drawn_weights(faces);
             for target in (100..=900).step_by(100) {
-                if weights.contains(&target) {
+                if marked.contains(&target) {
                     continue;
                 }
                 let Some(nearest) = nearest_weight(&weights, target) else {
                     continue;
                 };
-                let Some(&(_, id)) = faces.iter().find(|&&(weight, _)| weight == nearest) else {
+                let Some(at) = weights.iter().position(|&weight| weight == nearest) else {
                     continue;
                 };
-                let Some(mut info) = db.face(id).cloned() else {
+                let Some(mut info) = db.face(faces[at].id).cloned() else {
                     continue;
                 };
                 info.weight = Weight(target);
@@ -52,6 +58,42 @@ impl WeightAliases {
             }
         }
     }
+}
+
+/// 字族里的一张面。
+struct Face {
+    id: ID,
+
+    /// 字体文件里标的字重。
+    marked: u16,
+
+    /// 名字里写的字重。
+    named: Option<u16>,
+}
+
+/// 各面实际的字重：几张面标的全一样、名字里又写着不同的，按名字；其余按标的。
+fn drawn_weights(faces: &[Face]) -> Vec<u16> {
+    let same = faces.len() > 1 && faces.iter().all(|face| face.marked == faces[0].marked);
+    faces
+        .iter()
+        .map(|face| face.named.filter(|_| same).unwrap_or(face.marked))
+        .collect()
+}
+
+/// PostScript 名最后一段（`STKaitiSC-Bold`、`HannotateSC-W7`）写的字重。
+fn weight_in_name(name: &str) -> Option<u16> {
+    Some(match name.rsplit_once('-')?.1 {
+        "Thin" => 100,
+        "Ultralight" | "UltraLight" | "ExtraLight" => 200,
+        "Light" | "W3" => 300,
+        "Regular" => 400,
+        "Medium" | "W5" => 500,
+        "Semibold" | "SemiBold" | "W6" => 600,
+        "Bold" | "W7" => 700,
+        "Heavy" | "ExtraBold" | "W8" => 800,
+        "Black" | "W9" => 900,
+        _ => return None,
+    })
 }
 
 /// CSS 的字重匹配：要 400～500 先往上找到 500，再往下、再往 500 以上；要更细的先往下；要更粗的先往上。
@@ -75,7 +117,9 @@ fn nearest_weight(weights: &[u16], target: u16) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::nearest_weight;
+    use cosmic_text::fontdb::ID;
+
+    use super::{Face, drawn_weights, nearest_weight, weight_in_name};
 
     #[test]
     fn follows_css_weight_matching() {
@@ -91,6 +135,29 @@ mod tests {
         assert_eq!(nearest_weight(&segoe, 800), Some(900));
         assert_eq!(nearest_weight(&[400, 500], 450), Some(500));
         assert_eq!(nearest_weight(&[], 400), None);
+    }
+
+    /// 楷体的几张面都标 400：按名字分出粗细；标得不一样的字族照标的来。
+    #[test]
+    fn faces_marked_alike_are_told_apart_by_name() {
+        let faces = |list: &[(&str, u16)]| -> Vec<Face> {
+            list.iter()
+                .map(|&(name, marked)| Face {
+                    id: ID::dummy(),
+                    marked,
+                    named: weight_in_name(name),
+                })
+                .collect()
+        };
+        let kaiti = faces(&[
+            ("STKaitiSC-Regular", 400),
+            ("STKaitiSC-Bold", 400),
+            ("STKaitiSC-Black", 400),
+        ]);
+        assert_eq!(drawn_weights(&kaiti), [400, 700, 900]);
+        let marked = faces(&[("Demo-Regular", 400), ("Demo-Bold", 600)]);
+        assert_eq!(drawn_weights(&marked), [400, 600]);
+        assert_eq!(drawn_weights(&faces(&[("Demo-Bold", 400)])), [400]);
     }
 
     /// 简体界面里 300 / 500 / 600 的汉字都用雅黑，不逐字混进 Yu Gothic。
