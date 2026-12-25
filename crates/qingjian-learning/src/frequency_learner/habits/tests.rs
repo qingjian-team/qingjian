@@ -361,6 +361,35 @@ fn unreadable_metadata_is_not_taken_as_cleared() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 同一进程里几处同时导入，各自解包、互不覆盖。
+#[test]
+fn simultaneous_imports_do_not_share_a_temporary_file() {
+    let dir = temp_dir("simultaneous");
+    let threads: Vec<_> = (0..8)
+        .map(|index| {
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let word = format!("词{index}");
+                let archive = dir.join(format!("{index}.qjz"));
+                let mut source =
+                    FrequencyLearner::from_path(dir.join(format!("src{index}/user.tsv"))).unwrap();
+                source.learn_word(&word, &["ci".into()]);
+                source.export_qjz(&archive).unwrap();
+                for round in 0..20 {
+                    let path = dir.join(format!("dst{index}-{round}/user.tsv"));
+                    let mut target = FrequencyLearner::from_path(path).unwrap();
+                    target.import_qjz(&archive).unwrap();
+                    assert!(target.has_user_word(&word));
+                }
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 撤销导入只退回导入带来的：之后新学的词、对导入词的使用都留着，运行中的输入法也跟着退回次数。
 #[test]
 fn undoing_an_import_keeps_what_was_learned_afterwards() {
