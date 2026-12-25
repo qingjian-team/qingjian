@@ -1,5 +1,6 @@
 //! 候选全部插完（整句、英文、emoji）、选词模型重排并截完整句之后的收尾：首音节单字至少有一个留在第一页。
 
+use super::WORDS_BEFORE_SINGLE_CHARS;
 use crate::candidate::{Candidate, CandidateKind};
 
 /// 首音节的第一个单字最晚排到第几位（从 1 数）：缺省也是最大的一页 9 个。
@@ -8,7 +9,8 @@ pub const FIRST_SINGLE_CHAR_BY: usize = 9;
 
 /// 输入不止一个音节、首音节的第一个单字排在 [`FIRST_SINGLE_CHAR_BY`] 之后时，把单字前面离它最近的词
 /// （连同紧跟着配给它的 emoji、颜文字、符号）挪到单字那一段后面，挪到单字进第一页或前面没有词可挪为止。
-/// 整句、英文、快捷候选不动，这个输入下选过的词（`kept`）也不动，与 [`super::arrange`] 一样；挪走的词保持原来的先后。
+/// 单字前没选过的词多于 [`WORDS_BEFORE_SINGLE_CHARS`] 时，先挪同一个词的第 2 个及以后的 emoji：一个词配一个 emoji 就够认，词比它要紧。
+/// 整句、英文、快捷候选不动，这个输入下选过的词（`kept`）也不动，与 [`super::arrange`] 一样；挪走的保持原来的先后。
 pub fn keep_single_char_on_first_page(
     items: &mut Vec<Candidate>,
     several: bool,
@@ -23,6 +25,17 @@ pub fn keep_single_char_on_first_page(
     };
     let mut moved: Vec<Vec<Candidate>> = Vec::new();
     while first >= FIRST_SINGLE_CHAR_BY {
+        let unkept_words_before = items[..first]
+            .iter()
+            .filter(|c| c.kind == CandidateKind::Chinese && !kept(c))
+            .count();
+        if unkept_words_before > WORDS_BEFORE_SINGLE_CHARS
+            && let Some(extra_emoji) = extra_attached_emoji(&items[..first])
+        {
+            moved.push(vec![items.remove(extra_emoji)]);
+            first -= 1;
+            continue;
+        }
         let Some(word) = items[..first]
             .iter()
             .rposition(|c| c.kind == CandidateKind::Chinese && !kept(c))
@@ -49,6 +62,17 @@ pub fn keep_single_char_on_first_page(
     let after = first + items[first..].iter().take_while(|c| is_single(c)).count();
     let block: Vec<Candidate> = moved.into_iter().rev().flatten().collect();
     items.splice(after..after, block);
+}
+
+/// 离单字最近的、同一个词的第 2 个及以后的 emoji 在哪：前一条也是这个词的 emoji 才算。
+fn extra_attached_emoji(prefix: &[Candidate]) -> Option<usize> {
+    (1..prefix.len()).rev().find(|&index| {
+        let current = &prefix[index];
+        let previous = &prefix[index - 1];
+        current.kind == CandidateKind::Emoji
+            && previous.kind == CandidateKind::Emoji
+            && current.reading == previous.reading
+    })
 }
 
 #[cfg(test)]

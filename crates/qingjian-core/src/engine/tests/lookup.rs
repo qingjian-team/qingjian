@@ -506,14 +506,18 @@ fn split_readings_far_from_the_typed_pinyin_come_after_every_single_char() {
 
 #[test]
 fn many_whole_words_still_leave_room_for_single_chars() {
-    // `zhiyi` 读得出五十多个整词：前 6 个之后先给首音节的单字，再接其余整词
+    // `zhiyi` 读得出五十多个整词：前 7 个之后先给首音节的单字，再接其余整词
     let mut dictionary = String::from("知\tzhi\t100\n");
     for (i, c) in "一二三四五六七八九十百千万亿".chars().enumerate() {
         dictionary.push_str(&format!("之{c}\tzhi yi\t{}\n", 9000 - i));
     }
     let all = texts_in(&dictionary, "zhiyi");
     let first_char = position(&all, "知");
-    assert_eq!(first_char, 6, "{all:?}");
+    assert_eq!(
+        first_char,
+        crate::ranking::EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS,
+        "{all:?}"
+    );
     assert!(
         all[first_char + 1..].iter().any(|t| t.starts_with('之')),
         "{all:?}"
