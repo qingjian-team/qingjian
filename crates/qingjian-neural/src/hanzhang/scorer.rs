@@ -412,6 +412,7 @@ fn quantizes(device: &Device) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hanzhang::p2c::p2c_prefix;
 
     /// 随包知微模型的三件套；没有就跳过这些测试。
     fn export_dir() -> Option<std::path::PathBuf> {
@@ -436,10 +437,11 @@ mod tests {
             ("jiekou", vec!["接口", "借口"]),
         ] {
             let cached = scorer.score_p2c(keys, &texts).unwrap();
+            let longest = texts.iter().map(|text| text.chars().count()).max();
+            let budget = longest.unwrap_or(0).max(1) - 1;
             for (text, score) in texts.iter().zip(&cached) {
-                let mut ids = vec![EOS];
-                ids.extend(scorer.vocab.encode(keys));
-                ids.push(scorer.vocab.sep().unwrap());
+                let mut ids =
+                    p2c_prefix(&scorer.vocab, scorer.model.config(), keys, "", budget).unwrap();
                 let offset = ids.len() - 1;
                 let tail = scorer.vocab.encode(text);
                 ids.extend(&tail);
