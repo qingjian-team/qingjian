@@ -7,7 +7,8 @@ mod undo;
 
 pub use undo::ImportHabitsDelta;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use qingjian_core::sentence::UserNgram;
 use qingjian_format::{Container, Kind, Metadata, Writer, qjz};
@@ -37,6 +38,16 @@ pub struct ImportHabitsReport {
     pub added: usize,
 
     pub existing: usize,
+}
+
+/// 导入时解包用的临时文件，每次一个名字：同一进程里同时导入两份也不互相覆盖。
+fn import_temp_file() -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    std::env::temp_dir().join(format!(
+        "qingjian-habits-import-{}-{}.qj",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 
 impl FrequencyLearner {
@@ -69,11 +80,7 @@ impl FrequencyLearner {
         source: &Path,
     ) -> Result<(ImportHabitsReport, ImportHabitsDelta), LearningError> {
         let _ = self.sync_from_disk();
-        let temp_qj = std::env::temp_dir().join(format!(
-            "qingjian-habits-import-{}-{}.qj",
-            std::process::id(),
-            self.today.get()
-        ));
+        let temp_qj = import_temp_file();
         let unpack = qjz::unpack(source, &temp_qj, Kind::LearnedHabits);
         if let Err(error) = unpack {
             let _ = std::fs::remove_file(&temp_qj);
