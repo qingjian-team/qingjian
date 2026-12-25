@@ -24,6 +24,7 @@ use bamboo_slip::{Effect, Scene, Visual};
 use bamboo_slip::{TextPainter, TextStyle};
 
 use context::Context;
+pub(crate) use context::is_condition;
 pub(super) use frame::resolve_fill;
 
 pub(super) struct Builder<'a> {
@@ -112,7 +113,7 @@ impl Builder<'_> {
         self.root(spec, Context::new(&clip::shown(frame)))
     }
 
-    /// 状态条的根节点（主题写了 `status.root`）：格子按 `cells` 展开，各格的盒子记在 [`Self::cell_nodes`]。
+    /// 状态条的根节点（主题写了 `status_bar.root`）：格子按 `cells` 展开，各格的盒子记在 [`Self::cell_nodes`]。
     pub(super) fn status(
         &mut self,
         spec: &NodeSpec,

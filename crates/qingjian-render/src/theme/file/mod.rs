@@ -11,6 +11,7 @@ mod meta;
 pub(crate) mod node;
 mod panel;
 mod status;
+mod status_labels;
 mod text;
 mod windows;
 
@@ -28,6 +29,7 @@ pub(crate) use menu::MenuSpec;
 pub(crate) use meta::{LockedAppearance, Meta};
 pub(crate) use panel::PanelSpec;
 pub(crate) use status::StatusSpec;
+pub(crate) use status_labels::StatusLabels;
 pub(crate) use text::TextSettings;
 pub(crate) use windows::Windows;
 
@@ -62,7 +64,7 @@ pub(crate) struct ThemeFile {
     /// 窗口底下垫的系统材质；不写是不透明的窗口。
     pub(crate) material: Option<MaterialSpec>,
 
-    pub(crate) status: StatusSpec,
+    pub(crate) status_bar: StatusSpec,
 
     pub(crate) keyboard: KeyboardSpec,
 

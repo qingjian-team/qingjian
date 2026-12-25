@@ -24,6 +24,18 @@ pub(super) struct Context<'a> {
     pub(super) matrix: bool,
 }
 
+/// `name`（不带 `!`）是不是认得的条件名，候选项、状态条格子里才有的也算。主题写错时靠它查出来。
+pub(crate) fn is_condition(name: &str) -> bool {
+    let frame = Frame::default();
+    let row = Row::default();
+    let context = Context::new(&frame);
+    context.with_row(&row, 0, 1).flag(name).is_some()
+        || context
+            .with_cell(&StatusCell::Gear, 0, 1)
+            .flag(name)
+            .is_some()
+}
+
 impl<'a> Context<'a> {
     pub(super) fn new(frame: &'a Frame) -> Self {
         Self {
@@ -72,46 +84,47 @@ impl<'a> Context<'a> {
         condition.split('|').any(|term| {
             let term = term.trim();
             match term.strip_prefix('!') {
-                Some(name) => !self.flag(name),
-                None => self.flag(term),
+                Some(name) => !self.flag(name).unwrap_or(false),
+                None => self.flag(term).unwrap_or(false),
             }
         })
     }
 
-    fn flag(&self, name: &str) -> bool {
+    /// 条件名现在成不成立；不认识的名字为 `None`。
+    fn flag(&self, name: &str) -> Option<bool> {
         if let Some(CellContext { cell, index, count }) = self.cell {
             match name {
                 "emphasized" => {
-                    return matches!(
+                    return Some(matches!(
                         cell,
                         StatusCell::Text {
                             emphasized: true,
                             ..
                         }
-                    );
+                    ));
                 }
-                "gear" => return *cell == StatusCell::Gear,
-                "first" => return index == 0,
-                "last" => return index + 1 == count,
+                "gear" => return Some(*cell == StatusCell::Gear),
+                "first" => return Some(index == 0),
+                "last" => return Some(index + 1 == count),
                 _ => {}
             }
         }
         if let Some(RowContext { row, index, count }) = self.row {
             match name {
-                "highlighted" => return self.frame.highlighted == Some(index),
-                "cloud" => return row.cloud,
-                "annotation" => return !self.matrix && !row.annotation.is_empty(),
-                "code" => return row.code.is_some(),
+                "highlighted" => return Some(self.frame.highlighted == Some(index)),
+                "cloud" => return Some(row.cloud),
+                "annotation" => return Some(!self.matrix && !row.annotation.is_empty()),
+                "code" => return Some(row.code.is_some()),
                 // 矩阵里按列算：每行的第一格、最后一格
-                "first" if self.matrix => return index % self.frame.columns == 0,
-                "last" if self.matrix => return (index + 1) % self.frame.columns == 0,
-                "first" => return index == 0,
-                "last" => return index + 1 == count,
+                "first" if self.matrix => return Some(index % self.frame.columns == 0),
+                "last" if self.matrix => return Some((index + 1) % self.frame.columns == 0),
+                "first" => return Some(index == 0),
+                "last" => return Some(index + 1 == count),
                 _ => {}
             }
         }
         let frame = self.frame;
-        match name {
+        Some(match name {
             "preedit" => frame.preedit.is_some(),
             "trailing" => frame.trailing().is_some(),
             "trailing.cloud" => frame.trailing().is_some_and(|(_, cloud)| cloud),
@@ -132,15 +145,18 @@ impl<'a> Context<'a> {
             "mode.full_width" => frame.mode.full_width,
             "mode.scheme" => !frame.mode.scheme.is_empty(),
             "mode.input" => !frame.mode.input.is_empty(),
-            _ => false,
-        }
+            _ => return None,
+        })
     }
 
     /// 状态条的格子要求按哪段文字留宽度（[`StatusCell::sized_for`]），只对绑定 `text` 的文字生效。
-    pub(super) fn sized_for(&self, name: &str) -> Option<&'a str> {
-        match self.cell?.cell {
-            StatusCell::Text { sized_for, .. } if name == "text" => sized_for.as_deref(),
-            _ => None,
+    pub(super) fn sized_for(&self, name: &str) -> &'a [String] {
+        match self.cell {
+            Some(CellContext {
+                cell: StatusCell::Text { sized_for, .. },
+                ..
+            }) if name == "text" => sized_for,
+            _ => &[],
         }
     }
 

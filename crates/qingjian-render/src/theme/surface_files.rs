@@ -7,15 +7,21 @@ use std::path::Path;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{ThemeError, extends, jsonc};
+use super::{ThemeError, extends, jsonc, legacy_keys};
 
 /// 主题的入口文件。
 pub(crate) const THEME_FILE: &str = "theme.json";
 
+const STATUS_FILE: &str = "status_bar.json";
+
+/// 状态条文件的旧名，继续认。
+const LEGACY_STATUS_FILE: &str = "status.json";
+
 /// 显示面文件名与它写的那一节。
-pub(crate) const SURFACE_FILES: [(&str, &str); 5] = [
+pub(crate) const SURFACE_FILES: [(&str, &str); 6] = [
     ("candidates.json", "windows"),
-    ("status.json", "status"),
+    (STATUS_FILE, "status_bar"),
+    (LEGACY_STATUS_FILE, "status_bar"),
     ("panel.json", "panel"),
     ("keyboard.json", "keyboard"),
     ("menu.json", "menu"),
@@ -30,16 +36,20 @@ pub(super) struct DirSource {
 /// 读主题目录：`theme.json` 加目录里有的显示面文件，合成一份。
 pub(super) fn read_dir(dir: &Path) -> Result<DirSource, ThemeError> {
     let mut value = parse_file(dir, THEME_FILE)?;
+    legacy_keys::rename(&mut value);
     let mut surfaces = Vec::new();
     for (file, key) in SURFACE_FILES {
         if !dir.join(file).is_file() {
             continue;
         }
+        if file == LEGACY_STATUS_FILE {
+            legacy_keys::warn_deprecated(legacy_keys::theme_id(&value), file, STATUS_FILE);
+        }
         let section = parse_file(dir, file)?;
-        if section
-            .as_object()
-            .is_some_and(|object| object.len() == 1 && object.contains_key(key))
-        {
+        if section.as_object().is_some_and(|object| {
+            object.len() == 1
+                && (object.contains_key(key) || object.contains_key(file.trim_end_matches(".json")))
+        }) {
             tracing::warn!(
                 file,
                 key,
@@ -121,10 +131,10 @@ mod tests {
             ],
         );
         let theme = Theme::from_dir(&dir, false).unwrap();
-        let status = &theme.file.status;
-        // status.json 盖过 theme.json 的 radius，theme.json 的 padding 留着，其余来自 extends 的青简绿
+        let status = &theme.file.status_bar;
+        // 旧文件名 status.json 盖过 theme.json 的 radius，theme.json 的 padding 留着，其余来自 extends 的青简绿
         assert_eq!((status.radius, status.padding), (9.0, 5.0));
-        assert_eq!(status.gear_size, Theme::light().file.status.gear_size);
+        assert_eq!(status.gear_size, Theme::light().file.status_bar.gear_size);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -153,7 +163,7 @@ mod tests {
         );
         let error = Theme::from_dir(&dir, false).unwrap_err();
         assert!(
-            matches!(&error, ThemeError::Invalid { file, path, .. } if file == "status.json" && path == "status.radius"),
+            matches!(&error, ThemeError::Invalid { file, path, .. } if file == "status.json" && path == "status_bar.radius"),
             "{error}"
         );
 

@@ -111,7 +111,7 @@
     }
   },
 
-  "status": {
+  "status_bar": {
     "radius": 0,
     "separator_width": 1,
     "effects": [{ "type": "drop-shadow", "y": 2, "blur": 0, "color": "@shadow" }]

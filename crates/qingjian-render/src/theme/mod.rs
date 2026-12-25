@@ -12,6 +12,7 @@ pub(crate) mod file;
 mod font;
 mod jsonc;
 mod keyboard;
+mod legacy_keys;
 mod library;
 mod min_qingjian;
 mod surface_files;
@@ -348,10 +349,11 @@ impl Theme {
     /// 从 `theme.json` 的内容读主题。可以 `extends` 内置主题；引用不到的名字只记警告。
     /// 没写 `extends` 时以青简绿为底（青简绿自己除外）。
     pub fn from_json(json: &str, dark: bool) -> Result<Self, ThemeError> {
-        let value = jsonc::parse(json).map_err(|source| ThemeError::Syntax {
+        let mut value = jsonc::parse(json).map_err(|source| ThemeError::Syntax {
             file: surface_files::THEME_FILE.to_owned(),
             source,
         })?;
+        legacy_keys::rename(&mut value);
         Self::from_value(value, &[], dark)
     }
 
@@ -381,7 +383,7 @@ impl Theme {
             );
         }
         for problem in validate::problems(&file) {
-            tracing::warn!(id = file.meta.id, "theme reference problem: {problem}");
+            tracing::warn!(id = file.meta.id, "theme problem: {problem}");
         }
         let theme = Self {
             families: Arc::new(FontFamilies::new(&file.text, false)),
@@ -395,6 +397,12 @@ impl Theme {
             embedded: &[],
         };
         Ok(theme.with_dark(dark))
+    }
+
+    /// 主题里不认识的条件（`when` 与条件颜色的 `if`），每条带它写在哪；都认得为空。
+    /// 加载时只记警告，导入主题前用它拒绝写错的。
+    pub fn invalid_conditions(&self) -> Vec<String> {
+        validate::invalid_conditions(&self.file)
     }
 
     /// 现在用的是不是深色外观（锁定外观时是锁定的那种）。

@@ -113,6 +113,9 @@ fn import_theme_archive(archive: &Path, themes_dir: &Path) -> Result<ImportedThe
     }
     let theme = Theme::from_dir(staging.path(), false)
         .map_err(|error| ImportError::ThemeJson(error.to_string()))?;
+    if let Some(problem) = theme.invalid_conditions().into_iter().next() {
+        return Err(ImportError::ThemeJson(problem));
+    }
     if ThemeLibrary::validate_user_id(theme.id()).is_err() {
         return Err(ImportError::Id(theme.id().to_owned()));
     }

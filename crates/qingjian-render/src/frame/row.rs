@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::tone::Tone;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     /// 显示用序号文本，如 `1`。
     pub index: String,

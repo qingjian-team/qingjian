@@ -282,7 +282,7 @@
   },
 
   // 点击按格分区（见 docs/design/theme.md「状态条」），伸出去的樱花不接点击
-  "status": {
+  "status_bar": {
     "root": {
       "type": "frame", "padding": [4, 8, 4, 20], "radius": 15,
       "fill": { "linear": 180, "stops": [["#f9eeff", 0], ["#fff6fc", 0.55], ["#f2e7fa", 1]] },

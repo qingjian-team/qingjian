@@ -243,7 +243,7 @@
   },
 
   // 点击按格分区；左边纸箱里的人物不接点击
-  "status": {
+  "status_bar": {
     "root": {
       "type": "frame", "padding": [4, 9, 4, 60], "radius": 16,
       "fill": "#f5b8c5",

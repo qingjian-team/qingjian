@@ -1,11 +1,13 @@
 //! 悬浮状态条（Windows）：几格并排的小条 `[中 / 英][，。/ ,.][⚙]`，每格文字居中、格间一条细线，圆角背景加阴影。
-//! macOS 用菜单栏状态项，没有这一块。主题没写 `status.root` 时排法固定，尺寸与颜色取 `status` 分节；写了走节点树（`tree.rs`）。
+//! macOS 用菜单栏状态项，没有这一块。主题没写 `status_bar.root` 时排法固定，尺寸与颜色取 `status_bar` 分节；写了走节点树（`tree.rs`）。
 
 mod cell;
+mod mode;
 mod rendered;
 mod tree;
 
 pub use cell::StatusCell;
+pub use mode::StatusMode;
 pub use rendered::RenderedStatus;
 
 use bamboo_slip::taffy::{
@@ -38,7 +40,7 @@ impl Metrics<'_> {
     }
 
     fn text_style(&self, emphasized: bool) -> TextStyle {
-        let spec = &self.theme.file().status;
+        let spec = &self.theme.file().status_bar;
         let color = if emphasized {
             &spec.emphasized
         } else {
@@ -78,7 +80,12 @@ impl Renderer {
         let theme = &theme.with_text_sizes(TextSizes::default());
         self.follow_locale(&mode.locale);
         self.stage.text().use_families(theme.families());
-        let spec = &theme.file().status;
+        let spec = &theme.file().status_bar;
+        let cells: Vec<StatusCell> = cells
+            .iter()
+            .map(|cell| cell.labelled(&spec.labels))
+            .collect();
+        let cells = &cells[..];
         if let Some(root) = &spec.root {
             return self.render_status_tree(root, cells, mode, theme, scale);
         }
@@ -144,16 +151,17 @@ impl Renderer {
                 text,
                 emphasized,
                 sized_for,
+                ..
             } => {
                 let style = m.text_style(*emphasized);
                 let engine = self.stage.text();
-                let width = engine.measure(text, &style).width;
-                match sized_for {
-                    Some(widest) => width.max(engine.measure(widest, &style).width),
-                    None => width,
-                }
+                sized_for
+                    .iter()
+                    .chain([text])
+                    .map(|text| engine.measure(text, &style).width)
+                    .fold(0.0, f32::max)
             }
-            StatusCell::Gear => m.px(m.theme.file().status.gear_size),
+            StatusCell::Gear => m.px(m.theme.file().status_bar.gear_size),
         }
     }
 }
@@ -166,7 +174,7 @@ fn status_cell(
     separator: bool,
     (width, height): (f32, f32),
 ) -> Result<NodeId, RenderError> {
-    let spec = &m.theme.file().status;
+    let spec = &m.theme.file().status_bar;
     let mut children = Vec::with_capacity(2);
     if separator {
         let inset = m.px(spec.padding) / 2.0;

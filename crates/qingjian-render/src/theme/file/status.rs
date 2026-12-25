@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use super::ColorRef;
 use super::FontRef;
+use super::StatusLabels;
 use super::node::{EffectSpec, NodeSpec};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -40,7 +41,11 @@ pub(crate) struct StatusSpec {
     #[serde(default)]
     pub(crate) effects: Vec<EffectSpec>,
 
-    /// 节点树画法的根节点；写了它上面几项就不用了。
+    /// 模式格换成主题自己的字；固定排法与节点树都按它。
+    #[serde(default)]
+    pub(crate) labels: StatusLabels,
+
+    /// 节点树画法的根节点；写了它，上面的尺寸与颜色就不用了。
     #[serde(default)]
     pub(crate) root: Option<NodeSpec>,
 }

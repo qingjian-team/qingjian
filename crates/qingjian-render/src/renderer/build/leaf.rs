@@ -56,12 +56,16 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                match bind.as_deref().and_then(|bind| ctx.sized_for(bind)) {
-                    Some(widest) => {
-                        let width = self.text.measure(widest, &text_style).width;
-                        self.reserved(style, visual, width)?
-                    }
-                    None => self.scene.node(style, visual, &[])?,
+                let sized_for = bind.as_deref().map_or(&[][..], |bind| ctx.sized_for(bind));
+                if sized_for.is_empty() {
+                    self.scene.node(style, visual, &[])?
+                } else {
+                    let own = layout.min_width.unwrap_or(0.0) * self.scale;
+                    let width = sized_for
+                        .iter()
+                        .map(|text| self.text.measure(text, &text_style).width)
+                        .fold(own, f32::max);
+                    self.reserved(style, visual, width)?
                 }
             }
             NodeKind::Icon { icon, size, color } => {

@@ -140,9 +140,9 @@ fn rejects_unsafe_reserved_and_corrupt_packages() {
 }
 
 /// 主题要求的版本比正在用的高时报「需要新版青简」，即使主题里有这一版还读不懂的写法也不报 theme.json 有误；
-/// 要求不高于当前版本的照常导入，主题目录里不留下临时目录。
+/// 要求不高于当前版本的照常导入，条件写错的拒绝；主题目录里不留下临时目录。
 #[test]
-fn rejects_themes_that_need_a_newer_qingjian() {
+fn rejects_themes_that_need_a_newer_qingjian_or_misspell_conditions() {
     let root = test_root("min-version");
     let themes_dir = root.join("themes");
     let import = |file: &str, json: &str| {
@@ -169,6 +169,17 @@ fn rejects_themes_that_need_a_newer_qingjian() {
         r#"{ "extends": "qingjian", "meta": { "id": "garbled", "name": "乱写", "min_qingjian": "soon" } }"#,
     );
     assert!(matches!(garbled, Err(ImportError::ThemeJson(_))));
+
+    // 条件写错的说出写在哪
+    let condition = import(
+        "condition.qjt",
+        r##"{ "extends": "qingjian", "meta": { "id": "condition", "name": "条件写错" },
+             "components": { "cell": { "type": "text", "text": "CN", "font": "candidate", "color": "#000000",
+                                       "when": "first !mode.english" } } }"##,
+    );
+    assert!(
+        matches!(&condition, Err(ImportError::ThemeJson(reason)) if reason.starts_with("components.cell: unknown condition"))
+    );
 
     let leftovers: Vec<_> = fs::read_dir(&themes_dir)
         .unwrap()

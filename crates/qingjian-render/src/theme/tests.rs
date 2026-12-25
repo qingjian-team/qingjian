@@ -147,3 +147,28 @@ fn candidate_weight_overrides_the_candidate_style_only() {
         theme.font("candidate")
     );
 }
+
+/// 写错的条件（空格连着写两个、拼错名字）能查出来并指出位置，认得的写法不报；加载照常成功。
+#[test]
+fn unknown_conditions_are_reported_with_their_place() {
+    let theme = |when: &str, color: &str| {
+        let json = format!(
+            r##"{{ "extends": "qingjian", "components": {{ "cell": {{ "type": "frame", "children": [
+                {{ "type": "text", "bind": "text", "font": "candidate", "when": "{when}",
+                   "color": {{ "if": "{color}", "then": "#000000", "else": "#ffffff" }} }}
+            ] }} }} }}"##
+        );
+        Theme::from_json(&json, false).unwrap()
+    };
+    let written = theme("first|!gear", "!mode.english");
+    assert!(written.invalid_conditions().is_empty());
+    let written = theme("highlighted | code", "emphasized");
+    assert!(written.invalid_conditions().is_empty());
+    assert_eq!(
+        theme("first !mode.english", "mode.englsh").invalid_conditions(),
+        [
+            r#"components.cell.children[0]: unknown condition "first !mode.english""#,
+            r#"components.cell.children[0]: unknown condition "mode.englsh""#,
+        ]
+    );
+}

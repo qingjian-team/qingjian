@@ -173,7 +173,7 @@
     }
   },
 
-  "status": {
+  "status_bar": {
     "font": "candidate", "padding": 8, "radius": 8,
     "background": "@surface", "separator": "@dim", "separator_width": 1,
     "normal": "@gloss", "emphasized": "@status_accent", "gear": "@gloss", "gear_size": 15,

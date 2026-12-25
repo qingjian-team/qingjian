@@ -24,6 +24,14 @@ pub(crate) enum ColorSpec {
 }
 
 impl ColorSpec {
+    /// 条件写法的条件（校验用）；固定的颜色没有。
+    pub(crate) fn condition(&self) -> Option<&str> {
+        match self {
+            Self::Fixed(_) => None,
+            Self::Switch { condition, .. } => Some(condition),
+        }
+    }
+
     /// 两个分支的颜色引用（校验用）。
     pub(crate) fn refs(&self) -> Vec<&ColorRef> {
         match self {

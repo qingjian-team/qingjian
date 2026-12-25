@@ -62,12 +62,12 @@ themes/
 | 文件 | 写的是 |
 | --- | --- |
 | `candidates.json` | 候选窗口（`theme.json` 里的 `windows`） |
-| `status.json` | 悬浮状态条（`status`） |
+| `status_bar.json` | 悬浮状态条（`status_bar`） |
 | `panel.json` | 符号面板（`panel`） |
 | `keyboard.json` | 键位提示键盘（`keyboard`） |
 | `menu.json` | 右键菜单（`menu`） |
 
-- 文件里直接写那一部分的内容，不用再包一层。例如 `status.json` 写 `{ "radius": 12 }`，不写 `{ "status": { "radius": 12 } }`。
+- 文件里直接写那一部分的内容，不用再包一层。例如 `status_bar.json` 写 `{ "radius": 12 }`，不写 `{ "status_bar": { "radius": 12 } }`。
 - 规则和 `extends` 一样：没写的沿用 `theme.json` 和底子主题的，`children` 这类列表写了就整组换掉。
 - 只写一个 `theme.json` 也完全可以，这些文件都是可选的。
 - 写错时，运行日志里会写出是哪个文件、第几行或哪一项。
@@ -227,6 +227,7 @@ themes/
 
 - `mode.input` 是当前语言的那个字：中、英、越（越南语）。注音、双拼这类打法看 `mode.scheme`。
 - `mode.english`：英文模式；`mode.traditional`：繁体输出；`mode.full_width`：标点是全角。前面加 `!` 表示「不是」。
+- `when` 一次写一个条件，`"a|b"` 表示有一个成立就行；要两个都成立，就在外面再套一个 `frame`，里外各写一个。写了不认识的条件，导入主题时会提示写在哪。
 - `mode.scheme` 是方案名，如「全拼」「小鹤双拼」「五笔（86） + 全拼」；写在 `when` 里表示「有方案名」。
 - 这几个节点放在窗口的 `children` 里；`children` 要整组写出来（只写新加的会把原来的内容整个换掉），可以从内置主题的 `theme.json` 复制一份再改。
 
@@ -265,17 +266,30 @@ themes/
 
 ## 悬浮状态条（Windows）
 
-Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选窗口相同：在 `status` 下写 `root`，格子用 `repeat` 绑定 `cells` 一格一格展开（现在是「中 / 英」「标点」「符号面板」「设置齿轮」四格，点哪格就是切换哪一项）：
+Windows 桌面上的悬浮状态条写在 `status_bar` 下。第一格显示当前在打哪种语言，想换成别的字就写 `labels`：
+
+```json
+"status_bar": {
+  "labels": { "chinese": "CN", "english": "EN" }
+}
+```
+
+- 可以写 `chinese`（中文）、`english`（英文）、`vietnamese`（越南语）、`zhuyin`（注音），没写的显示「中」「英」「越」「注」。
+- 这一格按写的几个字里最宽的留位置，切换时状态条不会变长变短。
+- 要 0.4.2 或更新的青简。`status_bar` 以前叫 `status`（文件叫 `status.json`），旧名字照样能用；还要给更早的青简用的主题请写旧名字。
+- 「渲染引擎」选了系统绘制时，状态条不按主题画，字也不换。
+
+整条状态条的样子也可以自己画，写法与候选窗口相同：在 `status_bar` 下写 `root`，格子用 `repeat` 绑定 `cells` 一格一格展开（现在是「中 / 英」「标点」「符号面板」「设置齿轮」四格，点哪格就是切换哪一项）：
 
 ```json
 "components": {
-  "status-cell": { "type": "frame", "padding": [4, 8], "children": [
+  "status-cell": { "type": "frame", "padding": [4, 8, 4, 8], "children": [
     { "type": "text", "bind": "text", "font": "candidate",
       "color": { "if": "emphasized", "then": "@status_accent", "else": "@gloss" } },
     { "type": "icon", "icon": "gear", "when": "gear", "size": 15, "color": "@gloss" }
   ] }
 },
-"status": {
+"status_bar": {
   "root": { "type": "frame", "fill": "@surface", "radius": 8, "children": [
     { "type": "frame", "width": 24, "height": 24, "fill": { "image": "images/sakura.svg" } },
     { "type": "repeat", "bind": "cells", "component": "status-cell" }
@@ -283,10 +297,10 @@ Windows 屏幕右下角的悬浮状态条也可以按主题画，写法与候选
 }
 ```
 
-- 每一格里可用：`text`（这一格的文字）、`emphasized`（当前生效的模式或全角标点）、`gear`（设置齿轮那一格）、`first` / `last`。
+- 每一格里可用：`text`（这一格的文字，第一格是 `labels` 换过的）、`emphasized`（当前生效的模式或全角标点）、`gear`（设置齿轮那一格）、`first` / `last`。
 - 整条状态条也能用「显示输入状态」里的 `mode.english` 等，自己决定画什么。
 - 格子之间可以夹装饰，点到装饰算前一格。
-- 不写 `root` 时状态条按原来的样子画，只用 `status` 里的颜色与尺寸。macOS 没有悬浮状态条。
+- 不写 `root` 时状态条按原来的样子画，只用 `status_bar` 里的颜色与尺寸。macOS 没有悬浮状态条。
 
 ## 符号面板
 
