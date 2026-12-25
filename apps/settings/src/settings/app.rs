@@ -175,6 +175,10 @@ impl App for Settings {
                 self.menu = None;
                 self.delete_blocked(&indices);
             }
+            Message::SetBlockedExact(index, exact) => {
+                self.menu = None;
+                self.set_blocked_exact(index, exact);
+            }
             Message::ConfirmDeleteBlocked => self.confirm_delete_blocked(),
             Message::CancelDeleteBlocked => self.blocked_delete_confirm = None,
             Message::ImportBlocked => {

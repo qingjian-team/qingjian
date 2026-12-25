@@ -213,6 +213,11 @@ impl UserNgram {
         self.word_counts.get(word).copied().unwrap_or(0)
     }
 
+    /// `word` 出现在任何一对转移里（[`Self::forget_word`] 有东西可删）。
+    pub fn mentions(&self, word: &str) -> bool {
+        self.count(word) > 0 || self.pairs.contains_key(word)
+    }
+
     /// `word` 紧跟在 `previous` 之后的次数。
     pub fn pair(&self, previous: Option<&str>, word: &str) -> u32 {
         self.pairs

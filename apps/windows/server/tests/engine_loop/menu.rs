@@ -28,14 +28,17 @@ fn right_click_offers_actions_and_a_pick_shows_a_notice_until_next_key() {
     assert_eq!(menu.offset, slot);
     let labels: Vec<_> = menu.items.iter().map(|(_, label)| *label).collect();
     assert!(
-        labels.contains(&"降权") && labels.contains(&"删除"),
+        labels.contains(&"降权") && labels.contains(&"屏蔽这个词"),
         "{labels:?}"
     );
 
-    // 「你好」是词库词且没学习记录，删不掉，但提示照样给出，组句不变
+    // 「你好」是词库词且没学习记录，没东西可删
+    assert!(!labels.contains(&"删除"), "{labels:?}");
+
+    // 做完给提示，组句不变
     router.handle_candidate_mouse(CandidateMouse::MenuPick {
         offset: slot,
-        id: CandidateAction::Delete.id(),
+        id: CandidateAction::Demote.id(),
     });
     let shown = sink.0.lock().unwrap().last().cloned().expect("做完要重画");
     let notice = shown.notice.expect("做完应带屏幕提示");

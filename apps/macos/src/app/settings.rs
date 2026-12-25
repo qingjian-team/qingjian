@@ -24,6 +24,9 @@ pub struct Settings {
     /// 上次读取时独立 `custom-phrases.tsv` 的修改时间。
     phrases_modified: Option<SystemTime>,
 
+    /// 上次读取时独立 `blocked-words.tsv` 的修改时间。
+    blocked_modified: Option<SystemTime>,
+
     /// 最近一次读取失败的原因；成功后清掉。
     error: Option<String>,
 }
@@ -36,6 +39,7 @@ impl Settings {
             config: Config::default(),
             modified: None,
             phrases_modified: None,
+            blocked_modified: None,
             error: None,
         };
         if let Some(path) = settings.path.clone() {
@@ -63,7 +67,7 @@ impl Settings {
         self.error.as_deref()
     }
 
-    /// 配置文件或同目录 `custom-phrases.tsv` 的修改时间变了就重读；返回是否重读了。
+    /// 配置文件或同目录 `custom-phrases.tsv`、`blocked-words.tsv` 的修改时间变了就重读；返回是否重读了。
     pub fn reload_if_changed(&mut self) -> bool {
         let Some(path) = self.path.clone() else {
             return false;
@@ -71,6 +75,7 @@ impl Settings {
         let phrases_path = qingjian_platform::phrases_path(&path);
         if modified_time(&path) == self.modified
             && modified_time(&phrases_path) == self.phrases_modified
+            && modified_time(&qingjian_platform::blocked_words_path(&path)) == self.blocked_modified
         {
             return false;
         }
@@ -183,6 +188,7 @@ impl Settings {
         // 失败也记时间：同一份坏文件不用每次激活都重读一遍
         self.modified = modified_time(path);
         self.phrases_modified = modified_time(&qingjian_platform::phrases_path(path));
+        self.blocked_modified = modified_time(&qingjian_platform::blocked_words_path(path));
     }
 }
 

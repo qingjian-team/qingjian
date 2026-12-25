@@ -495,7 +495,7 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
     if config.fuzzy.any() {
         tracing::info!(rules = ?config.fuzzy, "fuzzy pinyin enabled");
     }
-    engine.set_blocked_words(config.dictionaries.blocked.clone());
+    engine.set_blocked_words(config.blocked_words.clone());
     engine.set_base_words(config.dictionaries.base);
     engine.set_traditional(config.general.traditional());
     engine.set_fuzzy(config.fuzzy);

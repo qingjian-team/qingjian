@@ -36,6 +36,9 @@ pub(crate) struct ConfigReload {
     /// 上次看到的 `custom-phrases.tsv` mtime。
     pub(super) phrases_mtime: Option<SystemTime>,
 
+    /// 上次看到的 `blocked-words.tsv` mtime：右键屏蔽或设置页改过时重装屏蔽词。
+    pub(super) blocked_mtime: Option<SystemTime>,
+
     /// 上次看到的 `chinese-gloss.tsv` mtime。
     pub(super) chinese_gloss_mtime: Option<SystemTime>,
 

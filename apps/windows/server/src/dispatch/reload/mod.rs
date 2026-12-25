@@ -125,6 +125,7 @@ impl Router {
     ) {
         let last_mtime = mtime(&config_path);
         let phrases_mtime = mtime(&qingjian_platform::phrases_path(&config_path));
+        let blocked_mtime = mtime(&qingjian_platform::blocked_words_path(&config_path));
         let chinese_gloss_mtime = mtime(&qingjian_platform::chinese_gloss_path(&config_path));
         let code_files = dirs.code_snapshot();
         let code_word_files = dirs.code_word_snapshot();
@@ -145,6 +146,7 @@ impl Router {
             code_word_files,
             last_mtime,
             phrases_mtime,
+            blocked_mtime,
             chinese_gloss_mtime,
             applied_predict: config.predict.clone(),
             applied_dictionaries: config.dictionaries.clone(),
@@ -209,6 +211,12 @@ impl Router {
             reload.phrases_mtime = current;
             changed
         };
+        let blocked_changed = {
+            let current = mtime(&qingjian_platform::blocked_words_path(&reload.config_path));
+            let changed = current != reload.blocked_mtime;
+            reload.blocked_mtime = current;
+            changed
+        };
         let chinese_gloss_changed = {
             let current = mtime(&qingjian_platform::chinese_gloss_path(&reload.config_path));
             let changed = current != reload.chinese_gloss_mtime;
@@ -236,6 +244,11 @@ impl Router {
             self.engine
                 .set_chinese_glossary(qingjian_platform::load_chinese_glossary(&path));
             tracing::info!("chinese glossary reloaded");
+        }
+        if blocked_changed {
+            self.engine
+                .set_blocked_words(qingjian_platform::load_blocked_words(&path));
+            tracing::info!("blocked words reloaded");
         }
         self.reload_model_if_files_changed();
         if !config_changed {
@@ -288,6 +301,7 @@ impl Router {
     fn apply_config(&mut self, config: &Config) {
         crate::clipboard_process::sync(config.clipboard.enabled);
         self.engine.set_fuzzy(config.fuzzy.clone());
+        self.engine.set_blocked_words(config.blocked_words.clone());
         // Windows 端此前漏装 custom_phrases（macOS 端 apply_config 有）；失败只记日志，保持原短语
         if let Err(error) = self
             .engine
@@ -410,8 +424,6 @@ impl Router {
             reload.applied_dictionaries = config.dictionaries.clone();
             self.engine
                 .set_extra_dictionaries(reload.load_dictionaries());
-            self.engine
-                .set_blocked_words(config.dictionaries.blocked.clone());
             self.engine.set_base_words(config.dictionaries.base);
         }
         if config.aux_code != reload.applied_aux_code {

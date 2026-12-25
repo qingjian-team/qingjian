@@ -44,6 +44,9 @@ pub struct AssemblySpec {
     /// `[dictionaries]` 配置。
     pub dictionaries: DictionariesConfig,
 
+    /// 屏蔽词。
+    pub blocked_words: Vec<qingjian_core::BlockedWord>,
+
     /// 用户数据（XDG data home 下的 `qingjian/`，分类见 `UserDirs`）；没有就都只在内存。
     pub user: Option<UserDirs>,
 
@@ -66,6 +69,7 @@ impl AssemblySpec {
             bundled_misreadings: None,
             bundled_chars_dir: None,
             dictionaries: DictionariesConfig::default(),
+            blocked_words: Vec::new(),
             user: None,
             input_log: false,
         }

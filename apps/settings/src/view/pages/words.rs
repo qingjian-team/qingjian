@@ -19,7 +19,7 @@ pub fn words(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     // 个人数据
     let phrase_summary = count_summary(settings.config.custom_phrases.len());
     let learned_summary = count_summary(settings.learned_entries.len());
-    let blocked_summary = count_summary(settings.config.dictionaries.blocked.len());
+    let blocked_summary = count_summary(settings.config.blocked_words.len());
     let personal = vec![
         SettingRow::new(tr("page.phrases"))
             .detail(tr("words.phrases_info"))

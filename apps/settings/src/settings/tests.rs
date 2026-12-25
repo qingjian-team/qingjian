@@ -74,7 +74,7 @@ fn auto_phrase_controls_write_shared_settings_and_are_searchable() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
-/// 设置开着时候选右键往配置里加的屏蔽词，在设置页再删一条之后还在。
+/// 设置开着时候选右键加的屏蔽词，在设置页再删一条之后还在。
 #[test]
 fn blocked_words_keep_entries_added_outside_the_settings_page() {
     use crate::message::Message;
@@ -82,13 +82,10 @@ fn blocked_words_keep_entries_added_outside_the_settings_page() {
 
     let path = temp_config("blocked", "[dictionaries]\nblocked = [\"优惠券\"]\n");
     let mut settings = Settings::load(path.clone());
-    let added_by_menu = ["优惠券".to_owned(), "代金券".to_owned()];
-    Config::set_array(&path, "dictionaries", "blocked", &added_by_menu).unwrap();
+    let word = |text| qingjian_core::BlockedWord::containing(text).unwrap();
+    Config::set_blocked_words(&path, &[word("优惠券"), word("代金券")]).unwrap();
     settings.update(Message::DeleteBlockedDirect(vec![0]));
-    assert_eq!(
-        Config::load(&path).unwrap().dictionaries.blocked,
-        ["代金券"]
-    );
+    assert_eq!(Config::load(&path).unwrap().blocked_words, [word("代金券")]);
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 

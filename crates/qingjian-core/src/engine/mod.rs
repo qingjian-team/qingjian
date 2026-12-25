@@ -203,8 +203,8 @@ pub struct Engine {
     /// 可选的中文词条释义表（`简体词条 -> 中文释义`），独立于外语学习译文。
     chinese_glossary: crate::ChineseGlossary,
 
-    /// 屏蔽词：候选文本里含有其中任何一个就整条丢掉。自定义短语不过这一关。
-    blocked: Vec<String>,
+    /// 屏蔽词：被其中任何一条挡住的候选整条丢掉。自定义短语不过这一关。
+    blocked: Vec<crate::BlockedWord>,
 
     /// 通讯录（壳读系统通讯录交来，用户在设置里开了才有）：名字并进查词，见 [`Self::set_contacts`]。
     contacts: Option<crate::ContactBook>,

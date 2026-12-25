@@ -16,6 +16,11 @@ use crate::view::look;
 
 const SIZE: (u32, u32) = (900, 560);
 
+fn blocked_texts(settings: &Settings) -> Vec<String> {
+    let words = settings.config.blocked_words.iter();
+    words.map(|word| word.text.clone()).collect()
+}
+
 struct Window {
     runner: Runner<Settings>,
 
@@ -284,7 +289,7 @@ fn adding_blocked_words_keeps_the_keyboard_useful() {
         window.type_text(word);
         window.key(KeyCode::Enter);
     }
-    let blocked = |window: &Window| window.app().config.dictionaries.blocked.clone();
+    let blocked = |window: &Window| blocked_texts(window.app());
     assert_eq!(blocked(&window), ["戊", "丁", "甲", "乙", "丙"]);
     window.key(KeyCode::ArrowDown);
     assert_eq!(window.app().blocked_table.selected.len(), 1);
@@ -444,8 +449,7 @@ fn tapping_add_twice_still_puts_the_caret_in_the_new_row() {
         assert_eq!(window.field(FieldId::BlockedWord), word);
     }
     window.key(KeyCode::Enter);
-    let blocked = &window.app().config.dictionaries.blocked;
-    assert_eq!(blocked, &["戊", "丁", "甲", "乙", "丙"]);
+    assert_eq!(blocked_texts(window.app()), ["戊", "丁", "甲", "乙", "丙"]);
 }
 
 /// 点一下搜索框不丢选中，改了搜索词才清掉。只选一条：Windows / Linux 选中两条起，工具栏换成批量操作，没有搜索框。
