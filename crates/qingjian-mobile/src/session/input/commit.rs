@@ -139,8 +139,8 @@ impl InputSession {
             }
             return commands;
         }
-        if self.sentence_at == Some(index)
-            && let Some(candidate) = self.raw_candidates.items.get(index)
+        if self.sentence_at == Some(self.raw_index(index))
+            && let Some(candidate) = self.shown_candidate(index)
         {
             let text = candidate.text.clone();
             self.sentence_at = None;
@@ -154,7 +154,7 @@ impl InputSession {
             }
             return commands;
         }
-        let Some(candidate) = self.raw_candidates.items.get(index).cloned() else {
+        let Some(candidate) = self.shown_candidate(index).cloned() else {
             return commands;
         };
         let committed = self.engine.commit(&candidate);
@@ -170,8 +170,8 @@ impl InputSession {
 
     /// 上屏第 `index` 个候选的第 `sense` 条译文。
     pub fn select_translation(&mut self, index: usize, sense: usize) -> Option<ShellCommand> {
-        if self.sentence_at == Some(index)
-            && let Some(candidate) = self.raw_candidates.items.get(index)
+        if self.sentence_at == Some(self.raw_index(index))
+            && let Some(candidate) = self.shown_candidate(index)
         {
             let text = candidate.text.clone();
             self.sentence_at = None;
@@ -182,7 +182,7 @@ impl InputSession {
             }
             return (!committed.is_empty()).then_some(ShellCommand::CommitText(committed));
         }
-        let candidate = self.raw_candidates.items.get(index)?.clone();
+        let candidate = self.shown_candidate(index)?.clone();
         let committed = self.engine.commit_translation(&candidate, sense)?;
         self.refresh();
         (!committed.is_empty()).then_some(ShellCommand::CommitText(committed))
@@ -265,7 +265,7 @@ impl InputSession {
 
     /// 第 `index` 个候选词的释义列表 `(译文, 词性缩写, 是否生词)`（供长按译词气泡使用）。
     pub fn candidate_senses(&self, index: usize) -> Vec<(String, String, bool)> {
-        let Some(candidate) = self.raw_candidates.items.get(index) else {
+        let Some(candidate) = self.shown_candidate(index) else {
             return Vec::new();
         };
         let Some(translation) = &candidate.translation else {
@@ -295,8 +295,9 @@ impl InputSession {
         if self.kana.is_some() {
             return None;
         }
-        let candidate = self.raw_candidates.items.get(index)?;
-        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(index) {
+        let candidate = self.shown_candidate(index)?;
+        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(self.raw_index(index))
+        {
             Some(("删除", "不再推荐"))
         } else if candidate.kind.forgettable() && self.engine.has_learning_record(candidate) {
             Some(("删除", "不再优先"))
@@ -314,12 +315,15 @@ impl InputSession {
 
     /// 遗忘/删除或降权第 `index` 个候选，返回可展示给用户的提示文案并立即落盘。
     pub fn forget_candidate(&mut self, index: usize) -> Option<String> {
-        let candidate = self.raw_candidates.items.get(index)?.clone();
-        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(index) {
+        let candidate = self.shown_candidate(index)?.clone();
+        if candidate.kind == CandidateKind::Cloud || self.sentence_at == Some(self.raw_index(index))
+        {
             let forgotten = self.engine.forget(&candidate);
             let notice = forgotten.describe(&candidate.text);
             self.engine.flush_learning();
+            let index = self.raw_index(index);
             self.raw_candidates.items.remove(index);
+            self.annotated = self.annotated.saturating_sub(1);
             self.sentence_at = match self.sentence_at {
                 Some(at) if at == index => None,
                 Some(at) if at > index => Some(at - 1),

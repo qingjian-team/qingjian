@@ -1,6 +1,7 @@
 //! 移动端输入会话实现：基于 `qingjian-core::Engine`，严格只读 mmap 随包词库与轻量语言模型，
 //! 控制 iOS Keyboard Extension 内存红线。
 
+mod batches;
 mod commit;
 mod config;
 mod delete;
@@ -25,7 +26,7 @@ use crate::session::assembly::mounted_sig;
 use crate::session::assembly::packed_or_tsv;
 use crate::session::{DisplayCandidate, InputLanguage};
 
-/// 候选条及展开网格一次最多拉取的候选数量。
+/// 候选条与展开网格一批画多少条候选：每条都要量字宽，整份一起排会拖慢触摸。
 const MAX_CANDIDATES: usize = 60;
 
 /// 上屏后候选条最多展示几个下一词联想（与安卓 `FOLLOW_UP_COUNT` 同值）。
@@ -51,8 +52,14 @@ pub struct InputSession {
     /// 用户学习目录（加载下载的释义表与个人学习文件）。
     user_dir: Option<PathBuf>,
 
-    /// 最新一帧原始候选列表（用于按索引提交）。
+    /// 引擎这次给的全部候选；界面只画其中一批，按界面下标取要走 `shown_candidate`。
     raw_candidates: CandidateList,
+
+    /// 界面正在画第几批（每批 [`MAX_CANDIDATES`] 条），从 0 起。
+    batch: usize,
+
+    /// `raw_candidates` 开头有多少条已标过译文。
+    annotated: usize,
 
     /// 供界面绘制的候选列表。
     display_candidates: Vec<DisplayCandidate>,
@@ -204,6 +211,8 @@ impl InputSession {
             data_dir,
             user_dir,
             raw_candidates: CandidateList::default(),
+            batch: 0,
+            annotated: 0,
             display_candidates: Vec::new(),
             preedit: String::new(),
             preedit_cursor: 0,

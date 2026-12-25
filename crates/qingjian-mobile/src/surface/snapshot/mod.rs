@@ -46,7 +46,9 @@ pub(in crate::surface) fn panel_snapshot(
         ActivePanel::CandidateGrid { scroll_y, .. } => (
             1,
             None,
-            0,
+            frame
+                .candidate_batch
+                .map_or(0, |batch| (batch.index << 16) | batch.total),
             *scroll_y,
             false,
             Vec::new(),

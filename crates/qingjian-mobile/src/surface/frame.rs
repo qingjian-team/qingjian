@@ -8,7 +8,7 @@ use crate::gesture::{ActiveChoicePopup, FlickDir, ShiftState};
 use crate::layout::{CandidateSlot, KeyboardLayout, KeyboardMode, SideSlot};
 use crate::overlays::OverlayState;
 use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
-use crate::session::{DisplayCandidate, InputLanguage};
+use crate::session::{CandidateBatch, DisplayCandidate, InputLanguage};
 use crate::theme::MobilePalette;
 use crate::top_bar::TopBar;
 
@@ -78,6 +78,9 @@ pub struct SurfaceFrame<'a> {
 
     /// 候选网格是否处于单字筛选态。
     pub single_chars: bool,
+
+    /// 候选网格的分批位置；只有一批时为 `None`。
+    pub candidate_batch: Option<CandidateBatch>,
 
     /// 当前激活的主键盘模式（供布局切换面板高亮）。
     pub primary_mode: KeyboardMode,

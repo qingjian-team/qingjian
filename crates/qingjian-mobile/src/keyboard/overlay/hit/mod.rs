@@ -55,6 +55,16 @@ impl MobileKeyboard {
                     self.refresh_panel_data();
                 }
             }
+            PanelHit::PreviousCandidateBatch | PanelHit::NextCandidateBatch => {
+                let forward = hit == PanelHit::NextCandidateBatch;
+                if self.session.turn_candidate_batch(forward) {
+                    self.candidates_dirty = true;
+                    if let ActivePanel::CandidateGrid { scroll_y, .. } = &mut self.panel {
+                        *scroll_y = 0.0;
+                    }
+                    self.refresh_panel_data();
+                }
+            }
             PanelHit::SelectCandidate(index) => {
                 commands.extend(self.session.select_candidate(index));
                 self.gesture.reset_candidate_scroll();

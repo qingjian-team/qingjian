@@ -16,6 +16,12 @@ pub enum PanelHit {
     /// 候选网格选中第 `index` 个候选。
     SelectCandidate(usize),
 
+    /// 候选网格换到上一批候选。
+    PreviousCandidateBatch,
+
+    /// 候选网格换到下一批候选。
+    NextCandidateBatch,
+
     /// 面板内退格删除。
     Backspace,
 

@@ -60,7 +60,15 @@ impl Engine {
             let choice = self.learner.choice_weight(&input, hit.text);
             (choice, self.word_log_prob(hit, log_total))
         };
-        ranking::rank(&mut scored, MAX_CANDIDATES, context);
+        // 字母都定下来了（点过拼音列）只剩一种读法，那个音的单字全留；没定时几个音节的同音字加起来太多，照常截断
+        let end = lattice.end();
+        let decided = keys.bytes().all(|b| b.is_ascii_lowercase());
+        ranking::rank_keeping(
+            &mut scored,
+            MAX_CANDIDATES,
+            |item| decided && item.is_whole_char(end),
+            context,
+        );
         ranking::rank(&mut singles, single_limit, context);
         scored.append(&mut singles);
         let first_covers_all = scored

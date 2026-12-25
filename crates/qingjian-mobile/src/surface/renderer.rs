@@ -366,6 +366,7 @@ impl KeyboardSurface {
                 frame.preedit_pinned,
                 frame.all_candidates,
                 frame.single_chars,
+                frame.candidate_batch,
                 frame.primary_mode,
                 frame.language,
                 frame.catalog_items,

@@ -85,7 +85,8 @@ pub const DEFAULT_AUX_GATHER_KEY: char = '/';
 /// 随联想请求附带的本地候选条数。
 pub(super) const PREDICTION_CANDIDATE_HINTS: usize = 5;
 
-/// 一次查询最多给壳多少条候选。同音字最多的音节也不到这个数，再往后都是长词，没人会翻到。
+/// 一次查询最多给壳多少条候选，再往后都是长词，没人会翻到。
+/// 正好读所敲那个音节的单字不受它限制（见 `Scored::is_whole_char`）：同音字最多的音节超过这个数，要能翻到底。
 pub(super) const MAX_CANDIDATES: usize = 500;
 
 /// 神经重打分看 Viterbi 的前几条路径：束宽是 8，再多也没有。

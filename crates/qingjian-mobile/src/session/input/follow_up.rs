@@ -73,6 +73,7 @@ impl InputSession {
             self.raw_candidates.items.insert(at, word);
             at += 1;
         }
+        self.annotated += at - start;
         if !self.engine.question_mode() && at > start {
             self.cloud_inserted = Some((Instant::now(), start..at));
         }

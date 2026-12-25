@@ -104,15 +104,29 @@ pub fn rank(
     limit: usize,
     context: impl Fn(&Scored<'_>) -> (u32, f64),
 ) {
+    rank_keeping(items, limit, |_| false, context);
+}
+
+/// 同 [`rank`]，但 `keep` 认下的条目不受 `limit` 限制：照常排序去重，排在上限之后也留着。
+pub fn rank_keeping(
+    items: &mut Vec<Scored<'_>>,
+    limit: usize,
+    keep: impl Fn(&Scored<'_>) -> bool,
+    context: impl Fn(&Scored<'_>) -> (u32, f64),
+) {
     // 远超上限时先按结构键 + 词频线性选出前面一段：同一个词会被多种切分命中，多选一倍留给去重（结果仍可能略少于上限，无妨）
     let preselect = limit.saturating_mul(2);
     if items.len() > preselect.saturating_mul(2) {
-        let mut keyed: Vec<(PreselectKey, Scored<'_>)> = items
-            .drain(..)
+        let (kept, rest): (Vec<_>, Vec<_>) = items.drain(..).partition(|item| keep(item));
+        *items = kept;
+        let mut keyed: Vec<(PreselectKey, Scored<'_>)> = rest
+            .into_iter()
             .map(|item| (item.preselect_key(), item))
             .collect();
-        keyed.select_nth_unstable_by(preselect, |a, b| b.0.cmp(&a.0));
-        keyed.truncate(preselect);
+        if keyed.len() > preselect {
+            keyed.select_nth_unstable_by(preselect, |a, b| b.0.cmp(&a.0));
+            keyed.truncate(preselect);
+        }
         items.extend(keyed.into_iter().map(|(_, item)| item));
     }
     let mut keyed: Vec<(SortKey<'_>, Scored<'_>)> = items
@@ -125,13 +139,11 @@ pub fn rank(
         .collect();
     keyed.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     let mut seen: HashSet<&str> = HashSet::with_capacity(limit.min(keyed.len()));
-    items.extend(
-        keyed
-            .into_iter()
-            .map(|(_, item)| item)
-            .filter(|item| seen.insert(item.hit.text))
-            .take(limit),
-    );
+    for (_, item) in keyed {
+        if (items.len() < limit || keep(&item)) && seen.insert(item.hit.text) {
+            items.push(item);
+        }
+    }
 }
 
 /// 模糊音命中的单字等原样读音的头 [`SINGLE_CHARS_BEFORE_FUZZY`] 个单字之后再出，其余顺序不变；选过的（`chosen`）不等。

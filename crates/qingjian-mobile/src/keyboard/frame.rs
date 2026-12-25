@@ -66,6 +66,7 @@ impl MobileKeyboard {
             panel: &self.panel,
             all_candidates: self.session.candidates(),
             single_chars: self.session.single_chars(),
+            candidate_batch: self.session.candidate_batch(),
             primary_mode: self.primary_mode,
             language: self.session.language(),
             partner: self.session.partner(),

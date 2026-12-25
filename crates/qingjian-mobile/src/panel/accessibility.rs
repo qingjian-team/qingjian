@@ -16,6 +16,7 @@ use crate::panel::grid::CANDIDATE_SIDE_PT;
 use crate::panel::grid::candidate_header_rects;
 use crate::panel::grid::candidate_side_rects;
 use crate::panel::grid::layout_candidate_cells;
+use crate::panel::pager::pager_buttons;
 use crate::panel::picker::PICKER_CHOICES;
 use crate::panel::picker::is_picker_selected;
 use crate::panel::picker::layout_picker_cell_rects;
@@ -24,7 +25,7 @@ use crate::panel::rect::PanelRect;
 use crate::panel::toolbar::editor::toolbar_panel_accessibility_nodes;
 use crate::panel::voice::voice_accessibility_nodes;
 use crate::panel::{ActivePanel, CatalogKind, QuickToggles};
-use crate::session::{DisplayCandidate, InputLanguage};
+use crate::session::{CandidateBatch, DisplayCandidate, InputLanguage};
 use crate::theme::MobilePalette;
 use bamboo_slip::TextPainter;
 
@@ -38,6 +39,7 @@ pub fn panel_accessibility_nodes(
     current_mode: KeyboardMode,
     language: InputLanguage,
     single_chars: bool,
+    candidate_batch: Option<CandidateBatch>,
     traditional: bool,
     toggles: QuickToggles,
     text_scale: f32,
@@ -99,7 +101,7 @@ pub fn panel_accessibility_nodes(
             };
             let body_w = (layout.width_px as f32 - side_w).max(1.0);
             let body_bottom = layout.height_px as f32;
-            let (cells, _) = layout_candidate_cells(
+            let (cells, cells_h) = layout_candidate_cells(
                 candidates,
                 body_w,
                 layout.scale,
@@ -107,6 +109,7 @@ pub fn panel_accessibility_nodes(
                 painter,
                 palette,
             );
+            let is_first_batch = candidate_batch.is_none_or(|batch| !batch.has_previous());
             for (idx, (cand, rect)) in candidates.iter().zip(cells).enumerate() {
                 let top = header_bottom + rect.y - *scroll_y;
                 let bottom = top + rect.h;
@@ -132,8 +135,29 @@ pub fn panel_accessibility_nodes(
                         w: rect.w,
                         h: vis_bottom - vis_top,
                     },
-                    idx == 0,
+                    is_first_batch && idx == 0,
                 );
+            }
+            if let Some(batch) = candidate_batch {
+                for (label, _, rect) in pager_buttons(batch, body_w, cells_h, layout.scale) {
+                    let top = header_bottom + rect.y - *scroll_y;
+                    let vis_top = top.max(header_bottom);
+                    let vis_bottom = (top + rect.h).min(body_bottom);
+                    if vis_bottom <= vis_top {
+                        continue;
+                    }
+                    push(
+                        label,
+                        AccessibilityRole::Button,
+                        PanelRect {
+                            x: body_x + rect.x,
+                            y: vis_top,
+                            w: rect.w,
+                            h: vis_bottom - vis_top,
+                        },
+                        false,
+                    );
+                }
             }
         }
         ActivePanel::Catalog {
