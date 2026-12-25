@@ -36,6 +36,7 @@ impl MobileKeyboard {
                 self.primary_mode,
                 self.session.language(),
                 self.session.single_chars(),
+                self.session.candidate_batch(),
                 self.session.traditional(),
                 self.quick_toggles,
                 self.layout_spec.text_scale(),

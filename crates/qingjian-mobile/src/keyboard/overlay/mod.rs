@@ -55,6 +55,9 @@ impl MobileKeyboard {
         self.clear_delete_drag_state();
         self.gesture.cancel_all();
         if !matches!(panel, ActivePanel::CandidateGrid { .. }) {
+            if self.session.reset_candidate_batch() {
+                self.candidates_dirty = true;
+            }
             self.session.reset_single_chars();
         }
         self.panel = panel;
@@ -142,6 +145,7 @@ impl MobileKeyboard {
             &self.layout,
             &self.panel,
             self.session.candidates(),
+            self.session.candidate_batch(),
             &self.catalog_cache,
             &self.clipboard_cache,
             self.surface.painter_mut(),

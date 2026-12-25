@@ -158,12 +158,13 @@ impl Engine {
             scored = rest;
         }
         let context = |item: &Scored<'_>| (choice(item), self.word_log_prob(&item.hit, log_total));
+        let whole_char = |item: &Scored<'_>| item.is_whole_char(whole);
         // 这串键下选过的词不进预选，并按主词库的词排：预选只看结构与词频，排序先比是不是主词库，
         // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排；
         // 辅码态码段非空时同样在截断前先筛出命中码的候选（#1195），简拼命中上万条时 500 位外的辅码匹配词才不会被砍掉
         let rank_group = |items: &mut Vec<Scored<'_>>, limit: usize| {
             if !any_choice_possible {
-                ranking::rank(items, limit, context);
+                ranking::rank_keeping(items, limit, whole_char, context);
                 return;
             }
             let (mut chosen, rest): (Vec<_>, Vec<_>) = std::mem::take(items)
@@ -173,10 +174,10 @@ impl Engine {
                 item.hit.secondary = false;
             }
             *items = rest;
-            ranking::rank(items, limit, context);
+            ranking::rank_keeping(items, limit, whole_char, context);
             if !chosen.is_empty() {
                 items.extend(chosen);
-                ranking::rank(items, limit, context);
+                ranking::rank_keeping(items, limit, whole_char, context);
             }
         };
         let rank_keeping_chosen = |items: &mut Vec<Scored<'_>>, limit: usize| match aux_code {

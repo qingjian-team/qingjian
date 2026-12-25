@@ -3,8 +3,9 @@
 use crate::layout::{KeyboardLayout, ThumbSide};
 use crate::panel::chrome::{fitted_style, text_style};
 use crate::panel::hit::PanelHit;
+use crate::panel::pager::{draw_pager, pager_buttons, pager_height};
 use crate::panel::rect::PanelRect;
-use crate::session::DisplayCandidate;
+use crate::session::{CandidateBatch, DisplayCandidate};
 use crate::surface::icons::{KeyIcon, PanelIcon, draw_key_icon, draw_panel_icon};
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
@@ -33,6 +34,7 @@ pub(in crate::panel) fn draw_candidate_grid(
     preedit_pinned: (usize, usize),
     candidates: &[DisplayCandidate],
     single_chars: bool,
+    candidate_batch: Option<CandidateBatch>,
     scroll_y: f32,
     text_scale: f32,
 ) -> f32 {
@@ -141,7 +143,9 @@ pub(in crate::panel) fn draw_candidate_grid(
     canvas.fill_rect(0.0, header_bottom - div_h, w, div_h, palette.faint);
 
     // 候选主体（按行自适应宽度撑满，字号/云图标/行高随 text_scale 缩放，细线分格）
-    let (cells, total_h) = layout_candidate_cells(candidates, body_w, scale, ts, painter, palette);
+    let (cells, cells_h) = layout_candidate_cells(candidates, body_w, scale, ts, painter, palette);
+    let total_h = cells_h + pager_height(candidate_batch, scale);
+    let is_first_batch = candidate_batch.is_none_or(|batch| !batch.has_previous());
     let cloud_pt = 16.0 * ts;
     let cloud_icon_px = cloud_pt * scale;
     let cloud_gap_px = 4.0 * scale;
@@ -155,7 +159,7 @@ pub(in crate::panel) fn draw_candidate_grid(
         }
         let cand = &candidates[idx];
         let max_w = (rect.w - 14.0 * scale).max(1.0);
-        let word_color = if idx == 0 {
+        let word_color = if is_first_batch && idx == 0 {
             palette.brand
         } else if cand.cloud {
             palette.cloud
@@ -251,6 +255,19 @@ pub(in crate::panel) fn draw_candidate_grid(
             canvas.fill_rect(body_x, y + rect.h - div_h, body_w, div_h, palette.faint);
         }
     }
+    if let Some(batch) = candidate_batch {
+        draw_pager(
+            canvas,
+            painter,
+            palette,
+            batch,
+            body_x,
+            header_bottom + cells_h - scroll_y,
+            body_w,
+            scale,
+            ts,
+        );
+    }
     canvas.pop_clip();
 
     // 操作列：整块 functionalKey，平分 3 格（返回 / 矢量 Backspace / 重输），左手便捷时放左侧
@@ -311,6 +328,7 @@ pub(in crate::panel) fn draw_candidate_grid(
 pub(in crate::panel) fn hit_candidate_grid(
     layout: &KeyboardLayout,
     candidates: &[DisplayCandidate],
+    candidate_batch: Option<CandidateBatch>,
     painter: &mut TextPainter,
     palette: &MobilePalette,
     scroll_y: f32,
@@ -349,7 +367,7 @@ pub(in crate::panel) fn hit_candidate_grid(
     if py < header_bottom || px < body_x || px >= body_x + body_w {
         return None;
     }
-    let (cells, _) = layout_candidate_cells(
+    let (cells, cells_h) = layout_candidate_cells(
         candidates,
         body_w,
         layout.scale,
@@ -359,11 +377,17 @@ pub(in crate::panel) fn hit_candidate_grid(
     );
     let content_x = px - body_x;
     let content_y = py - header_bottom + scroll_y;
-    cells
+    if let Some((idx, _)) = cells
         .iter()
         .enumerate()
         .find(|(_, r)| r.contains(content_x, content_y))
-        .map(|(idx, _)| PanelHit::SelectCandidate(idx))
+    {
+        return Some(PanelHit::SelectCandidate(idx));
+    }
+    pager_buttons(candidate_batch?, body_w, cells_h, layout.scale)
+        .into_iter()
+        .find(|(_, _, rect)| rect.contains(content_x, content_y))
+        .map(|(_, hit, _)| hit)
 }
 
 pub(in crate::panel) fn candidate_header_rects(layout: &KeyboardLayout) -> [PanelRect; 3] {

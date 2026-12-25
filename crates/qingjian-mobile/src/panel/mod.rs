@@ -8,6 +8,7 @@ mod edit;
 mod functions;
 mod grid;
 mod hit;
+mod pager;
 mod picker;
 mod pieces;
 mod rect;

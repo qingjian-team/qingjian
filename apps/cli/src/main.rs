@@ -7,6 +7,7 @@
 
 mod args;
 mod cold;
+mod coverage;
 mod display;
 mod error;
 mod eval;
@@ -97,6 +98,10 @@ fn run() -> Result<(), CliError> {
     }
     if args.check_user_words {
         userwords::run(&args, &mut engine)?;
+        return Ok(());
+    }
+    if args.check_char_coverage {
+        coverage::run(&mut engine)?;
         return Ok(());
     }
     if let Some(path) = &args.import_words {

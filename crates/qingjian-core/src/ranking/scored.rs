@@ -68,6 +68,16 @@ impl<'a> Scored<'a> {
         self.penalty > 0.0
     }
 
+    /// 盖住整段输入（`whole` 是整段的字母数）、读音正好是所敲音节的单字：没打完的音节、模糊音与敲错变体不算。
+    /// 这些字是逐字往后翻要找的，候选条数上限不砍它们。
+    pub(crate) fn is_whole_char(&self, whole: usize) -> bool {
+        self.hit.exact
+            && self.full_last
+            && self.coverage >= whole
+            && !self.altered()
+            && self.hit.text.chars().count() == 1
+    }
+
     pub(crate) fn preselect_key(&self) -> PreselectKey {
         let frequency = if self.altered() {
             (f64::from(self.hit.frequency) * (-self.penalty).exp()) as u32

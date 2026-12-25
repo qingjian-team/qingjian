@@ -70,4 +70,8 @@ pub enum CliError {
 
     #[error(transparent)]
     Tune(#[from] crate::tuning::TuneError),
+
+    /// `--check-char-coverage` 没通过。
+    #[error("{missing} characters missing and {duplicated} duplicated in candidates")]
+    Coverage { missing: usize, duplicated: usize },
 }

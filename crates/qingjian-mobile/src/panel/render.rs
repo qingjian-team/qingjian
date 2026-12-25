@@ -28,6 +28,7 @@ use crate::panel::grid::draw_candidate_grid;
 use crate::panel::grid::hit_candidate_grid;
 use crate::panel::grid::layout_candidate_cells;
 use crate::panel::hit::PanelHit;
+use crate::panel::pager::pager_height;
 use crate::panel::picker::draw_layout_picker;
 use crate::panel::picker::hit_layout_picker;
 use crate::panel::pieces::draw_pieces_panel;
@@ -37,7 +38,7 @@ use crate::panel::pieces::pieces_panel_max_scroll;
 use crate::panel::toolbar::editor::draw_toolbar_panel;
 use crate::panel::toolbar::editor::hit_toolbar_panel;
 use crate::panel::toolbar::editor::toolbar_panel_max_scroll;
-use crate::session::{DisplayCandidate, InputLanguage};
+use crate::session::{CandidateBatch, DisplayCandidate, InputLanguage};
 use crate::surface::icons::{PanelIcon, draw_brand_logo, draw_panel_icon};
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, TextPainter};
@@ -160,6 +161,7 @@ pub fn draw_active_panel(
     preedit_pinned: (usize, usize),
     candidates: &[DisplayCandidate],
     single_chars: bool,
+    candidate_batch: Option<CandidateBatch>,
     current_mode: KeyboardMode,
     language: InputLanguage,
     catalog_items: &[String],
@@ -187,6 +189,7 @@ pub fn draw_active_panel(
             preedit_pinned,
             candidates,
             single_chars,
+            candidate_batch,
             *scroll_y,
             text_scale,
         ),
@@ -326,6 +329,7 @@ pub fn compute_panel_max_scroll(
     layout: &KeyboardLayout,
     panel: &ActivePanel,
     candidates: &[DisplayCandidate],
+    candidate_batch: Option<CandidateBatch>,
     catalog_items: &[String],
     clipboard: &ClipboardData,
     painter: &mut TextPainter,
@@ -341,8 +345,9 @@ pub fn compute_panel_max_scroll(
         ActivePanel::CandidateGrid { .. } => {
             let side_w = CANDIDATE_SIDE_PT * scale;
             let body_w = (w - side_w).max(1.0);
-            let (_, total_h) =
+            let (_, cells_h) =
                 layout_candidate_cells(candidates, body_w, scale, text_scale, painter, palette);
+            let total_h = cells_h + pager_height(candidate_batch, scale);
             (total_h - body_h).max(0.0)
         }
         ActivePanel::Catalog {
@@ -378,6 +383,7 @@ pub fn hit_test_panel(
     layout: &KeyboardLayout,
     panel: &ActivePanel,
     candidates: &[DisplayCandidate],
+    candidate_batch: Option<CandidateBatch>,
     catalog_items: &[String],
     clipboard: &ClipboardData,
     painter: &mut TextPainter,
@@ -391,7 +397,15 @@ pub fn hit_test_panel(
     match panel {
         ActivePanel::None => None,
         ActivePanel::CandidateGrid { scroll_y, .. } => hit_candidate_grid(
-            layout, candidates, painter, palette, *scroll_y, text_scale, px, py,
+            layout,
+            candidates,
+            candidate_batch,
+            painter,
+            palette,
+            *scroll_y,
+            text_scale,
+            px,
+            py,
         ),
         ActivePanel::LayoutPicker => hit_layout_picker(layout, px, py),
         ActivePanel::Catalog {

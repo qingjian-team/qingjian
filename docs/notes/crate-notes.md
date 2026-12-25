@@ -39,6 +39,9 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 - 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数；整句前台展示数按音节长度由 `sentence_display_limit` 递减（1–2 音节 1 条、3–4 音节 3 条、5 音节及以上 2 条），
   截断后再由 `keep_single_char_on_first_page` 保证单字进第一页。静态整句备选按纯静态分差裁剪；未配对的个人单字 n-gram 拼句不压过静态明显占优的主词库整词，退至次位后在选词重排中按与词库词相同尺度比较。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
+- 候选条数上限 `MAX_CANDIDATES` 不砍盖住整段输入、读音正好的单字（`Scored::is_whole_char`，经 `ranking::rank_keeping`）：同音字最多的音节超过上限，要能翻到底。没打完的音节、模糊音与敲错变体照常截断；
+  九宫格只在拼音列把字母都定下来之后才这样，没定时几个音节的同音字加起来太多。
+- 手机键盘（`qingjian-mobile`）留着整份候选，一次只画、只标译文一批（`MAX_CANDIDATES` 60 条，每批都要量字宽），展开网格里按批翻；界面下标到整份候选的换算只在 `session/input/batches.rs`。
 - 单字模式（#848）是组句级状态 `Composition::single_chars`：`clear`、退格删空、上屏吃完缓冲区都复位。Windows 键 `[shortcut] single_chars`（缺省 `ctrl+d`）只在组句时由 DLL 吃，没在打字时照常给应用。
 - 读音占比进打分：语言模型按字形计数，多音字的分会落到少见读音上（`ou` 首选 区），所以词级与词图都扣 `sentence::reading_cost` = `-ln(读音占比)`。
 - 整句按哪种切分转由 `Engine::sentence_segmentation` 定：切分器只按结构排、打平时贪心，结构打平的几种（`TIED_SEGMENTATIONS`）各转一遍取路径分最高的（`shangou` → 山沟）。
@@ -403,6 +406,7 @@ Core 的验证工具，`cargo run -p qingjian-cli -- kaifa`；全部参数见 `-
 - 接模型：`--ngram` 换三元模型；`--zhiyi-onnx <目录> --onnx-runtime <dll>` 与 Windows Server 同一条路，评测、回放、查询都等后台分回来再取结果（`rescoring::settled`，最多三轮）。
 - `--png <目录>` 把每段输入的第一页候选画成 PNG（官网演示图、主题截图），另写 `frames.json` 给官网画动画。拼音行照 macOS 壳 `imk/controller/display.rs`、候选行照 Windows Server `ui/candidates/row.rs` 换算（`shot/row.rs`），**壳里这两处改了要跟着改**。
 - `--tune 名=值` 扫常数网格（名字见 `tuning.rs`，壳只用缺省值）。
+- `--check-char-coverage`：逐个音节查已加载词库里的单字是否都在候选里，缺字或重复就报错退出；改候选上限、去重或词库后跑一遍。
 - 用户数据工具：`--mine-log`（从输入日志挖词库缺词，`--mine-apply` 把全拼行并进用户词）、`--check-user-words`（按读音核对用户词，`--purge-user-words` 删）。
   `Learner::flush` 的契约是失败只记日志、不返回错误，所以删完要读回 `user-words.tsv` 核实，不凭 `flush` 没吭声就报「已落盘」。
 

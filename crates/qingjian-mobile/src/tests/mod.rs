@@ -2,6 +2,7 @@
 //! 退格长按连删、地球键、脏矩形局部渲染、零拷贝 strided 写回与 C FFI 全生命周期。
 
 mod backspace;
+mod candidate_batches;
 mod clipboard;
 mod delete_drag;
 mod ffi;

@@ -28,6 +28,7 @@ mod general;
 mod generated;
 mod gestures;
 mod held;
+mod homophones;
 mod learning;
 mod lookup;
 mod misreading;

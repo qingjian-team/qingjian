@@ -17,6 +17,7 @@ impl InputSession {
         self.engine.break_chain();
         self.engine.flush_learning();
         self.raw_candidates.items.clear();
+        self.batch = 0;
         self.display_candidates.clear();
         self.follow_up_words.clear();
         self.offer_items.clear();
@@ -54,7 +55,7 @@ impl InputSession {
         self.last_noted_indices.extend_from_slice(visible);
         let shown: Vec<qingjian_core::Candidate> = visible
             .iter()
-            .filter_map(|&idx| self.raw_candidates.items.get(idx))
+            .filter_map(|&idx| self.shown_candidate(idx))
             .map(|candidate| {
                 let mut c = candidate.clone();
                 c.translation = c.translation.take().and_then(|t| {
@@ -75,6 +76,8 @@ impl InputSession {
             .raw_candidates
             .items
             .iter()
+            .skip(self.raw_index(0))
+            .take(MAX_CANDIDATES)
             .map(|candidate| {
                 let diff = if self.candidate_diff_highlight {
                     lead.map_or_else(Vec::new, |first| differs_from_lead(first, candidate))
@@ -101,6 +104,7 @@ impl InputSession {
         self.sentence_at = None;
         self.cloud_inserted = None;
         self.last_noted_indices.clear();
+        self.batch = 0;
         if let Some(kana) = &self.kana {
             self.raw_candidates.items.clear();
             self.engine.note_displayed(std::iter::empty());
@@ -132,15 +136,14 @@ impl InputSession {
         }
         match self.engine.query() {
             Ok(mut query) => {
-                query.candidates.items.truncate(MAX_CANDIDATES);
-                self.engine.annotate(&mut query.candidates);
                 self.preedit = query.marked_text();
                 self.preedit_cursor = query.marked_cursor();
                 let held = query.held.chars().count();
                 self.preedit_pinned = (held, held + self.engine.nine_key_pinned());
                 self.pinyin_choices = std::mem::take(&mut query.pinyin_choices);
                 self.raw_candidates = query.candidates;
-                self.rebuild_display_candidates();
+                self.annotated = 0;
+                self.show_batch(0);
                 self.request_prediction();
             }
             Err(error) => {
