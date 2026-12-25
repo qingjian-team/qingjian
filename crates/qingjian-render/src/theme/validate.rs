@@ -1,31 +1,44 @@
-//! 加载时检查一遍引用（颜色变量、文字样式、组件），有问题记警告；渲染时引用不到的退回缺省值，不让整个主题失败。
+//! 加载时检查一遍引用（颜色变量、文字样式、组件）与条件名，有问题记警告；渲染时引用不到的退回缺省值、
+//! 不认识的条件当不成立，不让整个主题失败。导入主题时条件名写错的直接拒绝（[`invalid_conditions`]）。
 
 use super::file::node::{BorderSpec, FillSpec, NodeKind, NodeSpec};
 use super::file::{ColorRef, ColorSpec, FontRef, ThemeFile};
+use crate::renderer::is_condition;
 
-/// 列出主题里引用不到的名字。
+/// 列出主题里引用不到的名字与不认识的条件。
 pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
-    let mut found = Vec::new();
+    let checked = check(file);
+    [checked.references, checked.conditions].concat()
+}
+
+/// 列出不认识的条件，每条带它写在哪。
+pub(super) fn invalid_conditions(file: &ThemeFile) -> Vec<String> {
+    check(file).conditions
+}
+
+fn check(file: &ThemeFile) -> Checker<'_> {
     let mut check = Checker {
         file,
-        found: &mut found,
+        references: Vec::new(),
+        conditions: Vec::new(),
     };
     for (name, component) in &file.components {
         check.node(component, &format!("components.{name}"));
     }
     check.node(&file.windows.vertical, "windows.vertical");
     check.node(&file.windows.horizontal, "windows.horizontal");
+    check.node(&file.windows.strip, "windows.strip");
     for node in file.panel.decorations.nodes() {
         check.node(node, "panel.decorations");
     }
     for node in file.keyboard.decorations.nodes() {
         check.node(node, "keyboard.decorations");
     }
-    let status = &file.status;
+    let status = &file.status_bar;
     if let Some(root) = &status.root {
-        check.node(root, "status.root");
+        check.node(root, "status_bar.root");
     }
-    check.font(&status.font, "status");
+    check.font(&status.font, "status_bar");
     for color in [
         &status.background,
         &status.separator,
@@ -33,7 +46,7 @@ pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
         &status.emphasized,
         &status.gear,
     ] {
-        check.color(color, "status");
+        check.color(color, "status_bar");
     }
     let panel = &file.panel;
     for font in [
@@ -78,17 +91,25 @@ pub(super) fn problems(file: &ThemeFile) -> Vec<String> {
     {
         check.color(color, "panel");
     }
-    found
+    check
 }
 
 struct Checker<'a> {
     file: &'a ThemeFile,
 
-    found: &'a mut Vec<String>,
+    references: Vec<String>,
+
+    conditions: Vec<String>,
 }
 
 impl Checker<'_> {
     fn node(&mut self, node: &NodeSpec, path: &str) {
+        if let Some(when) = &node.when {
+            self.condition(when, path);
+        }
+        for effect in node.layout.effects.iter().flatten() {
+            self.condition_of(&effect.shadow().color, path);
+        }
         match &node.kind {
             NodeKind::Frame {
                 fill,
@@ -153,8 +174,8 @@ impl Checker<'_> {
             }
             NodeKind::Use { component } | NodeKind::Repeat { component, .. } => {
                 if !self.file.components.contains_key(component) {
-                    self.found
-                        .push(format!("{path}: 组件 {component:?} 不存在"));
+                    self.references
+                        .push(format!("{path}: unknown component {component:?}"));
                 }
             }
         }
@@ -166,7 +187,26 @@ impl Checker<'_> {
         }
     }
 
+    /// `a|b` 里的每个名字（去掉 `!`）都要认得。
+    fn condition(&mut self, condition: &str, path: &str) {
+        let known = condition
+            .split('|')
+            .map(|term| term.trim().trim_start_matches('!'))
+            .all(is_condition);
+        if !known {
+            self.conditions
+                .push(format!("{path}: unknown condition {condition:?}"));
+        }
+    }
+
+    fn condition_of(&mut self, spec: &ColorSpec, path: &str) {
+        if let Some(condition) = spec.condition() {
+            self.condition(condition, path);
+        }
+    }
+
     fn spec(&mut self, spec: &ColorSpec, path: &str) {
+        self.condition_of(spec, path);
         for color in spec.refs() {
             self.color(color, path);
         }
@@ -176,7 +216,8 @@ impl Checker<'_> {
         if let ColorRef::Variable(name) = color
             && !self.file.variables.contains_key(name)
         {
-            self.found.push(format!("{path}: 颜色变量 @{name} 不存在"));
+            self.references
+                .push(format!("{path}: unknown color variable @{name}"));
         }
     }
 
@@ -184,7 +225,8 @@ impl Checker<'_> {
         if let Some(font) = font.base()
             && !self.file.text.styles.contains_key(font)
         {
-            self.found.push(format!("{path}: 文字样式 {font:?} 不存在"));
+            self.references
+                .push(format!("{path}: unknown text style {font:?}"));
         }
     }
 }

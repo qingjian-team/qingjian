@@ -6,7 +6,7 @@
 ## 主题文件
 
 - 一个主题一个目录：`theme.json`，加上它引用的 `images/…`（PNG、JPG、WebP、SVG）与 `fonts/…`（TTF / OTF / TTC）。包内路径一律相对 `theme.json`，拒绝 `..` 与绝对路径。
-- 显示面可以分文件写：`theme.json` 是入口，放 `meta`、`variables`、`text`、`fonts`、`components`、`material`；同目录可选 `candidates.json`（`windows`）、`status.json`（`status`）、`panel.json`（`panel`）、`keyboard.json`（`keyboard`）、`menu.json`（`menu`），文件里直接写那一节的内容，合并到 `theme.json` 的同一节上，规则同 `extends`（对象逐键合并，数组与标量整个替换），合并完再展开 `extends`，所以子主题可以只放一个 `status.json`。
+- 显示面可以分文件写：`theme.json` 是入口，放 `meta`、`variables`、`text`、`fonts`、`components`、`material`；同目录可选 `candidates.json`（`windows`）、`status_bar.json`（`status_bar`）、`panel.json`（`panel`）、`keyboard.json`（`keyboard`）、`menu.json`（`menu`），文件里直接写那一节的内容，合并到 `theme.json` 的同一节上，规则同 `extends`（对象逐键合并，数组与标量整个替换），合并完再展开 `extends`，所以子主题可以只放一个 `status.json`。
   语法错报文件名加行列号；结构错（类型不对、缺必填项）报文件名加键路径，按路径第一段找回所在文件（`theme/surface_files.rs`）。内置主题仍是单文件。
 - 内置主题十个，随 crate 编进来（`crates/qingjian-render/themes/<id>/theme.json`）：`qingjian` 青简绿（缺省）、`system-blue` 系统蓝、`wechat` 微信绿、`sujian` 素笺、`glass` 玻璃、`slate` 墨岩、`sakura` 樱花、`dafeiyu` 大肥鱼、`miku` 初音未来、`bocchi` 波奇酱；系统蓝、微信绿、素笺 `extends` 青简绿、只改颜色变量，玻璃 `extends` 青简绿、改了窗口与高亮组件并写了 `material`（照 macOS 26 自带简体拼音的胶囊条），墨岩 `extends` 青简绿、换掉整套颜色并把圆角与阴影改成方角，后四个整套重写了窗口、组件与状态条（只有浅色）。
   内置主题的图片用 `include_bytes!` 编进程序（`theme/mod.rs` 的 `BUILTINS` 里每个主题一张「路径 → 内容」表，与用户主题走同一套解码），不带字体文件、只用系统字体；测试检查内置主题用到的图片都编进去了。用户主题 `extends` 内置主题时，主题目录里没有的图片到那个内置主题编进程序的文件里找（只看顶层 `extends` 那一层）。
@@ -37,7 +37,7 @@
 | `components` | 可复用的节点，`use` / `repeat` 按名字引用 |
 | `windows` | `vertical` / `horizontal` 两个根节点，按用户选的排布取一个 |
 | `material` | 窗口底下垫的系统材质：`{ "kind": "glass" \| "blur", "tint": 颜色, "appearance": "auto" \| "system" }`（`glass` 缺省 `auto`、`blur` 缺省 `system`）（见「填充与效果」） |
-| `status` | 悬浮状态条（只有 Windows 有）：字体、内边距、圆角、各处颜色、`effects`，排法固定；写了 `root` 就按节点树画（见「状态条」） |
+| `status_bar` | 悬浮状态条（只有 Windows 有；旧名 `status` / `status.json` 继续认，合并前由 `legacy_keys.rs` 换成新名）：模式格的字 `labels`、字体、内边距、圆角、各处颜色、`effects`，排法固定；写了 `root` 就按节点树画（见「状态条」） |
 | `panel` | 符号面板：分组、分类、格子与信息行的字体、尺寸与颜色，底、当前分组胶囊与高亮格是填充写法（可渐变 / 图片），高亮格的字 `highlight_text`（缺省同 `text`），`effects`、`decorations`，排法固定、尺寸与内容无关；不跟设置的字号；点击区域随位图给出（`HitTarget::Panel`） |
 | `keyboard` | 双拼 / 五笔键位提示的键盘：键名与小字的字体、键的宽高与间距、圆角、各状态（平常 / 刚敲下 / 能接 / 拼不出）的填充与文字颜色（底与各状态的键面是填充写法，拼不出的 `dimmed_fill` 缺省同平常），`effects`、`decorations`，排法固定（三排错位）；整块跟着候选字比例缩放，透明度由壳设在窗口上 |
 | `menu` | 候选的右键菜单（Windows 与 macOS）：底、悬停项、字、分隔线颜色，`radius` 与 `border_width`。都是可选的，不写就用控件自己的浅色 / 深色；「墨岩」这类方角主题写 `"radius": 0` |
@@ -62,6 +62,7 @@
 - **条件**：`when` 是数据字段名，`!` 取反，`a|b` 任一成立。候选项里：`highlighted`、`cloud`、`annotation`、`first`、`last`；
   整帧：`preedit`、`trailing`、`trailing.cloud`、`page`、`page.previous` / `page.next`（往前 / 往后还有页，壳按页码填）、`candidates`、`annotations`（任一候选有译文）、`highlighted`、`highlighted.annotation`；
   输入状态：`mode.english`、`mode.traditional`、`mode.full_width`、`mode.scheme`（有方案名）、`mode.input`（有指示字）。
+  名字以 `renderer/build/context.rs` 的 `flag` 为准，不认识的当不成立：加载时记警告，导入主题时拒绝并指出位置（`Theme::invalid_conditions`）。
 - **绑定**：文字 `index`、`text`（候选项）、`page`、`trailing.text`、`mode.scheme`（方案显示名）、`mode.input`（中 / 英 / 越，壳按 `qingjian_platform::input_indicator` 给，状态条的模式格用同一个字，注音时状态条显示「注」）；译文 `annotation`（候选项）、`highlighted.annotation`；列表 `candidates`。
 - **条件颜色**：`{ "if": "highlighted", "then": "@hl_text", "else": "@text" }`，条件写法同 `when`。系统蓝、微信绿的高亮白字靠它；青简绿里 `hl_*` 与普通颜色同值。
 - **译文片段**：壳把译文拼成一串带种类（`Tone`）的片段：`gloss` 译文、`fresh` 生词译文、`pos` 词性、`separator` 义项间的 ` · `、`faint` 假名注音、`code` 辅码。
@@ -75,7 +76,7 @@
   表格行高是下限（`minmax(row_height, auto)`），内容更高时撑开。
   `[general] candidate_font_weight`（100–900，0 用主题的）经 `Theme::with_candidate_weight` 只换 `candidate` 样式的字重；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
   状态条不跟设置的字号：`render_status` 去掉设置的字号按主题原样画，大小由壳按 `[status_bar] size` 乘进整条的倍数（文字、图标、边距、点击边界一起缩放）。
-- **状态条**：`status.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，不带方案名，主题直接绑定 `text`，不要按 `mode.english` 自己写）。标点格按最宽的「，。」留宽度（`StatusCell::sized_for`），绑定 `text` 的文字居中，切换时整条长度不变。
+- **状态条**：`status_bar.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，不带方案名）。主题换字写 `labels`（`chinese` / `english` / `vietnamese` / `zhuyin`，没写的用壳给的），固定排法与节点树都按它；节点树直接绑定 `text`，不要按 `mode.english` 自己写（越南语与注音分不出来）。标点格按最宽的「，。」留宽度（`StatusCell::sized_for`），绑定 `text` 的文字居中，切换时整条长度不变。
   格子里的条件 `emphasized`（当前模式、生效的全角标点）、`gear`、`first`、`last`，文字绑定 `text`；整条能用 `mode.*`（`Renderer::render_status` 收一份 `Mode`，Windows 的 `StatusView` 带着，与候选窗口同一个 `Router::input_mode`）。
   点击按格：从第一格第一个产出的节点的左边界起，每格到它第一个产出的节点的右边界（根坐标），没画出来的格同前一格，最后一格延到内容右边；格子之间的装饰算前一格，第一格左边的装饰（人物等）点了不响应（`renderer/status/tree.rs`）。
   没写 `root` 走原来的固定排法（内置主题都是），Windows 的状态条快照不变。
@@ -98,7 +99,7 @@
 - **效果**：`effects: [{ "type": "drop-shadow" | "inner-shadow", "x", "y", "blur", "spread", "color" }]`，按写的顺序画。
   形状取节点自己画出来的 alpha（圆角框、九宫格图片的透明边、文字），不含子节点；自己不画东西的容器（没填充的框、译文、拼音行）取子节点；`spread` 只对框生效。
   投影垫在节点底下、半透明填充会透出来；内阴影压在填充上、子节点下。
-  窗口阴影就是根节点的投影：渲染器按投影伸出的距离在位图四周留边，壳按内容区对齐光标，mac 面板关掉系统阴影（系统绘制退路仍用系统阴影）。状态条的阴影写在 `status.effects`。
+  窗口阴影就是根节点的投影：渲染器按投影伸出的距离在位图四周留边，壳按内容区对齐光标，mac 面板关掉系统阴影（系统绘制退路仍用系统阴影）。状态条的阴影写在 `status_bar.effects`。
 - **伸出窗口的装饰**：负 `inset` 的绝对定位节点（`"inset": [-24, -24, "auto", "auto"]`）。布局后把所有自己画东西的节点（连同投影、描边）并成画出范围，位图按它开，
   根节点的盒子是内容区（`Rendered::content_*`）；壳照旧按内容区对齐光标、夹进屏幕，装饰可以伸到屏幕外。
   鼠标整个穿透：mac 面板本来就 `ignoresMouseEvents`，Windows 候选窗加 `WS_EX_TRANSPARENT`。

@@ -1,5 +1,5 @@
 use qingjian_platform::Appearance;
-use qingjian_render::Mode;
+use qingjian_render::{Mode, StatusMode};
 
 /// 状态条一次要显示的内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7,8 +7,8 @@ pub struct StatusView {
     /// 英文模式（`false` 中文）。
     pub english: bool,
 
-    /// 开着大千注音：中文格显示「注」。
-    pub zhuyin: bool,
+    /// 模式格表示哪种状态。
+    pub status: StatusMode,
 
     /// 当前模式的全角标点开着（中英各记一份配置）；关着时格子显示 `,.` 画成灰的。
     pub full_width: bool,

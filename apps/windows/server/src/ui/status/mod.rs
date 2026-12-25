@@ -31,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Error, PCWSTR, Result, w};
 
 use qingjian_platform::{Appearance, monitor};
-use qingjian_render::StatusCell;
+use qingjian_render::{StatusCell, StatusMode};
 
 use self::cell::CellSpec;
 use self::foreground::ForegroundHook;
@@ -190,11 +190,11 @@ impl StatusBar {
         }
     }
 
-    /// 模式格的文字：中 / 英 / 越，中文开着大千注音时是「注」。总是一个字，切换时状态条长度不变。
+    /// 模式格的文字：中 / 英 / 越，中文开着大千注音时是「注」。总是一个字，切换时状态条长度不变；主题可以换字（`status_bar.labels`），系统绘制时不换。
     fn mode_text(view: &StatusView) -> String {
-        match view.mode.input.as_str() {
-            "中" if view.zhuyin => "注".to_owned(),
-            input => input.to_owned(),
+        match view.status {
+            StatusMode::Zhuyin => "注".to_owned(),
+            _ => view.mode.input.clone(),
         }
     }
 
@@ -210,7 +210,7 @@ impl StatusBar {
     /// 渲染器要的四格：模式（品牌色）、标点（生效时品牌色，否则灰）、符号面板（灰）、齿轮。
     fn status_cells(view: &StatusView) -> Vec<StatusCell> {
         vec![
-            StatusCell::text(Self::mode_text(view), true),
+            StatusCell::text(Self::mode_text(view), true).for_mode(view.status),
             StatusCell::text(Self::punctuation_text(view), view.full_width)
                 .sized_for(FULL_WIDTH_TEXT),
             StatusCell::text(PANEL_TEXT, false),

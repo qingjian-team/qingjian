@@ -28,10 +28,11 @@ use crate::theme::file::MaterialAppearance;
 
 use build::Builder;
 
+pub(crate) use build::is_condition;
 pub use hit::{HitRegion, HitTarget, PanelHit, PreeditHit};
 pub use menu::MenuStyle;
 pub use rendered::Rendered;
-pub use status::{RenderedStatus, StatusCell};
+pub use status::{RenderedStatus, StatusCell, StatusMode};
 
 /// 光学字号（点）：20 pt 以下 CoreText 给系统字体用的就是这一档。
 const OPTICAL_SIZE: f32 = 17.0;

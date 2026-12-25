@@ -185,6 +185,7 @@ use `when` so that only one of two texts appears, and `"bind": "mode.scheme"` fo
 ```
 
 - `mode.english`: English mode; `mode.traditional`: Traditional output; `mode.full_width`: full-width punctuation. A leading `!` means "not".
+- `when` takes one condition; `"a|b"` holds if either does. If both must hold, wrap the node in another `frame` and put one condition on each. An unknown condition is reported, with its place, when the theme is imported.
 - `mode.scheme` is the scheme name, such as 全拼, 小鹤双拼 or 五笔（86） + 全拼; in `when` it means "there is a scheme name".
 - These nodes go in the window's `children`; `children` has to be written out in full (writing only the new nodes replaces the original contents entirely), so copy one from a built-in theme's `theme.json` and edit it.
 
@@ -223,17 +224,30 @@ small arrows don't need to be enlarged, since the clickable area reaches a littl
 
 ## Floating status bar (Windows)
 
-The floating status bar at the bottom right of the screen on Windows can also be drawn by the theme, written the same way as the candidate window: write `root` under `status`, and use `repeat` bound to `cells` to lay out the cells one by one (currently four: Chinese/English, punctuation, symbol panel and the settings gear; clicking a cell toggles that item):
+The floating status bar on the Windows desktop is set under `status_bar`. Its first cell shows the language you're typing; to show different text, write `labels`:
+
+```json
+"status_bar": {
+  "labels": { "chinese": "CN", "english": "EN" }
+}
+```
+
+- You can set `chinese`, `english`, `vietnamese` and `zhuyin`; the ones you leave out show 中, 英, 越 and 注.
+- The cell is as wide as the widest of these texts, so the bar keeps its length when you switch.
+- Needs Qingjian 0.4.2 or later. `status_bar` used to be called `status` (and its file `status.json`); the old names still work, and themes that must also support earlier versions should use them.
+- When 渲染引擎 (Renderer) is set to system drawing, the bar isn't drawn by the theme and the text isn't replaced.
+
+You can also draw the whole bar yourself, written the same way as the candidate window: write `root` under `status_bar`, and use `repeat` bound to `cells` to lay out the cells one by one (currently four: Chinese/English, punctuation, symbol panel and the settings gear; clicking a cell toggles that item):
 
 ```json
 "components": {
-  "status-cell": { "type": "frame", "padding": [4, 8], "children": [
+  "status-cell": { "type": "frame", "padding": [4, 8, 4, 8], "children": [
     { "type": "text", "bind": "text", "font": "candidate",
       "color": { "if": "emphasized", "then": "@cloud", "else": "@gloss" } },
     { "type": "icon", "icon": "gear", "when": "gear", "size": 15, "color": "@gloss" }
   ] }
 },
-"status": {
+"status_bar": {
   "root": { "type": "frame", "fill": "@surface", "radius": 8, "children": [
     { "type": "frame", "width": 24, "height": 24, "fill": { "image": "images/sakura.svg" } },
     { "type": "repeat", "bind": "cells", "component": "status-cell" }
@@ -241,10 +255,10 @@ The floating status bar at the bottom right of the screen on Windows can also be
 }
 ```
 
-- Available in each cell: `text` (the cell's text), `emphasized` (the active mode, or full-width punctuation), `gear` (the settings gear cell), `first` / `last`.
+- Available in each cell: `text` (the cell's text, after `labels`), `emphasized` (the active mode, or full-width punctuation), `gear` (the settings gear cell), `first` / `last`.
 - The whole status bar can also use `mode.english` and the others from "Showing input status" to decide what to draw.
 - Decorations can sit between cells; clicking a decoration counts as the cell before it.
-- Without `root`, the status bar is drawn as usual, using only the colours and sizes in `status`. macOS has no floating status bar.
+- Without `root`, the status bar is drawn as usual, using only the colours and sizes in `status_bar`. macOS has no floating status bar.
 
 ## Transition animation
 

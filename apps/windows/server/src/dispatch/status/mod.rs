@@ -12,6 +12,7 @@ mod view;
 use qingjian_core::TraditionalVariant;
 use qingjian_platform::protocol::{IndicatorCommand, SessionId};
 use qingjian_platform::{Config, Scheme};
+use qingjian_render::StatusMode;
 
 pub use self::event::StatusEvent;
 pub use self::indicator_menu::IndicatorMenu;
@@ -202,13 +203,26 @@ impl Router {
         }
     }
 
+    /// 状态条模式格表示的状态。越南语与英文先看，注音只在中文时算。
+    fn status_mode(&self) -> StatusMode {
+        if self.vietnamese_mode {
+            StatusMode::Vietnamese
+        } else if self.english {
+            StatusMode::English
+        } else if self.config.scheme == Scheme::Zhuyin {
+            StatusMode::Zhuyin
+        } else {
+            StatusMode::Chinese
+        }
+    }
+
     /// 开着且青简在前台就显示，否则收起。热加载后也调一次。
     pub(super) fn reconcile_status(&mut self) {
         match self.ime_active.then_some(self.english) {
             Some(english) if self.config.status_enabled => {
                 self.status.show_status(StatusView {
                     english,
-                    zhuyin: self.config.scheme == Scheme::Zhuyin,
+                    status: self.status_mode(),
                     full_width: self.full_width_for(english),
                     appearance: self.config.appearance,
                     anchor: self.config.status_pos,

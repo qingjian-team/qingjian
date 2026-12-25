@@ -109,7 +109,7 @@
     }
   },
 
-  "status": {
+  "status_bar": {
     "radius": 14, "separator": "@divider",
     "effects": [{ "type": "drop-shadow", "y": 4, "blur": 14, "color": "#00000026" }]
   },

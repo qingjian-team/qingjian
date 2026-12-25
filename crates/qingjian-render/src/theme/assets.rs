@@ -269,7 +269,7 @@ pub(super) fn image_paths(file: &ThemeFile) -> Vec<String> {
     }
     collect(&file.windows.vertical, &mut paths);
     collect(&file.windows.horizontal, &mut paths);
-    if let Some(root) = &file.status.root {
+    if let Some(root) = &file.status_bar.root {
         collect(root, &mut paths);
     }
     let decorations = file.panel.decorations.nodes();
