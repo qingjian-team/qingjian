@@ -67,6 +67,7 @@ impl DownloadCenter {
             status,
             error,
             items,
+            contribute_url: index.contribute_url,
             installed,
             busy,
         }

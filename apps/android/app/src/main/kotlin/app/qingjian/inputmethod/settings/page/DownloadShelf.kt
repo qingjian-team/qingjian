@@ -7,6 +7,7 @@ import android.text.format.Formatter
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.core.store.AppUpdate
 import app.qingjian.inputmethod.settings.widget.DownloadRow
 import app.qingjian.inputmethod.settings.widget.DownloadRow.Trailing
 import app.qingjian.inputmethod.settings.widget.Notice
@@ -43,6 +44,9 @@ class DownloadShelf(
     private var status = "idle"
     private var error = ""
     private var items: List<Item> = emptyList()
+
+    /** 官网的词条投稿页；清单没给时为空，不显示入口。 */
+    private var contributeUrl = ""
     private val rows = mutableMapOf<String, DownloadRow>()
     private val handler = Handler(Looper.getMainLooper())
     private var polling = false
@@ -73,9 +77,15 @@ class DownloadShelf(
     fun groups(): List<View> {
         rows.clear()
         return listOf(
-            ui.group(activity.getString(R.string.section_download_dicts), rows(glossary = false)),
+            ui.group(activity.getString(R.string.section_download_dicts), rows(glossary = false) + contributeRow()),
             ui.group(activity.getString(R.string.section_download_glossaries), rows(glossary = true), activity.getString(R.string.download_glossaries_note)),
         )
+    }
+
+    private fun contributeRow(): List<View> {
+        val url = contributeUrl
+        if (url.isEmpty()) return emptyList()
+        return listOf(ui.link(R.string.dictionary_contribute, null, R.string.dictionary_contribute_note) { AppUpdate.openUrl(activity, url) })
     }
 
     private fun rows(glossary: Boolean): List<View> {
@@ -149,9 +159,10 @@ class DownloadShelf(
     /** 交请求、读回清单与进度：行没变就原地改，变了重画整页。返回还要不要接着问。 */
     private fun request(request: JSONObject): Boolean {
         val page = Native.downloads(userDir, request.toString())?.let(::JSONObject) ?: return false
-        val before = status to items.map { it.id }
+        val before = Triple(status, contributeUrl, items.map { it.id })
         status = page.optString("status", "idle")
         error = page.optString("error")
+        contributeUrl = if (page.isNull("contribute_url")) "" else page.getString("contribute_url")
         items = page.optJSONArray("items")?.let { array ->
             List(array.length()) { i ->
                 val item = array.getJSONObject(i)
@@ -164,7 +175,7 @@ class DownloadShelf(
             }
         } ?: emptyList()
         val installed = page.optJSONArray("installed")?.let { array -> List(array.length()) { array.getString(it) } } ?: emptyList()
-        if (before == (status to items.map { it.id }) && items.all { it.id in rows }) {
+        if (before == Triple(status, contributeUrl, items.map { it.id }) && items.all { it.id in rows }) {
             items.forEach { item -> rows[item.id]?.let { bind(it, item) } }
         } else {
             rebuild()

@@ -33,6 +33,7 @@ impl<T: Listing> RemoteIndex<T> {
             && T::prefer_cache(&items, &state.items)
         {
             state.items = items;
+            state.contribute_url = T::contribute_url(&bytes);
             state.fetched_at = std::fs::metadata(&path)
                 .and_then(|meta| meta.modified())
                 .ok();
@@ -84,6 +85,7 @@ impl<T: Listing> RemoteIndex<T> {
                             save_cache::<T>(path, &bytes);
                         }
                         slot.items = items;
+                        slot.contribute_url = T::contribute_url(&bytes);
                         slot.fetched_at = Some(SystemTime::now());
                         slot.status = Status::Fetched;
                     }

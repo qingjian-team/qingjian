@@ -39,7 +39,7 @@ pub fn words(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
 
     // 词库
     let dict_summary = installed_dicts_summary(page);
-    let dicts = vec![
+    let mut dicts = vec![
         SettingRow::new(tr("words.dicts"))
             .detail(tr("words.dicts_info"))
             .unsearchable()
@@ -53,6 +53,15 @@ pub fn words(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             .unsearchable()
             .build_link(ui, theme, "", Message::Page(PageId::MoreDicts))?,
     ];
+    // 词库清单给了官网的投稿页才有这一行
+    if let Some(url) = settings.dict_index.state().contribute_url {
+        dicts.push(
+            SettingRow::new(tr("words.contribute"))
+                .detail(tr("words.contribute_info"))
+                .unsearchable()
+                .build_link(ui, theme, "", Message::OpenLink(url))?,
+        );
+    }
     out.push(section_title(ui, theme, tr("page.dictionaries"))?);
     out.push(group(ui, theme, &dicts)?);
 

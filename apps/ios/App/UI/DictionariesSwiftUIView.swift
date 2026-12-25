@@ -42,6 +42,7 @@ struct DictionariesSwiftUIView: View {
         let items: [DownloadItem]
         let installed: [String]
         let busy: Bool
+        var contribute_url: String? = nil
     }
 
     @State private var dictPage = DictPage(domains: [], imported: [], message: "")
@@ -145,6 +146,11 @@ struct DictionariesSwiftUIView: View {
             }
 
             downloadSection(title: "可下载的词库", items: downloadableDicts, emptyHint: "暂无可下载的附加词库")
+            if let url = downloadPage.contribute_url.flatMap(URL.init(string:)) {
+                Section {
+                    Link("贡献词条", destination: url)
+                }
+            }
             downloadSection(title: "可下载的释义表", items: downloadableGlossaries, emptyHint: "暂无可下载的释义表")
 
             Section {
