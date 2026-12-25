@@ -120,6 +120,18 @@ impl Engine {
                     && !c.syllables.is_empty()
                     && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
+        let one_whole_syllable = query
+            .segmentations
+            .first()
+            .is_some_and(|best| best.syllables.len() == 1 && !best.last_is_partial());
+        if one_whole_syllable
+            && self.symbols.is_some()
+            && self.symbol_limit > 0
+            && self.aux_filter().is_none()
+            && !self.composition.single_chars()
+        {
+            ranking::insert_circled_number(&mut query.candidates.items);
+        }
         // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
         // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
         self.place_english(&mut query.candidates.items);

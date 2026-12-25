@@ -216,3 +216,206 @@
 奥米伽	ao mi ga	300
 欧每伽	ou mei ga	300
 伽马	ga ma	300
+单书名号	dan shu ming hao	300
+等于号	deng yu hao	300
+大于号	da yu hao	300
+小于号	xiao yu hao	300
+不等号	bu deng hao	300
+约等号	yue deng hao	300
+带圈一	dai quan yi	300
+带圈二	dai quan er	300
+带圈三	dai quan san	300
+带圈四	dai quan si	300
+带圈五	dai quan wu	300
+带圈六	dai quan liu	300
+带圈七	dai quan qi	300
+带圈八	dai quan ba	300
+带圈九	dai quan jiu	300
+带圈十	dai quan shi	300
+带圈十一	dai quan shi yi	300
+带圈十二	dai quan shi er	300
+带圈十三	dai quan shi san	300
+带圈十四	dai quan shi si	300
+带圈十五	dai quan shi wu	300
+带圈十六	dai quan shi liu	300
+带圈十七	dai quan shi qi	300
+带圈十八	dai quan shi ba	300
+带圈十九	dai quan shi jiu	300
+带圈二十	dai quan er shi	300
+序号一	xu hao yi	300
+序号二	xu hao er	300
+序号三	xu hao san	300
+序号四	xu hao si	300
+序号五	xu hao wu	300
+序号六	xu hao liu	300
+序号七	xu hao qi	300
+序号八	xu hao ba	300
+序号九	xu hao jiu	300
+序号十	xu hao shi	300
+序号十一	xu hao shi yi	300
+序号十二	xu hao shi er	300
+序号十三	xu hao shi san	300
+序号十四	xu hao shi si	300
+序号十五	xu hao shi wu	300
+序号十六	xu hao shi liu	300
+序号十七	xu hao shi qi	300
+序号十八	xu hao shi ba	300
+序号十九	xu hao shi jiu	300
+序号二十	xu hao er shi	300
+左引号	zuo yin hao	300
+右引号	you yin hao	300
+左书名号	zuo shu ming hao	300
+右书名号	you shu ming hao	300
+左括号	zuo kuo hao	300
+右括号	you kuo hao	300
+短横线	duan heng xian	300
+竖杠	shu gang	300
+与号	yu hao	300
+脱字符	tuo zi fu	300
+插入符	cha ru fu	300
+角分	jiao fen	300
+空心方头括号	kong xin fang tou kuo hao	300
+叠字符	die zi fu	300
+全等于	quan deng yu	300
+全等号	quan deng hao	300
+负正号	fu zheng hao	300
+不平行	bu ping xing	300
+点乘	dian cheng	300
+叉乘	cha cheng	300
+自然数集	zi ran shu ji	300
+整数集	zheng shu ji	300
+有理数集	you li shu ji	300
+复数集	fu shu ji	300
+直径符号	zhi jing fu hao	300
+循环箭头	xun huan jian tou	300
+来回箭头	lai hui jian tou	300
+四次方	si ci fang	300
+五次方	wu ci fang	300
+实心星	shi xin xing	300
+空心星	kong xin xing	300
+四角星	si jiao xing	300
+立方毫米	li fang hao mi	300
+项目符号	xiang mu fu hao	300
+实心菱形	shi xin ling xing	300
+空心菱形	kong xin ling xing	300
+实心方块	shi xin fang kuai	300
+空心方块	kong xin fang kuai	300
+空心三角	kong xin san jiao	300
+录音版权	lu yin ban quan	300
+大写锁定	da xie suo ding	300
+上档键	shang dang jian	300
+括号一	kuo hao yi	300
+括号二	kuo hao er	300
+括号三	kuo hao san	300
+括号四	kuo hao si	300
+括号五	kuo hao wu	300
+括号六	kuo hao liu	300
+括号七	kuo hao qi	300
+括号八	kuo hao ba	300
+括号九	kuo hao jiu	300
+括号十	kuo hao shi	300
+括号十一	kuo hao shi yi	300
+括号十二	kuo hao shi er	300
+括号十三	kuo hao shi san	300
+括号十四	kuo hao shi si	300
+括号十五	kuo hao shi wu	300
+括号十六	kuo hao shi liu	300
+括号十七	kuo hao shi qi	300
+括号十八	kuo hao shi ba	300
+括号十九	kuo hao shi jiu	300
+括号二十	kuo hao er shi	300
+实心圆圈一	shi xin yuan quan yi	300
+实心圆圈二	shi xin yuan quan er	300
+实心圆圈三	shi xin yuan quan san	300
+实心圆圈四	shi xin yuan quan si	300
+实心圆圈五	shi xin yuan quan wu	300
+实心圆圈六	shi xin yuan quan liu	300
+实心圆圈七	shi xin yuan quan qi	300
+实心圆圈八	shi xin yuan quan ba	300
+实心圆圈九	shi xin yuan quan jiu	300
+实心圆圈十	shi xin yuan quan shi	300
+罗马数字一	luo ma shu zi yi	300
+罗马数字二	luo ma shu zi er	300
+罗马数字三	luo ma shu zi san	300
+罗马数字四	luo ma shu zi si	300
+罗马数字五	luo ma shu zi wu	300
+罗马数字六	luo ma shu zi liu	300
+罗马数字七	luo ma shu zi qi	300
+罗马数字八	luo ma shu zi ba	300
+罗马数字九	luo ma shu zi jiu	300
+罗马数字十	luo ma shu zi shi	300
+罗马数字十一	luo ma shu zi shi yi	300
+罗马数字十二	luo ma shu zi shi er	300
+上标零	shang biao ling	300
+上标一	shang biao yi	300
+上标二	shang biao er	300
+上标三	shang biao san	300
+上标四	shang biao si	300
+上标五	shang biao wu	300
+上标六	shang biao liu	300
+上标七	shang biao qi	300
+上标八	shang biao ba	300
+上标九	shang biao jiu	300
+下标零	xia biao ling	300
+下标一	xia biao yi	300
+下标二	xia biao er	300
+下标三	xia biao san	300
+下标四	xia biao si	300
+下标五	xia biao wu	300
+下标六	xia biao liu	300
+下标七	xia biao qi	300
+下标八	xia biao ba	300
+下标九	xia biao jiu	300
+乾卦	qian gua	300
+兑卦	dui gua	300
+离卦	li gua	300
+震卦	zhen gua	300
+巽卦	xun gua	300
+坎卦	kan gua	300
+艮卦	gen gua	300
+坤卦	kun gua	300
+竖省略号	shu sheng lve hao	300
+居中省略号	ju zhong sheng lve hao	300
+倒感叹号	dao gan tan hao	300
+双感叹号	shuang gan tan hao	300
+倒问号	dao wen hao	300
+双问号	shuang wen hao	300
+问叹号	wen tan hao	300
+上划线	shang hua xian	300
+双竖线	shuang shu xian	300
+度分秒	du fen miao	300
+叉积	cha ji	300
+向量积	xiang liang ji	300
+张量积	zhang liang ji	300
+直和	zhi he	300
+同或	tong huo	300
+阶乘	jie cheng	300
+绝对值	jue dui zhi	300
+包含于	bao han yu	300
+不包含于	bu bao han yu	300
+真包含于	zhen bao han yu	300
+曲面积分	qu mian ji fen	300
+哈密顿算子	ha mi dun suan zi	300
+拉普拉斯算子	la pu la si suan zi	300
+普朗克常数	pu lang ke chang shu	300
+约化普朗克常数	yue hua pu lang ke chang shu	300
+章节号	zhang jie hao	300
+段落符	duan luo fu	300
+空格符	kong ge fu	300
+换行符	huan hang fu	300
+制表键	zhi biao jian	300
+退出键	tui chu jian	300
+向左箭头	xiang zuo jian tou	300
+向右箭头	xiang you jian tou	300
+向上箭头	xiang shang jian tou	300
+向下箭头	xiang xia jian tou	300
+实心箭头	shi xin jian tou	300
+空心箭头	kong xin jian tou	300
+微法符号	wei fa fu hao	300
+纳法符号	na fa fu hao	300
+皮法符号	pi fa fu hao	300
+微安符号	wei an fu hao	300
+千伏符号	qian fu fu hao	300
+千欧符号	qian ou fu hao	300
+兆欧符号	zhao ou fu hao	300
+微升符号	wei sheng fu hao	300
