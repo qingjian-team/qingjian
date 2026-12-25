@@ -123,6 +123,7 @@ impl DownloadCenter {
     pub(in crate::host::store) fn installed_path(&self, entry: &DictEntry) -> PathBuf {
         match entry.target().install {
             Install::Qjz { dest, .. }
+            | Install::File { dest }
             | Install::Archive {
                 install_dir: dest, ..
             } => self.dir.join(dest),
