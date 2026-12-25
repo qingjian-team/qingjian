@@ -38,7 +38,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 **排序与分段**（`ranking/`）
 
 - 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数；整句前台展示数按音节长度由 `sentence_display_limit` 递减（1–2 音节 1 条、3–4 音节 3 条、5 音节及以上 2 条），
-  截断后再由 `keep_single_char_on_first_page` 保证单字进第一页。静态整句备选按纯静态分差裁剪；未配对的个人单字 n-gram 拼句不压过静态明显占优的主词库整词，退至次位后在选词重排中按与词库词相同尺度比较。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
+  截断后再由 `keep_single_char_on_first_page` 保证单字进第一页。静态整句备选按纯静态分差裁剪；未配对的个人单字 n-gram 拼句不压过静态明显占优的主词库整词，退至次位后在选词重排中按与词库词相同尺度比较。全拼音节都打完整而没有原样整词时，拆开音节读出的部分前缀（`yanpai` → 议案）与有整词时一样排到首音节的头一批单字之后，也不继承短键下的选词记录；没有可靠的原样多字前缀时，与整串只差一次编辑的主词库词留至多 `UNWORDED_SPLIT_PREFIX_FALLBACK` 条在单字前兜底。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
 - 候选条数上限 `MAX_CANDIDATES` 不砍盖住整段输入、读音正好的单字（`Scored::is_whole_char`，经 `ranking::rank_keeping`）：同音字最多的音节超过上限，要能翻到底。没打完的音节、模糊音与敲错变体照常截断；
   九宫格只在拼音列把字母都定下来之后才这样，没定时几个音节的同音字加起来太多。
 - 手机键盘（`qingjian-mobile`）留着整份候选，一次只画、只标译文一批（`MAX_CANDIDATES` 60 条，每批都要量字宽），展开网格里按批翻；界面下标到整份候选的换算只在 `session/input/batches.rs`。
