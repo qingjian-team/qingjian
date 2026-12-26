@@ -126,6 +126,7 @@ impl Engine {
                 aux: None,
                 syllable_aux: syl_aux,
                 held: String::new(),
+                swatch: None,
                 timings: Timings {
                     parse: start.elapsed(),
                     lookup: Duration::ZERO,
@@ -594,6 +595,7 @@ impl Engine {
             aux: None,
             syllable_aux,
             held: String::new(),
+            swatch: None,
             timings: Timings {
                 parse,
                 lookup,

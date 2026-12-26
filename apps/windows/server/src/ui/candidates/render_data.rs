@@ -177,6 +177,7 @@ impl RenderData {
             mode: self.mode.clone(),
             reversed: false,
             keep_annotation_line: self.keep_annotation_line,
+            swatch: self.swatch,
         }
     }
 }

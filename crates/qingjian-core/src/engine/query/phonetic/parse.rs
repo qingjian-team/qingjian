@@ -196,6 +196,7 @@ impl Engine {
                     aux: None,
                     syllable_aux: Vec::new(),
                     held: String::new(),
+                    swatch: None,
                     timings: Timings {
                         parse: start.elapsed(),
                         lookup: Duration::ZERO,

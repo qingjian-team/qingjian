@@ -149,18 +149,13 @@ pub struct Query {
 
     /// 同一段拼音里前面选好、还没上屏的词（见 [`crate::Engine::take_held`]），显示在拼音前面。
     pub held: String,
+
+    /// `vcol` 查询的颜色（sRGB 分量与不透明度，各 0–255），给渲染器画预览色块。
+    /// 别的查询一律是 `None`：不从候选文字反推，免得自定义短语「#bad」也冒出个色块。
+    pub swatch: Option<[u8; 4]>,
 }
 
 impl Query {
-    /// `vcol` 的色块：首选候选是 `#rrggbb` / `#rrggbbaa` 时给出它的颜色，别的查询给 `None`。
-    ///
-    /// 不新增字段是因为 [`Query`] 有八处字面量；从首选候选反推既不用改结构，
-    /// 也不会在别处忘了填。
-    pub fn swatch(&self) -> Option<(u8, u8, u8, u8)> {
-        let text = self.candidates.items.first()?.text.trim();
-        crate::shortcut::color::swatch(text)
-    }
-
     /// 无法解析为拼音但精确匹配自定义短语时，保留原始输入和光标。
     pub(super) fn custom_only(
         text: &str,
