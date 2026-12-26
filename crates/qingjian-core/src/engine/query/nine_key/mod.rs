@@ -160,6 +160,7 @@ impl Engine {
             held: String::new(),
             aux: None,
             syllable_aux: Vec::new(),
+            swatch: None,
             timings: Timings {
                 parse,
                 lookup,

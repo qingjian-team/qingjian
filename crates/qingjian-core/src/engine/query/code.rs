@@ -191,6 +191,7 @@ impl Engine {
             aux: None,
             syllable_aux: Vec::new(),
             held: String::new(),
+            swatch: None,
             timings: Timings {
                 parse,
                 lookup,

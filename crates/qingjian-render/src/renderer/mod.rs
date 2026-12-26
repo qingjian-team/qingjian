@@ -11,6 +11,7 @@ mod menu;
 mod panel;
 mod rendered;
 mod status;
+mod swatch;
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -58,6 +59,9 @@ pub struct Renderer {
 
     /// 上一帧要垫的材质，动画帧照抄。
     material: Option<MaterialBacking>,
+
+    /// 上一帧的预览色块（颜色 + 主题面板圆角），动画帧照抄。
+    swatch: Option<([u8; 4], f32)>,
 }
 
 impl Renderer {
@@ -71,6 +75,7 @@ impl Renderer {
             material_support: false,
             material_corner: None,
             material: None,
+            swatch: None,
         }
     }
 
@@ -195,9 +200,16 @@ impl Renderer {
         let painted = self
             .stage
             .present(scene, root, content, layout as u64, scale, now)?;
-        Ok(Rendered::new(painted, self.hits.clone())
+        self.swatch = frame
+            .swatch
+            .map(|color| (color, theme.panel_corners().radius));
+        let mut rendered = Rendered::new(painted, self.hits.clone())
             .with_material(self.material)
-            .with_preedit(self.preedit.clone()))
+            .with_preedit(self.preedit.clone());
+        if let Some((color, corner)) = self.swatch {
+            swatch::paint(&mut rendered, color, corner);
+        }
+        Ok(rendered)
     }
 
     /// 跟随系统的「减少动态效果」：开着时过渡直接跳到终点。
@@ -219,9 +231,13 @@ impl Renderer {
     pub fn tick_at(&mut self, now: Instant) -> Result<Option<Rendered>, RenderError> {
         let painted = self.stage.tick_at(now)?;
         Ok(painted.map(|painted| {
-            Rendered::new(painted, self.hits.clone())
+            let mut rendered = Rendered::new(painted, self.hits.clone())
                 .with_material(self.material)
-                .with_preedit(self.preedit.clone())
+                .with_preedit(self.preedit.clone());
+            if let Some((color, corner)) = self.swatch {
+                swatch::paint(&mut rendered, color, corner);
+            }
+            rendered
         }))
     }
 

@@ -149,6 +149,10 @@ pub struct Query {
 
     /// 同一段拼音里前面选好、还没上屏的词（见 [`crate::Engine::take_held`]），显示在拼音前面。
     pub held: String,
+
+    /// `vcol` 查询的颜色（sRGB 分量与不透明度，各 0–255），给渲染器画预览色块。
+    /// 别的查询一律是 `None`：不从候选文字反推，免得自定义短语「#bad」也冒出个色块。
+    pub swatch: Option<[u8; 4]>,
 }
 
 impl Query {

@@ -165,6 +165,7 @@ pub fn corrected_japanese() -> Frame {
         column_ems: Vec::new(),
         reversed: false,
         keep_annotation_line: false,
+        swatch: None,
     }
 }
 
@@ -187,6 +188,7 @@ pub fn probe() -> Frame {
         column_ems: Vec::new(),
         reversed: false,
         keep_annotation_line: false,
+        swatch: None,
     }
 }
 
@@ -239,6 +241,7 @@ pub fn aux_code() -> Frame {
         column_ems: Vec::new(),
         reversed: false,
         keep_annotation_line: false,
+        swatch: None,
     }
 }
 
@@ -273,6 +276,7 @@ pub fn short() -> Frame {
         column_ems: Vec::new(),
         reversed: false,
         keep_annotation_line: false,
+        swatch: None,
     }
 }
 
@@ -322,5 +326,6 @@ pub fn matrix() -> Frame {
         column_ems: vec![1.0; 5],
         reversed: false,
         keep_annotation_line: false,
+        swatch: None,
     }
 }

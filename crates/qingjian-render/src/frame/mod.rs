@@ -51,6 +51,10 @@ pub struct Frame {
 
     /// 开启译文显示时横排固定预留译文行高度，避免有译文与无译文的候选切换时窗口高度来回跳动。
     pub keep_annotation_line: bool,
+
+    /// `vcol` 查询的预览色（sRGB 分量与不透明度，各 0–255），由引擎按查询类型给出；
+    /// 别的查询为 `None`。渲染器把它画在候选窗内容区右上角。
+    pub swatch: Option<[u8; 4]>,
 }
 
 impl Frame {
