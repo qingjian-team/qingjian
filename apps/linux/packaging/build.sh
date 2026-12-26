@@ -21,21 +21,24 @@ for format in "${formats[@]}"; do
 done
 command -v docker >/dev/null || { echo '要 docker' >&2; exit 1; }
 
-# 版本：Server 的 Cargo.toml 是 0.1.0-dev 这种；开发版接上 git 短哈希，发行格式各有各的写法
+# 版本：Server 的 Cargo.toml 是 0.1.0-dev 或 0.1.0-beta.1 这种；发行格式各有各的写法，都要排在同号正式版之前
 cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/apps/linux/server/Cargo.toml" | head -1)
 upstream=${cargo_version%%-*}
 git_rev=$(git -C "$root" rev-parse --short HEAD)
 if [[ "$cargo_version" == *-dev ]]; then
   deb_version="${upstream}~dev+git${git_rev}"   # ~ 排在正式版之前
   rpm_release="0.dev.git${git_rev}"
+elif [[ "$cargo_version" == *-* ]]; then
+  deb_version="${upstream}~${cargo_version#*-}"
+  rpm_release="0.${cargo_version#*-}"
 else
   deb_version="$upstream"
   rpm_release=1
 fi
 # 发版附件的文件名照全平台的 qingjian-<版本>-<平台>-<cpu>.<扩展名>（docs/notes/release.md），
-# 包里的包名与版本仍照各发行格式；开发版的版本接 7 位短哈希，与 tar.gz、AppImage 一致
+# 包里的包名与版本仍照各发行格式；开发版与测试版的版本接 7 位短哈希，与 tar.gz、AppImage 一致
 file_version=$cargo_version
-if [[ "$cargo_version" == *-dev ]]; then
+if [[ "$cargo_version" == *-* ]]; then
   file_version+="-$(git -C "$root" rev-parse --short=7 HEAD)"
   git -C "$root" diff --quiet HEAD || file_version+='+'
 fi

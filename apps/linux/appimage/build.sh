@@ -51,7 +51,7 @@ fi
 command -v docker >/dev/null || { echo '要 docker' >&2; exit 1; }
 cd "$root"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/linux/server/Cargo.toml | head -1)
-if [[ "$version" == *-dev ]]; then
+if [[ "$version" == *-* ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
 fi
