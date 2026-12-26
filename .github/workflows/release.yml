@@ -1,5 +1,7 @@
 # 推 v<版本> 标签发四个平台（共用一个 GitHub Release）；单平台补丁推 macos-v / windows-v / linux-v / android-v<版本>，只打那一个平台。
 # 版本号读各平台壳：macOS apps/macos/Cargo.toml、Windows apps/windows/server/Cargo.toml、Linux apps/linux/server/Cargo.toml、Android apps/android/core/Cargo.toml，要打的平台都得与标签一致。
+# 测试版推 v<版本>-beta.<N>（单平台同样加前缀），必须是带说明的标签：git tag -a v0.4.3-beta.1 -m '这次重点试什么'。
+# 仓库里的版本号停在 <版本>-dev 不用改，各平台 job 用 stamp_version.py 临时写进去；说明取标签的说明加提交列表，不写 CHANGELOG。
 # 流程：prepare 核对版本、建草稿 Release → 各平台 job 并行打包，把安装包与摘要 / 构建信息片段传到草稿上
 # → publish 合并片段、转正、生成并签名 releases.json、触发官网构建。任何平台失败都停在草稿，不会发出缺平台的版本。
 # 流程见 docs/notes/release.md。macOS 的签名与公证必须，下面七个 Secrets 缺一个门禁就失败；
@@ -23,7 +25,7 @@
 #   QINGJIAN_WEB_TOKEN           fine-grained PAT，对 qingjian-team/qingjian-web 有 Contents: read and write
 #                                （官网由 Cloudflare 按仓库提交自动构建，tools/release/bump-website.sh 往那边推一个小提交）
 #
-# 门禁：版本号与标签一致且不带 -dev；标签指向的提交必须在 main 上（防止从没合并的分支或手滑的本地提交发版）。
+# 门禁：版本号与标签一致且不带 -dev（测试版对的是 <版本>-dev，另要求那个提交的 ci.yml 已通过）；标签指向的提交必须在 main 上（防止从没合并的分支或手滑的本地提交发版）。
 # Secrets 不放 workflow 顶层 env，只注入真正用它的那一步；有没有配由第一步算成输出（secrets 不能直接写在 if 里）。
 # actions 钉到 commit（注释是对应标签），Dependabot 每周更新；随包的语言模型与含章·通变按 tools/release/models.lock、词库按 dicts.lock 从模型仓库与词库仓库下载并核对哈希，模型摘要记进 build-info.json。
 name: release
@@ -40,8 +42,12 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: write
+      # 测试版要查这个提交的 ci.yml 结果
+      actions: read
     outputs:
       version: ${{ steps.gate.outputs.version }}
+      beta: ${{ steps.gate.outputs.beta }}
+      file_version: ${{ steps.gate.outputs.file_version }}
       macos: ${{ steps.gate.outputs.macos }}
       windows: ${{ steps.gate.outputs.windows }}
       linux: ${{ steps.gate.outputs.linux }}
@@ -55,6 +61,7 @@ jobs:
       - name: Check versions match tag and tag is on main
         id: gate
         env:
+          GH_TOKEN: ${{ github.token }}
           INDEX_KEY_SET: ${{ secrets.QINGJIAN_INDEX_SIGNING_KEY != '' }}
           MAC_SIGNING_SET: ${{ secrets.QINGJIAN_CERT_P12 != '' && secrets.QINGJIAN_CERT_PASSWORD != '' && secrets.QINGJIAN_SIGN_IDENTITY != '' && secrets.QINGJIAN_INSTALLER_IDENTITY != '' && secrets.QINGJIAN_NOTARY_KEY != '' && secrets.QINGJIAN_NOTARY_KEY_ID != '' && secrets.QINGJIAN_NOTARY_ISSUER != '' }}
         run: |
@@ -70,6 +77,16 @@ jobs:
             echo "macOS 签名与公证的七个 Secrets 没配齐：没签名的包会被系统拦下，已装的用户升级后辅助功能授权也会失效（docs/notes/release.md「签名与公证」）" >&2
             exit 1
           fi
+          # EXPECTED 是仓库里该写的版本号；安装包文件名里测试版接短哈希，与打包脚本一致
+          BETA=false; EXPECTED="$VERSION"; FILE_VERSION="$VERSION"
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
+            BETA=true
+            EXPECTED="${VERSION%%-*}-dev"
+            FILE_VERSION="$VERSION-$(git rev-parse --short=7 HEAD)"
+          elif [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$GITHUB_REF_NAME 的版本号不对：正式版写 0.4.3，测试版写 0.4.3-beta.1" >&2
+            exit 1
+          fi
           # 每个平台随包、会读自己版本号的程序都要核：设置程序带 -dev 会自称本地开发版、拒绝检查更新（#1123）
           declare -A MANIFESTS=(
             [macos]="apps/macos/Cargo.toml apps/settings/Cargo.toml"
@@ -80,22 +97,30 @@ jobs:
           for platform in $PLATFORMS; do
             for manifest in ${MANIFESTS[$platform]}; do
               found="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)"
-              if [[ "$found" != "$VERSION" ]]; then
-                echo "$manifest 是 $found，标签是 $GITHUB_REF_NAME，先改版本号再打标签（docs/notes/release.md 第 1 步）" >&2
+              if [[ "$found" != "$EXPECTED" ]]; then
+                echo "$manifest 是 $found，标签 $GITHUB_REF_NAME 要求它是 $EXPECTED（docs/notes/release.md）" >&2
                 exit 1
               fi
             done
           done
-          if [[ "$VERSION" == *-dev ]]; then
-            echo "$VERSION 还是开发版号，发版提交要先去掉 -dev（docs/notes/release.md）" >&2
-            exit 1
-          fi
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "标签 $GITHUB_REF_NAME 指向的提交 $GITHUB_SHA 不在 main 上，先合并再发" >&2
             exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$BETA" == "true" ]]; then
+            COMMIT="$(git rev-parse HEAD)"
+            CI="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&branch=main&event=push" --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')"
+            if [[ "$CI" != "completed success" ]]; then
+              echo "$COMMIT 在 main 上的 CI 没有通过（$CI）：还在跑就等它跑完，再重跑这个 job" >&2
+              exit 1
+            fi
+          fi
+          {
+            echo "version=$VERSION"
+            echo "beta=$BETA"
+            echo "file_version=$FILE_VERSION"
+          } >> "$GITHUB_OUTPUT"
           for platform in macos windows linux android; do
             [[ " $PLATFORMS " == *" $platform "* ]] && on=true || on=false
             echo "$platform=$on" >> "$GITHUB_OUTPUT"
@@ -105,12 +130,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.gate.outputs.version }}
+          BETA: ${{ steps.gate.outputs.beta }}
           WINDOWS: ${{ steps.gate.outputs.windows }}
           LINUX: ${{ steps.gate.outputs.linux }}
           ANDROID: ${{ steps.gate.outputs.android }}
         run: |
           NOTES="$RUNNER_TEMP/notes.md"
-          python3 tools/release/releases_json.py --notes-for "$VERSION" > "$NOTES"
+          if [[ "$BETA" == "true" ]]; then
+            # checkout 会把附注标签换成直接指向提交的，说明就没了，重新取一次
+            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            tools/release/beta-notes.sh highlights "$GITHUB_REF_NAME" > "$NOTES"
+          else
+            python3 tools/release/releases_json.py --notes-for "$VERSION" > "$NOTES"
+          fi
           if [[ "$WINDOWS" == "true" ]]; then
             printf '\n> Windows：这一版没有代码签名：安装时 SmartScreen 拦截请点「更多信息 → 仍要运行」；任务栏搜索、「设置」等系统应用里候选窗口可能被遮挡。\n' >> "$NOTES"
           fi
@@ -119,6 +151,9 @@ jobs:
           fi
           if [[ "$ANDROID" == "true" ]]; then
             printf '\n> Android：预览版，功能比桌面版少；APK 只支持 arm64、Android 8.0 及以上，下载后在手机上安装，系统可能要你允许「安装未知应用」。\n' >> "$NOTES"
+          fi
+          if [[ "$BETA" == "true" ]]; then
+            tools/release/beta-notes.sh commits "$GITHUB_REF_NAME" >> "$NOTES"
           fi
           case "$GITHUB_REF_NAME" in
             macos-v*) TITLE="青简 macOS $VERSION" ;;
@@ -193,6 +228,10 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8"
           echo "QINGJIAN_NOTARY_PROFILE=qingjian" >> "$GITHUB_ENV"
 
+      - name: Stamp beta version
+        if: needs.prepare.outputs.beta == 'true'
+        run: python3 tools/release/stamp_version.py "$VERSION"
+
       - name: Build pkg (arm64)
         run: QINGJIAN_TARGET=aarch64-apple-darwin apps/macos/scripts/bundle.sh --pkg
 
@@ -255,6 +294,10 @@ jobs:
           Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait
           & "${env:ProgramFiles}\Inno Setup 7\ISCC.exe" --version
 
+      - name: Stamp beta version
+        if: needs.prepare.outputs.beta == 'true'
+        run: python tools/release/stamp_version.py "$VERSION"
+
       - name: Build installer
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File apps\windows\installer\build.ps1
@@ -288,6 +331,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: tools/release/data-fetch.sh --platform linux
+
+      - name: Stamp beta version
+        if: needs.prepare.outputs.beta == 'true'
+        run: python3 tools/release/stamp_version.py "$VERSION"
 
       - name: Build deb and rpm
         run: apps/linux/packaging/build.sh deb rpm
@@ -325,6 +372,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: tools/release/data-fetch.sh --platform linux
+
+      - name: Stamp beta version
+        if: needs.prepare.outputs.beta == 'true'
+        run: python3 tools/release/stamp_version.py "$VERSION"
 
       - name: Build AppImage
         run: apps/linux/appimage/build.sh
@@ -384,8 +435,13 @@ jobs:
           tools/release/data-fetch.sh --platform android
           ls -la data/generated
 
+      - name: Stamp beta version
+        if: needs.prepare.outputs.beta == 'true'
+        run: python3 tools/release/stamp_version.py "$VERSION"
+
       - name: Build signed APK
         env:
+          FILE_VERSION: ${{ needs.prepare.outputs.file_version }}
           KEYSTORE_BASE64: ${{ secrets.QINGJIAN_ANDROID_KEYSTORE }}
           QINGJIAN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.QINGJIAN_ANDROID_KEYSTORE_PASSWORD }}
           QINGJIAN_ANDROID_KEY_ALIAS: ${{ secrets.QINGJIAN_ANDROID_KEY_ALIAS }}
@@ -400,7 +456,7 @@ jobs:
           (cd apps/android && ./gradlew assembleRelease --no-daemon --console=plain)
           rm -f "$QINGJIAN_ANDROID_KEYSTORE"
           mkdir -p target/android-package
-          cp apps/android/app/build/outputs/apk/release/app-release.apk "target/android-package/qingjian-$VERSION-android-arm64.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "target/android-package/qingjian-$FILE_VERSION-android-arm64.apk"
 
       - name: Verify APK signature
         run: |

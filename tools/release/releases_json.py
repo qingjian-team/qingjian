@@ -25,7 +25,8 @@ CHANGELOG.md 的格式（一个版本一节，日期与发布渠道写在标题�
 --notes-for 与 --check 会对不合约定的写法打警告，不拦发版。
 
 渠道只能是 alpha / beta / rc / stable，是**更新渠道**：定期发的版本标 stable，中间放给测试者的版本标 alpha / beta / rc，
-版本号带对应的预发布后缀（`0.1.4-beta.1`）。api-json 是 `gh api repos/<repo>/releases --paginate` 的输出（数组）。
+版本号带对应的预发布后缀（`0.1.4-beta.1`）。CHANGELOG 里没有的测试版，更新日志取 GitHub Release 说明里第一个标题之前的条目，
+渠道取版本号后缀（见 beta-notes.sh）。latest 是最新的正式版。api-json 是 `gh api repos/<repo>/releases --paginate` 的输出（数组）。
 只取 tag 形如 [平台-]v<版本> 的非草稿发布（平台前缀可选：macos- / windows- / linux- / android-，各平台壳版本号独立），安装包按文件名识别平台与架构，其他附件（SHA256SUMS、build-info.json、releases.json 本身）不列。
 meta-dir 下每个 tag 一个目录，放那次发布的 SHA256SUMS（每个包的 sha256）与 build-info.json（提交哈希、构建时间、工具链），
 没有就对应字段留空。输出结构与官网 src/lib/releases.ts 的 Release / Asset 类型对应：
@@ -155,8 +156,9 @@ def lint(version: str, entry: dict) -> list[str]:
 def semver_key(version: str) -> tuple:
     core, _, pre = version.partition("-")
     nums = tuple(int(x) for x in core.split("."))
-    # 带预发布后缀的排在同号正式版前面
-    return (*nums, 0 if pre else 1, pre)
+    # 带预发布后缀的排在同号正式版前面；后缀里的序号按数值比（beta.2 < beta.10）
+    parts = tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.split(".")) if pre else ()
+    return (*nums, 0 if pre else 1, parts)
 
 
 def classify(name: str) -> tuple[str, str, str, int] | None:
@@ -197,6 +199,18 @@ def read_meta(meta_dir: Path | None, tag: str) -> tuple[dict[str, str], dict]:
     return sums, info
 
 
+def log_from_release(version: str, item: dict) -> dict:
+    """CHANGELOG 里没有的测试版：从 GitHub Release 的说明里取日期、渠道与条目。"""
+    notes = []
+    for line in (item.get("body") or "").splitlines():
+        if line.startswith("#"):
+            break
+        if line.startswith("- "):
+            notes.append(line[2:].strip())
+    channel = version.partition("-")[2].split(".")[0]
+    return {"date": item.get("published_at", "")[:10], "channel": channel, "notes": notes, "mirrors": []}
+
+
 def build(changelog: dict[str, dict], api: list[dict], repo: str, meta_dir: Path | None) -> dict:
     releases = []
     for item in api:
@@ -207,7 +221,9 @@ def build(changelog: dict[str, dict], api: list[dict], repo: str, meta_dir: Path
             continue
         version = m.group(1)
         log = changelog.get(version)
-        if log is None:
+        if log is None and version.partition("-")[2].split(".")[0] in CHANNELS:
+            log = log_from_release(version, item)
+        elif log is None:
             print(f"警告：CHANGELOG 里没有 {version}，更新日志留空", file=sys.stderr)
             log = {"date": item.get("published_at", "")[:10], "channel": "beta", "notes": [], "mirrors": []}
         sums, info = read_meta(meta_dir, item["tag_name"])
@@ -240,11 +256,12 @@ def build(changelog: dict[str, dict], api: list[dict], repo: str, meta_dir: Path
             "assets": assets,
         })
     releases.sort(key=lambda r: semver_key(r["version"]), reverse=True)
+    latest = next((r for r in releases if r["channel"] == "stable"), releases[0] if releases else None)
     return {
         "schema_version": SCHEMA_VERSION,
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "repository": repo,
-        "latest": releases[0]["version"] if releases else None,
+        "latest": latest["version"] if latest else None,
         "releases": releases,
     }
 
