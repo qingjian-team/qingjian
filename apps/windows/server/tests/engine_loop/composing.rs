@@ -399,3 +399,31 @@ fn space_on_an_email_address_commits_it_without_the_space() {
     assert_eq!(commit.as_deref(), Some("qingjian@qq.com"));
     assert!(after.is_empty());
 }
+/// v 模式里数字属于算式，选候选改用 Ctrl + 数字：`v1+2` 之后按 Ctrl+2 上屏第二格，
+/// 不按 Ctrl 的数字照旧进算式。
+#[test]
+fn ctrl_digit_selects_candidates_in_expression_mode() {
+    let mut router = router_with(RouterConfig::default());
+    type_letters(&mut router, "v1+2");
+    let (_, _, frame) = press(&mut router, punct(' '));
+    assert_eq!(preedit(&frame), "");
+
+    type_letters(&mut router, "v1+2");
+    let ctrl = KeyModifiers {
+        ctrl: true,
+        ..KeyModifiers::default()
+    };
+    let (outcome, commit, _) = press(&mut router, KeyEvent::new(0x32, Some('2'), ctrl));
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(commit.as_deref(), Some("1+2=3"));
+}
+
+/// 不按 Ctrl 的数字仍然进算式，不会去选候选。
+#[test]
+fn plain_digits_stay_in_the_expression() {
+    let mut router = router_with(RouterConfig::default());
+    type_letters(&mut router, "v1");
+    let (outcome, commit, frame) = press(&mut router, punct('2'));
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert_eq!(preedit(&frame), "v12");
+}
