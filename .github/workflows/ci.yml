@@ -295,6 +295,10 @@ jobs:
         with:
           toolchain: 1.100.0
 
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux-22_04
+
       # install.sh 在 22.04 上装的就是这两个包（见它的 cargo_args），所以先按原样编一遍：
       # 这是「用户装得上」那道关，比跑测试更接近发版路径。
       - name: Build (what install.sh builds)
