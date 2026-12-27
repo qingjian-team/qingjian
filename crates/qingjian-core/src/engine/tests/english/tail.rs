@@ -361,6 +361,31 @@ fn english_tail_keeps_plain_word_fallback_and_yields_once_chosen() {
     assert_eq!(all[0], "奶龙", "{all:?}");
 }
 
+/// 拼出来的短整句没有词典条目，改选过一次后同样按拼音读，不再被高频英文尾段截断。
+#[test]
+fn chosen_short_sentence_overrides_the_english_tail_on_next_input() {
+    const DICT: &str = "的\tde\t10000000\n看\tkan\t500000\n剧\tju\t100\n呢\tne\t1000\n";
+    let words = WordList::parse("June\tjune\t6500\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_english(words)
+        .with_learner(Box::new(WordLearner::default()));
+
+    engine.set_input("kanjune");
+    let items = engine.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "看June");
+    assert_eq!(items[1].text, "看剧呢");
+    assert_eq!(items[1].kind, CandidateKind::Sentence);
+    engine.commit(&items[1]);
+    engine.note_passthrough('\n');
+
+    engine.set_input("kanjune");
+    assert_eq!(texts_of(&engine)[0], "看剧呢");
+
+    // 只认这一串键：别的句子照旧比分
+    engine.set_input("kankanjune");
+    assert_eq!(texts_of(&engine)[0], "看看June");
+}
+
 /// 逐字选出自造词（主词库里原本没有）后，下次打完整拼音不再被高频英文尾段截断。
 #[test]
 fn split_picked_user_word_overrides_english_tail_on_next_input() {

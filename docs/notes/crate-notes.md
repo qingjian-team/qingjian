@@ -94,7 +94,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 英文词位置：`[general] chinese_first`（缺省关，回放定的）关着时拼音不像话的输入英文排第一，开着时排第二；`english_in_chinese = false` 时英文既不进候选也不参与句尾分词（#766）。
   条数与位次：`english_max_in_chinese`（1–4）、`english_min_position`（1–9）。
 - 句末英文（`EnglishTail`）与句首英文（`EnglishHead`）全拼、双拼都支持；头段自己能读成拼音的不切，双拼下尾段能完整解成双拼的不切。
-  整段命中用户自造词或在这串键下选过中文词时（`has_chosen_plain_word`）让位给拼音读法。
+  整段命中用户自造词，或在这串键（全拼、简拼都算）下选过中文（词与短整句都算）时（`has_chosen_plain_word`）让位给拼音读法。
 - 混输与纯中文路径比较时统一扣残缺音节省略代价（`plain_partial_omission_penalty`）：纯中文路径每省略一个未拼全的音节都按固定代价折算，不设英文长度门槛；两字母缩写白名单与展示大小写解耦，且在纯双声母结尾边界收紧，免得简拼被误当英文尾。
   全拼与 `shift_letter = "compose"` 时按 Shift 打出的大小写会保留到混输候选。
 - 全拼的句末英文词若至少四个字母，或为随包词表里的全大写缩写，会与整段纠错按静态分比较（纠错额外扣一次编辑代价）。
