@@ -84,3 +84,27 @@ fn words_unknown_to_the_model_do_not_block_typo_corrections() {
     let mut engine = Engine::new(Dictionary::parse(base).unwrap());
     assert_eq!(first(&mut engine, "zanen"), "赞恩");
 }
+
+/// 首选中文词来自补充词库、整段字母又是英文词：选过中文后它排在英文前面，英文选得更多时英文仍在前。
+#[test]
+fn chosen_general_word_stays_ahead_of_the_exact_english_word() {
+    let base = "怕\tpa\t9000\n沙\tsha\t8000\n";
+    let general = "怕啥\tpa4 sha2\t5000\n";
+    let english = WordList::parse("pasha\tpasha\t2500\n").unwrap();
+    let mut engine = with_general(base, general, true)
+        .with_english(english)
+        .with_learner(Box::new(WordLearner::default()));
+
+    engine.set_input("pasha");
+    let items = engine.query().unwrap().candidates.items;
+    let chosen = items.into_iter().find(|c| c.text == "怕啥").unwrap();
+    engine.commit(&chosen);
+    engine.note_passthrough('\n');
+    assert_eq!(texts_of(&mut engine, "pasha")[..2], ["怕啥", "pasha"]);
+
+    // 英文词用得不比中文少：不抢它的位置
+    engine
+        .learner_mut()
+        .learn_word("pasha", &["pasha".to_owned()]);
+    assert_eq!(first(&mut engine, "pasha"), "pasha");
+}
