@@ -336,7 +336,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - `UserDirs`：三个桌面平台共用的用户目录布局（`learning/`、`records/`、`custom/`，本机根下 `clipboard/`、`downloads/`、`cache/`；Windows 本机根是 `%LOCALAPPDATA%\Qingjian`）。`prepare` 建目录并迁移旧版本平铺的文件，输入法与设置程序启动时各调一次；安卓不用它。
 - `extra_dictionaries`、`code_tables`、`aux_schemes`：列出与加载随包 / 导入 / 下载的词库、码表与辅码方案，`snapshot` 只 stat 不解析，给壳轮询。
   桌面、Android 与 iOS 共用 `qingjian_dictionary::select_extra_dictionaries`：`downloads/` 与随包同名词库按版本去重（旧版或未启用领域跳过），`custom/` 一律加载并统一覆盖同名随包或下载副本，且 `general` 不管在哪都标成补充词库。
-  辅码只装一套：`AuxCodeConfig::pick` 选（`[aux_code] scheme`），设置程序下拉框用同一个 `pick`，显示的就是输入法实际用的那套；随包笔画表 `codes/stroke.qj` 挂词码规则，自造词靠它现算。
+  辅码只装一套：`AuxCodeConfig::pick` 选（`[aux_code] scheme`），设置程序下拉框用同一个 `pick`，显示的就是输入法实际用的那套；随包码表（`codes/` 下的笔画与首部件）只收单字，词靠词码规则现算。首部件只在用户选了时才用（`pick` 的缺省与找不到时的回退都跳过它），免得顶掉没选过方案的人在用的笔画或导入码表。
 - `pipe`（只在 Windows 编）：命名管道的名字、安全描述符与身份校验（#699），Server 与 DLL 共用。管道名带用户 SID 与登录会话号；`client_is_same_user` 要在收到第一帧之后调（先读过数据才能模拟客户端）。
 - `placement`：候选窗与符号面板贴光标行、键位提示贴候选窗、右键菜单贴鼠标各放在哪，macOS 与 Windows 共用；坐标 y 向下，macOS 在 `candidates/screen_rect.rs` 换算。与光标行的间隙由壳给（macOS 4 点，Windows 2 像素再让开主题投影）。
 - `monitor`（只在 Windows 编）：显示器工作区与缩放查询、按光标所在显示器摆窗口，Server 与 DLL 共用。
@@ -528,7 +528,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - `english`：转词库仓库的英文词表，同编码优先全小写，专名写法靠 `07_display_forms.tsv` 补。`tones`：生成 Core 的 `data/tones.tsv`（进 git）。`chaizi`：生成拆字表（開放詞典網，CC BY 3.0），数据在词库仓库 `official/chars/chaizi`，拆字查询的对齐规则在 Core 的 `chaizi` 模块。
 - `wubi`：Rime 形码码表 → `词\t编码\t词频`。码表自带的权重不用（那是码表顺序不是语料词频，用了同一个词在形码和拼音下排得不一样），词频按词面从青简词库回填；解析复用用户导入 Rime 词库的同一个解析器。
 - `bigram`（语料统计；`--brand` 的品牌词与中英混杂词词表里没有就报错，跳过的话模型里也跟着没有）、`mine`（挖缺词）、`phrases`（挖短语层，词库已并入过短语时加 `--refresh`）。
-- `pack dict|lm|glossary|codes|model|trigram`：打 `.qj` / `.qjm`。`pack codes` 把笔顺表与词库算成随包笔画码表 `codes/stroke.qj`（单字前 4 笔 + 末笔，词组按字首笔），在词库仓库 `official/codes/stroke` 发版，笔顺改了那本也要升版本重发。
+- `pack dict|lm|glossary|codes|model|trigram`：打 `.qj` / `.qjm`。`pack codes` 把单字表与词库算成随包码表：笔顺表出 `codes/stroke.qj`（单字前 4 笔 + 末笔，词组按字首笔），一字一个字母的表原样当码（首部件）。在词库仓库 `official/codes/` 下发版，笔顺或拆字表改了对应那本也要升版本重发。
 - `stroke`：从 han-ideographs-stroke-order（CC0，按 GF 0023—2020）按字表白名单筛出笔顺表 `chars/stroke-order.tsv`，数据在词库仓库 `official/chars/stroke-order`，问字模式与辅码共用这一份，第三列 `aux` 的只给辅码。来源见 `../qingjian-dicts/official/upstream/stroke/README.md`。
 - `ipa`：从 CMUdict 生成英文音标，规则见 `ipa.rs`。
 

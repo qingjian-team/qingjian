@@ -139,3 +139,44 @@ fn the_bundled_stroke_table_derives_words_it_does_not_list() {
         Some("hzzh")
     );
 }
+
+#[test]
+fn the_first_component_table_is_used_only_when_chosen() {
+    let root = scratch("first-component");
+    let (bundled, user) = (root.join("bundled"), root.join("user"));
+    for (dir, name, source) in [
+        (&bundled, "first-component", "你\tr\n说\ty\n"),
+        (&bundled, "stroke", "你\tpspzn\n说\tnznpz\n"),
+        (&user, "mine", "你说\tab\n"),
+    ] {
+        std::fs::create_dir_all(dir).unwrap();
+        qingjian_dictionary::AuxCodeTable::parse(source)
+            .unwrap()
+            .write_qj(&dir.join(format!("{name}.qj")), &Default::default())
+            .unwrap();
+    }
+    let sources = AuxCodeSources {
+        bundled_codes: Some(bundled),
+        user_codes: Some(user),
+        ..AuxCodeSources::default()
+    };
+    let code = |scheme: &str, disabled: &[&str]| {
+        let config = AuxCodeConfig {
+            scheme: scheme.to_owned(),
+            disabled: disabled.iter().map(|id| (*id).to_owned()).collect(),
+            ..AuxCodeConfig::default()
+        };
+        sources
+            .load(&config)
+            .first()
+            .and_then(|table| table.code_with_prefix("你说", "").map(|c| c.to_string()))
+    };
+
+    assert_eq!(code("", &[]).as_deref(), Some("pn"));
+    assert_eq!(code("gone", &[]).as_deref(), Some("pn"));
+    // 老配置关掉了笔画：接着用导入的那张
+    assert_eq!(code("", &["stroke"]).as_deref(), Some("ab"));
+    assert_eq!(code("", &["stroke", "mine"]), None);
+    // 选了首部件：没收进表的词按每字的字母现算
+    assert_eq!(code("first-component", &[]).as_deref(), Some("ry"));
+}

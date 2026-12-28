@@ -12,8 +12,8 @@
 //! - `mine`：语料里分词落成连续单字的段 → `oov-candidates.tsv`（词库没收的高频词，标音后用 `lexicon --extra-words` 并入）
 //! - `phrases`：bigram 表的相邻两词 + 语料的相邻三词 → `phrases.tsv`（我的 / 不知道 这类短语层，读音由成分词拼出，同样用 `lexicon --extra-words` 并入）
 //! - `stroke`：汉字笔画排序数据库（han-ideographs-stroke-order，CC0）→ `chars/stroke-order.tsv`（问字模式与辅码共用的笔顺表）
-//! - `pack codes`：笔画表（`stroke` 的产物，`字\t序列`）+ 词库 → `codes/stroke.qj`（随包原生辅码表：单字前 4 笔 + 末笔、
-//!   词组每字首笔；缺字的词跳过并计入统计，见 `codes` 模块）
+//! - `pack codes`：单字表（`字\t序列`，笔画表或字母表）+ 词库 → `codes/<id>.qj`（随包原生辅码表：笔画的单字取前 4 笔 + 末笔、
+//!   词组每字首码；缺字的词跳过并计入统计，见 `codes` 模块）
 //! - `pack dict|glossary|wordlist|model|trigram`：TSV → `.qj` 容器（`dict.qj` / `english.qj`），带名称 / 许可证 / 署名元数据，输入法与 CLI 优先加载它；
 //!   `model` 把本地整句模型的三件套目录打成一个 `.qjm` 文件，`trigram` 把三元语言模型 `.ngram` 封装成带元数据的 `.qjm` 文件
 //!

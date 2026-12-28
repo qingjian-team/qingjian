@@ -1,11 +1,11 @@
-//! 笔画码表：笔画表（`stroke` 子命令的产物）+ 词库 → `codes/stroke.qj`（随包原生码表）。
+//! 随包辅码码表：单字表 + 词库 → `codes/<id>.qj`。单字表有两种：笔画表（`stroke` 子命令的产物）与字母表（首部件）。
 //!
-//! 取码规则照 `docs/design/aux-code.md` 的「原生表：只带笔画」：
+//! 取码规则照 `docs/design/aux-code.md` 的「原生表」：
 //!
 //! - 键位：`h` 横、`s` 竖、`p` 撇、`n` 点与捺、`z` 折；
-//! - 单字：前 4 笔 + 末笔（不足 5 笔按实际取，1 画的字就是 1 码）；
-//! - 词组：每字首笔——二字 2 码、三字 3 码、四字及以上 = 前三字首笔 + 末字首笔（4 码）；
-//! - 词里有一个字不在笔画表里，整词没有码、跳过并计入统计：宁可不出，也不用缺字的词凑半条码
+//! - 单字：笔画取前 4 笔 + 末笔（不足 5 笔按实际取，1 画的字就是 1 码），字母表就是那一个字母；
+//! - 词组：每字首码——二字 2 码、三字 3 码、四字及以上 = 前三字首码 + 末字首码（4 码）；
+//! - 词里有一个字不在单字表里，整词没有码、跳过并计入统计：宁可不出，也不用缺字的词凑半条码
 //!   （四字以上按规则用不到中间的字，同样要求整词都在表里）。
 //!
 //! 产物是 `AuxCodeTable` 的 `.qj`（辅码态两段式查询用的 `Kind::AuxCodeTable` 容器）；元数据的缺省值
@@ -26,14 +26,14 @@ use crate::stroke::{malformed, single_char};
 #[cfg(test)]
 mod tests;
 
-/// 笔画表：字 → 键序列（`h` 横 / `s` 竖 / `p` 撇 / `n` 点捺 / `z` 折）。
+/// 单字表：字 → 键序列。笔画是 `h` 横 / `s` 竖 / `p` 撇 / `n` 点捺 / `z` 折，字母表是单个小写字母。
 pub struct StrokeTable {
     /// 字 → 键序列，序列非空。
     sequences: HashMap<char, String>,
 }
 
 impl StrokeTable {
-    /// 读 `stroke` 子命令的产物：每行 `字\t序列`，后面的列不看，序列写键位或国标编号都行，`#` 开头为注释。
+    /// 读单字表：每行 `字\t序列`，后面的列不看，`#` 开头为注释。序列是笔画（键位或国标编号）或单个小写字母。
     pub fn from_path(path: &Path) -> Result<Self, ConvertError> {
         Self::parse(path, BufReader::new(File::open(path)?))
     }
@@ -58,11 +58,11 @@ impl StrokeTable {
             let Some(ch) = single_char(ch) else {
                 return Err(malformed(path, number, "expected one character"));
             };
-            let Some(sequence) = key_sequence(sequence) else {
+            let Some(sequence) = key_sequence(sequence).or_else(|| letter(sequence)) else {
                 return Err(malformed(
                     path,
                     number,
-                    "expected a stroke sequence of h s p n z or 1 2 3 4 5",
+                    "expected a stroke sequence of h s p n z or 1 2 3 4 5, or a single letter a-z",
                 ));
             };
             if sequences.insert(ch, sequence).is_some() {
@@ -104,11 +104,11 @@ pub struct CodeStats {
     /// 有码的词数。
     pub coded: usize,
 
-    /// 词里有字不在笔画表里、跳过的词数。
+    /// 词里有字不在单字表里、跳过的词数。
     pub skipped: usize,
 }
 
-/// 生成码表：读笔画表与词库，按取码规则算码，写 `.qj`（词里缺字的词跳过）。
+/// 生成码表：读单字表与词库，按取码规则算码，写 `.qj`（词里缺字的词跳过）。
 pub fn build(
     stroke: &Path,
     dict: &Path,
@@ -117,14 +117,14 @@ pub fn build(
 ) -> Result<CodeStats, ConvertError> {
     let started = Instant::now();
     let strokes = StrokeTable::from_path(stroke)?;
-    tracing::info!(path = %stroke.display(), chars = strokes.len(), "已读笔画表");
+    tracing::info!(path = %stroke.display(), chars = strokes.len(), "character table read");
     if strokes.is_empty() {
-        tracing::warn!(path = %stroke.display(), "笔画表是空的：不会有任何词有码");
+        tracing::warn!(path = %stroke.display(), "the character table is empty: no word will get a code");
     }
     let dictionary = Dictionary::from_path(dict)?;
     let (pairs, stats) = collect(&dictionary, &strokes);
     if stats.words == 0 {
-        tracing::warn!(path = %dict.display(), "词库是空的：码表不会有条目");
+        tracing::warn!(path = %dict.display(), "the dictionary is empty: the code table will have no entries");
     }
     let table = AuxCodeTable::from_pairs(pairs)?;
     if let Some(parent) = out.parent() {
@@ -144,7 +144,7 @@ pub fn build(
         table_words = table.word_count(),
         size_kb = size / 1_000,
         elapsed_ms = started.elapsed().as_millis(),
-        "已生成笔画码表"
+        "code table written"
     );
     Ok(stats)
 }
@@ -203,7 +203,7 @@ fn single_char_code(sequence: &str) -> Option<String> {
     }
 }
 
-/// 词组码：每个给定字各取首笔。
+/// 词组码：每个给定字各取首码。
 fn heads(sequences: &[&str]) -> Option<String> {
     sequences
         .iter()
@@ -217,6 +217,11 @@ fn key_sequence(sequence: &str) -> Option<String> {
         return None;
     }
     sequence.chars().map(key).collect()
+}
+
+/// 字母表的码：单个小写字母原样用。
+fn letter(code: &str) -> Option<String> {
+    matches!(code.as_bytes(), [b'a'..=b'z']).then(|| code.to_owned())
 }
 
 /// 单个笔画码的键位：键位写法原样，国标编号转过来。

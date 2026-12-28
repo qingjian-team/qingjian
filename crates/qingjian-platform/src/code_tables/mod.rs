@@ -14,12 +14,15 @@ use qingjian_dictionary::AuxWordRules;
 /// 随包的笔画码表（`codes/stroke.qj`）。
 pub const STROKE: &str = "stroke";
 
+/// 随包的首部件码表（`codes/first-component.qj`）：单字取拆字第一块读音的首字母。选了才用，见 [`crate::AuxCodeConfig::pick`]。
+pub const FIRST_COMPONENT: &str = "first-component";
+
 /// 码表的扩展名：只认打包过的 `.qj`（TSV 在导入时就转掉了）。
 const EXTENSION: &str = "qj";
 
-/// 笔画的词码规则，与 `dict-convert` 打包时给词库里的词算码同一条（每字首笔，四字以上取前三字与末字）：
-/// 表里只收了基础词库的词，自造词、导入词库与学到的词靠它现算，不然进辅码就被藏起来。
-fn stroke_word_rules() -> AuxWordRules {
+/// 随包码表的词码规则，与 `dict-convert` 打包时给词库里的词算码同一条（每字首码，四字以上取前三字与末字）：
+/// 表里只收单字，词靠它现算，不然进辅码就被藏起来。
+fn bundled_word_rules() -> AuxWordRules {
     AuxWordRules::parse([(2, "AaBa"), (3, "AaBaCa"), (4, "AaBaCaZa")]).unwrap_or_default()
 }
 
