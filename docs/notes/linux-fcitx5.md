@@ -1,36 +1,44 @@
-# Linux Fcitx5 默认面板
+# Linux Fcitx5 候选窗
 
 2026-11-05：五笔、自制方案与导入形码词库已接入共用 Server；纯五笔自动上屏、顶字与下一段预编辑共存由 `code-server` CTest 覆盖。方案切换清理、安装资源和隔离 GTK3 实测见 [linux-wubi.md](linux-wubi.md)，不包含辅码或字根图。
 
 Linux Server 在 `[predict] enabled = true` 且密钥可用时接入共享的 `CloudPredictor`，沿现有 Poll 帧返回异步云端候选和整句补全。云端词只补第一页末尾未被用户选中的格，默认面板用 ☁ 标记词并在辅助行显示整句；会话切换、失焦和隐私边界会作废旧结果。Fcitx5 插件从有效的 `surroundingText()` 读取应用光标前后文，跳过选区并各截取最多 80 字；Server 在敏感输入中忽略它。不做云端译词兜底；`[predict]` 配置热加载会重建客户端，撤销旧请求、翻译评审与所有会话中的旧云候选。Fcitx5 的 Sensitive、Password、Disable 能力由插件上报给 Server。
 
-第一阶段保留 Rust Server、薄插件和用户目录安装。输入模式、组句、选词、翻页、隐私和失焦提交均在 Server；
-插件负责 Fcitx 事件与默认预编辑 / 候选 API。长期自绘方向不变，后续由 Server 渲染并管理 X11 窗口，或向 GNOME 扩展发送位图；本阶段不带相关源码、补丁、渲染 FFI、服务管理或 Debian 包。
+输入模式、组句、选词、翻页、隐私和失焦提交仍由 Server 处理。Fcitx5 插件可把 Server 帧交给 `qingjian-render-ffi`，在 X11/XWayland 用 XCB 展示位图，在 GNOME Shell 50 Wayland 通过用户扩展展示位图。GNOME 的 IBus 兼容前端也通过同一扩展展示，焦点凭证或几何条件不满足时回到 Fcitx5 默认候选面板。Fcitx4 仍使用框架面板。
+
+从 Fcitx5 面板切回自绘时，先向原面板立即发送空帧，再注册自绘回调。GTK 输入模块需要收到空帧才会撤下客户端候选弹窗。GNOME 扩展只在相关窗口失焦或关闭时撤销焦点凭证，避免 GTK 候选弹窗正常关闭时中断自绘接管。
+
+Linux 自绘渲染以 1600 × 900 像素和当前输出的可用尺寸取较小值。普通竖排候选在高 DPI 下可能超过这个范围，渲染器会按宽、高中更紧的一边等比重排，保留整页候选、点击区域和义项曝光。
 
 ## 构建与测试
 
 配置与资源热加载由 `qingjian-reload` 后台任务完成扫描、解析和加载，输入线程只轮询已就绪的结果。任务未完成时继续使用旧资源，最多一批在途；完成后至少间隔一秒启动下一批，等待结果时以 20 ms 节拍轮询。启动时的首次装配仍在监听 socket 前完成。后台任务耗时达到 100 ms 会记录 `configuration scan and loading slow`，不记录输入内容。Fcitx5 的 IPC 另由插件后台线程收发，框架事件线程不等待 Server；Fcitx4 与 IBus 的传输方式不变。
 
-需要 Rust 1.100、Python 3、pkg-config 与 OpenSSL（`libssl-dev`，云服务依赖的 TLS 绑定要它）；**fcitx5 那一支**另外要 CMake 3.16、C++20 编译器与 Fcitx5 Core/Config/Utils、nlohmann-json 的开发包（插件是 C++），**IBus 那一支**是纯 Rust，只要机器上有 ibus-daemon。`install.sh` 开头会检查并列出缺的，缺省 `--frontend auto` 是「能装的都装」，装不上的那一支会明说跳过。
+需要 Rust 1.100、Python 3、pkg-config 与 OpenSSL（`libssl-dev`，云服务依赖的 TLS 绑定要它）；**fcitx5 那一支**另外要 CMake 3.16、C++20 编译器与 Fcitx5 Core/Config/Utils、nlohmann-json 的开发包（插件是 C++）。装有 `xcb`、`xcb-render`、`xcb-randr` 开发包时编入 X11/XWayland 承载，缺少时仍可编译 GNOME 后端并回退 Fcitx 面板；**IBus 那一支**是纯 Rust，只要机器上有 ibus-daemon。`install.sh` 开头会检查并列出缺的，缺省 `--frontend auto` 是「能装的都装」，装不上的那一支会明说跳过。
 自绘界面另需三个字体包（`fonts-noto-core` / `fonts-noto-cjk` / `fonts-noto-color-emoji`）：没有 UI 字体时 `FontLibrary::system` 直接返回 `NoUiFont`、程序起不来，缺 CJK 或 emoji 则不崩但中文界面文字与表情画不出来。
 构建最低 API 为 Fcitx5 5.1.8，CI 使用 Ubuntu 26.04 的 Fcitx5 5.1.19；Ubuntu 24.04 自带的 5.1.7 不满足要求。
 桌面运行已验证的范围见下文，构建版本门槛不代表全部桌面已验收。
 
 ```sh
 cargo test -p qingjian-linux-server --locked
+cargo test -p qingjian-render-ffi --locked
 cargo fmt --all --check
 cargo clippy --workspace --exclude qingjian-macos --all-targets --locked -- -D warnings
 cargo test --workspace --exclude qingjian-macos --locked
 cargo build -p qingjian-linux-server --locked
-cmake -S apps/linux/fcitx5 -B target/fcitx5-stage1 -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
-cmake --build target/fcitx5-stage1 --parallel 2
-env -u DBUS_SESSION_BUS_ADDRESS ctest --test-dir target/fcitx5-stage1 --output-on-failure < /dev/null
+cargo build -p qingjian-render-ffi --locked
+cmake -S apps/linux/fcitx5 -B target/fcitx5-render -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+  -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_X11_BACKEND=OFF \
+  -DQINGJIAN_RENDER_FFI_LIB="$PWD/target/debug/libqingjian_render_ffi.a"
+cmake --build target/fcitx5-render --parallel 2
+ctest --test-dir target/fcitx5-render --output-on-failure < /dev/null
+node apps/linux/gnome/test.mjs
 python3 apps/linux/tests/installation.py
 ```
 
 CTest 的 `real-server` 实际运行 Rust Server 并通过 InputContext 输入与点击，默认二进制位置 `target/debug/qingjian-linux-server`。
 自定义 Cargo target 时传 `-DQINGJIAN_SERVER_EXECUTABLE=/绝对路径/qingjian-linux-server`。
-测试实例关闭所有 Fcitx addon，不依赖桌面总线；插件初始化本身也不连接 D-Bus。真实桌面测试才需要 `fcitx5-modules`、GTK / Qt 输入模块及 `dbus-run-session`。
+隔离 C++ 测试需要安装 Fcitx5 开发库。GNOME 扩展逻辑测试用 Node.js，不需要桌面总线。`apps/linux/gnome/extension` 当前声明 Shell 50；真实 Shell 会话需要在更新扩展后注销并重新登录验收。
 
 ## 协议与状态
 
@@ -59,6 +67,7 @@ FocusOut 的行内预编辑由框架或声明 ClientUnfocusCommit 的客户端�
 
 每次候选响应绑定 generation/context/revision，revision 在整个 Server 内递增；过期或跨会话点击返回 Ignored，不改变当前会话的展示状态。
 默认面板只展示第一条释义，完成面板更新后报告当前页对应的 `(候选槽位, 0)`。
+青简自绘窗通过 Linux 帧附加主题 id、候选绘制方式、字族覆盖、字号、字重、简繁、中英模式、全角标点与方案名；这些附加 JSON 字段不改变公共 Frame 协议。展示确认只在 XCB 位图提交或 GNOME Shell 回报 Painted 后发送，失焦和敏感能力使旧帧与点击身份失效。
 Server 在 Linux 回包的释义上补充显示字段 `annotation`：词性缩写与 `Sense::furigana` 生成的分段假名；
 Fcitx5 用它绘制候选注释，旧 Server 没有该字段时仍显示 `text`。这是 Linux v3 的可选字段，旧插件忽略它，不改公共协议。
 原始 `text` / `reading` 不变，Alt+数字仍由 Engine 上屏原始译文，生词标记与展示回报保持原样。
@@ -116,7 +125,7 @@ ImageMagick；不要把 1024px 源图塞进尺寸目录，也不要只装 `resou
 - Ubuntu 26.04，未打补丁的 Fcitx5 5.1.19-1 / Core7 / modules，GTK4 4.22.4、Qt6 6.10.2。
 - 隔离 X11（Xvfb）、私有 D-Bus：GTK4、Qt6。
 - 真实桌面（2026-09-20）：GNOME 50 原生 Wayland，文本编辑器（GTK4）、FeatherPad（Qt6）、Firefox（snap）。Ubuntu 26.04 的 GNOME 已没有 X11 登录项。
-  默认面板的外观与位置由 Fcitx5 决定：GTK4 应用里是输入模块自己画的黑白面板，Firefox 里是 Fcitx5 的橙色面板且与光标同一行，Fcitx5 自带拼音表现相同。
+  当时验的是 Fcitx5 默认面板：GTK4 应用里是输入模块自己画的黑白面板，Firefox 里是 Fcitx5 的橙色面板且与光标同一行，Fcitx5 自带拼音表现相同；这不是新 GNOME 扩展的验收结果。
 - 真实桌面（2026-09-22，本地整句模型）：CachyOS，niri（原生 Wayland），Fcitx5 5.1.22，Microsoft Edge（Chromium，`--enable-wayland-ime`）与 Konsole（Qt6）：停顿后整句候选按模型换序。
 - 真实桌面（2026-10-16，FreeBSD）：FreeBSD 15.1-RELEASE-p5，XFCE 4.20（X11），Fcitx5 5.1.21，Mousepad（GTK3）：源码安装（`install.sh` + `data-fetch.sh`）、
   正式词库与含章·通变加载、候选与整句上屏、设置程序；QEMU/KVM 虚拟机里验的，`cargo test`（925 个）与插件 ctest（48 个）在 FreeBSD 上全过。

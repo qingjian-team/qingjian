@@ -80,6 +80,18 @@ fn compose(router: &mut Router) -> Value {
         last["KeyResult"]["frame"]["candidates"]["items"][0]["text"],
         "你好"
     );
+    assert_eq!(last["KeyResult"]["frame"]["renderer"], "qingjian");
+    assert_eq!(last["KeyResult"]["frame"]["theme_id"], "qingjian");
+    assert!(last["KeyResult"]["frame"]["display"].is_object());
+    assert_eq!(last["KeyResult"]["frame"]["mode"]["english"], false);
+    assert_eq!(last["KeyResult"]["frame"]["mode"]["input"], "中");
+    assert_eq!(last["KeyResult"]["frame"]["mode"]["locale"], "zh-CN");
+    assert!(
+        !last["KeyResult"]["frame"]["mode"]["scheme"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
     last["KeyResult"]["identity"].clone()
 }
 #[test]

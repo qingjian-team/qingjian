@@ -7,7 +7,9 @@ root="$stage/root"
 libdir=$(rpm --eval '%{_libdir}')
 
 build="$stage/fcitx5-build"
-cmake -S /src/apps/linux/fcitx5 -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
+cmake -S /src/apps/linux/fcitx5 -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON \
+  -DQINGJIAN_RENDER_FFI_LIB=/src/target/linux-pkg/cargo/release/libqingjian_render_ffi.a >/dev/null
 cmake --build "$build" --parallel >/dev/null
 install -Dm755 "$build/qingjian.so" "$root$libdir/fcitx5/qingjian.so"
 strip --strip-unneeded "$root$libdir/fcitx5/qingjian.so" "$root/usr/bin/qingjian-linux-server" "$root/usr/bin/qingjian-linux-ibus" "$root/usr/bin/qingjian-settings"

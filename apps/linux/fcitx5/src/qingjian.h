@@ -4,6 +4,7 @@
 #include "settings/config.h"
 #include "ipc/async.h"
 #include "key/pending.h"
+#include "panel/appearance.h"
 #include <deque>
 #include <fcitx/addonfactory.h>
 #include <fcitx/inputcontext.h>
@@ -41,6 +42,7 @@ private:
                   std::shared_ptr<std::optional<bool>> nativeResult = nullptr);
     bool nativeKey(InputContext *context, const Key &key, bool release, int time);
     void render(InputContext *context, const nlohmann::json &frame);
+    void redrawPanel(InputContext *context);
     /// 组句期间定时向 Server 发 Poll 取异步结果（本地整句模型重排）；帧为空就停。
     void watch(InputContext *context, bool composing);
     void stopPolling();
@@ -85,6 +87,10 @@ private:
     std::unique_ptr<HandlerTableEntry<EventHandler>> focusWatcher_;
 
     std::unique_ptr<HandlerTableEntry<EventHandler>> keyboardWatcher_;
+
+    std::unique_ptr<HandlerTableEntry<EventHandler>> cursorWatcher_;
+
+    std::unique_ptr<qingjian::panel::Appearance> appearance_;
 
     /// 轮询定时器：建一次反复用，没在组句时禁用。
     std::unique_ptr<EventSourceTime> poller_;

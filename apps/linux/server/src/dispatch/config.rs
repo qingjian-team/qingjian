@@ -1,8 +1,9 @@
 //! Linux 首版按键与候选配置。
+use qingjian_core::TraditionalVariant;
 use qingjian_platform::protocol::KeyModifiers;
 use qingjian_platform::{
-    Appearance, AppsConfig, CommitKeys, Config, KeyCombo, LayoutMode, PreeditMode, QuickSelectKeys,
-    SwitchKeys,
+    Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, KeyCombo, LayoutMode,
+    PreeditMode, QuickSelectKeys, SwitchKeys,
 };
 
 /// Router 要用的配置项，与 macOS 壳的 `Host` 字段对齐。
@@ -41,6 +42,34 @@ pub struct RouterConfig {
 
     /// 候选窗口外观（`[general] theme`）。
     pub appearance: Appearance,
+
+    /// 候选窗口由青简渲染器或平台原生界面绘制。
+    pub renderer: CandidateRenderer,
+
+    /// 当前候选窗主题及文字覆盖，供自绘前端按帧应用。
+    pub theme_id: String,
+
+    pub candidate_font: String,
+
+    pub candidate_latin_font: String,
+
+    pub annotation_font: String,
+
+    pub annotation_latin_font: String,
+
+    pub candidate_font_size: FontSize,
+
+    pub annotation_font_size: FontSize,
+
+    pub candidate_font_weight: u16,
+
+    pub annotation_font_weight: u16,
+
+    pub animations: bool,
+
+    pub candidate_diff_highlight: bool,
+
+    pub traditional: TraditionalVariant,
 
     /// 翻页键对（`[general] page_keys`，上一页 / 下一页）。
     pub page_keys: (char, char),
@@ -122,6 +151,27 @@ impl From<&Config> for RouterConfig {
             separator_key: config.shortcut.separator_key(),
             layout: config.general.layout,
             appearance: config.general.appearance(),
+            renderer: config.general.renderer,
+            theme_id: config.general.theme_id().to_owned(),
+            candidate_font: config
+                .active_font(qingjian_platform::FontSlot::Candidate)
+                .to_owned(),
+            candidate_latin_font: config
+                .active_font(qingjian_platform::FontSlot::CandidateLatin)
+                .to_owned(),
+            annotation_font: config
+                .active_font(qingjian_platform::FontSlot::Annotation)
+                .to_owned(),
+            annotation_latin_font: config
+                .active_font(qingjian_platform::FontSlot::AnnotationLatin)
+                .to_owned(),
+            candidate_font_size: config.general.candidate_font_size,
+            annotation_font_size: config.general.annotation_font_size,
+            candidate_font_weight: config.general.candidate_font_weight,
+            annotation_font_weight: config.general.annotation_font_weight,
+            animations: config.general.animations,
+            candidate_diff_highlight: config.general.candidate_diff_highlight,
+            traditional: config.general.traditional(),
             page_keys: config.general.page_keys(),
             english_candidates: config.general.english_candidates,
             english_mode: config.general.english_mode,

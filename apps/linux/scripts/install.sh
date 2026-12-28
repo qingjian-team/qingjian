@@ -174,6 +174,7 @@ fi
 install_prefix=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$install_prefix")
 cargo_output=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${CARGO_TARGET_DIR:-$repo_root/target}")
 cargo_args=(build --manifest-path "$repo_root/Cargo.toml" --target-dir "$cargo_output" -p qingjian-linux-server -p qingjian-settings --locked)
+[[ "$want_fcitx5" != true ]] || cargo_args+=(-p qingjian-render-ffi)
 [[ "$want_ibus" != true ]] || cargo_args+=(-p qingjian-linux-ibus)
 [[ "$build_profile" != release ]] || cargo_args+=(--release)
 # 构建标识进设置程序的「关于」页：git 短哈希（工作区有改动加 +）与日期，与 macOS 的 bundle.sh 一致；不是 git 仓库就不设
@@ -192,9 +193,15 @@ trap 'rm -rf -- "$staged"' EXIT
 
 if [[ "$want_fcitx5" == true ]]; then
   cmake_output="$repo_root/target/fcitx5-install-$build_profile"
-  cmake -S "$repo_root/apps/linux/fcitx5" -B "$cmake_output" "-DCMAKE_BUILD_TYPE=$cmake_type" -DBUILD_TESTING=OFF
+  x11_backend=OFF
+  if pkg-config --exists xcb xcb-render xcb-randr; then x11_backend=ON; fi
+  cmake -S "$repo_root/apps/linux/fcitx5" -B "$cmake_output" "-DCMAKE_BUILD_TYPE=$cmake_type" \
+    -DBUILD_TESTING=OFF -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_GNOME_BACKEND=ON \
+    "-DQINGJIAN_X11_BACKEND=$x11_backend" \
+    "-DQINGJIAN_RENDER_FFI_LIB=$cargo_output/$build_profile/libqingjian_render_ffi.a"
   cmake --build "$cmake_output" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
   files_args+=(--plugin "$cmake_output/qingjian.so")
+  files_args+=(--gnome-extension "$repo_root/apps/linux/gnome/extension")
 fi
 if [[ "$want_fcitx4" == true ]]; then
   cmake_output="$repo_root/target/fcitx4-install-$build_profile"
@@ -228,6 +235,21 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 python3 "$repo_root/apps/linux/scripts/files.py" "${files_args[@]}"
+# GNOME Shell 50 的用户扩展通过 D-Bus 承载 Wayland 候选窗；其他桌面仍使用 X11/XWayland 窗口或 Fcitx 默认面板。
+if [[ "$want_fcitx5" == true && -n "${XDG_CURRENT_DESKTOP:-}" ]] \
+  && [[ "${XDG_CURRENT_DESKTOP,,}" == *gnome* ]] \
+  && command -v gnome-extensions >/dev/null 2>&1; then
+  extension_uuid='qingjian@qingjian.local'
+  extension_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$extension_uuid"
+  enabled_before=false
+  if gnome-extensions list --enabled | grep -qxF "$extension_uuid"; then enabled_before=true; fi
+  if gnome-extensions enable "$extension_uuid"; then
+    if [[ "$enabled_before" != true ]]; then : > "$extension_dir/.qingjian-enabled-by-source"; fi
+    echo 'GNOME Shell 候选窗扩展已启用。'
+  else
+    echo 'GNOME Shell 未能启用青简扩展；请运行 gnome-extensions enable qingjian@qingjian.local，并重新登录。'
+  fi
+fi
 # ibus-daemon 的注册表缓存只看缓存里记着的目录变没变，IBUS_COMPONENT_PATH 换了它不管：
 # 留着旧缓存，新加的目录（青简）可能看不到，缺了系统目录时 daemon 直接退出。删掉让它按新路径重建。
 [[ "$want_ibus" != true ]] || rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/ibus/bus/registry"

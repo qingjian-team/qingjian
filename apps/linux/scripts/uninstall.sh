@@ -16,6 +16,14 @@ done
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 unit="$config_home/systemd/user/qingjian-server.service"
 manifest="$install_prefix/share/qingjian/install-manifest.json"
+extension_uuid='qingjian@qingjian.local'
+extension_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$extension_uuid"
+if [[ -f "$extension_dir/.qingjian-enabled-by-source" ]]; then
+  if command -v gnome-extensions >/dev/null 2>&1; then
+    gnome-extensions disable "$extension_uuid" >/dev/null 2>&1 || true
+  fi
+  rm -f "$extension_dir/.qingjian-enabled-by-source"
+fi
 if command -v systemctl >/dev/null 2>&1 \
   && [[ -f "$manifest" ]] && grep -qF "\"$unit\"" "$manifest" \
   && [[ "$(systemctl --user show -p FragmentPath --value qingjian-server.service 2>/dev/null)" == "$unit" ]]; then

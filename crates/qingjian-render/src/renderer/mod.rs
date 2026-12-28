@@ -96,6 +96,11 @@ impl Renderer {
         self.text().set_locale(locale);
     }
 
+    /// 清掉与当前界面文字有关的字形缓存，保留已加载字体与上一帧布局。
+    pub fn clear_text_cache(&mut self) {
+        self.text().clear_caches();
+    }
+
     /// 帧里写了 locale 才换；空的保持现状。
     fn follow_locale(&mut self, locale: &str) {
         if !locale.is_empty() {

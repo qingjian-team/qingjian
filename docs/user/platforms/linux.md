@@ -4,7 +4,7 @@ order: 2
 description: 在 Linux（以及 FreeBSD）上安装青简：deb / rpm 系统包、AppImage、Fcitx5 / IBus 与 Fcitx4 源码安装、首次输入、更新与卸载，以及与电脑版的不同之处。
 ---
 
-青简 Linux 版作为 Fcitx5、IBus 或 Fcitx4 的一个输入法运行，候选使用输入法框架自己的候选面板。按你的发行版挑一种装法即可：
+青简 Linux 版作为 Fcitx5、IBus 或 Fcitx4 的一个输入法运行。Fcitx5 在 X11/XWayland 及部分 GNOME Shell 50 Wayland 应用中支持青简自绘候选窗。其他环境使用输入法框架的候选面板。按你的发行版挑一种装法即可：
 
 - **deb / rpm 系统包（推荐 Debian、Ubuntu、Fedora）**：通过 `apt` / `dnf` 安装，包含后台服务、IBus 前端、Fcitx5 插件、设置程序与随包词库，登录后自动启动，见下文「deb / rpm 包」一节。
 - **AppImage（推荐 Arch 及其他较新发行版，或不想用管理员权限）**：单文件包含后台服务、Fcitx5 插件、设置程序与随包词库，适合 Debian 13、Ubuntu 25.04、Fedora 42、Arch 及以后，登录后自动启动，见下文「AppImage」一节。
@@ -28,6 +28,7 @@ sudo dnf install ./qingjian-<版本>-linux-x86_64.rpm ./qingjian-fcitx5-<版本>
 
 - `qingjian` 在 Debian 12、Ubuntu 22.04 及以后都能装；`qingjian-fcitx5` 要较新的 Fcitx5（≥ 5.1.8），只有 Debian 13、Ubuntu 25.04、Fedora 42 及以后装得上，更早的系统请用 IBus 或源码安装。
 - IBus 装完要重新登录一次才看得到青简。
+- GNOME Shell 50 Wayland 上使用系统包时，扩展随青简本体安装，运行一次 `gnome-extensions enable qingjian@qingjian.local`；AppImage 与源码安装会在 GNOME 会话中自动尝试启用。
 - 更新：下载新版本的包，重新执行上面的 `apt install` / `dnf install` 即可。
 - 卸载：`sudo apt remove qingjian qingjian-fcitx5` 或 `sudo dnf remove qingjian qingjian-fcitx5`，设置与学习数据保留。
 
@@ -51,8 +52,11 @@ chmod +x ~/Applications/qingjian-*-linux-x86_64.AppImage
 安装会把青简接进 Fcitx5、设成登录后自动启动，并在应用菜单里加上「青简设置」；青简服务当场就会启动，不用重新登录。
 之后重启 Fcitx5（`fcitx5 -r`），在 Fcitx5 配置工具里取消「仅显示当前语言」，添加「青简」。
 
+Fcitx5 插件在 X11/XWayland 上可使用自绘候选窗。GNOME Shell 50 Wayland 会安装并尝试启用青简扩展，原生 Wayland 应用还需通过 GTK 或 Qt 的 Fcitx5 输入模块直接连接 Fcitx5。经 GNOME 内置 IBus 输入通道接入的应用（如 Zed 和 Chromium）也会通过扩展尝试显示青简主题，按键凭证或几何信息不可用时回到 Fcitx5 默认候选面板。其他 Wayland 桌面使用 Fcitx5 的候选面板。自绘候选窗读取青简主题、字体、字号与字重设置，显示空间不足时会等比缩小整个候选窗。
+
 - **挪动或改名 AppImage 文件后**，再运行一次 `install`：自动启动与菜单项记的是它原来的位置。
-- **更新**：用新版本的文件替换旧文件（保持同一个路径和文件名最省事），注销重新登录或运行一次 `install`，然后重启 Fcitx5。
+- **更新**：用新版本的文件替换旧文件（保持同一个路径和文件名最省事），运行一次 `install`，再重启 Fcitx5。GNOME Shell 50 用户还需注销当前桌面会话并重新登录，让 Shell 加载新版扩展。
+- 安装时会检查 `/usr/share/gnome-shell/extensions/qingjian@qingjian.local`。确认该目录属于青简后，安装器会清理旧系统扩展；无法确认时会保留目录并中止安装。普通用户没有清理权限时，按提示执行 `sudo rm -rf` 命令后再运行 `install`。
 - **卸载**：运行 `qingjian-*-linux-x86_64.AppImage uninstall`，再重启 Fcitx5；之后可以删掉这个文件。配置、个人词库和学习数据会保留。
 - 已经用源码安装或旧版预编译包装过青简的，先卸载那一份再装 AppImage；两份同时装会互相顶替，安装时会提示。
 - 系统缺少 FUSE、提示无法挂载时，先运行 `export APPIMAGE_EXTRACT_AND_RUN=1` 再执行上面的命令。
@@ -64,6 +68,7 @@ chmod +x ~/Applications/qingjian-*-linux-x86_64.AppImage
 ```sh
 sudo apt install cmake g++ pkg-config python3 libssl-dev \
   libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev \
+  libxcb1-dev libxcb-render0-dev libxcb-randr0-dev \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
   fcitx5 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
 ```
@@ -140,7 +145,7 @@ apps/linux/scripts/install.sh --fcitx4
 
 ## 与电脑版不同之处
 
-- **候选面板**：使用 Fcitx / IBus 的候选面板，外观由框架的主题决定，青简的主题、字体、横排展开、键位提示不适用。面板上只显示第一条译词，带词性与日语注音。
+- 支持自绘候选窗的应用可使用青简主题、字体、横排展开与键位提示。输入法框架的候选窗显示第一条译词、词性与日语注音。各桌面的支持范围见上文「AppImage」一节。
 - **中英模式**：每个窗口各记一份，新窗口从中文开始，可设为从英文开始，见 [中英文](../input/english-mode.md#默认模式与按应用记忆)。Fcitx5 的左 `Shift` 热键需要关掉，见同一页。
 - **Tab**：没在打字时交给应用；打拼音时接受整句补全，没有补全时下一页；英文候选里选高亮候选。
 - **数字**：当前页没有对应的候选时，数字接在拼音后面，`hao6` 回车原样输出。
@@ -159,6 +164,14 @@ apps/linux/scripts/install.sh --fcitx4
 支持满码唯一自动上屏、顶字、导入五笔词库和自制双拼 / 形码方案。切换方案会取消未上屏编码；Linux 尚不支持字根图与辅码。详见 [五笔与混输](../input/wubi.md)。旧安装若缺少五笔方案，需重新运行更新后的安装脚本补齐资源。
 
 ## 候选窗异常与漏字排查
+
+如果旧版在终端里同时显示青简主题和默认候选窗，更新 AppImage 并重启 Fcitx5。GNOME Shell 50 如果还在运行旧版青简扩展，注销后重新登录一次即可加载新版。
+
+如果 GNOME Shell 50 的原生 Wayland Zed 仍显示默认候选窗，可以先保存文件并完全退出 Zed，再注销并重新登录，让 GNOME Shell 加载新版扩展。临时使用 XWayland 启动 Zed 的方式如下：
+
+```sh
+WAYLAND_DISPLAY='' XMODIFIERS=@im=fcitx zed
+```
 
 词库与输入方案的变更会自动检查并加载，无需停止打字。存储繁忙时会继续使用原有配置和词库，待更新准备好后再生效；未更改方案时不会因此清空正在输入的内容。
 

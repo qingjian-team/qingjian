@@ -1,6 +1,8 @@
 //! Fcitx 上下文只保存会话身份与展示事实，输入状态保存在 Server。
 #pragma once
 #include "ipc/shared.h"
+#include "panel/controller.h"
+#include "panel/gnome/identity/focus.h"
 #include <fcitx/inputcontextproperty.h>
 #include <fcitx-utils/event.h>
 namespace qingjian {
@@ -43,6 +45,15 @@ struct Session final : fcitx::InputContextProperty {
     nlohmann::json capabilities;
 
     std::string preeditMode = "both";
+
+    /// 最近一帧只在非私密聚焦上下文保留，用于缩放与焦点几何变化后的重绘。
+    nlohmann::json lastFrame;
+
+    /// 由壳提供焦点身份，GNOME 扩展绑定时校验具体输入上下文。
+    panel::FocusIdentity focusIdentity;
+
+    /// 自绘窗口承载；失败时继续用 Fcitx 面板。
+    panel::Controller panel;
 
     std::string selectionText;
 

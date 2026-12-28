@@ -72,6 +72,7 @@ fi
 /usr/bin/qingjian-settings
 /usr/share/applications/qingjian-settings.desktop
 /usr/share/qingjian
+/usr/share/gnome-shell/extensions/qingjian@qingjian.local
 /usr/share/ibus/component/qingjian.xml
 /usr/lib/systemd/user/qingjian-server.service
 /usr/share/icons/hicolor/*/apps/qingjian.png

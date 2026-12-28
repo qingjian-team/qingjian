@@ -71,7 +71,7 @@ cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e RUSTUP_HOME=/rustup \
   -e CARGO_TARGET_DIR=/src/target/linux-pkg/cargo -e QINGJIAN_BUILD -v "$root:/src" -v "$cargo_home:/cargo" -v "$rustup_home:/rustup" -w /src \
-  "$rust_image" /cargo/bin/cargo build --release --locked -p qingjian-linux-server -p qingjian-linux-ibus -p qingjian-settings
+  "$rust_image" /cargo/bin/cargo build --release --locked -p qingjian-linux-server -p qingjian-linux-ibus -p qingjian-settings -p qingjian-render-ffi
 bin="$work/cargo/release"
 
 echo '==> 随包资源'
@@ -90,6 +90,9 @@ stage_core() {
     "$dest/usr/share/applications/qingjian-settings.desktop"
   mkdir -p "$dest/usr/share/qingjian"
   cp -r "$resources" "$dest/usr/share/qingjian/resources"
+  mkdir -p "$dest/usr/share/gnome-shell/extensions/qingjian@qingjian.local"
+  cp "$root"/apps/linux/gnome/extension/*.js "$root"/apps/linux/gnome/extension/metadata.json \
+    "$dest/usr/share/gnome-shell/extensions/qingjian@qingjian.local/"
   # 系统目录下的组件 IBus 直接认，不用 install.sh 那套 environment.d
   mkdir -p "$dest/usr/share/ibus/component"
   "$bin/qingjian-linux-ibus" --ibus-xml /usr/bin/qingjian-linux-ibus > "$dest/usr/share/ibus/component/qingjian.xml"
@@ -115,7 +118,7 @@ build_deb() {
   echo '==> deb（Debian 13）'
   local tag stage="$work/deb" core
   tag=$(image deb 'FROM debian:trixie
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake g++ make pkg-config dpkg-dev file libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev && rm -rf /var/lib/apt/lists/*')
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake g++ make pkg-config dpkg-dev file libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev libxcb1-dev libxcb-render0-dev libxcb-randr0-dev && rm -rf /var/lib/apt/lists/*')
   rm -rf "$stage"
   core="$stage/qingjian"
   stage_core "$core"
@@ -132,7 +135,7 @@ build_rpm() {
   echo '==> rpm（Fedora 42）'
   local tag stage="$work/rpm"
   tag=$(image rpm 'FROM fedora:42
-RUN dnf install -y --setopt=install_weak_deps=False rpm-build cmake gcc-c++ make pkgconf-pkg-config fcitx5-devel json-devel systemd-rpm-macros && dnf clean all')
+RUN dnf install -y --setopt=install_weak_deps=False rpm-build cmake gcc-c++ make pkgconf-pkg-config fcitx5-devel json-devel libxcb-devel systemd-rpm-macros && dnf clean all')
   rm -rf "$stage"
   stage_core "$stage/root"
   install -Dm644 "$root/LICENSE" "$stage/root/usr/share/licenses/qingjian/LICENSE"

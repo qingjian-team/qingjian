@@ -33,6 +33,7 @@ def parse_args():
     parser.add_argument('--settings', help='设置程序 qingjian-settings')
     parser.add_argument('--plugin', help='Fcitx 插件（fcitx5 是 qingjian.so，fcitx4 是 fcitx-qingjian.so）；这一支不装就不给')
     parser.add_argument('--flavor', choices=('fcitx4', 'fcitx5'), default='fcitx5', help='--plugin 是哪个框架的')
+    parser.add_argument('--gnome-extension', help='GNOME Shell 扩展源码目录；只随 Fcitx5 自绘插件安装')
     parser.add_argument('--ibus', help='IBus 前端可执行文件；这一支不装就不给')
     parser.add_argument('--ibus-xml', help='IBus 组件 XML（install.sh 按安装路径生成好的）')
     parser.add_argument('--ibus-env', help='设 IBUS_COMPONENT_PATH 的 environment.d 片段（install.sh 生成好的）')
@@ -172,6 +173,15 @@ def main():
         files[prefix / 'lib/fcitx5/qingjian.so'] = Path(options.plugin)
         for kind in ('addon', 'inputmethod'):
             files[data / f'fcitx5/{kind}/qingjian.conf'] = root / f'apps/linux/fcitx5/data/{kind}/qingjian.conf'
+        if options.gnome_extension:
+            extension = Path(options.gnome_extension)
+            metadata = json.loads((extension / 'metadata.json').read_text())
+            uuid = metadata.get('uuid')
+            if not isinstance(uuid, str) or not uuid or '/' in uuid:
+                raise SystemExit(f'GNOME 扩展 UUID 无效：{extension / "metadata.json"}')
+            for source in sorted(extension.iterdir()):
+                if source.is_file() and (source.suffix == '.js' or source.name == 'metadata.json'):
+                    files[data / f'gnome-shell/extensions/{uuid}/{source.name}'] = source
     if options.ibus:
         files[prefix / 'bin/qingjian-linux-ibus'] = Path(options.ibus)
         # 组件 XML 里写死了可执行文件的绝对路径，所以由 install.sh 按 prefix 生成好再交过来
