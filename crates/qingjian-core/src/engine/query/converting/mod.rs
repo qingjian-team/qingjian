@@ -80,6 +80,10 @@ impl Engine {
                 let alternates = !self.scope_is_english_word();
                 let boundary_scope =
                     (tail_empty && alternates && keys == raw_scope).then_some(keys);
+                // 整句去重会抽走补充词库的首选、让英文词滑到最前：该不该让中文领头要在抽走之前判
+                let english = items.iter().find(|c| c.kind == CandidateKind::English);
+                let chinese_leads =
+                    self.prefers_chinese_lead(items, keys, english.map(|c| c.text.as_str()));
                 let (sentences, deferred_lead_word, boundary_transpose) = self.plain_sentence(
                     items,
                     best,
@@ -91,7 +95,11 @@ impl Engine {
                 let lattice_had_sentences = !sentences.is_empty();
                 let sentences = self.with_decoded_sentences(items, best, sentences, tail_empty);
                 let decoder_appended = !lattice_had_sentences && !sentences.is_empty();
-                let position = leading_english(items);
+                let position = if chinese_leads {
+                    0
+                } else {
+                    leading_english(items)
+                };
                 // 词图读不通整段时模型直接生成的整句排在词图那几条前面：这时词图给的是把英文段
                 // 硬读成拼音的结果（`yongdockerbushuhenfangbian` → 用的哦乘客仍不熟很方便），排它前面没有可惜的
                 // `typos` 为假就是拼写纠错已经生效（见调用处），那时 `best` 是纠正后的切分

@@ -243,6 +243,22 @@ impl Engine {
         }
     }
 
+    /// 这段字母下用户选首个中文词（`key` → 可以）比选英文词 `word` 的次数多：中文留在第一，英文让到后面。
+    /// 仲裁只看字面键：`wenti` 下选的 问题 不能隔着 `went` 把英文词顶下去，
+    /// 打的正是这个英文时它得留在第一——同一段字母上选过中文的照旧算。
+    pub(super) fn prefers_chinese_lead(
+        &self,
+        items: &[Candidate],
+        keys: &str,
+        word: Option<&str>,
+    ) -> bool {
+        let chosen = items
+            .first()
+            .filter(|c| c.kind == CandidateKind::Chinese)
+            .map_or(0, |c| self.learner.choice_weight(keys, &c.text));
+        chosen > word.map_or(0, |w| self.learner.weight(w))
+    }
+
     /// 中英混输：整段输入是英文词就把它加进候选。
     /// 缺省作为拼音「不像话」（切不动、或除末尾外还有声母缩写 / 残缺音节）时排第一，否则排第二；
     /// 开了中文优先（`chinese_first`）整句 / 首个中文候选已经在前，英文词排第二。没有中文候选时总在第一。
@@ -269,14 +285,8 @@ impl Engine {
             return;
         }
         let word = lists.iter().find_map(|words| words.get(text));
-        // 这段字母下用户选中文词（`key` → 可以）比选英文词的次数多：中文词留在第一，英文让到后面；
-        // 拼音再不像话也是他自己教的
-        // 仲裁只看字面键：`wenti` 下选的 问题 不能隔着 `went` 把英文词顶下去，
-        // 打的正是这个英文时它得留在第一——同一段字母上选过中文的照旧算。
-        let chosen = items
-            .first()
-            .filter(|c| c.kind == CandidateKind::Chinese)
-            .map_or(0, |c| self.learner.choice_weight(text, &c.text));
+        // 拼音再不像话，中文首选也是他自己教的
+        let chinese_leads = self.prefers_chinese_lead(items, text, word);
         let english_weight = word.map_or(0, |w| self.learner.weight(w));
         // 两字母英文词（元素符号 Wm / Hz、缩写 MP / cf / cs 等）在中文模式下几乎总是双声母简拼，
         // 未选过时让中文先；选过一次（`english_weight > 0`）后照旧排第一（如 OK / cd）。
@@ -284,7 +294,7 @@ impl Engine {
         // 整段不是精确英文词、只是补全时，中文已有整词覆盖全部输入就不抢第一
         let english_first = !self.chinese_first
             && unlikely_pinyin
-            && chosen <= english_weight
+            && !chinese_leads
             && !short_english
             && (word.is_some() || !whole_chinese);
         let mut position = if items.is_empty() || english_first {
