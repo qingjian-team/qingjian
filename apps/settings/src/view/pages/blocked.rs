@@ -14,10 +14,21 @@ use crate::view::parts::dialogs::confirm_danger;
 use crate::view::parts::menus::anchor;
 use crate::view::parts::search_box::search_box;
 
+/// 「匹配」一列的宽度（点）：放得下各语言里较长的那种写法。
+const MATCH_WIDTH: f32 = 150.0;
+
+fn match_label(exact: bool) -> &'static str {
+    if exact {
+        tr("blocked.match_exact")
+    } else {
+        tr("blocked.match_contains")
+    }
+}
+
 pub fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
     let settings = page.settings;
-    let words = &settings.config.dictionaries.blocked;
+    let words = &settings.config.blocked_words;
     let mut out = Vec::new();
 
     if !page.expand_all {
@@ -56,7 +67,10 @@ pub fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
             .as_ref()
             .and_then(|e| e.error.as_deref());
         let notice = inline_error.or_else(|| settings.blocked_undo.notice());
-        let columns = [TableColumn::flex(tr("blocked.word"), 1.0)];
+        let columns = [
+            TableColumn::flex(tr("blocked.word"), 1.0),
+            TableColumn::fixed(tr("blocked.match"), MATCH_WIDTH),
+        ];
         let labels = TableLabels {
             empty: if query_empty {
                 tr("blocked.empty")
@@ -118,11 +132,18 @@ pub fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
                             Some(Message::CommitBlockedInline),
                             Some(Message::CancelBlockedInline),
                         )?;
-                    return Ok(vec![input]);
+                    let exact = settings.blocked_edit_exact();
+                    return Ok(vec![
+                        input,
+                        table_cell(ui, theme, match_label(exact), true, false)?,
+                    ]);
                 }
                 let m = vis - usize::from(adding_new);
                 let word = &words[matched[m]];
-                Ok(vec![table_cell(ui, theme, word, false, false)?])
+                Ok(vec![
+                    table_cell(ui, theme, &word.text, false, false)?,
+                    table_cell(ui, theme, match_label(word.exact), true, false)?,
+                ])
             },
         )?;
         out.push(table);

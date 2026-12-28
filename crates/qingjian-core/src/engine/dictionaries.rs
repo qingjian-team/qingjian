@@ -1,6 +1,7 @@
 //! 词库的挂接：主词库、附加词库，基础词库只出单字的开关，屏蔽词，以及查词时把它们拢在一起。
 
 use super::{Engine, Learner};
+use crate::{BlockedWord, Candidate, blockable};
 use qingjian_dictionary::Dictionary;
 
 impl Engine {
@@ -8,38 +9,54 @@ impl Engine {
         &self.dictionary
     }
 
-    /// 设置屏蔽词：候选文本里含有其中任何一个就整条丢掉（优惠券 也挡掉 优惠券领取）。
-    ///
-    /// 自定义短语不受影响——那是用户自己写下的原文，屏蔽词管的是词库带进来的东西。
-    pub fn set_blocked_words(&mut self, words: Vec<String>) {
-        self.blocked = words.into_iter().filter(|w| !w.is_empty()).collect();
-        self.invalidate_choice_snapshot();
+    /// 设置屏蔽词。自定义短语不受影响——那是用户自己写下的原文，屏蔽词管的是词库带进来的东西。
+    pub fn set_blocked_words(&mut self, words: Vec<BlockedWord>) {
+        if words != self.blocked {
+            self.blocked = words;
+            self.invalidate_choice_snapshot();
+        }
     }
 
     /// 现在的屏蔽词。
-    pub fn blocked_words(&self) -> &[String] {
+    pub fn blocked_words(&self) -> &[BlockedWord] {
         &self.blocked
     }
 
-    /// 加一条屏蔽词（候选右键或长按「屏蔽这个词」）。已经有了返回 `false`。
-    ///
-    /// 只改引擎，落盘由壳负责 —— 各平台写配置的路径不同（Windows 走 Server、macOS 直接写、
-    /// Android 走 `Session`）。
-    pub fn add_blocked_word(&mut self, word: &str) -> bool {
-        let word = word.trim();
-        if word.is_empty() || self.blocked.iter().any(|w| w == word) {
-            return false;
-        }
-        self.blocked.push(word.to_owned());
-        self.invalidate_choice_snapshot();
-        true
+    /// 文本是 `text` 的候选被屏蔽词挡住了没有。
+    pub(super) fn is_blocked(&self, text: &str) -> bool {
+        self.blocked.iter().any(|word| word.hides(text))
     }
 
-    /// 去掉一条屏蔽词（设置页里删）。没找到返回 `false`。
-    pub fn remove_blocked_word(&mut self, word: &str) -> bool {
-        let before = self.blocked.len();
-        self.blocked.retain(|w| w != word);
-        self.blocked.len() != before
+    /// 丢掉被屏蔽的候选，连同它带出来的 emoji、颜文字与符号（不然它们会顶到首选）。英文模式下空格上屏首选，敲出来的那个词没了就会换成别的词，
+    /// 所以它留着，照敲的大小写给。
+    pub(super) fn drop_blocked(&self, items: &mut Vec<Candidate>) {
+        let typed = self.english_mode.then(|| self.composition.scope());
+        items.retain_mut(|item| {
+            let follows = item.kind.follows_word();
+            let word = match &item.reading {
+                Some(word) if follows => word,
+                _ => &item.text,
+            };
+            if !self.is_blocked(word) {
+                return true;
+            }
+            match typed {
+                Some(typed) if word.eq_ignore_ascii_case(typed) => {
+                    if !follows {
+                        item.text = typed.to_owned();
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+
+    /// 右键「屏蔽这个词」要加的那一条：只挡它自己。屏蔽词按简体比，繁体输出开着时还原成简体。
+    pub fn block_target(&self, candidate: &Candidate) -> Option<BlockedWord> {
+        blockable(candidate)
+            .then(|| BlockedWord::exact(&self.stored_text(candidate)))
+            .flatten()
     }
 
     /// 设置年号表。空表等同没有。

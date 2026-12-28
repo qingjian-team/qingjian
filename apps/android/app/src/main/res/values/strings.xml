@@ -195,6 +195,8 @@
     <string name="imported_note">导入可以一次选好几个文件；下载的词库也列在这里，同样能开关、删除</string>
     <string name="section_download_dicts">可下载的词库</string>
     <string name="section_download_glossaries">可下载的释义表</string>
+    <string name="dictionary_contribute">贡献词条</string>
+    <string name="dictionary_contribute_note">在官网提交词库里没有的词</string>
     <string name="download_glossaries_note">学习语言要有对应的释义表，候选旁才有译词</string>
     <string name="download_what_dicts">词库</string>
     <string name="download_what_glossaries">释义表</string>

@@ -27,9 +27,9 @@
 
 ## 渠道与版本
 
-- 索引里每个版本的 `channel` 是更新渠道：定期发的版本 `stable`，中间放给测试者的 `alpha` / `beta` / `rc`（版本号带同名预发布后缀）。
+- 索引里每个版本的 `channel` 是更新渠道：正式版 `stable`，放给测试者的 `beta`（版本号带 `-beta.<N>`；早期还有 `alpha`）。索引的 `latest` 是最新的正式版。
 - 客户端两档：`stable` 只看 `stable`；`beta` 看全部，取版本号最大的，所以测试版用户在正式版出来后会升到正式版。
-- 版本按语义化版本比较（`0.1.4-beta.2 < 0.1.4-rc.1 < 0.1.4`）。
+- 版本按语义化版本比较（`0.1.4-beta.2 < 0.1.4-beta.10 < 0.1.4`）；安装包的版本号在序号后面带短哈希（`0.1.4-beta.2-1a2b3c4`），比较时丢掉。
 - 本地开发包（`0.1.3-dev-<哈希>`）不检查。调试用环境变量：`QINGJIAN_UPDATE_VERSION` 顶替当前版本，`QINGJIAN_UPDATE_INDEX` 换索引地址（签名照验）；
   `cargo run -p qingjian-update --example check -- 0.1.2 beta` 手动走一遍。
 - 只有带本机安装包（`platform` + `cpu`）的版本才算数：只发了 macOS 的版本不会提示 Windows 用户。

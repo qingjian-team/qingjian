@@ -6,6 +6,7 @@ use super::{
 use crate::candidate::{Candidate, CandidateKind};
 use crate::custom_phrase::{CustomPhrase, expand_variables};
 use crate::emoji::EmojiTable;
+use crate::engine::constants::SENTENCE_CANDIDATES;
 use crate::shortcut;
 use qingjian_dictionary::WordList;
 
@@ -438,6 +439,7 @@ impl Engine {
 
 /// 给前 [`EMOJI_SCAN`] 个词配 `table` 里的条目，插在词（以及紧挨着它的英文词、已经配上的条目）后面。
 /// 词后面紧挨着的英文词候选（中文优先时 `key` → 可以、key）不被挤开，配的条目排在它之后。
+/// 接了选词模型时整句先备着很多条，重排后最多留 [`SENTENCE_CANDIDATES`] 条：多出来的不算进前几个，否则排在它们后面的词配不上。
 fn insert_following(
     items: &mut Vec<Candidate>,
     table: &EmojiTable,
@@ -448,6 +450,7 @@ fn insert_following(
     let mut inserted = 0;
     let mut index = 0;
     let mut scanned = 0;
+    let mut sentences = 0;
     while index < items.len() && scanned < EMOJI_SCAN && inserted < limit {
         let item = &items[index];
         index += 1;
@@ -459,6 +462,12 @@ fn insert_following(
                 | CandidateKind::English
         ) {
             continue;
+        }
+        if item.kind == CandidateKind::Sentence {
+            sentences += 1;
+            if sentences > SENTENCE_CANDIDATES {
+                continue;
+            }
         }
         scanned += 1;
         // 英文词按小写查英文表（smile → 😀）
@@ -485,10 +494,14 @@ fn insert_following(
         }) {
             index += 1;
         }
+        let mut previous: Option<String> = None;
         for entry in fresh {
-            if inserted >= limit {
+            // 同一个字母的大写（δ 后的 Δ）跟着小写走，不另占名额
+            let capital = previous.is_some_and(|small| small.to_uppercase() == entry);
+            if inserted >= limit && !capital {
                 break;
             }
+            previous = Some(entry.clone());
             items.insert(
                 index,
                 Candidate {
@@ -503,7 +516,37 @@ fn insert_following(
                 },
             );
             index += 1;
-            inserted += 1;
+            inserted += usize::from(!capital);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(text: &str, kind: CandidateKind) -> Candidate {
+        Candidate {
+            text: text.to_owned(),
+            kind,
+            syllables: Vec::new(),
+            reading: None,
+            translation: None,
+            aux_code: None,
+            comment: None,
+            misreading: Vec::new(),
+        }
+    }
+
+    /// 备给选词模型的整句再多，排在后面的整词照样配上符号。
+    #[test]
+    fn pooled_sentences_do_not_use_up_the_scan() {
+        let table = EmojiTable::parse("微法符号\t㎌\n").unwrap();
+        let mut items: Vec<Candidate> = (0..16)
+            .map(|at| candidate(&format!("整句{at}"), CandidateKind::Sentence))
+            .collect();
+        items.push(candidate("微法符号", CandidateKind::Chinese));
+        insert_following(&mut items, &table, CandidateKind::Symbol, 2, 1);
+        assert_eq!(items.last().unwrap().text, "㎌");
     }
 }

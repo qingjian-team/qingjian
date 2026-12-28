@@ -63,6 +63,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .map(|dir| root.join(dir))
             .find(|dir| dir.is_dir()),
         dictionaries: config.dictionaries.clone(),
+        blocked_words: config.blocked_words.clone(),
         user: Some(user.clone()),
         input_log: config.general.input_log,
         ..AssemblySpec::new(dictionary)

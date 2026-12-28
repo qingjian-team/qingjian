@@ -21,12 +21,14 @@
 mod first_page;
 mod scored;
 mod single_chars;
+mod split_proximity;
 
 use std::collections::HashSet;
 
-pub use first_page::{FIRST_SINGLE_CHAR_BY, keep_single_char_on_first_page};
+pub use first_page::{FIRST_SINGLE_CHAR_BY, insert_circled_number, keep_single_char_on_first_page};
 pub use scored::{PreselectKey, Scored, SortKey};
 pub use single_chars::keep_only_single_chars;
+pub use split_proximity::SplitProximity;
 
 /// 用户选择次数的加分系数：加分 = 系数 × ln(1 + min(次数, [`WEIGHT_CAP`]))。
 /// 这个加分只负责「同音词里偏向用户常选的那个」，所以既取对数又封顶（最多约 1.5 分，e^1.5 ≈ 4.5 倍），
@@ -49,6 +51,10 @@ pub const COMPLETIONS_BEFORE_PREFIXES: usize = 3;
 /// 第一二页就能逐字选（#769、#812）；长句的前缀词绝大多数凑不成话（`niyouhualema` 的 你邮、泥涌、尼永）。
 pub const WORDS_BEFORE_SINGLE_CHARS: usize = 6;
 
+/// 单字之前已经有 [`WORDS_BEFORE_SINGLE_CHARS`] 个词时，完整同音词（主词库里读音正好、没有纠错或模糊音的整词）还能排到这么多个：
+/// 用户打全了读音，想要的多半就在这几个里（`jushou` 的 句首 是第 7 个）；再多就把第一个单字挤到第一页末尾了。
+pub const EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS: usize = 7;
+
 /// 多音节输入时首音节的单字单独留这么多个（不和词一起预选）：简拼 `ss` 读得出几万个两字词，
 /// 合在一起按覆盖字母数预选会把单字全砍掉；几页够逐字选了。
 pub const FIRST_SYLLABLE_CHARS_KEPT: usize = 100;
@@ -65,6 +71,10 @@ pub const SINGLE_CHARS_BEFORE_SPLIT: usize = 9;
 /// `nihao` 读成 `ni h… ao` 能捞出 你会 你回 霓虹 几十条读音对不上的词，不限量就把单字挤到几页之后（#854）；
 /// 留下的只给读音与敲的只差一个字母的（`nishui` 想打 你说、`duizhao` 想打 对着），当敲错音的兜底。
 pub const SPLIT_READINGS_BEFORE_SINGLES: usize = 3;
+
+/// 无原样整词、也无可靠原样多字前缀的完整全拼输入（如 `wodei` → 我的、`cankai` → 参考）下，
+/// 完整读音与整串只差一次编辑的主词库拆读前缀至多留这么多个在首音节单字之前兜底；其余与有整词时的拆读一样排。
+pub const UNWORDED_SPLIT_PREFIX_FALLBACK: usize = 1;
 
 /// 一串键能整段读出的用户词（自造词、接受过的云端词）至多这么多个当作在这串键下选过，不占
 /// [`WORDS_BEFORE_SINGLE_CHARS`] 的名额、排在没选过的词前面（按用户选过的次数挑）；其余的照常排。
@@ -183,14 +193,17 @@ fn defer_altered_chars(
 }
 
 /// 排好序之后按类别重排一次，各类内部保持 [`rank`] 的顺序。输入不止一个音节时：
-/// 1. 词，至多 [`WORDS_BEFORE_SINGLE_CHARS`] 个：先是盖住整段、读音就是敲的那几个音节的词（主词库的在前），再是至多
+/// 1. 词，至多 [`WORDS_BEFORE_SINGLE_CHARS`] 个（完整同音词至多 [`EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS`] 个）：先是盖住整段、读音就是敲的那几个音节的词（主词库的在前），再是至多
 ///    [`COMPLETIONS_BEFORE_PREFIXES`] 条猜测（比敲的多出音节的长词 `shishan` → 时尚潮流、把打完的末音节读成更长音节的词：
 ///    `shan` 读成 `shang` 的 事上；只在 `clean`，即输入有一种全是完整音节的切法时算猜测，末音节还没打完时 `jixub`
 ///    补全正是用户要往下打的，算作整词），最后是只盖住开头一段的主词库前缀词；
 /// 2. 首音节单字的头 [`SINGLE_CHARS_BEFORE_SPLIT`] 个；
 /// 3. 其余盖住整段的词（`xinjin` 的 新进 这类排在第 7 个以后的，不沉到几百个生僻单字后面）；
-/// 4. 拆开音节的读法里读音与敲的只差一个字母的（`near_typed`），至多 [`SPLIT_READINGS_BEFORE_SINGLES`] 条，其余排在第 5 类全部之后——只在有词的读音正好是敲的音节时这样放；一个都没有时（`wodei` 的 我的、`cankai` 的 参考、`mingtia` 的 明天）
-///    它们多半是手误或没打完，正是用户要的，按词算；
+/// 4. 拆开音节的读法里读音与敲的只差一个字母的（不是 [`SplitProximity::Far`]），至多 [`SPLIT_READINGS_BEFORE_SINGLES`] 条，其余排在第 5 类全部之后。
+///    有词的读音正好是敲的音节时，拆读都这样放；没有这种词、但输入全是完整音节（`clean`）时，只盖住开头一段的拆读词这样放，
+///    盖住整段的（`mingtia` 的 明天）多半是手误，正是用户要的，按词算。后一种情况下若也没有原样的多字前缀词（`qianliangye` 的 前两），
+///    完整读音与整串只差一次编辑（[`SplitProximity::NearWhole`]）的主词库词留至多 [`UNWORDED_SPLIT_PREFIX_FALLBACK`] 条
+///    在单字之前兜底（`wodei` 的 我的、`cankai` 的 参考）。末音节没打完时拆读按词算；
 /// 5. 其余的词（连同第 1 类至多 [`WORDS_BEFORE_ALL_SINGLE_CHARS`] 个）、其余首音节单字、再多的词、其余猜测、补充词库的前缀词。
 ///
 /// `whole` 是整段输入的字母数；`complete` 是其中完整音节的字母数（末尾没打完的音节不算：`woganj` 是 5），盖住它的词（我敢）
@@ -206,7 +219,7 @@ pub fn arrange(
     first: usize,
     clean: bool,
     chosen: impl Fn(&Scored<'_>) -> bool,
-    near_typed: impl Fn(&Scored<'_>) -> bool,
+    split_proximity: impl Fn(&Scored<'_>) -> SplitProximity,
 ) {
     let worded = items
         .iter()
@@ -218,6 +231,22 @@ pub fn arrange(
     let single =
         |item: &Scored<'_>| several && item.coverage <= first && item.hit.text.chars().count() == 1;
     let first_single = |item: &Scored<'_>| single(item) && item.coverage == first;
+    // 无原样整词的完整全拼下，已有非拆读的主词库多字前缀（`qianliangye` 的 前两）时，
+    // 不让拆读近似前缀（前两月）抢到它前面。
+    let has_clean_prefix = !worded
+        && clean
+        && items.iter().any(|item| {
+            !item.split
+                && !item.hit.secondary
+                && item.coverage < whole
+                && item.coverage > first
+                && item.hit.text.chars().count() >= 2
+        });
+    let mut split_prefix_fallback = if !worded && clean && !has_clean_prefix {
+        UNWORDED_SPLIT_PREFIX_FALLBACK
+    } else {
+        0
+    };
     // 选过的词（第二项为真）照 `rank` 的位置留在整词里：不提到最前面，也不被名额挤到单字后面；
     // 正好读满首音节的单字始终归 `singles`，哪怕来自拆开的切法；比首音节短的拆读（`gongfang` 拆出的
     // `g…` 个/给、`g… o` 乖哦）归 `split`，不借单/双字母旧选词记录绕过沉底；次优切分的短首音节单字
@@ -234,6 +263,16 @@ pub fn arrange(
             split.push(item);
         } else if single(&item) {
             singles.push(item);
+        } else if item.split && clean && item.coverage < whole {
+            if split_prefix_fallback > 0
+                && !item.hit.secondary
+                && split_proximity(&item) == SplitProximity::NearWhole
+            {
+                split_prefix_fallback -= 1;
+                words.push((item, false));
+            } else {
+                split.push(item);
+            }
         } else if chosen(&item) {
             words.push((item, true));
         } else if item.coverage < whole && item.coverage < complete {
@@ -259,19 +298,33 @@ pub fn arrange(
     } else {
         usize::MAX
     };
-    let (front, rest): (Vec<_>, Vec<_>) = words.into_iter().partition(|(_, kept)| {
-        if *kept {
-            return true;
+    let exact_homophone = |item: &Scored<'_>| {
+        !item.split
+            && !item.hit.secondary
+            && !item.altered()
+            && item.coverage >= whole
+            && item.hit.exact
+            && item.full_last
+            && item.tone_cost == 0
+    };
+    let mut placed = 0;
+    let (front, rest): (Vec<_>, Vec<_>) = words.into_iter().partition(|(item, kept)| {
+        let fits = *kept
+            || budget > 0
+            || (placed < EXACT_WHOLE_WORDS_BEFORE_SINGLE_CHARS && exact_homophone(item));
+        if !kept {
+            budget = budget.saturating_sub(1);
         }
-        let fits = budget > 0;
-        budget = budget.saturating_sub(1);
+        placed += usize::from(fits);
         fits
     });
     let (rest_whole, rest): (Vec<_>, Vec<_>) = rest
         .into_iter()
         .partition(|(item, _)| item.coverage >= complete);
     let more_singles = singles.split_off(singles.len().min(SINGLE_CHARS_BEFORE_SPLIT));
-    let (mut split, far_split): (Vec<_>, Vec<_>) = split.into_iter().partition(&near_typed);
+    let (mut split, far_split): (Vec<_>, Vec<_>) = split
+        .into_iter()
+        .partition(|item| split_proximity(item) != SplitProximity::Far);
     let more_split = split.split_off(split.len().min(SPLIT_READINGS_BEFORE_SINGLES));
     let room = WORDS_BEFORE_ALL_SINGLE_CHARS.saturating_sub(front.len());
     let mut later: Vec<Scored<'_>> = rest_whole

@@ -250,7 +250,13 @@ impl InputSession {
             .into_iter()
             .map(|item| mounted_sig(item.path))
             .collect();
-        self.engine.set_blocked_words(options.blocked.clone());
+        self.engine.set_blocked_words(
+            options
+                .blocked
+                .iter()
+                .filter_map(|word| qingjian_core::BlockedWord::containing(word))
+                .collect(),
+        );
         if wanted == self.dictionaries {
             return;
         }

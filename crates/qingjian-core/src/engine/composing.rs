@@ -22,6 +22,7 @@ impl Engine {
         self.aux_code = None;
         let converted = self.full_width_punctuation_of(c);
         if let Some(text) = converted {
+            self.digit_context.clear();
             self.note_text(text);
             self.remember_commit(LastCommit::plain(text));
             // 全角标点也是文本流的一部分，与直通字符攒在一起
@@ -47,6 +48,7 @@ impl Engine {
     /// 壳把字符原样透传给应用后告知，用于「数字后的点保持半角」，也记入输入历史与输入日志（攒成一条 `passthrough`）。
     pub fn note_passthrough(&mut self, c: char) {
         self.punctuation.note_passthrough(c);
+        self.digit_context.note_passthrough(c);
         let text = c.encode_utf8(&mut [0; 4]).to_owned();
         self.note_text(&text);
         self.chain.reset();
@@ -72,6 +74,7 @@ impl Engine {
         self.chain.reset();
         self.punctuation.note_caret_moved();
         self.punctuation.pairs().clear();
+        self.digit_context.clear();
         self.recent_commits.clear();
         self.flush_passthrough();
         self.finish_examples();
@@ -87,17 +90,20 @@ impl Engine {
     /// 只管标点，上屏链与成对符号不受影响。
     pub fn note_caret_moved(&mut self) {
         self.punctuation.note_caret_moved();
+        self.digit_context.clear();
     }
 
     /// 壳告知正在输入的应用（macOS bundle identifier / Windows exe 名），写进输入日志；不知道就给 `None`。
     pub fn set_application(&mut self, app: Option<String>) {
         self.history.set_application(app.as_deref());
+        self.digit_context.clear();
         self.application = app;
     }
 
     /// 焦点进了一个输入框（壳在 IMK `activateServer`、Fcitx focus in 时调）：之前在这个应用里打的字不再当前文。
     pub fn enter_input_box(&mut self) {
         self.history.forget_current();
+        self.digit_context.clear();
     }
 
     pub fn application(&self) -> Option<&str> {
@@ -166,6 +172,7 @@ impl Engine {
     pub fn note_backspace(&mut self) {
         self.chain.clear_code_words();
         self.punctuation.note_backspace();
+        self.digit_context.note_backspace();
         self.history.pop_char();
         let Some(commit) = self
             .recent_commits
@@ -759,6 +766,7 @@ impl Engine {
         self.traditional.forget();
         self.remember_commit(LastCommit::plain(&raw));
         self.punctuation.note_committed(&raw);
+        self.digit_context.note_committed(&raw);
         self.note_text(&raw);
         self.chain.reset();
         if lead {

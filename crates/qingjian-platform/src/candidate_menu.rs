@@ -43,10 +43,7 @@ pub enum CandidateAction {
 
     /// 只上屏这个候选的最后一个字（三个字以上才有）。
     LastChar,
-    /// 屏蔽这个词：写进 `[dictionaries] blocked`，之后候选里含它的整条都不出。
-    ///
-    /// 用在导入的词库带进来一堆用不上的词时（`优惠券` 也挡掉 `优惠券领取`）。
-    /// 自定义短语不受影响 —— 那是用户自己写下的原文。
+    /// 屏蔽这个词：写进 `blocked-words.tsv`，之后候选里不再出它；含有它的长词照出。
     Block,
 }
 
@@ -162,31 +159,13 @@ pub fn actions(
             actions.push(CandidateAction::LastChar);
         }
     }
-    if candidate.kind.forgettable() {
+    if engine.can_forget(candidate) {
         actions.push(CandidateAction::Delete);
     }
-    // 只给词库里的词：屏蔽词是按文本整条挡，词库词的文本是固定的。
-    // 整句（多个词拼的）与云联想的词每次现算，挡一次下次还是那条；用户词与自定义短语
-    // 是用户自己写下的原文，屏蔽词本来就管不到。
-    // 屏蔽是「候选里含有它就整条不出」，误点的代价大：单字与很短的常用词不给这个入口
-    // （在「的」「我们」上点一下，所有带这些字的词和整句就都没了，用户还不知道发生了什么）。
-    // 要挡这类词，到设置里手动加 —— 那里看得见、也删得掉。
-    if blocks(candidate) {
+    if engine.block_target(candidate).is_some() {
         actions.push(CandidateAction::Block);
     }
     actions
-}
-
-/// 这个候选能不能走「屏蔽」这个入口。
-///
-/// 条件是：中文候选、**三个字以上**。单字与两字词都太常用，右键点错一下就会连带挡掉
-/// 一大片（屏蔽是按「含这个词」匹配的）；三个字以上多半是导入词库带进来的品牌名之类，
-/// 正是这个功能面向的对象。自定义短语本来就不在屏蔽范围里。
-///
-/// 判据本身在 Core（[`qingjian_core::blockable`]），各平台的菜单与气泡共用同一份，
-/// 别在这里另写一条。
-fn blocks(candidate: &Candidate) -> bool {
-    qingjian_core::blockable(candidate)
 }
 
 /// 独立输入法候选的公共菜单项。它不依赖中文拼音 Composition，也不提供中文自定义短语和删除用户词。
@@ -352,8 +331,10 @@ pub fn perform(
             }
         }
         CandidateAction::Block => {
-            let word = text.trim();
-            if engine.blocked_words().iter().any(|w| w == word) {
+            let Some(word) = engine.block_target(candidate) else {
+                return notice(tr_args("candidate_menu.unchanged", &[("text", &text)]));
+            };
+            if engine.blocked_words().contains(&word) {
                 return notice(tr_args(
                     "candidate_menu.block_unchanged",
                     &[("text", &text)],
@@ -364,12 +345,12 @@ pub fn perform(
             };
             // 先落盘再改引擎：写失败时这次会话也不挡，用户能看出没屏蔽成、再点一次
             let mut words = engine.blocked_words().to_vec();
-            words.push(word.to_owned());
-            if let Err(error) = Config::set_array(path, "dictionaries", "blocked", &words) {
+            words.push(word);
+            if let Err(error) = Config::set_blocked_words(path, &words) {
                 tracing::warn!(%error, "failed to save blocked words");
                 return notice(tr_args("candidate_menu.not_saved", &[("error", &error)]));
             }
-            engine.add_blocked_word(word);
+            engine.set_blocked_words(words);
             notice(tr_args("candidate_menu.blocked", &[("text", &text)]))
         }
     }
@@ -377,6 +358,8 @@ pub fn perform(
 
 #[cfg(test)]
 mod tests {
+    use qingjian_core::BlockedWord;
+
     use super::*;
 
     #[test]
@@ -420,6 +403,50 @@ mod tests {
             ..chinese("x", &["x"])
         };
         assert!(!actions(&engine, &english, &[]).contains(&CandidateAction::FirstChar));
+    }
+
+    /// #1393：没学过的词不给「删除」，中文词与英文词都给「屏蔽这个词」，单字不给。
+    #[test]
+    fn unlearned_words_offer_blocking_instead_of_deleting() {
+        let engine = test_engine();
+        let english = Candidate {
+            text: "Nina".to_owned(),
+            kind: CandidateKind::English,
+            ..chinese("x", &[])
+        };
+        for candidate in [chinese("开发", &["kai", "fa"]), english] {
+            let listed = actions(&engine, &candidate, &[]);
+            assert!(!listed.contains(&CandidateAction::Delete));
+            assert!(listed.contains(&CandidateAction::Block));
+        }
+        let single = actions(&engine, &chinese("开", &["kai"]), &[]);
+        assert!(!single.contains(&CandidateAction::Block));
+    }
+
+    /// 屏蔽时原有的词留着，新的只挡这一个词；再点一次不重复加。
+    #[test]
+    fn blocking_appends_an_exact_word_to_the_file() {
+        let dir = std::env::temp_dir().join(format!("qingjian-menu-block-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let old = BlockedWord::containing("优惠券").unwrap();
+        Config::set_blocked_words(&path, std::slice::from_ref(&old)).unwrap();
+        let mut engine = test_engine();
+        engine.set_blocked_words(Config::load(&path).unwrap().blocked_words);
+        let phrase = chinese("开发", &["kai", "fa"]);
+        for _ in 0..2 {
+            perform(
+                CandidateAction::Block,
+                &mut engine,
+                &phrase,
+                Some(&path),
+                &[],
+            );
+        }
+        let saved = Config::load(&path).unwrap().blocked_words;
+        assert_eq!(saved, [old, BlockedWord::exact("开发").unwrap()]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

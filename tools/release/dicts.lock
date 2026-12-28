@@ -1,6 +1,6 @@
 # 随包词库：tools/release/dicts-fetch.py --update 按词库仓库 index.json 的 bundled 写，不要手改
 # 标签 = .qjz 的 SHA-256 装成的文件（相对 data/generated/）
-base-v1.1.1 = 009d02bd33557ee35355f3967cfdc5938b2e855ab601a8f2b9ec8d0f8f393a17 dict.qj
+base-v1.1.2 = 01fc60b689e724b3eb35156f950313bbb91d9ecf56a4432245c22a74367a675b dict.qj
 chaizi-v1.0.0 = c4d07416332bb46ea8e6b2a7c282603213fe61914b3aafcf79897ae2c8494895 chars/chaizi.tsv
 domain-idioms-v1.0.0 = 48d11037e135fd9657e51ad09cbfb3d141660bdb512375fb9485ba62e8a46798 dicts/idioms.qj
 english-v1.0.2 = 7a5b71c81a6123d9de0dc77af08d3420a533586637a3b6e0e79cb1258784f2f0 english.qj

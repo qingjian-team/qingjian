@@ -8,6 +8,7 @@ pub(in crate::host::store) struct DownloadPage {
     pub(in crate::host::store) status: &'static str,
     pub(in crate::host::store) error: String,
     pub(in crate::host::store) items: Vec<DownloadItem>,
+    pub(in crate::host::store) contribute_url: Option<String>,
     pub(in crate::host::store) installed: Vec<String>,
     pub(in crate::host::store) busy: bool,
 }

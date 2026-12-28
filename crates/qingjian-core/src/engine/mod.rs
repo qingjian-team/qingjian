@@ -18,6 +18,7 @@ mod contacts;
 mod correcting;
 mod decoded;
 mod dictionaries;
+mod digit_context;
 mod extras;
 mod follow_up;
 mod gloss;
@@ -112,6 +113,7 @@ use crate::shuangpin::Layout;
 use crate::traditional::Traditional;
 
 use commit::CommitChain;
+use digit_context::DigitContext;
 
 pub struct Engine {
     /// 静态词库。
@@ -179,6 +181,9 @@ pub struct Engine {
     /// 全角标点与引号配对状态。
     punctuation: Punctuation,
 
+    /// 无应用光标前文时的紧邻数字缓存（供常用单位局部加分）。
+    digit_context: DigitContext,
+
     /// 中文标点转换开关。
     full_width_punctuation: bool,
 
@@ -203,8 +208,8 @@ pub struct Engine {
     /// 可选的中文词条释义表（`简体词条 -> 中文释义`），独立于外语学习译文。
     chinese_glossary: crate::ChineseGlossary,
 
-    /// 屏蔽词：候选文本里含有其中任何一个就整条丢掉。自定义短语不过这一关。
-    blocked: Vec<String>,
+    /// 屏蔽词：被其中任何一条挡住的候选整条丢掉。自定义短语不过这一关。
+    blocked: Vec<crate::BlockedWord>,
 
     /// 通讯录（壳读系统通讯录交来，用户在设置里开了才有）：名字并进查词，见 [`Self::set_contacts`]。
     contacts: Option<crate::ContactBook>,
@@ -574,6 +579,7 @@ impl Engine {
             english: None,
             english_mode: false,
             punctuation: Punctuation::default(),
+            digit_context: DigitContext::default(),
             full_width_punctuation: true,
             half_width_symbols: Vec::new(),
             half_width_period_after_digit: true,

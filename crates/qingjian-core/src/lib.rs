@@ -6,6 +6,7 @@
 
 pub use qingjian_code as code;
 
+mod blocked_word;
 pub mod calculation;
 pub mod candidate;
 pub mod chaizi;
@@ -48,6 +49,7 @@ pub mod zhuyin;
 pub use chinese_glossary::ChineseGlossary;
 pub use custom_phrase::CustomPhrase;
 
+pub use blocked_word::BlockedWord;
 pub use calculation::{CalculationCompletion, calculation_completions, may_end_calculation};
 pub use candidate::{
     Candidate, CandidateKind, CandidateLayout, CandidateList, Cell, CharReading, GRID_ROWS, Grid,

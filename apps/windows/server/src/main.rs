@@ -216,6 +216,7 @@ fn main() -> ExitCode {
         language_model: LanguageModelFiles::find(&root.join("data/generated")),
         bundled_dicts_dir: bundled_dicts_dir.clone(),
         dictionaries: config.dictionaries.clone(),
+        blocked_words: config.blocked_words.clone(),
         bundled_codes_dir: bundled_codes_dir.clone(),
         bundled_reigns: generated(&root, "reigns.tsv"),
         bundled_misreadings: generated(&root, "misreadings.tsv"),

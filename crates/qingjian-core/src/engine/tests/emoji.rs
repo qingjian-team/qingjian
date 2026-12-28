@@ -174,6 +174,78 @@ fn circled_numbers_follow_their_spelled_out_names() {
 }
 
 #[test]
+fn a_greek_capital_comes_along_with_its_small_letter() {
+    let words = WordList::parse("delta\tdelta\t2970\nalpha\talpha\t2970\n").unwrap();
+    let mut engine = engine()
+        .with_english(words)
+        .with_emoji(EmojiTable::default());
+    for (limit, expected) in [(1, vec!["δ", "Δ"]), (0, vec![])] {
+        engine.set_symbol_limit(limit);
+        engine.set_input("delta");
+        let items = engine.query().unwrap().candidates.items;
+        let symbols: Vec<_> = items
+            .iter()
+            .filter(|c| c.kind == CandidateKind::Symbol)
+            .map(|c| c.text.as_str())
+            .collect();
+        assert_eq!(symbols, expected);
+    }
+}
+
+#[test]
+fn comparison_and_punctuation_names_bring_their_symbols() {
+    let dictionary = Dictionary::parse(
+        "大于\tda yu\t300\n小于\txiao yu\t300\n等于\tdeng yu\t300\n问号\twen hao\t300\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    for (input, name, symbol) in [
+        ("dayu", "大于", ">"),
+        ("xiaoyu", "小于", "<"),
+        ("dengyu", "等于", "="),
+        ("wenhao", "问号", "？"),
+        ("xuhaosan", "序号三", "③"),
+        ("xiabiaoer", "下标二", "₂"),
+    ] {
+        engine.set_input(input);
+        let items = engine.query().unwrap().candidates.items;
+        assert_eq!(items[0].text, name);
+        assert_eq!(items[1].text, symbol);
+    }
+}
+
+/// 数字单字的 ① 占第一页最后一位，不挤前面的同音字（#1342）；没打完的音节、多音节与关掉符号时不出。
+#[test]
+fn circled_numbers_take_the_last_place_of_the_first_page() {
+    let homophones = "一以已亦易伊依咦意医";
+    let lines: String = homophones
+        .chars()
+        .enumerate()
+        .map(|(at, ch)| format!("{ch}\tyi\t{}\n", 1000 - at))
+        .collect();
+    let dictionary = Dictionary::parse(&format!("{lines}一个\tyi ge\t900\n")).unwrap();
+    let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());
+    let circled = |engine: &mut Engine, input: &str| {
+        engine.set_input(input);
+        let items = engine.query().unwrap().candidates.items;
+        items.iter().position(|c| c.text == "①")
+    };
+    assert_eq!(circled(&mut engine, "yi"), Some(8));
+    assert_eq!(circled(&mut engine, "y"), None);
+    assert_eq!(circled(&mut engine, "yige"), None);
+
+    engine.set_input("yi");
+    let items = engine.query().unwrap().candidates.items;
+    let first_ten: String = items[..10].iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(first_ten, "一以已亦易伊依咦①意");
+    assert_eq!(engine.commit(&items[8]), "①");
+    assert!(engine.composition().is_empty());
+
+    engine.set_symbol_limit(0);
+    assert_eq!(circled(&mut engine, "yi"), None);
+}
+
+#[test]
 fn the_degree_sign_follows_its_single_character() {
     let dictionary = Dictionary::parse("都\tdu\t200\n度\tdu\t100\n").unwrap();
     let mut engine = Engine::new(dictionary).with_emoji(EmojiTable::default());

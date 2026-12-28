@@ -21,6 +21,7 @@ At the top:
 | File | Contents | Includes what you typed |
 |---|---|---|
 | `config.toml` | Settings; see [Editing the configuration file](config-file.md) | No |
+| `blocked-words.tsv` | Blocked words; see [Blocked words](../personalize/dictionaries.md#Blocked-words) | Words you blocked |
 | `custom-phrases.tsv` | Custom phrases; see [Custom phrases](../personalize/phrases.md) | Phrases you entered |
 | `chinese-gloss.tsv` | Chinese glosses you imported or entered; see [Chinese glosses](../learning/translation.md#Chinese-glosses) | Words and glosses you entered |
 | `.env` | The AI service key, only once you've entered one; readable only by your user account | No |
@@ -90,7 +91,7 @@ To start your typing habits over, click 全部清空… (Clear All…) under 设
 
 导入、导出设置 (Import, export settings) under 设置 → 高级 (Settings → Advanced) saves your settings as a `.toml` file to import on the other computer:
 
-- The exported file leaves out custom phrases (imported and exported separately under 词库与短语 → 自定义短语), typing habits (which can be exported as `.qjz` under 词库与短语 → 输入习惯), the AI service key and the floating status bar's position on screen; importing keeps this computer's own values for those.
+- The exported file leaves out custom phrases and blocked words (imported and exported separately under 词库与短语 → 自定义短语 and 屏蔽词), typing habits (which can be exported as `.qjz` under 词库与短语 → 输入习惯), the AI service key and the floating status bar's position on screen; importing keeps this computer's own values for those.
 - Importing replaces the rest of the settings, and first saves the old configuration as `config.before-import.toml` in the same folder so you can copy it back. If the file's settings can't be read, nothing changes.
 - Export typing habits (including your own words) as `.qjz` under 词库与短语 → 输入习惯 and import the file on the same page on the other computer; it merges with what is already there.
 - Imported dictionaries, the vocabulary book, statistics and other data files aren't included; to move everything, fully quit Qingjian on both computers and copy the whole data folder (between the same version).

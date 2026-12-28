@@ -76,25 +76,22 @@ Each line of a Wubi dictionary is "word, code, frequency", separated by tabs; th
 
 ## Blocked words
 
-Imported dictionaries sometimes drag in words you never want to see, often with frequencies so high that a typo or two still puts them on the first page. Add them to the blocked words and they stop showing up as candidates.
+When a word you never use keeps showing up (brought in by an imported dictionary, or a name from the bundled English words), add it to the blocked words and it stops appearing as a candidate.
 
-The easiest way is in Settings:
+The easiest way is to right-click the candidate and pick "Block this word" (both the Windows and the macOS candidate window). Only that word and the emoji it brings up are hidden: longer words containing it still appear, and English words match in any letter case. In English mode, typing the whole word still offers it exactly as typed, so `Space` doesn't turn it into another word. Chinese words of two or more characters and English words of two or more letters can be blocked this way; single characters can't, because you could no longer type them.
 
-- Right-click a candidate and pick "Block this word" (both the Windows and the macOS candidate window)
-- In "Settings → Dictionaries & Phrases → Blocked Words", add or double-click to edit entries directly in the table (press Enter or click elsewhere to save, `Esc` to discard), with search, batch delete, 50-step undo, and `.tsv` / `.txt` import and export
+Use "Settings → Dictionaries & Phrases → Blocked Words" to review, add and delete entries: add or double-click to edit directly in the table (press Enter or click elsewhere to save, `Esc` to discard), with search, batch delete, 50-step undo, and `.tsv` / `.txt` import and export. Click "⋯" at the end of a row to switch how it matches:
 
-You can also edit the config file and add one line under `[dictionaries]`:
+- **This word only**: used for words blocked by right-click or added here.
+- **Anything containing it**: blocking "优惠券" also hides "优惠券领取", "优惠券代码" and so on. English is case-sensitive. Words you blocked in earlier versions work this way.
 
-```toml
-[dictionaries]
-blocked = ["优惠券"]
+Blocked words are stored in `blocked-words.tsv` in the data folder, which you can also edit in a text editor: one word per line, then a Tab and how it matches. `exact` hides only that word, `contains` hides anything containing it, and leaving it out means `contains`.
+
+```text
+优惠券	contains
+Nina	exact
 ```
 
-Matching is by **substring**: blocking "优惠券" also hides "优惠券领取", "优惠券代码" and so on.
-Custom phrases are left alone — those are your own text. Save the file and the input method reloads it within about a second; no restart needed.
+Custom phrases are left alone — those are your own text. Save the file and the input method reloads it within about a second; no restart needed. Words previously kept under `[dictionaries] blocked` in the config file are moved into this file when you upgrade; if you go back to an earlier version, it can't read the blocked words in this file.
 
-"Block this word" is offered only for words that come from a dictionary, and only for Chinese candidates of
-**three or more characters**: single characters and two-character words are far too common to lose to a
-mis-click; add those in Settings by hand. User words and custom phrases are your own text and blocked words don't touch them.
-
-Settings and the config file work on Windows, macOS and Linux; "Block this word" is only in the Windows and macOS candidate windows. Android doesn't support blocked words yet.
+Settings and this file work on Windows, macOS and Linux; "Block this word" is only in the Windows and macOS candidate windows. Android doesn't support blocked words yet.

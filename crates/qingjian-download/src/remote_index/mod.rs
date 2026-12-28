@@ -27,6 +27,12 @@ pub trait Listing: Clone + Send + 'static {
 
     fn id(&self) -> &str;
 
+    /// 清单里写的投稿页网址；这份清单没有投稿页时为 `None`。
+    fn contribute_url(bytes: &[u8]) -> Option<String> {
+        let _ = bytes;
+        None
+    }
+
     /// 从没取到过、也没有缓存时列什么。
     fn fallback() -> Vec<Self> {
         Vec::new()

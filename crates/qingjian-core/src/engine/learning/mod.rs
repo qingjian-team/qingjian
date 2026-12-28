@@ -256,7 +256,7 @@ impl Engine {
 
     /// 用户要求删掉一个候选（修饰键 + 数字）：中文词、云端词与整句交给 Learner 删用户词、清学习（整句选过会记进
     /// 选择记录、合成用户词），不超过 6 字的短整句再清掉它内部相邻两词的转移；
-    /// 英文词删个人英文词；快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
+    /// 英文词连同个人英文词一起删；快捷候选、emoji 没什么可删。删完缓存作废，它也不再当下一个词的上文。
     pub fn forget(&mut self, candidate: &Candidate) -> Forgotten {
         // 繁体输出开着时删的是简体那条：用户词与学习记录里存的都是简体
         let restored = self
@@ -286,11 +286,12 @@ impl Engine {
                 f.cloud_blocked = true;
                 f
             }
-            CandidateKind::English => Forgotten {
-                user_word: self.learner.forget_english(&candidate.text),
-                learning: false,
-                cloud_blocked: false,
-            },
+            // 选英文词时词频与选择记录也记在它名下，和个人英文词一起清
+            CandidateKind::English => {
+                let mut f = self.learner.forget(&candidate.text);
+                f.user_word |= self.learner.forget_english(&candidate.text);
+                f
+            }
             CandidateKind::Shortcut
             | CandidateKind::Custom(_)
             | CandidateKind::Emoji
@@ -331,6 +332,32 @@ impl Engine {
             | CandidateKind::Kaomoji
             | CandidateKind::Symbol => false,
         }
+    }
+
+    /// 删这个候选（[`Self::forget`]）会不会真删掉东西：学过、记过，或短整句里相邻两词的搭配记过。
+    pub fn can_forget(&self, candidate: &Candidate) -> bool {
+        if self.has_learning_record(candidate) {
+            return true;
+        }
+        let Some(ngram) = self.learner.user_ngram() else {
+            return false;
+        };
+        let text = self.stored_text(candidate);
+        if candidate.kind.forgettable() && ngram.mentions(&text) {
+            return true;
+        }
+        if text.chars().count() > SENTENCE_WORD_MAX_CHARS {
+            return false;
+        }
+        let stored = Candidate {
+            text,
+            ..candidate.clone()
+        };
+        self.sentence_words(&stored).is_some_and(|words| {
+            words
+                .windows(2)
+                .any(|pair| ngram.pair(Some(&pair[0].text), &pair[1].text) > 0)
+        })
     }
 
     /// 把学习数据与输入日志落盘。壳在停用输入法时调，激活期间也可以定时调（进程被杀时少丢）：

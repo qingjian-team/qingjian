@@ -11,6 +11,7 @@ pub struct Version {
 
 impl Version {
     /// 解析 `主.次.补丁[-后缀]`；构建元数据（`+` 之后）丢掉。
+    /// 安装包的版本号在序号后面接着短哈希（`0.1.4-beta.2-1a2b3c4`），哈希不参与比较，也丢掉。
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim().split('+').next()?;
         let (core, pre) = match text.split_once('-') {
@@ -27,7 +28,10 @@ impl Version {
             // `1.2.3-`、`1.2.3-beta.` 这种预发布段有空段的不是合法版本号
             Some("") => return None,
             Some(pre) => {
-                let parts: Vec<String> = pre.split('.').map(str::to_owned).collect();
+                let parts: Vec<String> = pre
+                    .split('.')
+                    .map(|part| strip_hash(part).to_owned())
+                    .collect();
                 if parts.iter().any(|part| part.is_empty()) {
                     return None;
                 }
@@ -59,6 +63,14 @@ impl Ord for Version {
 impl PartialOrd for Version {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
+    }
+}
+
+/// 去掉序号后面的短哈希：`2-1a2b3c4` → `2`；不以序号开头的段原样返回。
+fn strip_hash(part: &str) -> &str {
+    match part.split_once('-') {
+        Some((number, _)) if number.parse::<u64>().is_ok() => number,
+        _ => part,
     }
 }
 
@@ -107,6 +119,16 @@ mod tests {
                 pair[1]
             );
         }
+    }
+
+    #[test]
+    fn build_hash_does_not_affect_order() {
+        assert_eq!(version("0.1.4-beta.1-1a2b3c4"), version("0.1.4-beta.1"));
+        assert_eq!(version("0.1.4-beta.1-0123456"), version("0.1.4-beta.1"));
+        assert!(version("0.1.4-beta.1-fffffff") < version("0.1.4-beta.2"));
+        assert!(version("0.1.4-beta.9-1a2b3c4") < version("0.1.4-beta.10-0a2b3c4"));
+        assert!(version("0.1.4-beta.2-1a2b3c4") < version("0.1.4"));
+        assert!(!version("0.1.4-beta.1-1a2b3c4").is_dev());
     }
 
     #[test]

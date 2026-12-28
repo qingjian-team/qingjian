@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # //! 打 Linux AppImage：target/appimage/qingjian-<版本>-linux-x86_64.AppImage（Server、设置程序、Fcitx5 插件、产品数据）。
-# //! 在 Debian 13 容器里编（见同目录 Dockerfile），先跑 tools/release/data-fetch.sh。支持 Docker 与 Podman。
+# //! 在 Debian 13 容器里编（见同目录 Dockerfile），先跑 tools/release/data-fetch.sh；支持 Docker 与 Podman。装法与限制见 docs/notes/linux-appimage.md。
 set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$here/../../.." && pwd)
@@ -60,7 +60,7 @@ command -v "$engine" >/dev/null || { echo "找不到容器引擎 $engine（需�
 cd "$root"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/linux/server/Cargo.toml | head -1)
 build_commit=$(git rev-parse --short=12 HEAD)
-if [[ "$version" == *-dev ]]; then
+if [[ "$version" == *-* ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
 fi

@@ -16,6 +16,8 @@ pub(super) struct PreparedReload {
     pub(super) config: Option<Config>,
     /// 单独变化后的自定义短语列表。
     pub(super) custom_phrases: Option<Vec<qingjian_core::CustomPhrase>>,
+    /// 单独变化后的屏蔽词。
+    pub(super) blocked_words: Option<Vec<qingjian_core::BlockedWord>>,
     /// 单独变化后的中文词条释义表。
     pub(super) chinese_glossary: Option<qingjian_core::ChineseGlossary>,
     /// 已经读好的双拼布局和形码码表。
@@ -54,6 +56,10 @@ impl PreparedReload {
             None
         };
         state.phrases_mtime = current_phrases;
+        let current_blocked = mtime(&qingjian_platform::blocked_words_path(&state.config_path));
+        let blocked_words = (config.is_none() && current_blocked != state.blocked_mtime)
+            .then(|| qingjian_platform::load_blocked_words(&state.config_path));
+        state.blocked_mtime = current_blocked;
         let current_chinese_gloss =
             mtime(&qingjian_platform::chinese_gloss_path(&state.config_path));
         let chinese_glossary = if current_chinese_gloss != state.chinese_gloss_mtime {
@@ -147,6 +153,7 @@ impl PreparedReload {
             state,
             config,
             custom_phrases,
+            blocked_words,
             chinese_glossary,
             schemes,
             dictionaries,

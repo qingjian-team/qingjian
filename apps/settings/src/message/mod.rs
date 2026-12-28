@@ -98,6 +98,9 @@ pub enum Message {
     CommitBlockedInline,
     CancelBlockedInline,
     DeleteBlockedDirect(Vec<usize>),
+
+    /// 第几条屏蔽词改成只挡这个词（`true`）或含有就挡。
+    SetBlockedExact(usize, bool),
     ConfirmDeleteBlocked,
     CancelDeleteBlocked,
     ImportBlocked,

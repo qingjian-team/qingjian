@@ -126,6 +126,7 @@ impl<'a> TextClient<'a> {
             raw_len,
             selected_loc = selected.location,
             marked_loc = marked.location,
+            marked_len = marked.length,
             before_chars = before_text.chars().count(),
             after_chars = after_text.chars().count(),
             "surrounding_text read"
@@ -179,8 +180,9 @@ fn surrounding_ranges(
     if selected.location == not_found {
         return None;
     }
-    // 组句中光标在 marked text 里；上下文以 marked text 为界
-    let (mut start, mut end) = if marked.location == not_found {
+    // 组句中光标在 marked text 里；上下文以 marked text 为界。长度为 0 是没有在组句：
+    // 拼音删空之后 TextEdit 仍报上一段的起点，照它截会漏掉之后打的字
+    let (mut start, mut end) = if marked.location == not_found || marked.length == 0 {
         (
             selected.location,
             selected.location.saturating_add(selected.length),
@@ -273,6 +275,19 @@ mod tests {
         assert!(!known);
         assert_eq!(b, NSRange::new(0, 10));
         assert_eq!(a, NSRange::new(15, 0));
+    }
+
+    #[test]
+    fn an_empty_marked_range_is_not_a_boundary() {
+        // 光标在第 2 位，应用还报着上一段拼音的起点（第 1 位、长度 0）：前文要读到光标
+        let (b, _, known) = surrounding_ranges(2, NSRange::new(2, 0), NSRange::new(1, 0), 64, 0)
+            .expect("cursor range");
+        assert!(known);
+        assert_eq!(b, NSRange::new(0, 2));
+        // 光标挪到了那个起点前面，同样以光标为准
+        let (b, _, _) = surrounding_ranges(3, NSRange::new(1, 0), NSRange::new(3, 0), 64, 0)
+            .expect("cursor range");
+        assert_eq!(b, NSRange::new(0, 1));
     }
 
     #[test]

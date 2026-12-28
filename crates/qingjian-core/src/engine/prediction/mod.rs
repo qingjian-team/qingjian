@@ -444,10 +444,8 @@ impl Engine {
                 }
                 // 屏蔽词与云联想删除表对非翻译类云端返回一律生效（issue #1331）
                 if !is_translation(pending.kind) {
-                    let suppressed = |text: &str| {
-                        self.blocked.iter().any(|word| text.contains(word.as_str()))
-                            || self.learner.is_cloud_blocked(text)
-                    };
+                    let suppressed =
+                        |text: &str| self.is_blocked(text) || self.learner.is_cloud_blocked(text);
                     prediction.words.retain(|word| !suppressed(&word.text));
                     if prediction.sentence.as_deref().is_some_and(suppressed) {
                         prediction.sentence = None;

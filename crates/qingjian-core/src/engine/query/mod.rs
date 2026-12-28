@@ -76,12 +76,7 @@ impl Engine {
             query.held = self.held_text();
             // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
             if !self.blocked.is_empty() {
-                query.candidates.items.retain(|item| {
-                    !self
-                        .blocked
-                        .iter()
-                        .any(|word| item.text.contains(word.as_str()))
-                });
+                self.drop_blocked(&mut query.candidates.items);
             }
             // 辅码态只出命中码的词：自定义短语没有码，不出
             if self.aux_filter().is_none() {
@@ -125,6 +120,18 @@ impl Engine {
                     && !c.syllables.is_empty()
                     && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
+        let one_whole_syllable = query
+            .segmentations
+            .first()
+            .is_some_and(|best| best.syllables.len() == 1 && !best.last_is_partial());
+        if one_whole_syllable
+            && self.symbols.is_some()
+            && self.symbol_limit > 0
+            && self.aux_filter().is_none()
+            && !self.composition.single_chars()
+        {
+            ranking::insert_circled_number(&mut query.candidates.items);
+        }
         // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
         // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
         self.place_english(&mut query.candidates.items);

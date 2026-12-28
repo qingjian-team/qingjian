@@ -224,7 +224,7 @@ fn round2_snapshot_matches_fresh_query_and_invalidates_on_mutations() {
     assert_eq!(fast_texts[0], "开罚");
 
     // Verify blocking a word invalidates any saved snapshot cleanly
-    engine.set_blocked_words(vec!["开罚".to_owned()]);
+    engine.set_blocked_words(vec![crate::BlockedWord::exact("开罚").unwrap()]);
     let after_block = engine.query().unwrap();
     assert!(
         after_block

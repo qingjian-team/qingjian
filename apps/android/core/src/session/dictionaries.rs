@@ -40,7 +40,13 @@ impl Session {
             .collect();
         tracing::info!(count = loaded.len(), "附加词库已挂上");
         self.engine.set_extra_dictionaries(loaded);
-        self.engine.set_blocked_words(options.blocked.clone());
+        self.engine.set_blocked_words(
+            options
+                .blocked
+                .iter()
+                .filter_map(|word| qingjian_core::BlockedWord::containing(word))
+                .collect(),
+        );
         self.dictionaries = wanted;
     }
 }

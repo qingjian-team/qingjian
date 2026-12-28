@@ -21,6 +21,11 @@ This combination is only taken while you are typing and passes through to the ap
 
 You can also press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor directly before a syllable starting with that letter (press repeatedly to cycle), or use `Ctrl + ← / →` (`⌥ + ← / →` on macOS) to move by syllable and `Ctrl + Backspace` (`⌥ + Backspace` on macOS) to delete the syllable before the cursor.
 
+### Units after a number
+
+A unit or measure word typed right after a number ranks higher: `miao` after `3` gives 秒 (seconds) first, and 苗 when there is no number. Full-width digits and decimals (`3.5`) count too. Version numbers (`v1.3`) and names ending in a digit (`HTTP2`) don't, nor does a number separated from the pinyin by a space or a line break, or after you've moved the cursor.
+Picking another character for the same pinyin at other times doesn't change this: even if you type 好 a lot, `hao` after `3` still gives 号 first.
+
 ## Abbreviated pinyin
 
 Typing only each character's initial works too: `jttqhh` gives 今天天气很好.
