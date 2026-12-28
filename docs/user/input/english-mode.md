@@ -108,6 +108,7 @@ macOS 上这两项要先在「切换键」里勾上「单击 Shift」才能用�
     全拼时，句末打全的 `token` 等英文词可以排在拼写纠错前面，例如 `huixiaohaoduoshaotoken` → 会消耗多少token。即使上屏过 `in`，`douin` 仍可纠成「抖音」。
   - **句首英文**：`firefoxliulanqi` → Firefox浏览器，`wifimima` → WiFi密码，`githubzhanghao`（小鹤 `githubvhhc`）→ GitHub账号；候选中同时附带英文词本身，单选英文词时仅消耗英文部分，后续拼音留在组句中继续选择。开头的英文词本身也能读成拼音时（`changju` 的 chang、`sizeyunsuan` 的 size）按拼音处理，不拆。
   - 该英文词需在词表中（在英文模式输入过的也算）。`database` 这类也可读作拼音的输入，按两种读法的通顺程度排序；`fan`、`to` 按拼音处理；双拼下能完整解成双拼的（小鹤 `make` 即 ma ke）也按拼音处理，不作英文拆分。位于句中的英文词（如 `wozaidebugzhege`）暂不支持，可先上屏前段中文再输入英文词。
+  - 同一串字母（全拼、简拼都算）选过中文后，下次按中文读：`kanjune` 先出 看June，选过一次「看剧呢」后它排第一。只对这一串字母生效，选错后删掉重打不算。
 - **字母加汉字的词**直接按「字母 + 拼音」打：`cpan` → C盘，`bzhan` → B站，`txu` → T恤，`agu` → A股，`xguang` → X光。
   U盘 因 `u` 是问字的前缀，打 `youpan`（与 优盘 同音，U盘 排前）。它们也能进整句：`wozaibzhan` → 我在B站。
 - 不想在中文模式里看到英文词，关闭「设置 → 候选」的「打拼音时也给英文词」，英文模式不受影响。

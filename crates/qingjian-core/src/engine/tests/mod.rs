@@ -411,6 +411,15 @@ impl Learner for WordLearner {
             .unwrap_or(0)
     }
 
+    fn has_chinese_choice_for(&self, input: &str) -> bool {
+        self.choices.iter().any(|(key, count)| {
+            *count > 0
+                && key.split_once('\t').is_some_and(|(keys, text)| {
+                    keys == input && !text.bytes().any(|b| b.is_ascii_alphabetic())
+                })
+        })
+    }
+
     fn unrecord_choice(&mut self, input: &str, _reading: &str, text: &str) {
         if let Some(count) = self.choices.get_mut(&format!("{input}\t{text}")) {
             *count = count.saturating_sub(1);

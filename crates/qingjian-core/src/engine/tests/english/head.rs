@@ -106,3 +106,37 @@ fn mixed_head_keeps_credible_typed_tail_and_beats_abbreviated_plain() {
     assert_eq!(items[0], "rust开发");
     assert_eq!(items[1], "如上图开发");
 }
+
+/// 简拼下教过中文就按中文读：`sm` 作为英文词认得，也不能把选过的 什么的 顶成 `SM的`；
+/// 选错了删掉改打英文头，混输恢复。
+#[test]
+fn chosen_abbreviation_overrides_the_english_head() {
+    const DICT: &str = "什么的\tshen me de\t100\n的\tde\t10000000\n";
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_english(WordList::parse("SM\tsm\t3700\n").unwrap())
+        .with_learner(Box::new(WordLearner::default()));
+
+    engine.set_input("smde");
+    let items = engine.query().unwrap().candidates.items;
+    assert_eq!(items[0].text, "SM的");
+    assert_eq!(items[1].text, "什么的");
+    engine.commit(&items[1]);
+
+    engine.set_input("smde");
+    assert_eq!(texts_of(&engine)[0], "什么的");
+
+    // 别的键照旧比分
+    engine.set_input("smdede");
+    assert!(texts_of(&engine)[0].starts_with("SM"));
+    engine.clear();
+
+    // 其实是选错了：删掉改打英文头，那次选择退回去，混输恢复
+    for _ in 0..3 {
+        engine.note_backspace();
+    }
+    engine.set_input("sm");
+    let items = engine.query().unwrap().candidates.items;
+    engine.commit(items.iter().find(|c| c.text == "SM").unwrap());
+    engine.set_input("smde");
+    assert_eq!(texts_of(&engine)[0], "SM的");
+}

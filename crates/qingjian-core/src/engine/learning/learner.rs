@@ -53,6 +53,11 @@ pub trait Learner: Send {
         true
     }
 
+    /// 输入串 `input` 下是否选过不含拉丁字母的文本（词与整句都算）：用户把这串键当拼音读过。
+    fn has_chinese_choice_for(&self, _input: &str) -> bool {
+        false
+    }
+
     /// 用户对输入串 `input` 按了回车原样上屏，而当时拼写纠错正生效：这个串就是要原样打的，以后不纠。
     fn record_raw(&mut self, _input: &str) {}
 

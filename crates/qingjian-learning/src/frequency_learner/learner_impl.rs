@@ -104,6 +104,14 @@ impl Learner for FrequencyLearner {
         self.choices.contains_key(input)
     }
 
+    fn has_chinese_choice_for(&self, input: &str) -> bool {
+        self.choices.get(input).is_some_and(|texts| {
+            texts
+                .keys()
+                .any(|text| !text.bytes().any(|b| b.is_ascii_alphabetic()))
+        })
+    }
+
     fn record_raw(&mut self, input: &str) {
         self.record_choice(input, "", RAW_MARK);
     }
