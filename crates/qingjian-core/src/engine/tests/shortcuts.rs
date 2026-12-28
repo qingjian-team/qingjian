@@ -3,6 +3,39 @@
 use super::*;
 
 #[test]
+fn vcol_swatch_is_set_from_the_color_query_with_its_alpha() {
+    let mut engine = self::engine();
+    engine.set_input("vcol;#ff880080");
+    let query = engine.query().unwrap();
+    assert_eq!(query.candidates.items[0].text, "#ff8800");
+    assert_eq!(
+        query.swatch,
+        Some([255, 136, 0, 128]),
+        "透明度要保留在色块里"
+    );
+
+    engine.set_input("vcol;rgb(255,136,0)");
+    assert_eq!(engine.query().unwrap().swatch, Some([255, 136, 0, 255]));
+    engine.set_input("vcol;red");
+    assert_eq!(engine.query().unwrap().swatch, Some([255, 0, 0, 255]));
+
+    engine.set_input("v1+2");
+    assert_eq!(engine.query().unwrap().swatch, None);
+}
+
+#[test]
+fn a_custom_phrase_that_looks_like_a_color_gets_no_swatch() {
+    let mut engine = self::engine();
+    engine
+        .set_custom_phrases(vec![crate::CustomPhrase::new("ee", "#bad")])
+        .unwrap();
+    engine.set_input("ee");
+    let query = engine.query().unwrap();
+    assert!(query.candidates.items.iter().any(|c| c.text == "#bad"));
+    assert_eq!(query.swatch, None, "不是 vcol 查询就不画色块");
+}
+
+#[test]
 fn standalone_calendar_shortcuts_precede_dictionary_words_when_switched_on() {
     let mut engine =
         Engine::new(Dictionary::parse("世纪\tshi ji\t1000\n日期\tri qi\t1000\n").unwrap());

@@ -103,6 +103,21 @@ pub fn forms(args: &str) -> Vec<Measure> {
     forms
 }
 
+/// 颜色查询参数 → 一个颜色的 sRGB 分量与不透明度（各 0–255），给渲染器画预览色块。
+///
+/// 只由 `vcol` 子模式在确定是颜色查询后调用，所以 `red` 这类颜色名也可以认；
+/// 不拿普通候选的文字来猜。
+pub fn swatch(text: &str) -> Option<[u8; 4]> {
+    let color = parse(text)?;
+    let to_byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Some([
+        to_byte(color.r),
+        to_byte(color.g),
+        to_byte(color.b),
+        to_byte(color.a),
+    ])
+}
+
 /// 参数 → 颜色。认这几种写法：
 ///
 /// - 带方案名：`rgb;255;136;0`、`hsl;32;100;50`、`hsv;32;100;100`、`cmyk;0;47;100;0`、
@@ -113,7 +128,13 @@ pub fn forms(args: &str) -> Vec<Measure> {
 ///
 /// 百分比与 0–1 两种都认：`hsl;32;1;0.5` 与 `hsl;32;100;50` 是同一个颜色。
 fn parse(args: &str) -> Option<Rgba> {
-    let text = args.trim();
+    // `0x3f3f3f` 与 `#3f3f3f` 是同一个意思：写代码的人习惯前者
+    let trimmed = args.trim();
+    let prefixed = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .map(|rest| format!("#{rest}"));
+    let text = prefixed.as_deref().unwrap_or(trimmed);
     if text.is_empty() {
         return None;
     }

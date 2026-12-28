@@ -53,6 +53,15 @@ impl Engine {
         if let Some(candidate) = self.english_word_candidate(scope) {
             items.push(candidate);
         }
+        // 预览色块只属于颜色子模式，并且从查询参数自己算（保留透明度）；
+        // 不按首选候选的文字猜，别的查询 / 自定义短语里出现 #bad 也不会画色块。
+        let swatch = self
+            .expression_sub_modes()
+            .then(|| match shortcut::modes::parse(body) {
+                Some(shortcut::modes::Mode::Color { args }) => shortcut::color::swatch(args),
+                _ => None,
+            })
+            .flatten();
         Query {
             segmentations: Vec::new(),
             spelled: 0,
@@ -71,6 +80,7 @@ impl Engine {
             aux: None,
             syllable_aux: Vec::new(),
             held: String::new(),
+            swatch,
             timings: Timings {
                 parse: Duration::ZERO,
                 lookup: Duration::ZERO,
@@ -116,6 +126,7 @@ impl Engine {
             aux: None,
             syllable_aux: Vec::new(),
             held: String::new(),
+            swatch: None,
             timings: Timings {
                 parse: Duration::ZERO,
                 lookup: Duration::ZERO,
@@ -161,6 +172,7 @@ impl Engine {
             aux: None,
             syllable_aux: Vec::new(),
             held: String::new(),
+            swatch: None,
             timings: Timings {
                 parse: Duration::ZERO,
                 lookup: Duration::ZERO,
@@ -262,6 +274,7 @@ impl Engine {
             aux: None,
             syllable_aux: Vec::new(),
             held: String::new(),
+            swatch: None,
             timings: Timings {
                 parse: start.elapsed(),
                 lookup: Duration::ZERO,
