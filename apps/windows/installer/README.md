@@ -16,7 +16,7 @@ C:\Program Files\Qingjian\
     qingjian.ico              开始菜单 / 启动项快捷方式的图标（exe 里也嵌了一份）
     data\generated\           dict.qj / zhangju-full.qjm / glossary-{en,zh}.qj / english.qj / english-ipa.qj / vietnamese*.qj / dicts\*.qj / schemes\wubi86.qj
     data\generated\chars\     拆字表与笔顺表（词库仓库 official/chars）
-    data\generated\codes\     随包辅码码表 stroke.qj（tools\dict-convert 的 pack codes 生成）
+    data\generated\codes\     随包辅码码表 stroke.qj、first-component.qj（tools\dict-convert 的 pack codes 生成）
     assets\                   emoji\ levels\ sample\
 ```
 

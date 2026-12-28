@@ -1,4 +1,4 @@
-//! 「辅码码表」页：内置笔画码表、自己导入的码表与方案码表；顶部放导入入口，正在使用的标「正在使用」。
+//! 「辅码码表」页：内置码表、自己导入的码表与方案码表；顶部放导入入口，正在使用的标「正在使用」。
 //! 自己导入的码表移除前弹确认框；macOS 收进「⋯」菜单，Windows / Linux 只有一项操作直接放「移除」按钮。
 
 use bamboo_slip::taffy::NodeId;
@@ -30,7 +30,11 @@ pub fn codes(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     let mut rows = Vec::new();
     for entry in &library.bundled_codes {
         let in_use = aux.enabled && active_stem == Some(entry.stem.as_str());
-        let info = (entry.stem == code_tables::STROKE).then(|| tr("input.stroke_info"));
+        let info = match entry.stem.as_str() {
+            code_tables::STROKE => Some(tr("input.stroke_info")),
+            code_tables::FIRST_COMPONENT => Some(tr("input.first_component_info")),
+            _ => None,
+        };
         rows.push(code_row(ui, page, entry, true, None, in_use, info)?);
     }
     for (index, entry) in library.codes.iter().enumerate() {

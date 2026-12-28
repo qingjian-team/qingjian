@@ -281,7 +281,7 @@ pub enum Command {
     /// 把 TSV 打包成 `.qj` 容器（mmap 直接用，启动近零耗时）：`dict` 读 dict.tsv 写 dict.qj，
     /// `glossary --language en` 读 glossary-en.tsv 写 glossary-en.qj，`wordlist --input english.tsv` 写 english.qj，`pronunciations --input english-ipa.tsv` 写 english-ipa.qj，`codetable --input table.tsv` 写 table.qj；`model` 把导出的三件套目录（缺省 data/models/hanzhang-zhiwei）
     /// 打成一个 .qjm（`--out-dir data/models/hanzhang-zhiwei` 就写回原目录，随包只带这一个文件）；`trigram` 把 `ZYNGRAM1`（`.ngram`）封装成带元数据的 `.qjm`；
-    /// `codes` 是唯一不「原样落盘」的一种：读笔画表与词库，按取码规则算成本地码表 codes/stroke.qj（见 codes 模块）
+    /// `codes` 是唯一不「原样落盘」的一种：读单字表与词库，按取码规则算成随包码表（见 codes 模块），缺省写 codes/stroke.qj
     Pack {
         /// 打包哪种数据
         kind: PackKind,
@@ -290,7 +290,7 @@ pub enum Command {
         #[arg(long, num_args = 1..)]
         input: Vec<PathBuf>,
 
-        /// `codes` 用：笔画表（`stroke` 子命令的产物，`字\t序列`）；缺省 <输出目录>/chars/stroke-order.tsv
+        /// `codes` 用：单字表（`字\t序列`，笔画表或一字一个字母的字母表）；缺省 <输出目录>/chars/stroke-order.tsv
         #[arg(long)]
         stroke: Option<PathBuf>,
 
@@ -347,7 +347,7 @@ pub enum PackKind {
     /// 词级三元语言模型（`.ngram` → `.qjm`）
     Trigram,
 
-    /// 笔画码表（笔画表 + 词库 → codes/stroke.qj，随包原生码表）
+    /// 辅码码表（单字表 + 词库 → codes/<名字>.qj，随包原生码表）
     Codes,
 
     /// 词表（英文、越南语等，`词\t编码[\t词频]` → <主干>.qj）

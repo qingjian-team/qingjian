@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use qingjian_dictionary::{AuxCodeLookup, AuxCodeTable};
 
-use super::{AuxSource, STROKE, stroke_word_rules};
+use super::{AuxSource, bundled_word_rules};
 use crate::AuxCodeConfig;
 use crate::aux_schemes;
 use crate::code_schemes::DIR;
@@ -64,8 +64,8 @@ impl AuxCodeSources {
             return Vec::new();
         };
         let loaded = match source {
-            AuxSource::File(path) if id == STROKE && self.is_bundled(path) => {
-                AuxCodeTable::open(path).map(|table| table.with_word_rules(stroke_word_rules()))
+            AuxSource::File(path) if self.is_bundled(path) => {
+                AuxCodeTable::open(path).map(|table| table.with_word_rules(bundled_word_rules()))
             }
             AuxSource::File(path) => AuxCodeTable::open(path),
             AuxSource::Scheme(scheme) => AuxCodeTable::from_path(&scheme.table)

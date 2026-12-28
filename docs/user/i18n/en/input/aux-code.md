@@ -42,7 +42,13 @@ Switch 设置 → 输入 → 辅码 → 辅码模式 (Settings → Input → Aux
 
 ## Code tables
 
-The bundled stroke code: horizontal `h`, vertical `s`, left-falling `p`, dot and right-falling `n`, turning `z`. A single character uses its first four strokes plus its last stroke; a word uses the first stroke of each character, and words of four or more characters use the first three characters and the last one. Words you've created and words in imported dictionaries get codes by the same rule.
+Two tables are bundled; choose one under 辅码方案 (Auxiliary code scheme). If you've never chosen one, 笔画 (strokes) is used:
+
+- **笔画 (strokes)**: horizontal `h`, vertical `s`, left-falling `p`, dot and right-falling `n`, turning `z`. A single character uses its first four strokes plus its last stroke; a word uses the first stroke of each character.
+- **首部件 (first component)**: split the character and take the first letter of the first part's reading. A single character has just one letter; a word uses each character's letter. For example, 你 splits into 人 and 尔, so its code is `r`; 说 splits into 言 and 兑, so its code is `y`; 你说 is `ry`.
+  The first part isn't always the radical: 到 splits into 至 and 刀, so its code is `z`, from 至. A character that can't be split uses the first letter of its own reading: 马 is `m`, 一 is `y`. The splits are the same ones used for [finding characters by their parts in `u` mode](shortcuts.md).
+
+With both, words of four or more characters use the first three characters and the last one, and words you've created and words in imported dictionaries get codes by the same rule.
 
 Other code tables have to be obtained yourself and imported: 设置 → 输入 → 码表 → 导入码表 (Settings → Input → Code tables → Import code table) accepts Rime code table files (`.dict.yaml`) and Qingjian `.qj` files.
 When the import finishes, it shows how many entries were read, had codes, had no codes and were skipped, and switches to the table you just imported; to switch back, choose it under 辅码方案 (Auxiliary code scheme). Imported tables are listed in the 码表 (Code tables) group and can be removed.
