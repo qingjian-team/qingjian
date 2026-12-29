@@ -13,7 +13,8 @@ public:
     MemoryBackend() { assert(pipe2(pipe_, O_NONBLOCK) == 0); }
     ~MemoryBackend() override { close(pipe_[0]); close(pipe_[1]); }
     fcitx::Rect bounds(const fcitx::Rect &) override { return fcitx::Rect(0, 0, 1920, 1080); }
-    bool present(const uint8_t *rgba, uint32_t width, uint32_t height, uint32_t stride, const fcitx::Rect &) override {
+    bool present(const uint8_t *rgba, uint32_t width, uint32_t height, uint32_t stride, const fcitx::Rect &,
+                 const fcitx::Rect &) override {
         assert(rgba && width > 1 && height > 1 && stride == width * 4);
         if (throwing) throw std::runtime_error("injected upload failure");
         shown = !fail;

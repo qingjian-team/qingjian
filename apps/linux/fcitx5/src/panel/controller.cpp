@@ -10,9 +10,6 @@
 #if defined(QJ_GNOME_BACKEND)
 #include "gnome/panel.h"
 #endif
-#if defined(QJ_GNOME_PROBE)
-#include "gnome/probe.h"
-#endif
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx-utils/log.h>
@@ -44,7 +41,7 @@ void prepareRenderer() try {
     (void)renderer();
 #endif
 } catch (const std::exception &) {
-    FCITX_WARN() << "青简字体初始化未启动，保留 Fcitx 面板";
+    FCITX_WARN() << "font loading did not start, keeping the Fcitx panel";
 }
 bool x11Display(const std::string &display) {
     return displayKind(display) == DisplayKind::X11;
@@ -74,34 +71,28 @@ bool Controller::canUpdate(fcitx::InputContext *context) const {
 #if defined(QJ_GNOME_BACKEND)
     if (gnomePanel_ && gnomePanel_->owns() && GnomePanel::eligible(context)) return eligible(context);
 #endif
-#if defined(QJ_GNOME_PROBE)
-    if (active_ && gnomeProbe_ && GnomeProbe::eligible(context)) return eligible(context);
-#endif
     return active_ && backend_ && !backendFailed_ && context && display_ == context->display() &&
         x11Display(display_) && eligible(context);
 }
 const char *Controller::rejection(fcitx::InputContext *context) const {
-    if (mode_ == RendererMode::Fcitx) return "配置使用 Fcitx 面板";
-    if (!context || !context->hasFocus()) return "输入上下文没有焦点";
+    if (mode_ == RendererMode::Fcitx) return "system renderer configured";
+    if (!context || !context->hasFocus()) return "input context not focused";
     if (context->capabilityFlags().testAny(fcitx::CapabilityFlag::PasswordOrSensitive) ||
         context->capabilityFlags().test(fcitx::CapabilityFlag::Disable) ||
-        context->capabilityFlags() == fcitx::CapabilityFlags()) return "私密或未知输入能力";
+        context->capabilityFlags() == fcitx::CapabilityFlags()) return "private or unknown capability";
 #if defined(QJ_RENDER_FFI)
     #if defined(QJ_GNOME_BACKEND)
     if (mode_ == RendererMode::Qingjian && loop_ && GnomePanel::eligible(context)) return nullptr;
     if (mode_ == RendererMode::Qingjian && !x11Display(context->display())) return "unsupported_frontend";
     #endif
-    #if defined(QJ_GNOME_PROBE)
-    if (mode_ == RendererMode::Qingjian && loop_ && GnomeProbe::eligible(context)) return nullptr;
-    #endif
     const auto probe = probeBackend(context->display());
     if (!probe.available && !(injected_ && probe.display == DisplayKind::X11)) return probe.reason;
-    if (mode_ == RendererMode::Auto && !probe.validated) return "该后端尚未通过桌面和性能验收，auto 保留默认面板";
-    if (!loop_) return "主事件循环不可用";
-    if (probe.display == DisplayKind::X11 && context->cursorRect() == fcitx::Rect()) return "X11 光标坐标不可用";
+    if (mode_ == RendererMode::Auto && !probe.validated) return "backend not validated for auto mode";
+    if (!loop_) return "no event loop";
+    if (probe.display == DisplayKind::X11 && context->cursorRect() == fcitx::Rect()) return "no X11 cursor position";
     return nullptr;
 #else
-    return "当前构建未启用自绘";
+    return "self-drawn panel not built";
 #endif
 }
 void Controller::releaseResult() {
@@ -152,27 +143,12 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     ready_ = ready;
 #if defined(QJ_RENDER_FFI)
     if (const auto *reason = rejection(context)) return unavailable(reason);
-    if (!valid || !valid()) return unavailable("帧身份已失效");
+    if (!valid || !valid()) return unavailable("stale frame");
     auto engine = renderer();
-    if (!engine) return unavailable("字体尚未就绪");
+    if (!engine) return unavailable("fonts not ready");
     clearTextCache_ = [weak = std::weak_ptr<QjRenderer>(engine)] {
         if (auto current = weak.lock()) qj_renderer_clear_text_cache(current.get());
     };
-#if defined(QJ_GNOME_PROBE)
-    if (mode_ == RendererMode::Qingjian && GnomeProbe::eligible(context)) {
-        if (!gnomeProbe_) gnomeProbe_ = std::make_unique<GnomeProbe>(*loop_);
-        auto watched = context->watch();
-        active_ = gnomeProbe_->render(context, engine, frame, size_, systemTextScale, systemDark,
-            std::move(valid), std::move(actionCallback), std::move(acknowledge),
-            [this, watched, fallback = std::move(fallback)] {
-                auto *current = watched.get();
-                hide(current);
-                if (current && fallback) fallback();
-            }, focusIdentity);
-        if (active_) cleanup.accepted();
-        return active_;
-    }
-#endif
     if ((!display_.empty() && display_ != context->display()) || (backendFailed_ && !injected_)) {
         health_.reset();
         io_.reset();
@@ -180,7 +156,7 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     }
     backendFailed_ = false;
     display_ = context->display();
-    const char *backendReason = "窗口承载不可用";
+    const char *backendReason = "no window backend";
     if (!backend_) backend_ = openBackend(display_, &backendReason);
     if (!backend_) return unavailable(backendReason);
     auto scale = context->scaleFactor();
@@ -195,9 +171,9 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
         rasterSource = "xwayland-root-to-shell-geometry";
     }
 #endif
-    if (!std::isfinite(scale) || scale < 0.5 || scale > 4.0) return unavailable("缩放超出范围");
+    if (!std::isfinite(scale) || scale < 0.5 || scale > 4.0) return unavailable("scale out of range");
     const auto bounds = backend_->bounds(context->cursorRect());
-    if (bounds.width() <= 0 || bounds.height() <= 0) return unavailable("没有有效的屏幕可用区域");
+    if (bounds.width() <= 0 || bounds.height() <= 0) return unavailable("no usable work area");
     const auto body = frame.dump();
     const auto textScale = size_.textScale(systemTextScale);
     result_ = qj_renderer_render_sized(engine.get(), QJ_RENDER_ABI_VERSION, QJ_RENDER_SIZE_ABI_VERSION,
@@ -205,7 +181,7 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
         size_.uiScale, textScale,
         std::min(bounds.width(), 1600), std::min(bounds.height(), 900),
         systemDark);
-    if (!result_) return unavailable("位图渲染失败");
+    if (!result_) return unavailable("rendering failed");
     QjImageInfo image{};
     if (!qj_result_image(static_cast<QjResult *>(result_), &image) ||
         (image.width == 1 && image.height == 1)) {
@@ -225,7 +201,7 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     const auto diagnostic = diagnosticValue.dump();
     if (sizeDiagnostic_ != diagnostic) {
         sizeDiagnostic_ = diagnostic;
-        if (std::getenv("QINGJIAN_UI_DIAGNOSTICS")) FCITX_INFO() << "青简尺寸诊断：" << diagnostic;
+        if (std::getenv("QINGJIAN_UI_DIAGNOSTICS")) FCITX_INFO() << "panel size: " << diagnostic;
     }
     identity_ = std::move(identity);
     valid_ = std::move(valid);
@@ -242,24 +218,24 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
             auto *current = watchedContext.get();
             return !current || pollEvents(current, submission, flags);
         });
-    if (!io_) { hide(context); return unavailable("无法注册窗口事件"); }
+    if (!io_) { hide(context); return unavailable("cannot watch window events"); }
     health_ = loop_->addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 250000, 0,
         [this, watchedContext, submission](fcitx::EventSourceTime *timer, uint64_t now) {
             auto *current = watchedContext.get();
             return !current || checkHealth(current, submission, timer, now);
         });
-    if (!health_) { hide(context); return unavailable("无法注册窗口健康检查"); }
+    if (!health_) { hide(context); return unavailable("cannot start the health check"); }
     registerCallback(context);
     cleanup.accepted();
     return true;
 #else
     (void)frame; (void)identity; (void)valid; (void)actionCallback;
     (void)acknowledge; (void)fallback; (void)systemDark; (void)systemTextScale; (void)textScaleKnown;
-    return unavailable("当前构建未启用自绘");
+    return unavailable("self-drawn panel not built");
 #endif
 } catch (const std::exception &) {
     hide(context);
-    return unavailable("渲染初始化异常");
+    return unavailable("renderer initialization failed");
 }
 // 事件源可在点击回调中同步销毁。先把闭包参数复制进普通调用栈，
 // 此后不再读取旧闭包；承载由局部 shared_ptr 持有到 poll 返回。
@@ -345,7 +321,7 @@ bool Controller::unavailable(const char *reason) {
     recordStatus({{"backend", "fcitx"}, {"state", "Fallback"}, {"reason", reason}});
     if (mode_ != RendererMode::Fcitx && failure_ != reason) {
         failure_ = reason;
-        FCITX_INFO() << "青简保留 Fcitx 面板：" << reason;
+        FCITX_INFO() << "keeping the Fcitx panel: " << reason;
     }
     return false;
 }
@@ -357,7 +333,7 @@ void Controller::fail(fcitx::InputContext *context) {
     backendFailed_ = true;
     auto fallback = fallback_;
     hide(context);
-    unavailable("窗口提交或显示条件发生变化");
+    unavailable("window submission failed");
     if (fallback) fallback();
 }
 void Controller::refresh(fcitx::InputContext *context) try {
@@ -369,7 +345,9 @@ void Controller::refresh(fcitx::InputContext *context) try {
     auto *result = static_cast<QjResult *>(result_);
     const auto upload = std::chrono::steady_clock::now();
     if (!qj_result_image(result, &image) || !backend_->present(image.pixels,
-            image.width, image.height, image.stride, context->cursorRect())) {
+            image.width, image.height, image.stride,
+            fcitx::Rect().setPosition(image.content_x, image.content_y).setSize(image.content_width, image.content_height),
+            context->cursorRect())) {
         fail(context);
         return;
     }
@@ -379,7 +357,7 @@ void Controller::refresh(fcitx::InputContext *context) try {
     if (std::getenv("QINGJIAN_UI_TIMINGS")) {
         const auto done = std::chrono::steady_clock::now();
         const auto timing = backend_->timing();
-        FCITX_INFO() << "青简 UI 耗时 ns: total=" << std::chrono::duration_cast<std::chrono::nanoseconds>(done - ready_).count()
+        FCITX_INFO() << "panel timing ns: total=" << std::chrono::duration_cast<std::chrono::nanoseconds>(done - ready_).count()
                      << " layout=" << image.layout_ns << " raster=" << image.raster_ns
                      << " backend=" << std::chrono::duration_cast<std::chrono::nanoseconds>(done - upload).count()
                      << " probe=" << timing.probeNs << " convert=" << timing.convertNs << " upload=" << timing.uploadNs
@@ -430,9 +408,6 @@ void Controller::discardFrame(fcitx::InputContext *context, bool withdraw) {
         ownedCallback = ownedCallback || gnomePanel_->owns();
         gnomePanel_->hide();
     }
-#endif
-#if defined(QJ_GNOME_PROBE)
-    if (gnomeProbe_ && withdraw) gnomeProbe_->hide();
 #endif
     ++submission_;
     active_ = false;

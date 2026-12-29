@@ -21,9 +21,6 @@ extension="$data_home/gnome-shell/extensions/$extension_uuid"
 system_extension="/usr/share/gnome-shell/extensions/$extension_uuid"
 extension_source="$usr/share/qingjian/gnome-extension"
 extension_enabled_by_appimage="$state/gnome-extension-enabled"
-extension_manifest="$extension/install-manifest.json"
-appimage_version=$(cat "$usr/share/qingjian/appimage-version" 2>/dev/null || true)
-appimage_commit=$(cat "$usr/share/qingjian/appimage-build-commit" 2>/dev/null || true)
 min_fcitx5=5.1.8
 
 say() { printf '%s\n' "$*"; }
@@ -88,74 +85,9 @@ fcitx5_version() {
   fcitx5 --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
 }
 
-metadata_has_uuid() {
-  metadata=$1
-  [ -f "$metadata" ] || return 1
-  if command -v jq >/dev/null 2>&1; then
-    jq -e --arg id "$extension_uuid" '.uuid == $id' "$metadata" >/dev/null 2>&1
-  else
-    grep -Eq '^[[:space:]]*"uuid"[[:space:]]*:[[:space:]]*"qingjian@qingjian\.local"[[:space:]]*,?[[:space:]]*$' "$metadata"
-  fi
-}
-
-json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
-
-write_extension_manifest() {
-  installed_at=$(date -Is)
-  {
-    printf '{\n'
-    printf '  "uuid": "%s",\n' "$(json_escape "$extension_uuid")"
-    printf '  "version": "%s",\n' "$(json_escape "$appimage_version")"
-    printf '  "build_commit": "%s",\n' "$(json_escape "$appimage_commit")"
-    printf '  "installed_at": "%s",\n' "$(json_escape "$installed_at")"
-    printf '  "source": "AppImage",\n'
-    printf '  "source_path": "%s",\n' "$(json_escape "$self")"
-    printf '  "install_path": "%s"\n' "$(json_escape "$extension")"
-    printf '}\n'
-  } > "$extension_manifest.tmp"
-  mv -f "$extension_manifest.tmp" "$extension_manifest"
-}
-
-manifest_matches() {
-  [ -f "$extension_manifest" ] || return 1
-  if command -v jq >/dev/null 2>&1; then
-    jq -e --arg id "$extension_uuid" --arg version "$appimage_version" \
-      --arg commit "$appimage_commit" --arg path "$extension" \
-      '.uuid == $id and .version == $version and .build_commit == $commit and
-       .source == "AppImage" and .install_path == $path' "$extension_manifest" >/dev/null 2>&1
-  else
-    grep -Fq '"uuid": "qingjian@qingjian.local"' "$extension_manifest" &&
-      grep -Fq "\"version\": \"$appimage_version\"" "$extension_manifest" &&
-      grep -Fq "\"build_commit\": \"$appimage_commit\"" "$extension_manifest" &&
-      grep -Fq '"source": "AppImage"' "$extension_manifest" &&
-      grep -Fq "\"install_path\": \"$extension\"" "$extension_manifest"
-  fi
-}
-
-remove_old_system_extension() {
-  if [ ! -e "$system_extension" ] && [ ! -L "$system_extension" ]; then
-    say "系统目录没有旧扩展：$system_extension"
-    return 0
-  fi
-  if ! metadata_has_uuid "$system_extension/metadata.json"; then
-    die "系统扩展目录存在，但无法确认归属，未删除：$system_extension。请检查该目录的 metadata.json，确认属于青简后手动处理，再重新运行 install。"
-  fi
-  if [ ! -w "$system_extension" ] || [ ! -w "${system_extension%/*}" ]; then
-    die "检测到青简旧系统扩展，但当前用户没有清理权限：$system_extension。请执行 sudo rm -rf -- '$system_extension'，然后重新运行 install。"
-  fi
-  if rm -rf "$system_extension" && [ ! -e "$system_extension" ] && [ ! -L "$system_extension" ]; then
-    say "已清理青简旧系统扩展：$system_extension"
-    return 0
-  fi
-  die "检测到青简旧系统扩展，但当前用户没有清理权限：$system_extension。请执行 sudo rm -rf -- '$system_extension'，然后重新运行 install。"
-}
-
 extension_matches() {
   [ -f "$extension_source/metadata.json" ] || return 1
   [ -f "$extension/.qingjian-appimage" ] || return 1
-  manifest_matches || return 1
   for source_file in "$extension_source"/*.js "$extension_source/metadata.json"; do
     cmp -s "$source_file" "$extension/${source_file##*/}" || return 1
   done
@@ -163,8 +95,7 @@ extension_matches() {
 
 installed_here() {
   [ -n "$self" ] && [ -f "$autostart" ] && grep -qF "$(desktop_quote "$self")" "$autostart" &&
-    cmp -s "$usr/lib/fcitx5/qingjian.so" "$plugin" && extension_matches &&
-    [ ! -e "$system_extension" ] && [ ! -L "$system_extension" ]
+    cmp -s "$usr/lib/fcitx5/qingjian.so" "$plugin" && extension_matches
 }
 
 install_integration() {
@@ -184,12 +115,11 @@ install_integration() {
   for file in "$addon" "$inputmethod" "$desktop" "$autostart"; do
     ours "$file" || die "$file 已经存在，是别的装法装的青简。先卸载那一份（源码安装用 apps/linux/scripts/uninstall.sh，发行包用包管理器）。"
   done
-  [ -f "$extension_source/extension.js" ] && metadata_has_uuid "$extension_source/metadata.json" ||
-    die "AppImage 中的 GNOME 扩展缺失或 UUID 不正确：$extension_source"
+  # 系统目录里的扩展归 deb / rpm 管，这里只提示，不去动包管理器的文件
+  [ ! -e "$system_extension" ] || die '系统里已经有发行包（deb / rpm）装的青简。先用包管理器卸载它，再运行一次。'
   if [ -e "$extension" ] && [ ! -f "$extension/.qingjian-appimage" ]; then
     die "$extension 已存在且不是 AppImage 安装的扩展。先卸载或移走这份扩展。"
   fi
-  remove_old_system_extension
   mkdir -p "$state" "${addon%/*}" "${inputmethod%/*}" "${desktop%/*}" "${autostart%/*}"
   cp "$usr/lib/fcitx5/qingjian.so" "$plugin.tmp" && mv -f "$plugin.tmp" "$plugin"
   { say "$marker"; sed "s|^Library=.*|Library=${plugin%.so}|" "$usr/share/fcitx5/addon/qingjian.conf"; } > "$addon"
@@ -227,16 +157,9 @@ EOF
     mkdir -p "$extension"
     cp "$extension_source/"*.js "$extension_source/metadata.json" "$extension/"
     say "$marker" > "$extension/.qingjian-appimage"
-    write_extension_manifest
-    [ -f "$extension/metadata.json" ] && [ -f "$extension/extension.js" ] &&
-      [ -f "$extension/.qingjian-appimage" ] && [ -f "$extension_manifest" ] &&
-      metadata_has_uuid "$extension/metadata.json" || die "GNOME 扩展安装后检查失败：$extension"
-    [ ! -e "$system_extension" ] && [ ! -L "$system_extension" ] ||
-      die "系统扩展目录仍存在，未能保证只加载用户目录版本：$system_extension"
     for file in "$extension/"*.js "$extension/metadata.json" "$extension/.qingjian-appimage"; do
       say "$file" >> "$record"
     done
-    say "$extension_manifest" >> "$record"
   fi
   # 图标：同名的已经在、又不是上次自己装的（别的装法装过）就不动，只记自己装的
   for icon in "$usr"/share/icons/hicolor/*/apps/*.png; do
@@ -261,21 +184,9 @@ EOF
   start_server
   say "已装好：Fcitx5 插件、登录自启与「青简设置」菜单项都指向 $self（挪动这个文件后要再运行一次 install）。"
   say '青简输入服务已经启动。重启 Fcitx5（fcitx5 -r），在 Fcitx5 配置工具里取消「仅显示当前语言」后添加「青简」。'
-  say "GNOME 扩展目录：$extension"
-  say "GNOME 扩展版本：$appimage_version（构建提交 $appimage_commit）"
-  if command -v gnome-extensions >/dev/null 2>&1; then
-    if extension_info=$(gnome-extensions info "$extension_uuid" 2>&1); then
-      say "$extension_info"
-      if printf '%s\n' "$extension_info" | grep -Fq "$extension"; then
-        say 'GNOME Shell 当前报告的扩展路径位于用户目录。'
-      else
-        say '当前 GNOME Shell 尚未报告用户目录中的新版；注销并重新登录后再次运行 gnome-extensions info qingjian@qingjian.local。'
-      fi
-    else
-      say "当前 GNOME Shell 暂时无法查询扩展状态：$extension_info"
-    fi
+  if echo "${XDG_CURRENT_DESKTOP:-}" | grep -qi gnome; then
+    say '用 GNOME 的话，注销并重新登录一次，候选窗扩展才会加载。'
   fi
-  say '请注销当前桌面会话并重新登录，使 GNOME Shell 加载新版扩展。'
 }
 
 uninstall_integration() {

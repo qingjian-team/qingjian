@@ -127,8 +127,6 @@ impl Router {
                 .then_some(self.config.candidate_font_weight),
             "annotation_weight": (self.config.annotation_font_weight != 0)
                 .then_some(self.config.annotation_font_weight),
-            "animations": self.config.animations,
-            "candidate_diff_highlight": self.config.candidate_diff_highlight,
         });
     }
 

@@ -92,6 +92,8 @@ pub enum Feature {
     PairPunctuation,
     /// 竖排窗口在光标上方时倒着排。
     VerticalReverseAbove,
+    /// 候选窗口的过渡动画与主题动画。
+    Animations,
     /// 组句时朗读当前高亮候选的快捷键（Windows 用系统语音）。
     Pronounce,
     /// 组句时取高亮候选第一个 / 最后一个字的快捷键。
@@ -100,7 +102,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 47] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -145,6 +147,7 @@ impl Feature {
         Self::SeparateFonts,
         Self::PairPunctuation,
         Self::VerticalReverseAbove,
+        Self::Animations,
         Self::Pronounce,
         Self::PickChar,
     ];
@@ -206,8 +209,8 @@ impl Feature {
             Self::KeyHint => [Yes, Yes, Todo],
             // Server 还没给 Fcitx 面板的拼音行换成带调读音
             Self::ShowTones => [Yes, Yes, Todo],
-            // Linux 用 Fcitx 自己的候选面板
-            Self::CandidateDiffHighlight => [Yes, Yes, No],
+            // Linux Server 的帧还不带差异字位置
+            Self::CandidateDiffHighlight => [Yes, Yes, Todo],
             Self::ExperimentalModels => [Yes, Yes, Yes],
             Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
@@ -221,9 +224,10 @@ impl Feature {
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],
             Self::PickChar => [Todo, Yes, Yes],
-            // Linux 用 Fcitx 自己的候选面板
-            Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, No],
-            Self::VerticalReverseAbove => [Yes, Yes, No],
+            Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, Yes],
+            Self::VerticalReverseAbove => [Yes, Yes, Todo],
+            // Linux 的前端每帧只收一张位图
+            Self::Animations => [Yes, Yes, Todo],
             Self::PairPunctuation => [Yes, Yes, Todo],
         }
     }
@@ -275,6 +279,7 @@ impl Feature {
             Self::CandidateFontWeight => "候选字与译文粗细",
             Self::SeparateFonts => "英文与译文单独选字体",
             Self::VerticalReverseAbove => "竖排在光标上方时倒着排",
+            Self::Animations => "候选窗口动画",
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
             Self::PickChar => "以词定字快捷键",
@@ -349,6 +354,7 @@ impl Feature {
                 (PageId::Appearance, "appearance.annotation_latin_font"),
             ],
             Self::VerticalReverseAbove => &[(PageId::Appearance, "appearance.reverse_above")],
+            Self::Animations => &[(PageId::Appearance, "appearance.animations")],
             Self::VClipboardArg => &[(PageId::Shortcuts, "shortcuts.v_clipboard_cb")],
             Self::PairPunctuation => &[
                 (PageId::Language, "language.pair_punctuation"),

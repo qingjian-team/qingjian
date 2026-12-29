@@ -129,7 +129,7 @@ export class PanelService {
         const serial = ++this._serial;
         this._surface.invalidatePointer();
         this._deadline = GLib.get_monotonic_time() + 250000;
-        this._call('GetConnectionUnixProcessID', source.sender, pid => {
+        const bind = pid => {
             if (serial !== this._serial || owner !== this._owner || !this._submissions.valid(token)) {
                 this._error(invocation, 'focus_mismatch');
                 return;
@@ -157,7 +157,9 @@ export class PanelService {
             } catch (error) {
                 this._error(invocation, error.message, 'anchor_unavailable');
             }
-        });
+        };
+        if (claim.proxied) bind(0);
+        else this._call('GetConnectionUnixProcessID', source.sender, bind);
     }
 
     _valid(token) {
@@ -181,6 +183,10 @@ export class PanelService {
         try {
             if (encodedInteractions.length > 16384) throw new Error();
             interactions = JSON.parse(encodedInteractions);
+            const {content} = interactions;
+            if (!Array.isArray(content) || content.length !== 4 || !content.every(Number.isInteger) ||
+                content[0] < 0 || content[1] < 0 || content[2] <= 0 || content[3] <= 0 ||
+                content[0] + content[2] > width || content[1] + content[3] > height) throw new Error();
             if (!Array.isArray(interactions.regions) || interactions.regions.length > 130 ||
                 !interactions.regions.every(region => Array.isArray(region) && region.length === 5 &&
                     region.every(Number.isFinite) && region[0] >= 0 && region[1] >= 0 && region[2] > 0 && region[3] > 0 &&

@@ -41,11 +41,21 @@ assert.ok(proofs.valid(proof));
 window.unmanage();
 assert.equal(proofs.valid(proof), false);
 
-const ibusProofs = new FocusProofs(() => 1000, () => scope.global.display.focus_window);
+// IBus 通道：窗口上没有按键记录，由 Shell 的输入法代理证明正在替聚焦窗口收字
+let proxying = false;
+const ibusProofs = new FocusProofs(() => 1000, () => scope.global.display.focus_window, () => proxying);
 const ibusSource = {frontend: 'ibus', bus: 'session-bus', sender: '', path: '',
-    context: 'c'.repeat(32), epoch: '1', time: 0, code: 38, sym: 97, program: 'chrome'};
-assert.ok(ibusProofs.record(window, 0, 38, 97));
-const ibusClaim = ibusProofs.reserve(ibusSource, ':1.5');
-assert.ok(ibusClaim);
-assert.ok(ibusProofs.commit(ibusClaim, 42));
-assert.equal(ibusProofs.reserve({...ibusSource, sym: 98}, ':1.5'), null);
+    context: 'c'.repeat(32), epoch: '1', time: 0, code: 57, sym: 110, program: 'gnome-shell'};
+assert.equal(ibusProofs.reserve(ibusSource, ':1.5'), null);
+proxying = true;
+const ibusProof = ibusProofs.commit(ibusProofs.reserve(ibusSource, ':1.5'), 0);
+assert.ok(ibusProofs.valid(ibusProof));
+assert.equal(ibusProofs.reserve({...ibusSource, code: 31, sym: 105}, ':1.5').proof, ibusProof);
+ibusProofs.invalidate();
+assert.equal(ibusProofs.valid(ibusProof), false);
+
+// 同一窗口里接着打字，凭证仍有效；候选帧到时 Shell 已经收到下一个键，仍按这一帧自己的键认窗口
+const fast = new FocusProofs(() => 1000, () => scope.global.display.focus_window);
+assert.ok(fast.record(window, 100, 38));
+assert.ok(fast.record(window, 130, 39));
+assert.ok(fast.commit(fast.reserve(source, ':1.5'), 42));

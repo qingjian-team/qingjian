@@ -19,11 +19,10 @@ AppImage 的思路是程序留在包里、运行时挂载，什么都不装。�
 | `~/.config/autostart/qingjian-server.desktop` | 登录时 `"<AppImage 路径>" server`；XDG 自启，各桌面都认，不依赖 systemd 用户会话 |
 | `~/.local/share/applications/qingjian-settings.desktop` | 菜单里的「青简设置」，`"<AppImage 路径>" settings` |
 | `~/.local/share/gnome-shell/extensions/qingjian@qingjian.local/` | GNOME Shell 50 Wayland 的候选窗桥接扩展；GNOME 会话中安装时启用 |
-| 同一扩展目录下的 `install-manifest.json` | 记录扩展 UUID、AppImage 版本、构建提交、安装时间、来源和路径 |
 
 另拷 hicolor 图标（同名的已经在、又不是上次自己装的就不动）。装完立刻在后台起 Server，等它的进程真出现了才返回（不等的话紧接着的 `uninstall` 会漏停它），不用重新登录。
 
-安装 AppImage 时，先检查 `/usr/share/gnome-shell/extensions/qingjian@qingjian.local`。只有该目录的 `metadata.json` UUID 确认为青简时才删除；无法确认归属就保留目录并中止安装。普通用户没有删除权限时，安装器会打印 `sudo rm -rf` 命令。安装完成后会检查用户目录中的扩展文件和 UUID，并显示 AppImage 版本、构建提交及 `gnome-extensions info` 状态。扩展升级后要注销当前桌面会话再登录，才能确认 GNOME Shell 已切到用户目录中的新版本。
+deb / rpm 把同一个扩展装在 `/usr/share/gnome-shell/extensions/qingjian@qingjian.local`。`install` 见到这个目录就拒装，提示先用包管理器卸载，不碰系统目录里的文件。扩展装好或升级后要注销再登录，GNOME Shell 才加载新的那份。
 
 - **挪动 AppImage 文件后要再 `install` 一次**：自启项与菜单项写的是它的绝对路径。重装时上次记下的文件（含图标）仍算自己的，照样覆盖并记下，否则卸载会把图标留下、之后的源码安装拒绝覆盖（虚拟机实测抓到的）。
 - **同一路径换成新版本**：`server` 每次启动先比对包里的插件与拷出去的那份，不同就换掉，并提示重启 Fcitx5。
@@ -64,12 +63,12 @@ squashfs 由 `mksquashfs`（zstd）直接打，再接在 runtime 后面，不依
 `apps/linux/appimage/test/test.sh` 每个发行版一个容器，装真的 Fcitx5、Mousepad（GTK3）、Xvfb 与 FUSE，以普通用户跑 `test/guest.sh`：
 
 1. 把 AppImage 放到带空格与中文的路径（`~/Applications/青简 测试/`），`--version`、`install`；
-2. 先用错误 UUID 与只读目录验证旧系统扩展的保留和权限提示，再安装确认属于青简的系统扩展并检查它已被清理；检查用户扩展安装清单中的 UUID、版本、构建提交、时间、来源与路径；
+2. 镜像里预置系统目录的扩展（当作发行包装过），确认拒装且不动那个目录，移走后再装；
 3. 检查装出的文件、`Library=` 指的插件在、两个 `.desktop` 过 `desktop-file-validate`；
 4. 确认 `install` 起了 Server，停掉后**照自启项的 `Exec=` 原样再起一次**（引号与转义错了登录时就起不来）；
 5. Xvfb + `dbus-run-session` 里起 Fcitx5（profile 里只放键盘与青简）、开 Mousepad，xdotool 打字，全选复制读剪贴板比对；
 6. 设置程序 `--png` 截图（只验能从 AppImage 起来、画得出页面）；
-7. 重装一次再 `uninstall`，确认文件（含扩展安装清单与图标）删了、Server 停了、用户数据还在。
+7. 重装一次再 `uninstall`，确认文件（含扩展与图标）删了、Server 停了、用户数据还在。
 
 真桌面的整套场景（重启后靠登录自启打字、插件同步、卸载后再重启）由 `tools/verify/linux/appimage.sh` 在 Linux 虚拟机里跑，见 [testing.md](testing.md)。
 
@@ -83,7 +82,7 @@ Debian 13 的 fusermount3 3.17 要 `dac_override`，被拦下后普通用户挂�
 
 用无 root 的 Podman 5.7.0 在 Debian 13 构建开发版 AppImage。FUSE 挂载与解包运行两组都通过安装、登录自启命令、Mousepad 打字 4/4、设置截图和卸载。另在 Xvfb 与 xcompmgr 下用 Fcitx5 5.1.12 打 `nihao`，读取候选窗像素，确认从青简绿的白底切到自定义主题指定的底色，空格仍上屏「你好」。容器验证了 GNOME 扩展文件随包安装和卸载，Shell 50 原生 Wayland 展示仍待桌面验收。
 
-在 Ubuntu 26.04 的隔离 GNOME Shell 50.1 会话中，使用同一 AppImage 的插件、服务和扩展搭配 Fcitx5 5.1.19。GTK4 原生 Wayland 应用通过 Fcitx5 输入模块显示 Miku 主题，点击第一项上屏「你好」。Zed 1.33.0 通过 XWayland 和 XIM 显示同一主题，空格选词后保存的文件含「你好」。原生 Wayland 的 IBus 兼容前端现在也会尝试通过 GNOME 扩展展示青简主题，无法取得按键凭证时保留 Fcitx5 默认面板。
+在 Ubuntu 26.04 的隔离 GNOME Shell 50.1 会话中，使用同一 AppImage 的插件、服务和扩展搭配 Fcitx5 5.1.19。GTK4 原生 Wayland 应用通过 Fcitx5 输入模块显示 Miku 主题，点击第一项上屏「你好」。Zed 1.33.0 通过 XWayland 和 XIM 显示同一主题，空格选词后保存的文件含「你好」。原生 Wayland 的 IBus 兼容前端也通过 GNOME 扩展展示青简主题，见 [linux-fcitx5.md](linux-fcitx5.md)。
 
 ### 2026-10-17 的结果
 

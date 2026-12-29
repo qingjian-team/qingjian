@@ -17,9 +17,6 @@ namespace qingjian::panel {
 #if defined(QJ_GNOME_BACKEND)
 class GnomePanel;
 #endif
-#if defined(QJ_GNOME_PROBE)
-class GnomeProbe;
-#endif
 bool x11Display(const std::string &display);
 void prepareRenderer();
 class Controller final {
@@ -77,11 +74,6 @@ private:
 
 #if defined(QJ_GNOME_BACKEND)
     std::unique_ptr<GnomePanel> gnomePanel_;
-#endif
-
-#if defined(QJ_GNOME_PROBE)
-    /// 隔离测试专用，不参与生产自动选择。
-    std::unique_ptr<GnomeProbe> gnomeProbe_;
 #endif
 
     /// 后端绑定的上下文 display；上下文迁移后重新建窗。

@@ -1,4 +1,4 @@
-//! 承载工厂只接受上下文 display；生产 Wayland 路径受阶段 0 决策门约束。
+//! 承载工厂只接受上下文 display；GNOME Wayland 由 `gnome/` 单独协商。
 #pragma once
 #include "base.h"
 #include <memory>

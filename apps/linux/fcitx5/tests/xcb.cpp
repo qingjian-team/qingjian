@@ -21,7 +21,7 @@ std::vector<xcb_window_t> children(xcb_connection_t *connection, xcb_window_t ro
 int main() {
     const char *reason = nullptr;
     assert(!qingjian::panel::openXcb("", &reason));
-    assert(reason && std::string(reason) == "X11 display 为空");
+    assert(reason && std::string(reason) == "empty X11 display");
     const char *display = std::getenv("QINGJIAN_XCB_SMOKE_DISPLAY");
     if (!display || !*display) return 77;
     int index = 0;
@@ -56,9 +56,10 @@ int main() {
         pixels[i] = 220; pixels[i + 1] = 70; pixels[i + 2] = 30; pixels[i + 3] = 255;
     }
     const fcitx::Rect cursor(area.right() - 1, area.bottom() - 20, area.right(), area.bottom());
-    assert(backend->present(pixels.data(), 100, 40, 400, cursor));
+    const fcitx::Rect whole(0, 0, 100, 40);
+    assert(backend->present(pixels.data(), 100, 40, 400, whole, cursor));
     Reply<xcb_get_geometry_reply_t> geometry(xcb_get_geometry_reply(connection, xcb_get_geometry(connection, window), nullptr), &std::free);
-    assert(geometry && geometry->x == area.right() - 100 && geometry->y == cursor.top() - 40);
+    assert(geometry && geometry->x == area.right() - 100 && geometry->y == cursor.top() - 40 - qingjian::panel::CaretGap);
     Reply<xcb_get_input_focus_reply_t> afterFocus(xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr), &std::free);
     assert(afterFocus && afterFocus->focus == focus->focus);
     Reply<xcb_get_image_reply_t> image(xcb_get_image_reply(connection,
@@ -67,15 +68,15 @@ int main() {
     const auto *bgra = xcb_get_image_data(image.get());
     assert(bgra[0] == 30 && bgra[1] == 70 && bgra[2] == 220);
     assert(backend->timing().uploadBytes == pixels.size());
-    assert(backend->present(pixels.data(), 100, 40, 400, cursor));
+    assert(backend->present(pixels.data(), 100, 40, 400, whole, cursor));
     assert(backend->timing().uploadBytes == 0);
     pixels[20 * 400] = 110;
-    assert(backend->present(pixels.data(), 100, 40, 400, cursor));
+    assert(backend->present(pixels.data(), 100, 40, 400, whole, cursor));
     assert(backend->timing().uploadBytes == 400);
     image.reset(xcb_get_image_reply(connection,
         xcb_get_image(connection, XCB_IMAGE_FORMAT_Z_PIXMAP, window, 0, 20, 1, 1, 0xffffffff), nullptr));
     assert(image && xcb_get_image_data(image.get())[2] == 110);
-    assert(backend->present(pixels.data(), 99, 40, 400, cursor));
+    assert(backend->present(pixels.data(), 99, 40, 400, fcitx::Rect(0, 0, 99, 40), cursor));
     assert(backend->timing().uploadBytes == 99 * 40 * 4);
     backend->hide();
     for (unsigned i = 0; i < 100; ++i) {
@@ -87,11 +88,16 @@ int main() {
     for (const auto &corner : {fcitx::Rect(area.left(), area.top(), area.left() + 1, area.top() + 20),
                                fcitx::Rect(area.right() - 1, area.top(), area.right(), area.top() + 20),
                                fcitx::Rect(area.left(), area.bottom() - 20, area.left() + 1, area.bottom())}) {
-        assert(backend->present(pixels.data(), 100, 40, 400, corner));
+        assert(backend->present(pixels.data(), 100, 40, 400, whole, corner));
         geometry.reset(xcb_get_geometry_reply(connection, xcb_get_geometry(connection, window), nullptr));
         const auto expected = qingjian::panel::place(area, corner, 100, 40);
         assert(geometry && geometry->x == expected.first && geometry->y == expected.second);
     }
+    // 四周留了投影的位图：内容区对光标，窗口原点往左上让出投影
+    assert(backend->present(pixels.data(), 100, 40, 400, fcitx::Rect(10, 8, 90, 30), fcitx::Rect(area.left() + 200, area.top() + 100, area.left() + 201, area.top() + 120)));
+    geometry.reset(xcb_get_geometry_reply(connection, xcb_get_geometry(connection, window), nullptr));
+    assert(geometry && geometry->x == area.left() + 200 - 10 &&
+           geometry->y == area.top() + 120 + qingjian::panel::CaretGap - 8);
     auto queueClicks = [&] {
         xcb_button_press_event_t event{};
         event.response_type = XCB_BUTTON_PRESS;

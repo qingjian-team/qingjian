@@ -65,10 +65,6 @@ pub struct RouterConfig {
 
     pub annotation_font_weight: u16,
 
-    pub animations: bool,
-
-    pub candidate_diff_highlight: bool,
-
     pub traditional: TraditionalVariant,
 
     /// 翻页键对（`[general] page_keys`，上一页 / 下一页）。
@@ -169,8 +165,6 @@ impl From<&Config> for RouterConfig {
             annotation_font_size: config.general.annotation_font_size,
             candidate_font_weight: config.general.candidate_font_weight,
             annotation_font_weight: config.general.annotation_font_weight,
-            animations: config.general.animations,
-            candidate_diff_highlight: config.general.candidate_diff_highlight,
             traditional: config.general.traditional(),
             page_keys: config.general.page_keys(),
             english_candidates: config.general.english_candidates,

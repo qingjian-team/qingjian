@@ -20,7 +20,7 @@ logs="$root/target/appimage/test"
 mkdir -p "$logs"
 
 # 字体照各发行版桌面默认装的那几套：设置程序按路径找界面字体，容器里没字体就画不出来
-deb_full='fcitx5 fcitx5-frontend-gtk3 mousepad xvfb xdotool xclip dbus-x11 dbus-daemon fuse3 procps desktop-file-utils ca-certificates fonts-noto-core fonts-noto-cjk jq'
+deb_full='fcitx5 fcitx5-frontend-gtk3 mousepad xvfb xdotool xclip dbus-x11 dbus-daemon fuse3 procps desktop-file-utils ca-certificates fonts-noto-core fonts-noto-cjk'
 deb_min='fcitx5 fuse3 procps'
 dockerfile() {
   local base=$1 install=$2
@@ -44,8 +44,8 @@ spec() {
     ubuntu2604) dockerfile docker.io/library/ubuntu:26.04 "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $deb_full" ;;
     ubuntu2404) dockerfile docker.io/library/ubuntu:24.04 "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $deb_min" ;;
     ubuntu2204) dockerfile docker.io/library/ubuntu:22.04 "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $deb_min" ;;
-    fedora) dockerfile docker.io/library/fedora:latest 'dnf install -y fcitx5 fcitx5-gtk mousepad google-noto-sans-vf-fonts google-noto-sans-cjk-vf-fonts xorg-x11-server-Xvfb xdotool xclip dbus-daemon dbus-tools fuse3 procps-ng desktop-file-utils findutils jq && dnf clean all' ;;
-    arch) dockerfile docker.io/library/archlinux:latest 'pacman -Syu --noconfirm fcitx5 fcitx5-gtk mousepad noto-fonts noto-fonts-cjk xorg-server-xvfb xdotool xclip dbus fuse3 procps-ng desktop-file-utils jq && pacman -Scc --noconfirm' ;;
+    fedora) dockerfile docker.io/library/fedora:latest 'dnf install -y fcitx5 fcitx5-gtk mousepad google-noto-sans-vf-fonts google-noto-sans-cjk-vf-fonts xorg-x11-server-Xvfb xdotool xclip dbus-daemon dbus-tools fuse3 procps-ng desktop-file-utils findutils && dnf clean all' ;;
+    arch) dockerfile docker.io/library/archlinux:latest 'pacman -Syu --noconfirm fcitx5 fcitx5-gtk mousepad noto-fonts noto-fonts-cjk xorg-server-xvfb xdotool xclip dbus fuse3 procps-ng desktop-file-utils && pacman -Scc --noconfirm' ;;
     *) echo "不认识的发行版：$1" >&2; return 1 ;;
   esac
 }

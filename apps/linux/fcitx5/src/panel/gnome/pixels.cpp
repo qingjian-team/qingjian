@@ -43,7 +43,8 @@ void GnomePanel::upload(double raster, int width, int height) {
     QjInteractionRegion region{};
     for (uint32_t index = 0; index < 130 && qj_result_region(preparing_.get(), index, &region); ++index)
         regions.push_back({region.x, region.y, region.width, region.height, region.action});
-    const auto interactions = nlohmann::json({{"regions", regions}, {"previous", current_->frame.value("page", 0U) > 0},
+    const auto interactions = nlohmann::json({{"regions", regions},
+        {"content", {image.content_x, image.content_y, image.content_width, image.content_height}}, {"previous", current_->frame.value("page", 0U) > 0},
         {"next", current_->frame.value("page", 0U) + 1 < current_->frame.value("page_count", 1U)},
         {"ui_scale", current_->size.uiScale}, {"text_scale", current_->size.textScale(current_->textScale)},
         {"system_text_scale", current_->textScale}, {"ui_source", "linux_ui.ui_scale_percent"},

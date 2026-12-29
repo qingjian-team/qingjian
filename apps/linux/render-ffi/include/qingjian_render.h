@@ -17,6 +17,10 @@ struct QjResult;
 typedef struct {
     uint32_t width;
     uint32_t height;
+    uint32_t content_x;
+    uint32_t content_y;
+    uint32_t content_width;
+    uint32_t content_height;
     uint32_t stride;
     uint64_t length;
     const uint8_t *pixels;

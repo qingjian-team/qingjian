@@ -23,14 +23,18 @@ export function sameGeometry(first, second) {
         ['x', 'y', 'width', 'height'].every(key => first.area[key] === second.area[key]);
 }
 
-export function position(binding, width, height) {
+/// 候选窗与光标行的间隙（逻辑像素）。
+const CARET_GAP = 4;
+
+/// 位图左上角的位置。`content` 是内容区在位图里的矩形（逻辑像素）：按它对光标、限在工作区内，四周的投影可以伸出去。
+export function position(binding, content) {
     const origin = binding.window.get_buffer_rect();
     const [x, y, , cursorHeight] = binding.source.rect.map(value => value / binding.source.scale);
     const {area} = binding;
     const anchorY = binding.coordinates === 'global' ? y : origin.y + y;
-    let top = anchorY + cursorHeight;
+    let top = anchorY + cursorHeight + CARET_GAP;
     const left = binding.coordinates === 'global' ? x : origin.x + x;
-    if (top + height > area.y + area.height) top = anchorY - height;
-    return [Math.max(area.x, Math.min(left, area.x + area.width - width)),
-        Math.max(area.y, Math.min(top, area.y + area.height - height))];
+    if (top + content.height > area.y + area.height) top = anchorY - CARET_GAP - content.height;
+    return [Math.max(area.x, Math.min(left, area.x + area.width - content.width)) - content.x,
+        Math.max(area.y, Math.min(top, area.y + area.height - content.height)) - content.y];
 }
