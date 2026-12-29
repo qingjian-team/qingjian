@@ -30,8 +30,8 @@ mod user_dirs;
 pub use config::{
     Appearance, AppsConfig, AutoPhraseConfig, AuxCodeConfig, BLOCKED_WORDS_FILE,
     CHINESE_GLOSS_FILE, CLIPBOARD_HISTORY_LIMITS, CUSTOM_PHRASES_FILE, CandidateRenderer,
-    ClipboardConfig, ClipboardEdge, CodeRules, CommitKey, CommitKeys, CommitRoute, Config,
-    DEFAULT_CLIPBOARD_EXCLUDED_APPS, DEFAULT_DOMAINS, DEFAULT_ENGLISH_CANDIDATES_ON,
+    ClipboardConfig, ClipboardEdge, CodeRules, CommitKey, CommitKeySet, CommitKeys, CommitRoute,
+    Config, DEFAULT_CLIPBOARD_EXCLUDED_APPS, DEFAULT_DOMAINS, DEFAULT_ENGLISH_CANDIDATES_ON,
     DEFAULT_ENGLISH_CANDIDATES_ON_LINUX, DEFAULT_ENGLISH_CANDIDATES_ON_MACOS,
     DEFAULT_ENGLISH_CANDIDATES_ON_WINDOWS, DEFAULT_KEY_HINT_OPACITY, DEFAULT_PAGE_KEYS,
     DEFAULT_PAGE_SIZE, DEFAULT_THEME, DictionariesConfig, EmojiCount, FontSize, FontSlot,

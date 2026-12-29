@@ -211,8 +211,8 @@ fn zhuyin_numpad_digits_and_ctrl_punctuation_avoid_conflicts() {
 
     // 自定义上屏键在注音下生效，同时缺声调时空格仍优先补一声（#1264）
     router.config.commit_keys = qingjian_platform::CommitKeys {
-        candidate: qingjian_platform::CommitKey::Space { shift: true },
-        raw: qingjian_platform::CommitKey::Enter { shift: true },
+        candidate: qingjian_platform::CommitKey::Space { shift: true }.into(),
+        raw: qingjian_platform::CommitKey::Enter { shift: true }.into(),
     };
     compose(&mut router, "su", normal);
     assert!(key(&mut router, 32, Some(' '), normal).1.is_none());

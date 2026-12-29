@@ -1,14 +1,14 @@
-//! 组句中一次按键与两个上屏键的关系。
+//! 组句中一次按键与两组上屏键的关系。
 
-use super::CommitKey;
+use super::{CommitKey, CommitKeySet};
 use crate::protocol::KeyEvent;
 
-/// 上屏高亮候选与原样上屏敲的字母各用哪个键。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 上屏高亮候选与原样上屏敲的字母各自绑定哪些键。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitKeys {
-    pub candidate: CommitKey,
+    pub candidate: CommitKeySet,
 
-    pub raw: CommitKey,
+    pub raw: CommitKeySet,
 }
 
 /// [`CommitKeys::route`] 的结果。
@@ -31,15 +31,15 @@ pub enum CommitRoute {
 impl Default for CommitKeys {
     fn default() -> Self {
         Self {
-            candidate: CommitKey::SPACE,
-            raw: CommitKey::ENTER,
+            candidate: CommitKeySet::single(CommitKey::SPACE),
+            raw: CommitKeySet::single(CommitKey::ENTER),
         }
     }
 }
 
 impl CommitKeys {
-    /// 组句中（在不在组句由壳判断）这次按键走哪条。两项配成同一个键时上屏候选优先。
-    pub fn route(self, event: &KeyEvent) -> CommitRoute {
+    /// 组句中（在不在组句由壳判断）这次按键走哪条。两项有重叠时上屏候选优先。
+    pub fn route(&self, event: &KeyEvent) -> CommitRoute {
         let space = CommitKey::SPACE.matches(event);
         let enter = CommitKey::ENTER.matches(event);
         if self.candidate.matches(event) {
@@ -64,7 +64,7 @@ impl CommitKeys {
 
 #[cfg(test)]
 mod tests {
-    use super::{CommitKey, CommitKeys, CommitRoute};
+    use super::{CommitKey, CommitKeySet, CommitKeys, CommitRoute};
     use crate::protocol::{KeyEvent, KeyModifiers};
 
     fn key(virtual_key: u32, character: Option<char>, shift: bool) -> KeyEvent {
@@ -102,8 +102,8 @@ mod tests {
     #[test]
     fn rebound_keys_take_over_and_freed_keys_are_swallowed() {
         let swapped = CommitKeys {
-            candidate: CommitKey::ENTER,
-            raw: CommitKey::Enter { shift: true },
+            candidate: CommitKey::ENTER.into(),
+            raw: CommitKey::Enter { shift: true }.into(),
         };
         assert_eq!(swapped.route(&enter(false)), CommitRoute::Candidate);
         assert_eq!(swapped.route(&enter(true)), CommitRoute::Raw);
@@ -112,8 +112,8 @@ mod tests {
         ctrl.modifiers.ctrl = true;
         assert_eq!(swapped.route(&ctrl), CommitRoute::Keep);
         let symbol = CommitKeys {
-            candidate: CommitKey::Symbol(';'),
-            raw: CommitKey::ENTER,
+            candidate: CommitKey::Symbol(';').into(),
+            raw: CommitKey::ENTER.into(),
         };
         assert_eq!(
             symbol.route(&key(0xBA, Some(';'), false)),
@@ -122,6 +122,22 @@ mod tests {
         assert_eq!(symbol.route(&key(0xBA, Some(':'), true)), CommitRoute::Keep);
         assert_eq!(symbol.route(&space(false)), CommitRoute::Unbound);
         assert_eq!(symbol.route(&enter(false)), CommitRoute::Keep);
+    }
+
+    #[test]
+    fn multi_key_sets_route_all_configured_keys() {
+        let both = CommitKeys {
+            candidate: CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::ENTER]),
+            raw: CommitKeySet::from_keys([
+                CommitKey::Enter { shift: true },
+                CommitKey::Space { shift: true },
+            ]),
+        };
+        // 空格照原路径上屏候选，回车也上屏候选
+        assert_eq!(both.route(&space(false)), CommitRoute::Keep);
+        assert_eq!(both.route(&enter(false)), CommitRoute::Candidate);
+        assert_eq!(both.route(&enter(true)), CommitRoute::Raw);
+        assert_eq!(both.route(&space(true)), CommitRoute::Raw);
     }
 
     #[test]
@@ -140,5 +156,9 @@ mod tests {
             assert!(bad.parse::<CommitKey>().is_err(), "{bad}");
         }
         assert_eq!(CommitKey::Enter { shift: true }.label(), "Shift + 回车");
+        assert_eq!(
+            CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::ENTER]).label(),
+            "空格 / 回车"
+        );
     }
 }

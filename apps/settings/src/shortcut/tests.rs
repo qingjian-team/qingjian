@@ -112,9 +112,21 @@ fn commit_keys_take_space_enter_or_symbols_and_must_not_clash() {
         );
     }
     let mut moved = Config::default();
-    moved.shortcut.commit_candidate = CommitKey::Symbol('/');
+    moved.shortcut.commit_candidate =
+        CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::Symbol('/')]);
+    assert_eq!(Shortcut::CommitCandidate.current(&moved), "空格 / /");
     assert!(
         Shortcut::AuxCodeKey
+            .accept(&press("/", Held::default()), &moved)
+            .is_err()
+    );
+    assert!(
+        Shortcut::CommitRaw
+            .accept(&KeyPress::new(KeyCode::Space, Held::default()), &moved)
+            .is_err()
+    );
+    assert!(
+        Shortcut::CommitRaw
             .accept(&press("/", Held::default()), &moved)
             .is_err()
     );

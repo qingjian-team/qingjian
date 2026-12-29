@@ -2,7 +2,7 @@ use qingjian_core::ModeKeys;
 use serde::{Deserialize, Serialize};
 
 use super::PageKeys;
-use super::commit_key::{CommitKey, CommitKeys};
+use super::commit_key::{CommitKey, CommitKeySet, CommitKeys};
 use super::highlight_keys::HighlightKeys;
 use super::key_combo::KeyCombo;
 use super::modifiers::Modifiers;
@@ -12,7 +12,7 @@ use super::switch_key::SwitchKeys;
 mod composing;
 
 /// 配置文件 `[shortcut]` 分节：前缀模式键（Core 的 [`ModeKeys`]）加壳层的修饰键组合。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ShortcutConfig {
     /// 表达式 / 问字模式键，键名与以前一样直接在分节下（`expression` / `question`）。
@@ -84,11 +84,11 @@ pub struct ShortcutConfig {
     #[serde(with = "super::optional_key_combo")]
     pub pick_char: Option<KeyCombo>,
 
-    /// 组句时上屏高亮候选的键（Windows、Linux 用），缺省不带 Shift 的空格。详见 [`CommitKey`]。
-    pub commit_candidate: CommitKey,
+    /// 组句时上屏高亮候选的键（Windows、Linux 用），缺省不带 Shift 的空格；支持单字符串或数组。详见 [`CommitKeySet`]。
+    pub commit_candidate: CommitKeySet,
 
-    /// 组句时原样上屏敲的字母的键（Windows、Linux 用），缺省不带 Shift 的回车。
-    pub commit_raw: CommitKey,
+    /// 组句时原样上屏敲的字母的键（Windows、Linux 用），缺省不带 Shift 的回车；支持单字符串或数组。
+    pub commit_raw: CommitKeySet,
 
     /// 组句时直接上屏当前页第 2 个候选的符号键（如 `;`），空串关闭（缺省）。
     #[serde(with = "super::quick_select::serde_key")]
@@ -141,8 +141,8 @@ impl Default for ShortcutConfig {
             next_word: Some(KeyCombo::NEXT_WORD_DEFAULT),
             syllable_jump: true,
             pick_char: None,
-            commit_candidate: CommitKey::SPACE,
-            commit_raw: CommitKey::ENTER,
+            commit_candidate: CommitKeySet::single(CommitKey::SPACE),
+            commit_raw: CommitKeySet::single(CommitKey::ENTER),
             select_second: None,
             select_third: None,
             separator: Some(Self::SEPARATOR_DEFAULT),
@@ -159,15 +159,43 @@ impl ShortcutConfig {
         self.separator
     }
 
-    /// 两个上屏键；配成同一个键时退回缺省，不做一半（读手改的配置用，设置程序录的时候就不让撞）。
+    /// 两组上屏键；任一为空或两组有交集时退回缺省，不做一半（读手改的配置用，设置程序录的时候就不让撞）。
     pub fn commit_keys(&self) -> CommitKeys {
-        if self.commit_candidate == self.commit_raw {
+        if self.commit_candidate.is_empty()
+            || self.commit_raw.is_empty()
+            || self.commit_candidate.overlaps(&self.commit_raw)
+        {
             CommitKeys::default()
         } else {
             CommitKeys {
-                candidate: self.commit_candidate,
-                raw: self.commit_raw,
+                candidate: self.commit_candidate.clone(),
+                raw: self.commit_raw.clone(),
             }
+        }
+    }
+
+    /// 两组上屏键的有效值：除了两组本身不能有交集，任一键与当前翻页键、额外翻页键或生效的辅码键撞上时整体退回缺省。
+    pub fn commit_keys_for(
+        &self,
+        (previous, next): (char, char),
+        aux_key: Option<char>,
+    ) -> CommitKeys {
+        let keys = self.commit_keys();
+        let conflicts = |set: &CommitKeySet| {
+            set.keys().iter().any(|key| match key {
+                CommitKey::Symbol(symbol) => {
+                    *symbol == previous
+                        || *symbol == next
+                        || self.extra_page_keys.step(*symbol).is_some()
+                        || aux_key == Some(*symbol)
+                }
+                CommitKey::Space { .. } | CommitKey::Enter { .. } => false,
+            })
+        };
+        if conflicts(&keys.candidate) || conflicts(&keys.raw) {
+            CommitKeys::default()
+        } else {
+            keys
         }
     }
 

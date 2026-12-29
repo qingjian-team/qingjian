@@ -22,7 +22,8 @@ macOS and Windows also have 额外翻页键 (Extra paging keys): three sets you 
 While typing pinyin, 上屏高亮候选 (Commit the highlighted candidate) is Space by default and 上屏敲的字母 (Commit the letters as typed) is Enter by default; both can be re-recorded with their buttons in the 候选 (Candidates) group:
 
 - Either can be Space or Enter (each optionally with `Shift`), or one symbol key such as `;` `/`; `Ctrl`, `Alt` and `Win` combinations, letters, digits and the apostrophe can't be used.
-- The two can't be the same key, nor a paging key or the auxiliary-code key; recording tells you which one it clashes with. For example, to make Enter commit the candidate, first record 上屏敲的字母 as `Shift + Enter`, then record 上屏高亮候选 as Enter.
+- The two can't share keys, nor clash with a paging key or the auxiliary-code key; recording tells you which one it clashes with. For example, to make Enter commit the candidate, first record 上屏敲的字母 as `Shift + Enter`, then record 上屏高亮候选 as Enter.
+- To bind multiple keys (for example, both Space and Enter committing the highlighted candidate), edit the configuration file directly as an array: `commit_candidate = ["space", "enter"]`, `commit_raw = "shift+enter"` (`commit_raw` also accepts an array).
 - If Space or Enter is moved away and not given to the other item, pressing it while typing pinyin does nothing (no space or line break goes into the app). When you're not typing pinyin they go to the app as usual.
 - In Dachen Zhuyin, Space is the first tone and Enter and `Shift + Enter` keep their own rules; these two settings don't affect it.
 

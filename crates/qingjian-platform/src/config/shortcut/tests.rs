@@ -191,3 +191,66 @@ fn separator_key_defaults_to_apostrophe_and_supports_custom_or_off() {
     let restored_off: ShortcutConfig = toml::from_str(&toml::to_string(&off).unwrap()).unwrap();
     assert_eq!(restored_off.separator_key(), None);
 }
+
+#[test]
+fn commit_keys_support_single_and_multiple_values_with_conflict_checks() {
+    let multi: ShortcutConfig = toml::from_str(
+        "commit_candidate = [\"space\", \"enter\", \"space\"]\ncommit_raw = \"shift+enter\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        multi.commit_candidate,
+        CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::ENTER])
+    );
+    assert_eq!(
+        multi.commit_raw,
+        CommitKeySet::single(CommitKey::Enter { shift: true })
+    );
+    let serialized = toml::to_string(&multi).unwrap();
+    assert!(
+        serialized.contains("commit_candidate = [\n")
+            || serialized.contains("commit_candidate = [\"space\", \"enter\"]")
+    );
+    assert!(serialized.contains("commit_raw = \"shift+enter\""));
+    let restored: ShortcutConfig = toml::from_str(&serialized).unwrap();
+    assert_eq!(restored.commit_candidate, multi.commit_candidate);
+    assert_eq!(restored.commit_raw, multi.commit_raw);
+
+    // 两组有交集时整体退回缺省
+    let overlap: ShortcutConfig =
+        toml::from_str("commit_candidate = [\"space\", \"enter\"]\ncommit_raw = \"enter\"\n")
+            .unwrap();
+    assert_eq!(overlap.commit_keys(), CommitKeys::default());
+
+    // 与翻页键、额外翻页键或生效的辅码触发键冲突时退回缺省
+    let page_clash: ShortcutConfig =
+        toml::from_str("commit_candidate = [\"space\", \"[\"]\ncommit_raw = \"enter\"\n").unwrap();
+    assert_eq!(
+        page_clash.commit_keys_for(('[', ']'), None),
+        CommitKeys::default()
+    );
+    assert_eq!(
+        page_clash.commit_keys_for((',', '.'), None).candidate,
+        CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::Symbol('[')])
+    );
+
+    let aux_clash: ShortcutConfig =
+        toml::from_str("commit_candidate = [\"space\", \";\"]\ncommit_raw = \"enter\"\n").unwrap();
+    assert_eq!(
+        aux_clash.commit_keys_for(('[', ']'), Some(';')),
+        CommitKeys::default()
+    );
+    assert_eq!(
+        aux_clash.commit_keys_for(('[', ']'), None).candidate,
+        CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::Symbol(';')])
+    );
+
+    // 空数组与非法键名拒绝解析
+    for bad in [
+        "commit_candidate = []",
+        "commit_raw = []",
+        "commit_candidate = [\"space\", \"tab\"]",
+    ] {
+        assert!(toml::from_str::<ShortcutConfig>(bad).is_err(), "{bad}");
+    }
+}

@@ -41,7 +41,7 @@ fn auto_space_follows_commits_and_backspace() {
 }
 
 /// 上屏键换过（`[shortcut] commit_candidate = "enter"`、`commit_raw = "shift+enter"`）：回车上屏高亮候选、
-/// Shift + 回车原样上屏字母，让出去的空格组句中吃掉不做事；一个符号键也能当上屏键。
+/// Shift + 回车原样上屏字母，让出去的空格组句中吃掉不做事；支持数组绑定多键与符号键。
 #[test]
 fn rebound_commit_keys_commit_and_free_space_does_nothing() {
     let normal = KeyModifiers::default();
@@ -51,8 +51,8 @@ fn rebound_commit_keys_commit_and_free_space_does_nothing() {
     };
     let mut r = router(4);
     r.config.commit_keys = CommitKeys {
-        candidate: CommitKey::ENTER,
-        raw: CommitKey::Enter { shift: true },
+        candidate: CommitKey::ENTER.into(),
+        raw: CommitKey::Enter { shift: true }.into(),
     };
     compose(&mut r, "qq", normal);
     assert_eq!(key(&mut r, 0x0D, None, normal).1.as_deref(), Some("第1项"));
@@ -62,11 +62,26 @@ fn rebound_commit_keys_commit_and_free_space_does_nothing() {
     let (outcome, commit, _) = key(&mut r, 0x20, Some(' '), normal);
     assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
     assert_eq!(r.engine.composition().text(), "qq");
-    r.config.commit_keys.candidate = CommitKey::Symbol(';');
+    r.config.commit_keys.candidate = CommitKey::Symbol(';').into();
     assert_eq!(
         key(&mut r, 0xBA, Some(';'), normal).1.as_deref(),
         Some("第1项")
     );
+
+    // 多个候选上屏键（空格 + 回车）同时生效，Shift + 回车原样上屏
+    r.config.commit_keys = CommitKeys {
+        candidate: qingjian_platform::CommitKeySet::from_keys([CommitKey::SPACE, CommitKey::ENTER]),
+        raw: CommitKey::Enter { shift: true }.into(),
+    };
+    compose(&mut r, "qq", normal);
+    assert_eq!(
+        key(&mut r, 0x20, Some(' '), normal).1.as_deref(),
+        Some("第1项")
+    );
+    compose(&mut r, "qq", normal);
+    assert_eq!(key(&mut r, 0x0D, None, normal).1.as_deref(), Some("第1项"));
+    compose(&mut r, "qq", normal);
+    assert_eq!(key(&mut r, 0x0D, None, shift).1.as_deref(), Some("qq"));
 }
 
 #[test]
