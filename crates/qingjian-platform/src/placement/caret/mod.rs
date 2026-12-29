@@ -15,14 +15,25 @@ pub fn beside_caret(
     gaps: CaretGaps,
     screen: Rect,
 ) -> CaretPlacement {
+    beside_caret_with_preference(caret, size, gaps, screen, false)
+}
+
+/// 同一次组句里，上一帧在上方且仍放得下时优先留在上方，避免候选变少时跳到下方。
+pub fn beside_caret_with_preference(
+    caret: Rect,
+    size: (f64, f64),
+    gaps: CaretGaps,
+    screen: Rect,
+    prefer_above: bool,
+) -> CaretPlacement {
     let (width, height) = size;
     let lowest = screen.bottom - height;
     let below = caret.bottom + gaps.below;
     let above = caret.top - gaps.above - height;
-    let top = if below <= lowest {
-        below
-    } else if above >= screen.top {
+    let top = if above >= screen.top && (prefer_above || below > lowest) {
         above
+    } else if below <= lowest {
+        below
     } else {
         lowest
     };
@@ -69,6 +80,25 @@ mod tests {
         let placed = beside_caret(caret(300.0, 780.0), SIZE, GAPS, SCREEN);
         assert_eq!(placed.rect.bottom, 774.0);
         assert!(placed.above);
+    }
+
+    #[test]
+    fn shrinking_keeps_the_window_above_until_the_next_composition() {
+        let line = caret(300.0, 720.0);
+        let first = beside_caret(line, SIZE, GAPS, SCREEN);
+        assert!(first.above);
+        let small = (220.0, 60.0);
+        let next = beside_caret_with_preference(line, small, GAPS, SCREEN, first.above);
+        assert_eq!(next.rect.bottom, first.rect.bottom);
+        assert!(next.above);
+        assert!(!beside_caret(line, small, GAPS, SCREEN).above);
+    }
+
+    #[test]
+    fn moves_below_when_the_top_no_longer_fits() {
+        let placed = beside_caret_with_preference(caret(300.0, 80.0), SIZE, GAPS, SCREEN, true);
+        assert!(!placed.above);
+        assert_eq!(placed.rect.top, 104.0);
     }
 
     #[test]

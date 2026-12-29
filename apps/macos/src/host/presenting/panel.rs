@@ -71,7 +71,7 @@ impl Host {
             panel: Some(panel),
             ..Frame::default()
         };
-        self.window.show(frame, self.anchor);
+        self.window.show(frame, self.anchor, false);
     }
 
     /// 翻译框：原文、还在打的拼音与它当前一页的候选。
