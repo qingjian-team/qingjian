@@ -110,7 +110,10 @@ impl Builder<'_> {
             Layout::Horizontal => &windows.horizontal,
             Layout::Strip => &windows.strip,
         };
-        self.root(spec, Context::new(&clip::shown(frame)))
+        let shown = clip::shown(frame);
+        let mut ctx = Context::new(&shown);
+        ctx.reverse_vertical = layout == Layout::Vertical && frame.reversed;
+        self.root(spec, ctx)
     }
 
     /// 状态条的根节点（主题写了 `status_bar.root`）：格子按 `cells` 展开，各格的盒子记在 [`Self::cell_nodes`]。
@@ -196,7 +199,7 @@ impl Builder<'_> {
                     return Ok(());
                 };
                 let mut order: Vec<usize> = (0..rows.len()).collect();
-                if ctx.frame.reversed {
+                if ctx.frame.reversed && !ctx.reverse_vertical {
                     order.reverse();
                 }
                 for i in order {

@@ -346,6 +346,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 设计与验收见 `docs/design/rendering.md`，主题格式见 `docs/design/theme.md`「格式（schema 1）」。
 
+- 竖排倒序时，含候选列表的纵向 flex 容器用 `ColumnReverse`，流内子节点上下外边距互换，翻页在顶、拼音在底。普通候选按原下标展开，由容器倒排；表格仍按倒序行号定位。
 - 分工：画位图的部分（场景树、动画、文字、字体、阴影、局部重画 `Stage`、`SvgImage`）在 `crates/bamboo-slip`；这里留帧数据、主题格式、`renderer/build/` 建树、点击区域、状态条、符号面板与图标（`icon/`）。改了引擎回来跑本 crate 的快照测试。
 - 快照测试 `tests/snapshots.rs`：样例帧（`tests/scenes/`，与 `examples/preview.rs` 共用）逐像素比 `tests/snapshots/<os>/`，字体环境对不上时跳过。改了渲染跑 `QINGJIAN_UPDATE_SNAPSHOTS=1 cargo test -p qingjian-render --test snapshots` 重出基准，看过变了的 PNG 再提交，差异图在 `target/tmp/render-snapshots/`。
 - 内置主题编进 crate（`BUILTINS`，图片第一次画到才解码）；没写 `extends` 的主题都以青简绿为底。**新增内置主题前先查主题仓库 qingjian-themes 有没有同名 id，加了之后同步它 `tools/check.py` 的 `RESERVED_IDS`**，否则同名的用户主题会被拒绝加载。

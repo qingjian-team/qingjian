@@ -5,8 +5,8 @@
 
 use bamboo_slip::taffy::prelude::{FromFr, TaffyAuto, TaffyGridLine, minmax};
 use bamboo_slip::taffy::{
-    AlignContent, AlignItems, Display, GridPlacement, GridTemplateComponent, JustifyContent, Line,
-    MaxTrackSizingFunction, MinTrackSizingFunction, NodeId, Style,
+    AlignContent, AlignItems, Display, FlexDirection, GridPlacement, GridTemplateComponent,
+    JustifyContent, Line, MaxTrackSizingFunction, MinTrackSizingFunction, NodeId, Position, Style,
 };
 
 use super::layout_style;
@@ -87,6 +87,7 @@ impl Builder<'_> {
                 self.scene.node(style, visual, &cells)?
             }
             None => {
+                let before = self.candidate_nodes.len();
                 let mut nodes = Vec::with_capacity(children.len());
                 for child in children {
                     match self.matrix(child, layout.gap, ctx)? {
@@ -94,8 +95,23 @@ impl Builder<'_> {
                         None => self.node(child, ctx, &BoxSpec::default(), &mut nodes)?,
                     }
                 }
-                self.scene
-                    .node(layout_style::flex(base, *direction), visual, &nodes)?
+                let mut style = layout_style::flex(base, *direction);
+                // 只翻转包含候选列表的纵向容器，保留行内布局、装饰层叠和按钮顺序。
+                if ctx.reverse_vertical
+                    && ctx.row.is_none()
+                    && self.candidate_nodes.len() > before
+                    && style.flex_direction == FlexDirection::Column
+                {
+                    style.flex_direction = FlexDirection::ColumnReverse;
+                    for &child in &nodes {
+                        self.scene.restyle(child, |style| {
+                            if style.position != Position::Absolute {
+                                std::mem::swap(&mut style.margin.top, &mut style.margin.bottom);
+                            }
+                        })?;
+                    }
+                }
+                self.scene.node(style, visual, &nodes)?
             }
         };
         if *clip {
