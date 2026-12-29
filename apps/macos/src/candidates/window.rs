@@ -315,21 +315,24 @@ impl CandidateWindow {
         self.view.theme().max_rows
     }
 
+    pub fn highlight_colors(&self) -> (qingjian_render::Color, qingjian_render::Color) {
+        self.view.highlight_colors()
+    }
+
+    /// 模式提示不沿用上次组句的光标，也不以鼠标冒充插入点。
+    pub fn hint_origin(&self, size: NSSize, anchor: NSRect) -> Option<NSPoint> {
+        if !anchor.size.height.is_finite() || anchor.size.height <= 0.0 {
+            return None;
+        }
+        let screen = screen_containing(self.mtm, anchor.origin)?;
+        Some(place_on_screen(size, anchor, screen).0)
+    }
+
     /// 内容区左下角坐标与是否落在了光标上方：贴在光标行下方；下方放不下放上方；不出光标所在的那块屏幕。
     /// 光标矩形是零或落在所有屏幕之外（应用不支持、或给的是胡话）时以鼠标位置为准，至少落在用户看着的屏幕上。
     fn place(&self, size: NSSize, anchor: NSRect) -> (NSPoint, bool) {
         let (anchor, screen) = self.caret(anchor);
-        let gaps = CaretGaps {
-            below: CARET_GAP,
-            above: CARET_GAP,
-        };
-        let placed = beside_caret(
-            from_ns(anchor),
-            (size.width, size.height),
-            gaps,
-            from_ns(screen),
-        );
-        (to_ns(placed.rect).origin, placed.above)
+        place_on_screen(size, anchor, screen)
     }
 
     /// 应用给得出光标就用它并记下；给不出时沿用这一段记下的，一段里第一次就给不出才用鼠标位置，同样记下。
@@ -365,6 +368,20 @@ impl CandidateWindow {
             }
         }
     }
+}
+
+fn place_on_screen(size: NSSize, anchor: NSRect, screen: NSRect) -> (NSPoint, bool) {
+    let gaps = CaretGaps {
+        below: CARET_GAP,
+        above: CARET_GAP,
+    };
+    let placed = beside_caret(
+        from_ns(anchor),
+        (size.width, size.height),
+        gaps,
+        from_ns(screen),
+    );
+    (to_ns(placed.rect).origin, placed.above)
 }
 
 /// 建一块面板并把内容视图装进去：无边框、不抢焦点、透明背景带系统阴影（用青简渲染器时再关）、
@@ -440,6 +457,19 @@ mod tests {
     use qingjian_platform::LayoutMode;
 
     use super::{MAX_CANDIDATE_LEVEL, POPUP_MENU_LEVEL, level_for_client, should_reverse_above};
+
+    #[test]
+    fn caret_hint_fits_the_caret_screen() {
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+        let size = NSSize::new(32.0, 32.0);
+        let screen = NSRect::new(NSPoint::new(-1000.0, 40.0), NSSize::new(1000.0, 740.0));
+        let place = |x, y| {
+            let caret = NSRect::new(NSPoint::new(x, y), NSSize::new(0.0, 20.0));
+            super::place_on_screen(size, caret, screen)
+        };
+        assert_eq!(place(-800.0, 300.0), (NSPoint::new(-800.0, 264.0), false));
+        assert_eq!(place(-5.0, 42.0), (NSPoint::new(-32.0, 66.0), true));
+    }
 
     #[test]
     fn level_for_client_keeps_default_for_normal_and_missing_clients() {

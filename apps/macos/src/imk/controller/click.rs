@@ -51,6 +51,23 @@ pub fn commit_raw_after_switch() {
     });
 }
 
+/// 只在确实要显示提示时跨进程取光标。等待客户端期间可能失焦，回来再检查待显示的提示。
+pub fn show_pending_hint() {
+    if !host::with(|h| h.osd.pending.is_some()).unwrap_or(false) {
+        return;
+    }
+    let mut anchor = None;
+    with_active(|_, client| anchor = Some(client.caret_rect()));
+    host::with(|h| {
+        // Caps Lock 轮询可能晚于首个候选。先消费提示，避免收窗后再补弹。
+        if let Some(text) = h.osd.pending.take()
+            && !h.window.is_visible()
+        {
+            h.osd.show(text, Some((&h.window, anchor)));
+        }
+    });
+}
+
 /// 延迟确认的 Shift 单击落实后，结束切换前遗留的中文 / 越南语 composition。
 pub fn commit_pending_after_switch() {
     with_active(|controller, client| {

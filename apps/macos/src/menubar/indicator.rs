@@ -266,6 +266,7 @@ define_class!(
             if switched {
                 crate::imk::commit_pending_after_switch();
             }
+            crate::imk::show_pending_hint();
         }
 
         #[unsafe(method(collapse:))]

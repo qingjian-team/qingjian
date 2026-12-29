@@ -98,7 +98,7 @@ pub struct Host {
     /// 越南语候选的中文释义：个人模型译词优先，随包反向词库兜底。
     pub vietnamese_glossary: Option<LayeredTranslator>,
 
-    /// 中 / 英与大小写切换时右上角一闪而过的提示。
+    /// 中 / 英与大小写切换时一闪而过的提示。
     pub osd: ModeOsd,
 
     /// 当前应用显示在屏幕上的窗口里最高的层级；应用自己报的够高、不用查时为 `None`。

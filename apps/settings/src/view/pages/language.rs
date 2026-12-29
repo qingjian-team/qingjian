@@ -39,6 +39,17 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let mut rows = vec![branch(ui, page, "english-mode", english_mode, |ui| {
         english_mode_children(ui, page)
     })?];
+    if Feature::ModeHintAtCaret.here() {
+        rows.push(Branch::leaf(toggle_info(
+            ui,
+            page,
+            tr("language.mode_hint_at_caret"),
+            Some(tr("language.mode_hint_at_caret_info")),
+            ("general", "mode_hint_at_caret"),
+            general.mode_hint_at_caret,
+            false,
+        )?));
+    }
     let third = general.double_shift_input;
     let third_names: Vec<&str> = ThirdInputMethod::ALL
         .iter()

@@ -37,7 +37,7 @@ use digits::{digit_key, digit_offset};
 
 pub use click::{
     click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
-    panel_translation_changed,
+    panel_translation_changed, show_pending_hint,
 };
 
 define_class!(
@@ -274,6 +274,7 @@ impl QingjianInputController {
         if host::with(|h| h.shift_event(key, down)).unwrap_or(false) {
             click::commit_raw_after_switch();
             self.commit_vietnamese(client);
+            show_pending_hint();
         }
     }
 
@@ -313,6 +314,7 @@ impl QingjianInputController {
         if host::with(|h| h.note_key(key)).unwrap_or(false) {
             self.commit_vietnamese(client);
             self.commit_raw(client);
+            show_pending_hint();
         }
         // 独立输入法也复用候选译词快捷键。必须放在语言专用分派之前，否则越南语看到 Command / Control
         // 会先结束整段并把事件交给应用，Command+1 永远到不了共同快捷键。
