@@ -350,6 +350,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 快照测试 `tests/snapshots.rs`：样例帧（`tests/scenes/`，与 `examples/preview.rs` 共用）逐像素比 `tests/snapshots/<os>/`，字体环境对不上时跳过。改了渲染跑 `QINGJIAN_UPDATE_SNAPSHOTS=1 cargo test -p qingjian-render --test snapshots` 重出基准，看过变了的 PNG 再提交，差异图在 `target/tmp/render-snapshots/`。
 - 内置主题编进 crate（`BUILTINS`，图片第一次画到才解码）；没写 `extends` 的主题都以青简绿为底。**新增内置主题前先查主题仓库 qingjian-themes 有没有同名 id，加了之后同步它 `tools/check.py` 的 `RESERVED_IDS`**，否则同名的用户主题会被拒绝加载。
   用户主题在 `<数据目录>/themes/<id>/`，`ThemeLibrary` 按目录戳热加载；显示面分文件（`candidates.json`、`status.json` 等）读时合进 `theme.json`，结构错按键路径报回所在文件。
+- Linux Fcitx5 自绘候选窗经 `apps/linux/render-ffi` 的窄 C ABI 调用 `qingjian-render`；插件每帧传 JSON、显示尺寸与深浅色，FFI 刷新用户主题目录、按主题字族调用 `fc-match`、重建命中与曝光结果。X11/XWayland 由 XCB 贴位图，GNOME Shell 50 Wayland 由 `apps/linux/gnome/extension` 提供 D-Bus 承载；失去后端资格时回到 Fcitx5 面板。主题显示参数由 Linux Server 帧附带，协议旧字段保持兼容。
 - 贴着输入行摆时按 `Rendered::visible_overhang` 避让投影：只算看得见的那几行，按位图留边算会隔出一行空白（#757）。`Rendered::hits` 是点击区域，壳只在这些区域收鼠标、其余穿透。
 - 拼音行另出 `Rendered.preedit`（各字之间那道缝的 x），壳点拼音行时按最近的缝调 Core 的 `move_cursor_to_marked` 挪光标（Android；九宫格挪光标的读法保留见 core `nine_key`）。
 - 候选文字显示截断在 `renderer/build/clip.rs`（换行画成 `↵`、超宽加「…」），只改画出来的，壳按序号上屏不受影响。次选差异字 `Row::diff` 只在主题写了 `diff` 颜色时分色；Windows 的 GDI 退路不画。
@@ -540,6 +541,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 
 - `qingjian-linux-server` 装配本地 Engine 与学习、云联想、本地整句模型（支持 `[model] name = "tongbian" | "zhiyi"`、`zhiyi_model` 与 `zhiyi_tier`；通变优先下载目录、其次随包，知意走 `zhiyi` 特性纯 Rust 推理并从下载目录加载、无 ONNX 依赖；热加载按模型目录文件快照检测原地更新，仅改档位不重载权重；共用 `RESCORE_DEBOUNCE` 30 ms 防抖，后台结果经 `set_rescoring_wake` 即时唤醒事件循环并直发次轮，与 Windows / macOS 一致）。
 - Fcitx5 / Fcitx4 按键事件上报的 `surrounding.before` 同步写入 `Engine::set_rescoring_context` 供本地模型重排参考，部分上屏且组句未结束时追加保留，清空组句、失焦或进入私密 / 密码输入时清除；应用未提供前文（含 IBus）时自动回退 `context_memory_seconds` 会话历史。
+- Linux Fcitx5 候选窗自绘由 `QINGJIAN_RENDER_FFI` 构建开关控制，X11/XWayland 再由 `QINGJIAN_X11_BACKEND` 控制，GNOME Shell 桥由 `QINGJIAN_GNOME_BACKEND` 控制。CMake 插件静态链接 `libqingjian_render_ffi.a`，GNOME 用户扩展 UUID 为 `qingjian@qingjian.local`，当前只声明 Shell 50；AppImage 安装流程复制并启用扩展，源码/tar 安装写入 XDG 数据目录。deb/rpm 安装系统级扩展，用户需启用它。
 - 配置热加载（`dispatch/reload`）的目录快照、解析与资源读取都在后台任务里，输入线程只非阻塞领结果，扫描卡住或失败时沿用旧配置：**文件系统的慢操作不能放回按键处理循环**。`preedit`、`input_log` 仍要重启。
   方案变化会静默取消所有上下文的未提交输入，无关设置不取消。
 - 线上类型在 `qingjian_platform::protocol::linux`，不在 Server crate 里：前端不能为了用协议类型拖进 Engine 的依赖树（与 Windows DLL 同一条理由）。Fcitx5 插件的协议版本写死在 `qingjian.cpp` 的 OpenSession，要与 `PROTOCOL_VERSION` 同步。

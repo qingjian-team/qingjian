@@ -62,7 +62,7 @@ qingjian/
 │   ├── macos/                  # IMK 输入法壳（app / host / imk / candidates / menubar / preferences（旧版设置））
 │   ├── windows/                # 同一个产品的四个 package：server（IPC 分派 + Engine + 命名管道 + 自绘候选窗）、
 │   │                           #   tsf（TSF 文本服务 DLL：COM 链路 + 连 Server 的管道客户端）、settings（旧版设置，WinUI 3）、installer
-│   ├── linux/                  # server（Engine + Unix socket）+ ibus（Rust D-Bus 前端）+ fcitx5（C++ 插件）+ scripts
+│   ├── linux/                  # server（Engine + Unix socket）+ ibus（Rust D-Bus 前端）+ fcitx5（C++ 插件）+ render-ffi（渲染 C ABI）+ scripts
 │   └── android/                # core（Rust：Engine 装配 + JNI，cdylib）+ app（Kotlin InputMethodService 壳）；Engine 在输入法进程内
 │
 ├── tools/
@@ -192,6 +192,7 @@ qingjian-core
 | 领域 | `qingjian-clipboard` | `qingjian-clipboard-sync`、`qingjian-code` |
 | 渲染 | `qingjian-render` | `bamboo-slip` |
 | 平台适配 | `qingjian-platform` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-predict`、`bamboo-slip-i18n` |
+| Linux 渲染适配 | `qingjian-render-ffi` | `qingjian-core`、`qingjian-platform`、`qingjian-render` |
 | 平台适配 | `qingjian-update` | `qingjian-platform` |
 
 依赖规则：
@@ -199,6 +200,7 @@ qingjian-core
 - **领域层不依赖渲染层与平台适配层**：所有领域 crate 都只依赖基础叶子与其他领域 crate，不碰 `qingjian-render`、`bamboo-slip` 与 `qingjian-platform`。
 - **Core 只靠 trait 扩展**：`qingjian-core` 只依赖 `dictionary`、`code`、`bamboo-slip-i18n`，不依赖 `translate`、`learning`、`predict`、`lm`、`neural`、`voice`；这些能力都通过 trait 注入（`Translator` / `Learner` / `Predictor` / `LanguageModel` / `SentenceScorer` 等，缺省为空操作），单元测试与 CLI 不需要真实数据或网络也能跑。
 - **渲染层干净独立**：`qingjian-render` 只依赖 `bamboo-slip`，`bamboo-slip` 本身零内部依赖，方便独立演进和复用。
+- **Linux FFI 只做跨语言适配**：`qingjian-render-ffi` 把 Server 帧与 Fcitx5 面板需要的数据转成 C ABI，直接依赖 Core、平台协议与渲染层；其他平台壳不依赖它。
 - **壳之间基本互不依赖**：`apps/*` 按平台装配上述各层；壳之间的路径依赖只有 `apps/windows/tsf` → `apps/windows/server` 一条（共享启动协调等原语，运行时通过命名管道通信）。
 - **`qingjian-platform` 的协议类型必须可序列化（serde）**：macOS 与 Android 上 Core 与壳同进程，Windows 和 Linux 上 Core 在独立 Server 进程，同一套协议类型两边共用；`storage` 只放 Core 自己的持久化原语，用户词频的数据模型归 `qingjian-learning`。
 

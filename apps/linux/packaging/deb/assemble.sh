@@ -10,7 +10,9 @@ multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 maintainer='Qingjian <https://qingjian.app>'
 
 build="$stage/fcitx5-build"
-cmake -S /src/apps/linux/fcitx5 -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
+cmake -S /src/apps/linux/fcitx5 -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON \
+  -DQINGJIAN_RENDER_FFI_LIB=/src/target/linux-pkg/cargo/release/libqingjian_render_ffi.a >/dev/null
 cmake --build "$build" --parallel >/dev/null
 fcitx="$stage/qingjian-fcitx5"
 # 插件放 fcitx5 自己的插件目录（Debian 是多架构路径），描述文件里 Library=qingjian 按名字找

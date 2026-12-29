@@ -3,6 +3,7 @@
 #include "candidate/list.h"
 #include "candidate/word.h"
 #include "key/mapping.h"
+#include "panel/gnome/diagnostics.h"
 #include "../../surrounding.h"
 #include <fcitx/addonmanager.h>
 #include <fcitx/inputcontext.h>
@@ -58,6 +59,20 @@ QingjianEngine::QingjianEngine(AddonManager *manager)
           shared_->contexts.emplace(id, context.watch());
           return new qingjian::Session(shared_, id);
       }) {
+    qingjian::panel::prepareRenderer();
+#if defined(QJ_RENDER_FFI)
+    appearance_ = std::make_unique<qingjian::panel::Appearance>(instance_->eventLoop(), [this] {
+        const auto contexts = shared_->contexts;
+        for (const auto &[id, watched] : contexts) {
+            (void)id;
+            if (auto *context = watched.get()) {
+                auto *session = context->propertyFor(&sessions_);
+                if (session->opened && context->hasFocus() && !session->lastFrame.is_null())
+                    redrawPanel(context);
+            }
+        }
+    });
+#endif
     FCITX_INFO() << "Qingjian diagnostic logging enabled (input contents excluded)";
     shared_->deferred = instance_->eventLoop().addDeferEvent([this](EventSource *event) {
         event->setEnabled(false);
@@ -82,7 +97,10 @@ QingjianEngine::QingjianEngine(AddonManager *manager)
     instance_->inputContextManager().registerProperty("qingjian-session", &sessions_);
     capabilityWatcher_ = instance_->watchEvent(EventType::InputContextCapabilityChanged, EventWatcherPhase::PreInputMethod, [this](Event &event) {
         auto *context = static_cast<InputContextEvent &>(event).inputContext();
-        ++context->propertyFor(&sessions_)->lifecycle;
+        auto *session = context->propertyFor(&sessions_);
+        ++session->lifecycle;
+        session->focusIdentity.invalidate();
+        session->panel.hide(context);
         if (context->propertyFor(&sessions_)->opened || async_) syncPrivacy(context);
     });
     focusWatcher_ = instance_->watchEvent(EventType::InputContextFocusOut, EventWatcherPhase::PreInputMethod, [this](Event &event) {
@@ -91,9 +109,19 @@ QingjianEngine::QingjianEngine(AddonManager *manager)
         logLifecycle(context, "focus-out");
         ++session->lifecycle;
         session->focused = false;
+        session->focusIdentity.invalidate();
+        session->panel.hide(context);
         session->selectionText.clear();
         if (session->opened || async_) exchange(context, {{"Focus", {{"focused", false}}}}, false);
     });
+    cursorWatcher_ = instance_->watchEvent(EventType::InputContextCursorRectChanged,
+        EventWatcherPhase::PostInputMethod, [this](Event &event) {
+            auto *context = static_cast<InputContextEvent &>(event).inputContext();
+            auto *session = context->propertyFor(&sessions_);
+            if (session->opened && context->hasFocus() && session->panel.active() &&
+                !session->lastFrame.is_null())
+                redrawPanel(context);
+        });
     keyboardWatcher_ = instance_->watchEvent(EventType::VirtualKeyboardVisibilityChanged, EventWatcherPhase::PostInputMethod, [this](Event &) {
         if (!instance_->userInterfaceManager().isVirtualKeyboardVisible()) return;
         const auto contexts = shared_->contexts;
@@ -102,6 +130,11 @@ QingjianEngine::QingjianEngine(AddonManager *manager)
             auto *context = watched.get();
             if (!context) continue;
             auto *session = context->propertyFor(&sessions_);
+            const auto redraw = session->panel.active();
+            session->panel.hide(context);
+            if (session->opened && redraw) context->updateUserInterface(UserInterfaceComponent::InputPanel);
+            context = watched.get();
+            if (!context) continue;
             if (session->opened && session->displayIdentity.is_object() && !notice(context, {{"DisplayAcknowledged", {
                 {"session", session->id}, {"identity", session->displayIdentity}, {"senses", nlohmann::json::array()}}}})) disconnectAll("display-acknowledgment");
         }
@@ -112,7 +145,7 @@ QingjianEngine::~QingjianEngine() {
     async_.reset();
     pending_.clear();
     poller_.reset(); polled_.unwatch();
-    capabilityWatcher_.reset(); focusWatcher_.reset(); keyboardWatcher_.reset();
+    capabilityWatcher_.reset(); focusWatcher_.reset(); cursorWatcher_.reset(); keyboardWatcher_.reset();
     shared_->watcher.reset(); shared_->deferred.reset(); shared_->connection.close();
     const auto contexts = shared_->contexts;
     shared_->contexts.clear();
@@ -131,6 +164,9 @@ void QingjianEngine::clear(InputContext *context) {
     auto *session = context->propertyFor(&sessions_);
     const auto revision = ++session->revision;
     session->displayIdentity = nullptr;
+    session->lastFrame = nullptr;
+    session->focusIdentity.invalidate();
+    session->panel.invalidate(context);
     session->clientPreedit = false;
     session->selectionText.clear();
     clearPanel(context->inputPanel());
@@ -403,6 +439,10 @@ void QingjianEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
     if (!context) return;
     const auto caps = context->capabilityFlags();
     if (caps.test(CapabilityFlag::Password) || caps.test(CapabilityFlag::Disable)) return;
+    if (!caps.test(CapabilityFlag::Sensitive)) {
+        context->propertyFor(&sessions_)->focusIdentity.observe(event);
+        qingjian::panel::traceKeyOrigin(event);
+    }
     if (!async_) {
         if (shared_->connection.connected()) disconnectAll("async-start");
         ++shared_->generation;
@@ -505,13 +545,6 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     }
     auto highlight = frame.at("highlight").get<size_t>();
     if (highlight < items.size()) list->setGlobalCursorIndex(static_cast<int>(highlight));
-    auto &panel = context->inputPanel();
-    clearPanel(panel);
-    const bool inlinePreedit = context->capabilityFlags().test(CapabilityFlag::Preedit) && session->preeditMode != "window";
-    if (inlinePreedit) panel.setClientPreedit(preedit);
-    if (session->preeditMode != "inline" || !inlinePreedit) panel.setPreedit(panelPreedit);
-    session->clientPreedit = inlinePreedit && !preedit.empty();
-    if (!items.empty()) panel.setCandidateList(std::move(list));
     std::string aux;
     if (auto sentence = frame.find("sentence"); sentence != frame.end() && sentence->is_string())
         aux = "☁ " + sentence->get<std::string>() + " · Tab";
@@ -519,7 +552,106 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
         if (!aux.empty()) aux += " · ";
         aux += frame.at("notice").get<std::string>();
     }
+    const auto capabilities = context->capabilityFlags();
+    const bool inlinePreedit = capabilities.test(CapabilityFlag::Preedit) && session->preeditMode != "window";
+    const bool windowPreedit = session->preeditMode != "inline" || !inlinePreedit;
+    const bool renderable = frame.value("renderer", "system") == "qingjian" &&
+        !capabilities.testAny(CapabilityFlag::PasswordOrSensitive) &&
+        !capabilities.test(CapabilityFlag::Disable) &&
+        !instance_->userInterfaceManager().isVirtualKeyboardVisible() &&
+        (!items.empty() || (windowPreedit && !panelPreedit.empty()) || !aux.empty());
+    auto &panel = context->inputPanel();
+    clearPanel(panel);
+    if (renderable) {
+        session->panel.configure(qingjian::panel::RendererMode::Qingjian, &instance_->eventLoop());
+        if (session->panel.eligible(context) && !session->panel.canUpdate(context)) {
+            // 自绘回调会拦截之后的面板更新，先让默认面板收到空帧并撤窗。
+            session->panel.hide(context);
+            const auto auxUp = panel.auxUp();
+            panel.setAuxUp(Text());
+            context->updateUserInterface(UserInterfaceComponent::InputPanel, true);
+            if (!current()) return;
+            if (panel.auxUp().empty()) panel.setAuxUp(auxUp);
+        }
+    }
+    if (inlinePreedit) panel.setClientPreedit(preedit);
+    if (windowPreedit) panel.setPreedit(panelPreedit);
+    session->clientPreedit = inlinePreedit && !preedit.empty();
+    if (!items.empty()) panel.setCandidateList(std::move(list));
     if (!aux.empty()) panel.setAuxDown(Text(aux));
+    bool custom = false;
+    if (renderable) {
+        session->lastFrame = frame;
+        auto displayFrame = frame;
+        if (!windowPreedit) {
+            displayFrame["preedit"] = nlohmann::json::array();
+            displayFrame["window_preedit"] = nullptr;
+        }
+        const qingjian::panel::FrameIdentity frameIdentity{
+            identity.at("generation").get<uint64_t>(),
+            identity.at("context").get<std::string>(),
+            identity.at("revision").get<uint64_t>(),
+        };
+        auto acknowledge = [this, watched, revision, identity](const nlohmann::json &shown) {
+            auto *currentContext = watched.get();
+            if (!currentContext || !currentContext->hasFocus()) return;
+            auto *currentSession = currentContext->propertyFor(&sessions_);
+            if (!currentSession->opened || currentSession->revision != revision ||
+                currentSession->displayIdentity != identity ||
+                currentContext->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive) ||
+                currentContext->capabilityFlags().test(CapabilityFlag::Disable)) return;
+            if (!notice(currentContext, {{"DisplayAcknowledged", {
+                {"session", currentSession->id}, {"identity", identity}, {"senses", shown}}}}))
+                disconnectAll("display-acknowledgment");
+        };
+        auto fallback = [this, watched, revision, acknowledge, senses] {
+            auto *currentContext = watched.get();
+            if (!currentContext || !currentContext->hasFocus()) return;
+            auto *currentSession = currentContext->propertyFor(&sessions_);
+            if (!currentSession->opened || currentSession->revision != revision) return;
+            currentContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+            if (watched.get() && !instance_->userInterfaceManager().isVirtualKeyboardVisible())
+                acknowledge(currentContext->inputPanel().candidateList() ? senses : nlohmann::json::array());
+        };
+        custom = session->panel.renderFrame(
+                context, displayFrame, frameIdentity,
+                [this, watched, revision] {
+                    auto *currentContext = watched.get();
+                    if (!currentContext || !currentContext->hasFocus()) return false;
+                    auto *currentSession = currentContext->propertyFor(&sessions_);
+                    const auto capabilities = currentContext->capabilityFlags();
+                    return currentSession->opened && currentSession->revision == revision &&
+                        !capabilities.testAny(CapabilityFlag::PasswordOrSensitive) &&
+                        !capabilities.test(CapabilityFlag::Disable) &&
+                        !instance_->userInterfaceManager().isVirtualKeyboardVisible();
+                },
+                [this, watched, revision, identity](int action) {
+                    auto *currentContext = watched.get();
+                    if (!currentContext || !currentContext->hasFocus()) return;
+                    auto *currentSession = currentContext->propertyFor(&sessions_);
+                    if (!currentSession->opened || currentSession->revision != revision ||
+                        currentSession->displayIdentity != identity) return;
+                    if (action == -1 || action == -2) {
+                        exchange(currentContext, {{"Page", {{"identity", identity}, {"next", action == -2}}}});
+                    } else if (action >= 0) {
+                        exchange(currentContext, {{"Candidate", {{"identity", identity}, {"index", action}}}});
+                    }
+                },
+                acknowledge, fallback, std::chrono::steady_clock::now(),
+                appearance_ && appearance_->dark(), appearance_ ? appearance_->textScale() : 1.0,
+                appearance_ && appearance_->textScaleKnown(), session->focusIdentity,
+                [this, watched, revision] {
+                    auto *currentContext = watched.get();
+                    if (!currentContext || !currentContext->hasFocus()) return;
+                    auto *currentSession = currentContext->propertyFor(&sessions_);
+                    if (currentSession->opened && currentSession->revision == revision &&
+                        !currentSession->lastFrame.is_null())
+                        redrawPanel(currentContext);
+                });
+    } else {
+        session->lastFrame = nullptr;
+        session->panel.hide(context);
+    }
     context->updatePreedit();
     if (!current()) return;
     context->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -529,9 +661,17 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     if (!session->opened || session->revision != revision || session->displayIdentity != identity || !context->hasFocus()
         || context->inputPanel().candidateList() == nullptr || instance_->userInterfaceManager().isVirtualKeyboardVisible())
         senses = nlohmann::json::array();
-    if (!notice(context, {{"DisplayAcknowledged", {{"session", session->id}, {"identity", identity}, {"senses", senses}}}}))
+    if (!custom && !notice(context, {{"DisplayAcknowledged", {{"session", session->id}, {"identity", identity}, {"senses", senses}}}}))
         throw std::runtime_error("display acknowledgment");
     watch(context, !preedit.empty() || frame.value("translation_pending", false));
+}
+void QingjianEngine::redrawPanel(InputContext *context) {
+    try {
+        const auto frame = context->propertyFor(&sessions_)->lastFrame;
+        if (!frame.is_null()) render(context, frame);
+    } catch (const std::exception &) {
+        disconnectAll("panel-redraw");
+    }
 }
 void QingjianEngine::watch(InputContext *context, bool composing) {
     if (!composing) {

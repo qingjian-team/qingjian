@@ -1,0 +1,7 @@
+{
+  "uuid": "qingjian@qingjian.local",
+  "name": "青简候选窗口",
+  "description": "为 Fcitx5 提供青简主题候选窗口的 Wayland 展示",
+  "shell-version": ["50"],
+  "version": 1
+}

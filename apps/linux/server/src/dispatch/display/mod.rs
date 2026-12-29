@@ -54,13 +54,15 @@ impl Router {
             .as_ref()
             .is_some_and(|job| job.result.is_none());
         match &response {
-            ServerMessage::KeyResult { frame, .. } => {
+            ServerMessage::KeyResult { session, frame, .. } => {
                 value["KeyResult"]["frame"]["translation_pending"] = json!(pending);
                 annotate_frame(frame, &mut value["KeyResult"]["frame"]);
+                self.annotate_render_settings(&mut value["KeyResult"]["frame"], *session);
             }
-            ServerMessage::Update { frame, .. } => {
+            ServerMessage::Update { session, frame, .. } => {
                 value["Update"]["frame"]["translation_pending"] = json!(pending);
                 annotate_frame(frame, &mut value["Update"]["frame"]);
+                self.annotate_render_settings(&mut value["Update"]["frame"], *session);
             }
             _ => {}
         }
@@ -98,6 +100,36 @@ impl Router {
             _ => {}
         }
         Some(value)
+    }
+
+    fn annotate_render_settings(&self, frame: &mut Value, session: SessionId) {
+        let english = self.sessions.get(&session).is_some_and(|info| info.english);
+        let full_width = self.full_width_for(english);
+        let traditional = self.config.traditional;
+        frame["theme_id"] = json!(self.config.theme_id);
+        frame["renderer"] = json!(self.config.renderer.key());
+        frame["mode"] = json!({
+            "english": english,
+            "input": qingjian_platform::input_indicator::input_indicator(english, false),
+            "traditional": traditional != qingjian_core::TraditionalVariant::Off,
+            "full_width": full_width,
+            "scheme": self.scheme_slot.scheme_name(self.scheme),
+            "locale": qingjian_platform::glyph_locale::TypedText::Chinese(traditional).glyph_locale(),
+        });
+        frame["display"] = json!({
+            "candidate_font": self.config.candidate_font,
+            "candidate_latin_font": self.config.candidate_latin_font,
+            "annotation_font": self.config.annotation_font,
+            "annotation_latin_font": self.config.annotation_latin_font,
+            "candidate_size": self.config.candidate_font_size.get(),
+            "annotation_size": self.config.annotation_font_size.get(),
+            "candidate_weight": (self.config.candidate_font_weight != 0)
+                .then_some(self.config.candidate_font_weight),
+            "annotation_weight": (self.config.annotation_font_weight != 0)
+                .then_some(self.config.annotation_font_weight),
+            "animations": self.config.animations,
+            "candidate_diff_highlight": self.config.candidate_diff_highlight,
+        });
     }
 
     fn acknowledge_display(&mut self, ack: DisplayAcknowledged) {

@@ -17,8 +17,8 @@ QINGJIAN_SAMPLE=1 apps/linux/packaging/build.sh   # 没有产品数据时只带�
 
 | 步骤 | 在哪做 | 为什么 |
 |---|---|---|
-| Rust 的 Server、IBus 前端与设置程序 | Ubuntu 22.04 容器，编一次两种包共用 | 这三个只依赖 libc / libm / libgcc；在 glibc 2.35 上编，实际门槛是 `GLIBC_2.34`。工具链与 crate 缓存直接挂本机的 `~/.cargo` / `~/.rustup`；依赖树里有 `openssl-sys`，编译要 `libssl-dev`（最终二进制并不链 libssl） |
-| fcitx5 插件（deb） | Debian 13 容器 | 插件要对着目标发行版自己的 fcitx5 编；`CMakeLists.txt` 要 5.1.8+，Ubuntu 24.04 只有 5.1.7 |
+| Rust 的 Server、IBus 前端、设置程序与渲染 FFI | Ubuntu 22.04 容器，编一次两种包共用 | Server 与 IBus 的既有兼容门槛不变；`libqingjian_render_ffi.a` 随 Fcitx5 插件静态链接 |
+| fcitx5 插件（deb） | Debian 13 容器 | 插件要对着目标发行版自己的 fcitx5 编；`CMakeLists.txt` 要 5.1.8+，Ubuntu 24.04 只有 5.1.7。包同时编入 X11/XWayland 承载并带上 GNOME Shell 50 系统扩展 |
 | fcitx5 插件（rpm） | Fedora 42 容器 | 同上 |
 | 随包资源 | 本机，`files.py resources` | 与 `install.sh` 同一套产品数据校验（`tools/release/dicts.lock` / `models.lock`）与布局 |
 
@@ -29,7 +29,7 @@ deb 与 rpm 都拆成两个包：
 - **`qingjian`**：`/usr/bin/qingjian-linux-server`、`/usr/bin/qingjian-linux-ibus`、`/usr/bin/qingjian-settings`、
   `/usr/share/applications/qingjian-settings.desktop`、`/usr/share/qingjian/resources/`（词库等，
   Server 按「可执行文件上一层的 `share/qingjian/resources`」找到它）、`/usr/share/ibus/component/qingjian.xml`、
-  `/usr/lib/systemd/user/qingjian-server.service`。装的时候 `systemctl --global enable` 让每个用户登录后自动起 Server。
+  `/usr/share/gnome-shell/extensions/qingjian@qingjian.local/`、`/usr/lib/systemd/user/qingjian-server.service`。装的时候 `systemctl --global enable` 让每个用户登录后自动起 Server。
 - **`qingjian-fcitx5`**：fcitx5 插件与两份描述文件，放 fcitx5 自己的插件目录（Debian 是 `/usr/lib/<多架构>/fcitx5/`，Fedora 是 `/usr/lib64/fcitx5/`）。
 
 IBus 前端没有额外依赖，跟 Server 同包；它的组件 XML 在系统目录，IBus 直接认，不用 `install.sh` 那套 environment.d。
@@ -64,6 +64,7 @@ KDE Plasma（Wayland）上输入法由 KWin 拉起，默认是 fcitx5：「系�
 
 - IBus：「设置 → 键盘 → 输入源」添加「青简」（GNOME），或 `ibus engine qingjian`。
 - fcitx5：`fcitx5-configtool` 里取消「仅显示当前语言」，添加「青简」。
+- GNOME Shell 50 Wayland：另运行 `gnome-extensions enable qingjian@qingjian.local`，再重启 Fcitx5；其他 Wayland 桌面继续使用 Fcitx5 默认面板。
 - 配置：`~/.config/qingjian/config.toml`，保存后约一秒内生效（`preedit` 与 `input_log` 两项要重启 Server）。
 - 自检（不经过输入法框架，直接问 Server）：`qingjian-linux-ibus --check nihao`。
 - Server 状态与日志：`systemctl --user status qingjian-server`、`journalctl --user -u qingjian-server`。
@@ -76,7 +77,7 @@ KDE Plasma（Wayland）上输入法由 KWin 拉起，默认是 fcitx5：「系�
 | deb `qingjian` | Ubuntu 24.04、22.04 | 同上（不装插件） |
 | rpm 两个包 | Fedora 42、Fedora 最新、openSUSE Tumbleweed | 同上 |
 
-容器里没有图形会话，**真会话里切到青简打字没验**：这一步要在别的机器上装了之后手测，判据见 [linux-dual-frontend.md](linux-dual-frontend.md) 第二节。
+容器里没有图形会话，**X11 自绘窗和 GNOME Shell 扩展没有在发行包真桌面验收**：这一步要在别的机器上装了之后手测，判据见 [linux-dual-frontend.md](linux-dual-frontend.md) 第二节。
 
 ### 装包自检：`smoke/run.sh`
 

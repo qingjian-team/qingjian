@@ -4463,6 +4463,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "qingjian-render-ffi"
+version = "0.1.0-dev"
+dependencies = [
+ "qingjian-core",
+ "qingjian-platform",
+ "qingjian-render",
+ "serde_json",
+]
+
+[[package]]
 name = "qingjian-settings"
 version = "0.4.3-dev"
 dependencies = [

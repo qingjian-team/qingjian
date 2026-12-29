@@ -200,4 +200,4 @@ theme.json + Frame 数据
 - 没有窗口出现 / 消失动画、混合模式、图层模糊、渐变字、变体覆盖（用 `when` 分支与条件颜色代替）。
 - 背景毛玻璃只有 macOS 与 Windows 11 有（`material`，壳垫系统材质）；Windows 10 与预览图照旧画 `fill`。
 - 主题只能以目录形式安装，`extends` 只能继承内置主题。
-- Linux 上候选窗由 Fcitx5 / IBus 画，主题不生效。
+- Linux 上 Fcitx5 自绘候选窗支持青简主题，后端为 X11/XWayland 与 GNOME Shell 50 Wayland；其他会话、IBus 与 Fcitx4 仍由框架绘制，主题不生效。
