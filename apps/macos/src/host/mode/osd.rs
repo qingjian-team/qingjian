@@ -1,8 +1,8 @@
-//! 中 / 英与大小写切换时的右上角提示（像搜狗那样）：一个不抢焦点的小浮窗，显示「中」「英」「大写」「小写」，一秒后自动收。
+//! 中 / 英与大小写切换时的提示：一个不抢焦点的小浮窗，显示「中」「英」「越」等，一秒后自动收。
 //!
 //! 和候选窗同一层级、同样出现在所有 Space 上；不参与激活（`orderFrontRegardless`），不碰鼠标。
 
-use std::cell::RefCell;
+use std::cell::Cell;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -17,7 +17,8 @@ use objc2_foundation::{
     NSString, NSTimer,
 };
 
-use crate::candidates::POPUP_MENU_LEVEL;
+use crate::candidates::{CandidateWindow, POPUP_MENU_LEVEL};
+use qingjian_render::Color;
 
 /// 浮窗高度与最小宽度（点）。文字更长时按文字加两侧内边距撑宽。
 const BOX_HEIGHT: f64 = 56.0;
@@ -39,8 +40,15 @@ const FONT_SIZE: f64 = 24.0;
 /// 角半径。
 const CORNER: f64 = 12.0;
 
-/// 右上角的中 / 英与大小写提示窗。
+/// 光标旁的提示缩小到一行字附近的大小。
+const HINT_HEIGHT: f64 = 32.0;
+
+type Palette = (Color, Color);
+
+/// 中 / 英与大小写提示窗。
 pub struct ModeOsd {
+    pub pending: Option<&'static str>,
+
     panel: Retained<NSPanel>,
 
     view: Retained<ModeOsdView>,
@@ -59,6 +67,7 @@ impl ModeOsd {
         let view = ModeOsdView::new(mtm);
         let panel = build_panel(mtm, &view);
         Self {
+            pending: None,
             panel,
             view,
             timer: None,
@@ -76,10 +85,24 @@ impl ModeOsd {
         self.panel.setLevel(level);
     }
 
-    /// 显示一段文字（「中」「英」「大写」「小写」）；已经在显示就换字并重新计时。
-    pub fn show(&mut self, text: &str) {
-        self.view.set_text(text);
-        self.place(text);
+    /// 显示一段文字（「中」「英」「越」等）；已经在显示就换字并重新计时。
+    pub fn show(&mut self, text: &'static str, hint: Option<(&CandidateWindow, Option<NSRect>)>) {
+        self.pending = None;
+        let colors = hint.map(|(window, _)| window.highlight_colors());
+        let size = if hint.is_some() {
+            NSSize::new(HINT_HEIGHT, HINT_HEIGHT)
+        } else {
+            let width = attributed(text, &text_font(false), &NSColor::whiteColor())
+                .size()
+                .width;
+            NSSize::new((width + PAD * 2.0).max(MIN_WIDTH), BOX_HEIGHT)
+        };
+        let origin = hint
+            .and_then(|(window, anchor)| window.hint_origin(size, anchor?))
+            .or_else(|| self.corner(size));
+        let Some(origin) = origin else { return };
+        self.view.ivars().content.set((text, colors));
+        self.panel.setFrame_display(NSRect::new(origin, size), true);
         self.panel.orderFrontRegardless();
         self.view.setNeedsDisplay(true);
         if let Some(timer) = self.timer.take() {
@@ -106,13 +129,14 @@ impl ModeOsd {
         self.panel.orderOut(None);
     }
 
-    /// 摆到含鼠标那块屏幕的右上角，按文字宽度定窗宽。
-    fn place(&self, text: &str) {
-        let width = attributed(text, &text_font(), &NSColor::whiteColor())
-            .size()
-            .width
-            .max(MIN_WIDTH - PAD * 2.0)
-            + PAD * 2.0;
+    /// 候选窗弹出时不让光标旁的提示挡住候选，右上角的常规提示不受影响。
+    pub fn hide_caret_hint(&mut self) {
+        if self.timer.is_some() && self.view.ivars().content.get().1.is_some() {
+            self.hide();
+        }
+    }
+
+    fn corner(&self, size: NSSize) -> Option<NSPoint> {
         let mouse = NSEvent::mouseLocation();
         let screens = NSScreen::screens(self.mtm);
         let screen = screens
@@ -125,22 +149,26 @@ impl ModeOsd {
                     && mouse.y < frame.origin.y + frame.size.height
             })
             .or_else(|| NSScreen::mainScreen(self.mtm));
-        let Some(screen) = screen else {
-            return;
-        };
-        let visible = screen.visibleFrame();
-        let origin = NSPoint::new(
-            visible.origin.x + visible.size.width - width - MARGIN,
-            visible.origin.y + visible.size.height - BOX_HEIGHT - MARGIN,
-        );
-        self.panel
-            .setFrame_display(NSRect::new(origin, NSSize::new(width, BOX_HEIGHT)), true);
+        let visible = screen?.visibleFrame();
+        Some(NSPoint::new(
+            visible.origin.x + visible.size.width - size.width - MARGIN,
+            visible.origin.y + visible.size.height - size.height - MARGIN,
+        ))
     }
 }
 
-/// 提示文字用的字体。
-fn text_font() -> Retained<NSFont> {
-    NSFont::boldSystemFontOfSize(FONT_SIZE)
+fn text_font(compact: bool) -> Retained<NSFont> {
+    NSFont::boldSystemFontOfSize(if compact { 18.0 } else { FONT_SIZE })
+}
+
+fn ns_color(c: Color) -> Retained<NSColor> {
+    let channel = |v: u8| f64::from(v) / 255.0;
+    NSColor::colorWithSRGBRed_green_blue_alpha(
+        channel(c.r),
+        channel(c.g),
+        channel(c.b),
+        channel(c.a),
+    )
 }
 
 /// 字体 + 前景色的属性串（同 `candidates/view` 里的写法）。
@@ -183,7 +211,7 @@ fn build_panel(mtm: MainThreadMarker, view: &ModeOsdView) -> Retained<NSPanel> {
 }
 
 struct Ivars {
-    text: RefCell<String>,
+    content: Cell<(&'static str, Option<Palette>)>,
 }
 
 define_class!(
@@ -197,10 +225,14 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             let bounds = self.bounds();
-            NSColor::colorWithSRGBRed_green_blue_alpha(0.12, 0.12, 0.13, 0.78).set();
-            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, CORNER, CORNER).fill();
-            let text = self.ivars().text.borrow();
-            let string = attributed(&text, &text_font(), &NSColor::whiteColor());
+            let (text, colors) = self.ivars().content.get();
+            let (background, foreground, radius) = match colors {
+                Some((bg, fg)) => (ns_color(bg), ns_color(fg), 8.0),
+                None => (NSColor::colorWithSRGBRed_green_blue_alpha(0.12, 0.12, 0.13, 0.78), NSColor::whiteColor(), CORNER),
+            };
+            background.set();
+            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, radius, radius).fill();
+            let string = attributed(text, &text_font(colors.is_some()), &foreground);
             let size = string.size();
             string.drawAtPoint(NSPoint::new(
                 (bounds.size.width - size.width) / 2.0,
@@ -213,13 +245,9 @@ define_class!(
 impl ModeOsdView {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = mtm.alloc::<Self>().set_ivars(Ivars {
-            text: RefCell::new(String::new()),
+            content: Cell::new(("", None)),
         });
         unsafe { msg_send![super(this), init] }
-    }
-
-    fn set_text(&self, text: &str) {
-        *self.ivars().text.borrow_mut() = text.to_owned();
     }
 }
 

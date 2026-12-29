@@ -32,6 +32,7 @@ pub enum Feature {
     StatusBar,
     /// macOS 菜单栏的「中 / 英」状态项。
     MenubarIndicator,
+    ModeHintAtCaret,
     /// 横排时 ↑ / ↓ 展开成多行。
     HorizontalGrid,
     /// 横排时翻页键也展开成多行。
@@ -99,7 +100,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -112,6 +113,7 @@ impl Feature {
         Self::AutoSpace,
         Self::StatusBar,
         Self::MenubarIndicator,
+        Self::ModeHintAtCaret,
         Self::HorizontalGrid,
         Self::GridPageKeys,
         Self::GridPageKeysByRow,
@@ -182,6 +184,7 @@ impl Feature {
             Self::StatusBar => [No, Yes, No],
             // 只有 macOS 自己放了一个菜单栏状态项
             Self::MenubarIndicator => [Yes, No, No],
+            Self::ModeHintAtCaret => [Yes, No, No],
             Self::HorizontalGrid => [Yes, Yes, Todo],
             Self::GridPageKeys => [Yes, Yes, Todo],
             Self::GridPageKeysByRow => [Yes, Yes, Todo],
@@ -241,6 +244,7 @@ impl Feature {
             Self::AutoSpace => "中文与英文、数字之间自动加空格",
             Self::StatusBar => "悬浮状态条",
             Self::MenubarIndicator => "菜单栏中 / 英状态项",
+            Self::ModeHintAtCaret => "切换提示跟随光标",
             Self::HorizontalGrid => "横排时 ↑ / ↓ 展开成多行",
             Self::GridPageKeys => "横排时翻页键展开成多行",
             Self::GridPageKeysByRow => "横排矩阵展开后翻页键逐行移动",
@@ -297,6 +301,7 @@ impl Feature {
             Self::RememberModePerApp => &[(PageId::Language, "language.remember_per_app")],
             Self::AutoSpace => &[(PageId::Language, "language.auto_space")],
             Self::MenubarIndicator => &[(PageId::Language, "language.menubar_indicator")],
+            Self::ModeHintAtCaret => &[(PageId::Language, "language.mode_hint_at_caret")],
             Self::ExtraPageKeys => &[(PageId::Shortcuts, "shortcuts.extra_page_keys")],
             Self::EnterTranslation => &[(PageId::Shortcuts, "shortcuts.enter_translation")],
             Self::CommitKeys => &[

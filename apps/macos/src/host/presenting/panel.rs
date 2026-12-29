@@ -71,6 +71,7 @@ impl Host {
             panel: Some(panel),
             ..Frame::default()
         };
+        self.osd.hide_caret_hint();
         self.window.show(frame, self.anchor, false);
     }
 

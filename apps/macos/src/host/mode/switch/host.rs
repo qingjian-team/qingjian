@@ -74,7 +74,7 @@ impl Host {
         true
     }
 
-    /// 中英模式或 Caps Lock 可能变了：刷新状态条与候选窗口的输入状态，变了就弹一次右上角提示。
+    /// 中英模式或 Caps Lock 可能变了：刷新状态条与候选窗口的输入状态，变了就弹一次切换提示。
     ///
     /// 中英变了显示「中」/「英」（优先）；只有大小写变了才显示「大写」/「小写」——后者出现在勾了
     /// 「单击 Shift」之后，那时 Caps Lock 退化成只管大小写。
@@ -84,21 +84,26 @@ impl Host {
         self.indicator.update(english, vietnamese);
         let caps = modifiers::caps_lock_on();
         // 第一次只记不弹：启动或刚激活时不该凭空冒一个提示
-        if self
+        let mode_changed = self
             .last_osd_vietnamese
             .is_some_and(|last| last != vietnamese)
-        {
-            self.osd.show(if vietnamese {
+            || self.last_osd_english.is_some_and(|last| last != english);
+        if mode_changed {
+            let text = if vietnamese {
                 "越"
             } else if english {
                 "英"
             } else {
                 "中"
-            });
-        } else if self.last_osd_english.is_some_and(|last| last != english) {
-            self.osd.show(if english { "英" } else { "中" });
+            };
+            if self.settings.config().general.mode_hint_at_caret {
+                // 先让切换前的拼音上屏，再在 Host 借用外查询新的插入点。
+                self.osd.pending = Some(text);
+            } else {
+                self.osd.show(text, None);
+            }
         } else if self.last_osd_caps.is_some_and(|last| last != caps) {
-            self.osd.show(if caps { "大写" } else { "小写" });
+            self.osd.show(if caps { "大写" } else { "小写" }, None);
         }
         self.last_osd_english = Some(english);
         self.last_osd_vietnamese = Some(vietnamese);
@@ -107,6 +112,8 @@ impl Host {
 
     /// 停用时忘掉已提示过的状态：下次激活的第一次刷新只记不弹，焦点来回挪不至于弹提示。
     pub fn forget_osd_state(&mut self) {
+        self.osd.pending = None;
+        self.osd.hide_caret_hint();
         self.last_osd_english = None;
         self.last_osd_vietnamese = None;
         self.last_osd_caps = None;
@@ -128,15 +135,17 @@ impl Host {
         changed
     }
 
-    /// 把 OSD 的中英 / 越南语基准同步到当前模式，不弹出右上角提示。
+    /// 把 OSD 的中英 / 越南语基准同步到当前模式，不弹出切换提示。
     /// 跨应用切换若先收到新应用的 `activateServer:` 而未经过 `deactivateServer:`，
     /// 同步基准可防止下一次定时刷新误以为用户主动切换而弹 OSD。
     pub fn sync_osd_mode_baseline(&mut self) {
+        self.osd.pending = None;
+        self.osd.hide_caret_hint();
         self.last_osd_english = Some(self.english_mode());
         self.last_osd_vietnamese = Some(self.vietnamese_mode());
     }
 
-    /// 静默同步菜单栏「中 / 英」状态与 OSD 基准值，不弹出右上角切换提示。
+    /// 静默同步菜单栏「中 / 英」状态与 OSD 基准值，不弹出切换提示。
     pub fn sync_mode_indicator_silently(&mut self) {
         let english = self.english_mode();
         let vietnamese = self.vietnamese_mode();

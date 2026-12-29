@@ -353,6 +353,7 @@ impl Host {
             keep_annotation_line: self.engine.learning_language()
                 != qingjian_core::Language::Chinese,
         };
+        self.osd.hide_caret_hint();
         self.window
             .show(frame, self.anchor, self.session.preedit.is_some());
     }

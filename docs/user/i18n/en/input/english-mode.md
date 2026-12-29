@@ -11,7 +11,8 @@ description: "Entering English mode, changing or turning off the Chinese/English
   a quick press of `Caps Lock` then switches input methods and holding it still locks capitals; Qingjian's own English mode is no longer needed.
   You can also tick 单击 Shift (Tap Shift) under 切换键 (Switch key) in 设置 → 输入法切换 (Settings → Input Method Switching): a tap of `Shift` (press and release on its own) then switches between Chinese and English.
   Holding `Shift` for more than 0.3 seconds before releasing it doesn't count as a tap, so selecting text with Shift held doesn't switch. Leave it off if you often hit Shift by accident while typing. Once it's on, `Caps Lock` only controls capitals, so with it lit you type capital letters directly.
-  A 中 / 英 hint flashes in the top-right corner of the screen when you switch (with Tap Shift on, toggling `Caps Lock` flashes 大写 / 小写, capitals / lowercase).
+  By default, a 中 / 英 hint flashes in the top-right corner of the screen when you switch (with Tap Shift on, toggling `Caps Lock` flashes 大写 / 小写, capitals / lowercase).
+  Turn on 切换提示跟随光标 (Show mode changes at the caret) under Input Method Switching to show 中, 英 or 越 in the candidate theme colors below the caret, or above it if space is tight. If the app doesn't report a caret position, the hint stays at the top right. Caps Lock case hints stay there too.
   With 英文模式 (English mode) turned off in 设置 → 输入法切换 (Settings → Input Method Switching), input stays in Chinese and `Caps Lock` only controls capitals.
   **Tapping Shift while typing pinyin**: the letters you've typed are committed as they are (`nihao` → `nihao`) and English mode starts, so you don't need to press Enter first.
 - **Windows**: tap `Shift` (press and release on its own, without another key) to switch between Chinese and English. The taskbar shows 中 or 英 to match, and A while Caps Lock is on.

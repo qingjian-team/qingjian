@@ -116,6 +116,7 @@ fn general_and_shortcut_sections_parse() {
     assert_eq!(config.shortcut.switch_mode, SwitchKeys::default());
     assert!(config.general.english_mode);
     assert!(config.general.menubar_indicator);
+    assert!(!config.general.mode_hint_at_caret);
 }
 
 #[test]

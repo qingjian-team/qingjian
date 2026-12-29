@@ -277,6 +277,8 @@ vocabulary = true
 system_text_replacements = true
 # 在菜单栏显示「中 / 英」状态项；false 时隐藏，仍可从系统输入源菜单打开设置；只有 macOS 用
 menubar_indicator = true
+# 在光标旁用主题配色显示切换提示，取不到光标时回到右上角；只有 macOS 用
+mode_hint_at_caret = false
 
 # 自定义短语示例：取消下面各行注释后启用，读到后会挪进同目录的 custom-phrases.tsv；同一个输入码下按权重从高到低排在普通候选前面。
 # [[custom_phrases]]

@@ -271,6 +271,13 @@ impl CandidateView {
         self.setNeedsDisplay(true);
     }
 
+    /// 与候选高亮共用主题色，半透明的高亮先叠在主题底色上。
+    pub fn highlight_colors(&self) -> (qingjian_render::Color, qingjian_render::Color) {
+        let theme = self.ivars().render_theme.borrow().with_dark(self.is_dark());
+        let colors = qingjian_render::KeyboardColors::of(&theme);
+        (colors.pressed, colors.on_pressed)
+    }
+
     /// 当前生效的外观是不是深色。
     fn is_dark(&self) -> bool {
         // SAFETY: 只读 AppKit 导出的常量名

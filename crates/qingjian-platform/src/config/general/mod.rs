@@ -322,6 +322,9 @@ pub struct GeneralConfig {
 
     /// 是否在菜单栏显示「中 / 英」状态项（`NSStatusItem`）。缺省开；只有 macOS 用。
     pub menubar_indicator: bool,
+
+    /// macOS 切换输入模式时在光标旁显示主题色提示，缺省仍在右上角。
+    pub mode_hint_at_caret: bool,
 }
 
 /// 界面语言跟随系统的配置写法。
@@ -413,6 +416,7 @@ impl Default for GeneralConfig {
             vocabulary: true,
             system_text_replacements: true,
             menubar_indicator: true,
+            mode_hint_at_caret: false,
         }
     }
 }

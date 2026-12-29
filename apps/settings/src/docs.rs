@@ -151,6 +151,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Language,
+        "language.mode_hint_at_caret",
+        "input/english-mode",
+        "进入英文模式",
+    ),
+    (
+        PageId::Language,
         "language.english_candidates",
         "input/english-mode",
         "哪些应用里给候选",
