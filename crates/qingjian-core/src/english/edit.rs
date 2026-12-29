@@ -13,7 +13,7 @@ pub fn within_one_edit(a: &str, b: &str) -> bool {
 }
 
 /// `a` 与 `b` 的 Optimal String Alignment（含相邻换位）编辑距离不超过 2。
-/// 仅在长度差不超过 2 且都不超过 [`MAX_TWO_EDIT_LEN`] 时执行带宽为 2 的栈上 DP，
+/// 仅在长度差不超过 2 且都不超过 `MAX_TWO_EDIT_LEN`（48 字节）时执行带宽为 2 的栈上 DP，
 /// 任意一行最小值大于 2 立即早退，用于长英文词两处拼写错误的兜底纠正。
 pub fn within_two_edits(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
