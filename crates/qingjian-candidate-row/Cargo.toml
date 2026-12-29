@@ -1,0 +1,16 @@
+[package]
+name = "qingjian-candidate-row"
+description = "Core 的候选 → 渲染器的一行：序号、候选词、辅码与译文片段，Windows 与 Linux 的自绘候选窗共用"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+qingjian-core.workspace = true
+qingjian-platform.workspace = true
+qingjian-render.workspace = true

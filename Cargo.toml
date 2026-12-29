@@ -6,6 +6,7 @@ members = [
     "crates/qingjian-translate",
     "crates/qingjian-learning",
     "crates/qingjian-platform",
+    "crates/qingjian-candidate-row",
     "crates/qingjian-predict",
     "crates/qingjian-voice",
     "crates/qingjian-lm",
@@ -41,6 +42,7 @@ qingjian-dictionary = { path = "crates/qingjian-dictionary" }
 qingjian-translate = { path = "crates/qingjian-translate" }
 qingjian-learning = { path = "crates/qingjian-learning" }
 qingjian-platform = { path = "crates/qingjian-platform" }
+qingjian-candidate-row = { path = "crates/qingjian-candidate-row" }
 qingjian-predict = { path = "crates/qingjian-predict" }
 qingjian-voice = { path = "crates/qingjian-voice" }
 qingjian-lm = { path = "crates/qingjian-lm" }

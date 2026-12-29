@@ -23,6 +23,7 @@ qingjian-learning.workspace = true
 qingjian-lm.workspace = true
 qingjian-neural = { workspace = true, features = ["zhiyi-onnx"] }
 qingjian-platform.workspace = true
+qingjian-candidate-row.workspace = true
 qingjian-predict.workspace = true
 qingjian-render.workspace = true
 qingjian-translate.workspace = true

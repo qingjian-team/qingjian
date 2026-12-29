@@ -4073,6 +4073,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qingjian-candidate-row"
+version = "0.1.1"
+dependencies = [
+ "qingjian-core",
+ "qingjian-platform",
+ "qingjian-render",
+]
+
+[[package]]
 name = "qingjian-cli"
 version = "0.1.1"
 dependencies = [
@@ -4466,6 +4475,7 @@ dependencies = [
 name = "qingjian-render-ffi"
 version = "0.1.0-dev"
 dependencies = [
+ "qingjian-candidate-row",
  "qingjian-core",
  "qingjian-platform",
  "qingjian-render",
@@ -4556,6 +4566,7 @@ dependencies = [
  "bamboo-slip-i18n",
  "dotenvy",
  "embed-manifest",
+ "qingjian-candidate-row",
  "qingjian-core",
  "qingjian-dictionary",
  "qingjian-learning",
