@@ -1,4 +1,4 @@
-//! 中 / 英与大小写切换时的提示：一个不抢焦点的小浮窗，显示「中」「英」或「En」等，一秒后自动收。
+//! 中 / 英与大小写切换时的提示：一个不抢焦点的小浮窗，显示「中」「英」「越」等，一秒后自动收。
 //!
 //! 和候选窗同一层级、同样出现在所有 Space 上；不参与激活（`orderFrontRegardless`），不碰鼠标。
 
@@ -85,14 +85,14 @@ impl ModeOsd {
         self.panel.setLevel(level);
     }
 
-    /// 显示一段文字（「中」「英」或「En」等）；已经在显示就换字并重新计时。
+    /// 显示一段文字（「中」「英」「越」等）；已经在显示就换字并重新计时。
     pub fn show(&mut self, text: &'static str, hint: Option<(&CandidateWindow, Option<NSRect>)>) {
         self.pending = None;
         let colors = hint.map(|(window, _)| window.highlight_colors());
         let size = if hint.is_some() {
             NSSize::new(HINT_HEIGHT, HINT_HEIGHT)
         } else {
-            let width = attributed(text, &text_font(text, false), &NSColor::whiteColor())
+            let width = attributed(text, &text_font(false), &NSColor::whiteColor())
                 .size()
                 .width;
             NSSize::new((width + PAD * 2.0).max(MIN_WIDTH), BOX_HEIGHT)
@@ -157,13 +157,8 @@ impl ModeOsd {
     }
 }
 
-fn text_font(text: &str, compact: bool) -> Retained<NSFont> {
-    // 双字母略缩小，切换语言时保持提示框大小不变。
-    NSFont::boldSystemFontOfSize(match (compact, text) {
-        (false, _) => FONT_SIZE,
-        (true, "En") => 16.0,
-        _ => 18.0,
-    })
+fn text_font(compact: bool) -> Retained<NSFont> {
+    NSFont::boldSystemFontOfSize(if compact { 18.0 } else { FONT_SIZE })
 }
 
 fn ns_color(c: Color) -> Retained<NSColor> {
@@ -237,7 +232,7 @@ define_class!(
             };
             background.set();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, radius, radius).fill();
-            let string = attributed(text, &text_font(text, colors.is_some()), &foreground);
+            let string = attributed(text, &text_font(colors.is_some()), &foreground);
             let size = string.size();
             string.drawAtPoint(NSPoint::new(
                 (bounds.size.width - size.width) / 2.0,

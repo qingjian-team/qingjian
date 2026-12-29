@@ -89,17 +89,14 @@ impl Host {
             .is_some_and(|last| last != vietnamese)
             || self.last_osd_english.is_some_and(|last| last != english);
         if mode_changed {
-            let at_caret = self.settings.config().general.mode_hint_at_caret;
             let text = if vietnamese {
                 "越"
-            } else if english && at_caret {
-                "En"
             } else if english {
                 "英"
             } else {
                 "中"
             };
-            if at_caret {
+            if self.settings.config().general.mode_hint_at_caret {
                 // 先让切换前的拼音上屏，再在 Host 借用外查询新的插入点。
                 self.osd.pending = Some(text);
             } else {
