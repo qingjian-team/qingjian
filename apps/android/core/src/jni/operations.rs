@@ -257,3 +257,21 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setWubi<'local>
         session.set_wubi(on != 0, mixed != 0, clear_on_empty != 0)
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setCodeScheme<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    on: jboolean,
+    scheme: JString<'local>,
+    mixed: jboolean,
+    clear_on_empty: jboolean,
+) -> jstring {
+    let Ok(scheme) = env.get_string(&scheme).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    frame(env, handle, |session| {
+        session.set_code_scheme(on != 0, &scheme, mixed != 0, clear_on_empty != 0)
+    })
+}

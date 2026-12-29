@@ -138,6 +138,7 @@ enum SharedStore {
     static let shuangpinSchemeKey = "qingjian.shuangpin_scheme"
     static let shuangpinRawPreeditKey = "qingjian.shuangpin_raw_preedit"
     static let shuangpinHintsKey = "qingjian.shuangpin_hints"
+    static let codeSchemeKey = "qingjian.code_scheme"
     static let wubiMixedKey = "qingjian.wubi_mixed"
     static let wubiClearOnEmptyKey = "qingjian.wubi_clear_on_empty"
     static let keyboardLayoutKey = "qingjian.layout"

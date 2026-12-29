@@ -8,7 +8,7 @@ use crate::layout::build::key_spec::KeySpec;
 use crate::layout::build::layout_rows;
 use crate::layout::build::qwerty::build_qwerty;
 use crate::layout::{KeyAction, KeySlot, KeyStyle, LayoutSpec, SurfaceMetrics};
-use qingjian_core::ShuangpinScheme;
+use qingjian_core::ShuangpinLayout;
 
 #[allow(clippy::too_many_arguments)]
 pub(in crate::layout) fn build_shuangpin(
@@ -17,7 +17,7 @@ pub(in crate::layout) fn build_shuangpin(
     height_px: f32,
     scale: f32,
     metrics: SurfaceMetrics,
-    scheme: ShuangpinScheme,
+    layout: &ShuangpinLayout,
     show_hints: bool,
     spec: &LayoutSpec,
 ) -> Vec<KeySlot> {
@@ -27,11 +27,11 @@ pub(in crate::layout) fn build_shuangpin(
 
     let make_sp_key = |ch: char, hint: Option<char>, weight: f32, action: KeyAction| {
         let (top_hint, bottom_hint) = if show_hints {
-            let initial = scheme
+            let initial = layout
                 .initial(ch)
                 .filter(|init| init.len() > 1)
                 .map(str::to_owned);
-            let finals = scheme.finals(ch);
+            let finals = layout.finals(ch);
             let bottom = (!finals.is_empty()).then(|| finals.join(" "));
             (initial, bottom)
         } else {
@@ -78,8 +78,8 @@ pub(in crate::layout) fn build_shuangpin(
             .collect()
     };
 
-    let uses_semicolon = scheme.uses_semicolon();
-    let microsoft = scheme.key() == "microsoft";
+    let uses_semicolon = layout.uses_semicolon();
+    let microsoft = layout.key() == "microsoft";
     let (middle_chars, middle_hints) = if uses_semicolon && !microsoft {
         ("asdfghjkl;", format!("{MIDDLE_HINTS_ZH}："))
     } else {

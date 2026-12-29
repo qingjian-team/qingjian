@@ -6,7 +6,6 @@ mod blocked;
 mod candidate_renderer;
 mod chinese_gloss;
 mod clipboard;
-mod code_rules;
 mod commit_key;
 mod dictionaries;
 mod emoji_count;
@@ -69,7 +68,6 @@ pub use chinese_gloss::{
 pub use clipboard::{
     CLIPBOARD_HISTORY_LIMITS, ClipboardConfig, ClipboardEdge, DEFAULT_CLIPBOARD_EXCLUDED_APPS,
 };
-pub use code_rules::CodeRules;
 pub use commit_key::{CommitKey, CommitKeySet, CommitKeys, CommitRoute};
 pub use dictionaries::{DEFAULT_DOMAINS, DictionariesConfig};
 pub use emoji_count::EmojiCount;
@@ -95,6 +93,7 @@ pub use phrases::{
     phrases_path,
 };
 pub use preedit_mode::PreeditMode;
+pub use qingjian_schemes::CodeRules;
 pub use quick_select::QuickSelectKeys;
 pub use scheme::{Scheme, scheme_name};
 pub use shift_letter::ShiftLetter;

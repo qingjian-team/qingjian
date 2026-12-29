@@ -50,6 +50,11 @@ char *qj_host_dictionaries_json(
     const char *user_dir,
     const char *request_json
 );
+char *qj_host_schemes_json(
+    const char *data_dir,
+    const char *user_dir,
+    const char *request_json
+);
 char *qj_host_downloads_json(const char *user_dir, const char *request_json);
 char *qj_host_vocabulary_json(
     const char *data_dir,

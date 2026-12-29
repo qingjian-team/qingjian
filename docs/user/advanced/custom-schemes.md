@@ -1,7 +1,7 @@
 ---
 title: 自制方案与码表
 order: 4
-description: 自制双拼与形码支持 macOS、Windows 和 Linux；辅码仅支持 macOS 与 Windows。包含方案与码表格式。
+description: 自制双拼与形码支持 macOS、Windows、Linux、Android 和 iOS；辅码仅支持 macOS 与 Windows。包含方案与码表格式。
 ---
 
 自制方案放在[数据文件夹](data-files.md#数据文件)的 `custom/schemes` 文件夹里，每个方案一个子文件夹，文件夹名就是方案的标识：只能用小写字母、数字、`-` 与 `_`，不能与内置方案的写法（如 `xiaohe`、`pinyin`）重名。
@@ -15,7 +15,9 @@ description = "一两句话说这套方案是什么"
 license = "CC-BY-4.0"
 ```
 
-自制双拼与形码支持 macOS、Windows 和 Linux；下面的辅码功能仍仅支持 macOS 与 Windows。
+自制双拼与形码支持 macOS、Windows、Linux、Android 和 iOS；下面的辅码功能仍仅支持 macOS 与 Windows。
+
+在 Android 与 iOS 上与桌面端共用同一份 `scheme.toml` 与码表格式：打开「设置 → 输入」，切到「双拼」或「五笔」后即可通过页面里的导入入口选择 `.toml`、`.zip` 压缩包（iOS 也支持文件夹或多选 `scheme.toml` 与码表文件）导入，也可随时在列表里删除。再导入同一套方案（类型与名称都相同）是更新它；跟别的方案重名时两套都保留。
 
 Linux 每秒检查方案与码表变动，个人方案优先于同名随包方案。实际方案变化会取消未上屏输入；配置文件解析失败时保留上次有效配置。码表缺失或不可读时回退到拼音。
 

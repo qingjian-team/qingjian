@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::one_or_many::OneOrMany;
 use crate::SchemeMeta;
 
 /// `scheme.toml` 的内容。三张表都按键（零声母按音节）整条替换底子里的那一条，值写空就是撤掉。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub(super) struct Descriptor {
+pub(crate) struct Descriptor {
     /// 必须是 [`super::KIND`]，形码方案与双拼方案共用 `schemes/` 目录，靠它区分。
     #[serde(rename = "type")]
     pub kind: String,
@@ -17,6 +18,7 @@ pub(super) struct Descriptor {
     /// 界面与状态条上的名字；空着时用目录名。
     pub name: String,
 
+    /// 方案元信息（作者、版本、简介、许可）。
     #[serde(flatten)]
     pub meta: SchemeMeta,
 
@@ -31,22 +33,4 @@ pub(super) struct Descriptor {
 
     /// 零声母：音节 → 一种写法或几种（第一种是主写法）。
     pub zero: BTreeMap<String, OneOrMany>,
-}
-
-/// 写一个可以不加方括号。
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
-pub(super) enum OneOrMany {
-    One(String),
-    Many(Vec<String>),
-}
-
-impl OneOrMany {
-    pub fn into_vec(self) -> Vec<String> {
-        match self {
-            Self::One(one) if one.trim().is_empty() => Vec::new(),
-            Self::One(one) => vec![one.trim().to_owned()],
-            Self::Many(many) => many.into_iter().map(|s| s.trim().to_owned()).collect(),
-        }
-    }
 }

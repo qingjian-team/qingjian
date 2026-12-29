@@ -58,7 +58,7 @@ impl MobileKeyboard {
             highlighted_candidate: self.gesture.highlighted_candidate(),
             shift: self.gesture.shift(),
             return_label: &self.layout_spec.return_label,
-            shuangpin_key: self.layout_spec.shuangpin_scheme.key(),
+            shuangpin_key: self.layout_spec.shuangpin_layout.key(),
             shuangpin_hints: self.layout_spec.shuangpin_hints,
             candidate_scroll_px: self.gesture.candidate_scroll_px(),
             traditional: self.session.traditional(),

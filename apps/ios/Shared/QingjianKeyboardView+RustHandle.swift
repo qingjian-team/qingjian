@@ -75,11 +75,14 @@ extension QingjianKeyboardView {
                 SharedStore.shuangpinHints ? 1 : 0
             )
         }
-        _ = qj_mobile_set_wubi(
-            handle,
-            SharedStore.wubiMixed ? 1 : 0,
-            SharedStore.wubiClearOnEmpty ? 1 : 0
-        )
+        SharedStore.codeScheme.withCString { cStr in
+            _ = qj_mobile_set_code_scheme(
+                handle,
+                cStr,
+                SharedStore.wubiMixed ? 1 : 0,
+                SharedStore.wubiClearOnEmpty ? 1 : 0
+            )
+        }
         qj_mobile_set_english_candidates(handle, SharedStore.englishCandidates ? 1 : 0)
         qj_mobile_set_text_scales(handle, SharedStore.textScale, SharedStore.keyTextScale)
         qj_mobile_set_clipboard_limit(handle, UInt32(SharedStore.clipboardLimit))

@@ -1,8 +1,6 @@
 //! 移动键盘的设置入口：输入上下文、外观、输入方案、工具栏与手势配置、切换布局。
 
-use std::str::FromStr;
-
-use qingjian_core::ShuangpinScheme;
+use std::sync::Arc;
 
 use crate::gesture::GestureConfig;
 use crate::keyboard::MobileKeyboard;
@@ -137,21 +135,21 @@ impl MobileKeyboard {
         Ok(())
     }
 
-    /// 配置双拼方案、原始 preedit 显示与键帽声韵母提示。
+    /// 配置双拼方案（内置或自定义 id）、原始 preedit 显示与键帽声韵母提示。
     pub fn set_shuangpin(
         &mut self,
         scheme: &str,
         raw_preedit: bool,
         show_hints: bool,
     ) -> Vec<ShellCommand> {
-        let parsed = ShuangpinScheme::from_str(scheme).unwrap_or(ShuangpinScheme::Xiaohe);
+        let layout = self.session.resolve_shuangpin_layout(scheme);
         let mut commands = Vec::new();
-        if let Some(cmd) = self.session.set_shuangpin(parsed, raw_preedit) {
+        if let Some(cmd) = self.session.set_shuangpin(Arc::clone(&layout), raw_preedit) {
             commands.push(cmd);
         }
-        let layout_changed = self.layout_spec.shuangpin_scheme != parsed
+        let layout_changed = self.layout_spec.shuangpin_layout != layout
             || self.layout_spec.shuangpin_hints != show_hints;
-        self.layout_spec.shuangpin_scheme = parsed;
+        self.layout_spec.shuangpin_layout = layout;
         self.layout_spec.shuangpin_hints = show_hints;
         if layout_changed && self.mode == KeyboardMode::Shuangpin {
             self.rebuild_layout();
@@ -161,7 +159,22 @@ impl MobileKeyboard {
         commands
     }
 
-    /// 配置五笔混输与空码清屏。
+    /// 配置形码方案（默认 `wubi86` 或自定义方案 id）、混输与空码清屏。
+    pub fn set_code_scheme(
+        &mut self,
+        scheme: &str,
+        mixed: bool,
+        clear_on_empty: bool,
+    ) -> Vec<ShellCommand> {
+        let mut commands = Vec::new();
+        if let Some(cmd) = self.session.set_code_scheme(scheme, mixed, clear_on_empty) {
+            commands.push(cmd);
+        }
+        self.candidates_dirty = true;
+        commands
+    }
+
+    /// 配置当前形码方案的混输与空码清屏。
     pub fn set_wubi(&mut self, mixed: bool, clear_on_empty: bool) -> Vec<ShellCommand> {
         let mut commands = Vec::new();
         if let Some(cmd) = self.session.set_wubi(mixed, clear_on_empty) {

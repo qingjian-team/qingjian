@@ -116,7 +116,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
         current.shuangpinRawPreedit,
         current.shuangpinHints,
     )
-    Native.mobileSetWubi(h, current.wubiMixed, current.wubiClearOnEmpty)
+    Native.mobileSetCodeScheme(h, current.codeScheme, current.wubiMixed, current.wubiClearOnEmpty)
     Native.mobileSetEnglishCandidates(h, current.englishCandidates)
     Native.mobileSetGestureConfig(
         h,

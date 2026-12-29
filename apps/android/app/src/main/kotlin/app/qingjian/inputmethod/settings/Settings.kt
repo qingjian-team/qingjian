@@ -85,10 +85,14 @@ data class Settings(
     val shuangpinRawPreedit: Boolean,
     /** 双拼键上印声韵母（缺省开）；关了键面同拼音全键盘。 */
     val shuangpinHints: Boolean,
+    /** 形码方案 id（默认 `wubi86`，也支持用户导入的自定义形码方案）。 */
+    val codeScheme: String,
     /** 五笔与拼音混输（同 PC 五笔、拼音两边都开）。 */
     val wubiMixed: Boolean,
     /** 单用五笔时满码空码后再敲字母，清掉错码从新字母重起（同 PC 的 `[code.wubi86] clear_on_empty`）。 */
     val wubiClearOnEmpty: Boolean,
+    /** 导入或删除自定义方案时更新的时间戳，驱动运行中的键盘重载方案。 */
+    val schemesStamp: Long,
     /** 记剪贴板历史（复制的文字、图片存在本机）。 */
     val recordClipboard: Boolean,
     /** 剪贴板最多存多少条，超了丢最旧的。 */
@@ -168,8 +172,10 @@ data class Settings(
         const val KEY_SHUANGPIN = "shuangpin_scheme"
         const val KEY_SHUANGPIN_RAW = "shuangpin_raw_preedit"
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
+        const val KEY_CODE_SCHEME = "code_scheme"
         const val KEY_WUBI_MIXED = "wubi_mixed"
         const val KEY_WUBI_CLEAR_ON_EMPTY = "wubi_clear_on_empty"
+        const val KEY_SCHEMES_STAMP = "schemes_stamp"
         const val KEY_RECORD_CLIPBOARD = "record_clipboard"
         const val KEY_CLIPBOARD_LIMIT = "clipboard_limit"
         const val KEY_CODE_HIGHLIGHT = "code_highlight"
@@ -219,6 +225,9 @@ data class Settings(
 
         /** 没选过时的双拼方案，与 PC 设置程序列表的第一个一致。 */
         const val DEFAULT_SHUANGPIN = "xiaohe"
+
+        /** 没选过时的形码方案（内置 86 五笔）。 */
+        const val DEFAULT_CODE_SCHEME = "wubi86"
 
         const val HEIGHT_MIN = 70
         const val HEIGHT_MAX = 150
@@ -273,8 +282,10 @@ data class Settings(
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),
+                codeScheme = prefs.getString(KEY_CODE_SCHEME, null) ?: DEFAULT_CODE_SCHEME,
                 wubiMixed = prefs.getBoolean(KEY_WUBI_MIXED, false),
                 wubiClearOnEmpty = prefs.getBoolean(KEY_WUBI_CLEAR_ON_EMPTY, false),
+                schemesStamp = prefs.getLong(KEY_SCHEMES_STAMP, 0),
                 recordClipboard = prefs.getBoolean(KEY_RECORD_CLIPBOARD, true),
                 clipboardLimit = prefs.getInt(KEY_CLIPBOARD_LIMIT, SettingChoices.defaultClipboardLimit).coerceAtLeast(1),
                 codeHighlight = prefs.getBoolean(KEY_CODE_HIGHLIGHT, true),

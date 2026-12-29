@@ -86,7 +86,7 @@ pub unsafe extern "C" fn qj_mobile_set_shuangpin(
     })
 }
 
-/// 配置五笔混输与空码清屏。
+/// 配置当前形码方案的混输与空码清屏。
 ///
 /// # Safety
 /// `handle` 必须有效。
@@ -101,6 +101,31 @@ pub unsafe extern "C" fn qj_mobile_set_wubi(
             return 0;
         };
         let commands = handle.keyboard.set_wubi(mixed != 0, clear_on_empty != 0);
+        let count = commands.len() as u32;
+        handle.pending_commands.extend(commands);
+        count
+    })
+}
+
+/// 配置形码方案（`wubi86` 或自定义方案 id）、混输与空码清屏。
+///
+/// # Safety
+/// `handle` 必须有效；`scheme` 若非空必须为合法 UTF-8 C 字符串。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qj_mobile_set_code_scheme(
+    handle: *mut QjMobileHandle,
+    scheme: *const c_char,
+    mixed: u8,
+    clear_on_empty: u8,
+) -> u32 {
+    ffi_guard("qj_mobile_set_code_scheme", || {
+        let Some(handle) = (unsafe { handle.as_mut() }) else {
+            return 0;
+        };
+        let scheme = unsafe { c_str_opt(scheme) }.unwrap_or(qingjian_schemes::WUBI86);
+        let commands = handle
+            .keyboard
+            .set_code_scheme(scheme, mixed != 0, clear_on_empty != 0);
         let count = commands.len() as u32;
         handle.pending_commands.extend(commands);
         count

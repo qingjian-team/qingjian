@@ -23,6 +23,7 @@ pub use clipboard_sync::{
 };
 pub use store::dictionaries::qj_host_dictionaries_json;
 pub use store::downloads::qj_host_downloads_json;
+pub use store::schemes::qj_host_schemes_json;
 pub use store::stats::qj_host_stats_detail_json;
 pub use store::vocabulary::qj_host_vocabulary_json;
 pub use store::{

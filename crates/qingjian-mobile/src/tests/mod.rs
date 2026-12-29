@@ -4,6 +4,7 @@
 mod backspace;
 mod candidate_batches;
 mod clipboard;
+mod custom_schemes;
 mod delete_drag;
 mod ffi;
 mod follow_up;

@@ -20,6 +20,7 @@ internal fun QingjianInputMethodService.createPanelInputView(
     composer.keepChinese = settings.keepChinese
     composer.shuangpinScheme = settings.shuangpinScheme
     composer.shuangpinRawPreedit = settings.shuangpinRawPreedit
+    composer.codeScheme = settings.codeScheme
     composer.wubiMixed = settings.wubiMixed
     composer.wubiClearOnEmpty = settings.wubiClearOnEmpty
     composer.options = settings.inputOptions.let { options ->

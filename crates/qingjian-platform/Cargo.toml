@@ -16,6 +16,7 @@ qingjian-core.workspace = true
 qingjian-dictionary.workspace = true
 qingjian-format.workspace = true
 qingjian-predict.workspace = true
+qingjian-schemes.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

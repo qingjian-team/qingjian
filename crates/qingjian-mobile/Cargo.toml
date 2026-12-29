@@ -36,6 +36,7 @@ qingjian-lm.workspace = true
 # 不开 network：iOS 键盘扩展由系统 URLSession 收发，不链 Rust 网络栈（原因见 docs/notes/ios.md「云服务的收发」）
 qingjian-predict = { path = "../qingjian-predict", default-features = false }
 qingjian-render.workspace = true
+qingjian-schemes.workspace = true
 qingjian-translate.workspace = true
 qingjian-voice = { workspace = true, optional = true }
 serde.workspace = true

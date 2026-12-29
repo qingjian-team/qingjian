@@ -146,6 +146,13 @@ uint32_t qj_mobile_set_wubi(
     uint8_t clear_on_empty
 );
 
+uint32_t qj_mobile_set_code_scheme(
+    QjMobileHandle *handle,
+    const char *scheme,
+    uint8_t mixed,
+    uint8_t clear_on_empty
+);
+
 void qj_mobile_set_english_candidates(QjMobileHandle *handle, uint8_t enabled);
 
 void qj_mobile_set_voice_hold_space(QjMobileHandle *handle, uint8_t enabled);

@@ -14,17 +14,22 @@ pub struct CodeSchemeEntry {
     /// 配置里 `[general] code` 写的值，也是用户目录下的目录名。
     pub id: String,
 
+    /// 界面与状态条展示的名称。
     pub label: String,
 
+    /// 方案元信息。
     pub meta: SchemeMeta,
 
+    /// 码表文件路径（TSV 或 `.qj`）。
     pub table: PathBuf,
 
     /// 用户导入的、给这套方案的形码词库（见 [`super::list_words`]），载入时并进码表。
     pub words: Vec<PathBuf>,
 
+    /// 满码唯一时自动上屏。
     pub auto_commit: bool,
 
+    /// 顶字。
     pub top: bool,
 
     /// 混输时满码唯一自动上屏，用户显式开启才生效。
@@ -79,7 +84,7 @@ impl CodeSchemeEntry {
         scheme.mixed_top = self.mixed_top;
         scheme.show_code = self.show_code;
         scheme.clear_on_empty = self.clear_on_empty;
-        scheme.wubi_phrases = self.phrase_rule == "wubi86";
+        scheme.wubi_phrases = self.phrase_rule == WUBI86;
         if let Some(length) = self.code_length.filter(|length| *length > 0) {
             scheme.code_length = length;
         }
