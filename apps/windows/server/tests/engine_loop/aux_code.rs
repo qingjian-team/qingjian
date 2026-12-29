@@ -40,6 +40,7 @@ fn router_with_aux_weighting(config: RouterConfig, weighting: bool) -> Router {
     engine.set_aux_enabled(true);
     engine.set_aux_weighting(weighting);
     engine.set_aux_code_key(config.aux_code_key, config.page_keys);
+    engine.set_aux_show(config.aux_code_show);
     // 生产接线里 Engine 侧的同名开关与 RouterConfig 同源设置（main.rs），这里对齐
     engine.set_shift_letter_compose(config.shift_letter_compose);
     let mut router = Router::new(engine, config);
@@ -341,6 +342,51 @@ fn aux_code_show_rides_the_frame() {
     });
     let (_, _, frame) = type_letters(&mut router, "kaifa");
     assert!(frame.aux_code_show);
+}
+
+/// 形码「候选显示编码」与纯五笔 `z` 反查不需要打开辅码 `[general] aux_code_show` 也能在帧上显示编码。
+#[test]
+fn shape_code_show_and_z_lookup_ride_the_frame_without_aux_show() {
+    let make_router = |phonetic: bool, show_code: bool| {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let mut engine =
+            assembly::assemble(&AssemblySpec::new(root.join("assets/sample/dict.tsv")))
+                .expect("assemble engine from sample data");
+        let table = qingjian_dictionary::CodeTable::parse("开\tga\t10\n开\tgak\t5\n发\tntcy\t10\n")
+            .unwrap();
+        let mut scheme = qingjian_core::CodeScheme::new("wubi", table);
+        scheme.wubi_phrases = true;
+        scheme.show_code = show_code;
+        engine.set_code_scheme(Some(scheme));
+        engine.set_phonetic(phonetic);
+        let mut router = Router::new(engine, RouterConfig::default());
+        open_session(&mut router, SESSION, None);
+        router
+    };
+
+    // 混输 + 形码 show_code = true，辅码 aux_code_show 保持默认 false
+    let mut mixed = make_router(true, true);
+    let (_, _, frame) = type_letters(&mut mixed, "kaifa");
+    assert!(frame.aux_code_show);
+    let kaifa = frame
+        .candidates
+        .items
+        .iter()
+        .find(|candidate| candidate.text == "开发")
+        .expect("mixed pinyin should produce 开发");
+    assert_eq!(kaifa.aux_code.as_deref(), Some("gant"));
+
+    // 纯五笔 + show_code = false + z 临时拼音反查：同样应随帧放行编码显示
+    let mut pure = make_router(false, false);
+    let (_, _, frame) = type_letters(&mut pure, "zkaifa");
+    assert!(frame.aux_code_show);
+    let kaifa = frame
+        .candidates
+        .items
+        .iter()
+        .find(|candidate| candidate.text == "开发")
+        .expect("z lookup should produce 开发");
+    assert_eq!(kaifa.aux_code.as_deref(), Some("gant"));
 }
 
 /// 码段用完删到空之后：停在辅码态、纯拼音的候选一条不少地回来；再按一次退格才退出辅码。

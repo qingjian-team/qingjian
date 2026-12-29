@@ -146,9 +146,6 @@ pub struct Host {
     /// 用户自定义中文词条释义表 `chinese-gloss.tsv` 的上次修改时间。
     chinese_gloss_mtime: Option<std::time::SystemTime>,
 
-    /// 候选词后面带上辅码（配置 `[general] aux_code_show`）。
-    pub aux_code_show: bool,
-
     /// 偏好设置「词库」页显示的列表，勾选框 / 移除按钮的下标对着它。
     dictionary_list: Vec<DictionaryInfo>,
 

@@ -47,9 +47,9 @@ pub struct Candidate {
     /// 学习语言下的译文；查不到或尚未就绪时为 `None`。
     pub translation: Option<Translation>,
 
-    /// 候选带的辅码：筛码时是命中当前码段的那条，没在筛码（纯拼音态、辅码态空码段）时是词的
-    /// 首条码（一词多码、多张码表取第一条）；没装码表或这个词没有码时为 `None`。
-    /// 壳按 `[general] aux_code_show` 决定要不要显示。
+    /// 候选带的编码提示：辅码筛码时是命中当前码段的那条，纯拼音 / 空码段辅码态时是词的首条辅码；
+    /// 形码开了 `[code.<id>] show_code` 或纯 86 五笔 `z` 临时拼音反查时是形码编码。
+    /// 壳按 `Engine::shows_candidate_code` 决定要不要显示。
     #[serde(default)]
     pub aux_code: Option<String>,
 

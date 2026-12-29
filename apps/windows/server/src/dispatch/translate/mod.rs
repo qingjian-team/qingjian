@@ -123,7 +123,7 @@ impl Router {
             columns: 0,
             column_ems: Vec::new(),
             appearance: self.config.appearance,
-            aux_code_show: self.config.aux_code_show,
+            aux_code_show: false,
             // 这条候选是「翻译选中文字」的译文本身，没有词性注记；值不影响渲染
             translation_pos: self.config.translation_pos,
             // 同上：这条候选没有 reading，音标开关也不影响它

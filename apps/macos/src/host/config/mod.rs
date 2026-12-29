@@ -85,7 +85,6 @@ impl Host {
             .set_calendar_shortcuts(config.general.calendar_shortcuts);
         self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
-        self.aux_code_show = config.general.aux_code_show;
         if force || self.applied_aux_code.as_ref() != Some(&config.aux_code) {
             self.reload_aux_codes();
         }

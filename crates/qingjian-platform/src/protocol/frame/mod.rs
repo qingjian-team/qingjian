@@ -67,8 +67,9 @@ pub struct Frame {
     #[serde(rename = "theme")]
     pub appearance: Appearance,
 
-    /// 候选上是否显示辅码（`[general] aux_code_show`）：候选带 `aux_code` 时拼在 annotation 最前面。
-    /// 与 `layout` / `theme` 一样，显示开关由 Server 按配置随帧下发。
+    /// 候选上是否显示编码（`Engine::shows_candidate_code`：含 `[general] aux_code_show`、
+    /// 形码 `[code.<id>] show_code` 与纯 86 五笔 `z` 临时拼音反查）：候选带 `aux_code` 时画在候选旁。
+    /// 与 `layout` / `theme` 一样，显示开关由 Server 按引擎状态随帧下发。
     #[serde(default)]
     pub aux_code_show: bool,
 

@@ -239,7 +239,9 @@ impl Engine {
             .filter(|candidate| seen.insert(candidate.text.clone()))
             .take(MAX_CANDIDATES)
             .collect();
-        if let Some(scheme) = self.code.as_ref().filter(|scheme| scheme.show_code) {
+        if !self.in_aux()
+            && let Some(scheme) = self.code.as_ref().filter(|scheme| scheme.show_code)
+        {
             annotate_code_hints(scheme, &mut combined);
         }
         query.candidates.items = combined;
@@ -247,15 +249,15 @@ impl Engine {
     }
 }
 
-/// 给中文候选（字词、整句、生成）标上形码编码，已带码段的不动。
+/// 给中文候选（字词、整句、生成）标上形码编码；不在辅码态时压过纯拼音侧顺手挂上的辅码。
 fn annotate_code_hints(scheme: &CodeScheme, items: &mut [Candidate]) {
     for candidate in items {
         if matches!(
             candidate.kind,
             CandidateKind::Chinese | CandidateKind::Sentence | CandidateKind::Generated
-        ) && candidate.aux_code.is_none()
+        ) && let Some(code) = scheme.hint_code(&candidate.text)
         {
-            candidate.aux_code = scheme.hint_code(&candidate.text);
+            candidate.aux_code = Some(code);
         }
     }
 }

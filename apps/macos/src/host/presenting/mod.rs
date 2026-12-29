@@ -298,7 +298,7 @@ impl Host {
                     offset,
                     candidate,
                     self.translation_pos,
-                    self.aux_code_show,
+                    self.engine.shows_candidate_code(),
                     self.show_english_pronunciation,
                 );
                 row.index = index;

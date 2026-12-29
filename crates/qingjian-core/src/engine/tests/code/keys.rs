@@ -205,3 +205,74 @@ fn show_code_annotates_pure_and_mixed_candidates() {
     assert_eq!(mixed.candidates.items[0].text, "中国");
     assert_eq!(mixed.candidates.items[0].aux_code.as_deref(), Some("khlg"));
 }
+
+#[test]
+fn shows_candidate_code_covers_code_hints_and_respects_aux_mode() {
+    let dict = Dictionary::parse("中国\tzhong guo\t9000\n中\tzhong\t8000\n").unwrap();
+    let table = CodeTable::parse("中\tkhk\t10\n国\tlgyi\t10\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi", table);
+    scheme.wubi_phrases = true;
+    let mut engine = Engine::new(dict);
+    engine.set_code_scheme(Some(scheme));
+    engine.set_phonetic(false);
+
+    // 均关着时不显示编码；纯五笔 z 临时拼音反查例外
+    engine.set_input("kh");
+    assert!(!engine.shows_candidate_code());
+    engine.set_input("z");
+    assert!(!engine.shows_candidate_code());
+    engine.set_input("zzhongguo");
+    assert!(engine.shows_candidate_code());
+
+    // 形码开了 show_code，即使 [general] aux_code_show 为关也要显示（纯形码与混输都生效）
+    engine.set_code_show(true);
+    engine.set_input("kh");
+    assert!(engine.shows_candidate_code());
+    engine.set_phonetic(true);
+    engine.set_input("zhongguo");
+    assert!(engine.shows_candidate_code());
+
+    // 进了引导键辅码态后只看 [general] aux_code_show
+    engine.enter_aux();
+    assert!(!engine.shows_candidate_code());
+    engine.set_aux_show(true);
+    assert!(engine.shows_candidate_code());
+}
+
+#[test]
+fn shape_code_hints_are_not_shadowed_by_passive_aux_code_table() {
+    use qingjian_dictionary::{AuxCodeLookup, AuxCodeTable};
+    use std::sync::Arc;
+
+    let dict = Dictionary::parse("中国\tzhong guo\t9000\n中\tzhong\t8000\n").unwrap();
+    let table = CodeTable::parse("中\tkhk\t10\n国\tlgyi\t10\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi", table);
+    scheme.wubi_phrases = true;
+    scheme.show_code = true;
+    let aux: Arc<dyn AuxCodeLookup> = Arc::new(
+        AuxCodeTable::from_pairs([
+            ("中".to_owned(), "sh".to_owned()),
+            ("中国".to_owned(), "shld".to_owned()),
+        ])
+        .unwrap(),
+    );
+    let mut engine = Engine::new(dict);
+    engine.set_code_scheme(Some(scheme));
+    engine.set_aux_codes(vec![aux]);
+    engine.set_aux_enabled(true);
+    engine.set_aux_show(true);
+
+    // 混输下未进辅码态时，五笔候选显示编码优先于纯拼音侧顺手挂上的辅码
+    engine.set_phonetic(true);
+    engine.set_input("zhongguo");
+    let mixed = engine.query().unwrap();
+    assert_eq!(mixed.candidates.items[0].text, "中国");
+    assert_eq!(mixed.candidates.items[0].aux_code.as_deref(), Some("khlg"));
+
+    // 纯五笔 z 反查同样不被辅码表盖掉
+    engine.set_phonetic(false);
+    engine.set_input("zzhongguo");
+    let lookup = engine.query().unwrap();
+    assert_eq!(lookup.candidates.items[0].text, "中国");
+    assert_eq!(lookup.candidates.items[0].aux_code.as_deref(), Some("khlg"));
+}

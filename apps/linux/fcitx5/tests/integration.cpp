@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
     auto candidates = context.inputPanel().candidateList();
     assert(candidates && candidates->size() == 3 && candidates->toPageable()->hasNext());
     const std::string expected = mode == "annotation" ? "v. 開発(かいはつ)する · 生"
+        : mode == "code" ? "[wqvb] · hello · 生"
         : mode == "cloud" ? "☁ hello · 生" : "hello · 生";
     assert(candidates->candidate(2).comment().toString() == expected);
     if (mode == "cloud") assert(context.inputPanel().auxDown().toString() == "☁ 你好世界 · Tab");

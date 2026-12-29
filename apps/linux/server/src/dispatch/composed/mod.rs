@@ -314,7 +314,7 @@ impl Router {
                     columns: 0,
                     column_ems: Vec::new(),
                     appearance: self.config.appearance,
-                    aux_code_show: false,
+                    aux_code_show: self.engine.shows_candidate_code(),
                     translation_pos: self.config.translation_pos,
                     english_reading_ipa: false,
                     sentence: self.sentence.clone(),

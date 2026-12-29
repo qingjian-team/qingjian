@@ -206,7 +206,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 拆字（U 模式）支持 `'` 手动切分部件；选字上屏按候选真实读音记入词频与选择记忆，退格可撤回。
 - 个人英文词只学「像一个词」的原样上屏：切不成完整拼音、也读不成「拼音头 + 英文尾」，否则打不出来时整串上屏的失败拼音会反过来堵住混输。
 - 五笔组词：`[auto_phrase]`（缺省开、4 字）只管五笔连续组词，拼音学习不受它影响；随包 `wubi86.qj` 由加载器登记 `phrase_rule`，用户方案要在 `scheme.toml` 显式声明。
-  形码相关的入口（`phrase_code`、`wubi_temp_pinyin` 的 `z` 反查、`[code.<id>] show_code` / `clear_on_empty`）见 `engine/code_keys.rs` 与 `code_scheme.rs`。学习组件的注入集中在 `engine/setup/learning.rs`。
+  形码相关的入口（`phrase_code`、`wubi_temp_pinyin` 的 `z` 反查、`shows_candidate_code`、`[code.<id>] show_code` / `clear_on_empty`）见 `engine/code_keys.rs` 与 `code_scheme.rs`。学习组件的注入集中在 `engine/setup/learning.rs`。
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。

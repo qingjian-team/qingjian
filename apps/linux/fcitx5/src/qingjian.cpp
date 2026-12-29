@@ -516,6 +516,7 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
     list->setPageSize(10);
     list->setLabels({"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"});
     list->setLayoutHint(frame.value("layout", "horizontal") == "vertical" ? CandidateLayoutHint::Vertical : CandidateLayoutHint::Horizontal);
+    const bool showCode = frame.value("aux_code_show", false);
     nlohmann::json senses = nlohmann::json::array();
     size_t index = 0;
     for (const auto &item : items) {
@@ -527,6 +528,16 @@ void QingjianEngine::render(InputContext *context, const nlohmann::json &frame) 
             annotation = sense.value("annotation", sense.at("text").get<std::string>());
             if (!annotation.empty()) senses.push_back({index, 0});
             if (sense.value("fresh", false)) annotation += " · 生";
+        }
+        if (showCode) {
+            if (auto code = item.find("aux_code"); code != item.end() && code->is_string()) {
+                const auto &text_code = code->get_ref<const std::string &>();
+                if (!text_code.empty()) {
+                    annotation = annotation.empty()
+                        ? "[" + text_code + "]"
+                        : "[" + text_code + "] · " + annotation;
+                }
+            }
         }
         if (auto comment = item.find("comment"); comment != item.end() && comment->is_string()) {
             const auto &text_comment = comment->get_ref<const std::string &>();

@@ -106,6 +106,10 @@ struct Mock {
                     frame["candidates"]["items"][2]["kind"] = "Cloud";
                     frame["sentence"] = "你好世界";
                 }
+                if (mode == "code") {
+                    frame["aux_code_show"] = true;
+                    frame["candidates"]["items"][2]["aux_code"] = "wqvb";
+                }
             }
             if (event.contains("Candidate")) {
                 assert(event.at("Candidate").at("index") == 2);
