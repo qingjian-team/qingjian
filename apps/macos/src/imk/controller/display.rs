@@ -34,7 +34,7 @@ impl QingjianInputController {
         } else {
             None
         };
-        let Some((marked, cursor, inline)) = host::with(|h| {
+        let Some((marked, cursor, inline, hidden_placeholder)) = host::with(|h| {
             if let Some(before) = before {
                 h.engine.set_rescoring_context(before);
             }
@@ -59,17 +59,25 @@ impl QingjianInputController {
             h.reset_session(preedit, candidates);
             h.session.spelling = spelling;
             h.schedule_rescoring();
-            (marked, cursor, h.preedit_mode.inline())
+            (
+                marked,
+                cursor,
+                h.preedit_mode.inline(),
+                h.uses_hidden_marked_text(),
+            )
         }) else {
             return;
         };
         // 配置成只在候选窗口显示拼音时，组句中放一个零宽空格当 marked text：微信 4.x 这类应用看不到 marked text
-        // 就当输入法没在组句，自己再把字母、退格处理一遍（#815 #816）
+        // 就当输入法没在组句，自己再把字母、退格处理一遍（#815 #816）；
+        // Telegram / 邮件等在空框收到零宽占位会立刻 commitComposition 的应用跳过占位（#1352）。
         // 符号面板的翻译组里拼音画在框里，marked text 是译文，由 render 写
         let translating = host::with(|h| h.engine.panel_translating()).unwrap_or(false);
         if !translating {
             if inline {
                 client.set_marked_text(&marked, cursor);
+            } else if !hidden_placeholder {
+                // 不写零宽占位，避免空搜索框 / 收件人栏触发 commitComposition
             } else if marked.is_empty() {
                 client.set_marked_text("", 0);
             } else {

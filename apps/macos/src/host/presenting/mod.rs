@@ -4,6 +4,7 @@ mod candidate_translation;
 mod key_hint;
 mod notice;
 mod panel;
+mod preedit;
 mod translation_job;
 mod window_level;
 
