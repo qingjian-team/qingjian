@@ -29,6 +29,7 @@ qingjian-lm.workspace = true
 qingjian-predict = { path = "../../../crates/qingjian-predict", default-features = false, features = ["rustls"] }
 qingjian-mobile.workspace = true
 qingjian-render.workspace = true
+qingjian-schemes.workspace = true
 qingjian-translate.workspace = true
 qingjian-voice.workspace = true
 serde.workspace = true

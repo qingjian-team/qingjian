@@ -4060,6 +4060,7 @@ dependencies = [
  "qingjian-mobile",
  "qingjian-predict",
  "qingjian-render",
+ "qingjian-schemes",
  "qingjian-translate",
  "qingjian-update",
  "qingjian-voice",
@@ -4379,6 +4380,7 @@ dependencies = [
  "qingjian-lm",
  "qingjian-predict",
  "qingjian-render",
+ "qingjian-schemes",
  "qingjian-translate",
  "qingjian-voice",
  "serde",
@@ -4415,6 +4417,7 @@ dependencies = [
  "qingjian-dictionary",
  "qingjian-format",
  "qingjian-predict",
+ "qingjian-schemes",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4480,6 +4483,19 @@ dependencies = [
  "qingjian-platform",
  "qingjian-render",
  "serde_json",
+]
+
+[[package]]
+name = "qingjian-schemes"
+version = "0.1.1"
+dependencies = [
+ "qingjian-core",
+ "qingjian-dictionary",
+ "qingjian-format",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

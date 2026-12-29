@@ -12,12 +12,12 @@ mod typing;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use qingjian_core::{
-    CandidateList, Engine, Language, RomajiComposer, ShapeDecoder, ShuangpinScheme,
-    SurroundingText, SwipeDecoder, SwipeLexicon, TraditionalVariant,
+    CandidateList, Engine, Language, RomajiComposer, ShapeDecoder, ShuangpinLayout,
+    ShuangpinScheme, SurroundingText, SwipeDecoder, SwipeLexicon, TraditionalVariant,
 };
 
 use crate::layout::KeyboardMode;
@@ -97,16 +97,22 @@ pub struct InputSession {
     /// 繁体开着时选用的字形。
     traditional_variant: TraditionalVariant,
 
-    /// 双拼方案。
-    shuangpin_scheme: ShuangpinScheme,
+    /// 双拼键位表（内置或自定义）。
+    shuangpin_layout: Arc<ShuangpinLayout>,
 
     /// 双拼 preedit 是否显示原始敲入键。
     shuangpin_raw_preedit: bool,
 
-    /// 五笔是否与拼音混输。
+    /// 形码方案 id（默认 `wubi86`，也支持用户目录 `schemes/<id>/` 下的自定义形码方案）。
+    code_scheme_id: String,
+
+    /// 已装载形码码表的文件签名，用于原地更新同名自定义方案时热重载。
+    code_table_sig: Option<MountedFile>,
+
+    /// 形码是否与拼音混输。
     wubi_mixed: bool,
 
-    /// 单用五笔满码空码时是否清屏重起。
+    /// 纯形码满码空码时是否清屏重起。
     wubi_clear_on_empty: bool,
 
     /// 英文模式是否组句给英文词候选（关闭时字母直接上屏）。
@@ -225,8 +231,10 @@ impl InputSession {
             active_mode: KeyboardMode::Qwerty,
             traditional: false,
             traditional_variant: TraditionalVariant::Taiwan,
-            shuangpin_scheme: ShuangpinScheme::Xiaohe,
+            shuangpin_layout: Arc::new(ShuangpinScheme::Xiaohe.layout().clone()),
             shuangpin_raw_preedit: false,
+            code_scheme_id: qingjian_schemes::WUBI86.to_owned(),
+            code_table_sig: None,
             wubi_mixed: false,
             wubi_clear_on_empty: false,
             english_candidates: false,

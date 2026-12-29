@@ -1,4 +1,4 @@
-//! 双拼给壳的两样东西：设置里列的方案，与键盘上每个键印的声母 / 韵母。都从 Core 的方案表取，壳不写死键位。
+//! 双拼给壳的两样东西：设置里列的方案，与键盘上每个键印的声母 / 韵母。都从 Core 与 `qingjian-schemes` 的方案表取，壳不写死键位。
 
 mod choice;
 mod keycap;
@@ -6,11 +6,12 @@ mod keycap;
 pub use choice::ShuangpinChoice;
 pub use keycap::ShuangpinKeycap;
 
+use std::path::Path;
 use std::str::FromStr;
 
 use qingjian_core::ShuangpinScheme;
 
-/// 全部方案，按 Core 的顺序（与 PC 设置程序一致）。
+/// 全部内置双拼方案，按 Core 的顺序（与 PC 设置程序一致）。
 pub fn shuangpin_choices() -> Vec<ShuangpinChoice> {
     ShuangpinScheme::ALL
         .into_iter()
@@ -21,15 +22,24 @@ pub fn shuangpin_choices() -> Vec<ShuangpinChoice> {
         .collect()
 }
 
-/// `scheme` 每个键的键帽；认不出的方案为空。字母键按 a–z，用到 `;` 的方案最后多一个 `;`。
+/// `scheme` 每个键的键帽；认不出的内置方案为空。字母键按 a–z，用到 `;` 的方案最后多一个 `;`。
 pub fn shuangpin_keycaps(scheme: &str) -> Vec<ShuangpinKeycap> {
-    let Ok(scheme) = ShuangpinScheme::from_str(scheme) else {
+    shuangpin_keycaps_in(None, scheme)
+}
+
+/// `scheme` 每个键的键帽（先匹配内置九套，再扫描 `user_dir/schemes/` 下的自定义双拼方案）。
+pub fn shuangpin_keycaps_in(user_dir: Option<&Path>, scheme: &str) -> Vec<ShuangpinKeycap> {
+    let layout = if let Ok(builtin) = ShuangpinScheme::from_str(scheme.trim()) {
+        builtin.layout().clone()
+    } else if let Some(entry) = qingjian_schemes::shuangpin::find(scheme.trim(), user_dir, None) {
+        (*entry.layout).clone()
+    } else {
         return Vec::new();
     };
-    let semicolon = scheme.uses_semicolon().then_some(';');
+    let semicolon = layout.uses_semicolon().then_some(';');
     ('a'..='z')
         .chain(semicolon)
-        .map(|key| ShuangpinKeycap::of(scheme, key))
+        .map(|key| ShuangpinKeycap::of_layout(&layout, key))
         .collect()
 }
 

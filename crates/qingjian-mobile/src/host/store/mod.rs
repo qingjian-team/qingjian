@@ -2,6 +2,7 @@
 
 pub(super) mod dictionaries;
 pub(super) mod downloads;
+pub(super) mod schemes;
 pub(super) mod stats;
 pub(super) mod vocabulary;
 

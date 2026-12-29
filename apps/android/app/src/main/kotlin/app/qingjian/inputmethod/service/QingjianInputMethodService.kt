@@ -73,6 +73,7 @@ import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.settings.home.MainActivity
 import app.qingjian.inputmethod.theme.Palette
 import app.qingjian.inputmethod.translate.QuickTranslate
+import java.io.File
 import app.qingjian.inputmethod.verification.Presenter
 import app.qingjian.inputmethod.voice.VoiceInput
 import org.json.JSONObject
@@ -509,7 +510,9 @@ class QingjianInputMethodService :
             composer.zhuyin -> keyboard.setRows(KeyboardLayout.zhuyin(fullWidth))
             composer.shuangpin -> keyboard.setRows(
                 KeyboardLayout.shuangpin(
-                    Shuangpin.keycaps(composer.shuangpinScheme), composer.shuangpinScheme, fullWidth,
+                    Shuangpin.keycaps(File(filesDir, "user").path, composer.shuangpinScheme),
+                    composer.shuangpinScheme,
+                    fullWidth,
                     hints = settings.shuangpinHints,
                 ),
             )

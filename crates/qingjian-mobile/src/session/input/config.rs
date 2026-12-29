@@ -1,11 +1,13 @@
 //! 会话设置：输入上下文、方案与选项，词库、释义表与通讯录的挂载与同步。
 
 use std::path::PathBuf;
+use std::str::FromStr;
+use std::sync::Arc;
 
 use qingjian_core::nine_key::Keypad;
 use qingjian_core::{
-    CodeScheme, GlossFiller, Language, NoTranslator, Predictor, ShuangpinScheme, SurroundingText,
-    TraditionalVariant,
+    CodeScheme, GlossFiller, Language, NoTranslator, Predictor, ShuangpinLayout, ShuangpinScheme,
+    SurroundingText, TraditionalVariant,
 };
 use qingjian_dictionary::{CodeTable, Dictionary, GENERAL_DICTIONARY, select_extra_dictionaries};
 use qingjian_learning::PhraseBook;
@@ -77,16 +79,40 @@ impl InputSession {
         (!raw.is_empty()).then_some(ShellCommand::CommitText(raw))
     }
 
-    /// 配置双拼方案与原始 preedit 显示；若当前正处于双拼模式则立即切换引擎方案。
+    /// 按方案 id 解析双拼键位表：先匹配内置九套，再扫描 `user_dir/schemes/<id>` 与随包 `schemes/`，找不到退回小鹤。
+    pub fn resolve_shuangpin_layout(&self, id: &str) -> Arc<ShuangpinLayout> {
+        let trimmed = id.trim();
+        if let Ok(builtin) = ShuangpinScheme::from_str(trimmed) {
+            return Arc::new(builtin.layout().clone());
+        }
+        let bundled = self
+            .data_dir
+            .as_deref()
+            .map(|dir| dir.join(qingjian_schemes::DIR));
+        if let Some(entry) =
+            qingjian_schemes::shuangpin::find(trimmed, self.user_dir.as_deref(), bundled.as_deref())
+        {
+            return entry.layout;
+        }
+        if !trimmed.is_empty() {
+            tracing::warn!(
+                id = trimmed,
+                "custom shuangpin scheme unavailable, falling back to xiaohe"
+            );
+        }
+        Arc::new(ShuangpinScheme::Xiaohe.layout().clone())
+    }
+
+    /// 配置双拼键位表与原始 preedit 显示；若当前正处于双拼模式则立即切换引擎方案。
     pub fn set_shuangpin(
         &mut self,
-        scheme: ShuangpinScheme,
+        layout: Arc<ShuangpinLayout>,
         raw_preedit: bool,
     ) -> Option<ShellCommand> {
-        if self.shuangpin_scheme == scheme && self.shuangpin_raw_preedit == raw_preedit {
+        if self.shuangpin_layout == layout && self.shuangpin_raw_preedit == raw_preedit {
             return None;
         }
-        self.shuangpin_scheme = scheme;
+        self.shuangpin_layout = layout;
         self.shuangpin_raw_preedit = raw_preedit;
         if self.active_mode != KeyboardMode::Shuangpin {
             return None;
@@ -97,20 +123,42 @@ impl InputSession {
         (!raw.is_empty()).then_some(ShellCommand::CommitText(raw))
     }
 
-    /// 配置五笔混输与空码清屏；若当前正处于五笔模式则立即刷新码表配置。
-    pub fn set_wubi(&mut self, mixed: bool, clear_on_empty: bool) -> Option<ShellCommand> {
-        if self.wubi_mixed == mixed && self.wubi_clear_on_empty == clear_on_empty {
+    /// 配置形码方案、混输与空码清屏；若当前正处于形码模式则立即刷新码表配置。
+    pub fn set_code_scheme(
+        &mut self,
+        scheme_id: &str,
+        mixed: bool,
+        clear_on_empty: bool,
+    ) -> Option<ShellCommand> {
+        let next_id = match scheme_id.trim() {
+            "" => qingjian_schemes::WUBI86,
+            id => id,
+        };
+        let next_sig = self.code_scheme_sig(next_id);
+        if self.code_scheme_id == next_id
+            && self.wubi_mixed == mixed
+            && self.wubi_clear_on_empty == clear_on_empty
+            && self.code_table_sig == next_sig
+        {
             return None;
         }
+        self.code_scheme_id = next_id.to_owned();
         self.wubi_mixed = mixed;
         self.wubi_clear_on_empty = clear_on_empty;
         if self.active_mode != KeyboardMode::Wubi {
+            self.code_table_sig = None;
             return None;
         }
         let raw = self.engine.take_raw();
         self.sync_scheme_to_engine();
         self.refresh();
         (!raw.is_empty()).then_some(ShellCommand::CommitText(raw))
+    }
+
+    /// 配置当前形码方案的混输与空码清屏（保持已选方案 id 不变）。
+    pub fn set_wubi(&mut self, mixed: bool, clear_on_empty: bool) -> Option<ShellCommand> {
+        let id = self.code_scheme_id.clone();
+        self.set_code_scheme(&id, mixed, clear_on_empty)
     }
 
     /// 设置英文模式下是否启用英文组句候选。
@@ -192,25 +240,14 @@ impl InputSession {
                 self.engine.set_keypad(Keypad::Fourteen);
             }
             KeyboardMode::Shuangpin => {
-                self.engine.set_shuangpin(Some(self.shuangpin_scheme));
+                self.engine
+                    .set_shuangpin_layout(Some(Arc::clone(&self.shuangpin_layout)));
                 self.engine
                     .set_shuangpin_raw_preedit(self.shuangpin_raw_preedit);
             }
             KeyboardMode::Wubi => {
-                let table_path = self.data_dir.as_ref().map(|d| d.join(WUBI_TABLE_FILE));
-                let scheme = table_path.filter(|p| p.is_file()).and_then(|path| {
-                    CodeTable::from_path(&path)
-                        .inspect_err(|error| {
-                            tracing::error!(%error, path = %path.display(), "wubi table failed to load, falling back to pinyin");
-                        })
-                        .ok()
-                        .map(|table| {
-                            let mut code = CodeScheme::new(WUBI_LOG_KEY, table);
-                            code.wubi_phrases = true;
-                            code.clear_on_empty = self.wubi_clear_on_empty;
-                            code
-                        })
-                });
+                let (scheme, sig) = self.load_active_code_scheme();
+                self.code_table_sig = sig;
                 self.engine
                     .set_phonetic(scheme.is_none() || self.wubi_mixed);
                 self.engine.set_code_scheme(scheme);
@@ -222,6 +259,71 @@ impl InputSession {
                 self.engine.set_stroke_mode(true);
             }
         }
+    }
+
+    fn code_scheme_sig(&self, id: &str) -> Option<MountedFile> {
+        let bundled_schemes = self
+            .data_dir
+            .as_deref()
+            .map(|dir| dir.join(qingjian_schemes::DIR));
+        if let Some(entry) =
+            qingjian_schemes::code::find(id, self.user_dir.as_deref(), bundled_schemes.as_deref())
+        {
+            return Some(mounted_sig(entry.table));
+        }
+        self.data_dir
+            .as_ref()
+            .map(|d| d.join(WUBI_TABLE_FILE))
+            .filter(|p| p.is_file())
+            .map(mounted_sig)
+    }
+
+    fn load_active_code_scheme(&self) -> (Option<CodeScheme>, Option<MountedFile>) {
+        let bundled_schemes = self
+            .data_dir
+            .as_deref()
+            .map(|dir| dir.join(qingjian_schemes::DIR));
+        if let Some(mut entry) = qingjian_schemes::code::find(
+            &self.code_scheme_id,
+            self.user_dir.as_deref(),
+            bundled_schemes.as_deref(),
+        ) {
+            entry.clear_on_empty = self.wubi_clear_on_empty;
+            let sig = mounted_sig(entry.table.clone());
+            match entry.load() {
+                Ok(scheme) => return (Some(scheme), Some(sig)),
+                Err(error) => {
+                    tracing::error!(
+                        %error,
+                        id = %entry.id,
+                        path = %entry.table.display(),
+                        "code scheme table failed to load"
+                    );
+                }
+            }
+        } else if self.code_scheme_id != qingjian_schemes::WUBI86 {
+            tracing::warn!(
+                id = %self.code_scheme_id,
+                "custom code scheme unavailable, falling back to wubi86"
+            );
+        }
+        let table_path = self.data_dir.as_ref().map(|d| d.join(WUBI_TABLE_FILE));
+        let Some(path) = table_path.filter(|p| p.is_file()) else {
+            return (None, None);
+        };
+        let sig = mounted_sig(path.clone());
+        let scheme = CodeTable::from_path(&path)
+            .inspect_err(|error| {
+                tracing::error!(%error, path = %path.display(), "wubi table failed to load, falling back to pinyin");
+            })
+            .ok()
+            .map(|table| {
+                let mut code = CodeScheme::new(WUBI_LOG_KEY, table);
+                code.wubi_phrases = true;
+                code.clear_on_empty = self.wubi_clear_on_empty;
+                code
+            });
+        (scheme, Some(sig))
     }
 
     pub(in crate::session::input) fn sync_dictionaries(&mut self, options: &MobileOptions) {

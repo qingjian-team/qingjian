@@ -245,6 +245,11 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: shuangpinHintsKey) }
     }
 
+    static var codeScheme: String {
+        get { defaults.string(forKey: codeSchemeKey) ?? "wubi86" }
+        set { defaults.set(newValue, forKey: codeSchemeKey) }
+    }
+
     static var wubiMixed: Bool {
         get { bool(forKey: wubiMixedKey, defaultValue: true) }
         set { defaults.set(newValue, forKey: wubiMixedKey) }

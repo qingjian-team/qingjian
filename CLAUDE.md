@@ -20,6 +20,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `crates/qingjian-lm`：整句转换的词级语言模型，默认随包青简自训三元模型 `TrigramModel`（「含章·章句」`.qjm`，亦兼容裸 `ZYNGRAM1` `.ngram`）。
 - `crates/qingjian-neural`：本地神经模型推理，`hanzhang/`（含章字级 Transformer：`CharScorer` 打分、`P2c` 按拼音生成整句）与 `zhiyi/`（知意选词模型）。
 - `crates/qingjian-format`：`.qj` 数据容器（mmap 读、零拷贝视图、写入器、哈希索引）。
+- `crates/qingjian-schemes`：自定义双拼与形码方案的 `scheme.toml` 解析、目录扫描、码表加载与导入移除，桌面端（`qingjian-platform`）与移动端（`qingjian-mobile` / `qingjian-android`）共用。
 - `crates/qingjian-platform`：平台层共用：`Config`（TOML 配置）、`extra_dictionaries`、`placement`（桌面候选窗、键位提示与右键菜单共用的摆位逻辑）、`protocol` 线上类型（Windows Server ↔ DLL，以及 `protocol::linux` 的 Server ↔ 各前端）。
 - `crates/qingjian-render`：候选窗与状态条：帧数据 + 主题 → 场景树，画在 bamboo-slip 上，各平台只贴图。见 `docs/design/rendering.md`。
 - `crates/qingjian-mobile`：移动端全自绘输入法共享核心（全键盘 / 九宫格 / 十四键 / 笔画 / 数字布局、多点触控与手势状态机、分层底图缓存与脏矩形渲染），对 Android 提供原生 Rust API，对 iOS 导出零拷贝 C ABI，见 `docs/design/mobile-ui.md`。

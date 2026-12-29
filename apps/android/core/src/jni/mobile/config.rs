@@ -81,7 +81,7 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetShuang
     if has_commands { JNI_TRUE } else { JNI_FALSE }
 }
 
-/// 配置五笔混输与空码清屏。
+/// 配置当前形码方案的混输与空码清屏。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetWubi<'local>(
     _env: JNIEnv<'local>,
@@ -94,6 +94,29 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetWubi<'
         let commands = h
             .keyboard
             .set_wubi(mixed == JNI_TRUE, clear_on_empty == JNI_TRUE);
+        h.push_commands(commands)
+    })
+    .unwrap_or(false);
+    if has_commands { JNI_TRUE } else { JNI_FALSE }
+}
+
+/// 配置形码方案（`wubi86` 或自定义方案 id）、混输与空码清屏。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetCodeScheme<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    scheme: JString<'local>,
+    mixed: jboolean,
+    clear_on_empty: jboolean,
+) -> jboolean {
+    let Ok(scheme) = env.get_string(&scheme).map(String::from) else {
+        return JNI_FALSE;
+    };
+    let has_commands = with_handle(handle, |h| {
+        let commands =
+            h.keyboard
+                .set_code_scheme(&scheme, mixed == JNI_TRUE, clear_on_empty == JNI_TRUE);
         h.push_commands(commands)
     })
     .unwrap_or(false);

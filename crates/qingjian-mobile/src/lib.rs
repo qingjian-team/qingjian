@@ -16,6 +16,7 @@ mod keyboard;
 mod layout;
 mod overlays;
 mod panel;
+pub mod schemes;
 mod session;
 mod surface;
 mod theme;

@@ -122,7 +122,7 @@ impl KeyboardLayout {
                     kb_height,
                     scale,
                     metrics,
-                    spec.shuangpin_scheme,
+                    &spec.shuangpin_layout,
                     spec.shuangpin_hints,
                     spec,
                 ),

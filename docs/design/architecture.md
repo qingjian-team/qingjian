@@ -47,6 +47,7 @@ qingjian/
 │   ├── qingjian-neural/        # 字级 Transformer 的本地推理（candle）：SentenceScorer 的实现，给整句前几条路径重打分
 │   ├── qingjian-format/        # .qj 数据容器：mmap 打开、零拷贝视图、写入器、可落盘的哈希索引（dictionary / lm 依赖它）
 │   ├── qingjian-code/          # 形码 / 辅码码表与编码规则
+│   ├── qingjian-schemes/       # 自定义双拼与形码方案解析、目录扫描与导入管理（桌面与移动共用）
 │   ├── qingjian-clipboard/     # 剪贴板历史存储（SQLite）、搜索与筛选
 │   ├── qingjian-clipboard-sync/# 剪贴板局域网发现、配对与增量同步协议
 │   ├── qingjian-render/        # 自绘渲染器：候选窗一帧 + 主题 → 位图，各平台贴图
@@ -189,9 +190,10 @@ qingjian-core
 | 领域 | `qingjian-translate`、`qingjian-lm`、`qingjian-neural` | `qingjian-core`、`qingjian-format` |
 | 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-translate` |
 | 领域 | `qingjian-predict`、`qingjian-voice` | `qingjian-core` |
+| 领域 | `qingjian-schemes` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format` |
 | 领域 | `qingjian-clipboard` | `qingjian-clipboard-sync`、`qingjian-code` |
 | 渲染 | `qingjian-render` | `bamboo-slip` |
-| 平台适配 | `qingjian-platform` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-predict`、`bamboo-slip-i18n` |
+| 平台适配 | `qingjian-platform` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-predict`、`qingjian-schemes`、`bamboo-slip-i18n` |
 | 渲染适配 | `qingjian-candidate-row` | `qingjian-core`、`qingjian-platform`、`qingjian-render` |
 | Linux 渲染适配 | `qingjian-render-ffi` | `qingjian-candidate-row`、`qingjian-core`、`qingjian-platform`、`qingjian-render` |
 | 平台适配 | `qingjian-update` | `qingjian-platform` |

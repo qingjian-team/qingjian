@@ -30,8 +30,8 @@ pub use store::{
     UpdateCheckResult, UpdateInfo, UpdateMirror, UpdateStatus, VocabularyChange, VocabularyFilter,
     VocabularyPage, VocabularyRequest, VocabularyWord, catalog, check_update, clear_learning,
     clipboard, clipboard_add_image, code_view, dictionaries, downloads, export_files, phrase_rules,
-    phrases, setting_choices, shuangpin_choices, shuangpin_keycaps, stats, stats_detail,
-    update_status, vocabulary,
+    phrases, setting_choices, shuangpin_choices, shuangpin_keycaps, shuangpin_keycaps_in, stats,
+    stats_detail, update_status, vocabulary,
 };
 pub use strip::{StripHit, StripMeta, StripPainter};
 pub use voice::{VoiceSettings, test_voice};

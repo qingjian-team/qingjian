@@ -143,6 +143,9 @@ class Engine(
     fun setWubi(on: Boolean, mixed: Boolean, clearOnEmpty: Boolean): Frame =
         Frame.parse(Native.setWubi(handle, on, mixed, clearOnEmpty))
 
+    fun setCodeScheme(on: Boolean, scheme: String, mixed: Boolean, clearOnEmpty: Boolean): Frame =
+        Frame.parse(Native.setCodeScheme(handle, on, scheme, mixed, clearOnEmpty))
+
     fun setOptions(options: InputOptions): Frame = Frame.parse(Native.setOptions(handle, options.toJson()))
 
     /** 中文标点键：Core 按设置转全角或原样；引擎没装好原样。 */

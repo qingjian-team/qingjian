@@ -1,7 +1,7 @@
 ---
 title: Custom schemes and code tables
 order: 4
-description: "Custom double pinyin and shape-based schemes on macOS, Windows and Linux; auxiliary code schemes on macOS and Windows."
+description: "Custom double pinyin and shape-based schemes on macOS, Windows, Linux, Android and iOS; auxiliary code schemes on macOS and Windows."
 ---
 
 Custom schemes go in the `schemes` folder of the [data folder](data-files.md#Data-files), one subfolder per scheme. The folder name is the scheme's identifier: only lowercase letters, digits, `-` and `_`, and it can't be the same as a built-in scheme name (such as `xiaohe` or `pinyin`).
@@ -15,7 +15,9 @@ description = "A sentence or two about what this scheme is"
 license = "CC-BY-4.0"
 ```
 
-Custom double pinyin and shape-based schemes work on macOS, Windows and Linux. Auxiliary codes below remain available only on macOS and Windows.
+Custom double pinyin and shape-based schemes work on macOS, Windows, Linux, Android and iOS. Auxiliary codes below remain available only on macOS and Windows.
+
+Android and iOS share the exact same `scheme.toml` and code table format as desktop: open Settings → Input, switch to Double Pinyin or Wubi, and use the import button to import a `.toml` file or `.zip` archive (iOS also supports selecting a folder or multiple files together). Imported schemes can be removed from the same list. Importing the same scheme again (same type and name) updates it; if the identifier is taken by another scheme, both are kept.
 
 Linux checks schemes and tables once a second. Personal schemes override bundled schemes with the same identifier. Effective scheme changes cancel uncommitted input; unrelated settings do not. Invalid configuration keeps the last valid settings; missing or unreadable code tables fall back to pinyin.
 

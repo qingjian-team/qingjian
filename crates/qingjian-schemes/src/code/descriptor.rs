@@ -10,22 +10,25 @@ const DEFAULT_TABLE: &str = "table.tsv";
 /// `scheme.toml` 的内容。没写的项取缺省：码表 `table.tsv`，自动上屏与顶字都开（与内置五笔一致）。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub(super) struct Descriptor {
-    /// 方案种类：空着或 [`super::KIND`] 是形码；`shuangpin` 与 `aux` 是双拼与辅码方案（见 [`crate::shuangpin_schemes`]、[`crate::aux_schemes`]），形码这边跳过。
+pub(crate) struct Descriptor {
+    /// 方案种类：空着或 [`super::KIND`] 是形码；`shuangpin` 与 `aux` 是双拼与辅码方案，形码这边跳过。
     #[serde(rename = "type")]
     pub kind: String,
 
     /// 界面与状态条上的名字；空着时用目录名。
     pub name: String,
 
+    /// 方案元信息。
     #[serde(flatten)]
     pub meta: SchemeMeta,
 
     /// 码表文件，相对方案目录。
     pub table: String,
 
+    /// 满码唯一时自动上屏。
     pub auto_commit: bool,
 
+    /// 满码后再敲字母时自动把首选顶上屏。
     pub top: bool,
 
     /// 满码几个字母；没写按码表里最常见的编码长度算。

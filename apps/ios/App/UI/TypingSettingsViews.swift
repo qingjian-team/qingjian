@@ -1,8 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 「输入」设置页。
 struct InputSettingsView: View {
     @EnvironmentObject private var store: AppStore
+
+    @State private var schemePage = SchemeStore.fallbackPage
+    @State private var showingSchemeImporter = false
+    @State private var schemeStatusMessage: String?
+    @State private var pendingDeleteScheme: (id: String, label: String, isShuangpin: Bool)?
 
     private let layoutTiles: [(key: String, badge: String, title: String)] = [
         ("QWERTY", "QW", "全键盘"),
@@ -59,20 +65,52 @@ struct InputSettingsView: View {
 
                 if SharedStore.keyboardLayout == "SHUANGPIN" {
                     Picker("双拼方案", selection: binding(get: { SharedStore.shuangpinScheme }, set: { SharedStore.shuangpinScheme = $0 })) {
-                        ForEach(SharedStore.shuangpinSchemes, id: \.key) { s in
-                            Text(s.name).tag(s.key)
+                        ForEach(schemePage.shuangpin) { s in
+                            Text(s.label).tag(s.id)
                         }
                     }
                     Toggle("输入时显示按键", isOn: binding(get: { SharedStore.shuangpinRawPreedit }, set: { SharedStore.shuangpinRawPreedit = $0 }))
                     Toggle("键上显示声韵母", isOn: binding(get: { SharedStore.shuangpinHints }, set: { SharedStore.shuangpinHints = $0 }))
+
+                    ForEach(schemePage.shuangpin.filter(\.removable)) { item in
+                        customSchemeRow(item, isShuangpin: true)
+                    }
+                    Button {
+                        showingSchemeImporter = true
+                    } label: {
+                        Label("导入自定义双拼方案（.toml / .zip）", systemImage: "square.and.arrow.down")
+                    }
                 }
 
                 if SharedStore.keyboardLayout == "WUBI" {
-                    Toggle("五笔拼音混输", isOn: binding(get: { SharedStore.wubiMixed }, set: { SharedStore.wubiMixed = $0 }))
+                    Picker("形码方案", selection: binding(get: { SharedStore.codeScheme }, set: { SharedStore.codeScheme = $0 })) {
+                        ForEach(schemePage.code) { s in
+                            Text(s.label).tag(s.id)
+                        }
+                    }
+                    Toggle("形码拼音混输", isOn: binding(get: { SharedStore.wubiMixed }, set: { SharedStore.wubiMixed = $0 }))
                     Toggle("空码续输自动清码", isOn: binding(get: { SharedStore.wubiClearOnEmpty }, set: { SharedStore.wubiClearOnEmpty = $0 }))
+
+                    ForEach(schemePage.code.filter(\.removable)) { item in
+                        customSchemeRow(item, isShuangpin: false)
+                    }
+                    Button {
+                        showingSchemeImporter = true
+                    } label: {
+                        Label("导入自定义形码方案（.zip / 文件夹）", systemImage: "square.and.arrow.down")
+                    }
                 }
             } header: {
                 Text("中文输入方案")
+            } footer: {
+                if let msg = schemeStatusMessage, !msg.isEmpty {
+                    Text(msg)
+                        .foregroundStyle(msg.hasPrefix("导入失败") || msg.hasPrefix("删除失败") ? AppTheme.danger : AppTheme.brand)
+                } else if SharedStore.keyboardLayout == "SHUANGPIN" {
+                    Text("与桌面端共用 scheme.toml 格式，可导入单个 .toml 或包含它的 .zip 压缩包。")
+                } else if SharedStore.keyboardLayout == "WUBI" {
+                    Text("与桌面端共用方案目录格式，可导入含 scheme.toml 与码表（.tsv / .qj）的 .zip、文件夹或同时多选两个文件。")
+                }
             }
 
             Section("拼音") {
@@ -106,6 +144,91 @@ struct InputSettingsView: View {
         }
         .navigationTitle("输入")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            schemePage = SchemeStore.query()
+        }
+        .fileImporter(
+            isPresented: $showingSchemeImporter,
+            allowedContentTypes: [.item, .folder],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let page = SchemeStore.importURLs(urls) {
+                    schemePage = page
+                    if !page.message.isEmpty {
+                        schemeStatusMessage = page.message
+                    }
+                    if let importedId = page.imported_id {
+                        if page.imported_kind == "shuangpin" {
+                            SharedStore.shuangpinScheme = importedId
+                        } else if page.imported_kind == "code" {
+                            SharedStore.codeScheme = importedId
+                        }
+                    }
+                    store.notifyChanged()
+                } else {
+                    schemeStatusMessage = "导入失败：无法读取或解压所选文件"
+                }
+            case .failure(let error):
+                schemeStatusMessage = "选择文件失败：\(error.localizedDescription)"
+            }
+        }
+        .confirmationDialog(
+            "删除「\(pendingDeleteScheme?.label ?? "")」？",
+            isPresented: Binding(
+                get: { pendingDeleteScheme != nil },
+                set: { if !$0 { pendingDeleteScheme = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                guard let target = pendingDeleteScheme else { return }
+                pendingDeleteScheme = nil
+                if target.isShuangpin && SharedStore.shuangpinScheme == target.id {
+                    SharedStore.shuangpinScheme = "xiaohe"
+                } else if !target.isShuangpin && SharedStore.codeScheme == target.id {
+                    SharedStore.codeScheme = "wubi86"
+                }
+                let page = SchemeStore.remove(id: target.id)
+                schemePage = page
+                if !page.message.isEmpty {
+                    schemeStatusMessage = page.message
+                }
+                store.notifyChanged()
+            }
+            Button("取消", role: .cancel) {
+                pendingDeleteScheme = nil
+            }
+        } message: {
+            Text("删除后如正使用该方案，将切回默认方案。")
+        }
+    }
+
+    @ViewBuilder
+    private func customSchemeRow(_ item: SchemeStore.Item, isShuangpin: Bool) -> some View {
+        let meta = [item.id, item.author, item.license].filter { !$0.isEmpty }.joined(separator: " · ")
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.label)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+            }
+            Spacer()
+            Button("删除", role: .destructive) {
+                pendingDeleteScheme = (item.id, item.label, isShuangpin)
+            }
+            .font(.subheadline)
+            .buttonStyle(.borderless)
+        }
+        .swipeActions(edge: .trailing) {
+            Button("删除", role: .destructive) {
+                pendingDeleteScheme = (item.id, item.label, isShuangpin)
+            }
+        }
     }
 
     private func binding<T>(get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {

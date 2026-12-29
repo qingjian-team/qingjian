@@ -167,6 +167,7 @@ class Composer(internal val engine: Engine, internal val host: Host) {
     /** 双拼方案与 preedit 写法、五笔混输与空码清码（键盘设置里的，同 PC 的 `[general]`、`[code.wubi86]` 那几项）。 */
     var shuangpinScheme = Settings.DEFAULT_SHUANGPIN
     var shuangpinRawPreedit = false
+    var codeScheme = Settings.DEFAULT_CODE_SCHEME
     var wubiMixed = false
     var wubiClearOnEmpty = false
 
@@ -585,7 +586,7 @@ class Composer(internal val engine: Engine, internal val host: Host) {
         apply(engine.setNineKey(nineKey || fourteenKey, fourteenKey))
         apply(engine.setZhuyin(zhuyin))
         apply(engine.setShuangpin(if (shuangpin) shuangpinScheme else "", shuangpinRawPreedit))
-        apply(engine.setWubi(wubi, wubiMixed, wubiClearOnEmpty))
+        apply(engine.setCodeScheme(wubi, codeScheme, wubiMixed, wubiClearOnEmpty))
     }
 
     /**

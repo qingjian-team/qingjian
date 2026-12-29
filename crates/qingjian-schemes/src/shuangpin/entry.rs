@@ -12,9 +12,12 @@ pub struct ShuangpinSchemeEntry {
     /// 配置里 `[general] scheme` 写的值，也是方案的目录名。
     pub id: String,
 
+    /// 界面与状态条展示的名称。
     pub label: String,
 
+    /// 方案元信息。
     pub meta: SchemeMeta,
 
+    /// 解析并校验过的双拼键位表。
     pub layout: Arc<ShuangpinLayout>,
 }

@@ -1,6 +1,8 @@
 //! 布局构造附加参数（回车文案、双拼配置、当前语言与单手排布）。
 
-use qingjian_core::ShuangpinScheme;
+use std::sync::Arc;
+
+use qingjian_core::{ShuangpinLayout, ShuangpinScheme};
 
 use crate::session::InputLanguage;
 
@@ -73,8 +75,8 @@ pub struct LayoutSpec {
     /// 回车键文案（如「换行」「发送」「搜索」）。
     pub return_label: String,
 
-    /// 双拼方案（仅 `KeyboardMode::Shuangpin` 使用）。
-    pub shuangpin_scheme: ShuangpinScheme,
+    /// 双拼键位表（内置或自定义，仅 `KeyboardMode::Shuangpin` 使用）。
+    pub shuangpin_layout: Arc<ShuangpinLayout>,
 
     /// 双拼键帽是否印声韵母提示。
     pub shuangpin_hints: bool,
@@ -129,7 +131,7 @@ impl Default for LayoutSpec {
         Self {
             // 空串表示无自定义动作，绘制矢量回车图标
             return_label: String::new(),
-            shuangpin_scheme: ShuangpinScheme::Xiaohe,
+            shuangpin_layout: Arc::new(ShuangpinScheme::Xiaohe.layout().clone()),
             shuangpin_hints: true,
             language: InputLanguage::Chinese,
             partner: InputLanguage::English,
