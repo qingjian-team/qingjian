@@ -6,7 +6,6 @@ use qingjian_platform::protocol::{Frame, PreeditKind};
 use qingjian_platform::{Appearance, LayoutMode};
 use qingjian_render::{Mode, Preedit, PreeditSegment, PreeditStyle, Row};
 
-use super::row;
 use super::theme::Theme;
 
 /// 一次绘制要用的全部内容。
@@ -113,7 +112,7 @@ impl RenderData {
             .iter()
             .enumerate()
             .map(|(i, candidate)| {
-                let mut row = row::from_candidate(
+                let mut row = qingjian_candidate_row::from_candidate(
                     if grid { i % frame.columns } else { i },
                     candidate,
                     self.show_code,

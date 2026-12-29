@@ -11,6 +11,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 qingjian-render.workspace = true
 qingjian-platform.workspace = true
+qingjian-candidate-row.workspace = true
 serde_json.workspace = true
 qingjian-core.workspace = true
 

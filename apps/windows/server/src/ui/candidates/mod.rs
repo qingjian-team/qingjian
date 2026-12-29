@@ -6,7 +6,6 @@ pub(super) mod click;
 mod key_hint;
 mod menu;
 mod render_data;
-pub(crate) mod row;
 pub(crate) mod theme;
 pub(crate) mod view;
 
