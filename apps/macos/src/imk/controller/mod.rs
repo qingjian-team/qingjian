@@ -462,6 +462,7 @@ impl QingjianInputController {
                 (0..h.session.layout.len())
                     .any(|index| h.session.layout.candidate(index).is_some()),
                 h.layout,
+                h.candidates_reversed(),
                 pressed,
                 typed.as_deref().and_then(|t| t.chars().next()),
             )
