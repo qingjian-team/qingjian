@@ -11,7 +11,7 @@ mod cjk_region;
 pub mod directwrite;
 #[cfg(not(target_os = "ios"))]
 mod fallback;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;

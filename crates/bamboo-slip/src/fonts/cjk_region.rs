@@ -6,7 +6,7 @@
 use cosmic_text::fontdb::Database;
 
 /// 一组地区版本：字族名前缀 → 地区。按字族名开头比，字族名还可能带 `UI`、字重（`Microsoft YaHei UI`、`Noto Sans CJK SC Regular`）。
-const GROUPS: [&[(&str, &str)]; 5] = [
+const GROUPS: [&[(&str, &str)]; 6] = [
     &[
         ("PingFang SC", "SC"),
         ("PingFang TC", "TC"),
@@ -19,6 +19,18 @@ const GROUPS: [&[(&str, &str)]; 5] = [
         ("Noto Sans CJK HK", "HK"),
         ("Noto Sans CJK JP", "JP"),
         ("Noto Sans CJK KR", "KR"),
+    ],
+    &[
+        ("Source Han Sans SC", "SC"),
+        ("Source Han Sans CN", "SC"),
+        ("Source Han Sans TC", "TC"),
+        ("Source Han Sans TW", "TC"),
+        ("Source Han Sans HC", "HK"),
+        ("Source Han Sans HK", "HK"),
+        ("Source Han Sans JP", "JP"),
+        ("Source Han Sans K", "KR"),
+        // 合集里日文版不带后缀，前缀比上面的都短，放最后
+        ("Source Han Sans", "JP"),
     ],
     &[("Microsoft YaHei", "SC"), ("Microsoft JhengHei", "TC")],
     &[("Hiragino Sans GB", "SC")],
@@ -100,9 +112,16 @@ mod tests {
 
     #[test]
     fn family_names_with_suffixes_match_their_region() {
-        assert_eq!(region_in(GROUPS[2], "Microsoft YaHei UI"), Some("SC"));
+        assert_eq!(region_in(GROUPS[3], "Microsoft YaHei UI"), Some("SC"));
         assert_eq!(region_in(GROUPS[1], "Noto Sans CJK KR Regular"), Some("KR"));
+        assert_eq!(
+            region_in(GROUPS[2], "Source Han Sans SC Regular"),
+            Some("SC")
+        );
+        assert_eq!(region_in(GROUPS[2], "Source Han Sans CN"), Some("SC"));
+        assert_eq!(region_in(GROUPS[2], "Source Han Sans"), Some("JP"));
+        assert_eq!(region_in(GROUPS[2], "Source Han Sans KR"), Some("KR"));
         assert_eq!(region_in(GROUPS[0], "PingFangUI"), None);
-        assert_eq!(region_in(GROUPS[3], "Hiragino Sans GB"), Some("SC"));
+        assert_eq!(region_in(GROUPS[4], "Hiragino Sans GB"), Some("SC"));
     }
 }
