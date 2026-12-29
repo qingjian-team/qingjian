@@ -1,6 +1,6 @@
 //! 可打印字符的处理：中英文模式、直输段、表达式与问字模式的分流。
 
-use super::*;
+use super::{QUESTION_PREFIX, QingjianInputController, TextClient, digit_offset, host};
 
 impl QingjianInputController {
     pub(super) fn handle_text(&self, text: &str, keypad: bool, client: TextClient<'_>) -> bool {
@@ -222,7 +222,11 @@ impl QingjianInputController {
         if host::with(|h| h.engine.code_tops(c)).unwrap_or(false) {
             self.commit_highlighted(client);
         } else if host::with(|h| h.engine.code_clears_empty(c)).unwrap_or(false) {
-            host::with(|h| h.engine.clear());
+            host::with(|h| {
+                h.engine.clear();
+                // 新字母会在同一次按键里直接起码，中间没有收窗机会。
+                h.window.reset_placement_preference();
+            });
         }
         // Core 把缓冲区里的 `'` 一律当隔音符：问字 / 算式里的 `'` 照旧进缓冲区，拼音组句时只有手动分词键
         //（`[shortcut] separator`）换成 `'` 进去；分词键改走或关掉后 `'` 不进缓冲区，落到下方当普通标点。

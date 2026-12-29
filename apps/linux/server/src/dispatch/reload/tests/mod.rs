@@ -2,6 +2,8 @@
 
 mod auto_phrase;
 mod model;
+// 用命名管道卡住读取，只有 Unix 有
+#[cfg(unix)]
 mod nonblocking;
 mod schemes;
 

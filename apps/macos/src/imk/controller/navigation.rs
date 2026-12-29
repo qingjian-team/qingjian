@@ -14,6 +14,7 @@ pub(super) fn shortcut(
     composing: bool,
     has_candidates: bool,
     layout: LayoutMode,
+    reversed: bool,
     modifiers: Modifiers,
     key: Option<char>,
 ) -> Option<Navigation> {
@@ -37,7 +38,12 @@ pub(super) fn shortcut(
         _ => return None,
     };
     if horizontal_key == (layout == LayoutMode::Horizontal) {
-        Some(Navigation::Candidate(delta))
+        let step = if layout == LayoutMode::Vertical {
+            super::vertical_arrow_step(delta > 0, reversed)
+        } else {
+            delta
+        };
+        Some(Navigation::Candidate(step))
     } else {
         Some(Navigation::Page(delta))
     }
@@ -56,10 +62,11 @@ mod tests {
     }
 
     #[test]
-    fn maps_both_layouts() {
-        for (layout, cases) in [
+    fn maps_normal_and_reversed_layouts() {
+        for (layout, reversed, cases) in [
             (
                 LayoutMode::Horizontal,
+                false,
                 [
                     ('b', Navigation::Candidate(-1)),
                     ('f', Navigation::Candidate(1)),
@@ -71,6 +78,7 @@ mod tests {
             ),
             (
                 LayoutMode::Vertical,
+                false,
                 [
                     ('b', Navigation::Page(-1)),
                     ('f', Navigation::Page(1)),
@@ -80,11 +88,24 @@ mod tests {
                     ('e', Navigation::PageEdge(true)),
                 ],
             ),
+            (
+                LayoutMode::Vertical,
+                true,
+                [
+                    ('b', Navigation::Page(-1)),
+                    ('f', Navigation::Page(1)),
+                    ('p', Navigation::Candidate(1)),
+                    ('n', Navigation::Candidate(-1)),
+                    ('a', Navigation::PageEdge(false)),
+                    ('e', Navigation::PageEdge(true)),
+                ],
+            ),
         ] {
             for (key, expected) in cases {
                 assert_eq!(
-                    shortcut(true, true, true, layout, ctrl(), Some(key)),
-                    Some(expected)
+                    shortcut(true, true, true, layout, reversed, ctrl(), Some(key)),
+                    Some(expected),
+                    "{layout:?}, reversed={reversed}, Ctrl+{key}"
                 );
             }
         }
@@ -98,6 +119,7 @@ mod tests {
                 composing,
                 candidates,
                 LayoutMode::Vertical,
+                false,
                 modifiers,
                 key,
             )

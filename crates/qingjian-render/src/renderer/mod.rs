@@ -191,10 +191,16 @@ impl Renderer {
             }
             None => None,
         };
-        // 排布变了位置不可比，不与上一帧配对过渡
+        // 竖排变高、变矮或翻转时，旧行坐标可能落在新窗口外，尤其是倒排的底行高亮。
+        // 高 32 位记内容高度，低位区分排布和倒排；宽度随候选文字变化不打断换行过渡。
+        let mut compat = layout as u64;
+        if layout == Layout::Vertical {
+            compat |= u64::from(content.1.to_bits()) << 32;
+            compat |= u64::from(frame.reversed) << 8;
+        }
         let painted = self
             .stage
-            .present(scene, root, content, layout as u64, scale, now)?;
+            .present(scene, root, content, compat, scale, now)?;
         Ok(Rendered::new(painted, self.hits.clone())
             .with_material(self.material)
             .with_preedit(self.preedit.clone()))

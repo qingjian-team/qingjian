@@ -338,7 +338,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   桌面、Android 与 iOS 共用 `qingjian_dictionary::select_extra_dictionaries`：`downloads/` 与随包同名词库按版本去重（旧版或未启用领域跳过），`custom/` 一律加载并统一覆盖同名随包或下载副本，且 `general` 不管在哪都标成补充词库。
   辅码只装一套：`AuxCodeConfig::pick` 选（`[aux_code] scheme`），设置程序下拉框用同一个 `pick`，显示的就是输入法实际用的那套；随包码表（`codes/` 下的笔画与首部件）只收单字，词靠词码规则现算。首部件只在用户选了时才用（`pick` 的缺省与找不到时的回退都跳过它），免得顶掉没选过方案的人在用的笔画或导入码表。
 - `pipe`（只在 Windows 编）：命名管道的名字、安全描述符与身份校验（#699），Server 与 DLL 共用。管道名带用户 SID 与登录会话号；`client_is_same_user` 要在收到第一帧之后调（先读过数据才能模拟客户端）。
-- `placement`：候选窗与符号面板贴光标行、键位提示贴候选窗、右键菜单贴鼠标各放在哪，macOS 与 Windows 共用；坐标 y 向下，macOS 在 `candidates/screen_rect.rs` 换算。与光标行的间隙由壳给（macOS 4 点，Windows 2 像素再让开主题投影）。
+- `placement`：候选窗与符号面板贴光标行、键位提示贴候选窗、右键菜单贴鼠标各放在哪，macOS 与 Windows 共用；坐标 y 向下，macOS 在 `candidates/screen_rect.rs` 换算。与光标行的间隙由壳给（macOS 4 点，Windows 2 像素再让开主题投影）。macOS 按会话的拼音状态记住候选窗是否在上方，组句中上方仍放得下就留在上方，行内拼音暂时没有候选时也保留，组句结束、形码空码续输重起或失焦时清除。
 - `monitor`（只在 Windows 编）：显示器工作区与缩放查询、按光标所在显示器摆窗口，Server 与 DLL 共用。
 - `protocol`：Windows Server ↔ DLL 的 IPC 类型（`PROTOCOL_VERSION`）。加 `#[serde(default)]` 的字段新老互通、不 bump 协议版本；新增枚举变体必须 bump。
 
@@ -364,6 +364,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。
 - `examples/preview.rs`：出 PNG 与真机截图并排比、`--measure` 与 AppKit 对宽度、`--theme <目录>` 画用户主题。
+- 竖排候选的过渡只在内容高度和倒排方向相同的帧之间配对，避免缩窗后高亮从新窗口外滑入。
 - 动画的开销（引擎在 bamboo-slip `stage/partial/`）：有循环动画时每次出帧就把不动的内容按画序切段，之后的动画帧与高亮过渡只在动的节点占过的区域里叠段重画。
   - 段只留画到的那块，空段不留。
   - 过渡中的节点也当「动的节点」。
@@ -444,7 +445,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 配置：菜单与设置程序都只写 `config.toml`，`Host::apply_config` 一条通路热加载（激活期间每秒看一次 mtime）。输入法进程由 launchd 拉起、看不到 shell 环境变量，密钥写进配置同目录的 `.env` 或 `config.toml` 的 `api_key`。
 - 单击 Shift 切中英要在 `recognizedEvents:` 里声明 `NSKeyDownMask | NSFlagsChangedMask`：缺省只回 keyDown，Shift 的按下 / 抬起收不到。macOS 的 `switch_mode` 只认 `shift`，缺省用 Caps Lock 切。
   组句中切到英文会把拼音原样上屏（`commit_raw_after_switch`）；`remember_mode_per_app` 按小写 bundle identifier 在本次运行期间记中英状态。
-- 翻页键选 `-=` 时没有上一页 / 下一页就落回原语义（`display.rs::page_key`），Windows / Linux 还没同步。`[general] vertical_reverse_above`（#293）时 `↑` / `↓` 跟着视觉方向翻转。
+- 翻页键选 `-=` 时没有上一页 / 下一页就落回原语义（`display.rs::page_key`），Windows / Linux 还没同步。`[general] vertical_reverse_above`（#293）倒排时，`↑` / `↓` 与 Emacs 候选键 `Ctrl+P` / `Ctrl+N` 共用 `vertical_arrow_step`，按视觉方向移动高亮。
 - macOS 切换提示（`host/mode/osd.rs`）：`[general] mode_hint_at_caret` 默认关。开启时中 / 英 / 越切换在上屏后、Host 借用外向当前 IMK 会话取光标，复用候选窗的屏幕定位与主题高亮配色（`KeyboardColors::of` 的 `pressed` / `on_pressed`）。光标无效时回到右上角，弹出候选窗或失焦时收起，候选窗已显示时丢弃迟到的提示。纯大小写切换仍用原提示。
 - 候选窗层级（`candidates/window.rs`）：经 `IMKTextInput.windowLevel`（`i32` / `CGWindowLevel`）读取当前客户端窗口层级；报的低于 101 时再用 `CGWindowListCopyWindowInfo` 查这个应用在屏幕上的窗口最高在第几层，取较高的（`host/presenting/window_level.rs`；PixPin 的截图窗口在 102 层却报 19，查询只在激活与候选窗弹出前做）。按 `max(101, 层级 + 10)` 动态抬升并封顶至 `kCGMaximumWindowLevel - 1`，双拼键位提示与中英模式 OSD 同步到同层级、右键菜单高 1 层；换 Space 重建面板时沿用当前层级，离开高层级浮窗或 `deactivateServer:` 时回落到 `POPUP_MENU_LEVEL`（101）（#550 / #1141）。
 - 系统文本替换（`host/config/text_replacements.rs`，`[general] system_text_replacements` 缺省开）：激活时从 `NSUserDefaults` 重读、经 Core `merge_replacements` 并进自定义短语；内容可能含证件号、地址，日志只记条数。
