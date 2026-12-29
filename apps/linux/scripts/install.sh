@@ -145,24 +145,31 @@ for tool in cargo python3; do
   command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
 done
 command -v pkg-config >/dev/null 2>&1 && { pkg-config --exists openssl || missing+=(openssl); }
-# 路径与 crates/bamboo-slip/src/fonts/linux.rs 的清单对应，改那边时同步这里。
+# 路径与 crates/bamboo-slip/src/fonts/linux.rs 的快路径对应，命中不了时再问 fontconfig。
 # 没有系统 UI 字体设置程序起不来，算缺依赖；中文与 emoji 字体缺了照样能起，只提示。
 any_file() {
   local path
   for path in "$@"; do [[ -f "$path" ]] && return 0; done
   return 1
 }
+# 按 fontconfig 模式查有没有合用的字体。用 fc-list：fc-match 找不到时也会给一个凑数的
+fc_has_font() {
+  command -v fc-list >/dev/null 2>&1 && [[ -n "$(fc-list "$1" file 2>/dev/null)" ]]
+}
 any_file /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf /usr/share/fonts/noto/NotoSans-Regular.ttf \
   '/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf' /usr/share/fonts/google-noto/NotoSans-Regular.ttf \
   /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf \
   /usr/local/share/fonts/noto/NotoSans-Regular.ttf /usr/local/share/fonts/dejavu/DejaVuSans.ttf \
-  || missing+=("系统 UI 字体（Noto Sans 或 DejaVu）")
+  || fc_has_font ':scalable=true:lang=en' \
+  || missing+=("系统 UI 字体（sans-serif，如 Noto Sans 或 DejaVu）")
 any_file /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc \
   /usr/share/fonts/google-noto-sans-cjk-vf-fonts/NotoSansCJK-VF.ttc /usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc \
   /usr/local/share/fonts/noto/NotoSansCJKsc-Regular.otf \
-  || echo '提示：没找到中文字体（Noto Sans CJK），设置程序里的中文会画不出来' >&2
+  || fc_has_font ':lang=zh-cn' \
+  || echo '提示：没找到中文字体（Noto Sans CJK 或思源黑体等），设置程序里的中文会画不出来' >&2
 any_file /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf \
   /usr/share/fonts/google-noto-color-emoji-fonts/NotoColorEmoji.ttf /usr/local/share/fonts/noto/NotoColorEmoji.ttf \
+  || fc_has_font ':color=true:charset=1f600' \
   || echo '提示：没找到 emoji 字体（Noto Color Emoji），表情会画不出来' >&2
 if ((${#missing[@]})); then
   echo "缺少依赖：${missing[*]}" >&2

@@ -83,7 +83,7 @@ sudo apt install pkg-config python3 libssl-dev ibus \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 ```
 
-三个字体包不能省：没有 `fonts-noto-core` 设置程序打不开，缺了另外两个界面上的中文与表情显示不出来。缺了哪一项，安装脚本开头会列出来。
+三个字体包可以换成系统里已有的字体：一个可用的界面字体都没有时设置程序打不开，没有中文或彩色表情字体时，界面上的中文或表情显示不出来。缺了哪一项，安装脚本开头会列出来。
 
 FreeBSD 上是：
 

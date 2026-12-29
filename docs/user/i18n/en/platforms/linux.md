@@ -69,7 +69,7 @@ sudo apt install cmake g++ pkg-config python3 libssl-dev \
   fcitx5 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
 ```
 
-The three font packages are required: without `fonts-noto-core` the settings app won't open, and without the other two the Chinese text and emoji in the interface can't be displayed. The install script lists anything missing at the start.
+The three font packages can be replaced by fonts you already have: with no usable interface font at all the settings app won't open, and without a Chinese or color emoji font the Chinese text or emoji in the interface can't be displayed. The install script lists anything missing at the start.
 
 On FreeBSD:
 
