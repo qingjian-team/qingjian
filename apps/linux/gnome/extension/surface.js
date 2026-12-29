@@ -127,7 +127,9 @@ export class Surface {
     }
 
     position(binding) {
-        const [x, y] = position(binding, this._actor.width, this._actor.height);
+        if (!this._visible) return;
+        const [left, top, width, height] = this._visible.interactions.content.map(value => value / this._visible.raster);
+        const [x, y] = position(binding, {x: left, y: top, width, height});
         this._actor.set_position(x, y);
     }
 

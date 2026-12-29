@@ -14,7 +14,7 @@ sha256() { sha256sum "$1" | cut -d' ' -f1; }
 
 # 容器里：编、摆 AppDir、打 squashfs，最后接上 runtime
 in_container() {
-  local version=$1 build_commit=${2:-unknown} target="$out/build" appdir="$out/AppDir" scratch
+  local version=$1 target="$out/build" appdir="$out/AppDir" scratch
   cd "$root"
   cargo build --release --locked -p qingjian-linux-server -p qingjian-settings -p qingjian-render-ffi --target-dir "$target"
   cmake -S apps/linux/fcitx5 -B "$out/fcitx5" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
@@ -39,7 +39,6 @@ in_container() {
   cp "$appdir/usr/share/icons/hicolor/256x256/apps/qingjian.png" "$appdir/qingjian.png"
   ln -s qingjian.png "$appdir/.DirIcon"
   printf '%s\n' "$version" > "$appdir/usr/share/qingjian/appimage-version"
-  printf '%s\n' "$build_commit" > "$appdir/usr/share/qingjian/appimage-build-commit"
   local name="qingjian-$version-linux-x86_64.AppImage"
   rm -f "$out/AppDir.squashfs" "$out/$name"
   mksquashfs "$appdir" "$out/AppDir.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 19 -b 1M -quiet
@@ -50,7 +49,7 @@ in_container() {
 }
 
 if [[ "${1:-}" == --in-container ]]; then
-  in_container "$2" "${3:-unknown}"
+  in_container "$2"
   exit
 fi
 
@@ -59,7 +58,6 @@ if [[ -z "${CONTAINER_ENGINE:-}" ]] && ! command -v docker >/dev/null; then engi
 command -v "$engine" >/dev/null || { echo "找不到容器引擎 $engine（需要 Docker 或 Podman）" >&2; exit 1; }
 cd "$root"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/linux/server/Cargo.toml | head -1)
-build_commit=$(git rev-parse --short=12 HEAD)
 if [[ "$version" == *-* ]]; then
   version+="-$(git rev-parse --short=7 HEAD)"
   git diff --quiet HEAD || version+='+'
@@ -86,4 +84,4 @@ if [[ "${engine##*/}" == podman && "$(id -u)" != 0 ]]; then user_namespace=(--us
 "$engine" run --rm "${user_namespace[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo \
   -e CARGO_BUILD_JOBS -e CMAKE_BUILD_PARALLEL_LEVEL -e QINGJIAN_BUILD \
   -v "$out/cargo-home:/cargo" -v "$root:$root" -w "$root" "$image" \
-  bash "$here/build.sh" --in-container "$version" "$build_commit"
+  bash "$here/build.sh" --in-container "$version"

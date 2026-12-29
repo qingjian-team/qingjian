@@ -20,15 +20,15 @@ BackendProbe probeBackend(const std::string &display) {
     switch (displayKind(display)) {
     case DisplayKind::X11:
 #if defined(QJ_X11_BACKEND)
-        return {DisplayKind::X11, true, false, "X11 承载可探测"};
+        return {DisplayKind::X11, true, false, "X11 backend available"};
 #else
-        return {DisplayKind::X11, false, false, "当前构建未启用 X11 承载"};
+        return {DisplayKind::X11, false, false, "X11 backend not built"};
 #endif
     case DisplayKind::Wayland:
         // GNOME Shell 50 的 Wayland 展示由 GnomePanel 单独协商；通用 Wayland popup 仍回退。
-        return {DisplayKind::Wayland, false, false, "没有可用的 GNOME Shell Wayland 承载"};
+        return {DisplayKind::Wayland, false, false, "no GNOME Shell Wayland backend"};
     case DisplayKind::Unknown:
-        return {DisplayKind::Unknown, false, false, "未知输入上下文 display"};
+        return {DisplayKind::Unknown, false, false, "unknown display"};
     }
     return {};
 }

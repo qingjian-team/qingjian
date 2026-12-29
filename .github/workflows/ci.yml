@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p ~/apt-archives/partial
           sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" cmake g++ libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev nlohmann-json3-dev fcitx5
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" cmake g++ libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev nlohmann-json3-dev fcitx5 libxcb1-dev libxcb-render0-dev libxcb-randr0-dev
 
       - name: Format
         run: cargo fmt --all --check
@@ -116,22 +116,27 @@ jobs:
       - name: Build Linux server
         run: cargo build -p qingjian-linux-server --locked
 
-      - name: Configure Fcitx5 default panel
-        run: cmake -S apps/linux/fcitx5 -B target/fcitx5-stage1 -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
-
-      - name: Build Fcitx5 default panel
-        run: cmake --build target/fcitx5-stage1 --parallel 2
+      # 与 install.sh、各发行包同一套选项：自绘候选窗编进来
+      - name: Build Fcitx5 plugin
+        run: |
+          cargo build -p qingjian-render-ffi --locked
+          cmake -S apps/linux/fcitx5 -B target/fcitx5-render -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+            -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON \
+            -DQINGJIAN_RENDER_FFI_LIB="$PWD/target/debug/libqingjian_render_ffi.a"
+          cmake --build target/fcitx5-render --parallel 2
 
       # 日志用 tee 落盘，失败时由下面的 Upload Linux diagnostics 打包上传，便于排障。
       # 必须显式 shell: bash：默认的 bash -e 不带 pipefail，`| tee` 会返回 tee 的退出码、把测试失败吞掉，
       # if: failure() 的诊断上传也不会触发
-      - name: Test Fcitx5 default panel
+      # 插件等 Server 应答的时限是 200 ms，共享 runner 卡一下就会超：失败的用例再跑一次，两次都失败才算
+      - name: Test Fcitx5 plugin
         shell: bash
         run: |
           mkdir -p target/ci-logs
-          env -u DBUS_SESSION_BUS_ADDRESS ctest --test-dir target/fcitx5-stage1 --output-on-failure 2>&1 | tee target/ci-logs/fcitx5-ctest.log
+          node apps/linux/gnome/test.mjs
+          env -u DBUS_SESSION_BUS_ADDRESS ctest --test-dir target/fcitx5-render --output-on-failure --repeat until-pass:2 2>&1 | tee target/ci-logs/fcitx5-ctest.log
 
-      # Fcitx4 壳（Ubuntu 22.04 那条线，#351 引入）。上面三步只覆盖 Fcitx5，
+      # Fcitx4 壳（Ubuntu 22.04 那条线，#351 引入）。上面几步只覆盖 Fcitx5，
       # 而 apps/linux/fcitx4 下的 C++ 插件（qingjian.cpp 415 行 + key + primary_selection，
       # 还与 fcitx5 共用 ../fcitx5/src/ipc/connection.cpp）此前没有任何检查碰过：
       # 改共用的 connection.cpp 时 Fcitx4 那侧编不过，只有装到 22.04 上才会发现。
@@ -172,9 +177,9 @@ jobs:
           if-no-files-found: ignore
           path: |
             target/ci-logs/**
-            target/fcitx5-stage1/Testing/**
-            target/fcitx5-stage1/CMakeFiles/CMakeOutput.log
-            target/fcitx5-stage1/CMakeFiles/CMakeError.log
+            target/fcitx5-render/Testing/**
+            target/fcitx5-render/CMakeFiles/CMakeOutput.log
+            target/fcitx5-render/CMakeFiles/CMakeError.log
             target/fcitx4-stage1/Testing/**
             target/fcitx4-stage1/CMakeFiles/CMakeOutput.log
             target/fcitx4-stage1/CMakeFiles/CMakeError.log

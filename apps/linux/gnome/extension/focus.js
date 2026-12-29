@@ -6,7 +6,9 @@ import {FocusProofs} from './identity.js';
 
 export class FocusTracker {
     constructor(invalidated, changed, key) {
-        this.proofs = new FocusProofs(() => GLib.get_monotonic_time(), () => global.display.focus_window);
+        // Shell 自己的输入框（搜索、密码框）拿着焦点时 key_focus 不是空的，那时不是在替窗口收字
+        this.proofs = new FocusProofs(() => GLib.get_monotonic_time(), () => global.display.focus_window,
+            () => Boolean(Main.inputMethod?.currentFocus) && !global.stage.get_key_focus());
         this._invalidated = invalidated;
         this._key = key;
         this._signals = [];
@@ -32,8 +34,7 @@ export class FocusTracker {
             if (window !== global.display.focus_window) return;
             const event = Clutter.get_current_event();
             if (event?.type() === Clutter.EventType.KEY_PRESS && event.get_time() === window.get_user_time()) {
-                const sym = event.get_key_symbol?.() ?? 0;
-                if (this.proofs.record(window, event.get_time(), event.get_key_code(), sym)) this._key();
+                if (this.proofs.record(window, event.get_time(), event.get_key_code())) this._key();
             } else if ([Clutter.EventType.BUTTON_PRESS, Clutter.EventType.TOUCH_BEGIN].includes(event?.type())) {
                 this.invalidate();
             }

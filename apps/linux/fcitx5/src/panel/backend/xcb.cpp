@@ -24,9 +24,9 @@ public:
         if (connection_) xcb_disconnect(connection_);
     }
     bool open(const std::string &display) {
-        reason_ = "X11 display 为空";
+        reason_ = "empty X11 display";
         if (display.empty()) return false; // 禁止 xcb_connect 隐式使用 DISPLAY。
-        reason_ = "X11 连接不可用";
+        reason_ = "X11 connection unavailable";
         int index = 0;
         connection_ = xcb_connect(display.c_str(), &index);
         if (!connection_ || xcb_connection_has_error(connection_)) return false;
@@ -34,18 +34,18 @@ public:
             xcb_query_extension(connection_, 8, "XWAYLAND"), nullptr), &std::free);
         xwayland_ = xwayland && xwayland->present;
         const auto *setup = xcb_get_setup(connection_);
-        reason_ = "X11 服务端像素字节序不受支持";
+        reason_ = "unsupported X11 image byte order";
         if (setup->image_byte_order != XCB_IMAGE_ORDER_LSB_FIRST) return false;
         auto screens = xcb_setup_roots_iterator(setup);
-        reason_ = "X11 根屏幕不可用";
+        reason_ = "X11 root screen unavailable";
         for (int i = 0; i < index && screens.rem; ++i) xcb_screen_next(&screens);
         if (!screens.rem) return false;
         screen_ = screens.data;
-        reason_ = "X11 RandR 1.5 或屏幕可用区域不可用";
+        reason_ = "X11 RandR 1.5 or work area unavailable";
         if (!screens_.open(connection_, screen_->root)) return false;
         // 必须有合成器和明确的 ARGB8888 visual，不能把 RGBA 当作 root visual。
         auto selection = std::string("_NET_WM_CM_S") + std::to_string(index);
-        reason_ = "X11 合成器不可用";
+        reason_ = "no X11 compositor";
         Reply<xcb_intern_atom_reply_t> atom(xcb_intern_atom_reply(connection_,
             xcb_intern_atom(connection_, false, selection.size(), selection.c_str()), nullptr), &std::free);
         if (!atom) return false;
@@ -54,7 +54,7 @@ public:
         if (!owner || owner->owner == XCB_NONE) return false;
         compositorAtom_ = atom->atom;
         compositorOwner_ = owner->owner;
-        reason_ = "X11 ARGB8888 visual 不可用";
+        reason_ = "no X11 ARGB8888 visual";
         Reply<xcb_render_query_pict_formats_reply_t> formats(xcb_render_query_pict_formats_reply(
             connection_, xcb_render_query_pict_formats(connection_), nullptr), &std::free);
         if (!formats) return false;
@@ -78,7 +78,7 @@ public:
                  xcb_render_pictvisual_next(&v)) if (v.data->format == argb) visual = v.data->visual;
         }
         if (!visual) return false;
-        reason_ = "X11 非激活窗口创建失败";
+        reason_ = "failed to create X11 window";
         const auto colormap = xcb_generate_id(connection_);
         if (!check(xcb_create_colormap_checked(connection_, XCB_COLORMAP_ALLOC_NONE,
                                               colormap, screen_->root, visual))) return false;
@@ -96,7 +96,7 @@ public:
         return screens_.bounds(cursor);
     }
     bool present(const uint8_t *pixels, uint32_t width, uint32_t height,
-                 uint32_t stride, const fcitx::Rect &cursor) override {
+                 uint32_t stride, const fcitx::Rect &content, const fcitx::Rect &cursor) override {
         timing_ = {};
         const auto probe = std::chrono::steady_clock::now();
         if (!healthy()) return false;
@@ -105,7 +105,8 @@ public:
         if (!pixels || !width || !height || width > 1600 || height > 900 ||
             area.width() <= 0 || area.height() <= 0 || stride < width * 4 ||
             width > unsigned(area.width()) || height > unsigned(area.height())) return false;
-        const auto [x, y] = place(area, cursor, width, height);
+        const auto [left, top] = place(area, cursor, content.width(), content.height());
+        const int x = left - content.left(), y = top - content.top();
         const bool resized = !pixmap_ || width != width_ || height != height_;
         if (resized) {
             discardPixmap();
@@ -277,7 +278,7 @@ private:
     SubmissionTiming timing_;
 
     /// 静态诊断文案不包含 display 地址或用户输入。
-    const char *reason_ = "XCB 承载不可用";
+    const char *reason_ = "XCB backend unavailable";
 };
 }
 std::unique_ptr<Backend> openXcb(const std::string &display, const char **reason) {
@@ -293,7 +294,7 @@ std::unique_ptr<Backend> openXcb(const std::string &display, const char **reason
 #else
 namespace qingjian::panel {
 std::unique_ptr<Backend> openXcb(const std::string &, const char **reason) {
-    if (reason) *reason = "当前构建未启用 X11 承载";
+    if (reason) *reason = "X11 backend not built";
     return {};
 }
 }

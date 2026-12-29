@@ -164,6 +164,7 @@
   - [ ] Ctrl + Shift + F 切换简繁输出：macOS、Linux
   - [ ] 双拼键位提示：Linux
   - [ ] 拼音行显示声调：Linux
+  - [ ] 候选差异字高亮：Linux
   - [ ] 知意按电源自动切档：Windows、Linux
   - [ ] 青简剪贴板：Linux
   - [ ] v 模式参数 `cb` 读系统剪贴板：macOS、Linux
@@ -172,6 +173,8 @@
   - [ ] 组句时按词跳：Linux
   - [ ] 按音节首字母跳光标：Linux
   - [ ] 成对符号自动补全：Linux
+  - [ ] 竖排在光标上方时倒着排：Linux
+  - [ ] 候选窗口动画：Linux
   - [ ] 发音（朗读高亮的候选）：macOS、Linux
   - [ ] 以词定字快捷键：macOS
 - [ ] 剪贴板局域网同步：Linux；扫码配对、Android 全屏霓虹灯、蓝牙兜底

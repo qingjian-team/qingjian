@@ -74,7 +74,8 @@ void GnomePanel::begin() {
         {"revision", std::to_string(identity.revision)}, {"transport_epoch", bridge_->epoch()},
         {"focus_epoch", std::to_string(current_->focus.epoch)}, {"submission", std::to_string(bridge_->nextSubmission())},
         {"geometry_revision", "0"}}).dump();
-    if (state_ == DisplayState::Visible || !deadline_) deadline_ = fcitx::now(CLOCK_MONOTONIC) + 250000;
+    // 每换一帧重新计时：连续快打时前一帧还没画完就被换掉，不算承载失败
+    deadline_ = fcitx::now(CLOCK_MONOTONIC) + 250000;
     state_ = DisplayState::Preparing;
     recordStatus({{"backend", "gnome"}, {"state", "Preparing"}, {"painted", false}});
     // systemd 后端 accuracy=0 使用默认合并精度，可能把100ms续约拖到250ms。
@@ -181,7 +182,7 @@ void GnomePanel::hide() {
 }
 void GnomePanel::fail(const std::string &reason) {
     if (state_ == DisplayState::Hiding) return;
-    if (failure_ != reason) { failure_ = reason; FCITX_INFO() << "青简 GNOME 回退 reason=" << reason; }
+    if (failure_ != reason) { failure_ = reason; FCITX_INFO() << "GNOME panel fallback, reason=" << reason; }
     recordStatus({{"backend", "gnome"}, {"state", "Hiding"}, {"reason", reason}, {"painted", false}});
     state_ = DisplayState::Hiding;
     ++serial_;

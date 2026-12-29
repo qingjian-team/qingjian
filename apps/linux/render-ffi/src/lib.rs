@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use qingjian_platform::{Appearance, LayoutMode};
@@ -23,14 +24,20 @@ pub const SIZE_ABI_VERSION: u32 = 1;
 pub use crate::info::ImageInfo;
 const MAX_FRAME_JSON: usize = 1_048_576;
 
+/// 一个字族的名字与它的字体文件。
+type FamilyFiles = (String, Vec<PathBuf>);
+
 /// Fcitx 事件线程独占的渲染器与用户主题目录快照。
 pub struct QjRenderer {
     renderer: Renderer,
 
     themes: ThemeLibrary,
 
-    /// 已询问 fontconfig 的主题字族，避免每帧启动子进程。
+    /// 已询问 fontconfig 的主题字族；还在查的先记成空。
     family_files: HashMap<String, Vec<PathBuf>>,
+
+    /// 后台线程查到的字族文件从这里送回。
+    found: (Sender<FamilyFiles>, Receiver<FamilyFiles>),
 
     last_theme_check: Instant,
 }
@@ -44,31 +51,49 @@ impl QjRenderer {
             renderer: Renderer::new(fonts),
             themes,
             family_files: HashMap::new(),
+            found: channel(),
             last_theme_check: Instant::now(),
         })
     }
 
-    fn family_files(&mut self, family: &str) -> Vec<PathBuf> {
-        self.family_files
-            .entry(family.to_owned())
-            .or_insert_with(|| {
-                let output = Command::new("fc-match")
-                    .args(["--format=%{file}\\n", family])
-                    .output();
-                let Ok(output) = output else {
-                    return Vec::new();
-                };
-                if !output.status.success() {
-                    return Vec::new();
-                }
-                String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .filter(|path| !path.is_empty())
-                    .map(PathBuf::from)
-                    .collect()
-            })
-            .clone()
+    /// 收下后台已经查到的字族文件，没问过的字族再起一个线程去查。
+    ///
+    /// 本函数在 Fcitx 事件线程里跑，不等 `fc-match`：结果没到之前主题按回退字体画，下一帧换上。
+    fn refresh_family_files(&mut self, theme: &Theme) {
+        for (family, files) in self.found.1.try_iter() {
+            self.family_files.insert(family, files);
+        }
+        for family in theme.font_families() {
+            if self.family_files.contains_key(&family) {
+                continue;
+            }
+            self.family_files.insert(family.clone(), Vec::new());
+            let sender = self.found.0.clone();
+            std::thread::spawn(move || {
+                let files = match_family(&family);
+                // 渲染器已销毁时没人收，结果作废
+                let _ = sender.send((family, files));
+            });
+        }
     }
+}
+
+/// 问 fontconfig 一个字族对应哪些文件；没装 `fc-match` 或查不到就是空。
+fn match_family(family: &str) -> Vec<PathBuf> {
+    let output = Command::new("fc-match")
+        .args(["--format=%{file}\\n", family])
+        .output();
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .collect()
 }
 
 fn linux_themes_dir() -> Option<PathBuf> {
@@ -227,10 +252,9 @@ pub unsafe extern "C" fn qj_renderer_render_sized(
                 candidate: integer(style, "candidate_weight"),
                 annotation: integer(style, "annotation_weight"),
             })
-            .with_animations(boolean(style, "animations"));
-        for family in theme.font_families() {
-            renderer.family_files(&family);
-        }
+            // 每次提交只画一张位图，没有逐帧重画：过渡要直接落到终点
+            .with_animations(false);
+        renderer.refresh_family_files(&theme);
         let QjRenderer {
             renderer: engine,
             family_files,
@@ -337,13 +361,6 @@ fn number(value: &serde_json::Value, key: &str) -> f32 {
         .unwrap_or_default()
 }
 
-fn boolean(value: &serde_json::Value, key: &str) -> bool {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or_default()
-}
-
 fn positive_or_theme_size(theme: &qingjian_render::Theme, name: &str, configured: f32) -> f32 {
     if configured.is_finite() && configured > 0.0 {
         configured
@@ -374,6 +391,10 @@ pub unsafe extern "C" fn qj_result_image(result: *const RenderResult, out: *mut 
             *out = ImageInfo {
                 width: pixmap.width(),
                 height: pixmap.height(),
+                content_x: result.rendered.content_x,
+                content_y: result.rendered.content_y,
+                content_width: result.rendered.content_width,
+                content_height: result.rendered.content_height,
                 stride: pixmap.width() * 4,
                 length: pixmap.data().len() as u64,
                 pixels: pixmap.data().as_ptr(),

@@ -1,4 +1,4 @@
-//! 阶段 0 上下文证据：只记录几何、能力和焦点，不记录输入内容。
+//! 上下文诊断（`QINGJIAN_UI_DIAGNOSTICS`）：只记录几何、能力和焦点，不记录输入内容。
 #pragma once
 #include "identity/key_origin.h"
 #include <fcitx/inputcontext.h>
@@ -14,7 +14,7 @@ inline void traceKeyOrigin(const fcitx::KeyEvent &event) {
         caps.test(fcitx::CapabilityFlag::Disable)) return;
     const auto origin = KeyOrigin::capture(event);
     // 时间戳和键码只留在内存；诊断不得记录用户按键或候选文本。
-    FCITX_INFO() << "青简来源诊断：" << nlohmann::json({
+    FCITX_INFO() << "panel key origin: " << nlohmann::json({
         {"verified_dispatch", origin.has_value()},
         {"frontend", origin ? origin->frontend : ""},
         {"sender", origin ? origin->sender : ""}, {"path", origin ? origin->path : ""},
@@ -28,7 +28,7 @@ inline void traceContext(const fcitx::InputContext *context, const char *event) 
     if (caps == fcitx::CapabilityFlags() || caps.testAny(fcitx::CapabilityFlag::PasswordOrSensitive) ||
         caps.test(fcitx::CapabilityFlag::Disable)) return;
     const auto &rect = context->cursorRect();
-    FCITX_INFO() << "青简上下文诊断：" << nlohmann::json({
+    FCITX_INFO() << "panel context: " << nlohmann::json({
         {"event", event}, {"frontend", context->frontend()}, {"program", context->program()},
         {"display", context->display()}, {"focus", context->hasFocus()},
         {"relative_rect", caps.test(fcitx::CapabilityFlag::RelativeRect)},

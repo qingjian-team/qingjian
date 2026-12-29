@@ -26,7 +26,7 @@ vm.runInContext(source, scope);
 const emitted = [];
 const surface = new scope.Surface((...event) => emitted.push(event), () => true);
 surface._pending = {token: 'current', width: 100, height: 80, raster: 2,
-    interactions: {regions: [[10, 10, 60, 20, 0], [10, 50, 60, 20, 2]], previous: false, next: true}};
+    interactions: {content: [10, 10, 80, 60], regions: [[10, 10, 60, 20, 0], [10, 50, 60, 20, 2]], previous: false, next: true}};
 assert(surface.show('current', {}));
 stage.paint();
 assert.equal(surface._actor.reactive, false);

@@ -4,7 +4,7 @@ order: 2
 description: "Installing Qingjian on Linux (and FreeBSD): deb / rpm system packages, AppImage, installing Fcitx5 / IBus / Fcitx4 from source, your first input, updating and uninstalling, and how it differs from the desktop versions."
 ---
 
-The Linux version of Qingjian runs as an input method in Fcitx5, IBus or Fcitx4, and candidates use the input method framework's own candidate panel. Pick the option that matches your distribution:
+The Linux version of Qingjian runs as an input method in Fcitx5, IBus or Fcitx4. Pick the option that matches your distribution:
 
 - **deb / rpm packages (recommended for Debian, Ubuntu and Fedora)**: installed via `apt` / `dnf`, bundling the background service, IBus front end, Fcitx5 add-on, Qingjian Settings app and dictionaries, with automatic startup at login; see "deb / rpm packages" below.
 - **AppImage (recommended for Arch and other recent distributions, or without administrator rights)**: a single file with the background service, Fcitx5 add-on, Qingjian Settings app and dictionaries, suitable for Debian 13, Ubuntu 25.04, Fedora 42, Arch and later, with automatic startup at login; see "AppImage" below.
@@ -64,6 +64,7 @@ First install Rust 1.100 or later and the packages needed to build. On Debian / 
 ```sh
 sudo apt install cmake g++ pkg-config python3 libssl-dev \
   libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev \
+  libxcb1-dev libxcb-render0-dev libxcb-randr0-dev \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
   fcitx5 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
 ```
@@ -128,7 +129,7 @@ Closing the terminal you started Qingjian from stops Qingjian; after your next l
 
 ## Differences from the desktop versions
 
-- **Candidate panel**: Fcitx's candidate panel is used and its look comes from the Fcitx theme, so Qingjian's themes, fonts, expanded horizontal layout and key hints don't apply. The panel shows only the first gloss, with part of speech and Japanese readings.
+- **Candidate panel**: under Fcitx5, Qingjian draws the candidate window itself, with its own themes and fonts, on X11, XWayland and GNOME 50 on Wayland (animations don't play). Other Wayland desktops, IBus and Fcitx4 use the framework's panel, whose look comes from the framework's theme and which shows only the first gloss, with part of speech and Japanese readings. On GNOME this needs the bundled extension: with deb / rpm, run `gnome-extensions enable qingjian@qingjian.local` once, then log out and back in. To go back to the framework's panel, change the renderer under Settings → Appearance. The expanded horizontal layout and key hints don't apply.
 - **Chinese/English mode**: each window keeps its own; new windows start in Chinese, or can be set to start in English, see [Chinese and English](../input/english-mode.md#Default-mode-and-per-app-memory). Fcitx5's left `Shift` hotkey needs to be turned off; see the same page.
 - **Tab**: goes to the app when you're not typing; while typing pinyin it accepts the sentence completion, or goes to the next page if there's none; among English candidates it picks the highlighted one.
 - **Digits**: when the current page has no matching candidate, the digit is appended to the pinyin, and `hao6` followed by Enter is output as typed.

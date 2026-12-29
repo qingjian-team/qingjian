@@ -148,15 +148,17 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     )?);
     out.push(group(ui, theme, &rows)?);
 
-    let animations = toggle(
-        ui,
-        page,
-        tr("appearance.animations"),
-        ("general", "animations"),
-        general.animations,
-    )?;
-    out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
-    out.push(group(ui, theme, &[animations])?);
+    if Feature::Animations.here() {
+        let animations = toggle(
+            ui,
+            page,
+            tr("appearance.animations"),
+            ("general", "animations"),
+            general.animations,
+        )?;
+        out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
+        out.push(group(ui, theme, &[animations])?);
+    }
     Ok(out)
 }
 

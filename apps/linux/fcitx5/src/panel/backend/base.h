@@ -10,8 +10,9 @@ class Backend {
 public:
     virtual ~Backend() = default;
     virtual fcitx::Rect bounds(const fcitx::Rect &cursor) = 0;
+    /// `content` 是内容区在位图里的矩形，按它对光标；投影可以伸出屏幕可用区。
     virtual bool present(const uint8_t *rgba, uint32_t width, uint32_t height,
-                         uint32_t stride, const fcitx::Rect &cursor) = 0;
+                         uint32_t stride, const fcitx::Rect &content, const fcitx::Rect &cursor) = 0;
     virtual void hide() = 0;
     virtual void drain() = 0;
     // 回调返回 false 表示已选词或翻页，丢弃同批旧帧事件。
