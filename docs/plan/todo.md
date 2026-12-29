@@ -43,7 +43,7 @@
   偏好设置里看 / 清个人释义表、导入词库时批量预填
 - [ ] 本地整句模型的结果偶尔赶不上空格（Linux，2026-10-16）：FreeBSD 端到端 Plasma · Firefox 的 `firefoxliulanqi`，修「只认最新请求」前 8 遍里 2 遍、修后 9 遍里 1 遍
   按空格时整句还没换上来（上屏「勠」）；同一台虚拟机里生成只要 100–136 ms，不是慢。要 Server 的调试日志才看得清时序，见下一条
-- [ ] Linux Server 的日志级别写死成 info（`main.rs` 的 `with_env_filter("info")`），配置里的 `log_level = "debug"` 不起作用
+- [x] Linux Server 的日志级别写死成 info：已改为可热重载 `EnvFilter`，支持 `RUST_LOG` 与配置 `[general] log_level` 热更新
 - [ ] 本地整句模型的同步 / 异步结果不完全一致（2026-10-16 用 docs/user 抽的 635 句量：首选一致 629、候选列表完全一致 582，差在第 2 位以后）；
   neural-rescoring.md 记的是 300 句逐句一致。修「只认最新请求的结果」前后都是这个数，不是它引入的；先查是缓存条件还是生成时机
 - [ ] 候选窗口里超长释义要截断（CEDICT 表时 你 那条能拉到整屏宽；LLM 表已短，仍要兜底）

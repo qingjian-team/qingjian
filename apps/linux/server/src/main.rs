@@ -21,19 +21,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     Config::write_template_if_missing(&config_path)?;
     let config = Config::load(&config_path)?;
-    std::fs::create_dir_all(paths::log_dir())?;
-    let appender = tracing_appender::rolling::RollingFileAppender::builder()
-        .rotation(tracing_appender::rolling::Rotation::DAILY)
-        .filename_prefix("server")
-        .filename_suffix("log")
-        .max_log_files(7)
-        .build(paths::log_dir())?;
-    let (writer, _guard) = tracing_appender::non_blocking(appender);
-    tracing_subscriber::fmt()
-        .with_env_filter("info")
-        .with_ansi(false)
-        .with_writer(writer)
-        .init();
+    let _guard = qingjian_linux_server::logging::init(&paths::log_dir(), config.general.log_level)?;
     let root = paths::resource_root().ok_or("product resources missing; set QINGJIAN_RESOURCES")?;
     let dictionary = std::env::var_os("QINGJIAN_DICT")
         .map(PathBuf::from)

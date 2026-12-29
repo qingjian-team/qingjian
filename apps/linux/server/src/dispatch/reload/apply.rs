@@ -105,6 +105,7 @@ impl Router {
         self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
         self.engine.set_mode_keys(config.shortcut.mode);
+        crate::logging::set_level(config.general.log_level);
         self.engine.set_blocked_words(config.blocked_words.clone());
         if let Err(error) = self
             .engine
