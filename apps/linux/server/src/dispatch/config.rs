@@ -142,7 +142,9 @@ impl From<&Config> for RouterConfig {
             cloud_enabled: config.predict.enabled,
             predict: config.shortcut.predict,
             pick_char: config.shortcut.pick_char_key(config.general.page_keys()),
-            commit_keys: config.shortcut.commit_keys(),
+            commit_keys: config
+                .shortcut
+                .commit_keys_for(config.general.page_keys(), None),
             quick_select: config.shortcut.quick_select_keys(),
             separator_key: config.shortcut.separator_key(),
             layout: config.general.layout,

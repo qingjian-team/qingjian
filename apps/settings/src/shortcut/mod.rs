@@ -1,7 +1,9 @@
 //! 录快捷键：哪几项能录、按下的键能不能用（缺修饰键、跟别的撞了），以及各平台给人看的写法。
 
 use bamboo_slip::{KeyCode, KeyPress};
-use qingjian_platform::{CommitKey, Config, KeyCombo, Modifiers, QuickSelectKeys, ShortcutConfig};
+use qingjian_platform::{
+    CommitKey, CommitKeySet, Config, KeyCombo, Modifiers, QuickSelectKeys, ShortcutConfig,
+};
 
 use crate::i18n::{tr, tr_args};
 use crate::support::Feature;
@@ -211,11 +213,11 @@ impl Shortcut {
         }
     }
 
-    /// 两个上屏键现在的值；别的项是 `None`。
-    fn commit_key(self, config: &Config) -> Option<CommitKey> {
+    /// 两组上屏键现在的值；别的项是 `None`。
+    fn commit_keys(self, config: &Config) -> Option<&CommitKeySet> {
         match self {
-            Self::CommitCandidate => Some(config.shortcut.commit_candidate),
-            Self::CommitRaw => Some(config.shortcut.commit_raw),
+            Self::CommitCandidate => Some(&config.shortcut.commit_candidate),
+            Self::CommitRaw => Some(&config.shortcut.commit_raw),
             _ => None,
         }
     }
@@ -233,9 +235,14 @@ impl Shortcut {
                 if !qingjian_core::is_valid_aux_code_key(key, config.general.page_keys()) {
                     return Err(tr_args("shortcut.bad_trigger", &[("key", &key)]));
                 }
-                if let Some(other) = [Self::CommitCandidate, Self::CommitRaw]
-                    .into_iter()
-                    .find(|other| other.commit_key(config) == Some(CommitKey::Symbol(key)))
+                if let Some(other) =
+                    [Self::CommitCandidate, Self::CommitRaw]
+                        .into_iter()
+                        .find(|other| {
+                            other
+                                .commit_keys(config)
+                                .is_some_and(|keys| keys.contains(CommitKey::Symbol(key)))
+                        })
                 {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
@@ -278,9 +285,14 @@ impl Shortcut {
                         return Err(tr_args("shortcut.is_aux_key", &[("key", &key)]));
                     }
                 }
-                if let Some(other) = [Self::CommitCandidate, Self::CommitRaw]
-                    .into_iter()
-                    .find(|other| other.commit_key(config) == Some(CommitKey::Symbol(key)))
+                if let Some(other) =
+                    [Self::CommitCandidate, Self::CommitRaw]
+                        .into_iter()
+                        .find(|other| {
+                            other
+                                .commit_keys(config)
+                                .is_some_and(|keys| keys.contains(CommitKey::Symbol(key)))
+                        })
                 {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
@@ -343,7 +355,10 @@ impl Shortcut {
                 } else {
                     Self::CommitCandidate
                 };
-                if other.commit_key(config) == Some(key) {
+                if other
+                    .commit_keys(config)
+                    .is_some_and(|keys| keys.contains(key))
+                {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
                 Ok(key.key_string())

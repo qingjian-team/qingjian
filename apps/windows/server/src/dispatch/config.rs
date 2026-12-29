@@ -320,7 +320,16 @@ impl From<&Config> for RouterConfig {
             translate_panel: config.shortcut.translate_panel,
             predict: config.shortcut.predict,
             pronounce: config.shortcut.pronounce,
-            commit_keys: config.shortcut.commit_keys(),
+            commit_keys: config.shortcut.commit_keys_for(
+                config.general.page_keys(),
+                config
+                    .aux_code
+                    .enabled
+                    .then(|| match config.general.aux_code_mode() {
+                        qingjian_core::AuxCodeMode::Trigger => config.general.aux_code_key(),
+                        qingjian_core::AuxCodeMode::Direct => config.general.aux_code_gather_key(),
+                    }),
+            ),
             quick_select: config.shortcut.quick_select_keys(),
             separator_key: config.shortcut.separator_key(),
             toggle_traditional: config

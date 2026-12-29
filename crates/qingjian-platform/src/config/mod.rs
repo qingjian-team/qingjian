@@ -70,7 +70,7 @@ pub use clipboard::{
     CLIPBOARD_HISTORY_LIMITS, ClipboardConfig, ClipboardEdge, DEFAULT_CLIPBOARD_EXCLUDED_APPS,
 };
 pub use code_rules::CodeRules;
-pub use commit_key::{CommitKey, CommitKeys, CommitRoute};
+pub use commit_key::{CommitKey, CommitKeySet, CommitKeys, CommitRoute};
 pub use dictionaries::{DEFAULT_DOMAINS, DictionariesConfig};
 pub use emoji_count::EmojiCount;
 pub use font_size::FontSize;
