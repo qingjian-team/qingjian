@@ -383,3 +383,35 @@ fn snapshot_dir() -> PathBuf {
         .join("tests/snapshots")
         .join(std::env::consts::OS)
 }
+
+#[test]
+fn reversed_highlight_stays_inside_a_shorter_window() {
+    let Ok(library) = FontLibrary::system(LOCALE) else {
+        eprintln!("没有系统字体，跳过高亮过渡测试");
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    renderer.set_background_raster(false);
+    let theme = Theme::light();
+    let mut frame = scenes::nihao();
+    frame.reversed = true;
+    frame.highlighted = Some(0);
+    let now = Instant::now();
+    renderer
+        .render_at(&frame, Layout::Vertical, &theme, 2.0, now)
+        .unwrap();
+    frame.rows.truncate(2);
+    let short = renderer
+        .render_at(&frame, Layout::Vertical, &theme, 2.0, now)
+        .unwrap();
+    let expected = still(&mut renderer, &frame, Layout::Vertical, &theme, 2.0);
+    assert!(
+        short.pixmap == expected.pixmap,
+        "缩窗首帧的高亮应直接落在新的底行"
+    );
+    frame.highlighted = Some(1);
+    let moved = renderer
+        .render(&frame, Layout::Vertical, &theme, 2.0)
+        .unwrap();
+    assert!(moved.next_frame.is_some(), "同高度的倒排换行仍应有过渡");
+}

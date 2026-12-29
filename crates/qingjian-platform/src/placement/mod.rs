@@ -6,7 +6,7 @@ mod key_hint;
 mod pointer;
 mod rect;
 
-pub use caret::{CaretGaps, CaretPlacement, beside_caret};
+pub use caret::{CaretGaps, CaretPlacement, beside_caret, beside_caret_with_preference};
 pub use key_hint::{KEY_HINT_GAP, KeyHintSide, beside_candidates};
 pub use pointer::at_pointer;
 pub use rect::Rect;

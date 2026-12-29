@@ -13,14 +13,19 @@ pub(super) use notice::Notice;
 pub use translation_job::TranslationJob;
 
 use super::cloud::cloud_candidate;
-use super::*;
+use super::{Host, Session};
+use crate::candidates::{Frame, Preedit, Row};
+use objc2::MainThreadMarker;
+use objc2_foundation::NSRect;
 use qingjian_core::TraditionalVariant;
 use qingjian_core::candidate::arrows::Focus;
+use qingjian_core::{Candidate, CandidateKind, Cell};
 use qingjian_platform::candidate_menu::{
     self, CandidateAction, IndependentActionOutcome, IndependentInputContext,
 };
 use qingjian_platform::glyph_locale::TypedText;
 use qingjian_platform::input_indicator::input_indicator;
+use qingjian_platform::{HighlightKeys, LayoutMode};
 
 /// 右键菜单一项做完：给用户看的一句话，以及「只上屏某个字」时要上屏的那个单字候选。
 pub struct CandidateActionDone {
@@ -348,7 +353,8 @@ impl Host {
             keep_annotation_line: self.engine.learning_language()
                 != qingjian_core::Language::Chinese,
         };
-        self.window.show(frame, self.anchor);
+        self.window
+            .show(frame, self.anchor, self.session.preedit.is_some());
     }
 
     /// 给候选窗口主题显示的输入状态：中英跟菜单栏一致（Caps Lock 或单击 Shift），其余看配置；英文模式标点是半角。

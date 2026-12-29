@@ -8,7 +8,7 @@ use objc2_app_kit::{
     NSWindowLevel, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use qingjian_platform::placement::{CaretGaps, beside_caret};
+use qingjian_platform::placement::{CaretGaps, beside_caret_with_preference};
 use qingjian_platform::{Appearance, CandidateRenderer, LayoutMode};
 
 use super::backdrop::Backdrop;
@@ -68,6 +68,9 @@ pub struct CandidateWindow {
     /// 这一段（候选窗从显示到收起）用过的光标行：应用中途给不出光标时沿用它，不追着鼠标走（#167）。
     last_anchor: Option<NSRect>,
 
+    /// 本次组句的窗口是否在光标上方，与竖排倒序开关无关。
+    prefer_above: bool,
+
     /// 竖排窗口在光标上方时倒着排（配置 `[general] vertical_reverse_above`）。
     reverse_above: bool,
 
@@ -91,17 +94,22 @@ impl CandidateWindow {
             level: POPUP_MENU_LEVEL,
             key_hint: KeyHintPanel::new(mtm),
             last_anchor: None,
+            prefer_above: false,
             reverse_above: false,
             reversed: false,
             mtm,
         }
     }
 
-    /// 显示一帧。`anchor` 是光标行的屏幕矩形，窗口贴在它下方，放不下就放上方。
-    pub fn show(&mut self, mut frame: Frame, anchor: NSRect) {
+    /// 显示一帧。`anchor` 是光标行的屏幕矩形，组句中优先沿用上一帧所在的一侧。
+    pub fn show(&mut self, mut frame: Frame, anchor: NSRect, composing: bool) {
+        if !composing {
+            self.reset_placement_preference();
+        }
         self.view.close_menu();
         if frame.is_empty() {
-            self.hide();
+            // 拼音只在行内显示时，无候选的空帧不代表组句结束。
+            self.hide_panel();
             return;
         }
         let anchor = self.steady_anchor(anchor);
@@ -116,6 +124,7 @@ impl CandidateWindow {
         frame.reversed = guess;
         let mut bounds = self.view.set_frame(&frame);
         let (content, above) = self.place(bounds.content.size, anchor);
+        self.prefer_above = composing && above;
         let reversed = should_reverse_above(
             self.reverse_above,
             self.view.layout(),
@@ -151,13 +160,17 @@ impl CandidateWindow {
             None => self.key_hint.hide(),
         }
         if !self.panel.isVisible() {
-            tracing::warn!(?anchor, ?origin, "候选窗口 orderFront 之后仍不可见");
+            tracing::warn!(
+                ?anchor,
+                ?origin,
+                "candidate window still hidden after orderFront"
+            );
         } else {
             tracing::debug!(
                 ?anchor,
                 ?origin,
                 on_active_space = self.panel.isOnActiveSpace(),
-                "候选窗口已显示"
+                "candidate window shown"
             );
         }
     }
@@ -170,7 +183,17 @@ impl CandidateWindow {
         self.panel.setIgnoresMouseEvents(false);
     }
 
+    /// 结束这一段的位置偏好，不打断窗口显示。
+    pub fn reset_placement_preference(&mut self) {
+        self.prefer_above = false;
+    }
+
     pub fn hide(&mut self) {
+        self.reset_placement_preference();
+        self.hide_panel();
+    }
+
+    fn hide_panel(&mut self) {
         self.last_anchor = None;
         self.reversed = false;
         self.view.close_menu();
@@ -315,7 +338,7 @@ impl CandidateWindow {
         self.view.theme().max_rows
     }
 
-    /// 内容区左下角坐标与是否落在了光标上方：贴在光标行下方；下方放不下放上方；不出光标所在的那块屏幕。
+    /// 内容区左下角坐标与是否落在了光标上方：不出光标所在的那块屏幕。
     /// 光标矩形是零或落在所有屏幕之外（应用不支持、或给的是胡话）时以鼠标位置为准，至少落在用户看着的屏幕上。
     fn place(&self, size: NSSize, anchor: NSRect) -> (NSPoint, bool) {
         let (anchor, screen) = self.caret(anchor);
@@ -323,11 +346,12 @@ impl CandidateWindow {
             below: CARET_GAP,
             above: CARET_GAP,
         };
-        let placed = beside_caret(
+        let placed = beside_caret_with_preference(
             from_ns(anchor),
             (size.width, size.height),
             gaps,
             from_ns(screen),
+            self.prefer_above,
         );
         (to_ns(placed.rect).origin, placed.above)
     }
