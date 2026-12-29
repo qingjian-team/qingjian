@@ -181,3 +181,49 @@ fn empty_code_is_discarded_on_space_and_punctuation() {
         Some("，")
     );
 }
+
+#[test]
+fn mixed_show_code_and_z_lookup_enable_frame_code_display() {
+    let mut router = router(5);
+    let mut scheme = CodeScheme::new(
+        "wubi",
+        CodeTable::parse("开\tgak\t10\n发\tntcy\t10\n你\twqiy\t10\n").unwrap(),
+    );
+    scheme.wubi_phrases = true;
+    router.engine.set_code_scheme(Some(scheme));
+    router.engine.set_phonetic(true);
+    let modifiers = KeyModifiers::default();
+
+    // 默认关闭 show_code：帧上不显示编码
+    compose(&mut router, "ni", modifiers);
+    assert!(!router.current_frame().aux_code_show);
+
+    // 打开 show_code：混输打拼音时帧上放行编码并带上五笔码
+    key(&mut router, 27, None, modifiers);
+    router.engine.set_code_show(true);
+    compose(&mut router, "ni", modifiers);
+    let frame = router.current_frame();
+    assert!(frame.aux_code_show);
+    let ni = frame
+        .candidates
+        .items
+        .iter()
+        .find(|candidate| candidate.text == "你")
+        .expect("mixed pinyin should produce 你");
+    assert_eq!(ni.aux_code.as_deref(), Some("wqiy"));
+
+    // 关闭 show_code、切纯五笔用 z 反查：同样放行编码显示
+    key(&mut router, 27, None, modifiers);
+    router.engine.set_code_show(false);
+    router.engine.set_phonetic(false);
+    compose(&mut router, "zni", modifiers);
+    let frame = router.current_frame();
+    assert!(frame.aux_code_show);
+    let ni = frame
+        .candidates
+        .items
+        .iter()
+        .find(|candidate| candidate.text == "你")
+        .expect("z lookup should produce 你");
+    assert_eq!(ni.aux_code.as_deref(), Some("wqiy"));
+}

@@ -70,6 +70,16 @@ fn candidate_labels(frame: &Frame) -> Vec<String> {
         .iter()
         .map(|candidate| {
             let mut label = candidate.display_text().into_owned();
+            if frame.aux_code_show
+                && let Some(code) = candidate
+                    .aux_code
+                    .as_deref()
+                    .filter(|code| !code.is_empty())
+            {
+                label.push('[');
+                label.push_str(code);
+                label.push(']');
+            }
             if let Some(reading) = &candidate.reading {
                 label.push_str("  ");
                 label.push_str(reading);
@@ -237,5 +247,20 @@ mod tests {
         }];
         let view = View::from_frame(&frame_with(vec![c]));
         assert_eq!(view.candidates, vec!["藤蔓(wàn)"]);
+    }
+
+    #[test]
+    fn code_hint_follows_frame_aux_code_show() {
+        let mut c = candidate("中国");
+        c.aux_code = Some("khlg".to_owned());
+        let hidden = View::from_frame(&frame_with(vec![c.clone()]));
+        assert_eq!(hidden.candidates, vec!["中国"]);
+
+        let frame = Frame {
+            aux_code_show: true,
+            ..frame_with(vec![c])
+        };
+        let shown = View::from_frame(&frame);
+        assert_eq!(shown.candidates, vec!["中国[khlg]"]);
     }
 }

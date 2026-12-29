@@ -4,7 +4,7 @@
 use qingjian_core::{Candidate, CandidateKind};
 use qingjian_render::{Row, Tone};
 
-/// `position` 是页内下标（从 0 起）。`show_code` 是 `[general] aux_code_show`：
+/// `position` 是页内下标（从 0 起）。`show_code` 是帧下发的 `aux_code_show`（来自 `Engine::shows_candidate_code`）：
 /// 打开且候选带码时，码用方括号括起来紧跟在候选词后面（`鹤[rbm]`），不进 annotation。
 /// `show_pos` 是 `[general] translation_pos`：关掉时译词保留、词性段（v. / n. / adj.）不画。
 /// `english_reading_ipa` 是 `[general] show_english_pronunciation`：英文候选的 `reading` 是音标

@@ -70,6 +70,20 @@ impl Engine {
         scope.len() >= scheme.code_length && self.code_hits(scope, 1).is_empty()
     }
 
+    /// 候选窗要不要把 [`crate::Candidate::aux_code`] 画出来。
+    ///
+    /// - 引导键辅码态里只看 `[general] aux_code_show`（关着时筛码仍不把辅码画到候选旁）；
+    /// - 其余状态里，开了 `[general] aux_code_show`、当前形码方案开了 `[code.<id>] show_code`，
+    ///   或纯 86 五笔正在用 `z` 临时拼音反查，都显示。
+    pub fn shows_candidate_code(&self) -> bool {
+        if self.in_aux() {
+            return self.aux_show;
+        }
+        self.aux_show
+            || self.code.as_ref().is_some_and(|scheme| scheme.show_code)
+            || self.wubi_temp_pinyin(self.composition.scope()).is_some()
+    }
+
     /// 纯 86 五笔下以 `z` 引出的临时拼音反查（`zhao` → 查拼音 `hao` 并标注五笔编码，#355）。
     /// 86 五笔码表不含 `z` 开头的编码，仅在纯形码且 `z` 后还有拼音字母时启用。
     pub(in crate::engine) fn wubi_temp_pinyin<'a>(&self, keys: &'a str) -> Option<&'a str> {

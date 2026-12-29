@@ -47,7 +47,7 @@ pub struct Row {
 
 impl Row {
     /// `show_pos` 是 `[general] translation_pos`：关掉时译词保留、词性段（v. / n. / adj.）不画；
-    /// `show_code` 是 `[general] aux_code_show`。
+    /// `show_code` 是 `Engine::shows_candidate_code`（涵盖辅码显示、形码候选显示编码与纯五笔 `z` 反查）。
     /// `english_reading_ipa` 是 `[general] show_english_pronunciation`：英文候选的 `reading` 是音标
     /// （`/ˈkɑrɡoʊ/`）而不是问字模式的带调拼音，用淡色画，免得跟后面同色的译文混在一起。
     pub fn from_candidate(

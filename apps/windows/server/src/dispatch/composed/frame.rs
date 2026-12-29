@@ -153,7 +153,7 @@ impl Router {
                 columns: 0,
                 column_ems: Vec::new(),
                 appearance: self.config.appearance,
-                aux_code_show: self.config.aux_code_show,
+                aux_code_show: self.engine.shows_candidate_code(),
                 translation_pos: self.config.translation_pos,
                 english_reading_ipa: self.config.show_english_pronunciation,
                 sentence: None,
@@ -257,7 +257,7 @@ impl Router {
                         Vec::new()
                     },
                     appearance: self.config.appearance,
-                    aux_code_show: self.config.aux_code_show,
+                    aux_code_show: self.engine.shows_candidate_code(),
                     translation_pos: self.config.translation_pos,
                     english_reading_ipa: self.config.show_english_pronunciation,
                     sentence: self.sentence.clone(),

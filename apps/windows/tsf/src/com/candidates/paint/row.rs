@@ -1,7 +1,7 @@
 //! 候选窗口的一行：[`Candidate`] → [`Row`]（序号、候选词、注记片段），规则与 Server 的 GDI 画法一致。
 //!
 //! 这里不借用 Server 的类型：TSF DLL 被加载进每个应用进程，多链一个 crate 就多一份体积，
-//! 这一层自己算一遍（规则与 `apps/windows/server/src/ui/candidates/row.rs` 相同）。
+//! 这一层自己算一遍（规则与 `crates/qingjian-candidate-row` 相同）。
 
 use qingjian_core::{Candidate, CandidateKind};
 
@@ -42,7 +42,7 @@ pub(crate) struct Row {
 
     pub(crate) text: String,
 
-    /// 辅码，`[general] aux_code_show` 打开且候选带码时是 `[rbm]` 这种形状。
+    /// 编码提示，`aux_code_show` 打开且候选带码时是 `[rbm]` 这种形状。
     pub(crate) code: Option<String>,
 
     /// 候选词右侧的注记（读音、词性 + 译文、音标）。
@@ -52,9 +52,9 @@ pub(crate) struct Row {
     pub(crate) cloud: bool,
 }
 
-/// `position` 是页内下标（从 0 起）。`show_code` 是 `[general] aux_code_show`；
+/// `position` 是页内下标（从 0 起）。`show_code` 是帧下发的 `aux_code_show`（来自 `Engine::shows_candidate_code`）；
 /// `show_pos` 是 `[general] translation_pos`；`english_reading_ipa` 是 `[general] show_english_pronunciation`。
-/// 规则与 Server 侧 [`from_candidate`](../../../../server/src/ui/candidates/row.rs) 一致。
+/// 规则与 Server 侧 `qingjian-candidate-row` 的 `from_candidate` 一致。
 pub(crate) fn from_candidate(
     position: usize,
     candidate: &Candidate,

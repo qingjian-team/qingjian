@@ -234,7 +234,7 @@ Linux 在 `apps/linux/server/src/protocol/` 另有一套 JSON 消息，候选连
 这几处重复都已经开始分叉，是下一步收口的对象：
 
 1. **候选 → 行。** macOS `apps/macos/src/candidates/row.rs`（自己的 `Row` / `Tone`，再经 `bitmap/convert.rs` 转成渲染器的类型）、
-   Windows `apps/windows/server/src/ui/candidates/row.rs`（直接产渲染器的 `Row`）、Linux `apps/linux/fcitx5/src/qingjian.cpp`（C++ 拼 comment）。
+   Windows `crates/qingjian-candidate-row`（直接产渲染器的 `Row`）、Linux `apps/linux/fcitx5/src/qingjian.cpp`（C++ 拼 comment）。
    现状：Windows 在行里显示辅码而 macOS 没有（macOS 也还没接辅码），macOS 把自定义短语截成 60 字预览而 Windows 不截，
    云端标记 macOS 在 `host/presenting` 里另设、Windows 在转换时就设，Linux 只取第一条义项。
    收口方向：`from_candidate` 写一份放进共享 crate，macOS 删掉自己的 `Frame` / `Row` 直接用 `qingjian_render` 的（`convert.rs` 文件头已经这么写）。
