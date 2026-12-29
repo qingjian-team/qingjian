@@ -55,10 +55,10 @@ impl QingjianInputController {
     fn restore_marked(&self, client: TextClient<'_>) {
         let marked = host::with(|h| {
             let text = h.engine.composition().text().to_owned();
-            (text, h.preedit_mode.inline())
+            (text, h.preedit_mode.inline(), h.uses_hidden_marked_text())
         });
-        if let Some((text, inline)) = marked {
-            if text.is_empty() {
+        if let Some((text, inline, hidden_placeholder)) = marked {
+            if text.is_empty() || (!inline && !hidden_placeholder) {
                 client.set_marked_text("", 0);
             } else if inline {
                 client.set_marked_text(&text, text.chars().count());
