@@ -75,6 +75,80 @@ fn backspace_inside_the_remaining_pinyin_deletes_a_letter() {
     assert_eq!(engine.composition().text(), "kixian", "删掉光标前那个 a");
 }
 
+/// 拼音删空时已选的词不能留在看不见的地方：删音节与向后删撤回最后一次选择，接着组句。
+#[test]
+fn emptying_the_pinyin_reopens_the_last_selection() {
+    let mut engine = engine().with_learner(Box::new(CountingLearner(HashMap::new())));
+    engine.set_input("kaikaixian");
+    pick(&mut engine, "开");
+    pick(&mut engine, "开");
+    assert!(engine.delete_syllable_backward());
+    assert_eq!(engine.held_text(), "开");
+    assert_eq!(engine.composition().text(), "kai");
+    assert_eq!(engine.composition().cursor(), 3);
+    assert_eq!(engine.query().unwrap().marked_text(), "开kai");
+    // 接着删：先撤回前一次，再删到真正空
+    assert!(engine.delete_syllable_backward());
+    assert_eq!(engine.held_text(), "");
+    assert_eq!(engine.composition().text(), "kai");
+    assert!(engine.delete_syllable_backward());
+    assert!(engine.composition().is_empty());
+
+    engine.set_input("kaifaxian");
+    pick(&mut engine, "开发");
+    engine.move_cursor_home();
+    for _ in 0..4 {
+        assert!(engine.delete_forward());
+    }
+    assert_eq!(engine.held_text(), "");
+    assert_eq!(engine.composition().text(), "kaifa");
+}
+
+/// 还剩拼音时删音节不动已选的词。
+#[test]
+fn deleting_a_syllable_keeps_the_selection_while_pinyin_remains() {
+    let mut engine = engine();
+    engine.set_input("kaikaixian");
+    pick(&mut engine, "开");
+    assert!(engine.delete_syllable_backward());
+    assert_eq!(engine.held_text(), "开");
+    assert_eq!(engine.composition().text(), "kai");
+}
+
+/// 删到开头：已选的词在光标前面，一起删掉并退回学习；光标后的拼音留着。
+#[test]
+fn deleting_to_the_start_drops_the_selection_and_its_learning() {
+    let mut engine = engine().with_learner(Box::new(CountingLearner(HashMap::new())));
+    engine.set_input("kaifaxian");
+    pick(&mut engine, "开发");
+    assert_eq!(engine.learner().weight("开发"), 1);
+    assert!(engine.delete_to_start());
+    assert_eq!(engine.held_text(), "");
+    assert!(engine.composition().is_empty());
+    assert_eq!(engine.learner().weight("开发"), 0);
+
+    engine.set_input("kaifaxian");
+    pick(&mut engine, "开发");
+    engine.move_cursor_home();
+    assert!(engine.delete_to_start());
+    assert_eq!(engine.held_text(), "");
+    assert_eq!(engine.composition().text(), "xian");
+    assert!(!engine.delete_to_start());
+}
+
+/// 撤回选择时辅码一起清掉：码段是给删掉的那段拼音敲的。
+#[test]
+fn reopening_a_selection_leaves_aux_mode() {
+    let mut engine = engine();
+    engine.set_input("kaifaxian");
+    pick(&mut engine, "开发");
+    engine.enter_aux();
+    assert!(engine.in_aux());
+    assert!(engine.delete_syllable_backward());
+    assert_eq!(engine.composition().text(), "kaifa");
+    assert!(!engine.in_aux());
+}
+
 #[test]
 fn undone_selection_retracts_its_learning_when_another_word_is_chosen() {
     let mut engine = engine().with_learner(Box::new(CountingLearner(HashMap::new())));

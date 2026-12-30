@@ -33,8 +33,8 @@ Windows 与 Linux 的中 / 英切换键还可以选单击 `Ctrl` 或 `Ctrl + Alt
 | 将敲的字母原样上屏（Windows、Linux 可在设置中改） | `Enter`；可开启「回车优先上屏译词」 | `Enter` | `Enter` |
 | 删除光标前一个字母（分几次选词时先撤回最后一次选择） | `Backspace` | `Backspace` | `Backspace` |
 | 删除光标后一个字母 | `Delete` | — | `Delete` |
-| 删除光标前一个音节 | `⌥ + Backspace` | `Ctrl + Backspace` | — |
-| 删除光标前全部拼音 | `⌘ + Backspace` | — | — |
+| 删除光标前一个音节（拼音删空时撤回最后一次选择） | `⌥ + Backspace` | `Ctrl + Backspace` | — |
+| 删除光标前全部拼音和已选的词 | `⌘ + Backspace` | — | — |
 | 按住 `Backspace` 删光拼音后先停住，不接着删前面已经打好的字；松手再按才删 | 支持 | 支持 | — |
 | 清空 | `Esc` | `Esc` | `Esc` |
 | 候选只列单字（再按一次恢复，上屏后自动恢复；可在设置中改或关） | — | `Ctrl + D` | — |

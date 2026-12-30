@@ -98,6 +98,11 @@ impl InputSession {
         removed
     }
 
+    /// 同一段拼音里前面选好、还没上屏的词。
+    pub fn held_text(&self) -> String {
+        self.engine.held_text()
+    }
+
     /// 当前组句中光标前的原始输入串（用于拖删记账与右滑逐格放回）。
     pub fn raw_before_cursor(&self) -> String {
         if let Some(kana) = &self.kana {

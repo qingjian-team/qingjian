@@ -1,5 +1,5 @@
 //! 分几次选完一段拼音时，前面选好的词先留在组句里不上屏：显示在拼音前面，整段选完或回车时一起交给应用；
-//! 退格先撤回最后一次选择，把那段拼音接回来重选，全部撤回后才删字母。
+//! 退格先撤回最后一次选择，把那段拼音接回来重选，全部撤回后才删字母；别的删法把拼音删空时同样撤回最后一次选择。
 
 mod next_word;
 mod selection;
@@ -63,6 +63,14 @@ impl Engine {
         }
         self.chain.retract_buffer_word();
         true
+    }
+
+    /// 拼音删空而前面还有选好的词：没有拼音就没有候选，词会看不见，所以撤回最后一次选择接着组句。
+    /// 辅码是给删掉的那段拼音敲的，一起清掉。
+    pub(super) fn reopen_held_when_emptied(&mut self) {
+        if self.composition.is_empty() && self.undo_selection() {
+            self.aux_code = None;
+        }
     }
 
     /// 取消整段组句时，尚未上屏的选择也不该留下词频学习。
