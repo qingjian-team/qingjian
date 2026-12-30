@@ -39,7 +39,10 @@ const MULTILINE_PADDING: f32 = 6.0;
 /// 多行框里一段连着的 ASCII 最多几个字符一个折行单位：网址这类没有空格的长串也能折开。
 const MAX_WORD: usize = 16;
 
-pub struct TextField<'a> {
+/// 右键时按指针位置给使用方的菜单消息。
+type ContextMenu<M> = Box<dyn Fn((f32, f32)) -> M>;
+
+pub struct TextField<'a, M> {
     edit: &'a TextEdit,
 
     placeholder: &'a str,
@@ -73,9 +76,12 @@ pub struct TextField<'a> {
     autofocus: Option<u64>,
 
     blur_scope: Option<Key>,
+
+    /// 右键按下时交给使用方打开菜单（指针在根坐标里的位置）；`None` 不响应右键。
+    context_menu: Option<ContextMenu<M>>,
 }
 
-impl<'a> TextField<'a> {
+impl<'a, M: Clone + 'static> TextField<'a, M> {
     pub fn new(edit: &'a TextEdit) -> Self {
         Self {
             edit,
@@ -91,6 +97,7 @@ impl<'a> TextField<'a> {
             disabled: false,
             autofocus: None,
             blur_scope: None,
+            context_menu: None,
         }
     }
 
@@ -191,9 +198,18 @@ impl<'a> TextField<'a> {
         Self { disabled, ..self }
     }
 
+    /// 右键点进输入框时产出一个消息，使用方拿指针位置弹出菜单；`None` 时没有右键行为。
+    pub fn context_menu(self, handler: impl Fn((f32, f32)) -> M + 'static) -> Self {
+        let handler: ContextMenu<M> = Box::new(handler);
+        Self {
+            context_menu: Some(handler),
+            ..self
+        }
+    }
+
     /// `on_edit` 收每次编辑；回车（单行时）与失去焦点产出 `on_commit`（使用方此时保存，不需要时给 `None`）；
     /// 有 `on_cancel` 时 Esc 产出它（使用方把编辑状态换回保存的值），没有时 Esc 照常往上冒。
-    pub fn build<M: Clone + 'static>(
+    pub fn build(
         self,
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
@@ -211,8 +227,8 @@ impl<'a> TextField<'a> {
     }
 
     /// 同 [`Self::build`]，回车与失去焦点分开给。
-    pub fn build_with<M: Clone + 'static>(
-        self,
+    pub fn build_with(
+        mut self,
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
         local: impl Hash,
@@ -220,6 +236,7 @@ impl<'a> TextField<'a> {
         actions: FieldActions<M>,
     ) -> Result<NodeId, RenderError> {
         let key = ui.key(local);
+        let context_menu = self.context_menu.take();
         let state = ui.state(key);
         let colors = &theme.colors;
         let focused = state.focused && !self.disabled;
@@ -293,7 +310,13 @@ impl<'a> TextField<'a> {
         if !self.disabled {
             let on_edit = on_edit.clone();
             let end = self.edit.text().len();
-            interact = interact.on_drag(move |_| Some(on_edit(Edit::Caret(end))));
+            interact = interact.on_drag_over(move |drag| {
+                Some(on_edit(if drag.started {
+                    Edit::Caret(end)
+                } else {
+                    Edit::SelectTo(end)
+                }))
+            });
         }
         ui.interact(view, key.child("view"), interact);
         let line_height = self.style(theme, colors.text).line_height;
@@ -497,6 +520,9 @@ impl<'a> TextField<'a> {
         if let Some(scope) = self.blur_scope {
             interact = interact.blur_scope(scope);
         }
+        if let Some(handler) = context_menu {
+            interact = interact.on_secondary(handler);
+        }
         ui.interact(node, key, interact);
         Ok(node)
     }
@@ -506,7 +532,7 @@ impl<'a> TextField<'a> {
     }
 
     /// 正文各行，排法在 [`TextFlow`]；光标登记成 `key` 下的 `caret`（限高时按它挪内容），单位与行尾接点击。
-    fn lines<M: Clone + 'static>(
+    fn lines(
         &self,
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
@@ -548,10 +574,13 @@ impl<'a> TextField<'a> {
                     ui.interact(
                         node,
                         key.child(("at", bounds[0])),
-                        Interact::new().on_drag(move |fraction| {
-                            Some(on_edit(Edit::Caret(FlowTarget::caret_at(
-                                &bounds, fraction,
-                            ))))
+                        Interact::new().on_drag_over(move |drag| {
+                            let at = FlowTarget::caret_at(&bounds, drag.fraction);
+                            Some(on_edit(if drag.started {
+                                Edit::Caret(at)
+                            } else {
+                                Edit::SelectTo(at)
+                            }))
                         }),
                     );
                 }
@@ -561,7 +590,13 @@ impl<'a> TextField<'a> {
                     ui.interact(
                         node,
                         key.child(("line-end", start)),
-                        Interact::new().on_drag(move |_| Some(on_edit(Edit::Caret(end)))),
+                        Interact::new().on_drag_over(move |drag| {
+                            Some(on_edit(if drag.started {
+                                Edit::Caret(end)
+                            } else {
+                                Edit::SelectTo(end)
+                            }))
+                        }),
                     );
                 }
             }

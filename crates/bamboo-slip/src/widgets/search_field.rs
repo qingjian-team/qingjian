@@ -11,7 +11,10 @@ use crate::error::RenderError;
 use crate::scene::Icon;
 use crate::ui::Ui;
 
-pub struct SearchField<'a> {
+/// 右键时按指针位置给使用方的菜单消息。
+type ContextMenu<M> = Box<dyn Fn((f32, f32)) -> M>;
+
+pub struct SearchField<'a, M> {
     edit: &'a TextEdit,
 
     placeholder: &'a str,
@@ -21,9 +24,12 @@ pub struct SearchField<'a> {
     pill: bool,
 
     autofocus: bool,
+
+    /// 右键按下时交给使用方打开菜单（指针在根坐标里的位置）；`None` 不响应右键。
+    context_menu: Option<ContextMenu<M>>,
 }
 
-impl<'a> SearchField<'a> {
+impl<'a, M: Clone + 'static> SearchField<'a, M> {
     pub fn new(edit: &'a TextEdit) -> Self {
         Self {
             edit,
@@ -31,6 +37,7 @@ impl<'a> SearchField<'a> {
             icon: None,
             pill: false,
             autofocus: false,
+            context_menu: None,
         }
     }
 
@@ -61,8 +68,17 @@ impl<'a> SearchField<'a> {
         }
     }
 
+    /// 右键点搜索框时产出一个消息，使用方拿指针位置弹出菜单；`None` 时没有右键行为。
+    pub fn context_menu(self, handler: impl Fn((f32, f32)) -> M + 'static) -> Self {
+        let handler: ContextMenu<M> = Box::new(handler);
+        Self {
+            context_menu: Some(handler),
+            ..self
+        }
+    }
+
     /// 参数同 [`TextField::build`]：回车产出 `on_commit`（跳到第一条结果这类），Esc 产出 `on_cancel`（清空）。
-    pub fn build<M: Clone + 'static>(
+    pub fn build(
         self,
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
@@ -83,6 +99,9 @@ impl<'a> SearchField<'a> {
         }
         if self.autofocus {
             field = field.autofocus();
+        }
+        if let Some(context_menu) = self.context_menu {
+            field = field.context_menu(context_menu);
         }
         field.build(ui, theme, local, on_edit, on_commit, on_cancel)
     }

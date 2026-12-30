@@ -14,7 +14,7 @@ impl<M: Clone> Interaction<M> {
         let mut response = Response::new();
         response.changed = self.rehover();
         response.changed |= self.drag_scrollbar();
-        self.drag(&mut response);
+        self.drag(&mut response, false);
         response
     }
 
@@ -47,7 +47,7 @@ impl<M: Clone> Interaction<M> {
             Some(focused) => self.set_focus(focused, &mut response),
             None => false,
         };
-        self.drag(&mut response);
+        self.drag(&mut response, true);
         response.changed = self.pressed.is_some() || moved || self.focus_visible;
         self.focus_visible = false;
         response
@@ -153,6 +153,18 @@ impl<M: Clone> Interaction<M> {
             .hovered
             .first()
             .and_then(|key| self.index.get(key).copied());
+        // 右键点输入框时先让它拿焦点，选区和复制粘贴对的是刚点的这一格
+        let text = self
+            .chain(start)
+            .map(|position| &self.elements[position])
+            .find(|element| element.interact.accepts_text() && !element.interact.disabled)
+            .map(|element| element.key);
+        if let Some(key) = text
+            && self.focused != Some(key)
+        {
+            response.changed |= self.set_focus(Some(key), &mut response);
+            self.focus_visible = false;
+        }
         let message = self
             .chain(start)
             .map(|position| &self.elements[position].interact)
@@ -164,30 +176,66 @@ impl<M: Clone> Interaction<M> {
     }
 
     /// 捕获指针的元素能拖动时，按指针的横向位置要一条消息。
-    fn drag(&self, response: &mut Response<M>) {
-        let (Some(key), Some((x, _))) = (self.pressed, self.pointer) else {
+    fn drag(&self, response: &mut Response<M>, started: bool) {
+        let (Some(key), Some((x, y))) = (self.pressed, self.pointer) else {
             return;
         };
-        let Some(element) = self
-            .element(key)
-            .filter(|element| element.interact.draggable())
-        else {
+        let Some(captured) = self.index.get(&key).copied() else {
             return;
         };
+        if !self.elements[captured].interact.draggable() {
+            return;
+        }
+        let target = if self.elements[captured].interact.drag_follow {
+            self.followed_drag_target(captured).unwrap_or(captured)
+        } else {
+            captured
+        };
+        let element = &self.elements[target];
         let (left, _, width, _) = element.rect();
         let fraction = if width > 0.0 {
             ((x - left) / width).clamp(0.0, 1.0)
         } else {
             0.0
         };
-        if let Some(message) = element
-            .interact
-            .drag
-            .as_ref()
-            .and_then(|drag| drag(fraction))
-        {
+        let event = crate::ui::Drag {
+            fraction,
+            x,
+            y,
+            started,
+        };
+        if let Some(message) = element.interact.drag.as_ref().and_then(|drag| drag(event)) {
             response.messages.push(message);
             response.changed = true;
         }
+    }
+
+    /// 文字选区的拖动：指针下面同在按住那片拖动区里的最里层目标（字符串、行尾、整个视口）。
+    fn followed_drag_target(&self, captured: usize) -> Option<usize> {
+        let mut scope = captured;
+        let mut ancestor = self.elements[captured].parent;
+        while let Some(position) = ancestor {
+            if self.elements[position].interact.drag_follow {
+                scope = position;
+            }
+            ancestor = self.elements[position].parent;
+        }
+        self.hovered
+            .iter()
+            .filter_map(|key| self.index.get(key).copied())
+            .find(|&position| {
+                let element = &self.elements[position];
+                if !element.interact.drag_follow || element.interact.disabled {
+                    return false;
+                }
+                let mut current = Some(position);
+                while let Some(index) = current {
+                    if index == scope {
+                        return true;
+                    }
+                    current = self.elements[index].parent;
+                }
+                false
+            })
     }
 }

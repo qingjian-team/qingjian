@@ -48,6 +48,12 @@ pub(in crate::view) fn search_field(
     page: &Page,
 ) -> Result<NodeId, RenderError> {
     let mut field = SearchField::new(&page.settings.search.edit)
+        .context_menu(|(x, y)| {
+            Message::OpenMenu(Popup::SearchField {
+                x: x.round() as i32,
+                y: y.round() as i32,
+            })
+        })
         .placeholder(if page.theme.look == Look::Fluent {
             tr("sidebar.find_setting")
         } else {

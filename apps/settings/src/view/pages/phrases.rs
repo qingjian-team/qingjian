@@ -21,7 +21,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::controls::{select, toggle_info};
 use crate::view::parts::dialogs::confirm_danger;
-use crate::view::parts::menus::anchor;
+use crate::view::parts::menus::{anchor, field_context_menu};
 use crate::view::parts::search_box::search_box;
 
 /// 编辑弹窗宽度（点）。
@@ -499,7 +499,9 @@ fn text_input(
     let theme = &page.theme;
     let empty = bamboo_slip::TextEdit::new(String::new());
     let edit = page.settings.fields.get(&id).unwrap_or(&empty);
-    let mut field = TextField::new(edit).placeholder(placeholder);
+    let mut field = TextField::new(edit)
+        .context_menu(field_context_menu(id))
+        .placeholder(placeholder);
     if multiline {
         field = field.stretch().rows(4).max_rows(12);
     } else if theme.look == Look::Mac {

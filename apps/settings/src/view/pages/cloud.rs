@@ -9,6 +9,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::toggle_info;
+use crate::view::parts::menus::field_context_menu;
 
 /// 云端词最多补几格。
 const MAX_SLOTS: usize = 4;
@@ -216,6 +217,7 @@ fn field(
     };
     let input = TextField::new(edit)
         .placeholder(placeholder)
+        .context_menu(field_context_menu(id))
         .secret(id == FieldId::ApiKey)
         .width(FIELD_WIDTH)
         .build(

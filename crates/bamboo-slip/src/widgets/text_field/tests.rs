@@ -2,7 +2,7 @@
 
 use taffy::{Dimension, FlexDirection, Size, Style};
 
-use super::{FieldActions, TextEdit, TextField, tokens};
+use super::{Edit, FieldActions, TextEdit, TextField, tokens};
 use crate::fonts::FontLibrary;
 use crate::scene::Visual;
 use crate::text::TextPainter;
@@ -227,4 +227,72 @@ fn combining_sequences_stay_together() {
         split(&text),
         ["好", family, thumb, china, japan, "a\u{0301}"]
     );
+}
+
+/// 在一个 400×120 的窗口里摆一个 240 宽的输入框，并把编辑状态、交互层同步进去。
+fn render_field(edit: &TextEdit, interaction: &mut Interaction<Edit>, painter: &mut TextPainter) {
+    let theme = WidgetTheme::new(WidgetColors::LIGHT, 1.0);
+    let mut ui = Ui::new(interaction);
+    let field = TextField::new(edit)
+        .width(240.0)
+        .build(&mut ui, &theme, "field", |edit| edit, None, None)
+        .unwrap();
+    let root = ui
+        .scene()
+        .node(
+            Style {
+                flex_direction: FlexDirection::Column,
+                size: Size {
+                    width: Dimension::length(400.0),
+                    height: Dimension::length(120.0),
+                },
+                ..Style::default()
+            },
+            Visual::Group,
+            &[field],
+        )
+        .unwrap();
+    let (mut scene, elements) = ui.finish();
+    scene.layout(root, painter).unwrap();
+    interaction.attach(&scene, root, elements).unwrap();
+}
+
+#[test]
+fn dragging_selects_part_of_the_text() {
+    let mut edit = TextEdit::new("hello world");
+    let mut interaction = Interaction::new();
+    let mut painter = TextPainter::new(FontLibrary::system("en").unwrap());
+    render_field(&edit, &mut interaction, &mut painter);
+    let first = interaction
+        .rect(Key::ROOT.child("field").child(("at", 0usize)))
+        .unwrap();
+    let second = interaction
+        .rect(Key::ROOT.child("field").child(("at", 6usize)))
+        .unwrap();
+    let y = first.1 + first.3 / 2.0;
+    interaction.handle(&Event::PointerMoved {
+        x: first.0 + first.2 * 0.2,
+        y,
+    });
+    for message in interaction.handle(&Event::PointerDown).messages {
+        edit.apply(&message);
+    }
+    assert!(edit.selection().is_empty(), "按下不应当提前选中文字");
+    render_field(&edit, &mut interaction, &mut painter);
+    for message in interaction
+        .handle(&Event::PointerMoved {
+            x: second.0 + second.2 * 0.5,
+            y,
+        })
+        .messages
+    {
+        edit.apply(&message);
+    }
+    assert_eq!(&edit.text()[edit.selection()], "ello wo");
+    assert_eq!(edit.selection(), 1..8);
+    render_field(&edit, &mut interaction, &mut painter);
+    for message in interaction.handle(&Event::PointerUp).messages {
+        edit.apply(&message);
+    }
+    assert_eq!(edit.selection(), 1..8, "松手后选区应当保留");
 }

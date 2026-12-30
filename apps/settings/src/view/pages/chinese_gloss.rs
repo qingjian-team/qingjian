@@ -12,7 +12,7 @@ use crate::settings::gloss::GlossColumn;
 use crate::stats::group_digits;
 use crate::view::Page;
 use crate::view::parts::dialogs::confirm_danger;
-use crate::view::parts::menus::anchor;
+use crate::view::parts::menus::{anchor, field_context_menu};
 use crate::view::parts::search_box::search_box;
 
 pub fn chinese_gloss(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
@@ -128,6 +128,7 @@ pub fn chinese_gloss(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
                         cancel: Some(Message::CancelGlossInline),
                     };
                     let word_input = TextField::new(word_edit)
+                        .context_menu(field_context_menu(FieldId::GlossWord))
                         .stretch()
                         .autofocus_at(focus(GlossColumn::Word))
                         .blur_scope(row)
@@ -140,6 +141,7 @@ pub fn chinese_gloss(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
                             actions.clone(),
                         )?;
                     let text_input = TextField::new(text_edit)
+                        .context_menu(field_context_menu(FieldId::GlossText))
                         .stretch()
                         .autofocus_at(focus(GlossColumn::Text))
                         .blur_scope(row)

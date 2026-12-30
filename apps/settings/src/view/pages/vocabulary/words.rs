@@ -16,6 +16,7 @@ use crate::i18n::{tr, tr_args};
 use crate::message::{FieldId, Message};
 use crate::stats::group_digits;
 use crate::view::Page;
+use crate::view::parts::menus::field_context_menu;
 use crate::vocabulary::{Filter, PAGE_SIZE, Sort, Vocabulary};
 
 /// 搜索框的宽度（点）。
@@ -64,6 +65,7 @@ pub fn words(
     if let Some(edit) = page.settings.fields.get(&FieldId::VocabularySearch) {
         let id = FieldId::VocabularySearch;
         let search = TextField::new(edit)
+            .context_menu(field_context_menu(id))
             .placeholder(tr("vocabulary.search_placeholder"))
             .width(SEARCH_WIDTH)
             .build(

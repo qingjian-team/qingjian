@@ -116,6 +116,10 @@ find_setting = "尋找設定"
 no_results = "沒有找到"
 
 [common]
+cut = "剪下"
+copy = "複製"
+paste = "貼上"
+select_all = "全選"
 info_hint = "點一下 ⓘ 開啟文件"
 config_error = "設定檔有錯誤，下面先按預設值顯示；在這裡改一項只寫那一項，檔案裡別的內容不動，檔案修好之前改動可能存不進去。\n{error}"
 window_title = "青簡設定"

@@ -66,8 +66,12 @@ impl App for Settings {
         if !matches!(message, Message::Theme(_)) {
             self.gallery.undo = None;
         }
-        // 几选一的下拉菜单点了一项发的是那一项自己的消息，这里统一收起
-        if matches!(self.menu, Some(Popup::Choice(_))) && !matches!(message, Message::OpenMenu(_)) {
+        // 几选一的下拉菜单与输入框右键菜单点了一项发的是那一项自己的消息，这里统一收起
+        if matches!(
+            self.menu,
+            Some(Popup::Choice(_) | Popup::TextField { .. } | Popup::SearchField { .. })
+        ) && !matches!(message, Message::OpenMenu(_))
+        {
             self.menu = None;
         }
         match message {
@@ -292,6 +296,19 @@ impl App for Settings {
                     self.search_text_changed(id);
                 }
             }
+            Message::PasteField(id) => {
+                if let Some(text) = bamboo_slip::clipboard_text() {
+                    let before = self.fields.get(&id).map(|field| field.text().to_owned());
+                    if let Some(field) = self.fields.get_mut(&id) {
+                        field.apply(&bamboo_slip::Edit::Text(bamboo_slip::TextInput::Insert(
+                            text,
+                        )));
+                    }
+                    if self.fields.get(&id).map(|field| field.text()) != before.as_deref() {
+                        self.search_text_changed(id);
+                    }
+                }
+            }
             Message::CheckUpdate => {
                 if !self.update.running() {
                     let started = self.update.start(&self.config.update, self.waker.clone());
@@ -488,14 +505,13 @@ impl App for Settings {
                 }
             }
             Message::StatsCloud(cloud) => self.stats_cloud = cloud,
-            Message::Search(edit) => {
-                self.search.edit.apply(&edit);
-                if !self.search.active() {
-                    self.search.index = None;
-                } else if self.search.index.is_none() {
-                    self.search.index = Some(view::index(self));
+            Message::Search(edit) => self.search_edit(&edit),
+            Message::PasteSearch => {
+                if let Some(text) = bamboo_slip::clipboard_text() {
+                    self.search_edit(&bamboo_slip::Edit::Text(bamboo_slip::TextInput::Insert(
+                        text,
+                    )));
                 }
-                self.search.refresh();
             }
             Message::SearchCommit => {
                 if !self.search.hits.is_empty() {
@@ -653,5 +669,20 @@ impl App for Settings {
 
     fn spotlight(&self) -> Option<Key> {
         self.search.spotlight.map(|(key, _)| key)
+    }
+}
+
+impl Settings {
+    /// 侧栏搜索框的一次编辑：复制、剪切把选中的文字放上剪贴板，再按新的查询重筛。
+    fn search_edit(&mut self, edit: &bamboo_slip::Edit) {
+        if let Some(copied) = self.search.edit.apply(edit) {
+            bamboo_slip::set_clipboard(&copied);
+        }
+        if !self.search.active() {
+            self.search.index = None;
+        } else if self.search.index.is_none() {
+            self.search.index = Some(view::index(self));
+        }
+        self.search.refresh();
     }
 }

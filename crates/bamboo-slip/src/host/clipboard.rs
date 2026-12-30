@@ -24,7 +24,7 @@ pub fn set_clipboard(text: &str) {
 }
 
 /// 剪贴板上的文字；没有文字或读不了为 `None`。
-pub(super) fn clipboard_text() -> Option<String> {
+pub fn clipboard_text() -> Option<String> {
     let text = clipboard()
         .lock()
         .ok()?
