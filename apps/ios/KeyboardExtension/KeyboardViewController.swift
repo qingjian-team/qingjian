@@ -28,6 +28,7 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
     var voiceLastPartial: String = ""
     var neonDarwinRegistered: Bool = false
     var lastSyncNeonSeq: UInt64 = 0
+    var otpCheckGeneration: UInt64 = 0
     static var consumedOtpChangeCount: Int = -1
     static var cachedOtpChangeCount: Int = -1
     static var cachedOtpCode: String?
@@ -84,7 +85,6 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         syncSelectionAndCompletions()
         keyboardView.refreshClipboard()
         registerSyncNeonObserver()
-        checkClipboardOtpIfEligible()
         if let pendingVoice = SharedStore.consumePendingVoiceText() {
             let committed = keyboardView.commitVoiceText(pendingVoice)
             if !committed.isEmpty {
@@ -97,11 +97,13 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateKeyboardHeight(percent: currentHeightPercent)
+        scheduleClipboardOtpCheck()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         DiagnosticsLog.info(String(format: "appex viewWillDisappear fp=%.2fMB", MemoryProbe.physFootprintMB()))
+        otpCheckGeneration &+= 1
         unregisterSyncNeonObserver()
         stopInKeyboardVoice(sendCancel: true, clearMarked: true)
         beforeBackspaceSnapshot = nil
@@ -117,6 +119,7 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         if keyboardView.delegate === self {
             keyboardView.delegate = nil
             keyboardView.removeFromSuperview()
+            heightConstraint?.isActive = false
             heightConstraint = nil
         }
     }
@@ -128,6 +131,7 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
             kb.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(kb)
 
+            heightConstraint?.isActive = false
             let initialHeight = SharedStore.keyboardHeightPt(
                 heightPercent: currentHeightPercent,
                 includeHud: QingjianKeyboardView.hasDebugHud,
@@ -189,8 +193,15 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
             includeHud: QingjianKeyboardView.hasDebugHud,
             compactHeight: isCompactHeight
         ) + extraTopHeightPt
-        guard let heightConstraint, abs(heightConstraint.constant - next) > 0.5 else { return }
-        heightConstraint.constant = next
+        guard let heightConstraint else { return }
+        let constantChanged = abs(heightConstraint.constant - next) > 0.5
+        let boundsMismatched = view.bounds.height > 10 && abs(view.bounds.height - next) > 2.0
+        guard constantChanged || boundsMismatched else { return }
+        if constantChanged {
+            heightConstraint.constant = next
+        }
+        // 画布高度还取决于横竖屏与高度设置，视图尺寸没变时也要重新算
+        keyboardView.setNeedsLayout()
         view.setNeedsLayout()
         view.superview?.setNeedsLayout()
         view.superview?.layoutIfNeeded()

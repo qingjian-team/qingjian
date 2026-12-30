@@ -45,7 +45,7 @@ extension QingjianKeyboardView {
         }
         let scale = max(1.0, effectiveScale)
         let topOff = surfaceTopOffsetPt
-        let kbHeight = max(1.0, bounds.height - topOff)
+        let kbHeight = max(1.0, effectiveSurfaceHeightPt)
         // 与 Rust 布局 `strip_height_px = min(62pt * max(1, textScale), kbHeight * 0.38)` 保持一致
         let stripH = min(
             SharedStore.stripHeightPt * CGFloat(max(1.0, SharedStore.textScale)),
