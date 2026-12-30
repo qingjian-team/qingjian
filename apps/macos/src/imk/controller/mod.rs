@@ -28,6 +28,8 @@ mod enter_translation;
 mod navigation;
 mod pairing;
 mod panel;
+#[cfg(test)]
+mod tests;
 mod text;
 mod trace;
 mod translate;
@@ -582,7 +584,9 @@ impl QingjianInputController {
         }
         let keypad = is_keypad_key(key);
         match event.characters() {
-            Some(text) if !text.is_empty() => self.handle_text(&text.to_string(), keypad, client),
+            Some(text) if !text.is_empty() => {
+                self.handle_text(&text.to_string(), keypad, flags, client)
+            }
             _ => false,
         }
     }
