@@ -5,6 +5,7 @@ mod caret;
 mod control;
 mod shared;
 mod sink;
+mod text;
 
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
@@ -22,6 +23,7 @@ use qingjian_platform::protocol::{CaretEdit, Frame, PreeditKind, ScreenRect};
 use self::caret::NextChar;
 pub(crate) use self::shared::Shared;
 use self::sink::CompositionSink;
+use self::text::{insert_text_at_selection, set_range_text};
 use super::edit::{
     AnchorSource, InputContext, caret_rect, estimated_rect, immersive_window, input_context,
     inside_host, measured_rect, mouse_screen_rect, pick_anchor, plausible, surrounding_to_report,
@@ -272,11 +274,10 @@ fn report_caret(
 
 /// 有组句就把组句范围替换成 `text` 再结束组句，否则在选区插入。
 fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Result<()> {
-    let utf16: Vec<u16> = text.encode_utf16().collect();
     match shared.composition() {
         Some(composition) => {
             let range = unsafe { composition.GetRange()? };
-            unsafe { range.SetText(ec, 0, &utf16)? };
+            set_range_text(&range, ec, 0, text)?;
             move_selection_to_end(context, ec, &range)?;
             unsafe { composition.EndComposition(ec)? };
             shared.set_composition(None);
@@ -284,9 +285,8 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
         None => {
             let insert: ITfInsertAtSelection = context.cast()?;
             // 标志不能用 NOQUERY：它不回传 range，windows-rs 会把 NULL 当失败。
-            let range = unsafe {
-                insert.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &utf16)?
-            };
+            let range =
+                insert_text_at_selection(&insert, ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), text)?;
             // 不移光标的话下一次插入又落在原处，字会从右往左堆。
             move_selection_to_end(context, ec, &range)?;
         }
@@ -299,9 +299,8 @@ fn update_preedit(shared: &Rc<Shared>, context: &ITfContext, ec: u32, preedit: &
         Some(composition) => composition,
         None => start_composition(shared, context, ec)?,
     };
-    let utf16: Vec<u16> = preedit.encode_utf16().collect();
     let range = unsafe { composition.GetRange()? };
-    unsafe { range.SetText(ec, 0, &utf16)? };
+    set_range_text(&range, ec, 0, preedit)?;
     super::display_attribute::mark(context, ec, &range);
     move_selection_to_end(context, ec, &range)
 }
@@ -309,7 +308,7 @@ fn update_preedit(shared: &Rc<Shared>, context: &ITfContext, ec: u32, preedit: &
 /// 在当前选区处起一个空组句；组句 sink 交给框架持有。
 fn start_composition(shared: &Rc<Shared>, context: &ITfContext, ec: u32) -> Result<ITfComposition> {
     let insert: ITfInsertAtSelection = context.cast()?;
-    let range = unsafe { insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])? };
+    let range = insert_text_at_selection(&insert, ec, TF_IAS_QUERYONLY, "")?;
     let context_composition: ITfContextComposition = context.cast()?;
     let sink: ITfCompositionSink = CompositionSink::new(shared.clone()).into();
     let composition = unsafe { context_composition.StartComposition(ec, &range, &sink)? };
@@ -321,7 +320,7 @@ fn start_composition(shared: &Rc<Shared>, context: &ITfContext, ec: u32) -> Resu
 fn end_composition(shared: &Shared, ec: u32) -> Result<()> {
     if let Some(composition) = shared.take_composition() {
         let range = unsafe { composition.GetRange()? };
-        unsafe { range.SetText(ec, 0, &[])? };
+        set_range_text(&range, ec, 0, "")?;
         unsafe { composition.EndComposition(ec)? };
     }
     Ok(())

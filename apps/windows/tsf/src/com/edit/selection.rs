@@ -11,6 +11,7 @@ use windows::core::{Result, implement};
 use qingjian_platform::protocol::ScreenRect;
 
 use super::anchor::{anchor_rect, mouse_screen_rect, selection_range};
+use crate::com::ModuleLock;
 use crate::com::composition::Shared;
 use crate::com::log::log;
 use crate::com::service::SharedClient;
@@ -31,6 +32,8 @@ pub(crate) struct SelectionSession {
 
     /// 请求标识，回给 Server 对上是哪一次 `RequestSelection`。
     request: u64,
+
+    _lock: ModuleLock,
 }
 
 impl ITfEditSession_Impl for SelectionSession_Impl {
@@ -64,6 +67,7 @@ pub(crate) fn request_selection(
         engine,
         shared,
         request,
+        _lock: ModuleLock::new(),
     };
     super::update::request(context, client_id, session.into(), TF_ES_READ)
 }

@@ -4,11 +4,22 @@ use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_FAIL};
 use windows::Win32::System::Com::{IClassFactory, IClassFactory_Impl};
 use windows::core::{BOOL, GUID, IUnknown, Interface, Ref, Result, implement};
 
+use super::ModuleLock;
 use super::service::TextService;
 
-/// 造 [`TextService`] 的无状态类厂。
+/// 造 [`TextService`] 的类厂。
 #[implement(IClassFactory)]
-pub struct ClassFactory;
+pub struct ClassFactory {
+    _lock: ModuleLock,
+}
+
+impl ClassFactory {
+    pub(crate) fn new() -> Self {
+        Self {
+            _lock: ModuleLock::new(),
+        }
+    }
+}
 
 impl IClassFactory_Impl for ClassFactory_Impl {
     fn CreateInstance(

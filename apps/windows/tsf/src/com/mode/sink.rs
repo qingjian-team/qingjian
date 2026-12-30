@@ -1,20 +1,27 @@
 //! 反向同步：监听「输入法开 / 关」（系统 Ctrl + Space）compartment，变了让 service 跟着改中英模式。
 //! 回调里只读不写；自己写触发的那次读回与当前相同，service 里忽略。
 
+use windows::Win32::Foundation::E_POINTER;
 use windows::Win32::UI::TextServices::{
     GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfCompartmentEventSink, ITfCompartmentEventSink_Impl,
     ITfSource, ITfThreadMgr,
 };
 use windows::core::{GUID, Interface, Result, implement};
 
+use crate::com::ModuleLock;
 use crate::com::log::log;
 use crate::com::service;
 
 #[implement(ITfCompartmentEventSink)]
-struct SystemModeSink;
+struct SystemModeSink {
+    _lock: ModuleLock,
+}
 
 impl ITfCompartmentEventSink_Impl for SystemModeSink_Impl {
     fn OnChange(&self, rguid: *const GUID) -> Result<()> {
+        if rguid.is_null() {
+            return Err(E_POINTER.into());
+        }
         if unsafe { *rguid } == GUID_COMPARTMENT_KEYBOARD_OPENCLOSE {
             service::on_keyboard_open_changed();
         }
@@ -33,7 +40,10 @@ pub(crate) fn advise(thread_mgr: &ITfThreadMgr) -> Option<Advice> {
 }
 
 fn try_advise(thread_mgr: &ITfThreadMgr) -> Result<Advice> {
-    let sink: ITfCompartmentEventSink = SystemModeSink.into();
+    let sink: ITfCompartmentEventSink = SystemModeSink {
+        _lock: ModuleLock::new(),
+    }
+    .into();
     let source: ITfSource = super::openclose_compartment(thread_mgr)?.cast()?;
     let cookie = unsafe { source.AdviseSink(&ITfCompartmentEventSink::IID, &sink)? };
     Ok((source, cookie))

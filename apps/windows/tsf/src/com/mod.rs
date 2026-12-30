@@ -70,6 +70,23 @@ pub(crate) fn unlock_module() {
     DLL_REFERENCES.fetch_sub(1, Ordering::SeqCst);
 }
 
+/// 存活 COM 对象的模块锁：对象在就占着一份引用，析构时归还，
+/// 防止 `DllCanUnloadNow` 在回调或 UI 元素尚未释放时把 DLL 卸载掉留下悬垂虚表。
+pub(crate) struct ModuleLock;
+
+impl ModuleLock {
+    pub(crate) fn new() -> Self {
+        lock_module();
+        Self
+    }
+}
+
+impl Drop for ModuleLock {
+    fn drop(&mut self) {
+        unlock_module();
+    }
+}
+
 /// 本 DLL 的实例句柄（注册窗口类 / 建窗口用）。
 pub(crate) fn dll_instance() -> HINSTANCE {
     HINSTANCE(DLL_MODULE.load(Ordering::SeqCst))
@@ -110,7 +127,7 @@ extern "system" fn DllGetClassObject(
     if unsafe { *rclsid } != CLSID_QINGJIAN {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    let factory: IClassFactory = factory::ClassFactory.into();
+    let factory: IClassFactory = factory::ClassFactory::new().into();
     unsafe { factory.query(riid, ppv) }
 }
 

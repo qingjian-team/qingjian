@@ -8,7 +8,7 @@ mod preflight;
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{FALSE, LPARAM, TRUE, WPARAM};
+use windows::Win32::Foundation::{E_POINTER, FALSE, LPARAM, TRUE, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_SPACE,
 };
@@ -97,6 +97,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     /// 保留键命中：切中英由 DLL 处理，翻译、AI 联想与组句期动态快捷键转发给 Server。
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
+        if rguid.is_null() {
+            return Err(E_POINTER.into());
+        }
         let guid = unsafe { *rguid };
         let jump_letter = preserved::syllable_jump_letter(guid);
         if jump_letter.is_some() {
@@ -471,14 +474,22 @@ impl TextService_Impl {
         if let Ok(context) = pic.ok() {
             self.shared.set_last_context(Some(context.clone()));
         }
-        let mut guard = self.engine.borrow_mut();
-        let client = guard.as_mut()?;
-        // 组句被应用终止过：先让 Server 清掉残留的拼音（文本已在文档里，交出的丢弃）。
-        let response = if self.shared.take_server_stale() {
-            client.commit().and_then(|_| client.key(event))
-        } else {
-            client.key(event)
+        let response = {
+            let mut guard = self.engine.borrow_mut();
+            let client = guard.as_mut()?;
+            // 组句被应用终止过：先让 Server 清掉残留的拼音（文本已在文档里，交出的丢弃）。
+            let response = if self.shared.take_server_stale() {
+                client.commit().and_then(|_| client.key(event))
+            } else {
+                client.key(event)
+            };
+            if response.is_err() {
+                *guard = None;
+            }
+            response
         };
+        // 先放开 `engine` 借用再调 UIElement 回调：应用在 `BeginUIElement`/`UpdateUIElement`
+        // 里若触发重入（失焦上屏等），不会撞 `RefCell` 重复可变借用。
         Some(match response {
             Ok(KeyReply::Result(response)) => {
                 // 「只在候选窗口」模式应用里不放行内拼音（那一行由 Server 画在候选窗口顶部）。
@@ -542,7 +553,6 @@ impl TextService_Impl {
                 log(&format!(
                     "forwarding the key failed, passing it through and reconnecting on the next key: {error}"
                 ));
-                *guard = None;
                 self.last_connect_failure.set(None);
                 self.shared.end_composing();
                 Next::Abort

@@ -74,12 +74,9 @@ fn guid_atom() -> Result<u32> {
 }
 
 pub(crate) fn enumerator() -> IEnumTfDisplayAttributeInfo {
-    AttributeEnum {
-        done: Cell::new(false),
-    }
-    .into()
+    AttributeEnum::new(false).into()
 }
 
 pub(crate) fn info() -> ITfDisplayAttributeInfo {
-    AttributeInfo.into()
+    AttributeInfo::new().into()
 }

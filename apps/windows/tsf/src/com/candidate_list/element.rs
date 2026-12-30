@@ -12,6 +12,8 @@ use windows::core::{BOOL, BSTR, GUID, Result, implement};
 
 use qingjian_platform::protocol::Frame;
 
+use crate::com::ModuleLock;
+
 /// 这类 UI 元素的 GUID（`ITfUIElement::GetGUID`）。
 const GUID_CANDIDATE_LIST: GUID = GUID::from_u128(0x3db2ddc0_ce7a_49a1_a29f_79de15f52eb5);
 
@@ -27,6 +29,8 @@ pub(crate) struct CandidateElement {
     shown: Cell<bool>,
 
     document: Option<ITfDocumentMgr>,
+
+    _lock: ModuleLock,
 }
 
 impl CandidateElement {
@@ -36,6 +40,7 @@ impl CandidateElement {
             selection: Cell::new(0),
             shown: Cell::new(true),
             document,
+            _lock: ModuleLock::new(),
         }
     }
 

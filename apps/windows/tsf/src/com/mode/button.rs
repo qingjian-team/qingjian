@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use windows::Win32::Foundation::{E_NOINTERFACE, POINT, RECT};
+use windows::Win32::Foundation::{E_NOINTERFACE, E_POINTER, POINT, RECT};
 use windows::Win32::UI::TextServices::{
     GUID_LBI_INPUTMODE, ITfLangBarItem_Impl, ITfLangBarItemButton, ITfLangBarItemButton_Impl,
     ITfLangBarItemSink, ITfMenu, ITfSource, ITfSource_Impl, TF_LANGBARITEMINFO, TF_LBI_CLK_RIGHT,
@@ -16,30 +16,39 @@ use qingjian_platform::SwitchKeys;
 
 use super::ModeState;
 use super::icon::{self, Glyph};
-use crate::com::CLSID_QINGJIAN;
 use crate::com::key::event::caps_lock_on;
+use crate::com::{CLSID_QINGJIAN, ModuleLock};
 
 /// `GUID_LBI_INPUTMODE` 语言栏按钮：图标随 [`ModeState`] 显示中 / 英，点它切模式。
 #[implement(ITfLangBarItemButton, ITfSource)]
 pub(crate) struct ModeButton {
     state: Rc<ModeState>,
+    _lock: ModuleLock,
 }
 
 impl ModeButton {
     pub(crate) fn create(state: Rc<ModeState>) -> ITfLangBarItemButton {
-        Self { state }.into()
+        Self {
+            state,
+            _lock: ModuleLock::new(),
+        }
+        .into()
     }
 }
 
 impl ITfLangBarItem_Impl for ModeButton_Impl {
     fn GetInfo(&self, pinfo: *mut TF_LANGBARITEMINFO) -> Result<()> {
+        if pinfo.is_null() || !pinfo.is_aligned() {
+            return Err(E_POINTER.into());
+        }
         let info = unsafe { &mut *pinfo };
         info.clsidService = CLSID_QINGJIAN;
         info.guidItem = GUID_LBI_INPUTMODE;
         info.dwStyle = TF_LBI_STYLE_BTN_BUTTON;
         info.ulSort = 0;
+        info.szDescription.fill(0);
         let desc: Vec<u16> = "青简中英模式".encode_utf16().collect();
-        let n = desc.len().min(info.szDescription.len());
+        let n = desc.len().min(info.szDescription.len().saturating_sub(1));
         info.szDescription[..n].copy_from_slice(&desc[..n]);
         Ok(())
     }
@@ -115,6 +124,9 @@ impl ModeButton_Impl {
 
 impl ITfSource_Impl for ModeButton_Impl {
     fn AdviseSink(&self, riid: *const GUID, punk: Ref<IUnknown>) -> Result<u32> {
+        if riid.is_null() {
+            return Err(E_POINTER.into());
+        }
         if unsafe { *riid } != ITfLangBarItemSink::IID {
             return Err(E_NOINTERFACE.into());
         }
