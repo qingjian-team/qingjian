@@ -5,6 +5,7 @@ chaizi-v1.0.0 = c4d07416332bb46ea8e6b2a7c282603213fe61914b3aafcf79897ae2c8494895
 domain-idioms-v1.0.0 = 48d11037e135fd9657e51ad09cbfb3d141660bdb512375fb9485ba62e8a46798 dicts/idioms.qj
 english-v1.0.2 = 7a5b71c81a6123d9de0dc77af08d3420a533586637a3b6e0e79cb1258784f2f0 english.qj
 english-ipa-v1.0.0 = bc92605944f113b85ecf5371f200441fb8e341e89c373bd7a75ecc2cafddae75 english-ipa.qj
+first-component-v1.0.0 = 634d6b2b621a1f7eaf0dae961465effd7a69535d52a41a2360c436ef73957751 codes/first-component.qj
 general-v1.0.3 = cde6ceb45b40782795ffd05f2d63a60aaf28db5021cf29c6a904fbf00cf8ebde dicts/general.qj
 glossary-en-v1.0.0 = 17f0b54d167736593373555686fa06a157e3af87d7b55b73e339a587cc70d80f glossary-en.qj
 glossary-zh-v1.0.1 = 423eabbef82fb38ce3029a1f8a407010df3c1dd3a0fc58d4debd1541022965e6 glossary-zh.qj
