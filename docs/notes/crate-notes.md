@@ -29,7 +29,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 查询主线：`composition`（缓冲区与光标；中文模式下 Shift+字母按小写参与匹配、大写记在 `shifted`，原样上屏时还原）→ `parser`（切分）→
   `engine/query/`（按方案分派：拼音 `phonetic/`、形码 `code`、混输 `query_mixed`、九宫格 `nine_key/`、纯简拼 DAG `abbreviating.rs`、中英混输 `english_mix/`）→
   `ranking`（词级排序与按类别分段）→ `sentence`（整句词图与 Viterbi）→ `engine/choice`、`engine/rescoring`（模型重排，见 qingjian-neural 一节）。
-- 上屏：`engine/commit/`（`align.rs` 键串与候选音节对齐、`consumed.rs` 吃掉哪段键、`record.rs` 记词与自动造词、`retraction.rs` 退格撤回）；译文在 `engine/annotation/`，键串小工具在 `engine/keys.rs`。
+- 上屏：`engine/commit/`（`align.rs` 键串与候选音节对齐、`consumed.rs` 吃掉哪段键、`record.rs` 记词与自动造词、`retraction.rs` 退格撤回）；分几次选完时先选的词留在 `engine/held/`，拼音删空前一律撤回最后一次选择，不能剩下没有拼音的已选词（没有候选，用户看不见它）；译文在 `engine/annotation/`，键串小工具在 `engine/keys.rs`。
 - 其余：`correction`（拼写纠错与 `typo` 敲错变体表）、`fuzzy`、`shuangpin`、`zhuyin`、`traditional`、`english`、`emoji`、`panel/`（符号面板）、`shortcut`（v 模式、日期时间等快捷写法）、
   `contacts/`、`voice/`、`swipe/`、`vietnamese/`、`japanese/`（只给 Android 测试用，汉字只查约 130 条手写词，正式词典做好后删）、`otp`、`email`、`calculation`、`code`（转出自 qingjian-code）。
 - 词库是「主词库 + 附加词库（`set_extra_dictionaries`）+ 用户词」的列表。补充词库（通用大词库，`Match::secondary`）整体低主词库一档：

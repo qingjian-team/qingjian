@@ -275,7 +275,9 @@ impl MobileKeyboard {
             return false;
         }
         let before = self.session.raw_before_cursor();
-        let ok = if self.gesture.config().flick_delete_by_char_chinese {
+        let held = self.session.held_text();
+        let by_syllable = self.gesture.config().flick_delete_by_char_chinese;
+        let ok = if by_syllable {
             self.session.delete_syllable()
         } else {
             self.session.delete_composing_char()
@@ -284,10 +286,14 @@ impl MobileKeyboard {
             return false;
         }
         let after = self.session.raw_before_cursor();
-        if after.len() >= before.len() || !before.starts_with(&after) {
+        // 删音节把拼音删空时 Core 撤回了前面选的词，`after` 是接回来的那段：这一格删掉的是整个 `before`
+        let removed = if by_syllable && self.session.held_text() != held {
+            before.as_str()
+        } else if after.len() < before.len() && before.starts_with(&after) {
+            &before[after.len()..]
+        } else {
             return false;
-        }
-        let removed = &before[after.len()..];
+        };
         let tail = self.drag_press_tail.take();
         let mut step = removed.to_owned();
         if let Some(t) = tail {

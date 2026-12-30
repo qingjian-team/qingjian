@@ -283,3 +283,51 @@ fn backspace_delete_drag_restore_and_delete_line() {
         Some("撤销")
     );
 }
+
+/// 按音节拖删一路删过前面选好的词：选过的词撤回成拼音接着删，滑回起点时拼音一个不少。
+#[test]
+fn syllable_drag_through_held_words_restores_all_pinyin() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let mut cfg = kb.gesture_config();
+    cfg.flick_delete_word = true;
+    cfg.flick_delete_by_char_chinese = true;
+    kb.set_gesture_config(cfg);
+    let (bx, by) = find_key_center(&kb, |a| matches!(a, KeyAction::Backspace));
+    let step_px = 14.0 * kb.layout().scale;
+
+    for (i, ch) in "nihaoshijie".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: k, .. } if *k == ch),
+        );
+        let _ = tap_at(&mut kb, 10 + i as u64, x, y, 100 + i as u64 * 20);
+    }
+    for word in ["你", "好"] {
+        let index = kb
+            .session()
+            .candidates()
+            .iter()
+            .position(|c| c.word == word)
+            .expect("候选里有这个字");
+        let _ = kb.session_mut().select_candidate(index);
+    }
+    assert_eq!(kb.session().held_text(), "你好");
+
+    let touch = |kb: &mut crate::MobileKeyboard, phase, offset: f32, time_ms| {
+        let _ = kb.on_touch(TouchEvent {
+            id: 40,
+            phase,
+            x: bx + offset,
+            y: by,
+            time_ms,
+        });
+    };
+    // 按下先撤回「好」，再左拖三格：删 jie、shi、hao，删空后「你」撤回成 ni
+    touch(&mut kb, TouchPhase::Down, 0.0, 1000);
+    assert_eq!(kb.session().held_text(), "你");
+    touch(&mut kb, TouchPhase::Move, -step_px * 3.2, 1040);
+    assert_eq!(kb.session().held_text(), "");
+    assert_eq!(kb.session().raw_before_cursor(), "ni");
+    touch(&mut kb, TouchPhase::Move, -step_px * 0.2, 1080);
+    assert_eq!(kb.session().raw_before_cursor(), "nihaoshijie");
+}

@@ -356,13 +356,14 @@ impl Engine {
         let removed = self.composition.delete_forward();
         if removed {
             self.chain.note_edit();
+            self.reopen_held_when_emptied();
         }
         removed
     }
 
     /// 删掉光标前的一个音节（壳里 ⌥⌫）：全拼按最优切分的最后一个音节连同它后面的 `'`，切不动的尾巴整个删；
     /// 双拼两键一音节，落单的一键单删；英文直输段 / 表达式 / 问字里删最后一段字母或数字，标点一次删一个。
-    /// 光标在开头时返回 `false`。
+    /// 删空时撤回最后一次选词接着组句。光标在开头时返回 `false`。
     pub fn delete_syllable_backward(&mut self) -> bool {
         self.note_edit();
         let cursor = self.composition.cursor();
@@ -381,6 +382,7 @@ impl Engine {
         let removed = self.composition.delete_before_cursor(len);
         if removed {
             self.chain.note_edit();
+            self.reopen_held_when_emptied();
         }
         removed
     }
@@ -595,11 +597,17 @@ impl Engine {
         positions
     }
 
-    /// 删掉光标前的全部拼音（壳里 ⌘⌫），光标后的留着。光标在开头时返回 `false`。
+    /// 删掉光标前的全部拼音与已选的词（壳里 ⌘⌫），光标后的留着。光标前什么都没有时返回 `false`。
     pub fn delete_to_start(&mut self) -> bool {
         self.note_edit();
+        let had_held = !self.held.is_empty();
+        self.retract_held_learning();
         let cursor = self.composition.cursor();
-        self.composition.delete_before_cursor(cursor)
+        let removed = self.composition.delete_before_cursor(cursor) || had_held;
+        if removed {
+            self.chain.note_edit();
+        }
+        removed
     }
 
     pub fn move_cursor_left(&mut self) -> bool {
