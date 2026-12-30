@@ -46,10 +46,12 @@ To use a different key combination, see [Editing the configuration file](../adva
 
 In Settings → Shortcuts → Candidates, turn on either shortcut and click its key combination to change it. Both are off by default. If a preset is already in use, record a different combination below the switch. These settings are currently available only on macOS.
 
-- **Delete syllable** starts with `⌃ + W`. Like `⌥ + Backspace`, it removes one syllable before the cursor. In Xiaohe double pinyin, pressing it at the end of `tmqi` (天气) leaves `tm` (天).
-- **Cancel composition** starts with `⌃ + U`. It clears all of `tmqi` even when the cursor is between `tm` and `qi`. Text already committed stays in place.
+Both shortcuts work while composing with pinyin, Wubi, Zhuyin or English candidates. They also work with inline English text, calculations and character queries. When there is no composition, the app receives the keys.
 
-These shortcuts take priority over jumping by initial while composing Chinese. Holding a shortcut after the composition clears does not send repeats to the app. Release and press again to use the app’s usual shortcut.
+- **Delete syllable** starts with `⌃ + W`. It deletes the same amount of text before the cursor as `⌥ + Backspace`. In Xiaohe double pinyin, pressing it at the end of `tmqi` (天气) leaves `tm` (天). If you have typed only `tmq`, it removes just the final `q`. In a calculation, pressing it at the end of `v12+34` leaves `v12+`.
+- **Cancel composition** starts with `⌃ + U`. It clears all of `tmqi` even when the cursor is between `tm` and `qi`. This also clears selected words and auxiliary codes. Text already committed stays in place.
+
+These shortcuts take priority over jumping by initial. If you hold a shortcut until the composition is empty, release and press again to use the app’s usual shortcut.
 
 ## Jump to syllable by initial (macOS, Windows)
 

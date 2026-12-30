@@ -75,11 +75,11 @@ pub struct ShortcutConfig {
     #[serde(with = "super::optional_key_combo")]
     pub next_word: Option<KeyCombo>,
 
-    /// macOS 中文组句中删除光标前一个音节。缺省不绑定，空串关闭。
+    /// macOS 组句时向左删除，删除范围与 ⌥⌫ 相同。缺省不绑定，空串关闭。
     #[serde(with = "super::optional_key_combo")]
     pub delete_syllable: Option<KeyCombo>,
 
-    /// macOS 中文组句中取消整段未上屏的输入，与光标位置无关。缺省不绑定，空串关闭。
+    /// macOS 取消整段未上屏的输入，与光标位置无关。缺省不绑定，空串关闭。
     #[serde(with = "super::optional_key_combo")]
     pub cancel_composition: Option<KeyCombo>,
 

@@ -1,4 +1,4 @@
-//! 拼音组句编辑键。只吞掉本次按住删空后的连发，重新按下时交还应用。
+//! 组句编辑键。只吞掉本次按住删空后的连发，重新按下时交还应用。
 
 use std::cell::Cell;
 
@@ -37,17 +37,8 @@ impl Editing {
         if !delete && shortcut.cancel_composition_key() != Some(combo) {
             return None;
         }
-        // 和 Core 的 can_syllable_jump 限定同一类拼音组句。双拼下 u、v 也能作声母，模式由引擎判断。
-        if engine.composition().is_empty()
-            || engine.english_mode()
-            || !engine.is_phonetic()
-            || engine.is_zhuyin_mode()
-            || engine.is_stroke_mode()
-            || engine.is_nine_key()
-            || engine.raw_mode()
-            || engine.expression_mode()
-            || engine.question_mode()
-        {
+        // 英文候选、形码、注音和前缀模式也有组句，删除范围和 ⌥⌫ 一样交给引擎决定。
+        if engine.composition().is_empty() {
             return None;
         }
         let held = if delete {
@@ -76,9 +67,6 @@ impl QingjianInputController {
     ) -> bool {
         let combo = KeyCombo { modifiers, key: ch };
         let held = host::with(|h| {
-            if h.english_mode() {
-                return None;
-            }
             let held =
                 self.ivars()
                     .apply(&mut h.engine, &h.settings.config().shortcut, key, combo)?;
@@ -100,8 +88,8 @@ impl QingjianInputController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qingjian_core::ShuangpinScheme;
-    use qingjian_dictionary::Dictionary;
+    use qingjian_core::{CodeScheme, ShuangpinScheme};
+    use qingjian_dictionary::{CodeTable, Dictionary};
 
     const DELETE: KeyCombo = KeyCombo::DELETE_SYLLABLE_DEFAULT;
     const CANCEL: KeyCombo = KeyCombo::CANCEL_COMPOSITION_DEFAULT;
@@ -180,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn disabled_unmatched_and_non_pinyin_keys_pass_through() {
+    fn disabled_unmatched_and_idle_keys_pass_through() {
         let mut engine = engine();
         let edit = Editing::default();
         engine.set_input("tianqi");
@@ -195,19 +183,56 @@ mod tests {
             ..DELETE
         };
         assert!(edit.apply(&mut engine, &enabled(), 13, shifted).is_none());
-        for input in ["", "v2+3", "uni", "no-way"] {
-            engine.set_input(input);
-            for combo in [DELETE, CANCEL] {
-                assert!(
-                    edit.apply(&mut engine, &enabled(), 13, combo).is_none(),
-                    "{input}"
-                );
-            }
-            assert_eq!(engine.composition().text(), input);
+        assert_eq!(engine.composition().text(), "tianqi");
+        engine.clear();
+        for combo in [DELETE, CANCEL] {
+            assert!(edit.apply(&mut engine, &enabled(), 13, combo).is_none());
+        }
+    }
+
+    fn check_edit_keys(engine: &mut Engine, input: &str) {
+        let edit = Editing::default();
+        // 用同一方案的 ⌥⌫ 作对照，避免把拼音的切分规则套在其他输入上。
+        engine.set_input(input);
+        assert!(engine.delete_syllable_backward(), "{input}");
+        let expected = engine.composition().text().to_owned();
+
+        engine.set_input(input);
+        assert!(
+            edit.apply(engine, &enabled(), 13, DELETE).is_some(),
+            "{input}"
+        );
+        assert_eq!(engine.composition().text(), expected, "{input}");
+        engine.set_input(input);
+        assert!(
+            edit.apply(engine, &enabled(), 32, CANCEL).is_some(),
+            "{input}"
+        );
+        assert!(engine.composition().is_empty());
+        assert!(edit.apply(engine, &enabled(), 32, CANCEL).is_none());
+    }
+
+    #[test]
+    fn editing_also_works_in_expression_question_raw_and_english_modes() {
+        let mut engine = engine();
+        for input in ["v2+3", "uni", "no-way"] {
+            check_edit_keys(&mut engine, input);
         }
         engine.set_english_mode(true);
-        engine.set_input("test");
-        assert!(edit.apply(&mut engine, &enabled(), 13, DELETE).is_none());
+        check_edit_keys(&mut engine, "test");
+    }
+
+    #[test]
+    fn editing_also_works_in_zhuyin_and_wubi() {
+        let mut zhuyin = engine();
+        zhuyin.set_zhuyin_mode(true);
+        check_edit_keys(&mut zhuyin, "1j4");
+
+        let mut wubi = engine();
+        let table = CodeTable::parse("开\tga\t5000\n开发\tgant\t900\n").unwrap();
+        wubi.set_code_scheme(Some(CodeScheme::new("wubi", table)));
+        wubi.set_phonetic(false);
+        check_edit_keys(&mut wubi, "ga");
     }
 
     #[test]
