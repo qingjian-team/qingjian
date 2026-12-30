@@ -105,6 +105,7 @@ You don't need to switch in Chinese mode:
 
 By default, `Shift + letter` while typing pinyin types English temporarily: the pinyin is committed first and the capital letter is output as typed.
 If you change Shift + 字母 (Shift + letter) in 设置 → 输入法切换 (Settings → Input Method Switching) to 进组句 (Join the input), the capital letter takes part in the pinyin as lowercase, so `Cpan` gives C盘 just like `cpan`.
+On macOS, capitals typed with `Caps Lock` on in Chinese mode are still committed directly, whatever this setting is.
 
 Typing a symbol like `-` `/` `@` switches to direct English input, so you can type strings with symbols such as `no-way`; see [Punctuation, symbols and emoji](punctuation.md#Typing-punctuation-while-typing-pinyin).
 

@@ -376,6 +376,8 @@ impl QingjianInputController {
     }
 }
 
+/// 中文模式下敲的大写字母该不该进缓冲区，该进就放进去并返回 `true`；`false` 由调用方原样上屏。
+/// `Caps Lock` 亮着打出的大写一律不进，按住 Shift 打的才看设置。
 pub(super) fn push_uppercase(engine: &mut Engine, c: char, flags: NSEventModifierFlags) -> bool {
     if flags.contains(NSEventModifierFlags::CapsLock) {
         return false;
