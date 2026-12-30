@@ -18,7 +18,7 @@
    pkg 的 `--version`、Inno 的 `VersionInfoVersion` 只认数字点号，`bundle.sh` / `build.ps1` 去掉后缀再传，文件名保留完整版本。
 2. `CHANGELOG.md` 顶上那一节把「未发布」换成日期：`## <版本> · <日期> · <渠道>`，一行一条、面向用户的措辞，写法见下面「更新日志的写法」；
    定稿后跑 `python3 tools/release/releases_json.py --check`，有警告先改掉。
-   渠道是**更新渠道**：正式版标 `stable`、版本号干净（`0.1.4`）；测试版不写 CHANGELOG，渠道取自版本号后缀（见下面「测试版」）。
+   渠道是**更新渠道**：正式版标 `stable`、版本号干净（`0.1.4`）；测试版的日志单独写在 `docs/changelog/`，渠道标 `beta`（见下面「测试版」）。
    「产品还在测试期」由 0.x 的版本号表达，不占渠道字段；0.1.2 及更早的条目标的 `beta` 是旧含义，不回改。
    **更新日志手写，不由提交自动生成**：发版前按上个标签以来的 `git log` 起草几条，人审一遍再定稿。
    标题下可以写一行 `网盘：[夸克网盘](链接)`（GitHub 下载不方便的用户用）：它不算更新条目，Release 说明把它放在最前面，`releases.json` 单独输出成 `mirrors`，官网显示成按钮。
@@ -59,19 +59,20 @@ Rust 工具链由 `rust-toolchain.toml` 钉版本（现在 1.100.0），各 work
 
 ## 测试版
 
-正式版之前放给测试者的包，全平台或单平台都行，在 main 的某个提交上打带说明的标签：
+正式版之前放给测试者的包，全平台或单平台都行。先写这一版的更新日志 `docs/changelog/0.4.3-beta.1.md` 并合进 main，再在 main 的提交上打标签，标签说明从日志生成：
 
 ```sh
-git tag -a v0.4.3-beta.1 -m "悬浮条：拖动与主题
-错音容错"
+python3 tools/release/releases_json.py --check
+python3 tools/release/releases_json.py --notes-for 0.4.3-beta.1 | git tag -a v0.4.3-beta.1 --cleanup=whitespace -F -
 git push origin v0.4.3-beta.1
 ```
 
 - **版本号**：`<下一个正式版>-beta.<N>`，N 从 1 往后加，全平台与单平台共用一套序号、不重复用；到下一个正式版重新从 1 数。检查更新按 N 比新旧。
 - **单平台**：`macos-v` / `windows-v` / `linux-v` / `android-v` 加版本号，如 `windows-v0.4.3-beta.2`，只打那一个平台。
-- **不改文件**：仓库里一直是 `0.4.3-dev`，各平台 job 用 `tools/release/stamp_version.py` 临时把版本号写进 `Cargo.toml` 与 `Cargo.lock`；CHANGELOG 也不用写。
+- **不改版本号**：仓库里一直是 `0.4.3-dev`，各平台 job 用 `tools/release/stamp_version.py` 临时把版本号写进 `Cargo.toml` 与 `Cargo.lock`。
 - **短哈希**：打包脚本自动接上，安装包叫 `qingjian-0.4.3-beta.1-1a2b3c4-<平台>-<cpu>…`，「关于」页同样带；标签与 `releases.json` 里的版本号不带。
-- **说明**：标签说明一行一条，写这次重点试什么，成为 Release 说明的开头、`releases.json` 的更新日志；后面自动接上个版本标签以来的提交列表（`tools/release/beta-notes.sh`）。不带说明的标签会被拒绝。
+- **更新日志**：每个测试版一个文件，标题写 `## 0.4.3-beta.1 · <日期> · beta`，写法与正式版相同，只写相对上一个版本（含测试版）的变化，想让人重点试的写在那一条里。`CHANGELOG.md` 不写测试版。
+  `releases.json` 的更新日志取这个文件，没有文件时取 Release 说明。标签说明成为 Release 说明的开头，后面自动接上个版本标签以来的提交列表（`tools/release/beta-notes.sh`）。不带说明的标签会被拒绝。
 - **门禁**：除正式版那几条外，仓库里的版本号要是对应的 `-dev`，这个提交在 main 上的 `ci.yml` 要已经通过。CI 还在跑就等它跑完，再重跑 `prepare`。
 - **发到哪**：GitHub 预发布，不抢 latest；进 `releases.json`，只有把更新渠道切到「测试版」的用户收到提示。官网会重新构建，用户文档仍停在上一个正式版。
 - 没合并的 PR 不走这条（会用上签名密钥），在本机或测试机上打包。

@@ -1,7 +1,7 @@
 # 推 v<版本> 标签发四个平台（共用一个 GitHub Release）；单平台补丁推 macos-v / windows-v / linux-v / android-v<版本>，只打那一个平台。
 # 版本号读各平台壳：macOS apps/macos/Cargo.toml、Windows apps/windows/server/Cargo.toml、Linux apps/linux/server/Cargo.toml、Android apps/android/core/Cargo.toml，要打的平台都得与标签一致。
 # 测试版推 v<版本>-beta.<N>（单平台同样加前缀），必须是带说明的标签：git tag -a v0.4.3-beta.1 -m '这次重点试什么'。
-# 仓库里的版本号停在 <版本>-dev 不用改，各平台 job 用 stamp_version.py 临时写进去；说明取标签的说明加提交列表，不写 CHANGELOG。
+# 仓库里的版本号停在 <版本>-dev 不用改，各平台 job 用 stamp_version.py 临时写进去；说明取标签的说明加提交列表；更新日志写在 docs/changelog/<版本>.md，标签说明从它生成。
 # 流程：prepare 核对版本、建草稿 Release → 各平台 job 并行打包，把安装包与摘要 / 构建信息片段传到草稿上
 # → publish 合并片段、转正、生成并签名 releases.json、触发官网构建。任何平台失败都停在草稿，不会发出缺平台的版本。
 # 流程见 docs/notes/release.md。macOS 的签名与公证必须，下面七个 Secrets 缺一个门禁就失败；
