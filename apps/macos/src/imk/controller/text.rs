@@ -1,9 +1,18 @@
 //! 可打印字符的处理：中英文模式、直输段、表达式与问字模式的分流。
 
+use objc2_app_kit::NSEventModifierFlags;
+use qingjian_core::Engine;
+
 use super::{QUESTION_PREFIX, QingjianInputController, TextClient, digit_offset, host};
 
 impl QingjianInputController {
-    pub(super) fn handle_text(&self, text: &str, keypad: bool, client: TextClient<'_>) -> bool {
+    pub(super) fn handle_text(
+        &self,
+        text: &str,
+        keypad: bool,
+        flags: NSEventModifierFlags,
+        client: TextClient<'_>,
+    ) -> bool {
         tracing::debug!(%text, "inputText");
         self.note_application(&client);
         let mut composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
@@ -41,16 +50,6 @@ impl QingjianInputController {
         if !composing
             && c == QUESTION_PREFIX
             && host::with(|h| h.engine.takes_question_mark()).unwrap_or(false)
-        {
-            host::with(|h| {
-                h.engine.set_english_mode(false);
-                h.engine.push(c);
-            });
-            self.refresh(client);
-            return true;
-        }
-        // 双拼下 Shift+V / Shift+U 进表达式 / 问字模式（全拼下的 v / u 被音节占了）
-        if !composing && !english && host::with(|h| h.engine.takes_mode_letter(c)).unwrap_or(false)
         {
             host::with(|h| {
                 h.engine.set_english_mode(false);
@@ -279,17 +278,12 @@ impl QingjianInputController {
             if c == ' ' {
                 return true;
             }
-            return self.handle_text(text, keypad, client);
+            return self.handle_text(text, keypad, flags, client);
         }
         // 按住 Shift 打的大写字母：缺省是临时打英文，先把拼音原样上屏，再把字母交给应用；
         // `[general] shift_letter = "compose"` 时进缓冲区（Core 按小写匹配、原样上屏时还原大写）
         if c.is_ascii_uppercase() {
-            if host::with(|h| h.engine.shift_letter_compose()).unwrap_or(false) {
-                // 码段不清会挂在变了的拼音上接着筛
-                host::with(|h| {
-                    h.engine.clear_aux();
-                    h.engine.push(c);
-                });
+            if host::with(|h| push_uppercase(&mut h.engine, c, flags)).unwrap_or(false) {
                 self.refresh(client);
                 return true;
             }
@@ -380,4 +374,19 @@ impl QingjianInputController {
         }
         lead
     }
+}
+
+pub(super) fn push_uppercase(engine: &mut Engine, c: char, flags: NSEventModifierFlags) -> bool {
+    if flags.contains(NSEventModifierFlags::CapsLock) {
+        return false;
+    }
+    // 双拼下 Shift+V / Shift+U 进表达式 / 问字模式，不受「Shift + 字母」设置影响。
+    let mode_letter = engine.composition().is_empty() && engine.takes_mode_letter(c);
+    if !mode_letter && !engine.shift_letter_compose() {
+        return false;
+    }
+    // 码段不清会挂在变了的拼音上接着筛
+    engine.clear_aux();
+    engine.push(c);
+    true
 }
