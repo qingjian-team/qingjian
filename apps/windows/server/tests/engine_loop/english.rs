@@ -1,6 +1,26 @@
 //! 英文模式：候选与选词、Caps 直出、按应用关候选、中英切换时的缓冲。
 
-use crate::support::*;
+use crate::support::{
+    CAPS, ClientMessage, ENGLISH, KeyEvent, KeyModifiers, KeyOutcome, PROTOCOL_VERSION,
+    RouterConfig, SessionId, candidate_texts, digit_with, function_key, key_result, letter,
+    letter_with, preedit, press, router, router_in_app, router_with, type_english, type_letters,
+};
+use qingjian_platform::Config;
+
+#[test]
+fn english_digit_space_separates_words_at_selection_time() {
+    let config: Config =
+        serde_json::from_str(r#"{"general":{"english_digit_space":true}}"#).unwrap();
+    let mut router = router_with(RouterConfig::from(&config));
+    type_english(&mut router, "hel");
+    let (_, commit, after) = press(&mut router, digit_with(2, ENGLISH));
+    assert_eq!(commit.as_deref(), Some("help "));
+    assert!(after.is_empty());
+
+    type_english(&mut router, "world");
+    let (_, commit, _) = press(&mut router, KeyEvent::new(0x20, Some(' '), ENGLISH));
+    assert_eq!(commit.as_deref(), Some("world "));
+}
 
 #[test]
 fn english_mode_gives_candidates_and_space_picks_highlighted() {
