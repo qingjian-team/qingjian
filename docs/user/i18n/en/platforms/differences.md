@@ -27,6 +27,7 @@ The macOS and Windows versions are in beta with nearly the same features; keys f
 | Start in English mode | ✓ (with “Tap Shift”) | ✓ | ✓ | — |
 | Remember mode per app | ✓ (with “Tap Shift”) | ✓ | — (each window keeps its own) | — |
 | Automatic spacing between Chinese and Latin text | ✓ | ✓ | — | — |
+| Space after picking an English word with a number key | — | ✓ | — | — |
 | Symbol panel | ✓ | ✓ | — | ✓ (symbol keyboard) |
 | Dates, calculations, characters by code point | ✓ | ✓ | ✓ | ✓ |
 | Traditional Chinese output | ✓ | ✓ | ✓ | ✓ |

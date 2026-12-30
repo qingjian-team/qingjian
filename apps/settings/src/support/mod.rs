@@ -49,6 +49,8 @@ pub enum Feature {
     TogglePunctuation,
     /// 简体与上次用的繁体之间切换输出字形。
     ToggleTraditional,
+    /// 英文模式数字选词后补的半角空格（#1479）。
+    EnglishDigitSpace,
     SystemTextReplacements,
     /// 统计页的云服务用量，测试连接也记进去。
     ApiUsage,
@@ -106,7 +108,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -130,6 +132,7 @@ impl Feature {
         Self::ExtraCandidateNavigation,
         Self::TogglePunctuation,
         Self::ToggleTraditional,
+        Self::EnglishDigitSpace,
         Self::SystemTextReplacements,
         Self::ApiUsage,
         Self::CloudRequestControls,
@@ -204,6 +207,8 @@ impl Feature {
             Self::ExtraCandidateNavigation => [Yes, Todo, Todo],
             Self::TogglePunctuation => [Yes, Yes, Todo],
             Self::ToggleTraditional => [Todo, Yes, Todo],
+            // Server 在数字选中英文词的同一条提交里补空格，其他平台没接
+            Self::EnglishDigitSpace => [No, Yes, No],
             // 系统的文本替换只有 macOS 有
             Self::SystemTextReplacements => [Yes, No, No],
             Self::ApiUsage => [Yes, Yes, Yes],
@@ -265,6 +270,7 @@ impl Feature {
             Self::ExtraCandidateNavigation => "Emacs 风格候选键",
             Self::TogglePunctuation => "Ctrl + . 切换全半角标点",
             Self::ToggleTraditional => "Ctrl + Shift + F 切换简繁输出",
+            Self::EnglishDigitSpace => "数字键选英文词后加空格",
             Self::SystemTextReplacements => "也用系统的文本替换",
             Self::ApiUsage => "云服务用量统计",
             Self::CloudRequestControls => "按需云联想与请求节奏",
@@ -384,6 +390,7 @@ impl Feature {
             | Self::ExperimentalModels
             | Self::ZhiyiAutoTier
             | Self::Clipboard => &[],
+            Self::EnglishDigitSpace => &[(PageId::Language, "language.english_digit_space")],
         }
     }
 }

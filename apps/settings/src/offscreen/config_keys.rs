@@ -270,6 +270,61 @@ fn composition_editing_can_rebind_an_occupied_preset_and_reset() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// 「数字键选英文词后加空格」开关（#1479）：默认关，点一下写 `[general] english_digit_space`；
+/// 英文候选关掉时开关禁用、点了不写，原来的值保留。别的平台不出现这一项。
+#[test]
+fn english_digit_space_switch_writes_and_waits_for_english_candidates() {
+    let dir = std::env::temp_dir().join(format!(
+        "qingjian-settings-digit-space-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "").unwrap();
+    let mut harness = Harness::new(path.clone());
+    harness.settings.page = PageId::Language;
+    harness.frame();
+    let key = Key::ROOT.child(("general", "english_digit_space"));
+    if !crate::support::Feature::EnglishDigitSpace.here() {
+        assert!(
+            harness.interaction.rect(key).is_none(),
+            "非 Windows 不该出现这个开关"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    let saved = || Config::load(&path).unwrap().general.english_digit_space;
+    assert!(!saved(), "缺省关");
+    // Windows 的「英文模式」是展开卡片，点开箭头细项才建出来（别的外观本来就建着）。
+    for message in harness.click(Key::ROOT.child(("branch", "english-mode"))) {
+        harness.settings.update(message);
+    }
+    harness.frame();
+    // 缺省开着英文候选：点一下写 true，再点写回 false。
+    let messages = harness.click(key);
+    harness.apply(messages);
+    harness.frame();
+    assert!(saved());
+    let messages = harness.click(key);
+    harness.apply(messages);
+    harness.frame();
+    assert!(!saved());
+    // 开着时写 true；关掉英文候选后开关还在（禁用），再点不写，值保留。
+    let messages = harness.click(key);
+    harness.apply(messages);
+    harness.frame();
+    assert!(saved());
+    harness.apply(vec![Message::set("general", "english_candidates", false)]);
+    harness.frame();
+    assert!(
+        harness.interaction.rect(key).is_some(),
+        "开关还在，只是禁用"
+    );
+    assert!(harness.click(key).is_empty(), "禁用的开关不该产出消息");
+    assert!(saved(), "禁用不清掉原来的值");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn every_key_the_settings_app_writes_is_read_by_the_ime() {
     let dir = std::env::temp_dir().join(format!("qingjian-settings-keys-{}", std::process::id()));

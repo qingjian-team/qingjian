@@ -163,6 +163,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Language,
+        "language.english_digit_space",
+        "input/english-mode",
+        "英文模式下打字",
+    ),
+    (
+        PageId::Language,
         "language.shift_letter",
         "input/english-mode",
         "在中文模式里打英文",
