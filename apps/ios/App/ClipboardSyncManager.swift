@@ -27,15 +27,34 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
         let nearby: [NearbyInfo]
     }
 
+    private final class StopToken {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
+    }
+
     private(set) var isRunning = false
     private(set) var ownDeviceId: String = ""
     private(set) var ownPort: Int = 0
+    private var runningDeviceName: String = ""
+    private var runningClipboardLimit: Int = 0
     private var publishedService: NetService?
     private var browser: NetServiceBrowser?
     private var resolvingServices: [NetService] = []
     private var serviceNameToDeviceId: [String: String] = [:]
     private var pollThread: Thread?
-    private var stopFlag = false
+    private var pollToken: StopToken?
     private var darwinRegistered = false
 
     private override init() {
@@ -61,6 +80,11 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
 
     func startIfEnabled() {
         if SharedStore.clipboardSyncEnabled {
+            let desiredName = effectiveDeviceName()
+            let desiredLimit = max(1, SharedStore.clipboardLimit)
+            if isRunning, runningDeviceName == desiredName, runningClipboardLimit == desiredLimit {
+                return
+            }
             start()
         } else {
             stop()
@@ -95,7 +119,8 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
         }
 
         isRunning = true
-        stopFlag = false
+        runningDeviceName = name
+        runningClipboardLimit = Int(limit)
         startBonjour(deviceId: ownDeviceId, name: name, model: model, port: ownPort)
         startPollLoop()
         NotificationCenter.default.post(name: Self.didUpdateNotification, object: nil)
@@ -103,13 +128,19 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
     }
 
     func stop() {
-        stopFlag = true
-        stopBonjour()
-        qj_host_clipboard_sync_stop()
+        let wasRunning = isRunning || pollToken != nil || publishedService != nil || browser != nil
+        pollToken?.cancel()
+        pollToken = nil
         pollThread = nil
+        stopBonjour()
+        if wasRunning {
+            qj_host_clipboard_sync_stop()
+        }
         isRunning = false
         ownDeviceId = ""
         ownPort = 0
+        runningDeviceName = ""
+        runningClipboardLimit = 0
         NotificationCenter.default.post(name: Self.didUpdateNotification, object: nil)
     }
 
@@ -270,11 +301,15 @@ final class ClipboardSyncManager: NSObject, NetServiceDelegate, NetServiceBrowse
     // MARK: - 后台事件轮询与 Darwin 跨进程通知
 
     private func startPollLoop() {
+        pollToken?.cancel()
+        let token = StopToken()
+        pollToken = token
         let thread = Thread { [weak self] in
-            while let self, !self.stopFlag {
+            while self != nil, !token.isCancelled {
                 guard let ptr = qj_host_clipboard_sync_poll(500) else { continue }
                 let raw = String(cString: ptr)
                 qj_host_string_free(ptr)
+                guard !token.isCancelled else { break }
                 guard let data = raw.data(using: .utf8),
                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let type = obj["type"] as? String

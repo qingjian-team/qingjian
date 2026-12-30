@@ -115,7 +115,7 @@ pub(super) fn spawn_worker(
     shared: Arc<Shared>,
     commands: Sender<Command>,
     stop: Arc<AtomicBool>,
-) -> JoinHandle<()> {
+) {
     thread::spawn(move || {
         let mut last_all = Instant::now();
         let mut last_scan = Instant::now();
@@ -140,6 +140,9 @@ pub(super) fn spawn_worker(
             // 先取出来：写在 for 头上锁会拿到循环结束，两台设备互连时都等对方的名单就死锁了
             let peers = lock(&shared.book).peers().to_vec();
             for peer in peers {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
                 let wanted = match &command {
                     Command::SyncAll => true,
                     Command::SyncPeer(id) => *id == peer.device_id,
@@ -149,12 +152,15 @@ pub(super) fn spawn_worker(
                     sync_peer(&shared, &peer);
                 }
             }
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
             if last_scan.elapsed() >= scan_interval(&shared) {
                 last_scan = Instant::now();
                 scan::start(shared.clone(), commands.clone());
             }
         }
-    })
+    });
 }
 
 fn resync_interval(shared: &Shared) -> Duration {

@@ -163,13 +163,19 @@ final class QingjianKeyboardView: UIView {
             lastMarkedPreedit = ""
             delegate?.keyboardClearMarkedText(self)
         }
-        clearSurfaceLayer()
         cachedA11yElements.removeAll(keepingCapacity: false)
         a11yDirty = true
         if let h = handle {
             qj_mobile_reset(h)
         }
+        // 收起浮条会重新布局并重画一帧，放在释放之前，否则帧缓冲又被分配回来
         applyExtraTopHeight(0.0)
+        // 图层零拷贝引用帧缓冲，先断开再释放
+        clearSurfaceLayer()
+        if let h = handle {
+            // 收起后进程仍常驻，可重建的底图、帧缓冲与文字缓存不留着，免得逼近系统给扩展的内存上限
+            qj_mobile_memory_warning(h)
+        }
         MemoryProbe.reclaimMallocCaches()
     }
 

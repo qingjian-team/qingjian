@@ -54,6 +54,21 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_book_leaves_the_file_alone() {
+        let dir = folder("closed");
+        let path = dir.join("peers.json");
+        let mut old = PeerBook::open(&path).unwrap();
+        old.close();
+        let mut current = PeerBook::open(&path).unwrap();
+        current.add(&[7_u8; 32], "手机".into(), None).unwrap();
+        old.add(&[8_u8; 32], "电脑".into(), None).unwrap();
+        let saved = PeerBook::open(&path).unwrap();
+        assert_eq!(saved.peers().len(), 1);
+        assert!(saved.contains(&[7_u8; 32]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn corrupt_files_are_errors_not_empty() {
         let dir = folder("corrupt");
         std::fs::create_dir_all(&dir).unwrap();

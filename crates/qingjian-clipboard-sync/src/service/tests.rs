@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{PeerStatus, SyncEvent, SyncOptions, SyncService};
 use crate::error::SyncError;
+use crate::peers::PeerBook;
 use crate::record::{Record, Stamp};
 use crate::sync::Replica;
 
@@ -258,4 +259,39 @@ fn items_the_store_drops_are_not_forwarded_forever() {
     for directory in directories {
         let _ = std::fs::remove_dir_all(directory);
     }
+}
+
+/// 对方连上了却不说话时，停止不等它超时，端口也马上能再用。
+#[test]
+fn stopping_does_not_wait_for_a_silent_peer() {
+    let directory = std::env::temp_dir().join(format!("qj-sync-svc-silent-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    PeerBook::open(&directory.join("peers.json"))
+        .unwrap()
+        .add(
+            &[7_u8; 32],
+            "silent".to_owned(),
+            Some(silent.local_addr().unwrap().to_string()),
+        )
+        .unwrap();
+    let (sender, _events) = channel();
+    let service = SyncService::start(
+        SyncOptions {
+            directory: directory.clone(),
+            name: "phone".to_owned(),
+            model: String::new(),
+            own_discovery: false,
+        },
+        Box::new(Memory(Items::default())),
+        sender,
+    )
+    .unwrap();
+    let port = service.port();
+    let _connection = silent.accept().unwrap();
+    let stopping = Instant::now();
+    drop(service);
+    assert!(stopping.elapsed() < Duration::from_secs(3));
+    std::net::TcpListener::bind(("0.0.0.0", port)).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
 }
