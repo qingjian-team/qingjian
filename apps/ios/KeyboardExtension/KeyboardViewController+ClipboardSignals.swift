@@ -21,7 +21,22 @@ extension KeyboardViewController {
         }
     }
 
-    func checkClipboardOtpIfEligible() {
+    /// 等键盘显示、高度定下来再读剪贴板：读取可能弹出系统的粘贴授权框，主线程会一直停到用户选完。
+    func scheduleClipboardOtpCheck() {
+        otpCheckGeneration &+= 1
+        let generation = otpCheckGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  self.otpCheckGeneration == generation,
+                  self.view.window != nil,
+                  self.keyboardView.delegate === self else {
+                return
+            }
+            self.checkClipboardOtpIfEligible()
+        }
+    }
+
+    private func checkClipboardOtpIfEligible() {
         guard SharedStore.verificationClipboard, hasFullAccess, acceptsVerificationCode() else {
             keyboardView.hideOtpSuggestion()
             return
@@ -107,7 +122,7 @@ extension KeyboardViewController {
         }
         if event.phase == "finished" {
             keyboardView.refreshClipboard()
-            checkClipboardOtpIfEligible()
+            scheduleClipboardOtpCheck()
         }
     }
 

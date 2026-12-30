@@ -21,7 +21,7 @@ extension QingjianKeyboardView {
     }
 
     private func currentMetrics() -> QjMetrics {
-        let kbHeight = max(1.0, bounds.height - surfaceTopOffsetPt)
+        let kbHeight = max(1.0, effectiveSurfaceHeightPt)
         return QjMetrics(
             width_pt: Float(bounds.width),
             height_pt: Float(kbHeight),
@@ -256,7 +256,7 @@ extension QingjianKeyboardView {
     }
 
     private func metricsKey() -> (Int, Int, Int, Bool, Int, Int) {
-        let kbHeight = max(0.0, bounds.height - surfaceTopOffsetPt)
+        let kbHeight = max(0.0, effectiveSurfaceHeightPt)
         return (
             Int(bounds.width.rounded()),
             Int(kbHeight.rounded()),
@@ -277,6 +277,9 @@ extension QingjianKeyboardView {
         }
         if sizeChanged {
             lastMetricsKey = key
+            if bounds.width > 10, effectiveSurfaceHeightPt > 10 {
+                layoutSurfaceLayer()
+            }
             clearSurfaceLayer()
             qj_mobile_resize(h, currentMetrics())
         }
