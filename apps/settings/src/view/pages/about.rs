@@ -10,6 +10,7 @@ use bamboo_slip::{
     Visual, group, paragraph, section_title,
 };
 use qingjian_platform::UpdateChannel;
+use qingjian_update::{Target, plain_note};
 
 use crate::i18n::{tr, tr_args};
 use crate::jobs::update_check::version_label;
@@ -86,10 +87,10 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         // 竹青把更新日志前几条另起一行；两种原生外观照系统设置，前三条写在这一行标题下面当说明
         let native = theme.look != Look::Plain;
         let notes = found
-            .notes
-            .iter()
+            .notes_for(Target::current().platform)
+            .into_iter()
             .take(if native { 3 } else { 6 })
-            .map(|line| plain_note(line))
+            .map(plain_note)
             .collect::<Vec<_>>()
             .join("\n");
         let row = SettingRow::new(&title).control(download);
@@ -270,60 +271,4 @@ fn note(
         Visual::Group,
         &children,
     )
-}
-
-/// 更新日志的一条是官网与 GitHub 用的行内 Markdown，这里只能画纯文字：去掉加粗和反引号，链接只留文字。
-fn plain_note(markdown: &str) -> String {
-    let mut text = String::with_capacity(markdown.len());
-    let mut rest = markdown;
-    while let Some(c) = rest.chars().next() {
-        if let Some(after) = rest.strip_prefix("**") {
-            rest = after;
-            continue;
-        }
-        if c == '`' {
-            rest = &rest[1..];
-            continue;
-        }
-        if c == '['
-            && let Some(close) = rest.find(']')
-            && rest[close..].starts_with("](")
-            && let Some(end) = rest[close..].find(')')
-        {
-            text.push_str(&rest[1..close]);
-            rest = &rest[close + end + 1..];
-            continue;
-        }
-        text.push(c);
-        rest = &rest[c.len_utf8()..];
-    }
-    text
-}
-
-#[cfg(test)]
-mod tests {
-    use super::plain_note;
-
-    /// 加粗、反引号、链接的记号去掉，文字与 `#123` 这类编号原样留下；反引号里的 `*` 不当加粗。
-    #[test]
-    fn notes_are_shown_without_markdown_marks() {
-        assert_eq!(
-            plain_note("**安全更新**：输入法只认自己这一端（#699）"),
-            "安全更新：输入法只认自己这一端（#699）"
-        );
-        assert_eq!(
-            plain_note("`[apps] english_candidates_off` 里 `*` 结尾的条目"),
-            "[apps] english_candidates_off 里 * 结尾的条目"
-        );
-        assert_eq!(
-            plain_note(
-                "投稿到 [qingjian-themes](https://github.com/qingjian-team/qingjian-themes) 仓库"
-            ),
-            "投稿到 qingjian-themes 仓库"
-        );
-        assert_eq!(
-            plain_note("`[apps]` 和 [说明](https://example.com)"),
-            "[apps] 和 说明"
-        );
-    }
 }
