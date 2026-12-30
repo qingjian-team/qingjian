@@ -181,6 +181,26 @@ fn reversed_vertical_puts_the_first_candidate_at_the_bottom() {
         assert!(y(&upright, 0) < y(&upright, last), "{name}");
         assert!(y(&flipped, 0) > y(&flipped, last), "{name}");
         assert_eq!(flipped.content_height, upright.content_height, "{name}");
+        let top = region(&flipped.hits, HitTarget::Candidate(last));
+        let bottom = region(&flipped.hits, HitTarget::Candidate(0));
+        let preedit = flipped.preedit.as_ref().unwrap();
+        assert!(preedit.y >= bottom.y + bottom.height - 0.5, "{name}");
+        assert!(
+            upright.preedit.as_ref().unwrap().y < y(&upright, 0),
+            "{name}"
+        );
+        for step in [-1, 1] {
+            let target = HitTarget::Page(step);
+            let arrow = region(&flipped.hits, target);
+            // 翻页箭头的点击热区会向外扩，用中心判断它在哪一行。
+            assert!(arrow.y + arrow.height / 2.0 < top.y, "{name}");
+            assert!(
+                region(&upright.hits, target).y > y(&upright, last),
+                "{name}"
+            );
+            let (x, y) = center(arrow, flipped.scale);
+            assert_eq!(flipped.hit_at(x, y), Some(target), "{name}");
+        }
     }
 }
 

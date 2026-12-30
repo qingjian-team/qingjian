@@ -9,6 +9,9 @@ use crate::renderer::StatusCell;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Context<'a> {
+    /// 竖排倒序由各层纵向容器负责，避免直接展开的候选再倒一次。
+    pub(super) reverse_vertical: bool,
+
     pub(super) frame: &'a Frame,
 
     /// 在 `repeat` 里时绑定的那一项。
@@ -40,6 +43,7 @@ impl<'a> Context<'a> {
     pub(super) fn new(frame: &'a Frame) -> Self {
         Self {
             frame,
+            reverse_vertical: false,
             row: None,
             cells: &[],
             cell: None,
