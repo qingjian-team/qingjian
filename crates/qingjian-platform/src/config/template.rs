@@ -307,6 +307,10 @@ toggle_traditional = ""
 single_chars = "ctrl+d"
 # macOS、Windows：组句中按词跳，首选整句的第一个词先定下来、候选换成下一个词的；只在打字时拿走这个组合。空串禁用
 next_word = "ctrl+v"
+# macOS：拼音组句时删除光标前一个音节，可设为 "ctrl+w"。空串禁用
+delete_syllable = ""
+# macOS：拼音组句时清空整段拼音和暂选词，可设为 "ctrl+u"。空串禁用
+cancel_composition = ""
 # macOS、Windows：组句中按 Ctrl + 字母（macOS 为 ⌃ + 字母）把光标跳到对应首字母的音节前，连按循环；已配的快捷键优先，未匹配到音节时交还应用
 syllable_jump = true
 # Windows：主翻页键之外同时启用的键对，可多选，如 ["[]", ",.", "-="]
