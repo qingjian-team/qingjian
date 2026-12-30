@@ -106,3 +106,21 @@ fn coretext_checks_system_families_and_handles_missing_font_file() {
     assert!(!ct.has_family("__bamboo_slip_nonexistent_family__"));
     assert!(!ct.register_font_file(std::path::Path::new("/nonexistent/bamboo_slip_missing.ttf")));
 }
+
+/// 中文里的弯引号与汉字同一张字体，西文里的不变。
+#[test]
+fn coretext_quotes_follow_the_han_font() {
+    let st = style(20.0);
+    for locale in ["zh-CN", "zh-TW"] {
+        let mut ct = CoreTextBackend::new(locale);
+        let han = ct.trace_families("中", &st, None);
+        for text in ["“”", "他说“你好”", "‘单引号’"] {
+            assert_eq!(ct.trace_families(text, &st, None), han, "{locale} {text}");
+        }
+        let latin = ct.trace_families("hello", &st, None);
+        assert_ne!(latin, han);
+        for text in ["“hello”", "don’t"] {
+            assert_eq!(ct.trace_families(text, &st, None), latin, "{locale} {text}");
+        }
+    }
+}

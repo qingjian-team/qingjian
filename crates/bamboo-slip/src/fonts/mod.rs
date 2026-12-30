@@ -32,6 +32,8 @@ use cosmic_text::FontSystem;
 #[cfg(not(target_os = "ios"))]
 use cosmic_text::fontdb::Family;
 use cosmic_text::fontdb::{Database, Source};
+#[cfg(not(target_os = "ios"))]
+use skrifa::MetadataProvider;
 
 use crate::error::RenderError;
 
@@ -195,6 +197,31 @@ impl FontLibrary {
     }
 }
 
+/// 汉字回退会用的字族：locale 那一版的首选；都没装时是库里第一张有汉字的面，与 cosmic-text 的挑法一致。
+/// 库要先按 locale 筛过，见 [`FontLibrary::font_system`]。
+#[cfg(not(target_os = "ios"))]
+pub(crate) fn han_family(db: &Database) -> Option<String> {
+    cjk_region::locale_families(db)
+        .into_iter()
+        .next()
+        .or_else(|| {
+            db.faces()
+                .find(|face| covers_han(db, face.id))
+                .and_then(|face| face.families.first())
+                .map(|(name, _)| name.clone())
+        })
+}
+
+/// 这张面里有没有汉字，拿「中」当代表。
+#[cfg(not(target_os = "ios"))]
+pub(crate) fn covers_han(db: &Database, id: cosmic_text::fontdb::ID) -> bool {
+    db.with_face_data(id, |data, index| {
+        skrifa::FontRef::from_index(data, index)
+            .is_ok_and(|font| font.charmap().map('中').is_some())
+    })
+    .unwrap_or(false)
+}
+
 /// 界面字体用的字族。
 #[cfg(not(target_os = "ios"))]
 pub const UI_FAMILY: Family<'static> = Family::SansSerif;
@@ -246,4 +273,33 @@ fn has_outline_table(data: &[u8], index: u32) -> bool {
     [b"glyf", b"CFF ", b"CFF2"]
         .into_iter()
         .any(|tag| face.table(ttf_parser::Tag::from_bytes(tag)).is_some())
+}
+
+#[cfg(all(test, not(target_os = "ios")))]
+mod tests {
+    use super::{FontLibrary, cjk_region, covers_han, han_family};
+
+    /// 名单里的汉字字族都没装时，退到库里别的有汉字的面。
+    #[test]
+    fn han_family_falls_back_to_any_font_with_han() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut db = library.db.clone();
+        let known = cjk_region::locale_families(&db);
+        let ids: Vec<_> = db
+            .faces()
+            .filter(|face| face.families.iter().any(|(name, _)| known.contains(name)))
+            .map(|face| face.id)
+            .collect();
+        for id in ids {
+            db.remove_face(id);
+        }
+        let expected = db
+            .faces()
+            .find(|face| covers_han(&db, face.id))
+            .map(|face| face.families[0].0.clone());
+        assert_eq!(han_family(&db), expected);
+        assert!(expected.is_none_or(|name| !known.contains(&name)));
+    }
 }
