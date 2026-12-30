@@ -46,7 +46,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         ClipboardSyncManager.shared.startIfEnabled()
     }
 
-    func sceneWillResignActive(_ scene: UIScene) {
+    func sceneDidEnterBackground(_ scene: UIScene) {
         ClipboardSyncManager.shared.stop()
     }
 }

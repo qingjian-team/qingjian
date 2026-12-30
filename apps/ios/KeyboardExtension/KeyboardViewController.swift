@@ -32,6 +32,9 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
     static var cachedOtpChangeCount: Int = -1
     static var cachedOtpCode: String?
     static var cachedOtpExpiresAt: CFTimeInterval = 0
+    /// 高内存日志的节流状态按进程记：系统每次弹出键盘都可能新建控制器。
+    static var lastHighFootprintLogTime: CFTimeInterval = 0.0
+    static var lastLoggedPeakFootprintMB: Double = 0.0
 
     private var isCompactHeight: Bool {
         traitCollection.verticalSizeClass == .compact

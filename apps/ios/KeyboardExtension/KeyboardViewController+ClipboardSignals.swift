@@ -171,7 +171,15 @@ extension KeyboardViewController {
                 telemetry.peakFootprintMB
             )
         }
-        if telemetry.peakFootprintMB > 38.0 {
+        let curOverThreshold = telemetry.currentFootprintMB > 38.0
+        let newPeakJump = telemetry.peakFootprintMB > 38.0
+            && telemetry.peakFootprintMB >= Self.lastLoggedPeakFootprintMB + 1.0
+        let significantJump = telemetry.peakFootprintMB >= Self.lastLoggedPeakFootprintMB + 2.0
+        if (curOverThreshold || newPeakJump)
+            && (Self.lastHighFootprintLogTime == 0.0 || (now - Self.lastHighFootprintLogTime) >= 10.0 || significantJump)
+        {
+            Self.lastHighFootprintLogTime = now
+            Self.lastLoggedPeakFootprintMB = max(Self.lastLoggedPeakFootprintMB, telemetry.peakFootprintMB)
             os_log(
                 "High phys_footprint warning: cur=%.2f MB peak=%.2f MB",
                 log: Self.log,

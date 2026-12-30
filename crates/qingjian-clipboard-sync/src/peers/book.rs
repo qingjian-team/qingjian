@@ -14,6 +14,9 @@ pub struct PeerBook {
     peers: Vec<Peer>,
 
     path: PathBuf,
+
+    /// 关了就不再落盘，见 [`PeerBook::close`]。
+    closed: bool,
 }
 
 impl PeerBook {
@@ -28,7 +31,13 @@ impl PeerBook {
         Ok(Self {
             peers,
             path: path.to_owned(),
+            closed: false,
         })
+    }
+
+    /// 服务停了：还没收尾的连接手里仍有这份名单，不能再写文件，否则会盖掉重开后的服务写的。
+    pub fn close(&mut self) {
+        self.closed = true;
     }
 
     pub fn peers(&self) -> &[Peer] {
@@ -93,6 +102,9 @@ impl PeerBook {
     }
 
     fn save(&self) -> Result<(), SyncError> {
+        if self.closed {
+            return Ok(());
+        }
         let storage = |error: io::Error| SyncError::Storage(error.to_string());
         write_private(&self.path, &serde_json::to_vec_pretty(&self.peers)?).map_err(storage)
     }

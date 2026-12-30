@@ -1,4 +1,5 @@
-//! [`SyncService`]：后台跑同步。打开同步时才建它，它一建就监听端口并公布自己；丢掉它就全停。
+//! [`SyncService`]：后台跑同步。打开同步时才建它，它一建就监听端口并公布自己；丢掉它就停止监听和公布，
+//! 正在跑的那一轮在后台自己收尾，不再改名单。
 //! 线程三个：接受连接、mDNS 发现、主动同步。平台只提供 [`Replica`]，并把事件接到界面。
 
 #[cfg(test)]
@@ -59,6 +60,8 @@ pub struct SyncService {
 
     stop: Arc<AtomicBool>,
 
+    /// 停止时要等的线程：接受连接的退出后首选端口才放开，马上重开才占得到。
+    /// 主动同步的不在里面，它可能正等网络超时（[`IO_TIMEOUT`]），而停止常在界面线程上调用。
     threads: Vec<JoinHandle<()>>,
 
     port: u16,
@@ -101,10 +104,8 @@ impl SyncService {
         let stop = Arc::new(AtomicBool::new(false));
         // 一启动就对一轮：状态不用等，离线时攒下的也马上补
         let _ = commands.send(Command::SyncAll);
-        let mut threads = vec![
-            spawn_accept(listener, shared.clone(), stop.clone()),
-            spawn_worker(inbox, shared.clone(), commands.clone(), stop.clone()),
-        ];
+        spawn_worker(inbox, shared.clone(), commands.clone(), stop.clone());
+        let mut threads = vec![spawn_accept(listener, shared.clone(), stop.clone())];
         if let Some(discovery) = discovery {
             threads.push(spawn_discovery(
                 discovery,
@@ -216,6 +217,7 @@ impl SyncService {
 impl Drop for SyncService {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        lock(&self.shared.book).close();
         for handle in self.threads.drain(..) {
             let _ = handle.join();
         }
