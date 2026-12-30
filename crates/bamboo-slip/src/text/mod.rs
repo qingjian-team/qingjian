@@ -13,6 +13,7 @@ mod latin;
 mod locale;
 #[cfg(not(target_os = "ios"))]
 mod measure_key;
+mod quotes;
 mod resolved_family;
 #[cfg(not(target_os = "ios"))]
 mod shaped;

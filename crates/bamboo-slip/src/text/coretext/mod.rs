@@ -52,7 +52,7 @@ use crate::text::coretext::metrics_key::MetricsKey;
 use crate::text::coretext::raster_key::RasterKey;
 #[cfg(target_os = "macos")]
 pub(crate) use crate::text::coretext::system_fallback_font::SystemFallbackFont;
-use crate::text::{TextSize, TextStyle, draw_decoration};
+use crate::text::{TextSize, TextStyle, draw_decoration, quotes};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
@@ -576,11 +576,31 @@ impl CoreTextBackend {
                 &raw const kCFTypeDictionaryValueCallBacks,
             );
             let base_attr = CFAttributedStringCreate(ptr::null(), text_cf, attrs);
-            let line = if spans.is_empty() || base_attr.is_null() {
+            let quotes = quotes::han_quotes(text);
+            let line = if spans.is_empty() && quotes.is_empty() || base_attr.is_null() {
                 CTLineCreateWithAttributedString(base_attr)
             } else {
                 let mutable = CFAttributedStringCreateMutableCopy(ptr::null(), 0, base_attr);
                 if !mutable.is_null() {
+                    if !quotes.is_empty() {
+                        // 拿一个汉字按当前语言排一行，看它回退到哪张字体；字体归这一行所有，用完再释放
+                        let sample = self.create_line("中", font, default_color, &[]);
+                        if let Some(han) = first_run_font(sample) {
+                            for range in &quotes {
+                                if let Some(cf_range) = utf8_range_to_utf16(text, range) {
+                                    CFAttributedStringSetAttribute(
+                                        mutable,
+                                        cf_range,
+                                        kCTFontAttributeName,
+                                        han as CFTypeRef,
+                                    );
+                                }
+                            }
+                        }
+                        if !sample.is_null() {
+                            CFRelease(sample);
+                        }
+                    }
                     for (range, color) in spans {
                         if let Some(cf_range) = utf8_range_to_utf16(text, range) {
                             let span_color = make_cg_color(self.color_space, *color);
@@ -714,6 +734,25 @@ impl Drop for CoreTextBackend {
         if !self.color_space.is_null() {
             unsafe { CGColorSpaceRelease(self.color_space) };
         }
+    }
+}
+
+/// 一行里第一段字形用的字体（借用，随 `line` 释放）。
+fn first_run_font(line: CTLineRef) -> Option<CTFontRef> {
+    if line.is_null() {
+        return None;
+    }
+    unsafe {
+        let runs = CTLineGetGlyphRuns(line);
+        if runs.is_null() || CFArrayGetCount(runs) == 0 {
+            return None;
+        }
+        let attrs = CTRunGetAttributes(CFArrayGetValueAtIndex(runs, 0) as CTRunRef);
+        if attrs.is_null() {
+            return None;
+        }
+        let font = CFDictionaryGetValue(attrs, kCTFontAttributeName) as CTFontRef;
+        (!font.is_null()).then_some(font)
     }
 }
 
