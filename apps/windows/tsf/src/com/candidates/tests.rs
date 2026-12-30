@@ -6,6 +6,7 @@ use windows::core::w;
 #[test]
 fn shells_are_matched_by_exact_lowercase_name() {
     assert!(is_shell_process("searchhost.exe"));
+    assert!(is_shell_process("searchapp.exe"));
     assert!(is_shell_process("startmenuexperiencehost.exe"));
     assert!(!is_shell_process("explorer.exe"));
     assert!(!is_shell_process("wps.exe"));
