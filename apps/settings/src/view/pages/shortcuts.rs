@@ -247,6 +247,59 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?));
     }
+    if Feature::CompositionEditing.here() {
+        for (shortcut, binding, preset, title, info) in [
+            (
+                Shortcut::DeleteSyllable,
+                config.shortcut.delete_syllable,
+                KeyCombo::DELETE_SYLLABLE_DEFAULT,
+                tr("shortcuts.delete_syllable"),
+                tr("shortcuts.delete_syllable_info"),
+            ),
+            (
+                Shortcut::CancelComposition,
+                config.shortcut.cancel_composition,
+                KeyCombo::CANCEL_COMPOSITION_DEFAULT,
+                tr("shortcuts.cancel_composition"),
+                tr("shortcuts.cancel_composition_info"),
+            ),
+        ] {
+            let (section, key) = shortcut.config_key();
+            let enabled = binding.is_some();
+            let combo = binding.unwrap_or(preset);
+            let clash = shortcut.composing_clash(combo, config);
+            // 预设已占用时不能一键开启，直接露出录键行，换一组键就能用。
+            let toggle = switch(page, enabled)
+                .disabled(!enabled && clash.is_some())
+                .build(
+                    ui,
+                    theme,
+                    key,
+                    Message::set(
+                        section,
+                        key,
+                        if enabled {
+                            String::new()
+                        } else {
+                            preset.key_string()
+                        },
+                    ),
+                )?;
+            let mut head = SettingRow::new(title).info(info).control(toggle);
+            if let Some(reason) = &clash {
+                let text = format!("{} {reason}", combo.label());
+                head = head.below(paragraph(ui, theme, &text, None)?);
+            }
+            let head = head.build(ui, theme)?;
+            rows.push(if enabled || clash.is_some() {
+                branch(ui, page, key, head, |ui| {
+                    Ok(vec![recorder(ui, page, shortcut, None, false)?])
+                })?
+            } else {
+                Branch::leaf(head)
+            });
+        }
+    }
     let second_enabled = config.shortcut.select_second.is_some();
     let second_default = [";", ",", "\\"]
         .into_iter()

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bamboo_slip::{
-    App, Edit, Event, FontLibrary, Interaction, KeyCode, KeyPress, Modifiers, TextInput,
+    App, Edit, Event, FontLibrary, Interaction, Key, KeyCode, KeyPress, Modifiers, TextInput,
     TextPainter, Ui,
 };
 use qingjian_platform::{Config, KeyCombo};
@@ -38,6 +38,20 @@ struct Harness {
 }
 
 impl Harness {
+    fn new(path: PathBuf) -> Self {
+        let mut settings = Settings::load(path.clone());
+        let mut text = TextPainter::new(FontLibrary::system("zh-CN").unwrap());
+        settings.setup(&mut text);
+        Self {
+            settings,
+            interaction: Interaction::new(),
+            text,
+            path,
+            problems: BTreeMap::new(),
+            checked: BTreeMap::new(),
+        }
+    }
+
     fn frame(&mut self) {
         let mut ui = Ui::new(&self.interaction);
         let root = view::view(&mut ui, &self.settings, 2.0, SIZE).unwrap();
@@ -48,7 +62,7 @@ impl Harness {
     }
 
     /// 点一下，返回产出的消息（不处理）。
-    fn click(&mut self, key: bamboo_slip::Key) -> Vec<Message> {
+    fn click(&mut self, key: Key) -> Vec<Message> {
         let Some((x, y, width, height)) = self.interaction.rect(key) else {
             return Vec::new();
         };
@@ -184,22 +198,85 @@ fn same(a: &toml::Value, b: &toml::Value) -> bool {
 }
 
 #[test]
+fn composition_editing_can_rebind_an_occupied_preset_and_reset() {
+    let dir = std::env::temp_dir().join(format!("qingjian-settings-edit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "").unwrap();
+    let mut harness = Harness::new(path.clone());
+    harness.settings.page = PageId::Shortcuts;
+    harness.frame();
+    let delete = Key::ROOT.child("delete_syllable");
+    let cancel = Key::ROOT.child("cancel_composition");
+    if !crate::support::Feature::CompositionEditing.here() {
+        assert!(harness.interaction.rect(delete).is_none());
+        assert!(harness.interaction.rect(cancel).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+        return;
+    }
+    let click = |h: &mut Harness, key| {
+        for message in h.click(key) {
+            h.settings.update(message);
+        }
+        h.frame();
+    };
+    let record = |h: &mut Harness, shortcut: Shortcut, letter: &str| {
+        if h.settings.recording != Some(shortcut) {
+            click(h, Key::ROOT.child(("recorder", shortcut)));
+        }
+        assert_eq!(h.settings.recording, Some(shortcut));
+        let press = KeyPress::new(
+            KeyCode::Character(letter.to_owned()),
+            Modifiers {
+                control: true,
+                ..Modifiers::default()
+            },
+        );
+        let response = h.interaction.handle(&Event::Key(press));
+        for message in response.messages {
+            h.settings.update(message);
+        }
+        h.frame();
+    };
+    let saved = || Config::load(&path).unwrap().shortcut;
+    let w = Some(KeyCombo::DELETE_SYLLABLE_DEFAULT);
+    let u = Some(KeyCombo::CANCEL_COMPOSITION_DEFAULT);
+    assert_eq!(saved().delete_syllable, None);
+    assert_eq!(saved().cancel_composition, None);
+    click(&mut harness, delete);
+    assert_eq!(saved().delete_syllable, w);
+    // 把删除音节录成另一项还没启用的预设。开关不可抢键，仍可直接录另一组。
+    record(&mut harness, Shortcut::DeleteSyllable, "u");
+    assert_eq!(saved().delete_syllable, u);
+    click(&mut harness, cancel);
+    assert_eq!(saved().cancel_composition, None);
+    record(&mut harness, Shortcut::CancelComposition, "u");
+    assert!(harness.settings.notice.is_some());
+    assert_eq!(saved().cancel_composition, None);
+    record(&mut harness, Shortcut::CancelComposition, "w");
+    assert_eq!(saved().cancel_composition, w);
+    assert_eq!(saved().delete_syllable, u);
+    click(&mut harness, delete);
+    click(&mut harness, cancel);
+    assert_eq!(saved().delete_syllable, None);
+    assert_eq!(saved().cancel_composition, None);
+    click(&mut harness, delete);
+    click(&mut harness, cancel);
+    assert_eq!(saved().delete_syllable, w);
+    assert_eq!(saved().cancel_composition, u);
+    click(&mut harness, Key::ROOT.child("reset-shortcuts"));
+    assert_eq!(saved().delete_syllable, None);
+    assert_eq!(saved().cancel_composition, None);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn every_key_the_settings_app_writes_is_read_by_the_ime() {
     let dir = std::env::temp_dir().join(format!("qingjian-settings-keys-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.toml");
     let _ = std::fs::remove_file(&path);
-    let mut settings = Settings::load(path.clone());
-    let mut text = TextPainter::new(FontLibrary::system("zh-CN").unwrap());
-    settings.setup(&mut text);
-    let mut harness = Harness {
-        settings,
-        interaction: Interaction::new(),
-        text,
-        path,
-        problems: BTreeMap::new(),
-        checked: BTreeMap::new(),
-    };
+    let mut harness = Harness::new(path);
     // 点两轮：第一轮打开的开关会让依赖它的控件可用，第二轮把它们也点到
     for _ in 0..2 {
         for page in PageId::ALL {

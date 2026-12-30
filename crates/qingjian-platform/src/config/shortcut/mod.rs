@@ -75,6 +75,14 @@ pub struct ShortcutConfig {
     #[serde(with = "super::optional_key_combo")]
     pub next_word: Option<KeyCombo>,
 
+    /// macOS 组句时向左删除，删除范围与 ⌥⌫ 相同。缺省不绑定，空串关闭。
+    #[serde(with = "super::optional_key_combo")]
+    pub delete_syllable: Option<KeyCombo>,
+
+    /// macOS 取消整段未上屏的输入，与光标位置无关。缺省不绑定，空串关闭。
+    #[serde(with = "super::optional_key_combo")]
+    pub cancel_composition: Option<KeyCombo>,
+
     /// 组句中按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）将光标跳到对应首字母的音节前（macOS、Windows 用）。
     /// 缺省开；已启用的显式组合键（单字模式、按词跳、Emacs 候选键等）优先；未匹配到音节时交还应用。
     pub syllable_jump: bool,
@@ -139,6 +147,8 @@ impl Default for ShortcutConfig {
             toggle_traditional: None,
             single_chars: Some(KeyCombo::SINGLE_CHARS_DEFAULT),
             next_word: Some(KeyCombo::NEXT_WORD_DEFAULT),
+            delete_syllable: None,
+            cancel_composition: None,
             syllable_jump: true,
             pick_char: None,
             commit_candidate: CommitKeySet::single(CommitKey::SPACE),

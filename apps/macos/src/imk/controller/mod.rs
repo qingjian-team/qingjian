@@ -5,7 +5,7 @@
 
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{define_class, msg_send, sel};
+use objc2::{DefinedClass, define_class, msg_send, sel};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu};
 use objc2_foundation::{NSObjectProtocol, NSString, NSUInteger};
 use objc2_input_method_kit::{IMKInputController, IMKServer};
@@ -24,6 +24,7 @@ mod command;
 mod commit;
 mod digits;
 mod display;
+mod edit;
 mod enter_translation;
 mod navigation;
 mod pairing;
@@ -49,7 +50,7 @@ define_class!(
     #[unsafe(super(IMKInputController))]
     // 名字要和 Info.plist 的 InputMethodServerControllerClass 一致
     #[name = "QingjianInputController"]
-    #[ivars = ()]
+    #[ivars = edit::Editing]
     pub struct QingjianInputController;
 
     impl QingjianInputController {
@@ -61,8 +62,8 @@ define_class!(
             delegate: Option<&AnyObject>,
             client: Option<&AnyObject>,
         ) -> Option<Retained<Self>> {
-            tracing::info!("新建输入会话");
-            let this = this.set_ivars(());
+            tracing::info!("new input session");
+            let this = this.set_ivars(edit::Editing::default());
             unsafe { msg_send![super(this), initWithServer: server, delegate: delegate, client: client] }
         }
 
@@ -305,6 +306,9 @@ impl QingjianInputController {
         if crate::imk::synthetic::take_pending_key(key) {
             return false;
         }
+        if self.ivars().blocks_repeat(key, event.isARepeat()) {
+            return true;
+        }
         let pressed = Modifiers {
             option,
             shift,
@@ -330,11 +334,11 @@ impl QingjianInputController {
         {
             let (first, second) = host::with(|h| h.translation_keys).unwrap_or_default();
             if pressed == first {
-                tracing::info!(digit, sense = 0, "独立输入法译词快捷键命中");
+                tracing::info!(digit, sense = 0, "independent input translation shortcut");
                 return self.handle_translation_key(digit, 0, client);
             }
             if pressed == second {
-                tracing::info!(digit, sense = 1, "独立输入法译词快捷键命中");
+                tracing::info!(digit, sense = 1, "independent input translation shortcut");
                 return self.handle_translation_key(digit, 1, client);
             }
         }
@@ -418,11 +422,15 @@ impl QingjianInputController {
             host::with(|h| h.toggle_punctuation());
             return true;
         }
-        // 修饰键 + 数字：按配置的两组组合上屏第一 / 第二个译词（缺省 ⌥ 与 ⇧⌥）。
-        // 只在组句中认：不在组句时 ⇧4 就是 `$`，得走下面的标点转换（中文模式出 ￥、⇧6 出 ……、⇧1 出 ！），
-        // 以前在这里被截走后原样还给应用，全角转换就没机会做了。
-        // 表达式模式（`v2^3`）里 ⇧+数字打的是 `^ * ( )`，不当快捷键
         let composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
+        // 和按词跳一样，显式配置的组句编辑键优先于候选导航和 Ctrl + 首字母跳转。
+        if composing
+            && !pressed.is_empty()
+            && let Some(ch) = typed.as_deref().and_then(|t| t.chars().next())
+            && self.try_edit(key, pressed, ch, client)
+        {
+            return true;
+        }
         // 按词跳快捷键（`[shortcut] next_word`，缺省 ⌃V）：只在组句时拿走；首选是整句时定住第一个词，
         // 跳不动也吃掉，避免组句中误触发应用快捷键。
         if composing
@@ -443,6 +451,10 @@ impl QingjianInputController {
             }
             return true;
         }
+        // 修饰键 + 数字：按配置的两组组合上屏第一 / 第二个译词（缺省 ⌥ 与 ⇧⌥）。
+        // 只在组句中认：不在组句时 ⇧4 就是 `$`，得走下面的标点转换（中文模式出 ￥、⇧6 出 ……、⇧1 出 ！），
+        // 以前在这里被截走后原样还给应用，全角转换就没机会做了。
+        // 表达式模式（`v2^3`）里 ⇧+数字打的是 `^ * ( )`，不当快捷键
         let expression = composing && host::with(|h| h.engine.expression_mode()).unwrap_or(false);
         if composing
             && !expression
@@ -451,11 +463,11 @@ impl QingjianInputController {
         {
             let (first, second) = host::with(|h| h.translation_keys).unwrap_or_default();
             if pressed == first {
-                tracing::info!(digit, sense = 0, "译词快捷键命中");
+                tracing::info!(digit, sense = 0, "translation shortcut");
                 return self.handle_translation_key(digit, 0, client);
             }
             if pressed == second {
-                tracing::info!(digit, sense = 1, "译词快捷键命中");
+                tracing::info!(digit, sense = 1, "translation shortcut");
                 return self.handle_translation_key(digit, 1, client);
             }
         }
