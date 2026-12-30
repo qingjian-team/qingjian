@@ -445,7 +445,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 装完菜单里没有青简（macOS 27）：`--register` 与系统设置里的添加都只启用了输入模式 `app.qingjian.inputmethod.Hans`，父项没启用，注销重登后才正常。所以 postinstall、安装器结尾页与用户文档都把「注销重登」放第一步。
   同一个 bundle id 留两份登记也会添乱：bundle.sh 用完就删掉 `target/` 里的副本、再按路径从 LaunchServices 注销（`forget_bundle`；顺序不能反，登记是异步的）。
 - 配置：菜单与设置程序都只写 `config.toml`，`Host::apply_config` 一条通路热加载（激活期间每秒看一次 mtime）。输入法进程由 launchd 拉起、看不到 shell 环境变量，密钥写进配置同目录的 `.env` 或 `config.toml` 的 `api_key`。
-- 组句编辑键（`imk/controller/edit.rs`）以 `Engine::composition` 非空为准，英文组词和非拼音方案也能用。向左删除沿用 ⌥⌫ 的 `delete_syllable_backward`，整段取消直接调用 `clear`。删空后按物理键拦下同一次长按的连发，避免误删正文。
+- 组句编辑键（`imk/controller/edit.rs`）以 `Engine::composition` 非空为准，英文组词和非拼音方案也能用。向左删除沿用 ⌥⌫ 的 `delete_syllable_backward`，整段取消直接调用 `clear`。删空后按物理键拦截 IMK 收到的同一次长按的连发。部分终端会在组句结束后自行处理快捷键，长按 ⌃W 仍可能删除命令行文字。
 - 单击 Shift 切中英要在 `recognizedEvents:` 里声明 `NSKeyDownMask | NSFlagsChangedMask`：缺省只回 keyDown，Shift 的按下 / 抬起收不到。macOS 的 `switch_mode` 只认 `shift`，缺省用 Caps Lock 切。
   组句中切到英文会把拼音原样上屏（`commit_raw_after_switch`）；`remember_mode_per_app` 按小写 bundle identifier 在本次运行期间记中英状态。
 - 翻页键选 `-=` 时没有上一页 / 下一页就落回原语义（`display.rs::page_key`），Windows / Linux 还没同步。`[general] vertical_reverse_above`（#293）倒排时，`↑` / `↓` 与 Emacs 候选键 `Ctrl+P` / `Ctrl+N` 共用 `vertical_arrow_step`，按视觉方向移动高亮。

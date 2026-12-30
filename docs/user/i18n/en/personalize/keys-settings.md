@@ -51,7 +51,9 @@ Both shortcuts work while composing with pinyin, Wubi, Zhuyin or English candida
 - **Delete syllable** starts with `⌃ + W`. It deletes the same amount of text before the cursor as `⌥ + Backspace`. In Xiaohe double pinyin, pressing it at the end of `tmqi` (天气) leaves `tm` (天). If you have typed only `tmq`, it removes just the final `q`. In a calculation, pressing it at the end of `v12+34` leaves `v12+`.
 - **Cancel composition** starts with `⌃ + U`. It clears all of `tmqi` even when the cursor is between `tm` and `qi`. This also clears selected words and auxiliary codes. Text already committed stays in place.
 
-These shortcuts take priority over jumping by initial. If you hold a shortcut until the composition is empty, release and press again to use the app’s usual shortcut.
+These shortcuts take priority over jumping by initial. In TextEdit, once the composition is empty, release the keys and press again to trigger the app’s shortcut.
+
+**Use short presses in terminals.** In macOS Terminal and kitty, holding `⌃ + W` after the composition is empty can delete words from the command line. To clear the composition in one step, tap `⌃ + U`.
 
 ## Jump to syllable by initial (macOS, Windows)
 
