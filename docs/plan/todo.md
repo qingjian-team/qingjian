@@ -172,6 +172,7 @@
   - [ ] 组句时切换单字模式：macOS、Linux
   - [ ] 组句时按词跳：Linux
   - [ ] 按音节首字母跳光标：Linux
+  - [ ] 删除音节与清空组句：Windows、Linux
   - [ ] 成对符号自动补全：Linux
   - [ ] 竖排在光标上方时倒着排：Linux
   - [ ] 候选窗口动画：Linux

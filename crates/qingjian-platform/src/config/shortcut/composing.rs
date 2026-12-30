@@ -1,4 +1,4 @@
-//! 只在组句时拿走的组合键（单字模式、按词跳、以词定字）各自的有效值，三个桌面壳共用一套让路规则。
+//! 只在组句时拿走的组合键，三个桌面壳共用一套让路规则。
 
 use super::ShortcutConfig;
 use crate::config::key_combo::KeyCombo;
@@ -34,6 +34,28 @@ impl ShortcutConfig {
             })
     }
 
+    /// 删除光标前一个音节的组合键，保留已有组句快捷键的优先级。
+    pub fn delete_syllable_key(&self) -> Option<KeyCombo> {
+        self.edit_key(self.delete_syllable)
+    }
+
+    /// 清空组句的组合键。手改配置时若两项相同，保留只删一个音节的动作。
+    pub fn cancel_composition_key(&self) -> Option<KeyCombo> {
+        self.edit_key(self.cancel_composition)
+            .filter(|combo| self.delete_syllable != Some(*combo))
+    }
+
+    fn edit_key(&self, combo: Option<KeyCombo>) -> Option<KeyCombo> {
+        let reserved = [
+            self.single_chars,
+            self.next_word,
+            self.pick_char,
+            self.pronounce,
+        ];
+        self.composing_key(combo)
+            .filter(|combo| !reserved.contains(&Some(*combo)))
+    }
+
     /// 和别的组合键（翻译、AI、剪贴板、简繁、全半角）撞了，或是「译词修饰键 + 数字」时不用，
     /// 让那一项照旧。手改配置文件才会撞，设置程序录的时候就不让撞。
     fn composing_key(&self, combo: Option<KeyCombo>) -> Option<KeyCombo> {
@@ -66,6 +88,58 @@ mod tests {
             modifiers: Modifiers::CONTROL,
             key,
         })
+    }
+
+    #[test]
+    fn edit_keys_are_opt_in_and_round_trip_independently() {
+        for (text, delete, cancel) in [
+            ("", None, None),
+            (
+                "delete_syllable = 'ctrl+w'\ncancel_composition = ''",
+                ctrl('w'),
+                None,
+            ),
+            (
+                "delete_syllable = ''\ncancel_composition = 'ctrl+u'",
+                None,
+                ctrl('u'),
+            ),
+            (
+                "delete_syllable = 'ctrl+k'\ncancel_composition = 'ctrl+l'",
+                ctrl('k'),
+                ctrl('l'),
+            ),
+        ] {
+            let config: ShortcutConfig = toml::from_str(text).unwrap();
+            let restored: ShortcutConfig =
+                toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+            assert_eq!(restored.delete_syllable_key(), delete);
+            assert_eq!(restored.cancel_composition_key(), cancel);
+        }
+    }
+
+    #[test]
+    fn edit_keys_yield_to_existing_shortcuts_and_prefer_deleting_one_syllable() {
+        let mut shortcut = ShortcutConfig {
+            delete_syllable: ctrl('w'),
+            cancel_composition: ctrl('w'),
+            ..ShortcutConfig::default()
+        };
+        assert_eq!(shortcut.delete_syllable_key(), ctrl('w'));
+        assert_eq!(shortcut.cancel_composition_key(), None);
+
+        shortcut.delete_syllable = shortcut.next_word;
+        shortcut.cancel_composition = Some(shortcut.predict);
+        assert_eq!(shortcut.delete_syllable_key(), None);
+        assert_eq!(shortcut.cancel_composition_key(), None);
+
+        shortcut.delete_syllable = Some(KeyCombo {
+            modifiers: shortcut.translation_keys().0,
+            key: '1',
+        });
+        shortcut.cancel_composition = shortcut.single_chars;
+        assert_eq!(shortcut.delete_syllable_key(), None);
+        assert_eq!(shortcut.cancel_composition_key(), None);
     }
 
     #[test]

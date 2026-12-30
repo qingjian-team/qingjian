@@ -247,6 +247,18 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Shortcuts,
+        "shortcuts.delete_syllable",
+        "personalize/keys-settings",
+        "删除音节与清空组句（macOS）",
+    ),
+    (
+        PageId::Shortcuts,
+        "shortcuts.cancel_composition",
+        "personalize/keys-settings",
+        "删除音节与清空组句（macOS）",
+    ),
+    (
+        PageId::Shortcuts,
         "shortcuts.select_second",
         "personalize/keys-settings",
         "二三候选快捷键",

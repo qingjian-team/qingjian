@@ -84,6 +84,10 @@ pub enum Feature {
     NextWord,
     /// 组句时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母的音节前。
     SyllableJump,
+
+    /// 删除光标前一个音节、清空整段组句的快捷键。
+    CompositionEditing,
+
     /// 候选字与译文的字重。
     CandidateFontWeight,
     /// 英文、译文单独选字体。
@@ -102,7 +106,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -143,6 +147,7 @@ impl Feature {
         Self::SingleChars,
         Self::NextWord,
         Self::SyllableJump,
+        Self::CompositionEditing,
         Self::CandidateFontWeight,
         Self::SeparateFonts,
         Self::PairPunctuation,
@@ -223,6 +228,7 @@ impl Feature {
             Self::SingleChars => [Todo, Yes, Todo],
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],
+            Self::CompositionEditing => [Yes, Todo, Todo],
             Self::PickChar => [Todo, Yes, Yes],
             Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, Yes],
             Self::VerticalReverseAbove => [Yes, Yes, Todo],
@@ -276,6 +282,7 @@ impl Feature {
             Self::SingleChars => "组句时切换单字模式",
             Self::NextWord => "组句时按词跳",
             Self::SyllableJump => "按音节首字母跳光标",
+            Self::CompositionEditing => "删除音节与清空组句",
             Self::CandidateFontWeight => "候选字与译文粗细",
             Self::SeparateFonts => "英文与译文单独选字体",
             Self::VerticalReverseAbove => "竖排在光标上方时倒着排",
@@ -344,6 +351,12 @@ impl Feature {
                 (PageId::Shortcuts, "shortcut.next_word"),
             ],
             Self::SyllableJump => &[(PageId::Shortcuts, "shortcuts.syllable_jump")],
+            Self::CompositionEditing => &[
+                (PageId::Shortcuts, "shortcuts.delete_syllable"),
+                (PageId::Shortcuts, "shortcut.delete_syllable"),
+                (PageId::Shortcuts, "shortcuts.cancel_composition"),
+                (PageId::Shortcuts, "shortcut.cancel_composition"),
+            ],
             Self::CandidateFontWeight => &[
                 (PageId::Appearance, "appearance.candidate_weight"),
                 (PageId::Appearance, "appearance.annotation_weight"),

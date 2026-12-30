@@ -63,6 +63,7 @@ The macOS and Windows versions are in beta with nearly the same features; keys f
 |---|---|---|---|---|
 | Changing paging keys | ✓ | ✓ | ✓ | — |
 | Extra paging keys, highlight keys | ✓ | ✓ | — | — |
+| Custom shortcuts to delete a syllable or cancel composition | ✓ | — | — | — |
 | Full-width/half-width punctuation shortcut | ✓ | ✓ | — | — |
 
 ## AI services

@@ -32,9 +32,10 @@ On Windows and Linux, the Chinese / English switch can also be a tap of `Ctrl` o
 | Commit the letters as typed (changeable in Settings on Windows and Linux) | `Enter` | `Enter` | `Enter` |
 | Delete the letter before the cursor (when picking in steps, undo the last pick first) | `Backspace` | `Backspace` | `Backspace` |
 | Delete the letter after the cursor | `Delete` | — | `Delete` |
-| Delete the syllable before the cursor (undoes the last pick when no pinyin is left) | `⌥ + Backspace` | `Ctrl + Backspace` | — |
+| Delete the syllable before the cursor (undoes the last pick when no pinyin is left) | `⌥ + Backspace`, plus an optional shortcut such as `⌃ + W` | `Ctrl + Backspace` | — |
 | Delete all pinyin and picked words before the cursor | `⌘ + Backspace` | — | — |
 | Clear | `Esc` | `Esc` | `Esc` |
+| Cancel the entire composition (off by default) | Configurable, e.g. `⌃ + U` | — | — |
 | List only single characters (press again to go back; normal candidates return after you commit; can be changed or turned off in Settings) | — | `Ctrl + D` | — |
 | Next word: keep the first word of the top sentence and list choices for the next word (can be changed or turned off in Settings) | `⌃ + V` | `Ctrl + V` | — |
 | Pick one character: commit the first character of the highlighted candidate (`Shift` for the last one); the whole word's pinyin ends there (off by default, set the combo in Settings) | — | the combo set in Settings | the combo set in Settings |
@@ -50,6 +51,8 @@ On Windows and Linux, the Chinese / English switch can also be a tap of `Ctrl` o
 | Expand to several rows in horizontal layout (enable in Settings) | `↑` / `↓` | `↑` / `↓` | — |
 | Expand to several rows with paging keys in horizontal layout (enable in Settings) | Paging keys | Paging keys | — |
 | Step one row at a time with paging keys when expanded (enable in Settings; turns a screen by default) | Paging keys | Paging keys | — |
+
+On macOS, the [shortcuts to delete a syllable or cancel composition](../personalize/keys-settings.md#Delete-a-syllable-or-cancel-composition-(macOS)) also work with Wubi, Zhuyin, English composition, inline English text, calculations and character queries. When there is no composition, the app receives the keys.
 
 On Linux, when `page_keys = "-="`, `+` (`Shift + =`) also pages to the next page; `_` still does not.
 

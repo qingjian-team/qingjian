@@ -42,6 +42,19 @@ With Ctrl + . 切换全半角标点 (Ctrl + . switches punctuation width) on, `C
 It's off by default so it doesn't take over the app's own shortcut. On macOS, English-mode punctuation is always half-width, so the shortcut doesn't switch there and the key goes to the app.
 To use a different key combination, see [Editing the configuration file](../advanced/config-file.md).
 
+## Delete a syllable or cancel composition (macOS)
+
+In Settings → Shortcuts → Candidates, turn on either shortcut and click its key combination to change it. Both are off by default. If a preset is already in use, record a different combination below the switch. These settings are currently available only on macOS.
+
+Both shortcuts work while composing with pinyin, Wubi, Zhuyin or English candidates. They also work with inline English text, calculations and character queries. When there is no composition, the app receives the keys.
+
+- **Delete syllable** starts with `⌃ + W`. It deletes the same amount of text before the cursor as `⌥ + Backspace`. In Xiaohe double pinyin, pressing it at the end of `tmqi` (天气) leaves `tm` (天). If you have typed only `tmq`, it removes just the final `q`. In a calculation, pressing it at the end of `v12+34` leaves `v12+`.
+- **Cancel composition** starts with `⌃ + U`. It clears all of `tmqi` even when the cursor is between `tm` and `qi`. This also clears selected words and auxiliary codes. Text already committed stays in place.
+
+These shortcuts take priority over jumping by initial. In TextEdit, once the composition is empty, release the keys and press again to trigger the app’s shortcut.
+
+**Use short presses in terminals.** In macOS Terminal and kitty, holding `⌃ + W` after the composition is empty can delete words from the command line. To clear the composition in one step, tap `⌃ + U`.
+
 ## Jump to syllable by initial (macOS, Windows)
 
 按音节首字母跳光标 (Jump to syllable by initial) under 设置 → 快捷键 → 候选 (Settings → Shortcuts → Candidates) is on by default. While typing a long pinyin string, press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor before a matching syllable (such as `wo'jin'tian|'xiang'qu`), recalculating candidates for the pinyin before the cursor; press again to cycle through matching syllables.

@@ -73,6 +73,8 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[shortcut] highlight_keys` | 快捷键 → 高亮移动键 | 上下或左右 |
 | `[shortcut] toggle_punctuation` | 快捷键 → Ctrl + . 切换全半角标点 | 空串为关闭，`"ctrl+."` 为 Ctrl + 句号；也可写成修饰键加字母、数字或句号，如 `"ctrl+shift+."` |
 | `[shortcut] next_word` | 快捷键 → 按词跳快捷键 | 打长句时按它把首选整句的第一个词定下来，候选换成下一个词的，退格撤回；缺省 `"ctrl+v"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合，没在打字时照常交给应用。macOS、Windows 用 |
+| `[shortcut] delete_syllable` | 快捷键 → 删除音节快捷键 | 组句时按 `⌥ + Backspace` 的规则向左删除，如 `"ctrl+w"`。缺省空串为关闭。仅 macOS |
+| `[shortcut] cancel_composition` | 快捷键 → 清空组句快捷键 | 取消整段组句（含暂选词和辅码），如 `"ctrl+u"`。缺省空串为关闭。若与删除音节快捷键相同，则仅执行向左删除。仅 macOS |
 | `[shortcut] syllable_jump` | 快捷键 → 按音节首字母跳光标 | `true`（缺省）/ `false`；打拼音时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母音节前，连按循环；已配的快捷键优先，未匹配到音节时交还应用。macOS、Windows 用 |
 | `[shortcut] pick_char` | 快捷键 → 以词定字 | 组合键（如 `"ctrl+e"`），缺省空为关闭；按下取高亮候选的第一个字，带 `Shift` 取最后一个字，整段拼音随之结束；不能与翻页键相同。Windows、Linux 用 |
 | `[shortcut] single_chars` | 快捷键 → 单字模式快捷键 | 打拼音时按它候选只列单字，再按一次恢复，上屏后自动恢复；缺省 `"ctrl+d"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合。只有 Windows 用 |
