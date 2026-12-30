@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use qingjian_update::{
-    Available, Channel, CheckConfig, Checker, DOWNLOAD_URL, Mirror, UpdateState,
+    Available, Channel, CheckConfig, Checker, DOWNLOAD_URL, Mirror, UpdateState, plain_note,
 };
 use serde::Serialize;
 
@@ -38,12 +38,17 @@ pub struct UpdateInfo {
 
 impl From<Available> for UpdateInfo {
     fn from(found: Available) -> Self {
+        let notes = found
+            .notes_for("android")
+            .into_iter()
+            .take(NOTES)
+            .map(short_note)
+            .collect();
         let url = if found.url.starts_with("https://") {
             found.url
         } else {
             DOWNLOAD_URL.to_owned()
         };
-        let notes = phone_notes(&found.notes);
         let mirrors = found
             .mirrors
             .into_iter()
@@ -168,37 +173,9 @@ const NOTES: usize = 3;
 /// 一条更新日志在手机上最多留多少字：正式版的条目常有上百字。
 const NOTE_CHARS: usize = 60;
 
-/// 更新日志里致谢那条的开头，写法见更新日志的格式约定。
-const CREDITS: &str = "本版社区贡献";
-
-/// 挑给手机看的几条：提到 Android 的在前，不分平台的其次，只说桌面平台的最后；同类保持原来的先后，致谢那条不列。
-fn phone_notes(notes: &[String]) -> Vec<String> {
-    let mut order: Vec<&String> = notes
-        .iter()
-        .filter(|line| !line.starts_with(CREDITS))
-        .collect();
-    order.sort_by_key(|line| {
-        if line.contains("Android") {
-            0
-        } else if ["Windows", "macOS", "Linux"]
-            .iter()
-            .any(|platform| line.contains(platform))
-        {
-            2
-        } else {
-            1
-        }
-    });
-    order
-        .into_iter()
-        .take(NOTES)
-        .map(|line| plain_note(line))
-        .collect()
-}
-
-/// 去掉 CHANGELOG 条目里的 Markdown 粗体与行内代码标记，太长的截短，只留纯文本给界面展示。
-fn plain_note(line: &str) -> String {
-    let plain = line.replace("**", "").replace('`', "");
+/// 去掉 Markdown 记号，太长的截短。
+fn short_note(line: &str) -> String {
+    let plain = plain_note(line);
     if plain.chars().count() <= NOTE_CHARS {
         return plain;
     }
@@ -222,24 +199,9 @@ mod tests {
     }
 
     #[test]
-    fn notes_about_the_phone_come_first() {
-        let notes = [
-            "Windows：一",
-            "本版社区贡献：某人（Android 某项）",
-            "二",
-            "三（macOS）",
-            "Android：四",
-            "五",
-            "六",
-        ]
-        .map(str::to_owned);
-        assert_eq!(phone_notes(&notes), ["Android：四", "二", "五"]);
-    }
-
-    #[test]
     fn long_notes_are_cut_on_the_phone() {
-        assert_eq!(plain_note("**修**：`v` 模式"), "修：v 模式");
-        let long = plain_note(&"字".repeat(200));
+        assert_eq!(short_note("**修**：`v` 模式"), "修：v 模式");
+        let long = short_note(&"字".repeat(200));
         assert_eq!(long.chars().count(), NOTE_CHARS + 1);
         assert!(long.ends_with('…'));
     }
