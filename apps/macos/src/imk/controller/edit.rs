@@ -25,35 +25,31 @@ impl Editing {
         false
     }
 
-    /// 命中时返回要上屏的暂选词（一般为空）。光标已在开头也吃掉删音节键，免得误删正文。
+    /// 返回这个键有没有命中。光标已在开头也吃掉删音节键，免得误删正文。
     fn apply(
         &self,
         engine: &mut Engine,
         shortcut: &ShortcutConfig,
         key: u16,
         combo: KeyCombo,
-    ) -> Option<String> {
+    ) -> bool {
         let delete = shortcut.delete_syllable_key() == Some(combo);
         if !delete && shortcut.cancel_composition_key() != Some(combo) {
-            return None;
+            return false;
         }
         // 英文候选、形码、注音和前缀模式也有组句，删除范围和 ⌥⌫ 一样交给引擎决定。
         if engine.composition().is_empty() {
-            return None;
+            return false;
         }
-        let held = if delete {
+        if delete {
             engine.delete_syllable_backward();
-            if !engine.composition().is_empty() {
-                return Some(String::new());
-            }
-            // 「天qi」删掉最后一段拼音后保留「天」，整段取消则连暂选词一起撤掉。
-            engine.take_held()
         } else {
-            String::new()
-        };
-        engine.clear();
-        self.emptied_by.set(Some(key));
-        Some(held)
+            engine.clear();
+        }
+        if engine.composition().is_empty() {
+            self.emptied_by.set(Some(key));
+        }
+        true
     }
 }
 
@@ -66,19 +62,18 @@ impl QingjianInputController {
         client: TextClient<'_>,
     ) -> bool {
         let combo = KeyCombo { modifiers, key: ch };
-        let held = host::with(|h| {
-            let held =
+        let edited = host::with(|h| {
+            let edited =
                 self.ivars()
-                    .apply(&mut h.engine, &h.settings.config().shortcut, key, combo)?;
-            h.cancel_prediction();
-            Some(held)
+                    .apply(&mut h.engine, &h.settings.config().shortcut, key, combo);
+            if edited {
+                h.cancel_prediction();
+            }
+            edited
         })
-        .flatten();
-        let Some(held) = held else {
+        .unwrap_or(false);
+        if !edited {
             return false;
-        };
-        if !held.is_empty() {
-            client.insert_text(&held);
         }
         self.refresh(client);
         true
@@ -115,13 +110,13 @@ mod tests {
         let edit = Editing::default();
         engine.set_input("tmqiq");
         for (keys, first) in [("tmqi", "天气"), ("tm", "天")] {
-            assert!(edit.apply(&mut engine, &enabled(), 13, DELETE).is_some());
+            assert!(edit.apply(&mut engine, &enabled(), 13, DELETE));
             assert_eq!(engine.composition().text(), keys);
             assert_eq!(engine.query().unwrap().candidates.items[0].text, first);
         }
         for keys in ["uitm", "vitm"] {
             engine.set_input(keys);
-            assert!(edit.apply(&mut engine, &enabled(), 13, DELETE).is_some());
+            assert!(edit.apply(&mut engine, &enabled(), 13, DELETE));
             assert_eq!(engine.composition().text(), &keys[..2]);
         }
     }
@@ -132,21 +127,21 @@ mod tests {
         let edit = Editing::default();
         engine.set_input("tianqi");
         engine.move_cursor_syllable_left();
-        assert!(edit.apply(&mut engine, &enabled(), 13, DELETE).is_some());
+        assert!(edit.apply(&mut engine, &enabled(), 13, DELETE));
         assert_eq!(engine.composition().text(), "qi");
         assert_eq!(engine.composition().cursor(), 0);
-        assert!(edit.apply(&mut engine, &enabled(), 13, DELETE).is_some());
+        assert!(edit.apply(&mut engine, &enabled(), 13, DELETE));
         assert_eq!(engine.composition().text(), "qi");
         engine.enter_aux();
-        assert!(edit.apply(&mut engine, &enabled(), 32, CANCEL).is_some());
+        assert!(edit.apply(&mut engine, &enabled(), 32, CANCEL));
         assert!(engine.composition().is_empty());
         assert!(!engine.in_aux());
     }
 
     #[test]
-    fn only_delete_keeps_a_previously_selected_word() {
+    fn delete_reopens_the_selected_word_but_cancel_drops_it() {
         let mut engine = engine();
-        for (combo, kept) in [(DELETE, "天"), (CANCEL, "")] {
+        for (combo, left) in [(DELETE, "tian"), (CANCEL, "")] {
             engine.set_input("tianqi");
             let first = engine
                 .query()
@@ -158,12 +153,9 @@ mod tests {
                 .unwrap();
             assert!(engine.commit(&first).is_empty());
             assert_eq!(engine.held_text(), "天");
-            let held = Editing::default()
-                .apply(&mut engine, &enabled(), 13, combo)
-                .unwrap();
-            assert_eq!(held, kept);
+            assert!(Editing::default().apply(&mut engine, &enabled(), 13, combo));
             assert!(engine.held_text().is_empty());
-            assert!(engine.composition().is_empty());
+            assert_eq!(engine.composition().text(), left);
         }
     }
 
@@ -173,20 +165,17 @@ mod tests {
         let edit = Editing::default();
         engine.set_input("tianqi");
         for combo in [DELETE, CANCEL] {
-            assert!(
-                edit.apply(&mut engine, &ShortcutConfig::default(), 13, combo)
-                    .is_none()
-            );
+            assert!(!edit.apply(&mut engine, &ShortcutConfig::default(), 13, combo));
         }
         let shifted = KeyCombo {
             modifiers: Modifiers::SHIFT_CONTROL,
             ..DELETE
         };
-        assert!(edit.apply(&mut engine, &enabled(), 13, shifted).is_none());
+        assert!(!edit.apply(&mut engine, &enabled(), 13, shifted));
         assert_eq!(engine.composition().text(), "tianqi");
         engine.clear();
         for combo in [DELETE, CANCEL] {
-            assert!(edit.apply(&mut engine, &enabled(), 13, combo).is_none());
+            assert!(!edit.apply(&mut engine, &enabled(), 13, combo));
         }
     }
 
@@ -198,18 +187,12 @@ mod tests {
         let expected = engine.composition().text().to_owned();
 
         engine.set_input(input);
-        assert!(
-            edit.apply(engine, &enabled(), 13, DELETE).is_some(),
-            "{input}"
-        );
+        assert!(edit.apply(engine, &enabled(), 13, DELETE), "{input}");
         assert_eq!(engine.composition().text(), expected, "{input}");
         engine.set_input(input);
-        assert!(
-            edit.apply(engine, &enabled(), 32, CANCEL).is_some(),
-            "{input}"
-        );
+        assert!(edit.apply(engine, &enabled(), 32, CANCEL), "{input}");
         assert!(engine.composition().is_empty());
-        assert!(edit.apply(engine, &enabled(), 32, CANCEL).is_none());
+        assert!(!edit.apply(engine, &enabled(), 32, CANCEL));
     }
 
     #[test]
@@ -245,11 +228,11 @@ mod tests {
             delete_syllable: Some(custom),
             ..ShortcutConfig::default()
         };
-        assert!(edit.apply(&mut engine, &shortcut, 13, DELETE).is_none());
+        assert!(!edit.apply(&mut engine, &shortcut, 13, DELETE));
         assert!(engine.move_cursor_to_syllable('w'));
         assert_eq!(engine.composition().cursor(), 0);
         engine.move_cursor_end();
-        assert!(edit.apply(&mut engine, &shortcut, 40, custom).is_some());
+        assert!(edit.apply(&mut engine, &shortcut, 40, custom));
         assert_eq!(engine.composition().text(), "wo");
     }
 
@@ -260,12 +243,12 @@ mod tests {
         for (key, combo) in [(13, DELETE), (32, CANCEL)] {
             engine.set_input("qi");
             assert!(!edit.blocks_repeat(key, false));
-            assert!(edit.apply(&mut engine, &enabled(), key, combo).is_some());
+            assert!(edit.apply(&mut engine, &enabled(), key, combo));
             assert!(engine.composition().is_empty());
             assert!(edit.blocks_repeat(key, true));
             assert!(edit.blocks_repeat(key, true));
             assert!(!edit.blocks_repeat(key, false));
-            assert!(edit.apply(&mut engine, &enabled(), key, combo).is_none());
+            assert!(!edit.apply(&mut engine, &enabled(), key, combo));
             assert!(!edit.blocks_repeat(key, true));
         }
     }
