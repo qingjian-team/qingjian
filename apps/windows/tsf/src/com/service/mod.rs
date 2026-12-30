@@ -30,6 +30,7 @@ use windows::core::{ComObject, implement};
 use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{IndicatorState, InputSettings};
 
+use super::ModuleLock;
 use super::composition::Shared;
 use super::key::KeyTap;
 use super::mode::ModeState;
@@ -141,6 +142,8 @@ pub struct TextService {
     /// 组句外预问过 Server 的键最近一次的消息指纹 `(vk, lparam, GetMessageTime)`：
     /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次、成对引号翻两次。
     last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
+
+    _lock: ModuleLock,
 }
 
 thread_local! {
@@ -222,9 +225,8 @@ pub(super) fn on_composing_keys_changed() {
 }
 
 impl TextService {
-    #[allow(clippy::new_without_default)] // 有 lock_module 副作用
+    #[allow(clippy::new_without_default)] // 有占模块引用的副作用
     pub fn new() -> Self {
-        crate::com::lock_module();
         let engine: SharedClient = Rc::new(RefCell::new(None));
         Self {
             thread_mgr: RefCell::new(None),
@@ -256,12 +258,7 @@ impl TextService {
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),
             last_passthrough_key: Cell::new(None),
+            _lock: ModuleLock::new(),
         }
-    }
-}
-
-impl Drop for TextService {
-    fn drop(&mut self) {
-        crate::com::unlock_module();
     }
 }

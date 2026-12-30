@@ -7,10 +7,21 @@ use windows::Win32::UI::TextServices::{
 use windows::core::{BSTR, GUID, Result, implement};
 
 use super::{GUID_DISPLAY_ATTRIBUTE_INPUT, input_attribute};
+use crate::com::ModuleLock;
 
 /// 青简唯一的显示属性描述；用户不可改样式。
 #[implement(ITfDisplayAttributeInfo)]
-pub(super) struct AttributeInfo;
+pub(super) struct AttributeInfo {
+    _lock: ModuleLock,
+}
+
+impl AttributeInfo {
+    pub(super) fn new() -> Self {
+        Self {
+            _lock: ModuleLock::new(),
+        }
+    }
+}
 
 impl ITfDisplayAttributeInfo_Impl for AttributeInfo_Impl {
     fn GetGUID(&self) -> Result<GUID> {

@@ -9,20 +9,28 @@ use windows::Win32::UI::TextServices::{
 use windows::core::{Error, Result, implement};
 
 use super::info;
+use crate::com::ModuleLock;
 
 /// 只含一个 [`AttributeInfo`](super::info::AttributeInfo) 的枚举器。
 #[implement(IEnumTfDisplayAttributeInfo)]
 pub(super) struct AttributeEnum {
     /// 唯一的属性是否已被取走。
-    pub(super) done: Cell<bool>,
+    done: Cell<bool>,
+    _lock: ModuleLock,
+}
+
+impl AttributeEnum {
+    pub(super) fn new(done: bool) -> Self {
+        Self {
+            done: Cell::new(done),
+            _lock: ModuleLock::new(),
+        }
+    }
 }
 
 impl IEnumTfDisplayAttributeInfo_Impl for AttributeEnum_Impl {
     fn Clone(&self) -> Result<IEnumTfDisplayAttributeInfo> {
-        Ok(AttributeEnum {
-            done: Cell::new(self.done.get()),
-        }
-        .into())
+        Ok(AttributeEnum::new(self.done.get()).into())
     }
 
     fn Next(

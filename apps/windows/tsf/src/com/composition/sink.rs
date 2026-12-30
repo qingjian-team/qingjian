@@ -6,6 +6,7 @@ use windows::Win32::UI::TextServices::{
 use windows::core::{Ref, Result, implement};
 
 use super::Shared;
+use crate::com::ModuleLock;
 use crate::com::log::log;
 
 /// 应用强行结束我们的组句（如点到别处）时框架回调。拼音已被框架定成普通文本，
@@ -13,11 +14,15 @@ use crate::com::log::log;
 #[implement(ITfCompositionSink)]
 pub(super) struct CompositionSink {
     shared: Rc<Shared>,
+    _lock: ModuleLock,
 }
 
 impl CompositionSink {
     pub(super) fn new(shared: Rc<Shared>) -> Self {
-        Self { shared }
+        Self {
+            shared,
+            _lock: ModuleLock::new(),
+        }
     }
 }
 

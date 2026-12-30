@@ -14,6 +14,7 @@ use windows::core::{GUID, Interface, Result, implement};
 
 use qingjian_platform::protocol::SessionId;
 
+use super::ModuleLock;
 use super::log::log;
 use crate::client::EngineClient;
 use crate::client::pipe::connect_default;
@@ -22,18 +23,16 @@ use crate::client::pipe::connect_default;
 struct ProfileSink {
     /// 通知里带的会话标识（Server 只当信号，不查会话）。
     session: SessionId,
+
+    _lock: ModuleLock,
 }
 
 impl ProfileSink {
     fn new(session: SessionId) -> Self {
-        super::lock_module();
-        Self { session }
-    }
-}
-
-impl Drop for ProfileSink {
-    fn drop(&mut self) {
-        super::unlock_module();
+        Self {
+            session,
+            _lock: ModuleLock::new(),
+        }
     }
 }
 
@@ -50,6 +49,7 @@ impl ITfInputProcessorProfileActivationSink_Impl for ProfileSink_Impl {
     ) -> Result<()> {
         // 青简自己被停用（切走、应用退出）也会来一次，不带 ACTIVE，不管它；只认「别的 profile 被激活」
         let ours = dwprofiletype == TF_PROFILETYPE_INPUTPROCESSOR
+            && !clsid.is_null()
             && unsafe { *clsid } == super::CLSID_QINGJIAN;
         if dwflags & TF_IPSINK_FLAG_ACTIVE != 0 && !ours {
             let sent = connect_default()

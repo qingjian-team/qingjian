@@ -15,6 +15,7 @@ use windows::core::{Error, Result, implement};
 
 use qingjian_platform::protocol::CaretEdit;
 
+use crate::com::ModuleLock;
 use crate::com::composition::{Shared, apply, apply_pair_backspace};
 use crate::com::log::{log, slow};
 use crate::com::service::SharedClient;
@@ -42,6 +43,8 @@ pub(crate) struct UpdateSession {
 
     /// 申请会话的时刻：到回调开始之间是应用让我们等的时间（异步会话由应用决定何时放行）。
     requested: Instant,
+
+    _lock: ModuleLock,
 }
 
 impl ITfEditSession_Impl for UpdateSession_Impl {
@@ -93,6 +96,7 @@ pub(crate) fn request_update(
         preedit,
         caret,
         requested: Instant::now(),
+        _lock: ModuleLock::new(),
     };
     request(context, client_id, session.into(), TF_ES_READWRITE)
 }
@@ -103,6 +107,7 @@ struct PairBackspaceSession {
     context: ITfContext,
     shared: Rc<Shared>,
     pair: (char, char),
+    _lock: ModuleLock,
 }
 
 impl ITfEditSession_Impl for PairBackspaceSession_Impl {
@@ -135,6 +140,7 @@ pub(crate) fn request_pair_backspace(
         context: context.clone(),
         shared,
         pair,
+        _lock: ModuleLock::new(),
     };
     request(context, client_id, session.into(), TF_ES_READWRITE)
 }

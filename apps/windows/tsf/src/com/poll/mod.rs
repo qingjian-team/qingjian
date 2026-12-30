@@ -148,6 +148,8 @@ fn poll_once(context: &PollContext) {
             commit_clicked(context, &frame, commit);
         }
         Ok((frame, None)) => {
+            // 先放开 `engine` 借用再调 UIElement 回调，避免宿主回调重入触发重复借用。
+            drop(guard);
             context
                 .shared
                 .candidate_list()
@@ -156,14 +158,12 @@ fn poll_once(context: &PollContext) {
             context.shared.set_last_frame(&frame);
             context.shared.refresh_remote();
             if frame.symbol_panel {
-                drop(guard);
                 context.shared.follow_frame(&frame);
                 follow_panel_preedit(context, &frame);
                 return;
             }
             // 翻译评审时回空帧 = 翻译已在 Server 侧结束（云端没给译文）。
             if translating && frame.is_empty() {
-                drop(guard);
                 context.shared.set_translating(false);
                 context.shared.hide_candidates();
             } else if frame.is_empty() && !context.shared.has_composition() {
@@ -174,6 +174,7 @@ fn poll_once(context: &PollContext) {
         Err(error) => {
             log(&format!("云联想轮询失败，断开，下一键重连: {error}"));
             *guard = None;
+            drop(guard);
             context.shared.end_composing();
         }
     }

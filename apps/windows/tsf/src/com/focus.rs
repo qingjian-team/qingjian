@@ -6,8 +6,12 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::{Interface, Result, implement};
 
+use super::ModuleLock;
+
 #[implement(ITfThreadFocusSink)]
-struct ThreadFocusSink;
+struct ThreadFocusSink {
+    _lock: ModuleLock,
+}
 
 impl ITfThreadFocusSink_Impl for ThreadFocusSink_Impl {
     fn OnSetThreadFocus(&self) -> Result<()> {
@@ -24,7 +28,10 @@ impl ITfThreadFocusSink_Impl for ThreadFocusSink_Impl {
 /// 挂上通知，返回 `(source, cookie)` 供 [`unadvise`]。
 pub(super) fn advise(thread_mgr: &ITfThreadMgr) -> Result<(ITfSource, u32)> {
     let source: ITfSource = thread_mgr.cast()?;
-    let sink: ITfThreadFocusSink = ThreadFocusSink.into();
+    let sink: ITfThreadFocusSink = ThreadFocusSink {
+        _lock: ModuleLock::new(),
+    }
+    .into();
     let cookie = unsafe { source.AdviseSink(&ITfThreadFocusSink::IID, &sink)? };
     Ok((source, cookie))
 }

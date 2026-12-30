@@ -12,6 +12,7 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::{Result, implement};
 
+use crate::com::ModuleLock;
 use crate::com::composition::Shared;
 use crate::com::log::log;
 use crate::com::service::SharedClient;
@@ -30,6 +31,8 @@ pub(crate) struct AnchorRetry {
 
     /// 组句状态：读组句范围、记下新锚点。
     shared: Rc<Shared>,
+
+    _lock: ModuleLock,
 }
 
 impl ITfEditSession_Impl for AnchorRetry_Impl {
@@ -88,6 +91,7 @@ pub(crate) fn request_anchor_retry(
         context: context.clone(),
         engine,
         shared,
+        _lock: ModuleLock::new(),
     };
     super::update::request(context, client_id, session.into(), TF_ES_READ)
 }

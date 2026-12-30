@@ -11,6 +11,8 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::Result;
 
+use super::text::set_range_text;
+
 /// 探测光标后一个字符的结果：区分「确认到文档末尾」与「宿主不提供文本读取」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NextChar {
@@ -110,9 +112,9 @@ pub(super) fn delete_next(context: &ITfContext, ec: u32) -> Result<()> {
     let mut shifted = 0i32;
     unsafe {
         range.ShiftEnd(ec, 1, &mut shifted, std::ptr::null())?;
-        if shifted == 1 {
-            range.SetText(ec, 0, &[])?;
-        }
+    }
+    if shifted == 1 {
+        set_range_text(&range, ec, 0, "")?;
     }
     Ok(())
 }
@@ -156,7 +158,7 @@ pub(crate) fn try_delete_pair(
     if shifted_start != -1 || shifted_end != 1 {
         return Ok(false);
     }
-    unsafe { range.SetText(ec, 0, &[])? };
+    set_range_text(&range, ec, 0, "")?;
     Ok(true)
 }
 
