@@ -73,6 +73,18 @@ impl KeyCombo {
         key: 'v',
     };
 
+    /// macOS 设置里开启「删除音节」时填入的组合键，缺省不绑定。
+    pub const DELETE_SYLLABLE_DEFAULT: Self = Self {
+        modifiers: Modifiers::CONTROL,
+        key: 'w',
+    };
+
+    /// macOS 设置里开启「清空组句」时填入的组合键，缺省不绑定。
+    pub const CANCEL_COMPOSITION_DEFAULT: Self = Self {
+        modifiers: Modifiers::CONTROL,
+        key: 'u',
+    };
+
     pub const PREDICT_DEFAULT: Self = Self {
         key: 'j',
         ..Self::TRANSLATE_DEFAULT
@@ -158,7 +170,7 @@ impl fmt::Display for KeyCombo {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::KeyCombo;
 
     #[test]
     fn parses_and_labels() {

@@ -33,10 +33,11 @@ Windows 与 Linux 的中 / 英切换键还可以选单击 `Ctrl` 或 `Ctrl + Alt
 | 将敲的字母原样上屏（Windows、Linux 可在设置中改） | `Enter`；可开启「回车优先上屏译词」 | `Enter` | `Enter` |
 | 删除光标前一个字母（分几次选词时先撤回最后一次选择） | `Backspace` | `Backspace` | `Backspace` |
 | 删除光标后一个字母 | `Delete` | — | `Delete` |
-| 删除光标前一个音节 | `⌥ + Backspace` | `Ctrl + Backspace` | — |
+| 删除光标前一个音节 | `⌥ + Backspace`，可另设 `⌃ + W` 等组合键 | `Ctrl + Backspace` | — |
 | 删除光标前全部拼音 | `⌘ + Backspace` | — | — |
 | 按住 `Backspace` 删光拼音后先停住，不接着删前面已经打好的字；松手再按才删 | 支持 | 支持 | — |
 | 清空 | `Esc` | `Esc` | `Esc` |
+| [清空整段组句](../personalize/keys-settings.md#删除音节与清空组句（macOS）)（缺省关） | 可设为 `⌃ + U` 等组合键 | — | — |
 | 候选只列单字（再按一次恢复，上屏后自动恢复；可在设置中改或关） | — | `Ctrl + D` | — |
 | 按词跳：定住首选整句的第一个词，候选换成下一个词的（可在设置中改或关） | `⌃ + V` | `Ctrl + V` | — |
 | 以词定字：取高亮候选的第一个字（`Shift` 取最后一个字），整段拼音随之结束（缺省关，可在设置中配） | — | 设置里指定的组合键 | 设置里指定的组合键 |

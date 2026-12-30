@@ -42,6 +42,15 @@ With Ctrl + . 切换全半角标点 (Ctrl + . switches punctuation width) on, `C
 It's off by default so it doesn't take over the app's own shortcut. On macOS, English-mode punctuation is always half-width, so the shortcut doesn't switch there and the key goes to the app.
 To use a different key combination, see [Editing the configuration file](../advanced/config-file.md).
 
+## Delete a syllable or cancel composition (macOS)
+
+In Settings → Shortcuts → Candidates, turn on either shortcut and click its key combination to change it. Both are off by default. If a preset is already in use, record a different combination below the switch. These settings are currently available only on macOS.
+
+- **Delete syllable** starts with `⌃ + W`. Like `⌥ + Backspace`, it removes one syllable before the cursor. In Xiaohe double pinyin, pressing it at the end of `tmqi` (天气) leaves `tm` (天).
+- **Cancel composition** starts with `⌃ + U`. It clears all of `tmqi` even when the cursor is between `tm` and `qi`. Text already committed stays in place.
+
+These shortcuts take priority over jumping by initial while composing Chinese. Holding a shortcut after the composition clears does not send repeats to the app. Release and press again to use the app’s usual shortcut.
+
 ## Jump to syllable by initial (macOS, Windows)
 
 按音节首字母跳光标 (Jump to syllable by initial) under 设置 → 快捷键 → 候选 (Settings → Shortcuts → Candidates) is on by default. While typing a long pinyin string, press `Ctrl + letter` (`⌃ + letter` on macOS) to jump the cursor before a matching syllable (such as `wo'jin'tian|'xiang'qu`), recalculating candidates for the pinyin before the cursor; press again to cycle through matching syllables.

@@ -328,6 +328,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 按键配置：上屏键 `[shortcut] commit_candidate` / `commit_raw` 支持单字符串或非空数组（`CommitKeySet` + `CommitKeys::route`，Windows 与 Linux 共用，macOS 还没接；注音缺声调时空格仍先补一声，#1264、#1445）；
   二三候选直选 `[shortcut] select_second` / `select_third`（`QuickSelectKeys`，三端共用，两项相同时都失效，双拼占用 `;` 与辅码触发优先）；中英切换 `[shortcut] switch_mode` 与 `[general] english_mode`。
   只在组句时拿走的组合键（单字模式、按词跳、以词定字）的有效值由 `ShortcutConfig::single_chars_key` / `next_word_key` / `pick_char_key` 给，三个桌面壳共用：撞上别的组合键或「译词修饰键 + 数字」时让给对方，以词定字另让开单字模式、按词跳与所有翻页键。
+  macOS 的 `delete_syllable_key` 与 `cancel_composition_key` 沿用这套规则，另让开已有组句组合键。两者相同时只删光标前一个音节，避免误清整段。
 - 输入方案是两条独立的轴：拼音侧 `[general] scheme`（全拼 / 双拼九套 / 用户双拼 / 大千注音 / 关）与形码侧 `[general] code`，都开就是混输。分两条轴是因为单选的 `scheme` 表达不了混输；旧键（`shuangpin` / `zhuyin` / `scheme = "wubi86"`、`wubi`）都还在读、文件不自动改写。
 - 方案发现：底层解析、目录扫描与导入移除抽到了轻依赖的 `crates/qingjian-schemes`（`code`、`shuangpin`、`import`、`SchemeMeta`、`CodeRules`），桌面端（`qingjian-platform::code_schemes` / `shuangpin_schemes` 重新导出）与移动端（`qingjian-mobile`、`qingjian-android`）共用。手机设置页的列表、导入与移除在 `qingjian_mobile::schemes`，JNI 与 iOS 的 C ABI 只转一层；导入撞上别的方案的 id 时换成带序号的 id，种类与名称都相同才原地更新。`code`（形码）与 `shuangpin`（用户双拼，`type = "shuangpin"`）共用 `schemes/<id>/scheme.toml`；随包方案目录由壳给，同 id 的用户方案盖过随包的。压缩包解压留在移动壳侧（Android `ZipInputStream`、iOS `Compression`），Rust 侧不引 `zip` 依赖。
   用户在设置里改的规则存 `[code.<id>]`，盖过 `scheme.toml`。id 不能撞拼音侧写法与日志里的 `wubi`，因为输入日志把两侧拼成 `<拼音>+<形码键>`。内置九套双拼仍编在 Core 里，回放与 CLI 不依赖外部文件。

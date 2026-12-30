@@ -92,6 +92,10 @@ impl Settings {
         if Feature::SyllableJump.here() {
             self.write("shortcut", "syllable_jump", defaults.syllable_jump);
         }
+        if Feature::CompositionEditing.here() {
+            self.write("shortcut", "delete_syllable", "");
+            self.write("shortcut", "cancel_composition", "");
+        }
         if Feature::PickChar.here() {
             self.write("shortcut", "pick_char", "");
         }
