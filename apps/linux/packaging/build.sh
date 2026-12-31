@@ -121,7 +121,7 @@ build_deb() {
   echo '==> deb（Debian 13）'
   local tag stage="$work/deb" core
   tag=$(image deb 'FROM debian:trixie
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake g++ make pkg-config dpkg-dev file libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev libxcb1-dev libxcb-render0-dev libxcb-randr0-dev && rm -rf /var/lib/apt/lists/*')
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake g++ make pkg-config dpkg-dev file libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev libxcb1-dev libxcb-render0-dev libxcb-randr0-dev libwayland-dev wayland-protocols && rm -rf /var/lib/apt/lists/*')
   rm -rf "$stage"
   core="$stage/qingjian"
   stage_core "$core"
@@ -138,7 +138,7 @@ build_rpm() {
   echo '==> rpm（Fedora 42）'
   local tag stage="$work/rpm"
   tag=$(image rpm 'FROM fedora:42
-RUN dnf install -y --setopt=install_weak_deps=False rpm-build cmake gcc-c++ make pkgconf-pkg-config fcitx5-devel json-devel libxcb-devel systemd-rpm-macros && dnf clean all')
+RUN dnf install -y --setopt=install_weak_deps=False rpm-build cmake gcc-c++ make pkgconf-pkg-config fcitx5-devel json-devel libxcb-devel wayland-devel wayland-protocols-devel systemd-rpm-macros && dnf clean all')
   rm -rf "$stage"
   stage_core "$stage/root"
   install -Dm644 "$root/LICENSE" "$stage/root/usr/share/licenses/qingjian/LICENSE"

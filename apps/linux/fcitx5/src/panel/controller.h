@@ -46,6 +46,9 @@ public:
     void refresh(fcitx::InputContext *context);
 private:
     const char *rejection(fcitx::InputContext *context) const;
+    bool waylandEligible() const;
+    bool waylandPanelAvailable() const;
+    const char *backendName() const;
     bool unavailable(const char *reason);
     void fail(fcitx::InputContext *context);
     bool click(int x, int y, unsigned button);

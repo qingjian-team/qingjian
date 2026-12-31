@@ -10,11 +10,16 @@
 #if defined(QJ_GNOME_BACKEND)
 #include "gnome/panel.h"
 #endif
+#if defined(QJ_WAYLAND_BACKEND)
+#include "backend/wayland/bridge.h"
+#endif
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx-utils/log.h>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <future>
 #include <cstdlib>
 #include <exception>
@@ -46,6 +51,16 @@ void prepareRenderer() try {
 bool x11Display(const std::string &display) {
     return displayKind(display) == DisplayKind::X11;
 }
+namespace {
+/// KDE 的 XWayland root 坐标就是逻辑坐标，不需要 GNOME 扩展的 root→Shell 换算；
+/// 即使自绘 Wayland 连接短暂断开，WorkBuddy 等 XWayland 应用也应继续用 XCB 承载。
+bool kdeSession() {
+    const char *desktop = std::getenv("XDG_CURRENT_DESKTOP");
+    if (desktop && (std::strstr(desktop, "KDE") || std::strstr(desktop, "Plasma"))) return true;
+    const char *full = std::getenv("KDE_FULL_SESSION");
+    return full && std::strcmp(full, "true") == 0;
+}
+}
 Controller::Controller(std::unique_ptr<Backend> backend)
     : backend_(std::move(backend)), injected_(bool(backend_)) {}
 Controller::~Controller() {
@@ -72,7 +87,29 @@ bool Controller::canUpdate(fcitx::InputContext *context) const {
     if (gnomePanel_ && gnomePanel_->owns() && GnomePanel::eligible(context)) return eligible(context);
 #endif
     return active_ && backend_ && !backendFailed_ && context && display_ == context->display() &&
-        x11Display(display_) && eligible(context);
+        (x11Display(display_) || backend_->wayland()) && eligible(context);
+}
+bool Controller::waylandEligible() const {
+#if defined(QJ_WAYLAND_BACKEND)
+    // 注入承载没有真实合成器：wayland 承载或 XWayland 承载都代表 KDE layer-shell 可用的场景。
+    if (injected_) return backend_ && (backend_->wayland() || backend_->xwayland());
+    // 只有 KDE 的 layer-shell + Plasma 窗口管理都可用时才启用自绘承载；其他 Wayland 桌面保留框架面板。
+    return waylandProbeReady() && WaylandBridge::shared()->windows().available();
+#else
+    return false;
+#endif
+}
+bool Controller::waylandPanelAvailable() const {
+#if defined(QJ_WAYLAND_BACKEND)
+    // 注入测试不碰真实合成器；没有 cursorRect 的上下文只能交给 input-panel 协议。
+    if (injected_) return false;
+    return waylandProbeReady() && WaylandBridge::shared()->inputPanel() != nullptr;
+#else
+    return false;
+#endif
+}
+const char *Controller::backendName() const {
+    return backend_ && backend_->wayland() ? "wayland" : "xcb";
 }
 const char *Controller::rejection(fcitx::InputContext *context) const {
     if (mode_ == RendererMode::Fcitx) return "system renderer configured";
@@ -81,12 +118,24 @@ const char *Controller::rejection(fcitx::InputContext *context) const {
         context->capabilityFlags().test(fcitx::CapabilityFlag::Disable) ||
         context->capabilityFlags() == fcitx::CapabilityFlags()) return "private or unknown capability";
 #if defined(QJ_RENDER_FFI)
+    // layer-shell 承载优先于 GNOME 扩展：GNOME 不提供 layer-shell，探针自然落空。
+    if (mode_ == RendererMode::Qingjian && displayKind(context->display()) == DisplayKind::Wayland && waylandEligible()) {
+        if (!loop_) return "no event loop";
+        // text-input-v3 的 Wayland 上下文没有 cursorRect，只能靠 input-panel overlay 贴光标；
+        // RelativeRect 的 DBus 上下文缺光标时不能落回左下角，同样交回框架面板。
+        const bool relative = context->capabilityFlags().test(fcitx::CapabilityFlag::RelativeRect);
+        if (context->cursorRect() == fcitx::Rect() && (relative || !waylandPanelAvailable()))
+            return "no wayland cursor position";
+        return nullptr;
+    }
     #if defined(QJ_GNOME_BACKEND)
     if (mode_ == RendererMode::Qingjian && loop_ && GnomePanel::eligible(context)) return nullptr;
     if (mode_ == RendererMode::Qingjian && !x11Display(context->display())) return "unsupported_frontend";
     #endif
     const auto probe = probeBackend(context->display());
-    if (!probe.available && !(injected_ && probe.display == DisplayKind::X11)) return probe.reason;
+    const bool injectedMatch = injected_ && backend_ &&
+        (probe.display == DisplayKind::X11 || (probe.display == DisplayKind::Wayland && backend_->wayland()));
+    if (!probe.available && !injectedMatch) return probe.reason;
     if (mode_ == RendererMode::Auto && !probe.validated) return "backend not validated for auto mode";
     if (!loop_) return "no event loop";
     if (probe.display == DisplayKind::X11 && context->cursorRect() == fcitx::Rect()) return "no X11 cursor position";
@@ -120,7 +169,8 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
         {"context_scale", context ? context->scaleFactor() : 0.0}, {"state", "Preparing"}, {"painted", false}});
 #if defined(QJ_GNOME_BACKEND)
     // GNOME 保留当前纹理与命中对象直到新 Painted；不能经过 XCB 的结果清理。
-    if (mode_ == RendererMode::Qingjian && loop_ && GnomePanel::eligible(context) && !rejection(context)) {
+    // layer-shell 可用时优先自绘承载，GNOME 扩展只服务不提供 layer-shell 的合成器。
+    if (mode_ == RendererMode::Qingjian && loop_ && !waylandEligible() && GnomePanel::eligible(context) && !rejection(context)) {
         auto engine = renderer();
         if (!engine) return unavailable("renderer_unavailable");
         clearTextCache_ = [weak = std::weak_ptr<QjRenderer>(engine)] {
@@ -149,7 +199,8 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     clearTextCache_ = [weak = std::weak_ptr<QjRenderer>(engine)] {
         if (auto current = weak.lock()) qj_renderer_clear_text_cache(current.get());
     };
-    if ((!display_.empty() && display_ != context->display()) || (backendFailed_ && !injected_)) {
+    if ((!display_.empty() && display_ != context->display()) || (backendFailed_ && !injected_) ||
+        (backend_ && backend_->stale())) {
         health_.reset();
         io_.reset();
         backend_.reset();
@@ -161,8 +212,19 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     if (!backend_) return unavailable(backendReason);
     auto scale = context->scaleFactor();
     const char *rasterSource = "x11-context";
+#if defined(QJ_WAYLAND_BACKEND)
+    if (backend_->wayland()) {
+        backend_->setCursorContext(context->capabilityFlags().test(fcitx::CapabilityFlag::RelativeRect),
+                                   context->scaleFactor());
+        const auto resolved = backend_->rasterScale(context->cursorRect());
+        if (!resolved) return unavailable("scale_unresolved");
+        scale = *resolved;
+        rasterSource = "wayland-output-geometry";
+    }
+#endif
 #if defined(QJ_GNOME_BACKEND)
-    if (backend_->xwayland()) {
+    // KDE 的 layer-shell 承载已经接管 XWayland 的候选窗；GNOME 扩展的 root→Shell 几何只服务 GNOME。
+    if (backend_->xwayland() && !waylandEligible() && !kdeSession()) {
         const auto bridge = GnomeBridge::shared(*loop_);
         const auto resolved = xwaylandRaster(backend_->monitors(), bridge->monitors());
         if (!resolved) return unavailable("scale_unresolved");
@@ -176,21 +238,24 @@ bool Controller::renderFrame(fcitx::InputContext *context, const nlohmann::json 
     if (bounds.width() <= 0 || bounds.height() <= 0) return unavailable("no usable work area");
     const auto body = frame.dump();
     const auto textScale = size_.textScale(systemTextScale);
+    // render-ffi 的上限按物理像素；bounds 是逻辑尺寸，乘回栅格倍率再截到 1600×900。
+    const int maxWidth = std::max(1, std::min(1600, static_cast<int>(std::floor(bounds.width() * scale))));
+    const int maxHeight = std::max(1, std::min(900, static_cast<int>(std::floor(bounds.height() * scale))));
     result_ = qj_renderer_render_sized(engine.get(), QJ_RENDER_ABI_VERSION, QJ_RENDER_SIZE_ABI_VERSION,
         reinterpret_cast<const uint8_t *>(body.data()), body.size(), scale,
         size_.uiScale, textScale,
-        std::min(bounds.width(), 1600), std::min(bounds.height(), 900),
+        maxWidth, maxHeight,
         systemDark);
     if (!result_) return unavailable("rendering failed");
     QjImageInfo image{};
     if (!qj_result_image(static_cast<QjResult *>(result_), &image) ||
         (image.width == 1 && image.height == 1)) {
         releaseResult();
-        recordStatus({{"backend", "xcb"}, {"state", "Idle"}, {"painted", false}});
+        recordStatus({{"backend", backendName()}, {"state", "Idle"}, {"painted", false}});
         return false;
     }
-    const auto diagnosticValue = nlohmann::json({{"backend", "xcb"}, {"state", "Preparing"}, {"frontend", context->frontendName()},
-        {"coordinates", "x11-root-pixels"}, {"context_scale", context->scaleFactor()},
+    const auto diagnosticValue = nlohmann::json({{"backend", backendName()}, {"state", "Preparing"}, {"frontend", context->frontendName()},
+        {"coordinates", backend_->wayland() ? "wayland-global-logical" : "x11-root-pixels"}, {"context_scale", context->scaleFactor()},
         {"raster_scale", scale}, {"raster_source", rasterSource},
         {"output_scale", nullptr}, {"xft_dpi", nullptr}, {"ui_scale", size_.uiScale},
         {"system_text_scale", systemTextScale}, {"text_scale", textScale},
@@ -277,7 +342,7 @@ bool Controller::geometryChanged() {
     if (!backend_) return false;
     if (backend_->takeGeometryChanged()) return true;
 #if defined(QJ_GNOME_BACKEND)
-    if (backend_->xwayland() && loop_) {
+    if (backend_->xwayland() && loop_ && !waylandEligible() && !kdeSession()) {
         const auto bridge = GnomeBridge::shared(*loop_);
         return !bridge->ready() || bridge->monitors() != shellMonitors_;
     }
@@ -293,15 +358,21 @@ void Controller::redrawGeometry(fcitx::InputContext *context) {
     hide(context);
     if (!valid || !valid()) return;
     if (!recover) { if (fallback) fallback(); return; }
-    recordStatus({{"backend", "xcb"}, {"state", "Preparing"}, {"painted", false}});
+    recordStatus({{"backend", backendName()}, {"state", "Preparing"}, {"painted", false}});
     const auto submission = submission_;
     const auto deadline = fcitx::now(CLOCK_MONOTONIC) + 250000;
     geometryTimer_ = loop_->addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC), 0,
         [this, watched, submission, deadline, valid, recover, fallback](auto *timer, uint64_t now) {
             if (submission != submission_ || !watched.get() || !valid()) return false;
             bool ready = true;
+#if defined(QJ_WAYLAND_BACKEND)
+            if (backend_->wayland()) {
+                auto *current = watched.get();
+                ready = current && backend_->rasterScale(current->cursorRect()).has_value();
+            }
+#endif
 #if defined(QJ_GNOME_BACKEND)
-            if (backend_->xwayland()) {
+            if (backend_->xwayland() && !waylandEligible() && !kdeSession()) {
                 const auto bridge = GnomeBridge::shared(*loop_);
                 ready = bridge->ready() && xwaylandRaster(backend_->monitors(), bridge->monitors()).has_value();
             }
@@ -341,6 +412,11 @@ void Controller::refresh(fcitx::InputContext *context) try {
     if (!result_) return;
     if (!valid_ || !valid_()) { hide(context); return; }
     if (!eligible(context) || display_ != context->display()) { fail(context); return; }
+#if defined(QJ_WAYLAND_BACKEND)
+    if (backend_->wayland())
+        backend_->setCursorContext(context->capabilityFlags().test(fcitx::CapabilityFlag::RelativeRect),
+                                   context->scaleFactor());
+#endif
     QjImageInfo image{};
     auto *result = static_cast<QjResult *>(result_);
     const auto upload = std::chrono::steady_clock::now();
@@ -352,7 +428,7 @@ void Controller::refresh(fcitx::InputContext *context) try {
         return;
     }
     active_ = true;
-    recordStatus({{"backend", "xcb"}, {"state", "Visible"}, {"painted", false}, {"reason", nullptr}});
+    recordStatus({{"backend", backendName()}, {"state", "Visible"}, {"painted", false}, {"reason", nullptr}});
     failure_.clear();
     if (std::getenv("QINGJIAN_UI_TIMINGS")) {
         const auto done = std::chrono::steady_clock::now();
@@ -401,7 +477,7 @@ void Controller::hide(fcitx::InputContext *context) {
 void Controller::discardFrame(fcitx::InputContext *context, bool withdraw) {
     bool ownedCallback = result_ != nullptr;
     if (withdraw && backend_ && (active_ || result_ || geometryTimer_))
-        recordStatus({{"backend", "xcb"}, {"state", "Idle"}, {"painted", false}});
+        recordStatus({{"backend", backendName()}, {"state", "Idle"}, {"painted", false}});
     geometryTimer_.reset();
 #if defined(QJ_GNOME_BACKEND)
     if (gnomePanel_ && withdraw) {

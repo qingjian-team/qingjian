@@ -4,7 +4,7 @@ FROM docker.io/library/debian:trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl build-essential cmake pkg-config python3 git \
       libssl-dev libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev nlohmann-json3-dev squashfs-tools \
-      libxcb1-dev libxcb-render0-dev libxcb-randr0-dev \
+      libxcb1-dev libxcb-render0-dev libxcb-randr0-dev libwayland-dev wayland-protocols \
  && rm -rf /var/lib/apt/lists/*
 # 工具链装在 /opt，容器以宿主用户身份跑时也能用；registry 缓存另由 build.sh 挂进来
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH

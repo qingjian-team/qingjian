@@ -5,6 +5,20 @@
 Linux Server 在 `[predict] enabled = true` 且密钥可用时接入共享的 `CloudPredictor`，沿现有 Poll 帧返回异步云端候选和整句补全。云端词只补第一页末尾未被用户选中的格，默认面板用 ☁ 标记词并在辅助行显示整句；会话切换、失焦和隐私边界会作废旧结果。Fcitx5 插件从有效的 `surroundingText()` 读取应用光标前后文，跳过选区并各截取最多 80 字；Server 在敏感输入中忽略它。不做云端译词兜底；`[predict]` 配置热加载会重建客户端，撤销旧请求、翻译评审与所有会话中的旧云候选。Fcitx5 的 Sensitive、Password、Disable 能力由插件上报给 Server。
 
 输入模式、组句、选词、翻页、隐私和失焦提交仍由 Server 处理。Fcitx5 插件可把 Server 帧交给 `qingjian-render-ffi`，在 X11/XWayland 用 XCB 展示位图，在 GNOME Shell 50 Wayland 通过用户扩展展示位图。GNOME 的 IBus 兼容前端也通过同一扩展展示，焦点凭证或几何条件不满足时回到 Fcitx5 默认候选面板。Fcitx4 仍使用框架面板。
+KDE Plasma Wayland 用 layer-shell overlay 表面展示位图（`panel/backend/wayland/`）：不抢焦点、贴最上层。Qt / GTK 输入模块上报的光标矩形是窗口相对的（`RelativeRect` 能力），用 `org_kde_plasma_window_management` 的活动窗口客户区几何换算成全局逻辑坐标；KWin 只向桌面文件声明了 `X-KDE-Wayland-Interfaces=org_kde_plasma_window_management` 的进程暴露该协议（`org.fcitx.Fcitx5.desktop` 已声明）。只在 layer-shell 与 Plasma 窗口管理都可用时启用自绘承载（KDE）；其他 Wayland 桌面保留框架面板。窗口管理可用但活动窗口几何暂时缺失时退到活动窗口所在输出的左下角。栅格倍率按 wl_output 物理模式 / xdg_output 逻辑尺寸算（分数缩放下 wl_output.scale 只是整数 hint；KWin 绑 version 3 不发 xdg_output.done，尺寸到了就算就绪；旋转输出交换物理宽高）。隐藏贴 1×1 全透明缓冲并清空输入区：KWin 对空缓冲提交发 `closed` 并作废 layer 表面，不能靠空提交复用；首帧/重建表面时等与期望尺寸一致的 configure 回执再贴图，旧 configure 只 ack 不响应；已配置表面尺寸变化时直接贴新缓冲并在 configure 到达时 ack。GNOME 不提供 layer-shell，探针落空后仍走扩展。
+KDE 上有三类上下文，分别走不同的承载：
+
+- Qt / GTK 输入模块（`dbus` 前端，`RelativeRect`）：上面的 layer-shell + Plasma 窗口几何。
+- XWayland 应用（如 Electron 的 WorkBuddy）：`x11:` display 走 XCB，光标矩形是 X11 root 逻辑坐标。KDE 下不能再走 GNOME 扩展的 `xwaylandRaster`（KDE 没有 GNOME 的 monitors，会报 `scale_unresolved` 并退回框架面板）；按 `XDG_CURRENT_DESKTOP` / `KDE_FULL_SESSION` 识别 KDE，即使自绘 Wayland 连接短暂断开也继续用 XCB。X11 root 与 Wayland 逻辑输出同尺寸，栅格倍率用 `context->scaleFactor()`（XWayland 由 KWin 按输出缩放）；只有非 KDE 会话才尝试 GNOME 的 root→Shell 换算。
+- 原生 Wayland 的 text-input-v3 应用（Chrome / DeepSeek Harness）：fcitx5 的 `wayland` 前端不提供 `cursorRect()`，只能靠 `zwp_input_panel_v1` 的 overlay 表面让 KWin 贴到文本光标；候选窗按 `cursorRect` 是否为空且非 `RelativeRect` 选择 overlay。overlay 表面用 `wp_viewporter` 裁掉左侧与上下多余阴影，让内容区左缘对齐光标、上下各只留 `CaretGap`（4 逻辑像素），保留右侧阴影；点击坐标加回裁剪原点。KWin 下方放不下时会把整块表面底边贴到光标上沿，底部只留 `CaretGap` 后上翻时内容区同样贴着输入行（原先保留整块底部投影，上翻会多出一个阴影高度的空隙）。合成器没有 input-panel 协议时回退框架面板，不再落到左下角。
+- `RelativeRect` 上下文（GTK/Qt）如果没有光标矩形，也回退框架面板；不再用左下角兜底。
+
+`WaylandBridge` 由进程长期持有（探针、layer-shell 与 input-panel 共用同一连接）；连接断开时后端先判断 `healthy()` 再销毁代理，避免在 libwayland 已释放代理后访问悬空指针。
+
+后端创建时记下连接代次（`WaylandBridge::generation()`）；bridge 断开重连会递增代次，旧后端在 `stale()` 时被控制器丢弃且不再销毁旧代理，避免重连成功后对悬空代理调用 `destroy`。
+连接、断开与协议错误会以 `Qingjian wayland bridge:` 前缀写到 stderr（见 `fcitx5.log`），便于区分重连与普通面板回退。
+
+KWin 6.7 的 `KWinDisplay::allowInterface` 会把 `zwp_input_panel_v1` / `zwp_input_method_v1` 过滤给输入法连接或声明了 `X-KDE-Wayland-Interfaces` 的客户端；KWin 自启 fcitx5 时它拿到 `WAYLAND_SOCKET` 输入法连接，本机用 systemd 手工启动的普通 `wayland-0` 连接实测也能绑定（classic 面板与 overlay 都正常），换合成器或启动方式时先用 `WAYLAND_DEBUG` 确认。
 
 从 Fcitx5 面板切回自绘时，先向原面板立即发送空帧，再注册自绘回调。GTK 输入模块需要收到空帧才会撤下客户端候选弹窗。GNOME 扩展只在相关窗口失焦或关闭时撤销焦点凭证，避免 GTK 候选弹窗正常关闭时中断自绘接管。
 
@@ -21,7 +35,7 @@ Linux 自绘渲染以 1600 × 900 像素和当前输出的可用尺寸取较小�
 
 配置与资源热加载由 `qingjian-reload` 后台任务完成扫描、解析和加载，输入线程只轮询已就绪的结果。任务未完成时继续使用旧资源，最多一批在途；完成后至少间隔一秒启动下一批，等待结果时以 20 ms 节拍轮询。启动时的首次装配仍在监听 socket 前完成。后台任务耗时达到 100 ms 会记录 `configuration scan and loading slow`，不记录输入内容。Fcitx5 的 IPC 另由插件后台线程收发，框架事件线程不等待 Server；Fcitx4 与 IBus 的传输方式不变。
 
-需要 Rust 1.100、Python 3、pkg-config 与 OpenSSL（`libssl-dev`，云服务依赖的 TLS 绑定要它）；**fcitx5 那一支**另外要 CMake 3.16、C++20 编译器与 Fcitx5 Core/Config/Utils、nlohmann-json 的开发包（插件是 C++）。装有 `xcb`、`xcb-render`、`xcb-randr` 开发包时编入 X11/XWayland 承载，缺少时仍可编译 GNOME 后端并回退 Fcitx 面板；**IBus 那一支**是纯 Rust，只要机器上有 ibus-daemon。`install.sh` 开头会检查并列出缺的，缺省 `--frontend auto` 是「能装的都装」，装不上的那一支会明说跳过。
+需要 Rust 1.100、Python 3、pkg-config 与 OpenSSL（`libssl-dev`，云服务依赖的 TLS 绑定要它）；**fcitx5 那一支**另外要 CMake 3.16、C++20 编译器与 Fcitx5 Core/Config/Utils、nlohmann-json 的开发包（插件是 C++）。装有 `xcb`、`xcb-render`、`xcb-randr` 开发包时编入 X11/XWayland 承载；装有 `wayland-client`、`wayland-protocols` 与 `wayland-scanner` 时编入 Wayland layer-shell 承载（KDE Plasma Wayland）；缺少时仍可编译 GNOME 后端并回退 Fcitx 面板；**IBus 那一支**是纯 Rust，只要机器上有 ibus-daemon。`install.sh` 开头会检查并列出缺的，缺省 `--frontend auto` 是「能装的都装」，装不上的那一支会明说跳过。
 自绘界面要有 UI、CJK 与彩色 emoji 字体（`fonts-noto-core` / `fonts-noto-cjk` / `fonts-noto-color-emoji`，或系统里别的字体）：`bamboo-slip` 的 `fonts/linux.rs` 先查 Noto 的常见路径，没有再问 `fc-match`，`fc-match` 也没有就扫标准字体目录。一个 UI 字体都找不到时 `FontLibrary::system` 返回 `NoUiFont`、程序起不来，缺 CJK 或 emoji 则不崩但中文界面文字与表情画不出来。`install.sh` 用 `fc-list` 判断缺不缺，因为 `fc-match` 找不到时也会给一个凑数的。
 构建最低 API 为 Fcitx5 5.1.8，CI 使用 Ubuntu 26.04 的 Fcitx5 5.1.19；Ubuntu 24.04 自带的 5.1.7 不满足要求。
 桌面运行已验证的范围见下文，构建版本门槛不代表全部桌面已验收。
@@ -35,7 +49,7 @@ cargo test --workspace --exclude qingjian-macos --locked
 cargo build -p qingjian-linux-server --locked
 cargo build -p qingjian-render-ffi --locked
 cmake -S apps/linux/fcitx5 -B target/fcitx5-render -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-  -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_X11_BACKEND=OFF \
+  -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_X11_BACKEND=OFF -DQINGJIAN_WAYLAND_BACKEND=ON \
   -DQINGJIAN_RENDER_FFI_LIB="$PWD/target/debug/libqingjian_render_ffi.a"
 cmake --build target/fcitx5-render --parallel 2
 ctest --test-dir target/fcitx5-render --output-on-failure < /dev/null
@@ -138,6 +152,7 @@ ImageMagick；不要把 1024px 源图塞进尺寸目录，也不要只装 `resou
   正式词库与含章·通变加载、候选与整句上屏、设置程序；QEMU/KVM 虚拟机里验的，`cargo test`（925 个）与插件 ctest（48 个）在 FreeBSD 上全过。
   同一台虚拟机上还验了：XFCE 里的 FeatherPad、Kate（Qt6）与 Firefox 158；KDE Plasma 6.7 的 X11 会话里的 Kate 与 Firefox；
   嵌套在 X11 里的 sway 1.12（Wayland，input-method-v2 / text-input-v3）里原生 Wayland 的 Mousepad、Kate 与 Firefox。
+- 真实桌面（2026-12-31，KDE Wayland 自绘）：Ubuntu 26.10，Plasma 6.7.5 / KWin 6.7.5 原生 Wayland，Fcitx5 5.1.22，混缩放双屏（DP-1 1920×1080@1x、eDP-1 2560×1600@1.25x 分数缩放）：隔离夹具（私有 Server + wayland display 上下文）验过全局光标摆位、相对矩形换算、按输出取倍率、差分上传与隐藏；`panel-wayland` 冒烟在真实合成器通过。真会话验过 WorkBuddy（XWayland/XCB，主题候选窗贴输入行）、Chrome / DeepSeek Harness（text-input-v3，input-panel overlay 贴光标，1x 与 1.25x）、pinyin 经典面板与青简 overlay 来回切换；鼠标选词真会话仍待补。
 - 未验证：其他发行版、Qt5 应用；FreeBSD 上完整的 KDE Plasma Wayland 会话（要真机，见下）。
 
 ## PR #351 回归验证

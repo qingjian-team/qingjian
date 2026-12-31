@@ -112,4 +112,4 @@ Fedora 桌面默认装的是 Noto 可变字体，设置程序原来的字体清�
 4. 把拷出去的插件改坏一个字节再起 `server`：提示「插件已换成这个 AppImage 里的版本」，校验值复原，重启 Fcitx5 后打字照常；
 5. `uninstall` 后再重启：没有 Server 进程，自启项与 addon 配置都没了，配置与学习数据还在。
 
-没验：GNOME Shell 50 真会话的扩展启用与候选窗验收；KDE 等非 GNOME Wayland 桌面使用 Fcitx 默认面板；Qt 应用与浏览器（输入链路与源码安装相同，那边验过）。
+没验：GNOME Shell 50 真会话的扩展启用与候选窗验收；KDE Plasma Wayland 的自绘候选窗已在真机验过摆位与贴图（layer-shell + input-panel overlay，见 linux-fcitx5.md），其余非 GNOME Wayland 桌面使用 Fcitx 默认面板；Qt 应用与浏览器（输入链路与源码安装相同，那边验过）。

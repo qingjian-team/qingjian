@@ -18,7 +18,7 @@ in_container() {
   cd "$root"
   cargo build --release --locked -p qingjian-linux-server -p qingjian-settings -p qingjian-render-ffi --target-dir "$target"
   cmake -S apps/linux/fcitx5 -B "$out/fcitx5" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
-    -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON \
+    -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_WAYLAND_BACKEND=ON \
     -DQINGJIAN_RENDER_FFI_LIB="$target/release/libqingjian_render_ffi.a"
   cmake --build "$out/fcitx5" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
   rm -rf "$appdir"

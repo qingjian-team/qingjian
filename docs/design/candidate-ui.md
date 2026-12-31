@@ -67,7 +67,9 @@ computer
 |---|---|---|
 | macOS | `objc2-app-kit`：非激活的 NSPanel + 自定义 NSView，用 NSAttributedString / Core Text 画行 | Squirrel 同款做法。窗口必须不抢焦点、浮在所有应用之上、瞬间出现，只有 AppKit 能稳定满足 |
 | Windows | Server 进程里 GDI 画到 layered window（`server/src/ui/layered/`） | 避开 WebView2 依赖（水杉 issue #68 就是安装环境缺 WebView2）。原计划改 Direct2D + DirectWrite，已被自绘渲染器取代 |
-| Linux | 自绘窗口（wayland-client / x11rb），不用 IBus / Fcitx 自带面板 | IBus 的 lookup table 没有 comment 字段，Fcitx5 有但样式受面板限制。kime 走的也是自绘 |
+| Linux | 自绘窗口：X11/XWayland 走 XCB；KDE Plasma Wayland 有光标矩形时走 layer-shell，text-input-v3 无光标矩形时走 input-panel overlay；GNOME Wayland 走 Shell 扩展；不用 IBus / Fcitx 自带面板 | IBus 的 lookup table 没有 comment 字段，Fcitx5 有但样式受面板限制。kime 走的也是自绘。layer-shell 不抢焦点、贴最上层，KWin 与 wlroots 系都实现；GNOME 不提供 layer-shell，只能走扩展 |
+
+摆位一律按位图的**内容区**贴光标行：下方放不下翻到上方时，内容区底边与光标顶边留 4 逻辑像素，投影不算在间距里。Linux 的 XCB 与 layer-shell 由 `placement.h` 的内容区摆位负责；KDE text-input-v3 的 input-panel overlay 由合成器摆位（下方顶边贴光标底边、上方底边贴光标顶边），所以 overlay 视口在内容区上下各只留一个 `CaretGap`，并把底部投影裁掉，否则上翻时整块表面贴到光标上沿会把投影高度算成空隙。
 
 macOS 面板的层级与 Space：层级 `kCGPopUpMenuWindowLevel`（101，与系统候选框同级；不能 `setFloatingPanel`，它会把层级改回 3，全屏应用里就看不见），
 collection behavior 是 CanJoinAllSpaces + FullScreenAuxiliary + Stationary。但 macOS 26 上 WindowServer 只把面板绑到它**创建时已有**的 Space：
@@ -411,4 +413,3 @@ Server 按 `in_window()` 决定窗口顶部画不画拼音行；帧里始终带�
 靠 `Shared::context_reported` 记账，不以「组句刚起」为准。
 
 组句期间其余编辑动作一律吞掉，否则应用会动光标、丢 marked text。
-

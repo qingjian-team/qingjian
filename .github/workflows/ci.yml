@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p ~/apt-archives/partial
           sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" cmake g++ libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev nlohmann-json3-dev fcitx5 libxcb1-dev libxcb-render0-dev libxcb-randr0-dev
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" cmake g++ libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev nlohmann-json3-dev fcitx5 libxcb1-dev libxcb-render0-dev libxcb-randr0-dev libwayland-dev wayland-protocols
 
       - name: Format
         run: cargo fmt --all --check
@@ -121,7 +121,7 @@ jobs:
         run: |
           cargo build -p qingjian-render-ffi --locked
           cmake -S apps/linux/fcitx5 -B target/fcitx5-render -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-            -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON \
+            -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_X11_BACKEND=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_WAYLAND_BACKEND=ON \
             -DQINGJIAN_RENDER_FFI_LIB="$PWD/target/debug/libqingjian_render_ffi.a"
           cmake --build target/fcitx5-render --parallel 2
 

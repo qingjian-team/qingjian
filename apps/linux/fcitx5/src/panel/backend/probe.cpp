@@ -25,8 +25,13 @@ BackendProbe probeBackend(const std::string &display) {
         return {DisplayKind::X11, false, false, "X11 backend not built"};
 #endif
     case DisplayKind::Wayland:
+#if defined(QJ_WAYLAND_BACKEND)
+        // 运行时再探 layer-shell；GNOME 不提供，由 GnomePanel 单独协商。
+        return {DisplayKind::Wayland, true, false, "Wayland layer-shell backend available"};
+#else
         // GNOME Shell 50 的 Wayland 展示由 GnomePanel 单独协商；通用 Wayland popup 仍回退。
         return {DisplayKind::Wayland, false, false, "no GNOME Shell Wayland backend"};
+#endif
     case DisplayKind::Unknown:
         return {DisplayKind::Unknown, false, false, "unknown display"};
     }
