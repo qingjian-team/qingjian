@@ -254,8 +254,10 @@ impl<'a, M: Clone + 'static> TextField<'a, M> {
         let state = ui.state(key);
         let colors = &theme.colors;
         let focused = state.focused && !self.disabled;
+        // 右键菜单开着时焦点暂存在这里：不画光标、键盘也到不了这里，但选中的文字要接着显示
+        let selection_visible = (state.focused || state.focus_held) && !self.disabled;
         let multiline = self.edit.is_multiline();
-        let lines = self.lines(ui, theme, focused, key, &on_edit)?;
+        let lines = self.lines(ui, theme, focused, selection_visible, key, &on_edit)?;
         // 多行限了高：光标那一行跑到框下面时，按上一帧量出的位置把内容往上推到正好露出它
         let lifted = match (
             ui.rect(key.child("caret")),
@@ -551,6 +553,7 @@ impl<'a, M: Clone + 'static> TextField<'a, M> {
         ui: &mut Ui<M>,
         theme: &WidgetTheme,
         focused: bool,
+        selection_visible: bool,
         key: Key,
         on_edit: &(impl Fn(Edit) -> M + Clone + 'static),
     ) -> Result<Vec<NodeId>, RenderError> {
@@ -565,8 +568,13 @@ impl<'a, M: Clone + 'static> TextField<'a, M> {
             text: self.edit.text(),
             preedit: self.edit.preedit(),
             caret: self.edit.caret(),
-            // 没拿焦点时不显示选区：同一行的几格一起全选好，走到哪格才看见哪格选中
-            selection: if focused { self.edit.selection() } else { 0..0 },
+            // 没拿焦点时不显示选区：同一行的几格一起全选好，走到哪格才看见哪格选中；
+            // 右键菜单开着时焦点暂存在这里，选区仍要画出来
+            selection: if selection_visible {
+                self.edit.selection()
+            } else {
+                0..0
+            },
             placeholder: self.placeholder,
             multiline: self.edit.is_multiline(),
             focused,

@@ -158,6 +158,10 @@ fn dragging_then_right_click_can_cut_selected_text_in_settings() {
         harness.settings.menu,
         Some(Popup::TextField { id: FIELD, .. })
     ));
+    let state = harness.interaction.state(field);
+    assert!(!state.focused, "菜单开着时键盘焦点归菜单");
+    assert!(state.focus_held, "菜单应当记着把焦点还给输入框");
+    assert_eq!(harness.selected(), selected, "菜单开着时选区不能丢");
     // 菜单四项：剪切、复制、粘贴、全选
     for index in 0usize..4 {
         assert!(
@@ -170,6 +174,8 @@ fn dragging_then_right_click_can_cut_selected_text_in_settings() {
     }
     harness.click(Key::ROOT.child("field-menu").child(0usize));
     assert_eq!(harness.settings.fields[&FIELD].text(), remaining);
+    assert!(harness.selected().is_empty());
+    assert!(harness.interaction.state(field).focused);
     assert!(harness.settings.menu.is_none(), "点过菜单项后应当收起");
 }
 
