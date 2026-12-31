@@ -1,6 +1,6 @@
 use super::*;
 
-fn candidate(text: &str) -> Candidate {
+pub(super) fn candidate(text: &str) -> Candidate {
     Candidate {
         text: text.to_owned(),
         kind: qingjian_core::CandidateKind::Chinese,
@@ -451,7 +451,7 @@ fn cold_english_words_stay_in_the_list_until_a_year_cold() {
     // 冷过一年：落盘时清出（没有新记录也清，直接走保存）
     learner.english.get_mut("stale").unwrap().1.last_used -= 600;
     learner
-        .save_english_to(&FrequencyLearner::english_path(&path))
+        .save_english_to(&FrequencyLearner::english_path(&path), &mut Output::Disk)
         .unwrap();
     assert_eq!(learner.english_count(), 1);
     let saved = std::fs::read_to_string(FrequencyLearner::english_path(&path)).unwrap();

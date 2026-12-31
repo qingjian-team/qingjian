@@ -116,9 +116,6 @@ pub struct Host {
     /// 内置主题与用户主题目录里的主题；激活期间随配置定时器一起看目录有没有变。
     pub themes: qingjian_render::ThemeLibrary,
 
-    /// 上次把学习数据落盘的时间；激活期间的定时器按 [`LEARNING_FLUSH_INTERVAL`] 再刷一次。
-    pub last_flush: std::time::Instant,
-
     /// 当前 Predictor 是按哪份 `[predict]` 建的；配置没变就不重建（重建会起新线程、丢缓存）。
     applied_predict: PredictConfig,
 
@@ -325,9 +322,6 @@ pub struct Host {
 thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
 }
-
-/// 激活期间学习数据最多隔这么久落一次盘。
-const LEARNING_FLUSH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// 检查更新的结果文件名，与学习数据同目录（见 `qingjian-update::UpdateState`）。
 const UPDATE_STATE_FILE: &str = "update.json";

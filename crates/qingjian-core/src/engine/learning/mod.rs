@@ -1,6 +1,6 @@
 //! 学习与统计的挂钩：释义兜底回填、词汇曝光、输入统计、输入日志、删候选、定时落盘。
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::input_log::{CommitEntry, InputLogEntry, InputLogger, InputSource, LOGGED_CANDIDATES};
 use super::statistics::Usage;
@@ -16,6 +16,9 @@ mod muted;
 pub use forgotten::Forgotten;
 pub use learner::{Learner, NoLearner, SkippedDelta};
 pub(super) use muted::MutedLearner;
+
+/// 激活期间多久落一次盘：进程被杀时最多丢这么久；没有新数据时落盘是空操作。
+const FLUSH_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Engine {
     /// 取回释义兜底写好的释义，记进译者（个人释义表）；返回学了几条。壳定时调，不阻塞。
@@ -363,10 +366,27 @@ impl Engine {
     /// 把学习数据与输入日志落盘。壳在停用输入法时调，激活期间也可以定时调（进程被杀时少丢）：
     /// 落盘不改学习状态，所以不像 [`Self::learner_mut`] 那样作废格子缓存。
     pub fn flush_learning(&mut self) {
+        self.last_flush = Instant::now();
         self.learner.flush();
         self.logger.flush();
         self.meter.flush();
         self.vocabulary.flush();
+        self.translator.flush();
+    }
+
+    /// 离上次落盘满一分钟就再落一次；壳在自己的定时节拍里调。
+    pub fn flush_learning_when_due(&mut self) {
+        if self.last_flush.elapsed() >= FLUSH_INTERVAL {
+            self.flush_learning();
+        }
+    }
+
+    /// 退出前落盘，等后台写盘写完才返回。
+    pub fn finish_learning(&mut self) {
+        self.learner.finish();
+        self.logger.flush();
+        self.meter.flush();
+        self.vocabulary.finish();
         self.translator.flush();
     }
 

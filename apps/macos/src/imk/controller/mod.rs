@@ -223,7 +223,6 @@ define_class!(
                     h.forget_osd_state();
                     h.engine.break_chain();
                     h.engine.flush_learning();
-                    h.last_flush = std::time::Instant::now();
                 });
             });
             if done.is_none() {
