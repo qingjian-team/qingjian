@@ -77,6 +77,9 @@ pub struct RouterConfig {
 
     pub index_font_weight: Option<u16>,
 
+    /// 候选窗口整体大小（`[general] candidate_window_size`，百分比，已夹到 75–150）。
+    pub candidate_window_size: u8,
+
     pub traditional: TraditionalVariant,
 
     /// 翻页键对（`[general] page_keys`，上一页 / 下一页）。
@@ -189,6 +192,7 @@ impl From<&Config> for RouterConfig {
             preedit_font_weight: config.general.preedit_font_weight(),
             annotation_font_weight: config.general.annotation_font_weight(),
             index_font_weight: config.general.index_font_weight(),
+            candidate_window_size: config.general.candidate_window_size,
             traditional: config.general.traditional(),
             page_keys: config.general.page_keys(),
             english_candidates: config.general.english_candidates,

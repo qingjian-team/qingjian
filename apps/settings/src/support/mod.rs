@@ -104,11 +104,13 @@ pub enum Feature {
     Pronounce,
     /// 组句时取高亮候选第一个 / 最后一个字的快捷键。
     PickChar,
+    /// 候选窗口整体大小（外观页）。Linux 自绘与设置预览已接入，macOS / Windows 待接入。
+    CandidateWindowSize,
 }
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -158,6 +160,7 @@ impl Feature {
         Self::Animations,
         Self::Pronounce,
         Self::PickChar,
+        Self::CandidateWindowSize,
     ];
 
     /// 当前平台显示这一项。
@@ -234,6 +237,7 @@ impl Feature {
             Self::SyllableJump => [Yes, Yes, Todo],
             Self::CompositionEditing => [Yes, Todo, Todo],
             Self::PickChar => [Todo, Yes, Yes],
+            Self::CandidateWindowSize => [Todo, Todo, Yes],
             Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, Yes],
             Self::VerticalReverseAbove => [Yes, Yes, Todo],
             // Linux 的前端每帧只收一张位图
@@ -295,6 +299,7 @@ impl Feature {
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
             Self::PickChar => "以词定字快捷键",
+            Self::CandidateWindowSize => "候选框大小",
         }
     }
 
@@ -382,6 +387,7 @@ impl Feature {
                 (PageId::Language, "language.pair_punctuation"),
                 (PageId::Language, "language.english_pair_punctuation"),
             ],
+            Self::CandidateWindowSize => &[(PageId::Appearance, "appearance.window_size")],
             Self::SwitchKeyCombos
             | Self::SystemCtrlSpace
             | Self::EnglishPunctuation

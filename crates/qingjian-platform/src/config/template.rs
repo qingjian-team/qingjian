@@ -163,6 +163,8 @@ candidate_font_size = 0
 preedit_font_size = 0
 annotation_font_size = 0
 index_font_size = 0
+# 候选框整体大小（百分比，75–150），字号、间距与投影一起缩放；100 跟随主题原尺寸。只对青简渲染器生效
+candidate_window_size = 100
 # 候选字、拼音、译文、序号的字重（粗细），100–900、50 一档（400 常规、500 中等、700 粗体），盖过主题；0 用主题的。只对青简渲染器生效
 candidate_font_weight = 0
 preedit_font_weight = 0

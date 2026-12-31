@@ -55,6 +55,7 @@ chmod +x ~/Applications/qingjian-*-linux-x86_64.AppImage
 
 Fcitx5 上的候选窗由青简自己画，用青简的主题、字体与字号，在「设置 → 外观」里改。支持 X11、XWayland 与 GNOME 50 的 Wayland；其他 Wayland 桌面、IBus 与 Fcitx4 仍用输入法框架的候选面板。
 
+- 「设置 → 外观 → 候选框大小」可把整个候选窗调到 75%–150%，字号、间距与投影一起缩放；下方空间不够翻到上方时仍贴着输入行。
 - GNOME 的 Wayland 上靠一个 GNOME 扩展显示：AppImage 与源码安装会自动启用；deb / rpm 装完运行一次 `gnome-extensions enable qingjian@qingjian.local`。装好或更新后注销并重新登录一次。
 - 想换回框架的候选面板：「设置 → 外观」里把「渲染引擎」改成系统绘制。
 

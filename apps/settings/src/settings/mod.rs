@@ -448,6 +448,9 @@ impl Settings {
                 general.index_font_size.0,
             ))
             .with_text_weights(self.text_weights())
+            .with_window_scale(qingjian_platform::candidate_window_scale(
+                general.candidate_window_size,
+            ))
     }
 
     /// 设置里的字重；没写的用主题的。

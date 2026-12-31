@@ -291,6 +291,8 @@ pub unsafe extern "C" fn qj_renderer_render_sized(
                 annotation: integer(style, "annotation_weight"),
                 index: integer(style, "index_weight"),
             })
+            // 缺省（旧 Server 没带这一项）为 0，Theme 按原尺寸 1.0 处理。
+            .with_window_scale(number(style, "window_scale"))
             // 每次提交只画一张位图，没有逐帧重画：过渡要直接落到终点
             .with_animations(false);
         renderer.refresh_family_files(&theme);

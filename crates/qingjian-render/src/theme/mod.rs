@@ -322,6 +322,10 @@ pub struct Theme {
     /// 设置里选的字体（见 [`Theme::with_user_fonts`]）。
     user_fonts: UserFonts,
 
+    /// 候选窗口整体缩放倍数（`[general] candidate_window_size`，1.0 为原尺寸）；
+    /// 只作用于候选窗渲染，字号、间距与投影一起缩放。
+    window_scale: f32,
+
     /// 设置里关了过渡动画时为 `false`：过渡直接跳到终点，循环动画停在第一帧。
     animations: bool,
 }
@@ -394,6 +398,7 @@ impl Theme {
             sizes: TextSizes::default(),
             weights: TextWeights::default(),
             user_fonts: UserFonts::default(),
+            window_scale: 1.0,
             animations: true,
             file: Arc::new(file),
             dark,
@@ -425,6 +430,7 @@ impl Theme {
             sizes: self.sizes,
             weights: self.weights,
             user_fonts: self.user_fonts.clone(),
+            window_scale: self.window_scale,
             animations: self.animations,
         }
     }
@@ -435,6 +441,25 @@ impl Theme {
             sizes,
             ..self.clone()
         }
+    }
+
+    /// 同一主题换上候选窗口的整体缩放（1.0 为原尺寸）。不合理的值按 1.0 处理，
+    /// 并且只收 50%–200%，避免配置写错把窗口缩没或撑爆。
+    pub fn with_window_scale(&self, scale: f32) -> Self {
+        let window_scale = if scale.is_finite() && scale > 0.0 {
+            scale.clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
+        Self {
+            window_scale,
+            ..self.clone()
+        }
+    }
+
+    /// 候选窗口的整体缩放倍数；设置界面用它区分预览缓存。
+    pub fn window_scale(&self) -> f32 {
+        self.window_scale
     }
 
     /// 同一主题换上设置里的字重。

@@ -5,7 +5,7 @@ pub mod themes;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{
-    Branch, Button, Checkbox, Look, RenderError, SettingRow, Ui, group, section_title,
+    Branch, Button, Checkbox, Look, RenderError, SettingRow, Slider, Ui, group, section_title,
 };
 use qingjian_platform::{Appearance, CandidateRenderer, LayoutMode, PreeditMode};
 
@@ -123,6 +123,27 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     out.push(group(ui, theme, &[renderer])?);
 
     let mut rows = text::rows(ui, page, TextKind::Candidate)?;
+    if Feature::CandidateWindowSize.here() {
+        let own = general.renderer == CandidateRenderer::Qingjian;
+        let percent = (general.candidate_window_scale() * 100.0).round();
+        let text = format!("{percent:.0}%");
+        let slider = Slider::new(
+            percent,
+            f32::from(qingjian_platform::CANDIDATE_WINDOW_SIZE_MIN),
+            f32::from(qingjian_platform::CANDIDATE_WINDOW_SIZE_MAX),
+        )
+        .step(5.0)
+        .label(&text)
+        .disabled(!own)
+        .build(ui, theme, "candidate_window_size", |value| {
+            Message::set("general", "candidate_window_size", value.round() as i64)
+        })?;
+        let row = SettingRow::new(tr("appearance.window_size"))
+            .info(tr("appearance.window_size_info"))
+            .control(slider)
+            .build(ui, theme)?;
+        rows.insert(0, row);
+    }
     if Feature::CandidateDiffHighlight.here() {
         rows.push(toggle_info(
             ui,

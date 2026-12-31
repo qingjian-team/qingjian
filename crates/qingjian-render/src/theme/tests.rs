@@ -123,6 +123,22 @@ fn text_sizes_scale_styles_and_rows() {
 }
 
 #[test]
+fn window_scale_clamps_to_a_sane_range_and_survives_with_dark() {
+    let theme = Theme::light();
+    assert_eq!(theme.window_scale(), 1.0);
+    assert_eq!(theme.with_window_scale(0.8).window_scale(), 0.8);
+    assert_eq!(
+        theme.with_window_scale(0.8).with_dark(true).window_scale(),
+        0.8
+    );
+    // 写错、负数、非数按原尺寸；超出 50%–200% 的夹住。
+    assert_eq!(theme.with_window_scale(0.0).window_scale(), 1.0);
+    assert_eq!(theme.with_window_scale(f32::NAN).window_scale(), 1.0);
+    assert_eq!(theme.with_window_scale(0.1).window_scale(), 0.5);
+    assert_eq!(theme.with_window_scale(9.0).window_scale(), 2.0);
+}
+
+#[test]
 fn candidate_weight_overrides_the_candidate_style_only() {
     let theme = Theme::light();
     let bold = theme.with_text_weights(TextWeights {

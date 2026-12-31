@@ -144,6 +144,9 @@ impl Renderer {
         scale: f32,
         now: Instant,
     ) -> Result<Rendered, RenderError> {
+        // 候选窗口整体缩放直接折进点 → 像素的倍数：字号、间距、圆角与投影一起缩放，
+        // 壳按 Rendered.scale 换算点坐标，排版与点击区域自然跟着变。
+        let scale = scale * theme.window_scale();
         self.follow_locale(&frame.mode.locale);
         self.text().use_families(theme.families());
         self.stage.set_animations(theme.animations());

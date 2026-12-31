@@ -94,6 +94,10 @@ Candidates, pinyin, glosses and numbers each have their own font, size and weigh
 - **Pinyin size, index size**: until you change them, numbers scale with the candidate size, and pinyin follows whatever the theme uses: the gloss size in some themes (such as 青简绿), the candidate size in others (such as 樱花). Once changed, each keeps its own size.
 - **Candidate, pinyin, gloss and index weight**: 100 thinnest, 400 regular, 500 medium, 700 bold, in steps of 50; all follow the theme by default and don't affect each other. If a font doesn't have a given weight, the nearest one is used, so with some fonts a step or two makes no visible difference.
 - **恢复主题字号与粗细 (Restore theme sizes and weight)**: each of the four groups has one, and it restores only that group; the fonts you picked stay.
+ - **Candidate window size**: on Linux, adjustable under 外观 → 候选 (Appearance → Candidates), 75%–150%, 100% by default. Text, spacing and shadow scale together; the same setting is `[general] candidate_window_size` in the configuration file. It applies only with the Qingjian renderer.
+ - **Pinyin size, index size**: until you change them, numbers scale with the candidate size, and pinyin follows whatever the theme uses: the gloss size in some themes (such as 青简绿), the candidate size in others (such as 樱花). Once changed, each keeps its own size.
+ - **Candidate, pinyin, gloss and index weight**: 100 thinnest, 400 regular, 500 medium, 700 bold, in steps of 50; all follow the theme by default and don't affect each other. If a font doesn't have a given weight, the nearest one is used, so with some fonts a step or two makes no visible difference.
+ - **恢复主题字号与粗细 (Restore theme sizes and weight)**: each of the four groups has one, and it restores only that group; the fonts you picked stay.
 
 In the Windows Start menu and taskbar search, a gloss can use only one font: the first of the gloss Latin font, the gloss font, the candidate Latin font and the candidate font that has all of its characters. Candidate words there use only the candidate font.
 

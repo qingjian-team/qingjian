@@ -131,6 +131,7 @@ impl Router {
             "preedit_weight": self.config.preedit_font_weight,
             "annotation_weight": self.config.annotation_font_weight,
             "index_weight": self.config.index_font_weight,
+            "window_scale": qingjian_platform::candidate_window_scale(self.config.candidate_window_size),
         });
     }
 

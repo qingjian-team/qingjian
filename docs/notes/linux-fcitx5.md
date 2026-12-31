@@ -15,6 +15,8 @@ GNOME 扩展要先确认候选窗该贴在哪个窗口（`extension/identity.js`
 
 摆位按位图里的内容区对光标，四周的投影可以伸出工作区。每次提交只画一张位图，没有逐帧重画，所以渲染 FFI 一律关掉主题动画。
 
+候选窗口大小：`[general] candidate_window_size`（75%–150%，缺省 100%）由 Server 在帧的 `display.window_scale` 下发，render-ffi 交给 `Theme::with_window_scale`，渲染器把它折进点 → 像素倍数，字号、间距、圆角与投影一起缩放；`Rendered.scale` 随之变化，Linux 控制器仍按输出的栅格倍率换算逻辑尺寸。设置程序「外观 → 候选框大小」写同一个键，设置预览也按它画。macOS / Windows 尚未接入。
+
 Linux 自绘渲染以 1600 × 900 像素和当前输出的可用尺寸取较小值。普通竖排候选在高 DPI 下可能超过这个范围，渲染器会按宽、高中更紧的一边等比重排，保留整页候选、点击区域和义项曝光。
 
 ## 构建与测试

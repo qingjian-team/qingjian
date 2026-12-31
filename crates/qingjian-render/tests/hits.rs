@@ -129,6 +129,49 @@ fn page_arrows_are_clickable_in_every_builtin_theme() {
     );
 }
 
+/// 候选框整体缩放：位图按比例变小，点坐标换算仍与点击区域对得上。
+#[test]
+fn window_scale_shrinks_the_bitmap_and_keeps_hits_working() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let frame = scenes::nihao();
+    let theme = Theme::light().with_animations(false);
+    let full = renderer
+        .render(&frame, Layout::Vertical, &theme, 2.0)
+        .unwrap();
+    let scaled = renderer
+        .render(&frame, Layout::Vertical, &theme.with_window_scale(0.8), 2.0)
+        .unwrap();
+    assert!((scaled.scale - 1.6).abs() < f32::EPSILON);
+    let ratio = scaled.content_width as f32 / full.content_width as f32;
+    assert!(
+        (ratio - 0.8).abs() < 0.03,
+        "内容宽度按 80% 缩小：{} → {}（{ratio}）",
+        full.content_width,
+        scaled.content_width
+    );
+    assert!(scaled.content_height < full.content_height);
+    // 点坐标（内容区像素 / Rendered.scale）仍能点中第一个候选。
+    let first = region(&scaled.hits, HitTarget::Candidate(0));
+    let (x, y) = center(first, scaled.scale);
+    assert_eq!(scaled.hit_at(x, y), Some(HitTarget::Candidate(0)));
+    // 同一主题原尺寸时和以前完全一样。
+    let unchanged = renderer
+        .render(&frame, Layout::Vertical, &theme.with_window_scale(1.0), 2.0)
+        .unwrap();
+    assert_eq!(
+        (
+            unchanged.content_width,
+            unchanged.content_height,
+            unchanged.scale
+        ),
+        (full.content_width, full.content_height, full.scale)
+    );
+}
+
 #[test]
 fn menu_items_stack_top_to_bottom_and_take_the_hover() {
     let Ok(library) = FontLibrary::system("zh-CN") else {
