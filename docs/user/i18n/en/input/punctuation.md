@@ -58,6 +58,7 @@ Either way:
 - Typing an email: after `qingjian@` the candidates list full addresses at common providers (qq.com, 163.com, gmail.com…); type `g` and only gmail.com is left. Move the highlight onto an address with the arrow keys and press `Space`, or click it, to enter that address without a trailing space; `Enter` still enters what you typed.
 - To follow a candidate with half-width punctuation, switch to English mode first, or set Chinese punctuation to half-width.
 - If you've chosen a pair of punctuation keys as paging keys (such as `,` `.`), those two keys page while you type pinyin; see [Changing keys](../personalize/keys-settings.md#Paging-keys).
+- After paging with `,` `.`, if you **continue typing pinyin** instead of picking a candidate, the punctuation pressed while paging is kept in the composition: type `ceshi`, press `.`, then type `ceshi` to see `ceshi.ceshi` underlined, and press Space to commit it as typed (same as the native Windows IME). If you pick a candidate with Space or a digit after paging, the punctuation is only a paging key. This is **off by default** so existing punctuation-paging behavior is unchanged; on Windows turn on 设置 → 输入法切换 → 标点 → 翻页标点留在组句里, or set `[general] page_punct_inline = true` in the configuration file.
 
 ## Symbol panel
 

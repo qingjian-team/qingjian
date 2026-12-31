@@ -66,6 +66,14 @@ fn punct_commits_defaults_off() {
     assert!(general.punct_commits);
 }
 
+/// 翻页标点留在组句里缺省关（`[general] page_punct_inline`），不改变原来用标点翻页的手感。
+#[test]
+fn page_punct_inline_defaults_off() {
+    assert!(!GeneralConfig::default().page_punct_inline);
+    let general: GeneralConfig = toml::from_str("page_punct_inline = true\n").unwrap();
+    assert!(general.page_punct_inline);
+}
+
 #[test]
 fn double_shift_third_input_defaults_off() {
     assert_eq!(
