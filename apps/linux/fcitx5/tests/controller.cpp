@@ -112,8 +112,42 @@ int main() {
     context.focusIn();
     controller.refresh(&context);
     assert(!controller.active() && !memory->shown && !controller.eligible(&context));
+    // 注入 Wayland 承载：wayland display 下自绘可用，贴图与回报走同一条回调链。
+    {
+        auto waylandBackend = std::make_unique<MemoryBackend>();
+        waylandBackend->waylandLike = true;
+        auto *waylandMemory = waylandBackend.get();
+        qingjian::panel::Controller waylandController(std::move(waylandBackend));
+        waylandController.configure(qingjian::panel::RendererMode::Qingjian, &instance.eventLoop());
+        assert(waylandController.eligible(&context));
+        assert(waylandController.renderFrame(&context, frame, id, [&] { return valid; }, [](int) {},
+            [&](const nlohmann::json &) {}, [] {}, std::chrono::steady_clock::now()));
+        waylandController.refresh(&context);
+        assert(waylandMemory->shown && waylandController.active() && waylandController.canUpdate(&context));
+        waylandController.hide(&context);
+        assert(!waylandMemory->shown && !waylandController.active());
+        // 空 cursorRect 且没有 input-panel 协议时，不再把候选窗落在左下角，而是交回框架面板。
+        context.setCursorRect(fcitx::Rect());
+        assert(!waylandController.eligible(&context));
+        context.setCursorRect(fcitx::Rect(100, 100, 101, 120));
+    }
     context.setFocusGroup(&group);
     context.focusIn();
+    // KDE Wayland 上的 XWayland 应用（WorkBuddy）：走 XCB 承载，不依赖 GNOME 扩展的 monitors。
+    {
+        auto xwaylandBackend = std::make_unique<MemoryBackend>();
+        xwaylandBackend->xwaylandLike = true;
+        auto *xwaylandMemory = xwaylandBackend.get();
+        qingjian::panel::Controller xwaylandController(std::move(xwaylandBackend));
+        xwaylandController.configure(qingjian::panel::RendererMode::Qingjian, &instance.eventLoop());
+        assert(xwaylandController.eligible(&context));
+        assert(xwaylandController.renderFrame(&context, frame, id, [&] { return valid; }, [](int) {},
+            [](const nlohmann::json &) {}, [] {}, std::chrono::steady_clock::now()));
+        xwaylandController.refresh(&context);
+        assert(xwaylandMemory->shown && xwaylandController.active() && xwaylandController.canUpdate(&context));
+        xwaylandController.hide(&context);
+        assert(!xwaylandMemory->shown && !xwaylandController.active());
+    }
     controller.configure(qingjian::panel::RendererMode::Auto, &instance.eventLoop());
     assert(!controller.eligible(&context) && !render());
     controller.configure(qingjian::panel::RendererMode::Qingjian, &instance.eventLoop());

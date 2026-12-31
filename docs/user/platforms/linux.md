@@ -53,8 +53,10 @@ chmod +x ~/Applications/qingjian-*-linux-x86_64.AppImage
 
 ### 青简自绘的候选窗
 
-Fcitx5 上的候选窗由青简自己画，用青简的主题、字体与字号，在「设置 → 外观」里改。支持 X11、XWayland 与 GNOME 50 的 Wayland；其他 Wayland 桌面、IBus 与 Fcitx4 仍用输入法框架的候选面板。
+Fcitx5 上的候选窗由青简自己画，用青简的主题、字体与字号，在「设置 → 外观」里改。支持 X11、XWayland、KDE Plasma 6 的 Wayland 与 GNOME 50 的 Wayland；其他 Wayland 桌面、IBus 与 Fcitx4 仍用输入法框架的候选面板。
 
+- KDE Plasma 的 Wayland 上不用装额外组件：候选窗贴在桌面最上层，不抢焦点；光标位置取自当前窗口，窗口移动或换屏幕时跟着重摆。混用不同缩放比例的多块屏幕也按各自屏幕的清晰度画。
+- Chrome 等浏览器（Wayland 原生输入法）里，候选窗由桌面直接摆在文字光标下方；WorkBuddy 这类运行在 XWayland 的应用同样使用青简主题的候选窗。
 - GNOME 的 Wayland 上靠一个 GNOME 扩展显示：AppImage 与源码安装会自动启用；deb / rpm 装完运行一次 `gnome-extensions enable qingjian@qingjian.local`。装好或更新后注销并重新登录一次。
 - 想换回框架的候选面板：「设置 → 外观」里把「渲染引擎」改成系统绘制。
 

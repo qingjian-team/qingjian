@@ -13,6 +13,7 @@ find_package(PkgConfig REQUIRED)
 option(QINGJIAN_RENDER_FFI "Link the Rust qingjian-render candidate renderer" OFF)
 option(QINGJIAN_X11_BACKEND "Build the X11/XWayland candidate window" ${QINGJIAN_RENDER_FFI})
 option(QINGJIAN_GNOME_BACKEND "Build the GNOME Wayland candidate bridge" ON)
+option(QINGJIAN_WAYLAND_BACKEND "Build the Wayland layer-shell candidate window (KDE Plasma)" ${QINGJIAN_RENDER_FFI})
 set(QINGJIAN_PANEL_SOURCES
     src/panel/controller.cpp
     src/panel/appearance.cpp
@@ -24,6 +25,48 @@ if(QINGJIAN_X11_BACKEND)
     list(APPEND QINGJIAN_PANEL_SOURCES
         src/panel/backend/xcb.cpp
         src/panel/backend/screens.cpp)
+endif()
+if(QINGJIAN_WAYLAND_BACKEND)
+    enable_language(C)
+    pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+    pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
+    find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
+    if(NOT WAYLAND_SCANNER_EXECUTABLE)
+        message(FATAL_ERROR "wayland-scanner not found (Debian/Ubuntu: libwayland-bin)")
+    endif()
+    pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+    set(QJ_PROTOCOL_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/panel/backend/wayland/protocols")
+    set(QJ_PROTOCOL_GEN "${CMAKE_CURRENT_BINARY_DIR}/protocols")
+    file(MAKE_DIRECTORY "${QJ_PROTOCOL_GEN}")
+    # vendored 协议见 protocols/README.md；xdg-output 与 xdg-shell 用构建机 wayland-protocols。
+    set(QJ_PROTOCOL_XMLS
+        "${QJ_PROTOCOL_SRC}/wlr-layer-shell-unstable-v1.xml"
+        "${QJ_PROTOCOL_SRC}/plasma-window-management.xml"
+        "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-output/xdg-output-unstable-v1.xml"
+        "${WAYLAND_PROTOCOLS_DIR}/unstable/input-method/input-method-unstable-v1.xml"
+        "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml"
+        "${WAYLAND_PROTOCOLS_DIR}/stable/viewporter/viewporter.xml")
+    set(QJ_PROTOCOL_SOURCES)
+    set(QJ_PROTOCOL_HEADERS)
+    foreach(xml ${QJ_PROTOCOL_XMLS})
+        get_filename_component(base "${xml}" NAME_WE)
+        add_custom_command(
+            OUTPUT "${QJ_PROTOCOL_GEN}/${base}-client.h" "${QJ_PROTOCOL_GEN}/${base}-client.c"
+            COMMAND "${WAYLAND_SCANNER_EXECUTABLE}" client-header "${xml}" "${QJ_PROTOCOL_GEN}/${base}-client.h"
+            COMMAND "${WAYLAND_SCANNER_EXECUTABLE}" private-code "${xml}" "${QJ_PROTOCOL_GEN}/${base}-client.c"
+            DEPENDS "${xml}"
+            COMMENT "wayland-scanner ${base}")
+        list(APPEND QJ_PROTOCOL_SOURCES "${QJ_PROTOCOL_GEN}/${base}-client.c")
+        list(APPEND QJ_PROTOCOL_HEADERS "${QJ_PROTOCOL_GEN}/${base}-client.h")
+    endforeach()
+    # 生成的头文件被 bridge.h 包含；显式建依赖，clean 并行构建时不会先编译后生成。
+    add_custom_target(qj-wayland-protocols DEPENDS ${QJ_PROTOCOL_HEADERS})
+    list(APPEND QINGJIAN_PANEL_SOURCES
+        src/panel/backend/wayland.cpp
+        src/panel/backend/wayland/bridge.cpp
+        src/panel/backend/wayland/outputs.cpp
+        src/panel/backend/wayland/windows.cpp
+        ${QJ_PROTOCOL_SOURCES})
 endif()
 if(QINGJIAN_GNOME_BACKEND AND QINGJIAN_RENDER_FFI)
     list(APPEND QINGJIAN_PANEL_SOURCES
@@ -53,6 +96,12 @@ function(qingjian_configure target)
     if(QINGJIAN_X11_BACKEND)
         target_compile_definitions(${target} PUBLIC QJ_X11_BACKEND=1)
         target_link_libraries(${target} PUBLIC PkgConfig::XCB)
+    endif()
+    if(QINGJIAN_WAYLAND_BACKEND)
+        target_compile_definitions(${target} PUBLIC QJ_WAYLAND_BACKEND=1)
+        target_include_directories(${target} PUBLIC "${QJ_PROTOCOL_GEN}")
+        target_link_libraries(${target} PUBLIC PkgConfig::WAYLAND)
+        add_dependencies(${target} qj-wayland-protocols)
     endif()
     if(QINGJIAN_RENDER_FFI)
         target_compile_definitions(${target} PUBLIC QJ_RENDER_FFI=1)
@@ -94,6 +143,9 @@ if(BUILD_TESTING)
         if(QINGJIAN_X11_BACKEND)
             list(APPEND QINGJIAN_PANEL_TESTS xcb)
         endif()
+        if(QINGJIAN_WAYLAND_BACKEND)
+            list(APPEND QINGJIAN_PANEL_TESTS wayland)
+        endif()
     endif()
     foreach(test ${QINGJIAN_TESTS} ${QINGJIAN_PANEL_TESTS})
         add_executable(test-${test} tests/${test}.cpp)
@@ -112,6 +164,9 @@ if(BUILD_TESTING)
     endforeach()
     if(TEST panel-xcb)
         set_tests_properties(panel-xcb PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+    if(TEST panel-wayland)
+        set_tests_properties(panel-wayland PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     set(QINGJIAN_SERVER_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../../../target/debug/qingjian-linux-server" CACHE FILEPATH "已构建的 Rust Server")
     foreach(test multiplex reentrant annotation code async native deadline)

@@ -82,7 +82,7 @@ If you prefer candidates in a single colour, turn off 候选差异字高亮 (Hig
 - **渲染引擎 (Rendering engine)**: 青简渲染器 (Qingjian renderer, default) or system drawing. Themes, fonts, key hints and so on only apply with the Qingjian renderer.
 - **Rare characters on Windows**: when the system's extended SimSun fonts are installed, the candidate window uses them automatically for rare characters. There is no need to change your theme or font. Characters not covered by the installed fonts may still appear as missing glyphs.
 
-Candidates, pinyin, glosses and numbers each have their own font, size and weight. They apply only with the Qingjian renderer, and not when Linux uses the framework's own candidate panel.
+Candidates, pinyin, glosses and numbers each have their own font, size and weight. They apply only with the Qingjian renderer, and not when Linux falls back to Fcitx's own candidate panel.
 
 - **候选字体 (Candidate font)**: follows the theme by default (the system font when the theme doesn't set one). The font you pick replaces the theme's own body font, such as 樱花's Songti or a theme's bundled pixel font; decorative text such as 樱花's Georgia italic tagline stays as it is. Pinyin, glosses and numbers use it too unless you pick a font for them.
 - **候选英文字体 (Candidate Latin font)**: a separate font for Latin letters, digits and English punctuation in the candidate window; the same as the candidate font by default.

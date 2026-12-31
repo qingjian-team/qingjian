@@ -23,8 +23,13 @@ cargo build --release --locked -p qingjian-linux-server -p qingjian-settings -p 
 cmake_output="$root/target/fcitx5-package"
 x11_backend=OFF
 if pkg-config --exists xcb xcb-render xcb-randr; then x11_backend=ON; fi
+wayland_backend=OFF
+if pkg-config --exists wayland-client wayland-protocols && command -v wayland-scanner >/dev/null 2>&1; then
+  wayland_backend=ON
+fi
 cmake -S apps/linux/fcitx5 -B "$cmake_output" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
   -DQINGJIAN_RENDER_FFI=ON -DQINGJIAN_GNOME_BACKEND=ON -DQINGJIAN_X11_BACKEND="$x11_backend" \
+  -DQINGJIAN_WAYLAND_BACKEND="$wayland_backend" \
   -DQINGJIAN_RENDER_FFI_LIB="$cargo_output/release/libqingjian_render_ffi.a"
 cmake --build "$cmake_output" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 

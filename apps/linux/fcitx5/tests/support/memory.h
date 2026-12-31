@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <fcntl.h>
+#include <optional>
 #include <stdexcept>
 #include <unistd.h>
 #include <vector>
@@ -40,8 +41,19 @@ public:
     }
     int fd() const override { return pipe_[0]; }
     bool healthy() override { return healthyConnection; }
+    bool wayland() const override { return waylandLike; }
+    bool xwayland() const override { return xwaylandLike; }
+    std::optional<double> rasterScale(const fcitx::Rect &) override {
+        return waylandLike ? std::optional<double>(1.0) : std::nullopt;
+    }
     bool takeGeometryChanged() override { return std::exchange(changed, false); }
     bool healthyConnection = true;
+
+    /// 模拟 Wayland layer-shell 承载，验证控制器对 wayland display 的放行。
+    bool waylandLike = false;
+
+    /// 模拟 KDE Wayland 上的 XWayland 应用承载，验证不再依赖 GNOME 扩展的 monitors。
+    bool xwaylandLike = false;
 
     bool changed = false;
 
