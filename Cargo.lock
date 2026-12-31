@@ -4527,6 +4527,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows",
+ "windows-registry",
  "winresource",
  "zip",
 ]
