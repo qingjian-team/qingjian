@@ -207,6 +207,10 @@ fn report_caret(
     ec: u32,
     host: Option<u64>,
 ) {
+    // 旧上下文的异步编辑会话迟到：不要再向 Server 上报位置或显示进程内候选窗。
+    if !shared.is_current_context(context) {
+        return;
+    }
     if shared.candidate_list().app_draws() {
         shared.hide_remote_candidates();
         return;
@@ -288,6 +292,38 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
             let range =
                 insert_text_at_selection(&insert, ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), text)?;
             // 不移光标的话下一次插入又落在原处，字会从右往左堆。
+            move_selection_to_end(context, ec, &range)?;
+        }
+    }
+    Ok(())
+}
+
+/// 旧上下文迟到的提交会话：只用请求时捕获的旧组句句柄把文字落进旧文档，
+/// 不改共享状态、不上报候选。共享里的组句句柄若已经被新上下文换掉，绝不动它。
+pub(crate) fn commit_stale_text(
+    shared: &Shared,
+    context: &ITfContext,
+    ec: u32,
+    composition: Option<&ITfComposition>,
+    text: &str,
+) -> Result<()> {
+    match composition {
+        Some(composition) => {
+            let range = unsafe { composition.GetRange()? };
+            set_range_text(&range, ec, 0, text)?;
+            move_selection_to_end(context, ec, &range)?;
+            unsafe { composition.EndComposition(ec)? };
+            let same = shared
+                .composition()
+                .is_some_and(|current| current.as_raw() == composition.as_raw());
+            if same {
+                shared.set_composition(None);
+            }
+        }
+        None => {
+            let insert: ITfInsertAtSelection = context.cast()?;
+            let range =
+                insert_text_at_selection(&insert, ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), text)?;
             move_selection_to_end(context, ec, &range)?;
         }
     }
