@@ -70,11 +70,14 @@
 - **输入状态**（`Frame::mode`）：渲染器只给事实（三个布尔、方案名、壳给好的指示字 `input`），显示什么由主题写，渲染器里没有「中 / 英」这类文案；内置主题的模式标签绑定 `mode.input`，新加输入法不用改主题。
   mac 壳组装候选帧时填（中英看 Caps Lock，与菜单栏一致；简繁、标点、方案看配置；英文模式标点算半角）；
   Windows 由 Router 现算（与状态条同一来源），经 `CandidateSink::show` 交给 UI 线程，不进 Server ↔ DLL 协议。方案名由 `qingjian_platform::scheme_name` 给，单开全拼时也写「全拼」。
-- **设置里的字号**：`[general] candidate_font_size` / `annotation_font_size`（0 用主题的，不限范围）由壳经 `Theme::with_text_sizes` 盖到主题上：
+- **设置里的字号**：`[general] candidate_font_size` / `preedit_font_size` / `annotation_font_size` / `index_font_size`（0 用主题的，不限范围）由壳经 `Theme::with_text_sizes` 盖到主题上：
   `candidate` 与 `annotation` 换成设置的字号，行高同比例；`index`、`preedit` 与表格 `row_height` 按候选字的比例缩放（`theme/text_sizes.rs`）。
+  单独设了序号字号时 `index` 用它；单独设了拼音字号时拼音节点用它，不管借用的是哪个样式（`Theme::preedit_font_ref`），借用 `annotation` 的主题里译文不跟着变。
+  拼音节点只写 `"font": "annotation"`、主题又有 `preedit` 样式时用 `preedit`；手机候选条高度紧，写成 `{ "base": "annotation" }` 不跟着换。
+  设置页显示的是实际画出来的字号（`Theme::preedit_size` / `index_size`），在它上面加减。
   节点里在样式上写死的字号（`{ "base": "candidate", "size": 19 }`，手机候选条这样写）也按那个样式的比例缩放。
   表格行高是下限（`minmax(row_height, auto)`），内容更高时撑开。
-  `[general] candidate_font_weight`（100–900，0 用主题的）与 `annotation_font_weight` 经 `Theme::with_text_weights`：前者只换 `candidate` 样式的字重，后者只换译文节点的；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
+  `[general] candidate_font_weight` / `preedit_font_weight` / `annotation_font_weight` / `index_font_weight`（100–900，取最近的 50 的倍数，0 用主题的）经 `Theme::with_text_weights`：候选与序号只换 `candidate`、`index` 样式的字重，拼音与译文只换各自节点的；节点上自己写了 `weight` 的（键位提示的键帽字）不动，只写字号的跟着设置。
   状态条不跟设置的字号：`render_status` 去掉设置的字号按主题原样画，大小由壳按 `[status_bar] size` 乘进整条的倍数（文字、图标、边距、点击边界一起缩放）。
 - **状态条**：`status_bar.root` 是一棵与候选窗口同写法的节点树，`repeat` 绑定 `cells` 展开格子（Windows 现在是模式、标点、符号面板、齿轮四格；模式格的文字是中 / 英 / 越 / 注，不带方案名）。主题换字写 `labels`（`chinese` / `english` / `vietnamese` / `zhuyin`，没写的用壳给的），固定排法与节点树都按它；节点树直接绑定 `text`，不要按 `mode.english` 自己写（越南语与注音分不出来）。标点格按最宽的「，。」留宽度（`StatusCell::sized_for`），绑定 `text` 的文字居中，切换时整条长度不变。
   格子里的条件 `emphasized`（当前模式、生效的全角标点）、`gear`、`first`、`last`，文字绑定 `text`；整条能用 `mode.*`（`Renderer::render_status` 收一份 `Mode`，Windows 的 `StatusView` 带着，与候选窗口同一个 `Router::input_mode`）。
@@ -86,6 +89,8 @@
 - **表格**：`repeat` 出来的每份组件是一行，组件根节点的子节点依次是各列，每列取各行最宽，行高至少 `row_height`；末尾自动补一列吃掉剩余宽度，
   `span: "row"` 的格子（高亮条）因此能横跨整个表格。列间距用各格的外边距写。竖排三列对齐就靠它。
   一行里的各格（不含 `span`）按各自第一段文字的基线对齐：布局后把基线偏高的格子往下补上边距再排一遍，差不到一像素的不动（`scene/baseline.rs`）；
+  横排的框平时不对齐；设置里单独设了序号或拼音字号时，装着序号、候选列表或拼音的横排框也这样对齐；
+  横排展开成矩阵时只有当前行有序号，其余行按同样高度留位，换行时各行不跳；
   所以格子的上边距只能把它往下压，不能让它高过同行的基线。
 
 ### 填充与效果
@@ -124,7 +129,7 @@
   mac 的 SF 是可变字体、苹方是多字重集合；Windows 另加载 Segoe UI 与雅黑 / 正黑的粗细体文件，缺的字重挑最近的一档。
 - **行内改样式**：节点的 `font` 可以写 `{ "base": "index", "size": 12, "weight": "semibold", "style": "italic" }` 在某个样式上改几项，只改字号时行高等比缩放；字族不能在这里改，要换字族就定义命名样式。
 - **字族与斜体**：`text.family` 是缺省回退链，样式上 `family`（字符串或数组）覆盖它，`style: "italic"` 斜体；`system` 是界面字体（用户选的字体，没选就是平台界面字体）。
-  设置里选的四处字体经 `Theme::with_user_fonts` 换进去：候选字体换掉缺省链与 `candidate`、`annotation`、`index`、`preedit` 的字族；译文字体只用在译文节点（`Theme::annotation_font_ref`），
+  设置里选的六处字体经 `Theme::with_user_fonts` 换进去：候选字体换掉缺省链与 `candidate`、`annotation`、`index`、`preedit` 的字族；译文字体只用在译文节点（`Theme::annotation_font_ref`）、拼音字体只用在拼音节点、序号字体与字重只用在候选窗里 `index` 样式的文字（键位提示、符号面板借用 `index` 的小字不换，`Theme::window_font_ref`），拼音与序号单独选了字体就不再套候选英文字体；译文与拼音按节点分，
   因为拼音行、页码也借用 `annotation` 样式，不该跟着译文变。链上可以另带一条 `latin`，画笔把拉丁字母、数字与 ASCII 标点切出来用它（`bamboo-slip` 的 `text/latin.rs`），没装就不切。
   加载主题时把缺省链与各样式的链（按样式名排）去重成字族表（`theme/font/families.rs`），`FontSpec` / `TextStyle` 里只存序号，仍可按值复制。
   渲染器换主题时给每条链挑第一个字体库里有的字族，一个都没有用界面字体；字体里缺的字由 cosmic-text 按 locale 回退。没有斜体面的字体倾斜 14° 合成（汉字也是）。

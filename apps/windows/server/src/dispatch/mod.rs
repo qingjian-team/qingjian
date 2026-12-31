@@ -34,7 +34,7 @@ use qingjian_platform::{LocalModelConfig, LogLevel, SchemeSlot};
 use qingjian_render::Mode;
 
 pub use self::candidates::{
-    CandidateMenu, CandidateMouse, CandidateSink, NoopSink, RenderSettings,
+    CandidateMenu, CandidateMouse, CandidateSink, FontSizes, NoopSink, RenderSettings,
 };
 use self::composed::Composed;
 pub use self::config::RouterConfig;
@@ -267,10 +267,14 @@ impl Router {
             next_word: self.config.next_word,
             syllable_jump: self.config.syllable_jump,
             // 系统界面宿主里那扇 TSF 进程内候选窗由 DLL 自己画，字号 / 字重 / 动画只能由 Server 告诉它。
-            candidate_font_size: self.config.font_sizes.0,
-            annotation_font_size: self.config.font_sizes.1,
+            candidate_font_size: self.config.font_sizes.candidate,
+            preedit_font_size: self.config.font_sizes.preedit,
+            annotation_font_size: self.config.font_sizes.annotation,
+            index_font_size: self.config.font_sizes.index,
             candidate_weight: self.config.weights.candidate,
+            preedit_weight: self.config.weights.preedit,
             annotation_weight: self.config.weights.annotation,
+            index_weight: self.config.weights.index,
             reverse_above: self.config.reverse_above,
             candidate_skin: self.config.candidate_skin.clone(),
             tsf_log: self.config.log_level == LogLevel::Debug,

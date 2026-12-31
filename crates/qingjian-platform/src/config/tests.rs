@@ -359,30 +359,36 @@ fn missing_file_is_default() {
 #[test]
 fn font_sizes_and_animations_parse_and_default() {
     let config: Config = toml::from_str(
-        "[general]\ncandidate_font_size = 20\nannotation_font_size = 13.5\nanimations = false\ncandidate_diff_highlight = false\n",
+        "[general]\ncandidate_font_size = 20\npreedit_font_size = 15\nannotation_font_size = 13.5\nindex_font_size = 12\nanimations = false\ncandidate_diff_highlight = false\n",
     )
     .unwrap();
     assert_eq!(config.general.candidate_font_size.get(), Some(20.0));
+    assert_eq!(config.general.preedit_font_size.get(), Some(15.0));
     assert_eq!(config.general.annotation_font_size.get(), Some(13.5));
+    assert_eq!(config.general.index_font_size.get(), Some(12.0));
     assert!(!config.general.animations);
     assert!(!config.general.candidate_diff_highlight);
     let default = Config::default();
     assert_eq!(default.general.candidate_font_size.get(), None);
+    assert_eq!(default.general.preedit_font_size.get(), None);
+    assert_eq!(default.general.index_font_size.get(), None);
     assert!(default.general.animations);
     assert!(default.general.candidate_diff_highlight);
     assert_eq!(FontSize(-3.0).get(), None);
 }
 
 #[test]
-fn candidate_font_weight_rounds_to_hundreds_and_zero_follows_the_theme() {
+fn font_weight_rounds_to_fifties_and_zero_follows_the_theme() {
     let weight = |value: u16| {
         let mut general = Config::default().general;
         general.candidate_font_weight = value;
         general.candidate_font_weight()
     };
     assert_eq!(weight(0), None);
+    assert_eq!(weight(450), Some(450));
     assert_eq!(weight(500), Some(500));
-    assert_eq!(weight(449), Some(400));
+    assert_eq!(weight(449), Some(450));
+    assert_eq!(weight(424), Some(400));
     assert_eq!(weight(880), Some(900));
     assert_eq!(weight(99), None);
     assert_eq!(weight(1000), None);
@@ -478,7 +484,7 @@ fn theme_fonts_remember_per_theme_and_fallback_to_legacy_font() {
     );
 }
 
-/// 四处字体各记各的；只有候选字认旧版的全局字体。
+/// 六处字体各记各的；只有候选字认旧版的全局字体。
 #[test]
 fn font_slots_are_independent_and_only_the_candidate_reads_the_legacy_font() {
     let config: Config = toml::from_str(
@@ -486,7 +492,7 @@ fn font_slots_are_independent_and_only_the_candidate_reads_the_legacy_font() {
     )
     .unwrap();
     let fonts = FontSlot::ALL.map(|slot| config.active_font(slot));
-    assert_eq!(fonts, ["Legacy Font", "", "Kaiti SC", ""]);
+    assert_eq!(fonts, ["Legacy Font", "", "", "Kaiti SC", "", ""]);
     // 分节名就是配置里的字段名，写进去能读回来
     for slot in FontSlot::ALL {
         let text = format!("[{}]\nqingjian = \"Georgia\"\n", slot.section());

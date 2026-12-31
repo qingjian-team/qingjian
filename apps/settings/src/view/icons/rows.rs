@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::page_id::PageId;
 
 /// （页，行标题的文案键，图标名）。文案带参数（`{key}`）的按参数前后的字比。
-const ROWS: [(PageId, &str, &str); 110] = [
+const ROWS: [(PageId, &str, &str); 116] = [
     (PageId::Input, "input.pinyin", "keyboard"),
     (PageId::Input, "input.zero_initial_abbreviation", "abc"),
     (PageId::Input, "input.hold_selections", "pages"),
@@ -60,6 +60,9 @@ const ROWS: [(PageId, &str, &str); 110] = [
     (PageId::Appearance, "appearance.candidate_latin_font", "abc"),
     (PageId::Appearance, "appearance.candidate_size", "textsize"),
     (PageId::Appearance, "appearance.candidate_weight", "bold"),
+    (PageId::Appearance, "appearance.preedit_font", "text"),
+    (PageId::Appearance, "appearance.preedit_size", "textsize"),
+    (PageId::Appearance, "appearance.preedit_weight", "bold"),
     (PageId::Appearance, "appearance.annotation_font", "text"),
     (
         PageId::Appearance,
@@ -68,6 +71,9 @@ const ROWS: [(PageId, &str, &str); 110] = [
     ),
     (PageId::Appearance, "appearance.annotation_size", "textsize"),
     (PageId::Appearance, "appearance.annotation_weight", "bold"),
+    (PageId::Appearance, "appearance.index_font", "text"),
+    (PageId::Appearance, "appearance.index_size", "textsize"),
+    (PageId::Appearance, "appearance.index_weight", "bold"),
     (PageId::Appearance, "appearance.diff_highlight", "bold"),
     (PageId::Appearance, "appearance.animations", "motion"),
     (PageId::Shortcuts, "shortcuts.page_keys", "pages"),

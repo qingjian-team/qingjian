@@ -53,17 +53,29 @@ pub struct RouterConfig {
 
     pub candidate_latin_font: String,
 
+    pub preedit_font: String,
+
     pub annotation_font: String,
 
     pub annotation_latin_font: String,
 
+    pub index_font: String,
+
     pub candidate_font_size: FontSize,
+
+    pub preedit_font_size: FontSize,
 
     pub annotation_font_size: FontSize,
 
-    pub candidate_font_weight: u16,
+    pub index_font_size: FontSize,
 
-    pub annotation_font_weight: u16,
+    pub candidate_font_weight: Option<u16>,
+
+    pub preedit_font_weight: Option<u16>,
+
+    pub annotation_font_weight: Option<u16>,
+
+    pub index_font_weight: Option<u16>,
 
     pub traditional: TraditionalVariant,
 
@@ -157,16 +169,26 @@ impl From<&Config> for RouterConfig {
             candidate_latin_font: config
                 .active_font(qingjian_platform::FontSlot::CandidateLatin)
                 .to_owned(),
+            preedit_font: config
+                .active_font(qingjian_platform::FontSlot::Preedit)
+                .to_owned(),
             annotation_font: config
                 .active_font(qingjian_platform::FontSlot::Annotation)
                 .to_owned(),
             annotation_latin_font: config
                 .active_font(qingjian_platform::FontSlot::AnnotationLatin)
                 .to_owned(),
+            index_font: config
+                .active_font(qingjian_platform::FontSlot::Index)
+                .to_owned(),
             candidate_font_size: config.general.candidate_font_size,
+            preedit_font_size: config.general.preedit_font_size,
             annotation_font_size: config.general.annotation_font_size,
-            candidate_font_weight: config.general.candidate_font_weight,
-            annotation_font_weight: config.general.annotation_font_weight,
+            index_font_size: config.general.index_font_size,
+            candidate_font_weight: config.general.candidate_font_weight(),
+            preedit_font_weight: config.general.preedit_font_weight(),
+            annotation_font_weight: config.general.annotation_font_weight(),
+            index_font_weight: config.general.index_font_weight(),
             traditional: config.general.traditional(),
             page_keys: config.general.page_keys(),
             english_candidates: config.general.english_candidates,

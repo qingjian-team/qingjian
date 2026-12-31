@@ -2,9 +2,30 @@
 
 use qingjian_platform::protocol::{Frame, ScreenRect};
 use qingjian_platform::{CandidateRenderer, FontSize};
-use qingjian_render::{HitTarget, Mode, TextWeights, UserFonts};
+use qingjian_render::{HitTarget, Mode, TextSizes, TextWeights, UserFonts};
 
 use crate::dispatch::{KeyHintView, PanelFrame};
+
+/// 候选、拼音、译文、序号四处字号（0 为跟随主题）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FontSizes {
+    pub candidate: FontSize,
+    pub preedit: FontSize,
+    pub annotation: FontSize,
+    pub index: FontSize,
+}
+
+impl FontSizes {
+    /// 换成渲染器的写法，跟随主题的为 `None`。
+    pub(crate) fn text_sizes(self) -> TextSizes {
+        TextSizes {
+            candidate: self.candidate.get(),
+            preedit: self.preedit.get(),
+            annotation: self.annotation.get(),
+            index: self.index.get(),
+        }
+    }
+}
 
 /// 候选窗口 / 状态条的画法。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,10 +39,10 @@ pub struct RenderSettings {
     /// 主题 id（`[general] theme`，已按旧写法兼容解析）。
     pub theme: String,
 
-    /// 候选字、译文字号（`[general] candidate_font_size` / `annotation_font_size`），盖过主题。
-    pub font_sizes: (FontSize, FontSize),
+    /// 候选、拼音、译文、序号字号，盖过主题。
+    pub font_sizes: FontSizes,
 
-    /// 候选字与译文的字重（`[general] candidate_font_weight` / `annotation_font_weight`，已取整到 100–900），盖过主题。
+    /// 候选、拼音、译文、序号的字重（100–900），盖过主题。
     pub weights: TextWeights,
 
     /// 过渡动画（`[general] animations`）。

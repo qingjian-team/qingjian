@@ -32,8 +32,13 @@ pub fn preview(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     let settings = page.settings;
     let general = &settings.config.general;
     let text = TextLook {
-        sizes: [TextKind::Candidate, TextKind::Annotation]
-            .map(|kind| settings.size(kind).to_bits()),
+        sizes: [
+            TextKind::Candidate,
+            TextKind::Preedit,
+            TextKind::Annotation,
+            TextKind::Index,
+        ]
+        .map(|kind| settings.size(kind).to_bits()),
         weights: settings.text_weights(),
         fonts: settings.user_fonts(),
     };

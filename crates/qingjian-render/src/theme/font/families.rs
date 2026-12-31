@@ -21,14 +21,35 @@ pub(crate) struct FontFamilies {
     /// 命名样式（点），字族已换成序号。
     styles: HashMap<String, FontSpec>,
 
+    /// 见 [`Self::preedit`]。
+    preedit: Option<FamilyId>,
+
     /// 见 [`Self::annotation`]。
     annotation: Option<FamilyId>,
+
+    /// 见 [`Self::index`]。
+    index: Option<FamilyId>,
 }
 
 /// 设置里选的字族接上界面字体兜底；空串是没选。
 fn chosen(font: &str) -> Option<FamilyList> {
     let font = font.trim();
     (!font.is_empty()).then(|| FamilyList(vec![font.to_owned(), FamilyList::SYSTEM.to_owned()]))
+}
+
+/// 单独给某一类文字（拼音、序号）选了字体时把它插到回退链最前，且不再套候选英文字体，
+/// 否则拉丁拼音或数字会被候选英文字体截走，看起来像没生效。
+fn override_chain(style: FamilyChain, font: &str) -> Option<FamilyChain> {
+    let font = font.trim();
+    if font.is_empty() {
+        return None;
+    }
+    let mut main = vec![font.to_owned()];
+    main.extend(style.main.0);
+    Some(FamilyChain {
+        main: FamilyList(main),
+        latin: None,
+    })
 }
 
 /// 在 `annotation` 样式的回退链上换掉用户给译文选的那几样；都没选为 `None`。
@@ -66,7 +87,9 @@ impl FontFamilies {
         // 按样式名排，字族表的顺序（也是壳查字体的顺序）每次加载都一样
         let mut named: Vec<_> = text.styles.iter().collect();
         named.sort_by(|a, b| a.0.cmp(b.0));
+        let mut preedit_base = None;
         let mut annotation = default.clone();
+        let mut index_base = default.clone();
         let styles = named
             .into_iter()
             .map(|(name, spec)| {
@@ -75,8 +98,12 @@ impl FontFamilies {
                     own if USER_FONT_STYLES.contains(&name.as_str()) => themed(own),
                     Some(own) => own.clone().into(),
                 };
-                if name == "annotation" {
+                if name == "preedit" {
+                    preedit_base = Some(chain.clone());
+                } else if name == "annotation" {
                     annotation = chain.clone();
+                } else if name == "index" {
+                    index_base = chain.clone();
                 }
                 let font = FontSpec {
                     size: spec.size,
@@ -88,17 +115,35 @@ impl FontFamilies {
                 (name.clone(), font)
             })
             .collect();
+        let preedit = override_chain(
+            preedit_base.unwrap_or_else(|| annotation.clone()),
+            &fonts.preedit,
+        )
+        .map(|chain| table.intern(chain));
         let annotation = annotation_chain(annotation, fonts).map(|chain| table.intern(chain));
+        let index = override_chain(index_base, &fonts.index).map(|chain| table.intern(chain));
         Self {
             table: Arc::new(table),
             styles,
+            preedit,
             annotation,
+            index,
         }
+    }
+
+    /// 拼音行单独选了字体时用的回退链；没选为 `None`，照节点自己的样式。
+    pub(crate) fn preedit(&self) -> Option<FamilyId> {
+        self.preedit
     }
 
     /// 译文单独选了字体时用的回退链；没选为 `None`，照节点自己的样式。
     pub(crate) fn annotation(&self) -> Option<FamilyId> {
         self.annotation
+    }
+
+    /// 序号与页码单独选了字体时用的回退链；没选为 `None`，照节点自己的样式。
+    pub(crate) fn index(&self) -> Option<FamilyId> {
+        self.index
     }
 
     pub(crate) fn style(&self, name: &str) -> Option<FontSpec> {

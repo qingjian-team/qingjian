@@ -366,7 +366,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   - 弯引号 `“”‘’` 中西文共用码位，西文界面字体可能画成斜的两撇（像 `〝〞`）。整段有中日文字、或没有字母数字时用汉字字体，纯西文与 `don’t` 的撇号照旧（`text/quotes.rs`，iOS 的 CoreText 后端共用这套判断）；正文字体自己有汉字时跟正文字体。
   - Windows 补 `simsunb.ttf` / `SimsunExtG.ttf` 给扩展区生僻字、`seguisym.ttf` 给 ➤ 这类符号。
   - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成它。
-  - 补缺档字重时（`fonts/weight_aliases.rs`），整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
+  - 缺的字重按 50 一档补（`fonts/weight_aliases.rs`），配置里的字重也取最近的 50 的倍数：cosmic-text 只认字重完全相等的面，别的数会让汉字换字族。补的时候，整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
+  - CoreText 后端遇到带 `wght` 轴的字体（苹方、系统字体）直接写轴坐标，中间字重才连续；别的字体用字重 trait，由系统挑最近的面。
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。
 - `examples/preview.rs`：出 PNG 与真机截图并排比、`--measure` 与 AppKit 对宽度、`--theme <目录>` 画用户主题。

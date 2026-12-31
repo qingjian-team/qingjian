@@ -163,11 +163,17 @@ pub struct Config {
     /// 同上，候选里的英文字母与数字用的字体（见 [`FontSlot`]，下同）。
     pub theme_latin_fonts: BTreeMap<String, String>,
 
+    /// 同上，拼音行用的字体。
+    pub theme_preedit_fonts: BTreeMap<String, String>,
+
     /// 同上，译文用的字体。
     pub theme_annotation_fonts: BTreeMap<String, String>,
 
     /// 同上，译文里的英文字母与数字用的字体。
     pub theme_annotation_latin_fonts: BTreeMap<String, String>,
+
+    /// 同上，序号与页码用的字体。
+    pub theme_index_fonts: BTreeMap<String, String>,
 }
 
 impl Config {

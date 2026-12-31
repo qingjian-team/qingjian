@@ -139,7 +139,28 @@ fn per_theme_font_migrates_legacy_and_remembers_each_theme() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
-/// 候选与译文两组互不影响：选字体只写自己那一处，恢复只清自己的字号与粗细、不动字体。
+/// 译文与候选调大后，跟着变大的拼音与序号显示实际字号，加一档是在它上面加，不会反而变小。
+#[test]
+fn stepping_a_followed_size_starts_from_what_is_drawn() {
+    use crate::message::{Message, TextKind};
+    use bamboo_slip::App;
+
+    let path = temp_config(
+        "followed-sizes",
+        "[general]\ntheme = \"qingjian\"\ncandidate_font_size = 32\nannotation_font_size = 24\n",
+    );
+    let mut settings = Settings::load(path.clone());
+    assert_eq!(settings.size(TextKind::Preedit), 24.0);
+    assert_eq!(settings.size(TextKind::Index), 22.0);
+    settings.update(Message::Size(TextKind::Preedit, 1));
+    settings.update(Message::Size(TextKind::Index, 1));
+    assert_eq!(settings.size(TextKind::Preedit), 25.0);
+    assert_eq!(settings.size(TextKind::Index), 23.0);
+
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+/// 四组互不影响：选字体只写自己那一处，恢复只清自己的字号与粗细、不动字体。
 #[test]
 fn candidate_and_annotation_text_are_set_and_reset_separately() {
     use crate::message::{Message, TextKind};
@@ -152,10 +173,20 @@ fn candidate_and_annotation_text_are_set_and_reset_separately() {
         FontSlot::Annotation,
         "Georgia".to_owned(),
     ));
+    settings.update(Message::SetThemeFont(FontSlot::Preedit, "Menlo".to_owned()));
+    settings.update(Message::SetThemeFont(
+        FontSlot::Index,
+        "Helvetica".to_owned(),
+    ));
     let fonts = FontSlot::ALL.map(|slot| settings.config.active_font(slot).to_owned());
-    assert_eq!(fonts, ["", "", "Georgia", ""]);
+    assert_eq!(fonts, ["", "", "Menlo", "Georgia", "", "Helvetica"]);
 
-    for kind in [TextKind::Candidate, TextKind::Annotation] {
+    for kind in [
+        TextKind::Candidate,
+        TextKind::Preedit,
+        TextKind::Annotation,
+        TextKind::Index,
+    ] {
         settings.update(Message::Weight(kind, 1));
         settings.update(Message::Size(kind, 1));
     }
@@ -163,9 +194,15 @@ fn candidate_and_annotation_text_are_set_and_reset_separately() {
     let general = &settings.config.general;
     assert_eq!(general.annotation_font_weight(), None);
     assert_eq!(general.annotation_font_size.get(), None);
-    assert_eq!(general.candidate_font_weight(), Some(500));
+    assert_eq!(general.candidate_font_weight(), Some(450));
+    assert_eq!(general.preedit_font_weight(), Some(450));
+    assert_eq!(general.index_font_weight(), Some(450));
     assert!(general.candidate_font_size.get().is_some());
+    assert!(general.preedit_font_size.get().is_some());
+    assert!(general.index_font_size.get().is_some());
     assert_eq!(settings.config.active_font(FontSlot::Annotation), "Georgia");
+    assert_eq!(settings.config.active_font(FontSlot::Preedit), "Menlo");
+    assert_eq!(settings.config.active_font(FontSlot::Index), "Helvetica");
 
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }

@@ -59,14 +59,26 @@ pub(crate) struct Style {
     /// 候选字号（点）；0 为用内置的。
     pub candidate: f32,
 
+    /// 拼音行字号（点）；0 为用内置的。
+    pub preedit: f32,
+
     /// 译文字号（点）；0 为用内置的。
     pub annotation: f32,
+
+    /// 序号与页码字号（点）；0 为用内置的。
+    pub index: f32,
 
     /// 候选字字重；`None` 用常规字重。
     pub weight: Option<u16>,
 
+    /// 拼音行字重；`None` 跟候选字重。
+    pub preedit_weight: Option<u16>,
+
     /// 译文字重；`None` 用常规字重。
     pub annotation_weight: Option<u16>,
+
+    /// 序号与页码字重；`None` 跟候选字重。
+    pub index_weight: Option<u16>,
 
     /// 竖排窗口在光标上方时倒着排。
     pub reverse_above: bool,
@@ -79,9 +91,13 @@ impl Default for Style {
     fn default() -> Self {
         Self {
             candidate: 0.0,
+            preedit: 0.0,
             annotation: 0.0,
+            index: 0.0,
             weight: None,
+            preedit_weight: None,
             annotation_weight: None,
+            index_weight: None,
             reverse_above: false,
             skin: None,
         }
@@ -93,9 +109,13 @@ impl Style {
     pub(crate) fn from_settings(input: &InputSettings) -> Self {
         Self {
             candidate: input.candidate_font_size.get().unwrap_or(0.0),
+            preedit: input.preedit_font_size.get().unwrap_or(0.0),
             annotation: input.annotation_font_size.get().unwrap_or(0.0),
+            index: input.index_font_size.get().unwrap_or(0.0),
             weight: input.candidate_weight,
+            preedit_weight: input.preedit_weight,
             annotation_weight: input.annotation_weight,
+            index_weight: input.index_weight,
             reverse_above: input.reverse_above,
             skin: input.candidate_skin.clone(),
         }
@@ -386,21 +406,34 @@ impl CandidateWindow {
         }
         let scale = dpi as f32 / 96.0;
         // 0 字号是「用内置的」：16 / 12 像素在 96 DPI 下的观感，与 Server 缺省一致。
-        let candidate = if style.candidate > 0.0 {
-            (style.candidate * dpi as f32 / 72.0).round() as i32
-        } else {
-            (16.0 * scale).round() as i32
+        let to_px = |pt: f32, default_px: f32| {
+            if pt > 0.0 {
+                (pt * dpi as f32 / 72.0).round() as i32
+            } else {
+                (default_px * scale).round() as i32
+            }
         };
-        let annotation = if style.annotation > 0.0 {
-            (style.annotation * dpi as f32 / 72.0).round() as i32
+        let candidate = to_px(style.candidate, 16.0);
+        let annotation = to_px(style.annotation, 12.0);
+        let preedit = if style.preedit > 0.0 {
+            to_px(style.preedit, 12.0)
         } else {
-            (12.0 * scale).round() as i32
+            annotation
+        };
+        let index = if style.index > 0.0 {
+            to_px(style.index, 11.0)
+        } else {
+            annotation - 1
         };
         let theme = paint::Theme::new(
             dpi,
             dark,
-            (candidate.max(8), style.weight),
-            (annotation.max(6), style.annotation_weight),
+            paint::FontSpecs {
+                candidate: (candidate.max(8), style.weight),
+                preedit: (preedit.max(6), style.preedit_weight.or(style.weight)),
+                annotation: (annotation.max(6), style.annotation_weight),
+                index: (index.max(6), style.index_weight.or(style.weight)),
+            },
             style.skin.as_ref(),
         );
         log(&format!(

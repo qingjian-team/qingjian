@@ -66,8 +66,10 @@ impl Previews {
         let picked = [
             &text.fonts.candidate,
             &text.fonts.candidate_latin,
+            &text.fonts.preedit,
             &text.fonts.annotation,
             &text.fonts.annotation_latin,
+            &text.fonts.index,
         ];
         renderer.load_theme_fonts(theme, |family| {
             if picked.iter().any(|name| *name == family) {

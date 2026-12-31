@@ -1,6 +1,6 @@
 //! 补齐字族缺的字重。cosmic-text 挑字体只认字重完全相等的面（可变字体除外）：微软雅黑只有 290 / 400 / 700，
 //! 要 500 / 600 时整个字族被筛掉，汉字逐字落到恰好有这档字重的 Yu Gothic，一句话里中日字形、大小混排。
-//! 这里给每个字族缺的整百字重补登记一张面，指向按 CSS 字重匹配规则挑出的真实面；数据与原面共用同一份文件映射，不另读。
+//! 这里给每个字族缺的字重按 50 一档补登记一张面，指向按 CSS 字重匹配规则挑出的真实面；数据与原面共用同一份文件映射，不另读。
 //! macOS 的楷体、圆体等把常规、粗、黑几张面全标成 400，补的时候按面的名字认它实际多粗。
 
 use std::collections::HashMap;
@@ -40,7 +40,7 @@ impl WeightAliases {
         for faces in &groups {
             let marked: Vec<u16> = faces.iter().map(|face| face.marked).collect();
             let weights = drawn_weights(faces);
-            for target in (100..=900).step_by(100) {
+            for target in (100..=900).step_by(50) {
                 if marked.contains(&target) {
                     continue;
                 }

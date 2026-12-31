@@ -82,16 +82,18 @@ If you prefer candidates in a single colour, turn off 候选差异字高亮 (Hig
 - **渲染引擎 (Rendering engine)**: 青简渲染器 (Qingjian renderer, default) or system drawing. Themes, fonts, key hints and so on only apply with the Qingjian renderer.
 - **Rare characters on Windows**: when the system's extended SimSun fonts are installed, the candidate window uses them automatically for rare characters. There is no need to change your theme or font. Characters not covered by the installed fonts may still appear as missing glyphs.
 
-Candidates and glosses each have their own fonts, size and weight. They apply only with the Qingjian renderer. Linux uses Fcitx's own candidate panel, so they don't apply there.
+Candidates, pinyin, glosses and numbers each have their own font, size and weight. They apply only with the Qingjian renderer, and not when Linux uses the framework's own candidate panel.
 
-- **候选字体 (Candidate font)**: follows the theme by default (the system font when the theme doesn't set one). The font you pick replaces the theme's own body font, such as 樱花's Songti or a theme's bundled pixel font; decorative text such as 樱花's Georgia italic tagline stays as it is. Numbers, pinyin and page numbers use it too.
+- **候选字体 (Candidate font)**: follows the theme by default (the system font when the theme doesn't set one). The font you pick replaces the theme's own body font, such as 樱花's Songti or a theme's bundled pixel font; decorative text such as 樱花's Georgia italic tagline stays as it is. Pinyin, glosses and numbers use it too unless you pick a font for them.
 - **候选英文字体 (Candidate Latin font)**: a separate font for Latin letters, digits and English punctuation in the candidate window; the same as the candidate font by default.
+- **拼音字体 (Pinyin font), 序号字体 (Index font)**: change only the pinyin line, or only the numbers and page number; the same as the candidate font by default. Once you pick one, its letters and digits use that font too instead of the candidate Latin font.
 - **译文字体 (Gloss font)**: changes glosses only; the same as the candidate font by default.
 - **译文英文字体 (Gloss Latin font)**: Latin letters, digits and English punctuation in glosses. By default it follows the gloss font if you picked one, otherwise the candidate Latin font.
-- **All four fonts are remembered per theme**: a font you pick applies only to the current theme; switching to another theme or importing a new one keeps each theme's own settings.
+- **These fonts are remembered per theme**: a font you pick applies only to the current theme; switching to another theme or importing a new one keeps each theme's own settings.
 - **Candidate size, gloss size**: the theme's sizes by default, following the new theme when you switch.
-- **Candidate weight, gloss weight**: 100 thinnest, 400 regular, 500 medium, 700 bold, one step at a time; both follow the theme by default. The candidate weight changes only the candidate text; numbers and pinyin stay as they are. If a font doesn't have a given weight, the nearest one is used.
-- **恢复主题字号与粗细 (Restore theme sizes and weight)**: there is one for candidates and one for glosses, and each restores only its own group; the fonts you picked stay.
+- **Pinyin size, index size**: until you change them, numbers scale with the candidate size, and pinyin follows whatever the theme uses: the gloss size in some themes (such as 青简绿), the candidate size in others (such as 樱花). Once changed, each keeps its own size.
+- **Candidate, pinyin, gloss and index weight**: 100 thinnest, 400 regular, 500 medium, 700 bold, in steps of 50; all follow the theme by default and don't affect each other. If a font doesn't have a given weight, the nearest one is used, so with some fonts a step or two makes no visible difference.
+- **恢复主题字号与粗细 (Restore theme sizes and weight)**: each of the four groups has one, and it restores only that group; the fonts you picked stay.
 
 In the Windows Start menu and taskbar search, a gloss can use only one font: the first of the gloss Latin font, the gloss font, the candidate Latin font and the candidate font that has all of its characters. Candidate words there use only the candidate font.
 

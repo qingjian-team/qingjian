@@ -81,17 +81,33 @@ pub struct InputSettings {
     #[serde(default)]
     pub candidate_font_size: crate::config::FontSize,
 
+    /// 拼音行字号（点，`[general] preedit_font_size`）；0 为用主题的。
+    #[serde(default)]
+    pub preedit_font_size: crate::config::FontSize,
+
     /// 译文字号（点，`[general] annotation_font_size`）；0 为用主题的。
     #[serde(default)]
     pub annotation_font_size: crate::config::FontSize,
+
+    /// 序号与页码字号（点，`[general] index_font_size`）；0 为用主题的。
+    #[serde(default)]
+    pub index_font_size: crate::config::FontSize,
 
     /// 候选字字重（`[general] candidate_font_weight`，100–900）；`None` 用主题的。
     #[serde(default)]
     pub candidate_weight: Option<u16>,
 
+    /// 拼音行字重（`[general] preedit_font_weight`），同上；旧 Server 没有这项。
+    #[serde(default)]
+    pub preedit_weight: Option<u16>,
+
     /// 译文字重（`[general] annotation_font_weight`），同上；旧 Server 没有这项。
     #[serde(default)]
     pub annotation_weight: Option<u16>,
+
+    /// 序号与页码字重（`[general] index_font_weight`），同上；旧 Server 没有这项。
+    #[serde(default)]
+    pub index_weight: Option<u16>,
 
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     #[serde(default)]
@@ -134,9 +150,13 @@ impl Default for InputSettings {
             next_word: None,
             syllable_jump: false,
             candidate_font_size: crate::config::FontSize::default(),
+            preedit_font_size: crate::config::FontSize::default(),
             annotation_font_size: crate::config::FontSize::default(),
+            index_font_size: crate::config::FontSize::default(),
             candidate_weight: None,
+            preedit_weight: None,
             annotation_weight: None,
+            index_weight: None,
             reverse_above: false,
             candidate_skin: None,
             tsf_log: false,
@@ -225,6 +245,8 @@ mod tests {
                 corner_radius: 10,
                 font_family: Some("Microsoft YaHei".to_owned()),
                 annotation_font_families: vec!["Georgia".to_owned()],
+                preedit_font_family: None,
+                index_font_family: None,
             }),
             ..InputSettings::default()
         };

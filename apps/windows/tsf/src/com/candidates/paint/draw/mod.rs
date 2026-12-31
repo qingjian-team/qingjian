@@ -11,9 +11,10 @@ use qingjian_platform::LayoutMode;
 use qingjian_platform::protocol::PreeditKind;
 
 use self::gdi::{
-    cloud_glyph_width, cloud_prefix_width, code_width, columns, concat_before_cursor, draw_gloss,
-    draw_text, draw_word, fill_rect, fill_round_rect, gloss_width, line_height, measure,
-    scale_line, sense_spans, small_offset, tone_color,
+    ascent, cloud_glyph_width, cloud_prefix_width, code_width, columns, concat_before_cursor,
+    draw_gloss, draw_text, draw_word, fill_rect, fill_round_rect, gloss_width, index_offset,
+    line_height, measure, row_text_height, scale_line, sense_spans, small_offset, text_offset,
+    tone_color,
 };
 use self::matrix::{draw_matrix, matrix_size};
 use super::theme::Theme;
@@ -92,7 +93,7 @@ fn horizontal_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     }
     let index_gap = theme.column_gap / 2;
     let highlight_inset = theme.padding / 2;
-    let mut row_height = 0;
+    let row_height = row_text_height(hdc, theme) + theme.row_padding * 2;
     let mut width = 0;
     for row in &view.rows {
         let index = measure(hdc, theme.index_font, &row.index);
@@ -102,7 +103,6 @@ fn horizontal_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
             + cloud_prefix_width(hdc, theme, row)
             + text.cx
             + code_width(hdc, theme, row);
-        row_height = row_height.max(text.cy + theme.row_padding * 2);
     }
     width += theme.column_gap * (view.rows.len().saturating_sub(1)) as i32 + highlight_inset * 2;
     if let Some(footer) = &view.footer {
@@ -133,17 +133,30 @@ fn highlighted_annotation_size(hdc: HDC, theme: &Theme, view: &View) -> Option<(
     Some((width, height))
 }
 
+/// 顶行的底线位置与高度：拼音与右侧整句补全字号可以不同，两者对齐底线。
+fn top_line_metrics(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
+    let preedit = (!view.preedit.is_empty()).then_some(theme.preedit_font);
+    let sentence = view.sentence.is_some().then_some(theme.small_font);
+    let (mut above, mut below) = (0, 0);
+    for font in [preedit, sentence].into_iter().flatten() {
+        let up = ascent(hdc, font);
+        above = above.max(up);
+        below = below.max(line_height(hdc, font) - up);
+    }
+    (above, above + below)
+}
+
 fn top_line_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     if view.preedit.is_empty() && view.sentence.is_none() {
         return (0, 0);
     }
-    let height = line_height(hdc, theme.small_font);
+    let (_, height) = top_line_metrics(hdc, theme, view);
     // 没有拼音行时那段宽度为 0，但整句补全前面的间隔照旧。
     let mut width = if view.preedit.is_empty() {
         0
     } else {
         let full: String = view.preedit.iter().map(|(text, _)| text.as_str()).collect();
-        measure(hdc, theme.small_font, &full).cx + scale_line(theme)
+        measure(hdc, theme.preedit_font, &full).cx + scale_line(theme)
     };
     if let Some(sentence) = &view.sentence {
         width += theme.column_gap
@@ -169,8 +182,9 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
     if view.preedit.is_empty() && view.sentence.is_none() {
         return 0;
     }
-    let height = line_height(hdc, theme.small_font);
-    let top = y + theme.row_padding;
+    let (baseline, line) = top_line_metrics(hdc, theme, view);
+    let height = line_height(hdc, theme.preedit_font);
+    let top = y + theme.row_padding + baseline - ascent(hdc, theme.preedit_font);
     let mut x = theme.padding;
     for (text, kind) in &view.preedit {
         let (color, strike, underline) = match kind {
@@ -180,7 +194,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
             // 辅码码段：与剩余拼音同一个淡色，再压一道下划线把它们区分开
             PreeditKind::AuxCode => (theme.pos_color, false, true),
         };
-        let width = draw_text(hdc, theme.small_font, color, x, top, text);
+        let width = draw_text(hdc, theme.preedit_font, color, x, top, text);
         let weight = scale_line(theme);
         if strike {
             fill_rect(
@@ -210,7 +224,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
     }
     if !view.preedit.is_empty() {
         let before = concat_before_cursor(&view.preedit, view.cursor);
-        let caret_x = theme.padding + measure(hdc, theme.small_font, &before).cx;
+        let caret_x = theme.padding + measure(hdc, theme.preedit_font, &before).cx;
         fill_rect(
             hdc,
             RECT {
@@ -223,6 +237,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
         );
     }
     if let Some(sentence) = &view.sentence {
+        let top = y + theme.row_padding + baseline - ascent(hdc, theme.small_font);
         let sentence_x = x + theme.column_gap;
         let cloud = cloud_glyph_width(hdc, theme);
         draw_text(
@@ -242,7 +257,7 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
             sentence,
         );
     }
-    height + theme.row_padding * 2
+    line + theme.row_padding * 2
 }
 
 /// 屏幕提示行：拼音行下方、候选行上方，淡色小字。返回占用高度。
@@ -287,7 +302,7 @@ fn draw_rows(hdc: HDC, theme: &Theme, view: &View, y: i32, width: i32, hits: &mu
             );
         }
         let highlighted = i == view.highlight;
-        let baseline = row_y + theme.row_padding;
+        let baseline = row_y + theme.row_padding + text_offset(hdc, theme);
         let text_size = measure(hdc, theme.text_font, &row.text);
         let small_offset = small_offset(hdc, theme, text_size.cy);
         draw_text(
@@ -295,7 +310,7 @@ fn draw_rows(hdc: HDC, theme: &Theme, view: &View, y: i32, width: i32, hits: &mu
             theme.index_font,
             theme.index(highlighted),
             theme.padding,
-            baseline + small_offset,
+            baseline + index_offset(hdc, theme, text_size.cy),
             &row.index,
         );
         draw_word(hdc, theme, row, text_x, baseline, small_offset, highlighted);
@@ -357,13 +372,8 @@ fn draw_horizontal(
     }
     let index_gap = theme.column_gap / 2;
     let highlight_inset = theme.padding / 2;
-    let row_height = view
-        .rows
-        .iter()
-        .map(|row| measure(hdc, theme.text_font, &row.text).cy + theme.row_padding * 2)
-        .max()
-        .unwrap_or(0);
-    let baseline = y + theme.row_padding;
+    let row_height = row_text_height(hdc, theme) + theme.row_padding * 2;
+    let baseline = y + theme.row_padding + text_offset(hdc, theme);
     let mut x = theme.padding + highlight_inset;
     for (i, row) in view.rows.iter().enumerate() {
         let index_width = measure(hdc, theme.index_font, &row.index).cx;
@@ -393,7 +403,7 @@ fn draw_horizontal(
             theme.index_font,
             theme.index(highlighted),
             x,
-            baseline + small_offset,
+            baseline + index_offset(hdc, theme, text_size.cy),
             &row.index,
         );
         draw_word(
@@ -416,7 +426,7 @@ fn draw_horizontal(
     }
     if let Some(footer) = &view.footer {
         let size = measure(hdc, theme.index_font, footer);
-        let offset = small_offset(hdc, theme, line_height(hdc, theme.text_font));
+        let offset = index_offset(hdc, theme, line_height(hdc, theme.text_font));
         draw_text(
             hdc,
             theme.index_font,

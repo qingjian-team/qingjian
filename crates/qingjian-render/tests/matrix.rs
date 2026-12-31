@@ -2,7 +2,7 @@
 
 mod scenes;
 
-use qingjian_render::{FontLibrary, HitRegion, HitTarget, Layout, Renderer, Theme};
+use qingjian_render::{FontLibrary, HitRegion, HitTarget, Layout, Renderer, TextSizes, Theme};
 
 fn cell(hits: &[HitRegion], index: usize) -> Option<HitRegion> {
     hits.iter()
@@ -72,4 +72,37 @@ fn single_row_is_unchanged_when_not_expanded() {
     let first = cell(&rendered.hits, 0).unwrap();
     let last = cell(&rendered.hits, 4).unwrap();
     assert!((first.y - last.y).abs() < 0.5 && first.x < last.x);
+}
+
+/// 序号单独调大后，只有一行带序号，各行仍一样高、间隔一样，换行时候选不上下跳。
+#[test]
+fn rows_stay_even_when_the_index_is_resized() {
+    let Ok(library) = FontLibrary::system("zh-CN") else {
+        return;
+    };
+    let mut renderer = Renderer::new(library);
+    let frame = scenes::matrix();
+    for theme in Theme::builtins() {
+        for size in [8.0, 18.0, 24.0] {
+            let theme = theme.with_text_sizes(TextSizes::all(0.0, 0.0, 0.0, size));
+            renderer.forget();
+            let hits = renderer
+                .render(&frame, Layout::Horizontal, &theme, 2.0)
+                .unwrap()
+                .hits;
+            let [first, second, third] =
+                [0, 5, 10].map(|index| cell(&hits, index).expect("每行第一格"));
+            let what = format!("{} 序号 {size}", theme.id());
+            assert!(
+                (second.height - first.height).abs() < 0.5,
+                "{what}：带序号的行 {} 高，不带的 {} 高",
+                second.height,
+                first.height
+            );
+            assert!(
+                ((second.y - first.y) - (third.y - second.y)).abs() < 0.5,
+                "{what}：行间隔不一样"
+            );
+        }
+    }
 }
