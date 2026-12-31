@@ -103,8 +103,8 @@
 
 ## CI 与发版
 
-- CI 七个 job，全部 `--locked`：`core`（Linux 全量：fmt / 文件长度 / 文档 / clippy / rustdoc / test / 两个 Fcitx 壳 / 安装脚本，外加 Android 那条 rustls TLS 路径的 lint 与测试）、
-  `release`（release profile 下的 clippy）、`shellcheck`、`macos`（IMK 壳）、`linux-22_04`（最老受支持发行版）、`android`（debug APK）、
+- CI 八个 job，全部 `--locked`：`core`（Linux 全量：fmt / 文件长度 / 文档 / clippy / rustdoc / test / 两个 Fcitx 壳 / 安装脚本，外加 Android 那条 rustls TLS 路径的 lint 与测试）、
+  `release`（release profile 下的 clippy）、`shellcheck`、`macos`（IMK 壳）、`linux-22_04`（最老受支持发行版）、`android`（debug APK）、`ios`（不签名的归档，含非公开接口检查）、
   `windows`（Windows 五个 crate（含青简剪贴板）+ `qingjian-platform` + 32 位 DLL）。Dependabot 升 actions。
 - 依赖方向由 `cargo deny check bans` 守着（规则写在 `deny.toml` 的 `[[bans.deny]] + wrappers`，只读清单，不编译）。
 - 依赖门禁分两处，同一份豁免清单：`cargo deny check` 在 `core` job 里当**合并门禁**（每个 PR 查许可证 / 来源 / 重复版本 / RustSec 漏洞 / yanked），

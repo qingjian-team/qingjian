@@ -55,4 +55,5 @@ TestFlight 与 App Store 用同一份审核指南，`scripts/check-archive.sh` �
 ## 归档
 
 `scripts/archive.sh` 编 Rust、备数据、归档并检查，产物在 `target/ios/Qingjian.xcarchive`，不上传。
+CI 的 `ios` job 跑同一个脚本，带 `--unsigned`：不签名、用样例词库，只验证编得过、检查得过。
 版本号是工程里的 `MARKETING_VERSION`（只认数字点号，不带 `-dev`），构建号用提交数，逐次变大；「关于」页另显示 git 短哈希，工作区有改动时带 `+`。
