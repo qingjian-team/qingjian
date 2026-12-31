@@ -90,7 +90,7 @@ pub enum Feature {
 
     /// 候选字与译文的字重。
     CandidateFontWeight,
-    /// 英文、译文单独选字体。
+    /// 英文、拼音、译文、序号单独选字体。
     SeparateFonts,
     /// 成对符号（中文与英文两个开关）。
     PairPunctuation,
@@ -283,8 +283,8 @@ impl Feature {
             Self::NextWord => "组句时按词跳",
             Self::SyllableJump => "按音节首字母跳光标",
             Self::CompositionEditing => "删除音节与清空组句",
-            Self::CandidateFontWeight => "候选字与译文粗细",
-            Self::SeparateFonts => "英文与译文单独选字体",
+            Self::CandidateFontWeight => "候选、拼音、译文与序号粗细",
+            Self::SeparateFonts => "英文、拼音、译文与序号单独选字体",
             Self::VerticalReverseAbove => "竖排在光标上方时倒着排",
             Self::Animations => "候选窗口动画",
             Self::PairPunctuation => "成对符号自动补全",
@@ -359,12 +359,16 @@ impl Feature {
             ],
             Self::CandidateFontWeight => &[
                 (PageId::Appearance, "appearance.candidate_weight"),
+                (PageId::Appearance, "appearance.preedit_weight"),
                 (PageId::Appearance, "appearance.annotation_weight"),
+                (PageId::Appearance, "appearance.index_weight"),
             ],
             Self::SeparateFonts => &[
                 (PageId::Appearance, "appearance.candidate_latin_font"),
+                (PageId::Appearance, "appearance.preedit_font"),
                 (PageId::Appearance, "appearance.annotation_font"),
                 (PageId::Appearance, "appearance.annotation_latin_font"),
+                (PageId::Appearance, "appearance.index_font"),
             ],
             Self::VerticalReverseAbove => &[(PageId::Appearance, "appearance.reverse_above")],
             Self::Animations => &[(PageId::Appearance, "appearance.animations")],

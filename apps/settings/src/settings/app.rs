@@ -441,22 +441,28 @@ impl App for Settings {
                 let value = (self.size(kind) + delta as f32).clamp(*SIZES.start(), *SIZES.end());
                 let key = match kind {
                     TextKind::Candidate => "candidate_font_size",
+                    TextKind::Preedit => "preedit_font_size",
                     TextKind::Annotation => "annotation_font_size",
+                    TextKind::Index => "index_font_size",
                 };
                 self.write("general", key, f64::from(value));
             }
             Message::Weight(kind, delta) => {
-                let value = (i32::from(self.weight(kind)) + delta * 100).clamp(100, 900);
+                let value = (i32::from(self.weight(kind)) + delta * 50).clamp(100, 900);
                 let key = match kind {
                     TextKind::Candidate => "candidate_font_weight",
+                    TextKind::Preedit => "preedit_font_weight",
                     TextKind::Annotation => "annotation_font_weight",
+                    TextKind::Index => "index_font_weight",
                 };
                 self.write("general", key, i64::from(value));
             }
             Message::ResetSizes(kind) => {
                 let (size, weight) = match kind {
                     TextKind::Candidate => ("candidate_font_size", "candidate_font_weight"),
+                    TextKind::Preedit => ("preedit_font_size", "preedit_font_weight"),
                     TextKind::Annotation => ("annotation_font_size", "annotation_font_weight"),
+                    TextKind::Index => ("index_font_size", "index_font_weight"),
                 };
                 self.write("general", size, 0.0);
                 self.write("general", weight, 0_i64);

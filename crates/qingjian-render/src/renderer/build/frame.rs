@@ -111,6 +111,11 @@ impl Builder<'_> {
                         })?;
                     }
                 }
+                if style.flex_direction == FlexDirection::Row
+                    && children.iter().any(|child| self.resized(&child.kind))
+                {
+                    self.scene.add_baseline_row(nodes.clone());
+                }
                 self.scene.node(style, visual, &nodes)?
             }
         };
@@ -121,6 +126,19 @@ impl Builder<'_> {
         self.apply_layer(node, layout, ctx, material.is_none());
         out.push(node);
         Ok(())
+    }
+
+    /// 序号或拼音单独设了字号后，主题按原字号手调的上边距对不齐：装着它们的横排框要按基线对齐。
+    /// 没单独设时不对齐，画面与主题写的一样。
+    fn resized(&self, kind: &NodeKind) -> bool {
+        match kind {
+            NodeKind::Preedit { .. } => self.theme.sizes_preedit(),
+            NodeKind::Text { bind, .. } => {
+                self.theme.sizes_index() && bind.as_deref() == Some("index")
+            }
+            NodeKind::Repeat { .. } => self.theme.sizes_index(),
+            _ => false,
+        }
     }
 
     /// 填充写法 → 画法，颜色按当前数据与外观取值。
@@ -196,7 +214,7 @@ impl Builder<'_> {
                         cells.push(node);
                     }
                 }
-                self.scene.add_table_row(aligned);
+                self.scene.add_baseline_row(aligned);
                 columns = columns.max(column);
             }
         }

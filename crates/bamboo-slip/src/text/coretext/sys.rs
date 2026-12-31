@@ -35,6 +35,7 @@ pub(super) struct CFRange {
 
 pub(super) const K_CF_STRING_ENCODING_UTF8: CFStringEncoding = 0x0800_0100;
 pub(super) const K_CF_URL_POSIX_PATH_STYLE: CFIndex = 0;
+pub(super) const K_CF_NUMBER_SINT32_TYPE: i32 = 3;
 pub(super) const K_CF_NUMBER_FLOAT64_TYPE: i32 = 6;
 pub(super) const K_CF_NUMBER_UINT32_TYPE: i32 = 15;
 pub(super) const K_CT_FONT_UI_FONT_SYSTEM: u32 = 2;
@@ -76,6 +77,11 @@ unsafe extern "C" {
         the_type: i32,
         value_ptr: *const c_void,
     ) -> CFNumberRef;
+    pub(super) fn CFNumberGetValue(
+        number: CFNumberRef,
+        the_type: i32,
+        value_ptr: *mut c_void,
+    ) -> u8;
     pub(super) fn CFDictionaryCreate(
         allocator: CFAllocatorRef,
         keys: *const CFTypeRef,
@@ -113,6 +119,10 @@ unsafe extern "C" {
     pub(super) static kCTFontTraitsAttribute: CFStringRef;
     pub(super) static kCTFontWeightTrait: CFStringRef;
     pub(super) static kCTFontSymbolicTrait: CFStringRef;
+    pub(super) static kCTFontVariationAttribute: CFStringRef;
+    pub(super) static kCTFontVariationAxisIdentifierKey: CFStringRef;
+    pub(super) static kCTFontVariationAxisMinimumValueKey: CFStringRef;
+    pub(super) static kCTFontVariationAxisMaximumValueKey: CFStringRef;
     pub(super) static kCTFontFamilyNameAttribute: CFStringRef;
     #[cfg(target_os = "macos")]
     pub(super) static kCTFontURLAttribute: CFStringRef;
@@ -149,6 +159,7 @@ unsafe extern "C" {
         attribute: CFStringRef,
     ) -> CFTypeRef;
     pub(super) fn CTFontCopyFamilyName(font: CTFontRef) -> CFStringRef;
+    pub(super) fn CTFontCopyVariationAxes(font: CTFontRef) -> CFArrayRef;
     pub(super) fn CTFontManagerRegisterFontsForURL(
         font_url: CFURLRef,
         scope: u32,

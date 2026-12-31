@@ -140,12 +140,18 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         tr("appearance.section_candidate"),
     )?);
     out.push(group(ui, theme, &rows)?);
+    let rows = text::rows(ui, page, TextKind::Preedit)?;
+    out.push(section_title(ui, theme, tr("appearance.section_preedit"))?);
+    out.push(group(ui, theme, &rows)?);
     let rows = text::rows(ui, page, TextKind::Annotation)?;
     out.push(section_title(
         ui,
         theme,
         tr("appearance.section_annotation"),
     )?);
+    out.push(group(ui, theme, &rows)?);
+    let rows = text::rows(ui, page, TextKind::Index)?;
+    out.push(section_title(ui, theme, tr("appearance.section_index"))?);
     out.push(group(ui, theme, &rows)?);
 
     if Feature::Animations.here() {

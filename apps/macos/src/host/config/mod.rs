@@ -473,20 +473,26 @@ fn build_render_theme(
     let general = &config.general;
     let sizes = TextSizes {
         candidate: general.candidate_font_size.get(),
+        preedit: general.preedit_font_size.get(),
         annotation: general.annotation_font_size.get(),
+        index: general.index_font_size.get(),
     };
     themes
         .resolve(general.theme_id(), false)
         .with_text_sizes(sizes)
         .with_text_weights(TextWeights {
             candidate: general.candidate_font_weight(),
+            preedit: general.preedit_font_weight(),
             annotation: general.annotation_font_weight(),
+            index: general.index_font_weight(),
         })
         .with_user_fonts(UserFonts {
             candidate: config.active_font(FontSlot::Candidate).to_owned(),
             candidate_latin: config.active_font(FontSlot::CandidateLatin).to_owned(),
+            preedit: config.active_font(FontSlot::Preedit).to_owned(),
             annotation: config.active_font(FontSlot::Annotation).to_owned(),
             annotation_latin: config.active_font(FontSlot::AnnotationLatin).to_owned(),
+            index: config.active_font(FontSlot::Index).to_owned(),
         })
         .with_animations(general.animations)
 }

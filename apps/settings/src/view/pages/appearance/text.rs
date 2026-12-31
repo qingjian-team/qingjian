@@ -1,4 +1,4 @@
-//! 「外观」页的候选与译文两组：字体、英文字体、字号、粗细，各自能恢复成主题的。
+//! 「外观」页的候选、拼音、译文、序号四组：字体、字号、粗细（候选与译文另有英文字体），各自能恢复成主题的。
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{Button, RenderError, SettingRow, Stepper, Ui};
@@ -20,7 +20,7 @@ pub fn rows(ui: &mut Ui<Message>, page: &Page, kind: TextKind) -> Result<Vec<Nod
     let texts = Texts::of(kind);
 
     let mut rows = Vec::new();
-    for (slot, title) in texts.fonts {
+    for &(slot, title) in texts.fonts {
         if slot == FontSlot::Candidate || Feature::SeparateFonts.here() {
             rows.push(font(ui, page, slot, title, own)?);
         }
@@ -41,10 +41,12 @@ pub fn rows(ui: &mut Ui<Message>, page: &Page, kind: TextKind) -> Result<Vec<Nod
 
     let (own_size, own_weight) = match kind {
         TextKind::Candidate => (general.candidate_font_size, general.candidate_font_weight()),
+        TextKind::Preedit => (general.preedit_font_size, general.preedit_font_weight()),
         TextKind::Annotation => (
             general.annotation_font_size,
             general.annotation_font_weight(),
         ),
+        TextKind::Index => (general.index_font_size, general.index_font_weight()),
     };
     let customized = own_size.get().is_some() || own_weight.is_some();
     let reset = Button::new(tr("appearance.reset_sizes"))
@@ -109,7 +111,9 @@ fn font(
 pub fn follow_label(config: &Config, slot: FontSlot) -> &'static str {
     tr(match slot {
         FontSlot::Candidate => "common.follow_theme",
-        FontSlot::CandidateLatin | FontSlot::Annotation => "appearance.follow_candidate_font",
+        FontSlot::CandidateLatin | FontSlot::Preedit | FontSlot::Annotation | FontSlot::Index => {
+            "appearance.follow_candidate_font"
+        }
         FontSlot::AnnotationLatin if config.active_font(FontSlot::Annotation).is_empty() => {
             "appearance.follow_candidate_latin_font"
         }
@@ -119,7 +123,7 @@ pub fn follow_label(config: &Config, slot: FontSlot) -> &'static str {
 
 /// 一组里各行的本地名与文案键。
 struct Texts {
-    fonts: [(FontSlot, &'static str); 2],
+    fonts: &'static [(FontSlot, &'static str)],
     size: (&'static str, &'static str),
     weight: (&'static str, &'static str),
     reset: &'static str,
@@ -129,7 +133,7 @@ impl Texts {
     const fn of(kind: TextKind) -> Self {
         match kind {
             TextKind::Candidate => Self {
-                fonts: [
+                fonts: &[
                     (FontSlot::Candidate, "appearance.candidate_font"),
                     (FontSlot::CandidateLatin, "appearance.candidate_latin_font"),
                 ],
@@ -137,8 +141,14 @@ impl Texts {
                 weight: ("candidate-weight", "appearance.candidate_weight"),
                 reset: "reset-candidate",
             },
+            TextKind::Preedit => Self {
+                fonts: &[(FontSlot::Preedit, "appearance.preedit_font")],
+                size: ("preedit-size", "appearance.preedit_size"),
+                weight: ("preedit-weight", "appearance.preedit_weight"),
+                reset: "reset-preedit",
+            },
             TextKind::Annotation => Self {
-                fonts: [
+                fonts: &[
                     (FontSlot::Annotation, "appearance.annotation_font"),
                     (
                         FontSlot::AnnotationLatin,
@@ -148,6 +158,12 @@ impl Texts {
                 size: ("annotation-size", "appearance.annotation_size"),
                 weight: ("annotation-weight", "appearance.annotation_weight"),
                 reset: "reset-annotation",
+            },
+            TextKind::Index => Self {
+                fonts: &[(FontSlot::Index, "appearance.index_font")],
+                size: ("index-size", "appearance.index_size"),
+                weight: ("index-weight", "appearance.index_weight"),
+                reset: "reset-index",
             },
         }
     }

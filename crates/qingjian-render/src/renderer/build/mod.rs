@@ -285,7 +285,7 @@ impl Builder<'_> {
     }
 
     fn text_style(&self, font: &FontRef, color: bamboo_slip::Color) -> TextStyle {
-        self.styled(self.theme.font_ref(font), color)
+        self.styled(self.theme.window_font_ref(font), color)
     }
 
     /// `spec` 是点，换成像素。

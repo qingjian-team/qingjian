@@ -441,9 +441,11 @@ impl Settings {
         let general = &self.config.general;
         self.themes
             .resolve(id, self.candidate_dark())
-            .with_text_sizes(TextSizes::new(
+            .with_text_sizes(TextSizes::all(
                 general.candidate_font_size.0,
+                general.preedit_font_size.0,
                 general.annotation_font_size.0,
+                general.index_font_size.0,
             ))
             .with_text_weights(self.text_weights())
     }
@@ -453,7 +455,9 @@ impl Settings {
         let general = &self.config.general;
         TextWeights {
             candidate: general.candidate_font_weight(),
+            preedit: general.preedit_font_weight(),
             annotation: general.annotation_font_weight(),
+            index: general.index_font_weight(),
         }
     }
 
@@ -463,31 +467,45 @@ impl Settings {
         UserFonts {
             candidate: font(FontSlot::Candidate),
             candidate_latin: font(FontSlot::CandidateLatin),
+            preedit: font(FontSlot::Preedit),
             annotation: font(FontSlot::Annotation),
             annotation_latin: font(FontSlot::AnnotationLatin),
+            index: font(FontSlot::Index),
         }
     }
 
     /// 字重框里显示的数：设置里写了用它，没写用主题的。
     pub fn weight(&self, kind: TextKind) -> u16 {
         let general = &self.config.general;
-        let (own, name) = match kind {
-            TextKind::Candidate => (general.candidate_font_weight(), "candidate"),
-            TextKind::Annotation => (general.annotation_font_weight(), "annotation"),
+        let theme = self.theme(general.theme_id());
+        let (own, fallback) = match kind {
+            TextKind::Candidate => (
+                general.candidate_font_weight(),
+                theme.theme_weight("candidate"),
+            ),
+            TextKind::Preedit => (general.preedit_font_weight(), theme.preedit_theme_weight()),
+            TextKind::Annotation => (
+                general.annotation_font_weight(),
+                theme.theme_weight("annotation"),
+            ),
+            TextKind::Index => (general.index_font_weight(), theme.theme_weight("index")),
         };
-        own.or_else(|| self.theme(general.theme_id()).theme_weight(name))
-            .unwrap_or(400)
+        own.or(fallback).unwrap_or(400)
     }
 
-    /// 字号框里显示的数：设置里写了用它，没写用主题的。
+    /// 字号框里显示的数：设置里写了用它；没写的，候选与译文用主题的，拼音与序号跟着它们缩放，显示实际画出来的（取整）。
     pub fn size(&self, kind: TextKind) -> f32 {
         let general = &self.config.general;
-        let (own, name) = match kind {
-            TextKind::Candidate => (general.candidate_font_size, "candidate"),
-            TextKind::Annotation => (general.annotation_font_size, "annotation"),
+        let theme = self.theme(general.theme_id());
+        let (own, fallback) = match kind {
+            TextKind::Candidate => (general.candidate_font_size, theme.theme_size("candidate")),
+            TextKind::Preedit => (
+                general.preedit_font_size,
+                Some(theme.preedit_size().round()),
+            ),
+            TextKind::Annotation => (general.annotation_font_size, theme.theme_size("annotation")),
+            TextKind::Index => (general.index_font_size, Some(theme.index_size().round())),
         };
-        own.get()
-            .or_else(|| self.theme(general.theme_id()).theme_size(name))
-            .unwrap_or(13.0)
+        own.get().or(fallback).unwrap_or(13.0)
     }
 }

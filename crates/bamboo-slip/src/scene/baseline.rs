@@ -1,4 +1,4 @@
-//! 表格一行里的各格按第一行文字的基线对齐。
+//! 表格一行里的各格、登记过的横排框里的各节点，按第一行文字的基线对齐。
 //!
 //! 主题用上边距按自己的字号把序号、候选、译文手调到同一条基线；设置里候选与译文按不同比例改了字号后，
 //! 这里量出差多少，补到偏高那几格的上边距上。不用 taffy 自带的基线对齐：嵌套的框上报的基线是 0，且它把上边距也算进基线。
@@ -11,11 +11,14 @@ use super::{Scene, SceneNode, Visual};
 use crate::error::RenderError;
 use crate::text::TextSize;
 
+/// 最多挪几遍：横排候选是两层（序号与候选词、候选与页码），留一遍余量。
+pub(super) const MAX_BASELINE_PASSES: usize = 3;
+
 impl Scene {
-    /// 登记表格的一行，`cells` 不含横跨整行的格子。
-    pub fn add_table_row(&mut self, cells: Vec<NodeId>) {
+    /// 登记要按基线对齐的一行（表格的一行，或横排的框），`cells` 不含横跨整行的格子；绝对定位的节点不参与。
+    pub fn add_baseline_row(&mut self, cells: Vec<NodeId>) {
         if cells.len() > 1 {
-            self.table_rows.push(cells);
+            self.baseline_rows.push(cells);
         }
     }
 
@@ -25,9 +28,12 @@ impl Scene {
         measured: &HashMap<NodeId, TextSize>,
     ) -> Result<bool, RenderError> {
         let mut shifts = Vec::new();
-        for row in &self.table_rows {
+        for row in &self.baseline_rows {
             let mut baselines = Vec::with_capacity(row.len());
             for &cell in row {
+                if self.tree.style(cell)?.position == Position::Absolute {
+                    continue;
+                }
                 if let Some(inner) = self.first_baseline(cell, measured)? {
                     baselines.push((cell, self.tree.layout(cell)?.location.y + inner));
                 }
@@ -74,5 +80,65 @@ impl Scene {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use taffy::{AlignItems, Position, Style};
+
+    use crate::color::Color;
+    use crate::fonts::FontLibrary;
+    use crate::scene::{Scene, Visual};
+    use crate::text::font::FontSpec;
+    use crate::text::{TextPainter, TextStyle};
+
+    /// 横排候选是两层行：（序号、候选词）与（候选、页码）。字号各不相同时，三段文字最后落在同一条基线上。
+    #[test]
+    fn nested_rows_share_one_baseline() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut painter = TextPainter::new(library);
+        let mut scene = Scene::new();
+        let row = Style {
+            align_items: AlignItems::START,
+            position: Position::Relative,
+            ..Style::default()
+        };
+        let sizes = [24.0, 14.0, 40.0];
+        let styles = sizes.map(|size| {
+            TextStyle::new(
+                FontSpec::new(size, size * 1.25),
+                size,
+                Color::rgb(0, 0, 0),
+                1.0,
+            )
+        });
+        let [index, word, page] = styles.each_ref().map(|style| {
+            let visual = Visual::Text {
+                text: "12".into(),
+                style: *style,
+            };
+            scene.node(row.clone(), visual, &[]).unwrap()
+        });
+        scene.add_baseline_row(vec![index, word]);
+        let item = scene
+            .node(row.clone(), Visual::Group, &[index, word])
+            .unwrap();
+        scene.add_baseline_row(vec![item, page]);
+        let root = scene.node(row, Visual::Group, &[item, page]).unwrap();
+        scene.layout(root, &mut painter).unwrap();
+
+        let baselines: Vec<f32> = [index, word, page]
+            .into_iter()
+            .zip(&styles)
+            .map(|(node, style)| {
+                scene.rect_in(node, root).unwrap().1 + painter.measure("12", style).baseline
+            })
+            .collect();
+        for baseline in &baselines {
+            assert!((baseline - baselines[2]).abs() <= 1.0, "{baselines:?}");
+        }
     }
 }

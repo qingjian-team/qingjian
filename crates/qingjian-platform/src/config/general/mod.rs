@@ -110,15 +110,27 @@ pub struct GeneralConfig {
     /// 候选字字号（点），盖过主题的；0 用主题的。不限范围，不是正数的当 0。只对青简渲染器生效。
     pub candidate_font_size: FontSize,
 
+    /// 拼音行字号（点），同上。
+    pub preedit_font_size: FontSize,
+
     /// 译文字号（点），同上。
     pub annotation_font_size: FontSize,
 
-    /// 候选字字重（100–900，与 CSS 的 `font-weight` 一样），盖过主题 `candidate` 样式的；0 用主题的。
-    /// 不在范围里的当 0，其余取最近的整百。只对青简渲染器生效。
+    /// 序号与页码字号（点），同上。
+    pub index_font_size: FontSize,
+
+    /// 候选字字重（100–900，与 CSS 的 `font-weight` 一样，50 一档），盖过主题 `candidate` 样式的；0 用主题的。
+    /// 不在范围里的当 0，其余取最近的 50 的倍数。只对青简渲染器生效。
     pub candidate_font_weight: u16,
+
+    /// 拼音行字重，写法同上。
+    pub preedit_font_weight: u16,
 
     /// 译文字重，写法同上，盖过主题 `annotation` 样式的。
     pub annotation_font_weight: u16,
+
+    /// 序号与页码字重，写法同上，盖过主题 `index` 样式的。
+    pub index_font_weight: u16,
 
     /// 候选窗口的过渡与循环动画。关掉与系统「减弱动态效果」一样：高亮直接跳过去，循环动画停在第一帧。
     pub animations: bool,
@@ -356,9 +368,13 @@ impl Default for GeneralConfig {
             renderer: CandidateRenderer::default(),
             font: String::new(),
             candidate_font_size: FontSize::default(),
+            preedit_font_size: FontSize::default(),
             annotation_font_size: FontSize::default(),
+            index_font_size: FontSize::default(),
             candidate_font_weight: 0,
+            preedit_font_weight: 0,
             annotation_font_weight: 0,
+            index_font_weight: 0,
             animations: true,
             preedit: PreeditMode::default(),
             english_candidates: true,
@@ -421,11 +437,9 @@ impl Default for GeneralConfig {
     }
 }
 
-/// 配置里的字重：100–900 取最近的整百，0 和范围外的为 `None`。
+/// 配置里的字重：100–900 取最近的 50 的倍数（字体库只给这些档补了字重，别的数会让汉字换字族），0 和范围外的为 `None`。
 fn font_weight(value: u16) -> Option<u16> {
-    (100..=900)
-        .contains(&value)
-        .then(|| ((value + 50) / 100 * 100).min(900))
+    (100..=900).contains(&value).then(|| (value + 25) / 50 * 50)
 }
 
 impl GeneralConfig {
@@ -607,14 +621,24 @@ impl GeneralConfig {
         }
     }
 
-    /// 设置里的候选字字重：100–900 取最近的整百，0 和范围外的为 `None`（用主题的）。
+    /// 设置里的候选字字重：100–900 取最近的 50 的倍数，0 和范围外的为 `None`（用主题的）。
     pub fn candidate_font_weight(&self) -> Option<u16> {
         font_weight(self.candidate_font_weight)
+    }
+
+    /// 设置里的拼音行字重，取法同上。
+    pub fn preedit_font_weight(&self) -> Option<u16> {
+        font_weight(self.preedit_font_weight)
     }
 
     /// 设置里的译文字重，取法同上。
     pub fn annotation_font_weight(&self) -> Option<u16> {
         font_weight(self.annotation_font_weight)
+    }
+
+    /// 设置里的序号与页码字重，取法同上。
+    pub fn index_font_weight(&self) -> Option<u16> {
+        font_weight(self.index_font_weight)
     }
 
     /// 夹到合法范围的每页候选数。
