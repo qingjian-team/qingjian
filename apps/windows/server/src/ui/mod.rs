@@ -186,32 +186,27 @@ impl StatusSink for UiHandle {
     }
 
     fn open_legacy_settings(&self) {
-        launch_sibling("qingjian-settings-legacy.exe");
+        launch_sibling("qingjian-settings-legacy.exe", &[]);
     }
 
+    /// 设置的「关于」页能直接下载安装。
     fn open_download(&self) {
-        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-        let opened = std::process::Command::new("explorer")
-            .arg(qingjian_update::DOWNLOAD_URL)
-            .spawn();
-        if let Err(error) = opened {
-            tracing::warn!(%error, "打开下载页失败");
-        }
+        launch_sibling("qingjian-settings.exe", &["--page", "about"]);
     }
 }
 
 /// 起与本 exe 同目录的设置程序。
 pub(crate) fn open_settings() {
-    launch_sibling("qingjian-settings.exe");
+    launch_sibling("qingjian-settings.exe", &[]);
 }
 
 /// 起与本 exe 同目录的程序。设置程序已开时由新实例把它带到前台，得先把前台权让出去。
-fn launch_sibling(name: &str) {
+fn launch_sibling(name: &str, args: &[&str]) {
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     let exe = std::env::current_exe().map(|exe| exe.with_file_name(name));
-    let spawned = exe.and_then(|exe| std::process::Command::new(exe).spawn());
+    let spawned = exe.and_then(|exe| std::process::Command::new(exe).args(args).spawn());
     if let Err(error) = spawned {
-        tracing::warn!(%error, name, "打开设置程序失败");
+        tracing::warn!(%error, name, "sibling program not started");
     }
 }
 

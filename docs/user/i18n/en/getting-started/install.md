@@ -55,7 +55,12 @@ If you can't switch to Qingjian in some program, log out and back in, or restart
 
 ## Upgrading
 
-Just install the new installer; your learning data and settings are kept.
+Your learning data and settings are kept either way:
+
+- **From Settings** (macOS, Windows): when there's a new version, 设置 → 关于 (Settings → About) shows its number and main changes. Click 下载更新 (Download update), then 安装 (Install) once it's downloaded. macOS opens the system Installer for you to finish; Windows asks for administrator approval, installs by itself and reopens Settings.
+- **By hand**: get the new installer from the [download page](https://qingjian.app/download) and run it. Use this on Linux.
+
+Closing the Settings window stops the download, and it starts over next time. An installer that's downloaded but not yet installed is kept, so you can install it when you reopen Settings.
 
 On Windows, **programs that were already open before the upgrade only pick up the new version after you reopen them**: switching away from the input method and back doesn't help, and the taskbar search box only uses the new version after File Explorer restarts.
 Changing settings isn't affected; changes take effect within a second.

@@ -241,6 +241,7 @@ mod tests {
                 date: String::new(),
                 notes: Vec::new(),
                 url: String::new(),
+                package: None,
                 mirrors: Vec::new(),
             }),
         }

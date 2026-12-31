@@ -35,15 +35,15 @@ Settings that exist only on some platforms are hidden on the others; settings th
 | 生词本 (Vocabulary book) | Timeline and word list, export, clear | [Vocabulary book](../learning/vocabulary.md) |
 | 实验功能 (Experimental features) | Qingjian Clipboard's switch, shortcut, direction, history limit, pausing, apps not to record and clearing history (macOS, Windows); download and turn on local sentence models: Zhiyi and Hanzhang Tongbian | [Sentences, abbreviations and correction](../input/sentence.md#Experimental-features) |
 | 高级 (Advanced) | Configuration file, logs, input log | [Privacy](../help/privacy.md), [Editing the configuration file](../advanced/config-file.md) |
-| 关于 (About) | Version, update check, licenses, data sources, privacy notes | [Privacy](../help/privacy.md#Checking-for-updates) |
+| 关于 (About) | Version, update check, [downloading and installing new versions](install.md#Upgrading), licenses, data sources, privacy notes | [Privacy](../help/privacy.md#Checking-for-updates) |
 
 ## The input method menu (macOS)
 
-Click the 中 / 英 item in the menu bar to open it: the cloud suggestions switch, the fuzzy pinyin submenu, the symbol panel (opens at the cursor), Settings, legacy Settings, Open Log Folder and the version number. New versions are also announced here.
+Click the 中 / 英 item in the menu bar to open it: the cloud suggestions switch, the fuzzy pinyin submenu, the symbol panel (opens at the cursor), Settings, legacy Settings, Open Log Folder and the version number. New versions are also announced here; clicking opens the About page in Settings.
 
 ## The taskbar icon (Windows)
 
-Right-click the 中 / 英 icon on the taskbar: switch to Chinese / English, full-width punctuation, show or hide the floating status bar, open the symbol panel, open Settings or legacy Settings. New versions are also announced here.
+Right-click the 中 / 英 icon on the taskbar: switch to Chinese / English, full-width punctuation, show or hide the floating status bar, open the symbol panel, open Settings or legacy Settings. New versions are also announced here; clicking opens the About page in Settings.
 
 ## Legacy settings
 

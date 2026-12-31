@@ -396,13 +396,15 @@ impl Component for Settings {
                 context.spawn_background(move |_cancel| {
                     let result =
                         qingjian_update::Checker::check_blocking(&path, about::VERSION, &config);
-                    Message::UpdateChecked(result.map(|r| r.map_err(|error| error.to_string())))
+                    Message::UpdateChecked(
+                        result.map(|r| r.map(Box::new).map_err(|error| error.to_string())),
+                    )
                 });
             }
             Message::UpdateChecked(result) => {
                 self.update_checking = false;
                 match result {
-                    Some(Ok(state)) => self.update_state = state,
+                    Some(Ok(state)) => self.update_state = *state,
                     Some(Err(error)) => self.update_error = Some(error),
                     None => {}
                 }

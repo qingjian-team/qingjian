@@ -28,6 +28,8 @@
    新文件随下一个提交进库（`tests/config_history.rs` 要求以后的版本都读得进它）。
 5. CI 跑完、GitHub Release 转正后，`tools/release/gitee-release.sh v<版本>` 在 Gitee 镜像上建同名发行版（官网下载页有它的链接）：
    标题、说明、预发布照搬 GitHub Release，不传安装包。要对 Gitee 仓库有推送权限的 `GITEE_TOKEN`；标签由镜像同步过去，还没到就先在 Gitee 仓库页点同步。
+   测试版与正式版都要把安装包传到 GitLab 的同名发行版（`glab release create <标签> --use-package-registry <附件…>`，标签先推过去）：
+   设置里「下载更新」同时连 GitHub 与 GitLab，`releases.json` 的 `mirror_urls` 指着 `packages/generic/qingjian/<标签>/<文件名>`，没传就只能走 GitHub。
 6. 紧接一个普通提交把版本号改成下一个开发版（`0.1.5-dev`），再跑 `python3 tools/release/rotate_changelog.py --next 0.1.5`：
    CHANGELOG 顶上加 `## 0.1.5 · 未发布 · stable`，上一版挪进 `docs/changelog/<版本>.md`，`CHANGELOG.md` 只留未发布与刚发的这一版；-dev 版本永远没有标签与 Release。
 

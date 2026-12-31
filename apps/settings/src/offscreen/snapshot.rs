@@ -338,7 +338,10 @@ fn reveal(runner: &mut Runner<Settings>, key: Key) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-fn click(runner: &mut Runner<Settings>, key: Key) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn click(
+    runner: &mut Runner<Settings>,
+    key: Key,
+) -> Result<(), Box<dyn std::error::Error>> {
     reveal(runner, key)?;
     hover(runner, key)?;
     runner.handle(&Event::PointerDown);

@@ -89,7 +89,13 @@ impl Host {
                     open_with_system(&[&dir.to_string_lossy()]);
                 }
             }
-            MenuAction::OpenDownload => open_with_system(&[qingjian_update::DOWNLOAD_URL]),
+            // 设置的「关于」页能直接下载安装
+            MenuAction::OpenDownload => match settings_app() {
+                Some(app) => {
+                    open_with_system(&[&app.to_string_lossy(), "--args", "--page", "about"]);
+                }
+                None => open_with_system(&[qingjian_update::DOWNLOAD_URL]),
+            },
             // 要当前会话的文本客户端，控制器在 menuAction: 里先接走了
             MenuAction::OpenSymbolPanel => {}
         }

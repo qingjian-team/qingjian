@@ -80,6 +80,7 @@ At the top:
 | `theme-index.json` | The list of downloadable themes fetched last time |
 | `theme-images/` | Theme covers and pictures you've viewed |
 | `update.json` | When updates were last checked and the new version found |
+| `updates/` | The installer downloaded from Settings; deleted after it's installed |
 
 `clipboard/` holds the Qingjian Clipboard history and device sync data; see [Clipboard sync](../personalize/clipboard-sync.md).
 

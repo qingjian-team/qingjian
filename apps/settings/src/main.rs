@@ -2,6 +2,7 @@
 //!
 //! - `qingjian-settings`：开窗口，读写用户配置（`paths::config_path`）。
 //! - `--config <文件>`：换一份配置文件读写（试用时不碰真配置）。
+//! - `--page about`：打开就停在「关于」页（菜单里的「有新版本」、更新装完后用）。
 //! - `--png <目录>`：不开窗口，拷一份配置到目录里，按脚本点几下，每步存一张截图。
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -64,10 +65,12 @@ fn init_logging() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut config = paths::config_path();
+    let mut page = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => config = args.next().map(PathBuf::from),
+            "--page" => page = args.next().as_deref().and_then(page_id::PageId::from_arg),
             "--png" => {
                 let directory = args.next().map(PathBuf::from).ok_or("--png 后面要给目录")?;
                 return offscreen::snapshot::run(config.as_deref(), &directory);
@@ -84,6 +87,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         dirs.prepare();
     }
     let mut settings = Settings::load(config);
+    if let Some(page) = page {
+        settings.page = page;
+    }
     let look = view::look::current();
     let backdrop = view::look::backdrop(look);
     settings.backdrop = backdrop.is_some();

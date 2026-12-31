@@ -22,7 +22,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 tar = { version = "0.4", default-features = false }
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros"] }
 tracing.workspace = true
 webpki-roots = { workspace = true, optional = true }
 
