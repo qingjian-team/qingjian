@@ -14,6 +14,7 @@ Only in these cases:
 - **Opening Settings**: the lists of dictionaries, models and themes you can download are read from Gitee and GitHub, and pictures load as you browse themes; files are only downloaded after you click 下载 (Download) or 更新 (Update). These requests carry no account, device identifier or anything you've typed.
 - **AI services**: off by default; when on, data goes straight from your device to the provider you entered, never through Qingjian. For what's sent, see [AI services](../cloud/index.md#What-gets-sent).
 - **Voice input on Android**: while you speak, the audio is sent to the speech recognition service you entered; see [Android](../platforms/android.md#Voice-input).
+- **Voice input on iPhone**: dictating in the keyboard uses Apple's speech recognition, so the audio may be processed by Apple. When dictating inside the Qingjian app you can choose Volcengine instead, and the audio goes to that service.
 
 ### Checking for updates
 
@@ -25,17 +26,28 @@ Turn off 自动检查更新 (Check for updates automatically) under 设置 → �
 
 ## What it records on your device
 
-Everything is kept in Qingjian's data folder on your own computer, as text files you can open and read:
+Everything is kept in Qingjian's data folder on your own device, mostly as text files you can open and read:
 
 - **Settings**. The AI service key is stored separately and is readable only by your user account.
 - **Typing habits**: words you've picked, words you've created, which words go together, remembered English words and accepted corrections; see [Typing habits](../personalize/habits.md).
 - **Vocabulary book**: glosses you've seen, with the matching Chinese and example sentences; see [Vocabulary book](../learning/vocabulary.md). You can turn off 记录生词本 (Record to vocabulary book) in 设置 → 生词本 (Settings → Vocabulary book) and clear what's recorded.
 - **Statistics**: hourly character counts, keystrokes and so on — numbers only; see [Statistics](../learning/statistics.md).
 - **Glosses filled in by AI** and AI service usage (numbers only).
-- **Input log** and **runtime logs**: see below.
+- **Clipboard history**: what you copy and paste in the phone keyboard; you can turn off 记录剪贴板 (Record clipboard). On a computer it's recorded only after you turn on Qingjian Clipboard.
+- **Input log** (desktop only) and **runtime logs**: see below.
 - Dictionaries, code tables, themes and schemes you've imported.
 
 For the folder location and what each file contains, see [Data files and logs](../advanced/data-files.md); to delete everything, see [Uninstalling](uninstall.md).
+
+## On iPhone
+
+- **Microphone and speech recognition**: the microphone is on only while you dictate, after you tap the mic key or hold the space bar. It turns off when you finish or cancel, and nothing is recorded in the background. Qingjian doesn't keep recordings.
+- **Allow Full Access**: optional; typing works without it. With it on, the keyboard can read settings you changed in the Qingjian app, use the microphone, connect to the AI service you entered, and paste or save images. Qingjian doesn't upload what you type because of it.
+- **Clipboard**: by default the system clipboard is read only when you tap Paste. What you copy and paste in the keyboard is kept on your phone; you can turn off 记录剪贴板 (Record clipboard). If you turn on 剪贴板验证码 (Clipboard verification codes), the clipboard is read when you enter a text field, to look for a code.
+- **Third-party cloud services**: off by default. Cloud suggestions, translation and extra glosses send the pinyin you're typing, the candidates and the text near the cursor, or the text to translate, straight to the provider you entered. How the provider handles them is governed by its own privacy policy. Nothing from password fields is sent.
+- **Contacts**: off by default. If you turn on 通讯录里的名字 (Names from contacts) and allow access, names, phone numbers and email addresses are saved to a file on your phone for the keyboard to use, and never uploaded. Turning the switch off deletes the file.
+- **Storage and deletion**: typing habits, vocabulary, statistics and clipboard history are kept in Qingjian's own storage on your phone, where other apps can't read them. Under 数据与日志 (Data and logs) you can export a backup or clear learning data. Deleting the app deletes this data too. API keys are stored in the system keychain, so tap 清除密钥 (Clear key) before you delete the app.
+- **TestFlight**: when you test through TestFlight, Apple collects crash and usage information and shares it with us, and we can see the feedback and screenshots you submit there.
 
 ## Contacts on Android
 
