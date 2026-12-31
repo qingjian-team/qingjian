@@ -174,6 +174,22 @@ fn listed_symbols_stay_half_width() {
     assert_eq!(e.punctuate('`'), Some("·"));
 }
 
+// #1460：全角标点下 `/` 与 `\` 都出顿号（与搜狗、微软一致）；切半角原样返回，放进「保持半角」也能留住斜杠。
+#[test]
+fn slash_maps_to_dunhao_only_when_full_width() {
+    let mut e = engine();
+    assert_eq!(e.punctuate('/'), Some("、"));
+    assert_eq!(e.punctuate('\\'), Some("、"));
+
+    e.set_half_width_symbols("/");
+    assert_eq!(e.punctuate('/'), None);
+
+    e.set_half_width_symbols("");
+    e.set_full_width_punctuation(false);
+    assert_eq!(e.punctuate('/'), None);
+    assert_eq!(e.punctuate('\\'), None);
+}
+
 // #1022：关了「数字后的句点保持半角」，数字后直接出句号；数字本身与别的标点不受影响
 #[test]
 fn period_after_digit_follows_the_switch() {
