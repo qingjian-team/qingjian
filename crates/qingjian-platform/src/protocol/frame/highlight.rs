@@ -48,7 +48,6 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::protocol::Frame;
     use serde::Deserialize;
 
