@@ -552,9 +552,8 @@ impl Router {
             && let Some(digit) = codes::digit(event)
             && let Some(index) = self.slot_index(digit)
         {
-            // `[general] english_digit_space`（#1479）：数字选中的是普通英文词时与空格键一致，
-            // 词和恰好一个空格放进同一条提交（放行与上屏分两步会让应用先落数字），Core 只把
-            // 空格记成一次直通。其他 kind（快捷候选、云词占位等）不补。
+            // 数字选中普通英文词时词尾带一个空格（`[general] english_digit_space`，#1479），
+            // 空格记成一次直通，接着选下一个英文词时 Core 不再补词间空格。快捷候选、云词占位等不补。
             let spaced = self.config.english_digit_space
                 && self
                     .layout_candidate(index)

@@ -162,6 +162,7 @@
   - [ ] Emacs 风格候选键：Windows、Linux
   - [ ] Ctrl + . 切换全半角标点：Linux
   - [ ] Ctrl + Shift + F 切换简繁输出：macOS、Linux
+  - [ ] 数字键选英文词后加空格：macOS、Linux
   - [ ] 双拼键位提示：Linux
   - [ ] 拼音行显示声调：Linux
   - [ ] 候选差异字高亮：Linux

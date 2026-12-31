@@ -207,8 +207,7 @@ impl Feature {
             Self::ExtraCandidateNavigation => [Yes, Todo, Todo],
             Self::TogglePunctuation => [Yes, Yes, Todo],
             Self::ToggleTraditional => [Todo, Yes, Todo],
-            // Server 在数字选中英文词的同一条提交里补空格，其他平台没接
-            Self::EnglishDigitSpace => [No, Yes, No],
+            Self::EnglishDigitSpace => [Todo, Yes, Todo],
             // 系统的文本替换只有 macOS 有
             Self::SystemTextReplacements => [Yes, No, No],
             Self::ApiUsage => [Yes, Yes, Yes],

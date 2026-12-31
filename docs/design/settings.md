@@ -142,7 +142,7 @@
 | 连按两次 Shift 切换第三输入法 | 下拉：不启用 / 越南语 | `general.double_shift_input` | 缺省不启用；运行时切换随第三输入法实现接入 | 全部 |
 | 英文模式也给候选 | 开关 | `general.english_candidates` | Tab 或方向键选词，不选时跟直接打字一样 | 全部 |
 | 只在写字的应用里给 | 勾选，挂在上一行下面 | `apps.english_candidates_on` | 浏览器、聊天、文档类应用；名单在配置文件里改 | 全部 |
-| 数字键选英文词后加空格 | 开关，缺省关，挂在「英文模式也给候选」下面 | `general.english_digit_space` | 数字键选中英文词后补一个半角空格，空格键不受影响；关掉「英文模式也给候选」时变灰 | Windows |
+| 数字键选英文词后加空格 | 开关，缺省关，挂在「英文模式也给候选」下面 | `general.english_digit_space` | 数字键选中英文词后补一个半角空格，接着打标点时空格留在标点前；空格键不受影响；关掉「英文模式也给候选」时变灰 | Windows |
 | Shift + 字母 | 分段：交给应用 / 进组句 | `general.shift_letter` | 进组句才能打出「C盘」 | 全部 |
 
 macOS 的切换键是 Caps Lock，由系统决定，所以不显示「切换键」这一行。
