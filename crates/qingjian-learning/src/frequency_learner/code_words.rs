@@ -1,10 +1,9 @@
 //! 按方案隔离的形码用户词，独立于拼音词库保存。
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::Path;
 
-use qingjian_core::storage::write_atomic;
+use qingjian_core::storage::Output;
 use qingjian_dictionary::CodeTable;
 
 use crate::LearningError;
@@ -146,8 +145,17 @@ impl CodeWords {
         }
     }
 
-    pub fn save(&mut self, path: &Path) -> Result<(), LearningError> {
-        write_atomic(path, |file| {
+    /// 复制要落盘的表，标记随即清掉。
+    pub fn take_unsaved(&mut self) -> Self {
+        Self {
+            words: self.words.clone(),
+            tables: BTreeMap::new(),
+            dirty: std::mem::take(&mut self.dirty),
+        }
+    }
+
+    pub fn save(&mut self, path: &Path, out: &mut Output) -> Result<(), LearningError> {
+        out.write(path, |file| {
             writeln!(file, "# 青简形码用户词：方案\\t词\\t编码")?;
             for ((scheme, text), code) in &self.words {
                 writeln!(file, "{scheme}\t{text}\t{code}")?;

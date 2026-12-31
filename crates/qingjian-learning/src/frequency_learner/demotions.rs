@@ -54,14 +54,18 @@ impl FrequencyLearner {
         skipped
     }
 
-    pub(super) fn save_demoted_to(&mut self, path: &Path) -> Result<(), LearningError> {
+    pub(super) fn save_demoted_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
         let mut rows: Vec<(&String, &String, &u32)> = self
             .demoted
             .iter()
             .flat_map(|(input, texts)| texts.iter().map(move |(text, count)| (input, text, count)))
             .collect();
         rows.sort();
-        write_atomic(path, |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简候选降权：输入串\t词\t降了几次")?;
             for (input, text, count) in rows {
                 writeln!(file, "{input}\t{text}\t{count}")?;
@@ -80,7 +84,7 @@ impl FrequencyLearner {
             .collect();
         day_rows.sort();
         let days_path = Self::demoted_days_path(path);
-        write_atomic(&days_path, |file| {
+        out.write(&days_path, |file| {
             writeln!(file, "# 青简候选降权日期：输入串\t词\t天数（unix 天）")?;
             for (input, text, day) in day_rows {
                 writeln!(file, "{input}\t{text}\t{day}")?;

@@ -25,10 +25,6 @@ use qingjian_platform::logs::CompositionTrace;
 use qingjian_platform::protocol::{ClientMessage, ServerMessage, SessionId};
 use qingjian_platform::{LocalModelConfig, ModelFilesStamp, Scheme, SchemeSlot};
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
-
-/// 学习数据落盘间隔（与 macOS 壳一致）；Server 没有定时器，借消息节拍与主循环的 tick 看时间。
-const LEARNING_FLUSH_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Fcitx5 输入上下文分派器；所有 Engine 操作都在 Server 主线程串行执行。
 pub struct Router {
@@ -69,9 +65,6 @@ pub struct Router {
 
     /// 全服务帧号递增，关闭再开不会复用展示身份。
     display_revision: u64,
-
-    /// 最近一次学习落盘的时刻。
-    last_flush: Instant,
 
     /// 本地模型（下载目录与随包根）。
     model_dirs: ModelDirs,
@@ -125,7 +118,6 @@ impl Router {
             pending_selection: None,
             notice: None,
             display_revision: 0,
-            last_flush: Instant::now(),
             model_dirs: ModelDirs::default(),
             applied_model: LocalModelConfig::default(),
             applied_model_stamp: Vec::new(),
@@ -142,14 +134,11 @@ impl Router {
     /// 一条客户端消息；无需答复的通知返回 None。
     pub fn handle(&mut self, message: ClientMessage) -> Option<ServerMessage> {
         let response = self.traced(message);
-        if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
-            self.flush_learning();
-        }
+        self.engine.flush_learning_when_due();
         response
     }
     pub fn flush_learning(&mut self) {
         self.engine.flush_learning();
-        self.last_flush = Instant::now();
     }
     /// 到点了：看配置改没改、接上加载好的模型、推进重排、收释义兜底、到点落盘学习（输入停止后也不能一直不落盘）。
     /// 主循环超时与插件的 `Poll` 都会调。
@@ -162,9 +151,7 @@ impl Router {
         if learned > 0 {
             tracing::info!(learned, "释义兜底写入个人释义表");
         }
-        if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
-            self.flush_learning();
-        }
+        self.engine.flush_learning_when_due();
     }
     pub(super) fn full_width_for(&self, english: bool) -> bool {
         if english {
@@ -181,6 +168,6 @@ impl Drop for Router {
         for session in sessions {
             self.close_session(session);
         }
-        self.flush_learning();
+        self.engine.finish_learning();
     }
 }

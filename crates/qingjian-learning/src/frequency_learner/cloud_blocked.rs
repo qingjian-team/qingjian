@@ -32,8 +32,12 @@ impl FrequencyLearner {
         }
     }
 
-    pub(super) fn save_cloud_blocked_to(&mut self, path: &Path) -> Result<(), LearningError> {
-        write_atomic(path, |file| {
+    pub(super) fn save_cloud_blocked_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
+        out.write(path, |file| {
             writeln!(file, "# 青简云联想屏蔽表：每行一条，后续云联想不再推荐")?;
             for text in &self.cloud_blocked {
                 writeln!(file, "{text}")?;
@@ -48,7 +52,7 @@ impl FrequencyLearner {
             .collect();
         day_rows.sort();
         let days_path = Self::cloud_blocked_days_path(path);
-        write_atomic(&days_path, |file| {
+        out.write(&days_path, |file| {
             writeln!(file, "# 青简云联想屏蔽日期：词句\t天数（unix 天）")?;
             for (text, day) in day_rows {
                 writeln!(file, "{text}\t{day}")?;

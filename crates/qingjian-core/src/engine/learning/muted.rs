@@ -247,6 +247,10 @@ impl Learner for MutedLearner {
         self.inner.flush();
     }
 
+    fn finish(&mut self) {
+        self.inner.finish();
+    }
+
     fn refresh(&mut self) -> bool {
         self.inner.refresh()
     }

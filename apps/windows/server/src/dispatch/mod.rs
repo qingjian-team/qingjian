@@ -22,7 +22,6 @@ mod translate;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 use qingjian_core::candidate::arrows::Focus;
 use qingjian_core::{Engine, Grid, TelexComposer};
@@ -51,9 +50,6 @@ pub use self::schemes::find_bundled_schemes;
 use self::session::SessionInfo;
 pub use self::status::{IndicatorMenu, NoopStatusSink, StatusEvent, StatusSink, StatusView};
 use self::translate::Translation;
-
-/// 学习数据落盘间隔（与 macOS 壳一致）；Server 没有定时器，借消息节拍看时间。
-const LEARNING_FLUSH_INTERVAL: Duration = Duration::from_secs(60);
 
 /// 同一时刻只有一个应用有键盘焦点，所以一个 Engine 持当前组句；焦点切到别的会话时先清掉上一个的残留。
 pub struct Router {
@@ -111,9 +107,6 @@ pub struct Router {
 
     /// 这轮查询里动过高亮：动过就不再拿重排结果换掉候选；注音模式数字键动过之后才选词。
     navigated: bool,
-
-    /// 上次把学习数据落盘的时间。
-    last_flush: Instant,
 
     /// 配置热加载状态；`None` 表示不热加载。
     reload: Option<ConfigReload>,
@@ -221,7 +214,6 @@ impl Router {
             grid: None,
             focus: Focus::default(),
             navigated: false,
-            last_flush: Instant::now(),
             reload: None,
             candidates: Box::new(NoopSink),
             status: Box::new(NoopStatusSink),
@@ -325,14 +317,11 @@ impl Router {
     /// 处理一条消息；`None` 表示不用回话。到点顺带把学习数据落盘。
     pub fn handle(&mut self, message: ClientMessage) -> Option<ServerMessage> {
         let response = self.traced(message);
-        if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
-            self.flush_learning();
-        }
+        self.engine.flush_learning_when_due();
         response
     }
 
     pub fn flush_learning(&mut self) {
         self.engine.flush_learning();
-        self.last_flush = Instant::now();
     }
 }

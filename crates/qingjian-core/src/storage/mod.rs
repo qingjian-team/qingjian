@@ -3,6 +3,10 @@
 //! 输入法进程随时可能被 launchd 杀掉或崩溃；直接 `File::create` 覆盖写，中途断掉就留下半个文件，
 //! 用户攒的词频 / n-gram 整个报废。改名在同一文件系统上是原子的，所以任何时刻磁盘上要么是旧文件、要么是新文件。
 
+mod background;
+
+pub use background::{FileStamp, GuardedFiles, Output, file_stamp};
+
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};

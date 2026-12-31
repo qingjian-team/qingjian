@@ -46,6 +46,13 @@ impl VocabularyTracker for VocabularyBook {
         }
     }
 
+    fn finish(&mut self) {
+        self.collect_saved(true);
+        let background = std::mem::replace(&mut self.background, false);
+        self.flush();
+        self.background = background;
+    }
+
     fn summary(&self, language: Language) -> VocabularySummary {
         self.summary_on(language, today())
     }

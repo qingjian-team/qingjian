@@ -8,6 +8,7 @@ mod habits;
 mod learner_impl;
 #[cfg(test)]
 mod phrase_tests;
+mod saving;
 mod sync;
 mod tables;
 
@@ -19,11 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use decay::{DEFAULT_HALF_LIFE_DAYS, Decay};
 use foldhash::HashMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use qingjian_core::sentence::UserNgram;
-use qingjian_core::storage::{read_text_lossy, write_atomic};
+use qingjian_core::storage::{Output, read_text_lossy};
 #[cfg(test)]
 use qingjian_core::{Candidate, Learner, sentence::Context};
 use qingjian_dictionary::{Dictionary, WordList};
@@ -168,6 +168,12 @@ pub struct FrequencyLearner {
 
     /// 上次与磁盘同步时各张表的文件戳与键指纹：用于多进程（输入法 + 设置）无覆盖合并。
     sync: sync::SyncState,
+
+    /// 写文件放到后台线程（见 [`Self::save_in_background`]）。
+    background: bool,
+
+    /// 正在后台写的那一批。
+    saving: Option<saving::Saving>,
 }
 
 impl Default for FrequencyLearner {
@@ -199,6 +205,8 @@ impl Default for FrequencyLearner {
             cloud_blocked_days: HashMap::default(),
             cloud_blocked_dirty: false,
             sync: sync::SyncState::default(),
+            background: false,
+            saving: None,
         }
     }
 }
@@ -291,7 +299,7 @@ impl FrequencyLearner {
             learner.load_days(&source);
         }
         let words_path = Self::words_path(&path);
-        let code_words_path = path.with_file_name("user-code-words.tsv");
+        let code_words_path = Self::code_words_path(&path);
         if let Some(source) = read_text_lossy(&code_words_path)? {
             note_skipped(&code_words_path, learner.code_words.load(&source));
         }
@@ -358,7 +366,7 @@ impl FrequencyLearner {
             frequency_path.to_path_buf(),
             Self::days_path(frequency_path),
             Self::words_path(frequency_path),
-            frequency_path.with_file_name("user-code-words.tsv"),
+            Self::code_words_path(frequency_path),
             Self::ngram_path(frequency_path),
             Self::choices_path(frequency_path),
             Self::english_path(frequency_path),
@@ -377,6 +385,10 @@ impl FrequencyLearner {
         frequency_path.with_file_name(USER_DAYS_FILE)
     }
 
+    fn code_words_path(frequency_path: &Path) -> PathBuf {
+        frequency_path.with_file_name("user-code-words.tsv")
+    }
+
     pub fn len(&self) -> usize {
         self.counts.len()
     }
@@ -386,6 +398,10 @@ impl FrequencyLearner {
     }
 
     pub fn save_to(&mut self, path: impl AsRef<Path>) -> Result<(), LearningError> {
+        self.save_counts_to(path.as_ref(), &mut Output::Disk)
+    }
+
+    fn save_counts_to(&mut self, path: &Path, out: &mut Output) -> Result<(), LearningError> {
         let now = self.today.get();
         let half_life = self.half_life_days;
         // 衰减只影响排序权重，记录不清；真要清等冷了一年（`COLD_DAYS`），文件与内存一起
@@ -397,20 +413,20 @@ impl FrequencyLearner {
                 .cmp(&a.1.effective(now, half_life))
                 .then_with(|| a.0.cmp(b.0))
         });
-        write_atomic(path.as_ref(), |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简用户词频：词\\t选择次数")?;
             for (text, entry) in rows {
                 writeln!(file, "{text}\t{}", entry.count)?;
             }
             Ok(())
         })?;
-        let days_path = Self::days_path(path.as_ref());
+        let days_path = Self::days_path(path);
         let days: Vec<(&String, u64)> = self
             .counts
             .iter()
             .map(|(text, e)| (text, e.last_used))
             .collect();
-        write_atomic(&days_path, |file| {
+        out.write(&days_path, |file| {
             writeln!(file, "# 青简用户词频最近使用日：词\\t天数（unix 天）")?;
             for (text, day) in days {
                 writeln!(file, "{text}\t{day}")?;
@@ -423,7 +439,8 @@ impl FrequencyLearner {
 
     /// 有没有还没落盘的学习数据（任何一张表）。
     pub fn has_unsaved(&self) -> bool {
-        self.dirty
+        self.saving.is_some()
+            || self.dirty
             || self.code_words.dirty
             || self.words_dirty
             || self.english_dirty

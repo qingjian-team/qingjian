@@ -9,17 +9,17 @@
 
 mod state;
 
-pub(super) use state::SyncState;
+pub(super) use state::{SyncState, TableSync};
 
 use std::path::Path;
 
 use foldhash::HashMap;
 use qingjian_core::sentence::{UserNgram, merge_synced_count};
-use qingjian_core::storage::read_text_lossy;
+use qingjian_core::storage::{FileStamp, read_text_lossy};
 
 use super::decay::{self, Decay};
 use super::{FrequencyLearner, MAX_DEMOTION, data_lines, parse_counted_pair};
-use state::{FileStamp, TableSync, file_stamp_or, fp1, fp2, fp3, vanished};
+use state::{file_stamp_or, fp1, fp2, fp3, vanished};
 
 impl FrequencyLearner {
     /// 检查磁盘文件是否被外部进程修改；若有改动，合并进内存并返回 `true`。
@@ -27,6 +27,10 @@ impl FrequencyLearner {
         let Some(path) = self.path.clone() else {
             return false;
         };
+        // 后台那一批还没写完时基线是旧的，等写完再比
+        if !self.collect_saved() {
+            return false;
+        }
         let mut changed = false;
 
         let now = file_stamp_or(&path, self.sync.counts.main_stamp);
@@ -48,7 +52,7 @@ impl FrequencyLearner {
             changed |= self.sync_words(&table, now);
         }
 
-        let table = path.with_file_name("user-code-words.tsv");
+        let table = Self::code_words_path(&path);
         let now = file_stamp_or(&table, self.sync.code_words.main_stamp);
         if vanished(self.sync.code_words.main_stamp, now) {
             self.code_words.clear();

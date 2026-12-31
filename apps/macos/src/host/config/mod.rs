@@ -380,8 +380,6 @@ impl Host {
     }
 
     /// 激活期间的定时器每秒调一次：看配置文件与主题目录，再看学习数据要不要落盘。
-    /// 学习数据每 [`LEARNING_FLUSH_INTERVAL`] 落一次盘，进程被 launchd 杀掉时最多丢这么久；
-    /// 没有新数据时 flush 是空操作（各表按 dirty 位判断），不会每分钟碰一次磁盘。
     pub fn tick(&mut self) {
         self.reload_config_if_changed();
         // 用户主题目录里的 theme.json 改了就重读，当前主题当场换上（边改主题边看效果）
@@ -397,10 +395,7 @@ impl Host {
         if learned > 0 {
             tracing::info!(learned, "gloss fallback wrote personal glossary entries");
         }
-        if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
-            self.engine.flush_learning();
-            self.last_flush = std::time::Instant::now();
-        }
+        self.engine.flush_learning_when_due();
         if let Some(updates) = &self.updates {
             updates.poll(&self.settings.config().update);
         }
