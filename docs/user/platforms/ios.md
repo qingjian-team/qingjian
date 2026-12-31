@@ -10,7 +10,7 @@ description: 青简 iPhone 版（测试版）：通过 TestFlight 安装、添�
 ## 安装
 
 1. 在 App Store 安装苹果的 TestFlight。
-2. 在 iPhone 上打开青简的 TestFlight 邀请链接，点「接受」，再点「安装」。
+2. 在 iPhone 上打开青简的 [TestFlight 邀请链接](https://testflight.apple.com/join/kpEaD2ZC)，点「接受」，再点「安装」。链接提示「不接受任何新测试员」时，新版本仍在等苹果审核，过一两天再试。
 
 新的测试版本在 TestFlight 里更新，输入习惯与设置会保留。
 
