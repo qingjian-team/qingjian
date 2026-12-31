@@ -1,3 +1,4 @@
+#if DEBUG
 import CoreGraphics
 import Foundation
 import QuartzCore
@@ -441,3 +442,4 @@ enum M1BenchRunner {
         fflush(stdout)
     }
 }
+#endif

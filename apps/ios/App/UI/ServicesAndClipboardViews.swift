@@ -442,46 +442,17 @@ struct VoiceSettingsSwiftUIView: View {
     @State private var apiKey = SecretStore.voiceApiKey
     @State private var testing = false
     @State private var testStatus: String?
-    @State private var relayArmed = VoiceRelayHost.shared.isArmed
-    @State private var relayRemainingSec = VoiceRelayIPC.relayRemainingSeconds()
-    @State private var relayError: String?
-    @State private var showingVoiceTestSheet = false
+    @State private var showingVoiceSheet = false
 
     var body: some View {
         let _ = store.revision
         Form {
             Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("免跳转连续语音")
-                        Text(relayArmed
-                             ? "已开启 · 剩余约 \(max(1, (relayRemainingSec + 59) / 60)) 分钟，可直接在键盘内说话"
-                             : "开启后 5 分钟内可直接在键盘里点麦克风或长按空格说话，无需切回青简")
-                            .font(.caption)
-                            .foregroundStyle(relayArmed ? AppTheme.brand : AppTheme.secondaryText)
-                    }
-                    Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { relayArmed },
-                        set: { on in
-                            if on {
-                                VoiceRelayHost.shared.armBackgroundRelay { ok, err in
-                                    relayArmed = ok
-                                    relayRemainingSec = VoiceRelayIPC.relayRemainingSeconds()
-                                    relayError = err
-                                }
-                            } else {
-                                VoiceRelayHost.shared.disarmBackgroundRelay()
-                                relayArmed = false
-                                relayRemainingSec = 0
-                                relayError = nil
-                            }
-                        }
-                    ))
-                    .labelsHidden()
+                Button("开始说话") {
+                    showingVoiceSheet = true
                 }
             } footer: {
-                Text(relayError ?? "首次在其他应用里点麦克风也会自动激活此模式；5 分钟无语音会自动关闭以省电，也可随时手动关闭。")
+                Text("iOS 不让键盘使用麦克风，语音要在这里说。识别结果会复制到剪贴板；3 分钟内回到其他应用切出青简键盘，会自动上屏。")
             }
 
             Section {
@@ -549,23 +520,11 @@ struct VoiceSettingsSwiftUIView: View {
                     Text(testStatus ?? "密钥加密存在 iOS Keychain 共享组，不写日志。")
                 }
             }
-
-            Section {
-                Button("立即试录一段语音") {
-                    showingVoiceTestSheet = true
-                }
-            } footer: {
-                Text("受 iOS 键盘扩展沙盒限制，在第三方 App 点麦克风会跳转青简完成录音转写，返回原 App 时自动上屏。")
-            }
         }
         .navigationTitle("语音识别")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showingVoiceTestSheet) {
+        .sheet(isPresented: $showingVoiceSheet) {
             VoiceSheetRepresentable(onCommitInline: nil)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: VoiceRelayHost.statusChangedNotification)) { _ in
-            relayArmed = VoiceRelayHost.shared.isArmed
-            relayRemainingSec = VoiceRelayIPC.relayRemainingSeconds()
         }
     }
 

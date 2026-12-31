@@ -313,9 +313,6 @@ extension HomeViewController {
         kb.configure(needsGlobeKey: false)
 
         // 4A: 空格长按 QJ_HAPTIC_HOLD + UTF-16 跨 Emoji 移动光标（步距 14pt，左滑 28pt 退 2 字跨越 B 与 😀）
-        // 临时关闭「长按空格说话」以测试纯空格移光标路径，测完立即恢复
-        let prevVoiceHold = SharedStore.voiceHoldSpace
-        SharedStore.voiceHoldSpace = false
         kb.configure(needsGlobeKey: false)
         textView.text = "A😀B"
         textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
@@ -340,7 +337,6 @@ extension HomeViewController {
         } else {
             check("4A_space_hold_haptic_and_utf16_emoji_cursor", false, "space node not found")
         }
-        SharedStore.voiceHoldSpace = prevVoiceHold
         kb.configure(needsGlobeKey: false)
 
         // 4A2: 剪贴板验证码识别 FFI + 胶囊 UI + 同步霓虹灯烟雾测试

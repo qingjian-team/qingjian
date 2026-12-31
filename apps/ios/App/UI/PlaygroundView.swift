@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 
+#if DEBUG
 /// 内置键盘试打区（复用既有 `HomeViewController` 的完整 `UITextView` 委托、内嵌 Rust 自绘键盘与 Debug 遥测）。
 struct PlaygroundView: View {
     var body: some View {
@@ -18,8 +19,9 @@ private struct PlaygroundRepresentable: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: HomeViewController, context: Context) {}
 }
+#endif
 
-/// 包装宿主语音识别面板，供 SwiftUI `.sheet` 与 `qingjian://voice` 直接拉起。
+/// 包装宿主语音识别面板，供 SwiftUI `.sheet` 拉起。
 struct VoiceSheetRepresentable: UIViewControllerRepresentable {
     let onCommitInline: ((String) -> Void)?
 

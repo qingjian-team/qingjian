@@ -2,13 +2,12 @@ import UIKit
 
 /// 宿主 App 语音识别交互面板（竹青径向光晕 + 24 根动态波形 + 撤回/话筒/完成三圆钮）。
 ///
-/// 从外部 App 经 `qingjian://voice` 跳转而来时，同时自动激活 `VoiceRelayHost` 后台音频待命（5 分钟）：
-/// 用户既可以直接在这里说完返回上屏，也可以直接切回原来的应用，在键盘里拉起 Rust 全自绘语音面板无缝说话。
+/// 说完把结果存进 App Group，用户回到其他应用切出青简键盘时上屏。
 final class VoiceSheetViewController: UIViewController {
     var onCommitInline: ((String) -> Void)?
 
     private let manager = VoiceInputManager()
-    private let relayBadgeLabel = UILabel()
+    private let engineLabel = UILabel()
     private let transcriptView = UITextView()
     private let waveView = VoiceWaveBarsView()
     private let hintLabel = UILabel()
@@ -41,18 +40,8 @@ final class VoiceSheetViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // 从系统键盘跳回宿主时，顺带激活后台音频待命，后续返回原应用可直接在键盘里用 Rust 语音面板
-        if onCommitInline == nil {
-            VoiceRelayHost.shared.armBackgroundRelay { [weak self] armed, _ in
-                self?.relayBadgeLabel.text = armed
-                    ? "后台语音已待命（5 分钟）· 返回原应用可直接在键盘内说话"
-                    : "当前引擎：\(self?.providerDisplayName() ?? "系统语音")"
-            }
-        } else {
-            relayBadgeLabel.text = "当前引擎：\(providerDisplayName())"
-        }
+        engineLabel.text = "当前引擎：\(providerDisplayName())"
         if manager.state == .idle {
-            manager.keepAudioSessionActive = (onCommitInline == nil)
             manager.start()
         }
     }
@@ -79,11 +68,10 @@ final class VoiceSheetViewController: UIViewController {
         glowLayer.endPoint = CGPoint(x: 1.1, y: 1.15)
         view.layer.insertSublayer(glowLayer, at: 0)
 
-        relayBadgeLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        relayBadgeLabel.textColor = brand
-        relayBadgeLabel.textAlignment = .center
-        relayBadgeLabel.numberOfLines = 2
-        relayBadgeLabel.text = "正在激活麦克风与后台语音协同…"
+        engineLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        engineLabel.textColor = brand
+        engineLabel.textAlignment = .center
+        engineLabel.numberOfLines = 2
 
         transcriptView.font = .systemFont(ofSize: 19)
         transcriptView.backgroundColor = .secondarySystemGroupedBackground
@@ -120,17 +108,17 @@ final class VoiceSheetViewController: UIViewController {
         controlsRow.distribution = .equalCentering
         controlsRow.spacing = 24
 
-        for v in [relayBadgeLabel, transcriptView, waveView, hintLabel, controlsRow] {
+        for v in [engineLabel, transcriptView, waveView, hintLabel, controlsRow] {
             v.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(v)
         }
 
         NSLayoutConstraint.activate([
-            relayBadgeLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            relayBadgeLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            relayBadgeLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            engineLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
+            engineLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            engineLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
 
-            transcriptView.topAnchor.constraint(equalTo: relayBadgeLabel.bottomAnchor, constant: 12),
+            transcriptView.topAnchor.constraint(equalTo: engineLabel.bottomAnchor, constant: 12),
             transcriptView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             transcriptView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             transcriptView.heightAnchor.constraint(greaterThanOrEqualToConstant: 150),
@@ -212,7 +200,7 @@ final class VoiceSheetViewController: UIViewController {
         }
         SharedStore.savePendingVoiceText(text)
         UIPasteboard.general.string = text
-        hintLabel.text = "已就绪！点击左上角返回原应用，键盘将自动上屏"
+        hintLabel.text = "已复制。回到原来的应用，切出青简键盘会自动上屏"
     }
 
     @objc private func didTapMicToggle() {

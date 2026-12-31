@@ -1,3 +1,4 @@
+#if DEBUG
 // 试打区里内嵌键盘的回调：上屏、组句、删除、光标、语音与面板跳转。
 
 import AVFoundation
@@ -432,3 +433,4 @@ extension HomeViewController {
         )
     }
 }
+#endif

@@ -11,6 +11,7 @@
 
 1. 改版本号，把 `-dev` 去掉：`apps/macos/Cargo.toml`（Info.plist 与 pkg 文件名从这里取）、`apps/windows/{server,tsf,settings}/Cargo.toml`（三个一起改，打包读 `server`）、
    `apps/linux/server/Cargo.toml`、`apps/android/core/Cargo.toml`（APK 的 versionName 与 versionCode 从这里算），
+   iOS 是 `apps/ios/QingjianIOS.xcodeproj/project.pbxproj` 里的 `MARKETING_VERSION`（两处，不带 `-dev`），
    还有三平台共用的设置程序 `apps/settings/Cargo.toml`（关于页、手动检查更新、系统信息读它自己的版本，带 `-dev` 就当本地开发版不检查更新；门禁会查它），
    然后 `cargo update --workspace --offline` 同步 `Cargo.lock`。改完 `git grep -n '^version = "' apps/*/Cargo.toml apps/*/*/Cargo.toml` 核一遍。
    **发版之间版本号一直带 `-dev`**（Rust nightly / Firefox Nightly 那套）：Cargo.toml 写 `0.1.5-dev`，打包脚本再接上 git 短哈希，

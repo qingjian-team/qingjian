@@ -2,7 +2,7 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// 宿主 App 导航路由（支持搜索跳转与 `qingjian://` 深度链接）。
+/// 宿主 App 导航路由（支持搜索跳转）。
 enum AppRoute: Hashable {
     case vocabulary
     case stats
@@ -17,7 +17,9 @@ enum AppRoute: Hashable {
     case voice
     case data
     case about
+    #if DEBUG
     case playground
+    #endif
 }
 
 /// 全局设置搜索条目。
@@ -29,7 +31,7 @@ struct SearchItem: Identifiable, Hashable {
     let pageTitle: String
 }
 
-/// 全局响应式状态容器：同步 `SharedStore`、`SecretStore`、系统键盘启用状态与 Rust 统计摘要。
+/// 全局响应式状态容器：同步 `SharedStore`、`SecretStore`、键盘启用状态与 Rust 统计摘要。
 @MainActor
 final class AppStore: ObservableObject {
     static let shared = AppStore()
@@ -37,7 +39,6 @@ final class AppStore: ObservableObject {
     @Published var revision: Int = 0
     @Published var navigationPath = NavigationPath()
     @Published var highlightedSettingTitle: String?
-    @Published var showingVoiceSheet = false
 
     // 实时摘要（进入前台与改设置后刷新）
     @Published var isKeyboardEnabled: Bool = false
@@ -89,8 +90,8 @@ final class AppStore: ObservableObject {
     }
 
     func refreshSummary() {
-        isKeyboardEnabled = SharedStore.isKeyboardEnabledInSystem
         hasFullAccess = SharedStore.extensionFullAccessGranted
+        isKeyboardEnabled = hasFullAccess || SharedStore.keyboardSetupConfirmed
         ContactsSyncBridge.refreshSilentlyIfEnabled()
 
         guard let dataDir = SharedStore.bundledDataDirectory()?.path,
@@ -136,6 +137,12 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// 用户自己确认键盘已经添加好：没开完全访问时键盘写不了共享数据，App 无从得知。
+    func confirmKeyboardSetup() {
+        SharedStore.keyboardSetupConfirmed = true
+        refreshSummary()
+    }
+
     func openSystemSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
@@ -145,25 +152,6 @@ final class AppStore: ObservableObject {
         highlightedSettingTitle = highlight
         navigationPath = NavigationPath()
         navigationPath.append(route)
-    }
-
-    func handleDeepLink(_ url: URL) {
-        guard url.scheme == "qingjian" else { return }
-        let route = (url.host ?? url.path).trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-        switch route {
-        case "voice":
-            showingVoiceSheet = true
-        case "cloud", "translate":
-            navigate(to: .cloud)
-        case "sync":
-            navigate(to: .clipboardSync)
-        case "settings":
-            navigationPath = NavigationPath()
-        case "dictionaries":
-            navigate(to: .dictionaries)
-        default:
-            break
-        }
     }
 
     // MARK: - 全局搜索索引
@@ -199,7 +187,6 @@ final class AppStore: ObservableObject {
         SearchItem(title: "长按出大写", note: "长按字母键默认选中大写字母", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "上划删除键清空", note: "删除键上滑清空当前组句或光标前文本并可撤销", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "空格滑动移动光标", note: "在空格键左右滑动精细移动输入光标", route: .keyboard, pageTitle: "键盘"),
-        SearchItem(title: "长按空格说话", note: "按住空格键启动语音输入", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "换语言时保留中文", note: "切到日语等配对语言时保留中文快捷切回", route: .keyboard, pageTitle: "键盘"),
         // 外观
         SearchItem(title: "深浅色外观", note: "跟随系统、浅色、深色，键盘与本 App 同步生效", route: .appearance, pageTitle: "外观"),

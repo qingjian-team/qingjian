@@ -20,12 +20,6 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
     var suppressingCompletions = false
     var lastLoggedFootprintMB: Double = 0.0
     var lastLogTime: CFTimeInterval = 0.0
-    var voiceSessionId: String?
-    var voicePollTimer: Timer?
-    var voiceAfterAct: Bool = false
-    var voiceAfterHide: Bool = false
-    var voiceLastSeq: UInt64 = 0
-    var voiceLastPartial: String = ""
     var neonDarwinRegistered: Bool = false
     var lastSyncNeonSeq: UInt64 = 0
     var otpCheckGeneration: UInt64 = 0
@@ -105,7 +99,6 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         DiagnosticsLog.info(String(format: "appex viewWillDisappear fp=%.2fMB", MemoryProbe.physFootprintMB()))
         otpCheckGeneration &+= 1
         unregisterSyncNeonObserver()
-        stopInKeyboardVoice(sendCancel: true, clearMarked: true)
         beforeBackspaceSnapshot = nil
         if keyboardView.delegate === self {
             keyboardView.suspendSession()
@@ -286,70 +279,6 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         keyboardView.setReturnLabel(label)
     }
 
-    /// 尝试跳转宿主 App（优先 `UIWindowScene.open(_:options:completionHandler:)`，失败再回退 `UIApplication.open` 与 `extensionContext?.open`，并记诊断日志）。
-    func openHostApp(path: String, featureName: String) {
-        guard hasFullAccess else {
-            keyboardView.showBanner("请到 系统设置 → 键盘 → 青简 开启「允许完全访问」以使用\(featureName)")
-            return
-        }
-        guard let url = URL(string: "qingjian://\(path)") else { return }
-
-        var chain: [String] = []
-        var foundScene: UIScene? = view.window?.windowScene
-        var foundApp: UIApplication?
-        var responder: UIResponder? = self
-        while let current = responder {
-            chain.append(String(describing: type(of: current)))
-            if foundScene == nil, let scene = current as? UIScene {
-                foundScene = scene
-            }
-            if foundApp == nil, let app = current as? UIApplication {
-                foundApp = app
-            }
-            responder = current.next
-        }
-        DiagnosticsLog.info("openHostApp url=\(url.absoluteString) scene=\(foundScene != nil) app=\(foundApp != nil) chain=\(chain.joined(separator: "->"))")
-
-        let tryFallbackApp: () -> Void = { [weak self] in
-            if let app = foundApp {
-                app.open(url, options: [:]) { success in
-                    DiagnosticsLog.info("openHostApp UIApplication.open success=\(success)")
-                    if !success {
-                        self?.extensionContext?.open(url) { extOk in
-                            DiagnosticsLog.info("openHostApp extensionContext.open success=\(extOk)")
-                            if !extOk {
-                                DispatchQueue.main.async {
-                                    self?.keyboardView.showBanner("无法自动跳转青简，请手动切换回「青简」App 打开\(featureName)")
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                self?.extensionContext?.open(url) { extOk in
-                    DiagnosticsLog.info("openHostApp extensionContext.open (no app) success=\(extOk)")
-                    if !extOk {
-                        DispatchQueue.main.async {
-                            self?.keyboardView.showBanner("无法自动跳转青简，请手动切换回「青简」App 打开\(featureName)")
-                        }
-                    }
-                }
-            }
-        }
-
-        if let scene = foundScene {
-            scene.open(url, options: nil) { success in
-                DiagnosticsLog.info("openHostApp UIScene.open success=\(success)")
-                if !success {
-                    DispatchQueue.main.async {
-                        tryFallbackApp()
-                    }
-                }
-            }
-        } else {
-            tryFallbackApp()
-        }
-    }
 
     /// 按 Swift `Character` 步数换算为 `UITextDocumentProxy.adjustTextPosition` 所需的 UTF-16 code unit 偏移（正确跨越 Emoji / 代理对）。
     func moveByCharacters(_ delta: Int) {
