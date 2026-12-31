@@ -44,3 +44,6 @@ mod pairing_tests;
 
 #[cfg(test)]
 mod traditional_tests;
+
+#[cfg(test)]
+mod english_digit_space_tests;

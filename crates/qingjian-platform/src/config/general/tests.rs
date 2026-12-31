@@ -279,3 +279,11 @@ fn ui_language_defaults_to_simplified_chinese_and_system_follows_the_system() {
     let general: GeneralConfig = toml::from_str("ui_language = \"vi\"\n").unwrap();
     assert_eq!(general.ui_locale(), "vi");
 }
+
+/// 英文模式数字选词补空格缺省关（#1479）：老配置文件不写这一项时数字选词不带空格。
+#[test]
+fn english_digit_space_defaults_off() {
+    assert!(!GeneralConfig::default().english_digit_space);
+    let general: GeneralConfig = toml::from_str("english_digit_space = true\n").unwrap();
+    assert!(general.english_digit_space);
+}

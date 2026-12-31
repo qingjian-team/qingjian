@@ -286,6 +286,17 @@ fn english_mode_children(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
             .below(only)
             .build(ui, theme)?,
     );
+    if Feature::EnglishDigitSpace.here() {
+        rows.push(toggle_info(
+            ui,
+            page,
+            tr("language.english_digit_space"),
+            Some(tr("language.english_digit_space_info")),
+            ("general", "english_digit_space"),
+            general.english_digit_space,
+            !general.english_candidates,
+        )?);
+    }
     Ok(rows)
 }
 

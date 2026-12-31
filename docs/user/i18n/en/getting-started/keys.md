@@ -95,6 +95,7 @@ Details in [Translating in the symbol panel](../cloud/question-and-translate.md#
 |---|---|
 | Pick the highlighted candidate | `Space`, `Tab` |
 | Pick candidate N (if this page has no candidate N, the digit is appended to what you typed, e.g. `gpt6`; with 10 candidates per page, `0` is the 10th) | Number keys |
+| Add a space after picking an English word with a number key (Settings → Input Method Switching, off by default; `Space` keeps its space) | Windows: number keys |
 | Move the highlight / page | `↑` / `↓`, paging keys |
 | Output the letters as typed | `Enter`, punctuation |
 

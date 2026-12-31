@@ -552,7 +552,18 @@ impl Router {
             && let Some(digit) = codes::digit(event)
             && let Some(index) = self.slot_index(digit)
         {
-            return Effect::Changed(self.commit_index(index));
+            // 数字选中普通英文词时词尾带一个空格（`[general] english_digit_space`，#1479），
+            // 空格记成一次直通，接着选下一个英文词时 Core 不再补词间空格。快捷候选、云词占位等不补。
+            let spaced = self.config.english_digit_space
+                && self
+                    .layout_candidate(index)
+                    .is_some_and(|candidate| candidate.kind == CandidateKind::English);
+            let committed = self.commit_index(index);
+            if spaced && let Some(text) = committed.as_deref().filter(|text| !text.is_empty()) {
+                self.engine.note_passthrough(' ');
+                return Effect::Changed(Some(format!("{text} ")));
+            }
+            return Effect::Changed(committed);
         }
         // 翻页键要排在连字符前面，否则 `-` 永远翻不回上一页；翻不动时 `-` 照旧是单词里的连字符（`well-known`）
         if composing

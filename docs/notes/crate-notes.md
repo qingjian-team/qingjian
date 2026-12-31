@@ -138,6 +138,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   一到十的 ①～⑩ 不走符号表：只在整段是一个打完的音节时插在第 `FIRST_SINGLE_CHAR_BY` 位（`ranking::insert_circled_number`），数字的读音太常打，不能紧跟在字后面。
 - 中西文自动空格（`[general] auto_space`，缺省关）：上文取最近一条没退格的上屏末字，还没上屏过时用组句首键读到的应用前文，不知道上文就不补；
   上屏译词与连续选英文词的词间空格不看这个开关。
+- Windows 英文模式数字选词补空格（`[general] english_digit_space`，缺省关）：数字选中普通英文词时，Server 在同一条提交里附一个半角空格并按空格直通记录；`Space`、`Tab`、符号、直输数字与中文模式不走这条。设置入口在「输入法切换」。
 
 **符号面板**（`panel/`）
 

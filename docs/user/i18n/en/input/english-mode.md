@@ -63,6 +63,7 @@ In English mode, the candidate window offers English word completions and spelli
 Letters are lowercase by default; hold `Shift` for capitals.
 
 - Picking works as in Chinese mode: `Space` picks the highlighted candidate (and the space is still typed after the word), a number key picks candidate N on this page (if there's no candidate N, the digit joins the word, as in `foo1`), paging keys page, `↑` / `↓` move the highlight, and `Tab` also picks the highlighted item.
+- On Windows, turn on 数字键选英文词后加空格 (Add a space after picking English words with digits) under 设置 → 输入法切换 (Settings → Input Method Switching); it is off by default. With it on, an English word picked with a number key is followed by a half-width space, which stays there if you type punctuation next. `Space` keeps typing a space after the word and ignores this setting.
 - **`Enter` and punctuation commit the letters exactly as typed**: words that aren't in the word list, like `kubectl`, come out as typed when you press `Enter`; with no candidates, `Space` also commits as typed.
 - For words with digits (`mp3`, `utf8`), press `Enter` to output the letters, then type the digits; with no candidates, digits simply follow the letters.
 - Punctuation is always half-width on macOS; on Windows and Linux it's half-width by default and can be made full-width, see [Punctuation, symbols and emoji](punctuation.md).
