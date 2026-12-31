@@ -2,7 +2,8 @@
 
 use taffy::{Dimension, FlexDirection, Size, Style};
 
-use super::{Edit, FieldActions, TextEdit, TextField, tokens};
+use super::{Edit, FieldActions, TextEdit, TextField, selection_fill, tokens};
+use crate::color::Color;
 use crate::fonts::FontLibrary;
 use crate::scene::Visual;
 use crate::text::TextPainter;
@@ -295,4 +296,76 @@ fn dragging_selects_part_of_the_text() {
         edit.apply(&message);
     }
     assert_eq!(edit.selection(), 1..8, "松手后选区应当保留");
+}
+
+fn shade_onto(color: Color, background: Color) -> Color {
+    let alpha = f32::from(color.a) / 255.0;
+    let mix = |foreground: u8, behind: u8| {
+        (f32::from(foreground) * alpha + f32::from(behind) * (1.0 - alpha)).round() as u8
+    };
+    Color::rgb(
+        mix(color.r, background.r),
+        mix(color.g, background.g),
+        mix(color.b, background.b),
+    )
+}
+
+fn luminance(color: Color) -> f32 {
+    let linear = |channel: u8| {
+        let value = f32::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
+fn contrast(a: Color, b: Color) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn selection_highlight_is_visible_on_every_theme() {
+    use crate::Accent;
+    let themes = [
+        (
+            "fluent light",
+            WidgetTheme::fluent(WidgetColors::fluent(false, Accent::FLUENT_BLUE), 1.0),
+        ),
+        (
+            "fluent dark",
+            WidgetTheme::fluent(WidgetColors::fluent(true, Accent::FLUENT_BLUE), 1.0),
+        ),
+        (
+            "mac light",
+            WidgetTheme::mac(WidgetColors::mac(false, Color::rgb(0, 122, 255)), 1.0),
+        ),
+        (
+            "mac dark",
+            WidgetTheme::mac(WidgetColors::mac(true, Color::rgb(0, 122, 255)), 1.0),
+        ),
+        ("plain", WidgetTheme::new(WidgetColors::LIGHT, 1.0)),
+    ];
+    for (name, theme) in themes {
+        let colors = &theme.colors;
+        let base = if name == "mac dark" {
+            shade_onto(colors.surface, WidgetColors::mac_backdrop(true))
+        } else {
+            colors.surface
+        };
+        let fill = selection_fill(colors);
+        assert_eq!(
+            (fill.r, fill.g, fill.b, fill.a),
+            (colors.accent.r, colors.accent.g, colors.accent.b, 128),
+            "{name}: 选区应当用强调色的可见底"
+        );
+        let ratio = contrast(shade_onto(fill, base), base);
+        assert!(
+            ratio >= 1.7,
+            "{name}: 选区与输入框底色对比度只有 {ratio:.2}"
+        );
+    }
 }

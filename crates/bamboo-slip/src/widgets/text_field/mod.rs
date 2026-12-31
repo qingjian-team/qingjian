@@ -20,6 +20,7 @@ use taffy::{
     Rect, Size, Style,
 };
 
+use super::WidgetColors;
 use super::WidgetTheme;
 use super::parts::{DISABLED_OPACITY, centered, over, padding, row, size, solid};
 use crate::animation::Easing;
@@ -38,6 +39,19 @@ const MULTILINE_PADDING: f32 = 6.0;
 
 /// 多行框里一段连着的 ASCII 最多几个字符一个折行单位：网址这类没有空格的长串也能折开。
 const MAX_WORD: usize = 16;
+
+/// 文字选区底色的不透明度。控件的 `selected` 是整行选中的淡底，文字选区用看不出来，改压强调色的半透明底。
+const SELECTION_ALPHA: u8 = 128;
+
+/// 文字选区的底：强调色半透明，浅色与深色主题下都能看清。
+pub(super) fn selection_fill(colors: &WidgetColors) -> Color {
+    Color::rgba(
+        colors.accent.r,
+        colors.accent.g,
+        colors.accent.b,
+        SELECTION_ALPHA,
+    )
+}
 
 /// 右键时按指针位置给使用方的菜单消息。
 type ContextMenu<M> = Box<dyn Fn((f32, f32)) -> M>;
@@ -560,7 +574,7 @@ impl<'a, M: Clone + 'static> TextField<'a, M> {
             style: self.style(theme, colors.text),
             placeholder_style: self.style(theme, colors.secondary),
             caret_bar: (theme.px(1.5), theme.px(16.0), caret_color),
-            selection_paint: solid(Some(colors.selected), None, theme.px(2.0)),
+            selection_paint: solid(Some(selection_fill(colors)), None, theme.px(2.0)),
         }
         .build(ui.scene())?;
         for target in flow.targets {
