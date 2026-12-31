@@ -8,7 +8,7 @@ pub use pairs::{PairEdit, Pairs};
 
 /// 这个半角字符是不是会转成全角标点的一员（`,` `.` `?` `!` 引号、括号这些）。
 /// 壳用它分流组句中的标点：会转的先把高亮候选上屏再补标点（`nihao,` 一气打完「你好，」），
-/// 其余（`-` `/` `@`）仍进英文直输段。数字后的 `.` 保持半角是 [`Punctuation::convert`] 的状态决定的，
+/// 其余（`-` `@`）仍进英文直输段。数字后的 `.` 保持半角是 [`Punctuation::convert`] 的状态决定的，
 /// 这里照算「会转」，上屏候选后交给它判断即可。
 pub fn converts(c: char) -> bool {
     matches!(
@@ -27,6 +27,7 @@ pub fn converts(c: char) -> bool {
             | '<'
             | '>'
             | '\\'
+            | '/'
             | '^'
             | '_'
             | '$'
@@ -78,7 +79,8 @@ impl Punctuation {
             '}' => "」",
             '<' => "《",
             '>' => "》",
-            '\\' => "、",
+            // 与搜狗、微软一致：全角下 `/` 与 `\` 都出顿号；半角时壳不走转换，原样出斜杠。
+            '/' | '\\' => "、",
             '^' => "……",
             '_' => "——",
             '$' => "￥",
@@ -204,6 +206,12 @@ mod tests {
     }
 
     #[test]
+    fn slash_and_backslash_map_to_dunhao() {
+        assert_eq!(Punctuation::default().convert('/'), Some("、"));
+        assert_eq!(Punctuation::default().convert('\\'), Some("、"));
+    }
+
+    #[test]
     fn period_after_digit_stays_ascii() {
         let mut p = Punctuation::default();
         p.note_passthrough('3');
@@ -257,7 +265,7 @@ mod tests {
         assert!(converts('\''));
         assert!(!converts('a'));
         assert!(!converts('-'));
-        assert!(!converts('/'));
+        assert!(converts('/'));
         assert!(!converts('@'));
         assert!(!converts('中'));
     }

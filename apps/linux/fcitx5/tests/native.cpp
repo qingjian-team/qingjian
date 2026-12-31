@@ -34,13 +34,17 @@ int main(int argc, char **argv) {
         for (const auto *description : {"1", "0", "KP_1", "space", "Return", "KP_Enter", "Tab",
                 "BackSpace", "Delete", "Left", "Right", "Up", "Down", "Home", "End", "Page_Up",
                 "Page_Down", "Control+a", "Control+c", "Control+x", "Control+v",
-                "Control+z", "Control+s", "Control+Home", "Shift+Left", "slash", "minus", "equal", "F1"}) {
+                "Control+z", "Control+s", "Control+Home", "Shift+Left", "minus", "equal", "F1"}) {
             const fcitx::Key key(description);
             assert(key.sym() != FcitxKey_None);
             assert(!emit(input, key));
             emit(input, key, true);
         }
         assert(input.committed.empty());
+        // 全角标点下 `/` 也转顿号，不再放行。
+        assert(emit(input, fcitx::Key(FcitxKey_slash)));
+        emit(input, fcitx::Key(FcitxKey_slash), true);
+        assert(input.committed == "、");
     } else if (mode == "composition") {
         type("aaaa2");
         assert(input.committed == "乙");

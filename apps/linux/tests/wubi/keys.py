@@ -93,7 +93,6 @@ CASES = [
     ("shift-right", "ABCD", 2, ["shift+Right"]),
     ("cut", "ABCD", 2, ["ctrl+a", "ctrl+x"]),
     ("paste", "", 0, ["ctrl+v"]),
-    ("slash", "", 0, ["slash"]),
     ("minus", "", 0, ["minus"]),
     ("equal", "", 0, ["equal"]),
 ]
@@ -132,6 +131,7 @@ def test():
             (["g", "a", "BackSpace", "a", "space"], "开"),
             (["g", "a", "Escape"], ""),
             (["comma", "period", "shift+1"], "，。！"),
+            (["slash"], "、"),
         ]:
             on_ui(lambda: reset("", 0))
             time.sleep(0.1)

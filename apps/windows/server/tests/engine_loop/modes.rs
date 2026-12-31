@@ -40,6 +40,40 @@ fn chinese_punctuation_is_full_width_only_when_not_composing() {
     assert_eq!(press(&mut router, comma).0, KeyOutcome::Passthrough);
 }
 
+/// #1460：全角标点下 `/` 出顿号；中文半角、英文半角照旧是斜杠，英文开全角也转。
+#[test]
+fn slash_maps_to_dunhao_when_full_width_punctuation_is_on() {
+    let slash = KeyEvent::new(0xBF, Some('/'), Default::default());
+    let mut chinese = router();
+    let (outcome, commit, _) = press(&mut chinese, slash);
+    assert_eq!(
+        (outcome, commit),
+        (KeyOutcome::Consumed, Some("、".to_owned()))
+    );
+
+    let mut half = router_with(RouterConfig {
+        full_width: false,
+        ..RouterConfig::default()
+    });
+    let (outcome, commit, _) = press(&mut half, slash);
+    assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
+
+    let mut english = router();
+    let english_slash = KeyEvent::new(0xBF, Some('/'), ENGLISH);
+    let (outcome, commit, _) = press(&mut english, english_slash);
+    assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
+
+    let mut english_full = router_with(RouterConfig {
+        english_full_width: true,
+        ..RouterConfig::default()
+    });
+    let (outcome, commit, _) = press(&mut english_full, english_slash);
+    assert_eq!(
+        (outcome, commit),
+        (KeyOutcome::Consumed, Some("、".to_owned()))
+    );
+}
+
 #[test]
 fn expression_mode_takes_digits_and_operators() {
     let mut router = router();

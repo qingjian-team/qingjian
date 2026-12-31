@@ -6,11 +6,12 @@ description: "Chinese punctuation and switching between full-width and half-widt
 
 ## Chinese punctuation
 
-When you're not typing pinyin, typing `, . ? ! : ; ( ) [ ] { } < > \ ^ _ $ ~` in Chinese mode gives full-width punctuation; `{` `}` give the corner brackets 「」, `` ` `` gives the interpunct ·, and `"` `'` alternate between opening and closing quotes. A `.` right after a digit stays half-width by default (`3.14`).
+When you're not typing pinyin, typing `, . ? ! : ; ( ) [ ] { } < > / \ ^ _ $ ~` in Chinese mode gives full-width punctuation (both `/` and `\` give 、); `{` `}` give the corner brackets 「」, `` ` `` gives the interpunct ·, and `"` `'` alternate between opening and closing quotes. A `.` right after a digit stays half-width by default (`3.14`).
 
 ### Full-width and half-width
 
 - 中文标点 (Chinese punctuation) in 设置 → 输入法切换 (Settings → Input Method Switching) can be set to half-width; letters and digits aren't affected.
+- With full-width punctuation, `/` also gives 、 (same as Sogou and Microsoft Pinyin); to keep typing slashes, add it to 保持半角的符号 (Keep these half-width) below or switch to half-width / English mode.
 - To keep only a few symbols half-width (say the backtick `` ` `` for code), write them together in 保持半角的符号 (Keep these half-width) on the same page; other punctuation still turns full-width. Available on Windows, macOS and Linux.
 - To get 。 right after a digit, turn off 数字后的句点保持半角 (Keep periods after digits half-width) on the same page (on by default). Even when it's on, `.` gives 。 once there's a space or line break after the digit or you've moved the cursor with the arrow keys. The point on the numeric keypad is always half-width.
 - On Windows and Linux, English mode has its own 英文标点 (English punctuation), half-width by default; on macOS, English mode is always half-width.
@@ -54,7 +55,7 @@ Typing punctuation halfway through some pinyin has one of two effects, set by �
 Either way:
 
 - `'` is the syllable separator (`xi'an`).
-- Symbols that don't turn full-width (`-` `/` `@`) always enter direct English input.
+- Symbols that don't turn full-width (`-` `@`) always enter direct English input.
 - Typing an email: after `qingjian@` the candidates list full addresses at common providers (qq.com, 163.com, gmail.com…); type `g` and only gmail.com is left. Move the highlight onto an address with the arrow keys and press `Space`, or click it, to enter that address without a trailing space; `Enter` still enters what you typed.
 - To follow a candidate with half-width punctuation, switch to English mode first, or set Chinese punctuation to half-width.
 - If you've chosen a pair of punctuation keys as paging keys (such as `,` `.`), those two keys page while you type pinyin; see [Changing keys](../personalize/keys-settings.md#Paging-keys).
