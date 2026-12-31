@@ -326,6 +326,24 @@ begin
   end;
 end;
 
+{ 设置程序里点「安装」时静默跑，没有完成页可点 Finish，装完自己起 Server、重新打开设置。
+  别的静默安装（winget、批量部署）不带这个参数，照旧什么都不打开。 }
+function FromSettings: Boolean;
+begin
+  Result := ExpandConstant('{param:FROMSETTINGS|0}') = '1';
+end;
+
+{ uiAccess=true 的 exe 不能用 CreateProcess / runasoriginaluser 拉起（报 740），
+  必须以原（非提升）用户身份 ShellExecute（等同双击），AppInfo 才会授予 uiAccess 高 z-band 权限。 }
+procedure OpenAsUser(const Image, Parameters: String);
+var
+  ErrorCode: Integer;
+begin
+  if not ShellExecAsOriginalUser('', ExpandConstant('{app}\') + Image, Parameters, '',
+    SW_SHOWNORMAL, ewNoWait, ErrorCode) then
+    Log('打开 ' + Image + ' 失败: ' + SysErrorMessage(ErrorCode));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
@@ -333,6 +351,11 @@ begin
     DeleteLegacyLogonTask;
     DeleteStaleDlls;
     DeleteRetiredServers;
+  end;
+  if (CurStep = ssDone) and WizardSilent and FromSettings then
+  begin
+    OpenAsUser('qingjian-server.exe', '');
+    OpenAsUser('qingjian-settings.exe', '--page about');
   end;
 end;
 
@@ -343,16 +366,10 @@ begin
     RetireServerExe;
 end;
 
-{ 装完在完成页点 Finish 后立即起一次 Server。
-  uiAccess=true 的 exe 不能用 CreateProcess / runasoriginaluser 拉起（报 740），
-  必须以原（非提升）用户身份 ShellExecute（等同双击），AppInfo 才会授予 uiAccess 高 z-band 权限。 }
+{ 装完在完成页点 Finish 后立即起一次 Server。 }
 function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  ErrorCode: Integer;
 begin
   Result := True;
   if (CurPageID = wpFinished) and (not WizardSilent) then
-    ShellExecAsOriginalUser(
-      '', ExpandConstant('{app}\qingjian-server.exe'), '', '',
-      SW_SHOWNORMAL, ewNoWait, ErrorCode);
+    OpenAsUser('qingjian-server.exe', '');
 end;

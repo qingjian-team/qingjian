@@ -302,7 +302,7 @@ Core 按 `prediction::restates_question` 剔掉：与本地转出的问题相同
 | 设置… | 打开设置程序（`Qingjian.app/Contents/Applications/QingjianSettings.app`，见 [settings.md](settings.md)）；包里没有时退回旧版偏好设置 |
 | 旧版设置… | 打开下面这个原生偏好设置窗口，留一个版本作回退 |
 | 打开日志目录 | 访达打开 `~/Library/Logs/Qingjian/` |
-| 有新版本 x.y.z…（查到新版才出现） | 打开下载页，见 [update.md](update.md) |
+| 有新版本 x.y.z…（查到新版才出现） | 打开设置的「关于」页，见 [update.md](update.md) |
 | （配置文件有错误：…） | 只在配置解析失败时出现，灰显；此时沿用上一份能用的配置，不让输入法退出 |
 | 青简 0.1.0 | 版本，灰显 |
 

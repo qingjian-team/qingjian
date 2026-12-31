@@ -40,6 +40,7 @@ use crate::jobs::import::ImportJob;
 use crate::jobs::model_index::ModelIndex;
 use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
+use crate::jobs::update_package::{self, UpdatePackage};
 use crate::library::Library;
 use crate::message::{FieldId, Popup, TextKind};
 use crate::page_id::PageId;
@@ -111,6 +112,8 @@ pub struct Settings {
     pub cloud_test: CloudTest,
 
     pub update: UpdateCheck,
+
+    pub update_package: UpdatePackage,
 
     /// 正在录的快捷键。
     pub recording: Option<Shortcut>,
@@ -319,6 +322,17 @@ impl Settings {
         let blocked_ids = alloc(config.blocked_words.len(), &mut next_row_id);
         let gloss_ids = alloc(chinese_gloss_entries.len(), &mut next_row_id);
         let learning_path = learned::default_learning_path(&path);
+        let update = UpdateCheck::load();
+        let update_package = UpdatePackage::load(
+            &update_package::current_version(),
+            update.available(&config.update).as_ref(),
+        );
+        // 刚更新完由安装程序重新打开，停在「关于」页让用户看到结果
+        let page = if update_package.updated.is_some() {
+            PageId::About
+        } else {
+            PageId::Input
+        };
         let mut settings = Self {
             path,
             phrases_stamp,
@@ -326,7 +340,7 @@ impl Settings {
             config,
             config_error,
             themes,
-            page: PageId::Input,
+            page,
             back: Vec::new(),
             forward: Vec::new(),
             system_dark: false,
@@ -342,7 +356,8 @@ impl Settings {
             expanded: Vec::new(),
             fields: HashMap::new(),
             cloud_test: CloudTest::default(),
-            update: UpdateCheck::load(),
+            update,
+            update_package,
             recording: None,
             library: Library::scan(),
             import: ImportJob::default(),

@@ -52,10 +52,13 @@ qingjian-clipboard.workspace = true
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Security",
+    # 运行更新安装包（ShellExecuteExW 的参数结构要 Registry）
+    "Win32_System_Registry",
     "Win32_System_Threading",
     # 中英文页的「Ctrl + Space（系统）」
     "Win32_UI_Input_Ime",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

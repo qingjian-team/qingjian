@@ -71,6 +71,11 @@ impl PageId {
         Self::About,
     ];
 
+    /// `--page` 能直接打开的页；认不出的为 `None`。
+    pub fn from_arg(name: &str) -> Option<Self> {
+        (name == "about").then_some(Self::About)
+    }
+
     /// 下一级页所属的上级页；一级页返回 `None`。
     pub fn parent(self) -> Option<Self> {
         match self {

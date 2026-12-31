@@ -80,6 +80,7 @@ description: 青简数据文件夹的位置、每个文件记的是什么、搬�
 | `theme-index.json` | 上次取到的可下载主题列表 |
 | `theme-images/` | 看过的主题封面与截图 |
 | `update.json` | 上次检查更新的时间与查到的新版本 |
+| `updates/` | 在设置里下载的新版安装包，装完自动删除 |
 
 `clipboard/` 是青简剪贴板的历史与设备同步数据，见 [剪贴板同步](../personalize/clipboard-sync.md)。
 

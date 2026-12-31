@@ -140,7 +140,7 @@ pub(crate) enum Message {
     UpdateCheck(bool),
     UpdateChannel(Option<usize>),
     CheckUpdateNow,
-    UpdateChecked(Option<Result<qingjian_update::UpdateState, String>>),
+    UpdateChecked(Option<Result<Box<qingjian_update::UpdateState>, String>>),
     OpenDownload,
     OpenRepository,
 }

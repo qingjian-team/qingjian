@@ -15,7 +15,7 @@ mod titlebar;
 
 pub use page::Page;
 #[cfg(test)]
-pub use pages::more_themes::more_themes;
+pub use pages::{about::new_version, more_themes::more_themes};
 
 use bamboo_slip::FontSpec;
 use bamboo_slip::taffy::{Dimension, FlexDirection, LengthPercentageAuto, NodeId, Size, Style};

@@ -22,7 +22,7 @@ pub struct InputMenu {
     /// 配置文件解析失败时显示的提示行，平时隐藏。
     error: Retained<NSMenuItem>,
 
-    /// 「有新版本 x.y.z…」，点了打开下载页；没有新版时隐藏。
+    /// 「有新版本 x.y.z…」，点了打开设置的「关于」页；没有新版时隐藏。
     update: Retained<NSMenuItem>,
 
     /// 所有条目的 target，要和菜单活得一样久。

@@ -399,6 +399,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 主题包（`Install::File`）只核对后原样放到 `downloads/themes/`，解包、校验与安装由设置程序走手动导入那一段（`settings/themes`），装完删包；主题清单、封面与截图读主题仓库的 `index` 分支（发版任务每次整个换掉），不在 main；标签的译名也在清单里，来自那边的 `tags.json`。
 - `DownloadError` 不带文案，各端自己翻。连接类错误分类时丢了底层原因，`describe` 前先记一条 debug 日志（TLS 握手失败、连接被重置都显示成「连不上」）。
 - TLS 同云联想：桌面 `native-tls`（加系统代理），Android 只开 `rustls`。设 `QINGJIAN_DOWNLOAD_MIRROR` 只从这个地址下，本机起静态服务测下载用。
+- 青简自己的安装包走 `package/`（`PackageDownload`）：一整个文件、不分块，几个地址同时连、断了用 `Range` 换地址接着下，边下边算校验值。大小与校验值由调用方给，来自签过名的更新索引；流程见 `docs/design/update.md`。
 
 ## crates/qingjian-update
 

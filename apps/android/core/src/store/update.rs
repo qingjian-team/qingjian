@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use qingjian_update::{
-    Available, Channel, CheckConfig, Checker, DOWNLOAD_URL, Mirror, UpdateState, plain_note,
+    Available, Channel, CheckConfig, Checker, DOWNLOAD_URL, Mirror, UpdateState, short_note,
 };
 use serde::Serialize;
 
@@ -42,7 +42,7 @@ impl From<Available> for UpdateInfo {
             .notes_for("android")
             .into_iter()
             .take(NOTES)
-            .map(short_note)
+            .map(|line| short_note(line, NOTE_CHARS))
             .collect();
         let url = if found.url.starts_with("https://") {
             found.url
@@ -173,17 +173,6 @@ const NOTES: usize = 3;
 /// 一条更新日志在手机上最多留多少字：正式版的条目常有上百字。
 const NOTE_CHARS: usize = 60;
 
-/// 去掉 Markdown 记号，太长的截短。
-fn short_note(line: &str) -> String {
-    let plain = plain_note(line);
-    if plain.chars().count() <= NOTE_CHARS {
-        return plain;
-    }
-    let mut short: String = plain.chars().take(NOTE_CHARS).collect();
-    short.push('…');
-    short
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,14 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn long_notes_are_cut_on_the_phone() {
-        assert_eq!(short_note("**修**：`v` 模式"), "修：v 模式");
-        let long = short_note(&"字".repeat(200));
-        assert_eq!(long.chars().count(), NOTE_CHARS + 1);
-        assert!(long.ends_with('…'));
-    }
-
-    #[test]
     fn status_filters_channel_auto_check_and_dev_builds() {
         let dir = temp_dir("filters");
         let saved = UpdateState {
@@ -218,6 +199,7 @@ mod tests {
                 date: "2026-12-24".to_owned(),
                 notes: vec!["**Android**：支持检查更新".to_owned()],
                 url: "https://github.com/qingjian-team/qingjian/releases/download/android-v0.4.3-beta.1/qingjian-0.4.3-beta.1-android-arm64.apk".to_owned(),
+                package: None,
                 mirrors: vec![Mirror {
                     name: "夸克网盘".to_owned(),
                     url: "https://pan.quark.cn/s/demo".to_owned(),
