@@ -1,7 +1,7 @@
 //! 点拼音行挪光标（#881）：拼音行上第几个字之后 → 缓冲区里的光标位置。
 //!
 //! 拼音行与敲的键不总是一一对应：全拼多出切分的 `'`，双拼显示解出来的全拼。全拼按字母数对，
-//! 双拼按音节对（落到最近的音节边界）；九宫格读出的拼音一个字母对一个键，也按字母数对；
+//! 双拼按音节对（落到最近的音节边界），显示敲的键时也按字母数对；九宫格读出的拼音一个字母对一个键，也按字母数对；
 //! 纠错、辅码、注音对不上，不挪。
 
 use super::keys::unit_len_after;
@@ -57,12 +57,15 @@ fn text_cursor(
     let typed = &marked[held..];
     let at = index - held;
     let text = query.text.as_str();
-    if stroke || (shuangpin && query.shuangpin_raw_preedit) {
+    if stroke {
         return Some(
             text.char_indices()
                 .nth(at)
                 .map_or(text.len(), |(byte, _)| byte),
         );
+    }
+    if shuangpin && query.shuangpin_raw_preedit {
+        return Some(letter_cursor(text, typed, at));
     }
     match (query.decoded_keys, shuangpin) {
         (false, _) => Some(letter_cursor(text, typed, at)),

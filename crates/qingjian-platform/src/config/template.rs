@@ -253,7 +253,7 @@ aux_code_keep_empty = true
 # zhuyin 大千注音 / none 关（只用形码，见下面的 code）。
 # 双拼与注音下 v / u / i 都是按键，表达式模式没有入口，问字只能靠 question_mark 打开后用 ? 进；微软、搜狗、紫光方案的 ; 键是 ing
 scheme = ""
-# 双拼方案下 preedit 显示原始按键（如 ljse）还是展开成全拼（lan'se）；缺省 false（展开成全拼）
+# 双拼方案下 preedit 显示原始按键（按音节用 ' 隔开，如 lj'se）还是展开成全拼（lan'se）；缺省 false（展开成全拼）
 shuangpin_raw_preedit = false
 # 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与上一项各管各的；缺省 false（全拼）；macOS、Windows 用
 shuangpin_raw_window = false

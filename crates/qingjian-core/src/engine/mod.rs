@@ -436,7 +436,7 @@ pub struct Engine {
     /// 双拼方案，`None` 为全拼。开着时缓冲区里是双拼键，查词前先解成全拼（见 [`crate::shuangpin`]）。
     shuangpin: Option<Arc<Layout>>,
 
-    /// 双拼方案下 preedit 显示原始按键（如 `ljse`）还是展开成全拼（`lan'se`）。
+    /// 双拼方案下 preedit 显示原始按键（按音节隔开，如 `lj'se`）还是展开成全拼（`lan'se`）。
     shuangpin_raw_preedit: bool,
 
     /// 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与 [`Self::shuangpin_raw_preedit`] 各管各的。

@@ -256,7 +256,7 @@ pub struct GeneralConfig {
     /// 缺省是空串：文件里没写这一项时要去看旧键，见 [`Self::scheme`]。
     pub scheme: String,
 
-    /// 双拼方案下 preedit 显示原始按键字母（如 `ljse`）还是展开成全拼音节（`lan'se`）。
+    /// 双拼方案下 preedit 显示原始按键字母（按音节隔开，如 `lj'se`）还是展开成全拼音节（`lan'se`）。
     /// 缺省关（展开成全拼音节）；常在双拼中打英文词或需要核对按键的人可打开。
     pub shuangpin_raw_preedit: bool,
 

@@ -357,7 +357,7 @@ fn shuangpin_raw_preedit_goes_to_the_app_and_full_pinyin_to_the_window() {
     });
     press(&mut router, function_key(0x25));
     let (_, _, frame) = press(&mut router, function_key(0x25));
-    assert_eq!((preedit(&frame).as_str(), frame.cursor), ("kdfa", 2));
+    assert_eq!((preedit(&frame).as_str(), frame.cursor), ("kd'fa", 2));
     let shown = sink.0.lock().unwrap();
     let last = shown.last().expect("自绘窗收到过帧");
     assert_eq!((preedit(last).as_str(), last.cursor), ("kai'fa", 3));

@@ -1,11 +1,10 @@
 //! 双拼。
 
-use qingjian_dictionary::AuxCodeTable;
-
 use super::*;
 
 mod abbreviation;
 mod full_pinyin;
+mod raw_display;
 mod typo;
 
 #[test]
@@ -29,114 +28,6 @@ fn shuangpin_decodes_keys_before_lookup_and_shows_full_pinyin() {
     assert_eq!(query.marked_text(), "kai'fl");
     assert_eq!(query.tail, "fl");
     assert_eq!(query.candidates.items[0].text, "开");
-}
-
-#[test]
-fn shuangpin_shows_raw_keys_in_preedit_and_decoded_pinyin_in_segments() {
-    let mut engine = xiaohe();
-    engine.set_shuangpin_raw_preedit(true);
-    engine.set_input("kdfa");
-    let query = engine.query().unwrap();
-    assert_eq!(query.candidates.items[0].text, "开发");
-    // 输入框内 marked_text 显示原始输入按键
-    assert_eq!(query.marked_text(), "kdfa");
-    assert_eq!(query.marked_cursor(), 4);
-    assert_eq!(query.text, "kdfa");
-    // 候选窗口顶部拼音行保持显示解码全拼
-    let segments_text: String = query
-        .marked_segments()
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect();
-    assert_eq!(segments_text, "kai'fa");
-    assert_eq!(query.segments_cursor(), 6);
-
-    // 移动光标到中间 kd|fa
-    engine.move_cursor_left();
-    engine.move_cursor_left();
-    let query = engine.query().unwrap();
-    assert_eq!(query.marked_text(), "kdfa");
-    assert_eq!(query.marked_cursor(), 2);
-    let segments_text: String = query
-        .marked_segments()
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect();
-    assert_eq!(segments_text, "kai'fa");
-    assert_eq!(query.segments_cursor(), 3);
-
-    // k|dfa：光标后的剩余段保留原始按键，和敲的对得上（双拼光标插进音节中间，单独解码会错开）
-    engine.move_cursor_left();
-    let query = engine.query().unwrap();
-    assert_eq!(query.marked_text(), "kdfa");
-    assert_eq!(query.marked_cursor(), 1);
-    let segments_text: String = query
-        .marked_segments()
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect();
-    assert_eq!(segments_text, "k'dfa");
-}
-
-/// 两个开关各管一处：输入框按 `shuangpin_raw_preedit`，候选窗口的拼音行按 `shuangpin_raw_window`。
-#[test]
-fn shuangpin_window_and_preedit_switch_independently() {
-    let window = |query: &Query| {
-        let (segments, cursor) = query.window_segments(None);
-        let text: String = segments.iter().map(|s| s.text.as_str()).collect();
-        (text, cursor)
-    };
-    let mut engine = xiaohe();
-    engine.set_input("kdfa");
-    for (raw_preedit, raw_window, marked, line) in [
-        (false, false, "kai'fa", ("kai'fa", 6)),
-        (true, true, "kdfa", ("kdfa", 4)),
-        (false, true, "kai'fa", ("kdfa", 4)),
-        (true, false, "kdfa", ("kai'fa", 6)),
-    ] {
-        engine.set_shuangpin_raw_preedit(raw_preedit);
-        engine.set_shuangpin_raw_window(raw_window);
-        let query = engine.query().unwrap();
-        assert_eq!(query.marked_text(), marked, "{raw_preedit} {raw_window}");
-        assert_eq!(
-            window(&query),
-            (line.0.to_owned(), line.1),
-            "{raw_preedit} {raw_window}"
-        );
-    }
-
-    // kd|fa：光标前后的键分两段，光标后的那段按 Rest 画
-    engine.set_shuangpin_raw_window(true);
-    engine.move_cursor_left();
-    engine.move_cursor_left();
-    let query = engine.query().unwrap();
-    let (segments, cursor) = query.window_segments(None);
-    let kinds: Vec<(&str, MarkedKind)> =
-        segments.iter().map(|s| (s.text.as_str(), s.kind)).collect();
-    assert_eq!(kinds, [("kd", MarkedKind::Typed), ("fa", MarkedKind::Rest)]);
-    assert_eq!(cursor, 2);
-
-    // 全拼不受影响
-    let mut engine = super::engine();
-    engine.set_shuangpin_raw_window(true);
-    engine.set_input("kaifa");
-    assert_eq!(window(&engine.query().unwrap()).0, "kai'fa");
-}
-
-/// 输入框显示敲的键时，引导键辅码的触发键与码段仍跟在后面，光标落在码段后。
-#[test]
-fn raw_input_segments_keep_the_aux_code() {
-    let codes = AuxCodeTable::from_pairs([("开发".to_owned(), "kf".to_owned())]).unwrap();
-    let mut engine = xiaohe().with_aux_codes(vec![Arc::new(codes)]);
-    engine.set_aux_enabled(true);
-    engine.set_shuangpin_raw_preedit(true);
-    engine.set_input("kdfa");
-    assert!(engine.aux_trigger(';'));
-    engine.enter_aux();
-    engine.push_aux_code('k');
-    let (segments, cursor) = engine.query().unwrap().input_segments();
-    let text: String = segments.iter().map(|s| s.text.as_str()).collect();
-    assert_eq!((text.as_str(), cursor), ("kdfa;k", 6));
 }
 
 #[test]

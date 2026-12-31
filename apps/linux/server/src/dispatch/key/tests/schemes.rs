@@ -19,7 +19,7 @@ fn lines(frame: &Frame) -> [(String, usize); 2] {
 fn shuangpin_key_display_switches_are_independent_and_cursor_matches_text() {
     const LEFT: u32 = 0x25;
     let normal = KeyModifiers::default();
-    let (keys, pinyin) = (("kdfa", 4, 2), ("kai'fa", 6, 3));
+    let (keys, pinyin) = (("kd'fa", 5, 2), ("kai'fa", 6, 3));
     for (raw_preedit, raw_window, input, window) in [
         (false, false, pinyin, pinyin),
         (true, false, keys, pinyin),

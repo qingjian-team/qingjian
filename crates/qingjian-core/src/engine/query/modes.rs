@@ -64,6 +64,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            raw_display: None,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),
@@ -109,6 +110,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            raw_display: None,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),
@@ -154,6 +156,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            raw_display: None,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),
@@ -204,7 +207,9 @@ impl Engine {
                 // `unchanged` 这类长词前面不相干，弱匹配由 `lookup` 的门槛挡着。
                 // 双拼下额外按双拼方案解码部件读音（如小鹤 `Uhoho` → `huohuo` → 炎、`Uujuj` → `shanshan` → 屾），
                 // 同时保留原样全拼与笔画输入（合并去重）。
-                let mut tail = if english.is_some() {
+                let mut tail = if english.is_some()
+                    || (self.shuangpin.is_some() && self.shuangpin_raw_preedit)
+                {
                     scope.to_owned()
                 } else {
                     format!("{prefix}{}", self.marked_rest(body))
@@ -255,6 +260,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            raw_display: None,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),

@@ -239,9 +239,32 @@ fn toned_window_and_raw_display_work_with_direct_aux() {
     engine.set_shuangpin_raw_preedit(true);
     engine.set_shuangpin_raw_window(true);
     let raw_query = engine.query().unwrap();
-    assert_eq!(raw_query.marked_text(), "nirhc");
+    assert_eq!(raw_query.marked_text(), "nir'hc");
     let (raw_segs, _) = raw_query.window_segments(Some(&toned));
-    assert_eq!(raw_segs[0].text, "nirhc");
+    assert_eq!(raw_segs[0].text, "nir'hc");
+}
+
+/// 显示按键时辅码跟着它的音节走：光标挪到中间、锁字没有对得上的字，分隔的位置都不变。
+#[test]
+fn raw_display_keeps_aux_keys_with_their_syllable() {
+    let mut engine = direct_engine();
+    engine.set_shuangpin_raw_preedit(true);
+    let shown = |engine: &Engine| {
+        let query = engine.query().unwrap();
+        (query.marked_text(), query.marked_cursor())
+    };
+
+    engine.set_input("wohcnnir");
+    assert_eq!(shown(&engine), ("wo'hcn'nir".to_owned(), 10));
+    for _ in 0..6 {
+        engine.move_cursor_left();
+    }
+    assert_eq!(shown(&engine), ("wo'hcn'nir".to_owned(), 2));
+
+    engine.set_input("nizq/");
+    assert_eq!(shown(&engine), ("nizq/".to_owned(), 5));
+    engine.set_input("wonizq/hc");
+    assert_eq!(shown(&engine), ("wo'nizq/'hc".to_owned(), 11));
 }
 
 #[test]
