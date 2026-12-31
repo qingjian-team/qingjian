@@ -176,6 +176,7 @@ pub fn draw_panel_header(
     let tab_rects = header_tab_rects(layout, labels.len(), right_wide);
     for (i, (&label, rect)) in labels.iter().zip(tab_rects.iter()).enumerate() {
         let chosen = i == selected;
+        // 选中只加下划线，标题仍在普通键面底色上。
         let style = text_style(
             16.0,
             scale,
@@ -184,11 +185,7 @@ pub fn draw_panel_header(
             } else {
                 FontWeight::REGULAR
             },
-            if chosen {
-                palette.on_pressed
-            } else {
-                palette.gloss
-            },
+            if chosen { palette.text } else { palette.gloss },
             palette.text_gamma,
         );
         let sz = painter.measure(label, &style);
