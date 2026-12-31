@@ -1,3 +1,4 @@
+#if DEBUG
 import AVFoundation
 import Photos
 import Speech
@@ -106,24 +107,6 @@ final class HomeViewController: UIViewController, QingjianKeyboardDelegate, UITe
         coordinator.animate(alongsideTransition: { _ in
             self.updateEmbeddedHeight(percent: self.currentHeightPercent)
         })
-    }
-
-    /// 处理键盘扩展通过 `qingjian://` 跳转过来的语音、云配置、同步与设置请求。
-    func handleDeepLink(_ url: URL) {
-        guard url.scheme == "qingjian" else { return }
-        let route = (url.host ?? url.path).trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-        switch route {
-        case "voice":
-            presentVoiceSheet(inlineCommit: nil)
-        case "cloud", "translate":
-            openCloudSettings()
-        case "sync":
-            openClipboardSync()
-        case "settings":
-            openFullSettings()
-        default:
-            break
-        }
     }
 
     @objc func openFullSettings() {
@@ -404,3 +387,4 @@ final class HomeViewController: UIViewController, QingjianKeyboardDelegate, UITe
         }
     }
 }
+#endif

@@ -124,8 +124,6 @@ extension QingjianKeyboardView {
             SharedStore.fullscreenAdapt ? 1 : 0,
             SharedStore.keepChinese ? 1 : 0
         )
-        // 同步「长按空格说话」设置：若后台音频待命未开启，keyboardVoiceHoldStart 返回 false，Rust 自动回落为空格移光标
-        qj_mobile_set_voice_hold_space(handle, SharedStore.voiceHoldSpace ? 1 : 0)
         restoreUserModeAndLanguage(handle: handle)
         qj_mobile_set_input_context(
             handle,

@@ -554,16 +554,9 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: extensionFullAccessKey) }
     }
 
-    /// 长按空格进入语音输入（后台音频未待命时自动回退为空格移光标）。
-    static var voiceHoldSpace: Bool {
-        get { bool(forKey: voiceHoldSpaceKey, defaultValue: true) }
-        set { defaults.set(newValue, forKey: voiceHoldSpaceKey) }
-    }
-
-    static var isKeyboardEnabledInSystem: Bool {
-        guard let list = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] else {
-            return false
-        }
-        return list.contains("app.qingjian.inputmethod.keyboard")
+    /// 用户在首页点过「已经添加好了」。
+    static var keyboardSetupConfirmed: Bool {
+        get { defaults.bool(forKey: keyboardSetupConfirmedKey) }
+        set { defaults.set(newValue, forKey: keyboardSetupConfirmedKey) }
     }
 }

@@ -6,6 +6,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OUT_DIR="$SCRIPT_DIR/RustBridge"
 TARGET="${1:-aarch64-apple-ios}"
 PROFILE="${2:-release}"
+# 与 Xcode 工程的最低系统一致；不设的话依赖里的 C / 汇编按 SDK 版本编
+export IPHONEOS_DEPLOYMENT_TARGET=16.0
 
 mkdir -p "$OUT_DIR"
 

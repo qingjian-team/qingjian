@@ -15,8 +15,6 @@ final class VoiceInputManager {
     var onError: ((String) -> Void)?
     var onLevel: ((Float) -> Void)?
     var onStateChanged: ((State) -> Void)?
-    /// 后台音频待命期间保持 `AVAudioSession` 活跃，避免单次录音结束后被 iOS 挂起后台进程。
-    var keepAudioSessionActive: Bool = false
 
     private(set) var state: State = .idle {
         didSet { onStateChanged?(state) }
@@ -350,15 +348,7 @@ final class VoiceInputManager {
 
     private func activateAudioSession() throws {
         let session = AVAudioSession.sharedInstance()
-        if keepAudioSessionActive {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .measurement,
-                options: [.defaultToSpeaker, .allowBluetoothHFP, .mixWithOthers]
-            )
-        } else {
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-        }
+        try session.setCategory(.record, mode: .measurement, options: .duckOthers)
         try session.setActive(true, options: .notifyOthersOnDeactivation)
     }
 
@@ -367,9 +357,7 @@ final class VoiceInputManager {
             audioEngine.stop()
         }
         audioEngine.inputNode.removeTap(onBus: 0)
-        if !keepAudioSessionActive {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private static func computeNormalizedLevel(buffer: AVAudioPCMBuffer) -> Float {

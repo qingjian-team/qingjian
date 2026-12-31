@@ -217,170 +217,20 @@ extension KeyboardViewController {
         dismissKeyboard()
     }
 
+    // App Store 审核指南 4.4.1 不允许键盘扩展打开「设置」以外的 App（含自己的宿主），要去宿主做的事只给提示。
     func keyboardOpenSettings(_ view: QingjianKeyboardView) {
-        openHostApp(path: "settings", featureName: "键盘设置")
+        keyboardView.showBanner("请打开「青简」App 修改设置")
     }
 
+    /// 键盘扩展用不了麦克风，语音只能在宿主里录；识别结果经 App Group 带回，键盘下次出现时上屏。
     func keyboardOpenVoice(_ view: QingjianKeyboardView) {
-        if !startInKeyboardVoice(holding: false) {
-            keyboardView.settleSession()
-            openHostApp(path: "voice", featureName: "语音输入")
-        }
-    }
-
-    func keyboardVoiceHoldStart(_ view: QingjianKeyboardView) -> Bool {
-        // 后台音频待命已开启时直接在键盘内拉起 Rust 语音面板；否则返回 false 让 Rust 无缝回落为空格移光标
-        startInKeyboardVoice(holding: true)
-    }
-
-    func keyboardVoiceCancel(_ view: QingjianKeyboardView) {
-        stopInKeyboardVoice(sendCancel: true, clearMarked: true)
-    }
-
-    func keyboard(_ view: QingjianKeyboardView, voiceFinishAct act: Bool, hide: Bool) {
-        guard let sid = voiceSessionId else { return }
-        voiceAfterAct = act
-        voiceAfterHide = hide
-        keyboardView.setVoiceRecognizing(true)
-        VoiceRelayIPC.sendFinish(sessionId: sid)
-    }
-
-    private func currentVoiceActionLabel() -> String {
-        switch textDocumentProxy.returnKeyType {
-        case .send: return "发送"
-        case .search: return "搜索"
-        case .go: return "前往"
-        case .next: return "下一项"
-        default: return "完成"
-        }
-    }
-
-    private func startInKeyboardVoice(holding: Bool) -> Bool {
-        guard hasFullAccess, VoiceRelayIPC.isRelayAlive() else { return false }
-        stopInKeyboardVoice(sendCancel: false, clearMarked: false)
-        keyboardView.settleSession()
-        let sid = UUID().uuidString
-        voiceSessionId = sid
-        voiceAfterAct = false
-        voiceAfterHide = false
-        voiceLastSeq = 0
-        voiceLastPartial = ""
-        keyboardView.openVoicePanel(holding: holding, actionLabel: currentVoiceActionLabel())
-        VoiceRelayIPC.sendStart(sessionId: sid)
-
-        voicePollTimer?.invalidate()
-        voicePollTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
-            self?.pollVoiceRelayState()
-        }
-        return true
-    }
-
-    private func pollVoiceRelayState() {
-        guard let sid = voiceSessionId else {
-            stopInKeyboardVoice(sendCancel: false, clearMarked: false)
-            return
-        }
-        if !VoiceRelayIPC.isRelayAlive() {
-            stopInKeyboardVoice(sendCancel: false, clearMarked: true)
-            keyboardView.showBanner("后台语音待命已过期，请再点麦克风重新开启")
-            return
-        }
-        let snap = VoiceRelayIPC.readSnapshot()
-        guard snap.sessionId == sid else { return }
-
-        if snap.state == "recording" {
-            keyboardView.pushVoiceLevel(snap.level)
-            if snap.partialText != voiceLastPartial {
-                voiceLastPartial = snap.partialText
-                if snap.partialText.isEmpty {
-                    textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
-                    textDocumentProxy.unmarkText()
-                } else {
-                    textDocumentProxy.setMarkedText(
-                        snap.partialText,
-                        selectedRange: NSRange(location: (snap.partialText as NSString).length, length: 0)
-                    )
-                }
-            }
-            return
-        }
-
-        guard snap.seq != voiceLastSeq else { return }
-        voiceLastSeq = snap.seq
-
-        switch snap.state {
-        case "recognizing":
-            keyboardView.setVoiceRecognizing(true)
-        case "final":
-            let act = voiceAfterAct
-            let hide = voiceAfterHide
-            let hadPartial = !voiceLastPartial.isEmpty
-            stopInKeyboardVoice(sendCancel: false, clearMarked: false)
-            let trimmed = snap.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                let committed = keyboardView.commitVoiceText(trimmed)
-                if hadPartial {
-                    let utf16Len = committed.utf16.count
-                    textDocumentProxy.setMarkedText(committed, selectedRange: NSRange(location: utf16Len, length: 0))
-                    textDocumentProxy.unmarkText()
-                    if act || hide {
-                        DispatchQueue.main.async { [weak self] in
-                            guard let self else { return }
-                            if act {
-                                self.textDocumentProxy.insertText("\n")
-                            }
-                            if hide {
-                                self.dismissKeyboard()
-                            }
-                        }
-                    }
-                } else {
-                    textDocumentProxy.insertText(committed)
-                    if act {
-                        textDocumentProxy.insertText("\n")
-                    }
-                    if hide {
-                        dismissKeyboard()
-                    }
-                }
-            } else {
-                textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
-                textDocumentProxy.unmarkText()
-                keyboardView.showBanner("没有听到清晰语音")
-            }
-        case "error":
-            stopInKeyboardVoice(sendCancel: false, clearMarked: true)
-            if !snap.errorText.isEmpty {
-                keyboardView.showBanner(snap.errorText)
-            }
-        case "cancelled":
-            stopInKeyboardVoice(sendCancel: false, clearMarked: true)
-        default:
-            break
-        }
-    }
-
-    func stopInKeyboardVoice(sendCancel: Bool, clearMarked: Bool) {
-        voicePollTimer?.invalidate()
-        voicePollTimer = nil
-        if let sid = voiceSessionId {
-            if sendCancel {
-                VoiceRelayIPC.sendCancel(sessionId: sid)
-            }
-            voiceSessionId = nil
-            keyboardView.closeVoicePanel()
-        }
-        if clearMarked && !voiceLastPartial.isEmpty {
-            textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
-            textDocumentProxy.unmarkText()
-        }
-        voiceLastPartial = ""
-        voiceAfterAct = false
-        voiceAfterHide = false
+        keyboardView.showBanner(hasFullAccess
+            ? "请在「青简」App 的「语音识别」里说话，回来自动上屏"
+            : "语音输入要先在系统设置里开启「允许完全访问」")
     }
 
     func keyboardOpenTranslate(_ view: QingjianKeyboardView) {
-        openHostApp(path: "cloud", featureName: "云端大模型配置")
+        keyboardView.showBanner("请先在「青简」App 的「云端大模型」里填好服务")
     }
 
     func keyboard(_ view: QingjianKeyboardView, openClipboardPhrasesFirst: Bool) {

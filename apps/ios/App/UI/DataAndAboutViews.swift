@@ -212,9 +212,9 @@ struct DataSettingsView: View {
 /// 「关于青简」页。
 struct AboutView: View {
     private var versionString: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "版本 \(short) (\(build)) · iOS 预览版"
+        let info = Bundle.main.infoDictionary ?? [:]
+        let parts = ["CFBundleShortVersionString", "CFBundleVersion", "QJSourceRevision"].map { info[$0] as? String ?? "" }
+        return "版本 \(parts[0]) (\(parts[1])) · \(parts[2])"
     }
 
     var body: some View {

@@ -30,3 +30,22 @@ Swift 只把 Rust 给的请求原样发出去、把 HTTP 状态码与响应原�
    `xcodebuild -project QingjianIOS.xcodeproj -scheme QingjianIOS -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build`。
 
 `RustBridge/` 的库与头文件、`Resources/Data/` 都不进库。
+
+## App Store 审核的约束
+
+TestFlight 与 App Store 用同一份审核指南，`scripts/check-archive.sh` 查得出的都写进了脚本，改 iOS 壳时照着守：
+
+- **只用公开接口**（指南 2.5.1）：不按名字取类、方法或函数，不读系统没写进文档的设置项。
+  App 因此不知道系统里有没有添加青简键盘：键盘开着完全访问时会往 App Group 报到，没开时由用户在首页点「已经添加好了」。
+- **键盘不打开任何 App**（指南 4.4.1，只许打开「设置」）：连自己的宿主也不行。要去宿主做的事（设置、云服务、语音）只在键盘上给一句提示。
+- **没有完全访问也能打字**（指南 4.4.1）：要完全访问的功能在用到时提示，不拦打字。
+- **语音只在宿主前台录**：键盘扩展用不了麦克风；宿主到了后台，系统也不让开始录音，要提前开着麦克风等，
+  而靠播放静音留在后台不符合指南 2.5.4。识别结果存进 App Group，键盘 3 分钟内出现时上屏。
+- **只支持 iPhone**：键盘布局没有在 iPad 上验过。
+- **隐私清单**：宿主与扩展各一份 `PrivacyInfo.xcprivacy`。用到新的「需要说明理由的接口」（文件时间、开机时间、磁盘空间、键盘列表、`UserDefaults`）时两份都要核对。
+- **测试入口只在 Debug 里**：`HomeViewController`、`M1BenchRunner` 与启动参数都包在 `#if DEBUG` 里。
+
+## 归档
+
+`scripts/archive.sh` 编 Rust、备数据、归档并检查，产物在 `target/ios/Qingjian.xcarchive`，不上传。
+版本号是工程里的 `MARKETING_VERSION`（只认数字点号，不带 `-dev`），构建号用提交数，逐次变大；「关于」页另显示 git 短哈希，工作区有改动时带 `+`。

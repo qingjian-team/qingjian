@@ -36,9 +36,6 @@ struct HomeView: View {
             .navigationDestination(for: AppRoute.self) { route in
                 destinationView(for: route)
             }
-            .sheet(isPresented: $store.showingVoiceSheet) {
-                VoiceSheetRepresentable(onCommitInline: nil)
-            }
             .confirmationDialog("选择学习语言", isPresented: $showingLearningLangPicker, titleVisibility: .visible) {
                 ForEach(SharedStore.learningLanguageOptions, id: \.key) { opt in
                     Button(opt.key == SharedStore.learningLanguage ? "✓ \(opt.name)" : opt.name) {
@@ -128,7 +125,7 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     QJBrandBadge(size: 46)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("还差两步就能用青简")
+                        Text("把青简加进系统键盘")
                             .font(.headline)
                             .foregroundStyle(AppTheme.primaryText)
                         Text("打字、词库、学习数据都只在这台手机上")
@@ -152,12 +149,19 @@ struct HomeView: View {
                 setupStepRow(
                     step: 2,
                     done: store.hasFullAccess,
-                    title: "开启「允许完全访问」",
-                    subtitle: "用于共享设置、云翻译、语音跳转与剪贴板图片（可选）",
+                    title: "开启「允许完全访问」（可选）",
+                    subtitle: "不开也能打字；同步设置、云翻译、语音输入与剪贴板图片要用到",
                     actionTitle: "去开启"
                 ) {
                     store.openSystemSettings()
                 }
+
+                Button("已经添加好了") {
+                    store.confirmKeyboardSetup()
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppTheme.brand)
+                .frame(maxWidth: .infinity)
 
                 #if DEBUG
                 Button {
@@ -239,7 +243,7 @@ struct HomeView: View {
                             .foregroundStyle(AppTheme.primaryText)
                         Text(store.hasFullAccess
                              ? "\(store.currentLayoutShortName) · 已允许完全访问"
-                             : "\(store.currentLayoutShortName) · 建议开启完全访问以同步设置")
+                             : "\(store.currentLayoutShortName) · 开启完全访问后才能同步设置")
                             .font(.caption)
                             .foregroundStyle(AppTheme.secondaryText)
                     }
@@ -532,7 +536,9 @@ struct HomeView: View {
         case .voice: VoiceSettingsSwiftUIView()
         case .data: DataSettingsView()
         case .about: AboutView()
+        #if DEBUG
         case .playground: PlaygroundView()
+        #endif
         }
     }
 }
