@@ -3,9 +3,33 @@
 use bamboo_slip::{TouchEvent, TouchPhase};
 
 use crate::panel::ActivePanel;
+use crate::panel::chrome::header_tab_rects;
 use crate::{KeyboardMode, MobileKeyboard, ShellCommand, SurfaceMetrics};
 
-use super::tap_at;
+use super::{sample_keyboard, tap_at};
+
+#[test]
+fn selected_clipboard_tab_is_visible_on_light_background() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    for theme in ["system-blue", "wechat", "glass", "slate"] {
+        kb.set_appearance(theme, false);
+        for (i, tab) in header_tab_rects(kb.layout(), 2, false).iter().enumerate() {
+            kb.set_panel(ActivePanel::clipboard(i == 1));
+            kb.render().expect("clipboard render");
+            let pixels = kb.pixels().expect("pixels");
+            let width = kb.layout().width_px as usize;
+            // 只看标题中间的字迹，避开底部的选中下划线。
+            let mut rows = (tab.y + tab.h * 0.25) as usize..(tab.y + tab.h * 0.75) as usize;
+            let visible = rows.any(|y| {
+                (tab.x as usize..(tab.x + tab.w) as usize).any(|x| {
+                    let at = (y * width + x) * 4;
+                    pixels[at..at + 3].iter().all(|&c| c < 128)
+                })
+            });
+            assert!(visible, "{theme} 浅色下第 {i} 个选中页签的标题不可见");
+        }
+    }
+}
 
 #[test]
 fn clipboard_phrases_and_pieces_sweep_select_end_to_end() {
