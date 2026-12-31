@@ -64,6 +64,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] u_mode_stroke_hint` | 问字（`u` 模式）→ 候选旁的笔顺提示 | `true` / `false`，缺省 `true`：`u` 模式按笔顺找字时，候选旁的小字给出这个字的标准笔顺，打错一笔时可以对照着看。关掉后那行小字不出 |
 | `[general] half_width_period_after_digit` | 输入法切换 → 数字后的句点保持半角 | `true`（缺省）/ `false`，关掉后数字后面的 `.` 也出「。」 |
 | `[general] punct_commits` | 输入法切换 → 标点先上屏候选 | `true` / `false` |
+| `[general] page_punct_inline` | 输入法切换 → 翻页标点留在组句里 | `false`（缺省，翻页键只翻页）/ `true`（翻页后继续输入时把标点留在组句里，与 Windows 原生拼音一致）；仅 Windows |
 | `[general] menubar_indicator` | 输入法切换 → 菜单栏 → 显示中 / 英状态项 | `true`（缺省）/ `false`，隐藏菜单栏的「中 / 英」状态项（仅 macOS） |
 | `[general] preedit` | 外观 → 拼音显示位置 | `both`、`inline`、`window` |
 | `[general] grid_page_keys_by_row` | 外观 → 矩阵展开后翻页键逐行移动（不翻整屏） | `true` / `false`（缺省）；横排矩阵已展开时翻页键改为每次上下移动一行而不是一次翻一整屏（macOS、Windows） |

@@ -10,6 +10,7 @@ use crate::dispatch::{CandidateMenu, CandidateMouse, Router};
 impl Router {
     /// 候选窗口上的鼠标操作（UI 线程经工人通道送来）。
     pub fn handle_candidate_mouse(&mut self, mouse: CandidateMouse) {
+        self.pending_page_punct.clear();
         match mouse {
             CandidateMouse::Click(target) => self.handle_click(target),
             CandidateMouse::Menu { offset, point } => self.handle_candidate_menu(offset, point),
