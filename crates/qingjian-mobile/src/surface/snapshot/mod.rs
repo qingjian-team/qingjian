@@ -193,6 +193,7 @@ pub(in crate::surface) fn panel_snapshot(
         }
         ActivePanel::Voice {
             holding,
+            preparing,
             recognizing,
             target,
             levels,
@@ -206,7 +207,7 @@ pub(in crate::surface) fn panel_snapshot(
                 crate::panel::VoiceTarget::None => 0,
                 crate::panel::VoiceTarget::Cancel => 1,
                 crate::panel::VoiceTarget::Action => 2,
-            };
+            } + if *preparing { 3 } else { 0 };
             (
                 9,
                 None,

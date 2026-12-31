@@ -125,6 +125,9 @@ pub enum ActivePanel {
         /// 是否由长按空格触发（松手按 `target` 决定撤回或发送）。
         holding: bool,
 
+        /// 麦克风还没开始收音，收到第一帧音量后转为 `false`。
+        preparing: bool,
+
         /// 说完了，正在等最终识别结果。
         recognizing: bool,
 
@@ -219,6 +222,7 @@ impl ActivePanel {
     pub fn voice(holding: bool, action_label: impl Into<String>) -> Self {
         Self::Voice {
             holding,
+            preparing: false,
             recognizing: false,
             target: VoiceTarget::None,
             action_label: action_label.into(),

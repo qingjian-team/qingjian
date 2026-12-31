@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 
 /// 正式 iOS 系统键盘扩展入口：极薄 Swift 壳，全部界面与输入逻辑由 Rust `qingjian-mobile` 驱动。
 final class KeyboardViewController: UIInputViewController, QingjianKeyboardDelegate {
+    var voiceRecorder: KeyboardVoiceRecorder?
+    var voiceMarked = false
+    var voiceFinish = (act: false, hide: false)
     static let log = OSLog(subsystem: "app.qingjian.inputmethod.keyboard", category: "IME")
 
     /// 进程级唯一复用的自绘键盘视图：
@@ -99,6 +102,7 @@ final class KeyboardViewController: UIInputViewController, QingjianKeyboardDeleg
         DiagnosticsLog.info(String(format: "appex viewWillDisappear fp=%.2fMB", MemoryProbe.physFootprintMB()))
         otpCheckGeneration &+= 1
         unregisterSyncNeonObserver()
+        stopVoice()
         beforeBackspaceSnapshot = nil
         if keyboardView.delegate === self {
             keyboardView.suspendSession()

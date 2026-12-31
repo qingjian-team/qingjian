@@ -222,13 +222,6 @@ extension KeyboardViewController {
         keyboardView.showBanner("请打开「青简」App 修改设置")
     }
 
-    /// 键盘扩展用不了麦克风，语音只能在宿主里录；识别结果经 App Group 带回，键盘下次出现时上屏。
-    func keyboardOpenVoice(_ view: QingjianKeyboardView) {
-        keyboardView.showBanner(hasFullAccess
-            ? "请在「青简」App 的「语音识别」里说话，回来自动上屏"
-            : "语音输入要先在系统设置里开启「允许完全访问」")
-    }
-
     func keyboardOpenTranslate(_ view: QingjianKeyboardView) {
         keyboardView.showBanner("请先在「青简」App 的「云端大模型」里填好服务")
     }

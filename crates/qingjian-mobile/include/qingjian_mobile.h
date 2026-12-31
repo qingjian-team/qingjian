@@ -238,6 +238,8 @@ void qj_mobile_close_voice_panel(QjMobileHandle *handle);
 
 uint8_t qj_mobile_push_voice_level(QjMobileHandle *handle, float level);
 
+uint8_t qj_mobile_set_voice_preparing(QjMobileHandle *handle);
+
 uint8_t qj_mobile_set_voice_recognizing(QjMobileHandle *handle, uint8_t recognizing);
 
 QjTouchResult qj_mobile_touch(

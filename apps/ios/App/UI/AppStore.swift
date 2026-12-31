@@ -187,6 +187,7 @@ final class AppStore: ObservableObject {
         SearchItem(title: "长按出大写", note: "长按字母键默认选中大写字母", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "上划删除键清空", note: "删除键上滑清空当前组句或光标前文本并可撤销", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "空格滑动移动光标", note: "在空格键左右滑动精细移动输入光标", route: .keyboard, pageTitle: "键盘"),
+        SearchItem(title: "长按空格说话", note: "按住空格键启动语音输入", route: .keyboard, pageTitle: "键盘"),
         SearchItem(title: "换语言时保留中文", note: "切到日语等配对语言时保留中文快捷切回", route: .keyboard, pageTitle: "键盘"),
         // 外观
         SearchItem(title: "深浅色外观", note: "跟随系统、浅色、深色，键盘与本 App 同步生效", route: .appearance, pageTitle: "外观"),

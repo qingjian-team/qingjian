@@ -194,6 +194,7 @@ enum SharedStore {
     static let hapticLevelKey = "qingjian.haptic_level"
     static let recordClipboardKey = "qingjian.record_clipboard"
     static let extensionFullAccessKey = "qingjian.extension_full_access"
+    static let voiceHoldSpaceKey = "qingjian.voice_hold_space"
     static let keyboardSetupConfirmedKey = "qingjian.keyboard_setup_confirmed"
 
     static let appearanceModeOptions: [(key: String, name: String)] = [

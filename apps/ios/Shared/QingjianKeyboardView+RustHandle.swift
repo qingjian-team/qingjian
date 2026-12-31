@@ -124,6 +124,8 @@ extension QingjianKeyboardView {
             SharedStore.fullscreenAdapt ? 1 : 0,
             SharedStore.keepChinese ? 1 : 0
         )
+        // 键盘这时录不了音的话 keyboardVoiceHoldStart 返回 false，Rust 回落为空格移光标
+        qj_mobile_set_voice_hold_space(handle, SharedStore.voiceHoldSpace ? 1 : 0)
         restoreUserModeAndLanguage(handle: handle)
         qj_mobile_set_input_context(
             handle,

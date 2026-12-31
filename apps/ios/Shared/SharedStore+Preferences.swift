@@ -554,6 +554,12 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: extensionFullAccessKey) }
     }
 
+    /// 长按空格说话；这时录不了音的话回退成空格移光标。
+    static var voiceHoldSpace: Bool {
+        get { bool(forKey: voiceHoldSpaceKey, defaultValue: true) }
+        set { defaults.set(newValue, forKey: voiceHoldSpaceKey) }
+    }
+
     /// 用户在首页点过「已经添加好了」。
     static var keyboardSetupConfirmed: Bool {
         get { defaults.bool(forKey: keyboardSetupConfirmedKey) }
