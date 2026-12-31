@@ -3,12 +3,13 @@
 /// 致谢那条的开头，写法见更新日志的格式约定。
 const CREDITS: &str = "本版社区贡献";
 
-/// 索引里的平台名与更新日志里写的平台名。
-const PLATFORMS: [(&str, &str); 4] = [
+/// 索引里的平台名与更新日志里写的平台名。iOS 不在索引里，列出来是让只说它的条目在别的平台上排到最后。
+const PLATFORMS: [(&str, &str); 5] = [
     ("windows", "Windows"),
     ("macos", "macOS"),
     ("linux", "Linux"),
     ("android", "Android"),
+    ("ios", "iOS"),
 ];
 
 /// 提到 `platform` 的在前，不分平台的其次，只说别的平台的最后；同类保持原来的先后，致谢那条不列。
@@ -101,6 +102,7 @@ mod tests {
     #[test]
     fn notes_about_this_platform_come_first() {
         let notes = [
+            "**己**（iOS）：六",
             "**甲**（Linux）：一",
             "**乙**（Android）：二",
             "**丙**（Windows、macOS、Linux）：三",
@@ -115,6 +117,7 @@ mod tests {
                 "**丙**（Windows、macOS、Linux）：三",
                 "Windows：五",
                 "四",
+                "**己**（iOS）：六",
                 "**甲**（Linux）：一",
                 "**乙**（Android）：二",
             ]
