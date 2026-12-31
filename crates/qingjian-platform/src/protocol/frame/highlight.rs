@@ -7,7 +7,7 @@
 use std::fmt;
 
 use serde::de::{Error, Visitor};
-use serde::{Deserialize, Deserializer, Serializer};
+use serde::{Deserializer, Serializer};
 
 /// 32 位与 64 位都能表示的「不高亮」。候选数远小于这个值。
 const WIRE_NO_HIGHLIGHT: u64 = u32::MAX as u64;
@@ -15,8 +15,8 @@ const WIRE_NO_HIGHLIGHT: u64 = u32::MAX as u64;
 /// 旧版 64 位 Server 在线上实际使用的哨兵值。
 const LEGACY_NO_HIGHLIGHT: u64 = u64::MAX;
 
-pub(super) fn serialize<S: Serializer>(&value: &usize, serializer: S) -> Result<S::Ok, S::Error> {
-    let wire = if value == usize::MAX {
+pub(super) fn serialize<S: Serializer>(value: &usize, serializer: S) -> Result<S::Ok, S::Error> {
+    let wire = if *value == usize::MAX {
         WIRE_NO_HIGHLIGHT
     } else {
         u64::try_from(*value).map_err(serde::ser::Error::custom)?
@@ -50,6 +50,7 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
 mod tests {
     use super::*;
     use crate::protocol::Frame;
+    use serde::Deserialize;
 
     #[derive(Deserialize)]
     struct ThirtyTwoBitClient {
