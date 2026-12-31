@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
-use crate::Engine;
-use crate::engine::decoded::EngineDecoded;
+use crate::engine::decoded::{EngineDecoded, raw_keys};
 use crate::engine::keys::marked_rest;
+use crate::engine::query::RawDisplay;
 use crate::shuangpin::{Decoded, Layout};
+use crate::{Candidate, CandidateKind, Engine};
 
 impl Engine {
     /// 双拼开着时把一段键解成全拼；全拼下为 `None`，调用方原样用键。
@@ -161,9 +162,9 @@ impl Engine {
     }
 
     /// 光标后剩余拼音的显示形式：双拼先解码；能切就按音节用 `'` 连上，切不动就原样。
-    /// 只用形码时剩余段是编码，原样显示。
+    /// 只用形码时剩余段是编码，原样显示。双拼「显示按键」的剩余段另见 [`Self::shuangpin_raw_display`]。
     pub(in crate::engine) fn marked_rest(&self, rest: &str) -> String {
-        if self.code_only() || (self.shuangpin.is_some() && self.shuangpin_raw_preedit) {
+        if self.code_only() {
             return rest.to_owned();
         }
         if self.nine_key {
@@ -176,5 +177,48 @@ impl Engine {
             Some(decoded) => decoded.marked(),
             None => marked_rest(rest, self.fuzzy_trie.as_ref()),
         }
+    }
+
+    /// 双拼「显示按键」的分段显示（作用域 + 光标后剩余段），两个开关都关着或不是双拼时为 `None`。
+    /// `scope` 给出作用域的显示串，以及它是不是以落单声母结尾；`top` 是首选。
+    ///
+    /// 首选就是在打的英文词（`hello`）时整个原样显示：开着「显示按键」的人常在双拼里打英文，切成音节反而认不出。
+    /// 光标落在完整音节边界时，剩余段也按音节插入 `'`，两段之间补一个；
+    /// 作用域以落单声母结尾（如 `k|dfa`、`kdf|a`）时剩余段保持原样、不插 `'`，避免把同一音节拆断。
+    pub(in crate::engine) fn shuangpin_raw_display(
+        &self,
+        top: Option<&Candidate>,
+        scope: impl FnOnce() -> (String, bool),
+    ) -> Option<RawDisplay> {
+        if self.shuangpin.is_none() || !(self.shuangpin_raw_preedit || self.shuangpin_raw_window) {
+            return None;
+        }
+        let raw_rest = self.composition.rest();
+        let keys = self.composition.scope();
+        let english = top.is_some_and(|top| {
+            top.kind == CandidateKind::English
+                && top
+                    .text
+                    .get(..keys.len())
+                    .is_some_and(|typed| typed.eq_ignore_ascii_case(keys))
+        });
+        let (scope, pending_initial) = if english {
+            (keys.to_owned(), true)
+        } else {
+            scope()
+        };
+        if raw_rest.is_empty() || pending_initial {
+            return Some(RawDisplay {
+                scope,
+                rest: raw_rest.to_owned(),
+            });
+        }
+        let mut rest = self
+            .direct_aux_raw_keys(raw_rest)
+            .unwrap_or_else(|| raw_keys(self.best_decoded(raw_rest).as_ref(), raw_rest).0);
+        if !scope.is_empty() && !scope.ends_with('\'') && !rest.starts_with('\'') {
+            rest.insert(0, '\'');
+        }
+        Some(RawDisplay { scope, rest })
     }
 }

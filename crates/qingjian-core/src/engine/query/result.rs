@@ -91,6 +91,16 @@ pub(crate) fn join_marked_typed(typed: &str, segmentations: &[Segmentation], tai
 use crate::engine::timings::Timings;
 use crate::engine::{AuxSegment, MarkedKind, MarkedSegment};
 
+/// 双拼原始按键模式的分段显示（`shuangpin_raw_preedit` / `shuangpin_raw_window`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RawDisplay {
+    /// 当前作用域（`scope`）按音节用 `'` 分隔的原始按键（如 `ni'hc`）。
+    pub scope: String,
+
+    /// 光标后剩余段（`rest`）的原始按键；若光标位于完整音节边界且两侧无显式 `'`，含前导 `'`。
+    pub rest: String,
+}
+
 /// 不带译文的候选查询结果。
 #[derive(Debug, Clone, Default)]
 pub struct Query {
@@ -129,6 +139,9 @@ pub struct Query {
 
     /// 双拼模式下候选窗口的拼音行是否显示原始输入按键（[`Self::window_segments`]）。
     pub shuangpin_raw_window: bool,
+
+    /// 双拼原始按键模式按音节插 `'` 的显示串（`raw_segments`）；不是双拼或两个「显示按键」都关着时为 `None`。
+    pub raw_display: Option<RawDisplay>,
 
     /// 开启双拼或注音时的显示字串（如 "ㄅㄨˋ"）。如果有此值，preedit 就优先显示它，而不是拼音。
     pub typed_display: Option<String>,
@@ -187,10 +200,15 @@ impl Query {
     /// 给 marked text（应用输入框未上屏文本）用的显示形式：`spelled` 那种切分的音节用 `'` 连接，再接未切分尾部，
     /// 辅码态接上触发键与码段，光标后的剩余拼音跟在最后。
     /// `kaifa` → `kai'fa`，`kf` → `k'f`，`ni|hao` → `ni'hao`，`nihao;rb` → `ni'hao;rb`。
-    /// 双拼模式且 `shuangpin_raw_preedit` 开启时，返回原始按键（如 `kdfa`）。
+    /// 双拼模式且 `shuangpin_raw_preedit` 开启时，返回按音节分隔的原始按键（如 `kd'fa`）。
     pub fn marked_text(&self) -> String {
         if self.shuangpin_raw_preedit {
-            return format!("{}{}", self.held, self.text);
+            return self
+                .raw_segments()
+                .0
+                .iter()
+                .map(|s| s.text.as_str())
+                .collect();
         }
         self.marked_segments()
             .iter()
@@ -275,10 +293,22 @@ impl Query {
         (segments, cursor)
     }
 
-    /// 敲的键原样分段：前面留着的词、光标前的键、光标后的键（`Rest`），辅码态的触发键与码段固定留在整串末尾。
+    /// 敲的键按音节分隔后的分段：前面留着的词、光标前的键、光标后的键（`Rest`），辅码态的触发键与码段固定留在整串末尾。
     /// 光标在末尾时落在码段后；挪到拼音中间时落在 `before` 与 `after` 之间，码段始终留在整串末尾。
     fn raw_segments(&self) -> (Vec<MarkedSegment>, usize) {
-        let (before, after) = self.text.split_at(self.cursor.min(self.text.len()));
+        let cursor_at_start = self.cursor == 0;
+        let cursor_in_middle = self.cursor > 0 && self.cursor < self.text.len();
+        let (before, after): (&str, &str) = if let Some(raw) = &self.raw_display {
+            if cursor_at_start {
+                ("", raw.scope.as_str())
+            } else if cursor_in_middle {
+                (raw.scope.as_str(), raw.rest.as_str())
+            } else {
+                (raw.scope.as_str(), "")
+            }
+        } else {
+            self.text.split_at(self.cursor.min(self.text.len()))
+        };
         let mut segments = Vec::with_capacity(5);
         if !self.held.is_empty() {
             segments.push(MarkedSegment::new(self.held.clone(), MarkedKind::Typed));
@@ -299,7 +329,7 @@ impl Query {
                 segments.push(MarkedSegment::new(aux.code.clone(), MarkedKind::AuxCode));
             }
         }
-        let cursor = if after.is_empty() {
+        let cursor = if !cursor_at_start && after.is_empty() {
             segments.iter().map(|s| s.text.chars().count()).sum()
         } else {
             cursor_before_after
@@ -453,10 +483,7 @@ impl Query {
     /// 光标在 [`Self::marked_text`] 里的字符下标（给平台层传给宿主应用输入框用的，所以按字符算，不是字节）。
     pub fn marked_cursor(&self) -> usize {
         if self.shuangpin_raw_preedit {
-            return self.held.chars().count()
-                + self.text[..self.cursor.min(self.text.len())]
-                    .chars()
-                    .count();
+            return self.raw_segments().1;
         }
         self.segments_cursor()
     }

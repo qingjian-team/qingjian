@@ -67,7 +67,16 @@ fn shuangpin_raw_preedit_maps_key_for_key() {
     let mut engine = xiaohe();
     engine.set_shuangpin_raw_preedit(true);
     engine.set_input("kdfa");
-    assert_eq!(tap(&mut engine, 3).0, 3);
+    // 展示为 kd'fa，跳过自动插入的 `'` 后逐键对应
+    assert_eq!(tap(&mut engine, 1).0, 1);
+    engine.move_cursor_end();
+    assert_eq!(tap(&mut engine, 2).0, 2);
+    engine.move_cursor_end();
+    assert_eq!(tap(&mut engine, 3).0, 2);
+    engine.move_cursor_end();
+    assert_eq!(tap(&mut engine, 4).0, 3);
+    engine.move_cursor_end();
+    assert_eq!(tap(&mut engine, 5).0, 4);
 }
 
 fn nine_key() -> Engine {

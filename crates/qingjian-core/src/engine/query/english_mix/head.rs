@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::engine::decoded::raw_keys;
 use crate::engine::query::english_mix::{
     english_log_prob, is_two_letter_acronym, personal_english_bonus, plain_partial_omission_penalty,
 };
@@ -295,12 +296,17 @@ impl Engine {
         self.insert_keyword_shortcuts(&mut items);
         let rank = rank_start.elapsed();
 
-        let tail_display = if let Some(decoded) = self.best_decoded(tail_keys) {
+        let tail_decoded = self.best_decoded(tail_keys);
+        let tail_display = if let Some(decoded) = tail_decoded.as_ref() {
             decoded.marked()
         } else {
             tail_best.spelled()
         };
         let typed_display = Some(format!("{}'{tail_display}", &keys[..head.head_len]));
+        let raw_display = self.shuangpin_raw_display(items.first(), || {
+            let (tail, pending) = raw_keys(tail_decoded.as_ref(), tail_keys);
+            (format!("{}'{tail}", &keys[..head.head_len]), pending)
+        });
         Some(Query {
             segmentations: Vec::new(),
             spelled: 0,
@@ -312,6 +318,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: self.shuangpin.is_some() && self.shuangpin_raw_preedit,
             shuangpin_raw_window: self.shuangpin.is_some() && self.shuangpin_raw_window,
+            raw_display,
             typed_display,
             typed_case: None,
             pinyin_choices: Vec::new(),

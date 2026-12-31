@@ -66,7 +66,7 @@
     <string name="layout_stroke_note">一 丨 丿 丶 乛 五种笔画，支持通配与分隔连打，左列组字时出高频部首；英文都用全键盘</string>
     <string name="shuangpin_scheme">双拼方案</string>
     <string name="shuangpin_raw_title">输入时显示按键</string>
-    <string name="shuangpin_raw_note">输入框里显示敲的字母（ljse），关掉显示全拼（lan\'se）</string>
+    <string name="shuangpin_raw_note">输入框里显示敲的字母（lj\'se），关掉显示全拼（lan\'se）</string>
     <string name="shuangpin_hints_title">键上显示声韵母</string>
     <string name="shuangpin_hints_note">关掉键面和拼音全键盘一样</string>
     <string name="code_scheme">形码方案</string>
