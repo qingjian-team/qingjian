@@ -47,6 +47,8 @@ const SHELL_PROCS: &[&str] = &[
     "startmenuexperiencehost.exe",
     "searchexperiencehost.exe",
     "searchhost.exe",
+    // Windows 10 任务栏搜索的宿主，名字不同于 Windows 11 的 SearchHost。
+    "searchapp.exe",
     "shellhost.exe",
     "shellexperiencehost.exe",
     "textinputhost.exe",
