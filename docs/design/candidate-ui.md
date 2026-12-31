@@ -69,6 +69,8 @@ computer
 | Windows | Server 进程里 GDI 画到 layered window（`server/src/ui/layered/`） | 避开 WebView2 依赖（水杉 issue #68 就是安装环境缺 WebView2）。原计划改 Direct2D + DirectWrite，已被自绘渲染器取代 |
 | Linux | 自绘窗口（wayland-client / x11rb），不用 IBus / Fcitx 自带面板 | IBus 的 lookup table 没有 comment 字段，Fcitx5 有但样式受面板限制。kime 走的也是自绘 |
 
+候选窗口大小由 `[general] candidate_window_size`（75%–150%，缺省 100%）整体缩放：作用在渲染器的点 → 像素倍数上，字号、间距、圆角与投影一起变；设置里在「外观 → 候选」调，只对青简渲染器生效。Linux 自绘与设置预览已接入，macOS / Windows 待接入。
+
 macOS 面板的层级与 Space：层级 `kCGPopUpMenuWindowLevel`（101，与系统候选框同级；不能 `setFloatingPanel`，它会把层级改回 3，全屏应用里就看不见），
 collection behavior 是 CanJoinAllSpaces + FullScreenAuxiliary + Stationary。但 macOS 26 上 WindowServer 只把面板绑到它**创建时已有**的 Space：
 登录时建的面板只在桌面 Space 上，之后新开的全屏 Space（Zed 全屏）里没有它，候选框留在桌面、全屏里看不见（2026-09-07 用 CGS `CGSCopySpacesForWindows`
@@ -411,4 +413,3 @@ Server 按 `in_window()` 决定窗口顶部画不画拼音行；帧里始终带�
 靠 `Shared::context_reported` 记账，不以「组句刚起」为准。
 
 组句期间其余编辑动作一律吞掉，否则应用会动光标、丢 marked text。
-

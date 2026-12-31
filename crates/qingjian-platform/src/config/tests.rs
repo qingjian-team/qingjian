@@ -395,6 +395,23 @@ fn font_weight_rounds_to_fifties_and_zero_follows_the_theme() {
 }
 
 #[test]
+fn candidate_window_size_parses_clamps_and_defaults() {
+    let config: Config = toml::from_str("[general]\ncandidate_window_size = 85\n").unwrap();
+    assert_eq!(config.general.candidate_window_size, 85);
+    assert!((config.general.candidate_window_scale() - 0.85).abs() < f32::EPSILON);
+    let mut general = Config::default().general;
+    assert_eq!(general.candidate_window_size, 100);
+    assert!((general.candidate_window_scale() - 1.0).abs() < f32::EPSILON);
+    // 手改配置写出范围时不报错，按 75%–150% 夹住。
+    general.candidate_window_size = 10;
+    assert!((general.candidate_window_scale() - 0.75).abs() < f32::EPSILON);
+    general.candidate_window_size = 200;
+    assert!((general.candidate_window_scale() - 1.5).abs() < f32::EPSILON);
+    assert!((candidate_window_scale(0) - 0.75).abs() < f32::EPSILON);
+    assert!((candidate_window_scale(255) - 1.5).abs() < f32::EPSILON);
+}
+
+#[test]
 fn font_size_edits_ignore_echoed_theme_size() {
     let unset = FontSize::default();
     // 框里显示主题的 17，原样交回不写

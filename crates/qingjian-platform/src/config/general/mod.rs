@@ -37,6 +37,20 @@ pub const DEFAULT_PAGE_KEYS: (char, char) = ('[', ']');
 /// 键位提示窗口缺省的不透明度（百分比）。
 pub const DEFAULT_KEY_HINT_OPACITY: u8 = 85;
 
+/// 候选窗口大小的缺省百分比。
+pub const DEFAULT_CANDIDATE_WINDOW_SIZE: u8 = 100;
+
+/// 候选窗口大小的下限（百分比）：再小就看不清候选了。
+pub const CANDIDATE_WINDOW_SIZE_MIN: u8 = 75;
+
+/// 候选窗口大小的上限（百分比）。
+pub const CANDIDATE_WINDOW_SIZE_MAX: u8 = 150;
+
+/// 把配置里的百分比换成缩放倍数，写出范围的收到 75%–150%。
+pub fn candidate_window_scale(percent: u8) -> f32 {
+    f32::from(percent.clamp(CANDIDATE_WINDOW_SIZE_MIN, CANDIDATE_WINDOW_SIZE_MAX)) / 100.0
+}
+
 pub use qingjian_core::LEARNING_LANGUAGE_OFF;
 
 /// `[general]` 分节：与具体功能无关的常规项。
@@ -131,6 +145,10 @@ pub struct GeneralConfig {
 
     /// 序号与页码字重，写法同上，盖过主题 `index` 样式的。
     pub index_font_weight: u16,
+
+    /// 候选窗口整体大小（百分比，75–150），字号、间距与投影一起缩放；100 跟随主题原尺寸。
+    /// 只对青简渲染器生效，Linux 与设置预览已接入，macOS / Windows 待接入。
+    pub candidate_window_size: u8,
 
     /// 候选窗口的过渡与循环动画。关掉与系统「减弱动态效果」一样：高亮直接跳过去，循环动画停在第一帧。
     pub animations: bool,
@@ -379,6 +397,7 @@ impl Default for GeneralConfig {
             preedit_font_weight: 0,
             annotation_font_weight: 0,
             index_font_weight: 0,
+            candidate_window_size: DEFAULT_CANDIDATE_WINDOW_SIZE,
             animations: true,
             preedit: PreeditMode::default(),
             english_candidates: true,
@@ -555,6 +574,11 @@ impl GeneralConfig {
     /// 键位提示键盘的缩放倍数，写出范围的收到 60%–150%。
     pub fn key_hint_size(&self) -> f32 {
         f32::from(self.key_hint_size.clamp(60, 150)) / 100.0
+    }
+
+    /// 候选窗口的整体缩放倍数，写出范围的收到 75%–150%。
+    pub fn candidate_window_scale(&self) -> f32 {
+        candidate_window_scale(self.candidate_window_size)
     }
 
     pub fn shuangpin(&self) -> Option<ShuangpinScheme> {

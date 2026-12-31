@@ -74,9 +74,10 @@ pub use emoji_count::EmojiCount;
 pub use font_size::FontSize;
 pub use font_slot::FontSlot;
 pub use general::{
+    CANDIDATE_WINDOW_SIZE_MAX, CANDIDATE_WINDOW_SIZE_MIN, DEFAULT_CANDIDATE_WINDOW_SIZE,
     DEFAULT_KEY_HINT_OPACITY, DEFAULT_PAGE_KEYS, DEFAULT_PAGE_SIZE, DEFAULT_THEME, GeneralConfig,
     LEARNING_LANGUAGE_OFF, MAX_PAGE_SIZE, PAGE_KEY_OPTIONS, UI_LANGUAGE_DEFAULT,
-    UI_LANGUAGE_SYSTEM, slot_label,
+    UI_LANGUAGE_SYSTEM, candidate_window_scale, slot_label,
 };
 pub use highlight_keys::HighlightKeys;
 pub use key_combo::KeyCombo;

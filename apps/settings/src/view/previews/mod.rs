@@ -12,8 +12,8 @@ use crate::system::fonts;
 
 pub use text_look::TextLook;
 
-/// 一张预览的参数：主题 id、深色、排布、显示几个候选、倍数与文字的样子。
-type PreviewKey = (String, bool, bool, usize, u32, TextLook);
+/// 一张预览的参数：主题 id、深色、排布、显示几个候选、倍数、文字的样子与候选框缩放。
+type PreviewKey = (String, bool, bool, usize, u32, TextLook, u32);
 
 pub struct Previews {
     renderer: Option<Renderer>,
@@ -58,6 +58,7 @@ impl Previews {
             rows,
             scale.to_bits(),
             text.clone(),
+            theme.window_scale().to_bits(),
         );
         if let Some(pixmap) = self.cache.get(&key) {
             return Some(Arc::clone(pixmap));
