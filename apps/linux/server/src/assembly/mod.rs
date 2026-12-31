@@ -51,9 +51,9 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         engine = engine
             .with_usage_meter(Box::new(UsageStats::open(&records)))
             .with_panel_history(Box::new(PanelUsage::open(&records)))
-            .with_vocabulary_tracker(Box::new(VocabularyBook::open(
-                records.join("user-vocab.tsv"),
-            )));
+            .with_vocabulary_tracker(Box::new(
+                VocabularyBook::open(records.join("user-vocab.tsv")).save_in_background(),
+            ));
         if spec.input_log {
             let path = user.input_log();
             tracing::info!(path = %path.display(), "input log enabled");
@@ -129,7 +129,7 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
 fn load_learner(dir: &Path) -> FrequencyLearner {
     let path = dir.join("user.tsv");
     match FrequencyLearner::from_path(&path) {
-        Ok(learner) => learner,
+        Ok(learner) => learner.save_in_background(),
         Err(error) => {
             tracing::error!(path = %path.display(), %error, "学习数据读取失败，本次只在内存里学习");
             FrequencyLearner::default()

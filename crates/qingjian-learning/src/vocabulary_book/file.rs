@@ -4,8 +4,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::Path;
-use std::time::SystemTime;
 
 use super::VocabularyEntry;
 
@@ -14,12 +12,6 @@ pub(super) type Key = (String, String);
 
 pub(super) const HEADER: &str =
     "# 语言\t译词\t看到轮次\t上屏次数\t用过次数\t首见\t末见\t认识\t中文\t例句\n";
-
-/// 文件的修改时间与长度：两边（输入法、设置程序）各自写，靠它看出文件被对方改过。
-pub(super) fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.modified().ok()?, metadata.len()))
-}
 
 /// 按行解析；格式不对的行跳过（记警告），重复的键取后一条。
 pub(super) fn parse(text: &str) -> BTreeMap<Key, VocabularyEntry> {

@@ -343,6 +343,9 @@ pub struct Engine {
     /// 这段组句第一键的时刻（算首键到上屏的毫秒）。
     composition_started: Option<Instant>,
 
+    /// 上次把学习数据落盘的时刻。
+    last_flush: Instant,
+
     /// 上一记退格是不是正好把组句删空了：下一记如果是自动重复就吞掉，
     /// 别让它接着删应用里已经上屏的字。
     backspace_emptied: bool,
@@ -433,7 +436,7 @@ pub struct Engine {
     /// 双拼方案，`None` 为全拼。开着时缓冲区里是双拼键，查词前先解成全拼（见 [`crate::shuangpin`]）。
     shuangpin: Option<Arc<Layout>>,
 
-    /// 双拼方案下 preedit 显示原始按键（如 `ljse`）还是展开成全拼（`lan'se`）。
+    /// 双拼方案下 preedit 显示原始按键（按音节隔开，如 `lj'se`）还是展开成全拼（`lan'se`）。
     shuangpin_raw_preedit: bool,
 
     /// 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与 [`Self::shuangpin_raw_preedit`] 各管各的。
@@ -636,6 +639,7 @@ impl Engine {
             passthrough_pending: String::new(),
             page_turns: 0,
             composition_started: None,
+            last_flush: Instant::now(),
             backspace_emptied: false,
             picked_char: false,
             picked_syllable: None,

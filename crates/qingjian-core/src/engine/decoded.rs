@@ -42,6 +42,22 @@ impl EngineDecoded {
         }
     }
 
+    /// 敲的键按音节用 `'` 分隔；注音没有「显示按键」，照 [`Self::marked`]。
+    pub fn marked_raw(&self) -> String {
+        match self {
+            Self::Shuangpin(d) => d.marked_raw(),
+            Self::Zhuyin(d) => d.marked(),
+        }
+    }
+
+    /// 末尾是不是一个落单的双拼声母键。
+    pub fn pending_initial(&self) -> bool {
+        match self {
+            Self::Shuangpin(d) => d.pending_initial(),
+            Self::Zhuyin(_) => false,
+        }
+    }
+
     pub fn keys_for(&self, pinyin_len: usize) -> usize {
         match self {
             Self::Shuangpin(d) => d.keys_for(pinyin_len),
@@ -55,4 +71,12 @@ impl EngineDecoded {
             Self::Zhuyin(d) => d.is_complete(),
         }
     }
+}
+
+/// 一段键按 `decoded` 的音节分隔后的显示串，以及是不是以落单声母结尾；没有读法时原样。
+pub(in crate::engine) fn raw_keys(decoded: Option<&EngineDecoded>, keys: &str) -> (String, bool) {
+    decoded.map_or_else(
+        || (keys.to_owned(), false),
+        |decoded| (decoded.marked_raw(), decoded.pending_initial()),
+    )
 }

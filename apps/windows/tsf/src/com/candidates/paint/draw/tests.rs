@@ -38,7 +38,12 @@ fn frame(layout: LayoutMode, columns: usize) -> Frame {
 /// 三种排布量出来都是正尺寸，横排比竖排宽、矩阵比横排高（各排布真的走了不同的分支）。
 #[test]
 fn layouts_measure_differently() {
-    let theme = Theme::new(96, false, (16, None), (12, None), None);
+    let theme = Theme::new(
+        96,
+        false,
+        crate::com::candidates::paint::theme::tests::default_fonts(),
+        None,
+    );
     let hdc = unsafe { GetDC(None) };
     let mut view = View::default();
 
@@ -70,7 +75,12 @@ fn a_frame_saves_a_png() {
     use super::paint;
     use crate::com::candidates::paint::Canvas;
 
-    let theme = Theme::new(96, false, (16, None), (12, None), None);
+    let theme = Theme::new(
+        96,
+        false,
+        crate::com::candidates::paint::theme::tests::default_fonts(),
+        None,
+    );
     let frame = Frame {
         preedit: vec![PreeditSegment {
             text: "ni'hao".to_owned(),
@@ -145,7 +155,12 @@ fn a_frame_saves_a_png() {
 /// 空帧量出内边距那一圈；没有内容也应当是正尺寸。
 #[test]
 fn an_empty_view_still_has_padding() {
-    let theme = Theme::new(96, false, (16, None), (12, None), None);
+    let theme = Theme::new(
+        96,
+        false,
+        crate::com::candidates::paint::theme::tests::default_fonts(),
+        None,
+    );
     let hdc = unsafe { GetDC(None) };
     let size = preferred_size(hdc, &theme, &View::default());
     unsafe { ReleaseDC(None, hdc) };
@@ -163,15 +178,73 @@ fn annotation_font_is_for_glosses_and_falls_back_when_glyphs_are_missing() {
         annotation_font_families: vec!["Georgia".to_owned(), "SimSun".to_owned()],
         ..skin()
     };
-    let plain = Theme::new(96, false, (16, None), (12, None), None);
-    let picked = Theme::new(96, false, (16, None), (12, None), Some(&skin));
+    let plain = Theme::new(
+        96,
+        false,
+        crate::com::candidates::paint::theme::tests::default_fonts(),
+        None,
+    );
+    let picked = Theme::new(
+        96,
+        false,
+        crate::com::candidates::paint::theme::tests::default_fonts(),
+        Some(&skin),
+    );
     let hdc = unsafe { GetDC(None) };
     let width = |font| super::gdi::measure(hdc, font, "ni'hao shijie").cx;
-    assert_eq!(width(plain.small_font), width(picked.small_font));
-    assert_ne!(width(picked.small_font), width(picked.annotation_fonts[0]));
+    assert_eq!(width(plain.preedit_font), width(picked.preedit_font));
+    assert_ne!(
+        width(picked.preedit_font),
+        width(picked.annotation_fonts[0])
+    );
     let fonts = &picked.annotation_fonts;
     assert_eq!(gloss_font(hdc, &picked, "hello"), fonts[0]);
     assert_eq!(gloss_font(hdc, &picked, "你好"), fonts[1]);
     assert!(fonts[2..].contains(&gloss_font(hdc, &picked, "/həˈloʊ/")));
+    unsafe { ReleaseDC(None, hdc) };
+}
+
+/// 拼音字号只管拼音行：拼音调小不压缩译文与候选的行高，译文或序号比候选大时行高跟着长。
+#[test]
+fn each_text_size_only_moves_its_own_line() {
+    use super::gdi::{line_height, row_text_height};
+    use crate::com::candidates::paint::theme::FontSpecs;
+    use crate::com::candidates::paint::theme::tests::default_fonts;
+
+    let theme = |fonts: FontSpecs| Theme::new(96, false, fonts, None);
+    let plain = theme(default_fonts());
+    let small_preedit = theme(FontSpecs {
+        preedit: (8, None),
+        ..default_fonts()
+    });
+    let big_annotation = theme(FontSpecs {
+        annotation: (30, None),
+        ..default_fonts()
+    });
+    let big_index = theme(FontSpecs {
+        index: (30, None),
+        ..default_fonts()
+    });
+    let hdc = unsafe { GetDC(None) };
+    assert_eq!(
+        line_height(hdc, plain.small_font),
+        line_height(hdc, small_preedit.small_font)
+    );
+    assert_eq!(
+        row_text_height(hdc, &plain),
+        row_text_height(hdc, &small_preedit)
+    );
+    assert_eq!(
+        row_text_height(hdc, &plain),
+        line_height(hdc, plain.text_font)
+    );
+    assert_eq!(
+        row_text_height(hdc, &big_annotation),
+        line_height(hdc, big_annotation.small_font)
+    );
+    assert_eq!(
+        row_text_height(hdc, &big_index),
+        line_height(hdc, big_index.index_font)
+    );
     unsafe { ReleaseDC(None, hdc) };
 }

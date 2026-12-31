@@ -91,6 +91,32 @@ impl Decoded {
         }
     }
 
+    /// 原始按键按音节用 `'` 分隔的显示形式（`nihc` → `ni'hc`、`nih` → `ni'h`、`kdfl` → `kd'fl`）。
+    /// 用户自己敲的 `'` 原样保留，不重复插入。
+    pub fn marked_raw(&self) -> String {
+        let mut out = String::with_capacity(self.units.len() * 3 + self.tail.len());
+        let mut need_sep = false;
+        for unit in &self.units {
+            if unit.is_separator() {
+                out.push_str(&unit.keys);
+                need_sep = false;
+            } else {
+                if need_sep {
+                    out.push('\'');
+                }
+                out.push_str(&unit.keys);
+                need_sep = true;
+            }
+        }
+        if !self.tail.is_empty() {
+            if need_sep && !self.tail.starts_with('\'') {
+                out.push('\'');
+            }
+            out.push_str(&self.tail);
+        }
+        out
+    }
+
     /// [`Self::pinyin`] 开头 `pinyin_len` 个字节对应多少个键：整单元被盖住才算，紧跟其后的 `'` 一并算上。
     pub fn keys_for(&self, pinyin_len: usize) -> usize {
         let mut keys = 0;
@@ -167,5 +193,17 @@ mod tests {
         assert!(!Scheme::Microsoft.decode("ni").pending_initial());
         assert!(!Scheme::Microsoft.decode("").pending_initial());
         assert!(!Scheme::Microsoft.decode("nibl").pending_initial());
+    }
+
+    #[test]
+    fn marked_raw_inserts_syllable_separators_without_doubling() {
+        assert_eq!(Scheme::Xiaohe.decode("ni").marked_raw(), "ni");
+        assert_eq!(Scheme::Xiaohe.decode("nih").marked_raw(), "ni'h");
+        assert_eq!(Scheme::Xiaohe.decode("nihc").marked_raw(), "ni'hc");
+        assert_eq!(Scheme::Xiaohe.decode("nihcma").marked_raw(), "ni'hc'ma");
+        assert_eq!(Scheme::Xiaohe.decode("kdfl").marked_raw(), "kd'fl");
+        assert_eq!(Scheme::Xiaohe.decode("xi'an").marked_raw(), "xi'an");
+        assert_eq!(Scheme::Xiaohe.decode("kdf'ni").marked_raw(), "kd'f'ni");
+        assert_eq!(Scheme::Xiaohe.decode("ae").marked_raw(), "ae");
     }
 }

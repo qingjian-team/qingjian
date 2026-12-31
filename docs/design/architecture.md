@@ -124,7 +124,8 @@ qingjian-core
 `Query { segmentations, candidates, timings }`，`annotate(&mut CandidateList)` 补译文，
 `commit(&Candidate)` 上屏并喂给 Learner（词频、词转移、自动造词）。`Learner::flush()` 由壳在退出 / 停用时调用，
 失败只记日志不返回错误；壳停用时还调 `break_chain()`，之后上屏的词按句首记；
-`Engine::flush_learning()` 把学习数据与输入日志一起落盘且不作废格子缓存，壳激活期间也定时调它。
+`Engine::flush_learning()` 把学习数据与输入日志一起落盘且不作废格子缓存；激活期间壳在自己的节拍里调 `flush_learning_when_due()`，隔多久由 Core 定；
+退出前调 `finish_learning()`，等后台写盘写完才返回。
 
 ### 崩溃不丢：原子写、损坏容忍、panic 隔离
 
@@ -133,6 +134,8 @@ qingjian-core
 - **原子写**（`qingjian_core::storage::write_atomic`）：学习 crate 的六张 TSV、词汇记录 `user-vocab.tsv`、`config.toml`、`.env` 都先写同目录的临时文件，
   flush + fsync 后改名覆盖；任何时刻磁盘上要么是旧文件要么是新文件。输入日志 `input-log.jsonl` 与输入统计 `usage-hourly.tsv`、`api-usage-hourly.tsv` 是追加写
   （统计每次上屏 / 每个请求当场追加，不等定时落盘），崩溃最多留半行，读的一方按行跳过坏行；统计文件攒多了才整理成一个时段一行，整理走原子写。
+- **后台写盘**（`storage::GuardedFiles`）：fsync 在慢磁盘上能卡几百毫秒，会挡住同一线程上的按键。学习器与生词本开了 `save_in_background()` 后，写文件交给另一个线程（学习器连排序与算指纹也在那边，原线程只复制改过的表），
+  同一时间只有一批。写之前核对文件还是交出去时的样子，被设置程序改过就不写，下次先合并再写；写成了才换同步基线，没写成的标回未保存。目前 Linux Server 开着。
 - **损坏容忍**：学习数据各文件按行解析，格式不对的行记一条警告跳过（下次落盘就清掉了），编码坏掉的字节按替换字符读进来；
   只有权限、坏盘这类真正的 io 错误才算读失败，这时壳退回只在内存里学习（不带路径，不会拿空表覆盖用户的文件），输入法照常启动。
 - **panic 隔离**：`define_class!` 生成的 IMK 回调是 ObjC 运行时直接调的，panic 穿出去进程就没了。壳在按键处理、
@@ -144,7 +147,7 @@ qingjian-core
   借用期间进来（2026-09-07 真发生过：`refresh → request_prediction → surrounding_text` 期间收到 deactivate，`borrow_mut` panic，
   善后再 panic，进程退出重启）。规矩是 IPC 一律放在 `with` 之外、分两次借；`with` 本身用 `try_borrow_mut`，借不到记 warn 返回 `None`，
   再有漏网的重入也只是跳过一次调用，进程不死。
-- **有界丢失**：学习数据除了停用时保存，激活期间借每秒看配置文件的定时器每 60 秒 flush 一次（没有新数据时是空操作），
+- **有界丢失**：学习数据除了停用时保存，激活期间每 60 秒 flush 一次（没有新数据时是空操作），
   被杀最多丢一分钟的学习。
 
 实际结构会随开发调整，调整后同步更新这里。

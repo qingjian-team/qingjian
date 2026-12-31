@@ -54,8 +54,19 @@ int main(int argc, char **argv) {
                 type();
                 return false;
             });
-        auto finish = instance.eventLoop().addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 1500000, 1000,
-            [&](fcitx::EventSourceTime *, uint64_t) { instance.eventLoop().exit(); return false; });
+        // 旧 Server 退出前要把学习数据写完，慢磁盘上要一会儿：等到结果出来，最多 6 秒
+        const auto deadline = fcitx::now(CLOCK_MONOTONIC) + 6000000;
+        auto finish = instance.eventLoop().addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 400000, 1000,
+            [&](fcitx::EventSourceTime *source, uint64_t) {
+                const auto now = fcitx::now(CLOCK_MONOTONIC);
+                if (input->forwarded.size() < 2 && now < deadline) {
+                    source->setTime(now + 50000);
+                    source->setOneShot();
+                    return true;
+                }
+                instance.eventLoop().exit();
+                return false;
+            });
         instance.eventLoop().exec();
         assert(input->committed == "开开");
         assert(input->forwarded.size() == 2);

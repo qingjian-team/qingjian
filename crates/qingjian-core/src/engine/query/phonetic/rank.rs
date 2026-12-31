@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use crate::correction::edit_distance;
+use crate::engine::decoded::raw_keys;
 use crate::engine::digit_context;
 use crate::engine::query::chinese_candidate;
 use crate::engine::query::phonetic::CHOICE_TIERS;
@@ -389,16 +390,21 @@ impl Engine {
             .as_ref()
             .filter(|_| head_wins)
             .map_or(tail, |t| keys[t.head_len..].to_owned());
+        let primary_reading = sources
+            .first()
+            .and_then(|&index| readings.get(index))
+            .or(decoded);
+        let raw_display =
+            self.shuangpin_raw_display(items.first(), || match &shuangpin_head_decoded {
+                Some(head) => (format!("{}'{tail}", head.marked_raw()), false),
+                None => raw_keys(primary_reading, keys),
+            });
         let typed_display = if correction.is_some() {
             None
         } else if let Some(head_decoded) = shuangpin_head_decoded {
             Some(format!("{}'{tail}", head_decoded.marked()))
         } else {
-            sources
-                .first()
-                .and_then(|&index| readings.get(index))
-                .or(decoded)
-                .map(crate::engine::decoded::EngineDecoded::marked)
+            primary_reading.map(crate::engine::decoded::EngineDecoded::marked)
         };
         let typed_case =
             (decoded.is_none() && correction.is_none() && self.composition.has_shifted())
@@ -414,6 +420,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: self.shuangpin.is_some() && self.shuangpin_raw_preedit,
             shuangpin_raw_window: self.shuangpin.is_some() && self.shuangpin_raw_window,
+            raw_display,
             typed_display,
             typed_case,
             pinyin_choices: Vec::new(),

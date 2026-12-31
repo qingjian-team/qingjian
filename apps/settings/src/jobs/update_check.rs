@@ -48,6 +48,13 @@ impl UpdateCheck {
         }
     }
 
+    /// 测试用：结果写到别处，当作还没查过。
+    #[cfg(test)]
+    pub fn redirect(&mut self, path: PathBuf) {
+        self.path = Some(path);
+        self.state = UpdateState::default();
+    }
+
     pub fn running(&self) -> bool {
         self.running
     }

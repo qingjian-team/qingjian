@@ -4,9 +4,11 @@
 //! `fresh` / `cloud` / `accent`，高亮行用 `hl_*`。没有这些变量的旧主题按内置的浅深配色补齐；
 //! 带 alpha 的颜色叠到对应的不透明底色上（GDI 画不出半透明）。
 
+use qingjian_platform::CandidateRenderer;
 use qingjian_platform::protocol::{CandidatePalette, CandidateSkin};
-use qingjian_platform::{CandidateRenderer, FontSize};
-use qingjian_render::{Color, TextSizes, TextWeights, Theme, ThemeLibrary, UserFonts};
+use qingjian_render::{Color, TextWeights, Theme, ThemeLibrary, UserFonts};
+
+use crate::dispatch::FontSizes;
 
 /// 没有主题变量时沿用的内置配色（与 TSF 回退窗原有的两套一致）。
 #[derive(Clone, Copy)]
@@ -48,7 +50,7 @@ pub(crate) fn resolve(
     renderer: CandidateRenderer,
     theme_id: &str,
     fonts: &UserFonts,
-    font_sizes: (FontSize, FontSize),
+    font_sizes: FontSizes,
     weights: TextWeights,
 ) -> Option<CandidateSkin> {
     if renderer != CandidateRenderer::Qingjian {
@@ -57,10 +59,7 @@ pub(crate) fn resolve(
     let themes = ThemeLibrary::load(qingjian_platform::dirs::themes_dir().as_deref());
     let base = themes
         .resolve(theme_id, false)
-        .with_text_sizes(TextSizes {
-            candidate: font_sizes.0.get(),
-            annotation: font_sizes.1.get(),
-        })
+        .with_text_sizes(font_sizes.text_sizes())
         .with_text_weights(weights);
     let font_family = if fonts.candidate.is_empty() {
         theme_font_family(&base)
@@ -76,6 +75,8 @@ pub(crate) fn resolve(
     .into_iter()
     .filter_map(|font| installed(font))
     .collect();
+    let preedit_font_family = installed(&fonts.preedit);
+    let index_font_family = installed(&fonts.index);
     let corner_radius = base.window_radius().round().clamp(0.0, 64.0) as u16;
     Some(CandidateSkin {
         light: palette(&base, false),
@@ -83,6 +84,8 @@ pub(crate) fn resolve(
         corner_radius,
         font_family,
         annotation_font_families,
+        preedit_font_family,
+        index_font_family,
     })
 }
 
@@ -182,9 +185,9 @@ fn channel(value: u32, shift: u32) -> u8 {
 mod tests {
     use qingjian_render::{Color, TextWeights, UserFonts};
 
-    use super::{LIGHT, over, resolve};
+    use super::{FontSizes, LIGHT, over, resolve};
+    use qingjian_platform::CandidateRenderer;
     use qingjian_platform::protocol::CandidateSkin;
-    use qingjian_platform::{CandidateRenderer, FontSize};
 
     #[test]
     fn opaque_color_ignores_background() {
@@ -203,7 +206,7 @@ mod tests {
             CandidateRenderer::Qingjian,
             "qingjian",
             &UserFonts::default(),
-            (FontSize::default(), FontSize::default()),
+            FontSizes::default(),
             TextWeights::default(),
         )
         .expect("qingjian renderer should produce a skin");
@@ -221,7 +224,7 @@ mod tests {
                 CandidateRenderer::Qingjian,
                 "qingjian",
                 &fonts,
-                (FontSize::default(), FontSize::default()),
+                FontSizes::default(),
                 TextWeights::default(),
             )
             .unwrap()
@@ -247,7 +250,7 @@ mod tests {
             CandidateRenderer::System,
             "qingjian",
             &UserFonts::default(),
-            (FontSize::default(), FontSize::default()),
+            FontSizes::default(),
             TextWeights::default(),
         );
         assert!(skin.is_none());
@@ -259,7 +262,7 @@ mod tests {
             CandidateRenderer::Qingjian,
             "no-such-theme",
             &UserFonts::default(),
-            (FontSize::default(), FontSize::default()),
+            FontSizes::default(),
             TextWeights::default(),
         )
         .expect("unknown theme should fall back to the default built-in");

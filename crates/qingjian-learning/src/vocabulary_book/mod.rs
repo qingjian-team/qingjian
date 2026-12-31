@@ -13,10 +13,12 @@ pub use entry::VocabularyEntry;
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::thread::JoinHandle;
 
 use jiff::civil::{Date, DateTime};
-use qingjian_core::storage::{read_text_lossy, write_atomic_str};
+use qingjian_core::storage::{
+    FileStamp, GuardedFiles, Output, file_stamp, read_text_lossy, write_atomic_str,
+};
 use qingjian_core::{Encounter, FRESH_UNTIL, Language, LevelCount, VocabularySummary};
 use qingjian_translate::LevelTable;
 
@@ -38,7 +40,7 @@ pub struct VocabularyBook {
     path: Option<PathBuf>,
 
     /// 上次读或写完时文件的样子（修改时间、长度）与里面有哪些词；文件变了说明对方写过。
-    synced: Option<(SystemTime, u64)>,
+    synced: FileStamp,
 
     /// 那时文件里各词的指纹（[`fingerprint`]）：只用来认出对方删了哪些词，不必再存一份词。
     synced_keys: HashSet<u64>,
@@ -51,6 +53,12 @@ pub struct VocabularyBook {
 
     /// 保存时要从时间线文件里删掉的语言（设置程序清空）。
     cleared: Vec<Language>,
+
+    /// 写文件放到后台线程（见 [`Self::save_in_background`]）。
+    background: bool,
+
+    /// 正在写文件的线程，和写进去的各词的指纹。
+    saving: Option<(JoinHandle<std::io::Result<FileStamp>>, HashSet<u64>)>,
 }
 
 impl VocabularyBook {
@@ -61,7 +69,7 @@ impl VocabularyBook {
             Ok(text) => {
                 let entries = text.as_deref().map(file::parse).unwrap_or_default();
                 Self {
-                    synced: file::stamp(&path),
+                    synced: file_stamp(&path),
                     synced_keys: entries.keys().map(fingerprint).collect(),
                     entries,
                     dirty: false,
@@ -69,6 +77,8 @@ impl VocabularyBook {
                     levels: Vec::new(),
                     encounters: Vec::new(),
                     cleared: Vec::new(),
+                    background: false,
+                    saving: None,
                 }
             }
             Err(error) => {
@@ -83,6 +93,37 @@ impl VocabularyBook {
         self.levels.retain(|(l, _)| *l != language);
         self.levels.push((language, table));
         self
+    }
+
+    /// 保存时只整理内容，写文件放到后台线程；退出前要调 `finish` 等写完。
+    pub fn save_in_background(mut self) -> Self {
+        self.background = true;
+        self
+    }
+
+    /// 后台写完了就收下结果，没写成的留着下次再写；还在写返回 `false`。`wait` 时等到写完。
+    fn collect_saved(&mut self, wait: bool) -> bool {
+        match self.saving.take() {
+            Some((thread, keys)) if wait || thread.is_finished() => {
+                match thread.join() {
+                    Ok(Ok(stamp)) => {
+                        self.synced = stamp;
+                        self.synced_keys = keys;
+                    }
+                    failed => {
+                        let error = failed.ok().and_then(Result::err);
+                        tracing::warn!(?error, "vocabulary not saved, will retry");
+                        self.dirty = true;
+                    }
+                }
+                true
+            }
+            Some(saving) => {
+                self.saving = Some(saving);
+                false
+            }
+            None => true,
+        }
     }
 
     /// 记录的译词数（所有语言）。
@@ -223,10 +264,14 @@ impl VocabularyBook {
     /// 文件被另一方写过时，把那边的改动合进来：那边删掉的词这边也删，「认识」以那边为准，那边新有的词收进来。
     /// 这边自上次同步以来的计数照留。文件没变什么都不做。
     pub fn refresh(&mut self) {
+        // 后台还没写完时不看磁盘，免得把自己刚写的当成对方改的
+        if !self.collect_saved(false) {
+            return;
+        }
         let Some(path) = &self.path else {
             return;
         };
-        let stamp = file::stamp(path);
+        let stamp = file_stamp(path);
         if stamp == self.synced {
             return;
         }
@@ -308,13 +353,26 @@ impl VocabularyBook {
             }
         }
         self.append_encounters()?;
-        if !self.dirty {
+        if !self.dirty || !self.collect_saved(false) {
             return Ok(());
         }
-        write_atomic_str(&path, &file::render(&self.entries))?;
+        let text = file::render(&self.entries);
+        let keys = self.entries.keys().map(fingerprint).collect();
+        if self.background {
+            let mut out = Output::Guarded(GuardedFiles::new([(path.clone(), self.synced)]));
+            let thread = std::thread::Builder::new()
+                .name("vocabulary-save".to_owned())
+                .spawn(move || {
+                    out.write(&path, |file| file.write_all(text.as_bytes()))?;
+                    Ok(file_stamp(&path))
+                })?;
+            self.saving = Some((thread, keys));
+        } else {
+            write_atomic_str(&path, &text)?;
+            self.synced = file_stamp(&path);
+            self.synced_keys = keys;
+        }
         self.dirty = false;
-        self.synced = file::stamp(&path);
-        self.synced_keys = self.entries.keys().map(fingerprint).collect();
         Ok(())
     }
 }

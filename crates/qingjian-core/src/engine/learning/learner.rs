@@ -199,6 +199,11 @@ pub trait Learner: Send {
     /// 失败只记日志不返回错误：输入优先于学习，持久化失败不该影响壳的流程。
     fn flush(&mut self) {}
 
+    /// 退出前落盘：后台写盘的实现要等写完才返回。
+    fn finish(&mut self) {
+        self.flush();
+    }
+
     /// 磁盘上的学习数据被另一进程改过（例如设置程序删除、导入或清空）时同步进内存；返回内存状态是否变化。
     fn refresh(&mut self) -> bool {
         false

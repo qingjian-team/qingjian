@@ -5,7 +5,8 @@ use windows::Win32::Graphics::Gdi::HDC;
 
 use super::gdi::{
     cloud_prefix_width, draw_clipped, draw_gloss, draw_text, draw_word, estimated_ems,
-    fill_round_rect, gloss_font, line_height, measure, small_offset, tone_color, truncate,
+    fill_round_rect, gloss_font, index_offset, line_height, measure, row_text_height, small_offset,
+    text_offset, tone_color, truncate,
 };
 use crate::com::candidates::paint::theme::Theme;
 use crate::com::candidates::paint::view::{HitRegion, HitTarget, View};
@@ -40,7 +41,8 @@ pub(super) fn matrix_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     }
     let cells = matrix_cells(hdc, theme, view);
     let grid_rows = view.rows.len().div_ceil(view.columns.max(1));
-    let info_height = line_height(hdc, theme.small_font) + theme.row_padding;
+    let info_height = line_height(hdc, theme.small_font).max(line_height(hdc, theme.index_font))
+        + theme.row_padding;
     (
         cells.width(theme.column_gap) + theme.padding / 2 * 2,
         cells.row_height * grid_rows as i32 + info_height,
@@ -72,7 +74,7 @@ pub(super) fn draw_matrix(
         let cell_width = cells.column_widths[i % columns];
         let x = origin + cells.offset(i % columns, theme.column_gap);
         let row_y = y + cells.row_height * (i / columns) as i32;
-        let baseline = row_y + theme.row_padding;
+        let baseline = row_y + theme.row_padding + text_offset(hdc, theme);
         if i == view.highlight {
             fill_round_rect(
                 hdc,
@@ -95,7 +97,7 @@ pub(super) fn draw_matrix(
                 theme.index_font,
                 theme.index(highlighted),
                 x,
-                baseline + small_offset,
+                baseline + index_offset(hdc, theme, text_height),
                 &row.index,
             );
         }
@@ -178,7 +180,7 @@ pub(super) fn matrix_cells(hdc: HDC, theme: &Theme, view: &View) -> MatrixCells 
             .collect()
     });
     let mut text_widths = fixed.clone().unwrap_or_else(|| vec![0; columns]);
-    let row_height = measure(hdc, theme.text_font, "国").cy + theme.row_padding * 2;
+    let row_height = row_text_height(hdc, theme) + theme.row_padding * 2;
     let texts = view
         .rows
         .iter()

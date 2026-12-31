@@ -119,14 +119,18 @@ impl Router {
         frame["display"] = json!({
             "candidate_font": self.config.candidate_font,
             "candidate_latin_font": self.config.candidate_latin_font,
+            "preedit_font": self.config.preedit_font,
             "annotation_font": self.config.annotation_font,
             "annotation_latin_font": self.config.annotation_latin_font,
+            "index_font": self.config.index_font,
             "candidate_size": self.config.candidate_font_size.get(),
+            "preedit_size": self.config.preedit_font_size.get(),
             "annotation_size": self.config.annotation_font_size.get(),
-            "candidate_weight": (self.config.candidate_font_weight != 0)
-                .then_some(self.config.candidate_font_weight),
-            "annotation_weight": (self.config.annotation_font_weight != 0)
-                .then_some(self.config.annotation_font_weight),
+            "index_size": self.config.index_font_size.get(),
+            "candidate_weight": self.config.candidate_font_weight,
+            "preedit_weight": self.config.preedit_font_weight,
+            "annotation_weight": self.config.annotation_font_weight,
+            "index_weight": self.config.index_font_weight,
         });
     }
 

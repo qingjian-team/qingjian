@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use graph::{locked_miss_display, resolve_path_edges, skip_apostrophes};
+use graph::{locked_miss_display, raw_keys_for_edges, resolve_path_edges, skip_apostrophes};
 
 use crate::engine::{
     ALTERNATE_MIN_SYLLABLES, CHOICE_SENTENCE_CANDIDATES, Learner, MAX_CANDIDATES,
@@ -68,6 +68,32 @@ impl Engine {
         self.direct_aux_active() && keys.len() >= 3
     }
 
+    /// `keys` 按直接辅码切出的音节分隔开的显示串（`nirhc` → `nir'hc`）。锁字没有对得上的字时放宽锁字再切，
+    /// 分隔不会忽有忽无；没在用直接辅码、或最优路径没用到辅码时为 `None`，照双拼的音节切。
+    pub(in crate::engine) fn direct_aux_raw_keys(&self, keys: &str) -> Option<String> {
+        if !self.should_use_direct_aux(keys) {
+            return None;
+        }
+        let trimmed = keys.trim_start_matches('\'');
+        let edges = self.build_direct_aux_edges(trimmed, self.shuangpin.as_deref()?);
+        let locked = trimmed.rfind(self.aux_gather_key);
+        let path = [false, true].into_iter().find_map(|relaxed| {
+            self.direct_aux_lattice_paths(trimmed, &edges, 1, relaxed)
+                .into_iter()
+                .next()
+                .filter(|path| relaxed || locked.is_none_or(|at| path.end > at))
+        })?;
+        let lead = resolve_path_edges(&edges, &path, self.fuzzy_edge_map(&edges));
+        if !lead.iter().any(|edge| edge.aux.is_some())
+            || (self.shuangpin_full_pinyin
+                && locked.is_none()
+                && self.full_pinyin_beats_direct(keys, path.conversion.score))
+        {
+            return None;
+        }
+        Some(raw_keys_for_edges(keys, keys.len() - trimmed.len(), &lead))
+    }
+
     /// 双拼直接辅码查询入口：在字节偏移 DAG 上求最优路径；若最优路径未用任何辅码边且无聚拢锁，
     /// 直接退回 [`Self::query_phonetic_standard`]，确保普通双拼与原行为逐条一致。
     pub(super) fn query_direct_aux(
@@ -119,6 +145,12 @@ impl Engine {
                 decoded_keys: true,
                 shuangpin_raw_preedit: self.shuangpin_raw_preedit,
                 shuangpin_raw_window: self.shuangpin_raw_window,
+                raw_display: self.shuangpin_raw_display(None, || {
+                    let keys = self
+                        .direct_aux_raw_keys(keys)
+                        .unwrap_or_else(|| keys.to_owned());
+                    (keys, false)
+                }),
                 typed_display: None,
                 typed_case: None,
                 pinyin_choices: Vec::new(),
@@ -576,6 +608,17 @@ impl Engine {
             strict_choice_filter: true,
         };
 
+        let raw_display = self.shuangpin_raw_display(items.first(), || {
+            let pending =
+                lead_end == trimmed.len() && lead_edges.last().is_some_and(|edge| !edge.complete);
+            // 锁字落空时主路径停在锁字之前，后面的键另外按放宽锁字的路径切
+            let shown = lock_missed
+                .then(|| self.direct_aux_raw_keys(keys))
+                .flatten()
+                .unwrap_or_else(|| raw_keys_for_edges(keys, offset, &lead_edges));
+            (shown, pending)
+        });
+
         Ok(Query {
             segmentations,
             spelled: 0,
@@ -587,6 +630,7 @@ impl Engine {
             decoded_keys: true,
             shuangpin_raw_preedit: self.shuangpin_raw_preedit,
             shuangpin_raw_window: self.shuangpin_raw_window,
+            raw_display,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),

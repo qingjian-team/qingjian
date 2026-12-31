@@ -78,10 +78,21 @@ impl QjRenderer {
     }
 }
 
-/// 问 fontconfig 一个字族对应哪些文件；没装 `fc-match` 或查不到就是空。
+/// 问 fontconfig 一个字族对应哪些文件，粗体等各档字重都要；`serif` 这类别名没有自己的文件，取 fontconfig 换成的那个。
+/// 没装 fontconfig 的命令或查不到就是空。
 fn match_family(family: &str) -> Vec<PathBuf> {
-    let output = Command::new("fc-match")
-        .args(["--format=%{file}\\n", family])
+    let pattern = escape_family(family);
+    let files = font_files("fc-list", &format!(":family={pattern}"));
+    if files.is_empty() {
+        font_files("fc-match", &pattern)
+    } else {
+        files
+    }
+}
+
+fn font_files(program: &str, pattern: &str) -> Vec<PathBuf> {
+    let output = Command::new(program)
+        .args(["--format=%{file}\\n", pattern])
         .output();
     let Ok(output) = output else {
         return Vec::new();
@@ -89,11 +100,27 @@ fn match_family(family: &str) -> Vec<PathBuf> {
     if !output.status.success() {
         return Vec::new();
     }
-    String::from_utf8_lossy(&output.stdout)
+    let mut files: Vec<PathBuf> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
-        .collect()
+        .collect();
+    // fc-list 的顺序不固定，一个 .ttc 也会按面重复列出
+    files.sort();
+    files.dedup();
+    files
+}
+
+/// fontconfig 的模式里 `-`、`:`、`,` 与 `\` 有含义，字族名里带着时要转义。
+fn escape_family(family: &str) -> String {
+    let mut escaped = String::with_capacity(family.len());
+    for ch in family.chars() {
+        if matches!(ch, '\\' | '-' | ':' | ',') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
 }
 
 fn linux_themes_dir() -> Option<PathBuf> {
@@ -232,8 +259,10 @@ pub unsafe extern "C" fn qj_renderer_render_sized(
         let fonts = UserFonts {
             candidate: string(style, "candidate_font"),
             candidate_latin: string(style, "candidate_latin_font"),
+            preedit: string(style, "preedit_font"),
             annotation: string(style, "annotation_font"),
             annotation_latin: string(style, "annotation_latin_font"),
+            index: string(style, "index_font"),
         };
         let theme = renderer
             .themes
@@ -243,14 +272,24 @@ pub unsafe extern "C" fn qj_renderer_render_sized(
             positive_or_theme_size(&theme, "candidate", number(style, "candidate_size"));
         let annotation_size =
             positive_or_theme_size(&theme, "annotation", number(style, "annotation_size"));
+        let optional_size = |key: &str| {
+            let size = number(style, key);
+            (size.is_finite() && size > 0.0).then_some(size * text_scale)
+        };
+        let preedit_size = optional_size("preedit_size");
+        let index_size = optional_size("index_size");
         let theme = theme
-            .with_text_sizes(qingjian_render::TextSizes::new(
-                candidate_size * text_scale,
-                annotation_size * text_scale,
-            ))
+            .with_text_sizes(qingjian_render::TextSizes {
+                candidate: Some(candidate_size * text_scale),
+                preedit: preedit_size,
+                annotation: Some(annotation_size * text_scale),
+                index: index_size,
+            })
             .with_text_weights(qingjian_render::TextWeights {
                 candidate: integer(style, "candidate_weight"),
+                preedit: integer(style, "preedit_weight"),
                 annotation: integer(style, "annotation_weight"),
+                index: integer(style, "index_weight"),
             })
             // 每次提交只画一张位图，没有逐帧重画：过渡要直接落到终点
             .with_animations(false);
@@ -549,4 +588,15 @@ pub unsafe extern "C" fn qj_result_destroy(result: *mut RenderResult) {
 #[unsafe(no_mangle)]
 pub extern "C" fn qj_render_abi_version() -> u32 {
     ABI_VERSION
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_family;
+
+    #[test]
+    fn family_names_are_escaped_for_fontconfig_patterns() {
+        assert_eq!(escape_family("Noto Sans CJK SC"), "Noto Sans CJK SC");
+        assert_eq!(escape_family("Foo-Bar: A, B"), r"Foo\-Bar\: A\, B");
+    }
 }

@@ -14,7 +14,7 @@ use crate::shared::Shared;
 use crate::{DownloadError, Install, Stage, Target, path::is_safe_name};
 
 /// 进度最多这么久报一次，免得每个数据块都重画界面。
-const REPORT_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const REPORT_EVERY: Duration = Duration::from_millis(100);
 
 /// 清单与 `index.json` 最多这么大；词库清单一条几百字节，留得下几百本。
 const MAX_SMALL_BYTES: usize = 512 * 1024;
@@ -54,7 +54,7 @@ pub fn fetch_small<T>(
         .map(|(value, _)| value)
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
+pub(crate) fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -255,7 +255,7 @@ async fn fetch_part(
 }
 
 /// 分类会丢掉底层原因（TLS 握手、DNS、连接被拒都算连不上），先原样记一条 debug 日志好排查。
-fn describe(error: reqwest::Error) -> DownloadError {
+pub(crate) fn describe(error: reqwest::Error) -> DownloadError {
     tracing::debug!(?error, "request failed");
     if error.is_timeout() {
         DownloadError::Timeout
@@ -272,7 +272,7 @@ fn sha256(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

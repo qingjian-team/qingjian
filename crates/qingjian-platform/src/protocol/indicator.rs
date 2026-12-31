@@ -15,7 +15,7 @@ pub enum IndicatorCommand {
     /// 打开旧版设置程序（`qingjian-settings-legacy.exe`，留一个版本作回退），同样交给 Server。
     OpenLegacySettings,
 
-    /// 查到新版本时菜单里的「有新版本」：打开下载页，同样交给 Server。
+    /// 查到新版本时菜单里的「有新版本」：打开设置的「关于」页，同样交给 Server。
     OpenDownload,
 
     /// 打开符号面板。

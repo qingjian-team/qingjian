@@ -60,6 +60,7 @@ impl Index {
                 date: release.date.clone(),
                 notes: release.notes.clone(),
                 url: asset.url.clone(),
+                package: asset.package(),
                 mirrors: release.mirrors.clone(),
             })
     }
@@ -162,6 +163,37 @@ mod tests {
         assert!(found.url.ends_with(".apk"));
         assert_eq!(found.mirrors.len(), 1);
         assert_eq!(found.mirrors[0].name, "夸克网盘");
+    }
+
+    #[test]
+    fn a_complete_entry_can_be_downloaded_in_the_app() {
+        let sha256 = "a".repeat(64);
+        let index = |asset: &str| {
+            Index::parse(
+                format!(
+                    r#"{{"schema_version": 1, "releases": [{{"version": "0.4.3", "channel": "stable",
+                      "assets": [{{"platform": "macos", "cpu": "arm64", {asset}}}]}}]}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+            .newest(&Version::parse("0.4.2").unwrap(), MAC, Channel::Stable)
+            .unwrap()
+            .package
+        };
+        let full = format!(
+            r#""file": "qingjian-0.4.3-macos-arm64.pkg", "size": 5, "sha256": "{sha256}",
+               "url": "https://github.com/a.pkg", "mirror_urls": ["https://gitlab.com/a.pkg", "http://plain.example/a.pkg"]"#
+        );
+        // 明文地址不用
+        assert_eq!(
+            index(&full).unwrap().urls,
+            ["https://github.com/a.pkg", "https://gitlab.com/a.pkg"]
+        );
+        // 没有校验值的旧条目只能去下载页
+        assert!(
+            index(r#""file": "a.pkg", "size": 5, "url": "https://github.com/a.pkg""#).is_none()
+        );
     }
 
     #[test]

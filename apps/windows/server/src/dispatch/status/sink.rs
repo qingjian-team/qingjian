@@ -18,7 +18,7 @@ pub trait StatusSink: Send {
     /// 起旧版设置程序（右键菜单的「旧版设置」）。
     fn open_legacy_settings(&self) {}
 
-    /// 用浏览器打开下载页（右键菜单的「有新版本」）。
+    /// 打开设置的「关于」页下载更新（右键菜单的「有新版本」）。
     fn open_download(&self) {}
 }
 

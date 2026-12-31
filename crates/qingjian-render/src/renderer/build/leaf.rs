@@ -36,9 +36,20 @@ impl Builder<'_> {
                 let Some(content) = content else {
                     return Ok(None);
                 };
-                let text_style = self
-                    .text_style(font, self.color(color, ctx))
-                    .stroked(self.stroke(stroke.as_ref(), ctx));
+                // 矩阵里只有当前行有序号。序号单独设了字号时各行要一样高、候选落在同一处，空序号画个透明的数字占位
+                let placeholder = content.is_empty()
+                    && bind.as_deref() == Some("index")
+                    && self.theme.sizes_index();
+                let (content, color) = if placeholder {
+                    ("0", Color::rgba(0, 0, 0, 0))
+                } else {
+                    (content, self.color(color, ctx))
+                };
+                let text_style = self.text_style(font, color).stroked(
+                    (!placeholder)
+                        .then(|| self.stroke(stroke.as_ref(), ctx))
+                        .flatten(),
+                );
                 let ranges = match (bind.as_deref(), diff, ctx.row) {
                     (Some("text"), Some(diff), Some(row)) if !row.row.diff.is_empty() => {
                         Some((&row.row.diff, self.color(diff, ctx)))
@@ -193,22 +204,25 @@ impl Builder<'_> {
             return self.scene.node(style, Visual::Group, &[]);
         };
         let stroke = self.stroke(stroke.as_ref(), ctx);
+        let preedit_font = self.theme.preedit_font_ref(font);
         let typed_style = self
-            .text_style(font, self.color(typed, ctx))
+            .styled(preedit_font, self.color(typed, ctx))
             .stroked(stroke);
         let mut children = Vec::with_capacity(preedit.segments.len() + 2);
         for segment in &preedit.segments {
             let text_style = match segment.style {
                 PreeditStyle::Typed => typed_style,
-                PreeditStyle::Rest => self.text_style(font, self.color(rest, ctx)).stroked(stroke),
+                PreeditStyle::Rest => self
+                    .styled(preedit_font, self.color(rest, ctx))
+                    .stroked(stroke),
                 // 辅码码段：与剩余拼音同色，再压一道下划线区分
                 PreeditStyle::AuxCode => self
-                    .text_style(font, self.color(rest, ctx))
+                    .styled(preedit_font, self.color(rest, ctx))
                     .stroked(stroke)
                     .decorated(Decoration::Underline),
                 PreeditStyle::Pinned => typed_style.decorated(Decoration::Underline),
                 PreeditStyle::Struck => self
-                    .text_style(font, self.color(struck, ctx))
+                    .styled(preedit_font, self.color(struck, ctx))
                     .stroked(stroke)
                     .decorated(Decoration::Strikethrough),
             };

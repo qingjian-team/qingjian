@@ -11,19 +11,27 @@ pub enum FontSlot {
     /// 候选里的英文字母与数字；跟随候选字的字体。
     CandidateLatin,
 
+    /// 拼音行；跟随候选字的字体。
+    Preedit,
+
     /// 译文；跟随候选字的字体。
     Annotation,
 
     /// 译文里的英文字母与数字；译文选了字体就跟随它，没选就与候选里的英文一样。
     AnnotationLatin,
+
+    /// 序号与页码；跟随候选字的字体。
+    Index,
 }
 
 impl FontSlot {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::Candidate,
         Self::CandidateLatin,
+        Self::Preedit,
         Self::Annotation,
         Self::AnnotationLatin,
+        Self::Index,
     ];
 
     /// 配置文件里的分节名。
@@ -31,8 +39,10 @@ impl FontSlot {
         match self {
             Self::Candidate => "theme_fonts",
             Self::CandidateLatin => "theme_latin_fonts",
+            Self::Preedit => "theme_preedit_fonts",
             Self::Annotation => "theme_annotation_fonts",
             Self::AnnotationLatin => "theme_annotation_latin_fonts",
+            Self::Index => "theme_index_fonts",
         }
     }
 }
@@ -51,8 +61,10 @@ impl Config {
         let fonts = match slot {
             FontSlot::Candidate => &self.theme_fonts,
             FontSlot::CandidateLatin => &self.theme_latin_fonts,
+            FontSlot::Preedit => &self.theme_preedit_fonts,
             FontSlot::Annotation => &self.theme_annotation_fonts,
             FontSlot::AnnotationLatin => &self.theme_annotation_latin_fonts,
+            FontSlot::Index => &self.theme_index_fonts,
         };
         match fonts.get(theme_id) {
             Some(font) => font.trim(),

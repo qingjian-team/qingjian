@@ -607,3 +607,22 @@ pub(super) fn locked_miss_display(
     }
     (None, Vec::new(), trimmed.to_owned())
 }
+
+/// 按直接辅码路径的边跨度，把 `keys` 按音节（含附着辅码）用 `'` 分隔开（`nirhc` → `nir'hc`）。
+/// `offset` 是开头 `'` 的个数，边的位置从它之后算起；路径没盖到的键跟在最后。
+pub(super) fn raw_keys_for_edges(keys: &str, offset: usize, edges: &[&DirectEdge]) -> String {
+    let (leading, trimmed) = keys.split_at(offset);
+    let mut out = String::with_capacity(keys.len() + edges.len());
+    out.push_str(leading);
+    let mut from = 0;
+    for to in edges.iter().map(|edge| edge.to).chain([trimmed.len()]) {
+        let chunk = &trimmed[from..to];
+        // 敲过的 `'` 已经算在前一个音节的跨度里，不再补
+        if from > 0 && !chunk.is_empty() && !out.ends_with('\'') {
+            out.push('\'');
+        }
+        out.push_str(chunk);
+        from = to;
+    }
+    out
+}

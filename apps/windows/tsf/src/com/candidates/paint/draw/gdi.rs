@@ -74,14 +74,39 @@ pub(super) fn columns(hdc: HDC, theme: &Theme, rows: &[Row]) -> Columns {
             .text_width
             .max(text.cx + cloud_prefix_width(hdc, theme, row) + code_width(hdc, theme, row));
         columns.annotation_width = columns.annotation_width.max(annotation);
-        columns.row_height = columns.row_height.max(text.cy + theme.row_padding * 2);
     }
+    columns.row_height = row_text_height(hdc, theme) + theme.row_padding * 2;
     columns
 }
 
-/// 小字相对候选词往下挪多少才纵向居中。
+/// 一行候选里最高的那种字的高度；几种字号各自能调，行高按它留。
+pub(super) fn row_text_height(hdc: HDC, theme: &Theme) -> i32 {
+    [theme.text_font, theme.small_font, theme.index_font]
+        .into_iter()
+        .map(|font| line_height(hdc, font))
+        .max()
+        .unwrap_or(0)
+}
+
+/// 候选词在一行里往下挪多少才纵向居中；候选词是最高的字时为 0。
+pub(super) fn text_offset(hdc: HDC, theme: &Theme) -> i32 {
+    (row_text_height(hdc, theme) - line_height(hdc, theme.text_font)) / 2
+}
+
+/// 小字相对候选词往下挪多少才纵向居中；小字更高时是负的。
 pub(super) fn small_offset(hdc: HDC, theme: &Theme, text_height: i32) -> i32 {
-    ((text_height - line_height(hdc, theme.small_font)) / 2).max(0)
+    (text_height - line_height(hdc, theme.small_font)) / 2
+}
+
+/// 序号相对候选词往下挪多少：平时与小字同一顶边；小字比候选词高、或序号比小字高时自己居中。
+pub(super) fn index_offset(hdc: HDC, theme: &Theme, text_height: i32) -> i32 {
+    let small = small_offset(hdc, theme, text_height);
+    let centered = (text_height - line_height(hdc, theme.index_font)) / 2;
+    if small < 0 {
+        centered
+    } else {
+        small.min(centered)
+    }
 }
 
 /// 云朵字形加它与后面文字的间隔。
@@ -217,7 +242,7 @@ pub(super) fn draw_gloss(
     draw_text(hdc, font, color, x, y + shift, text)
 }
 
-fn ascent(hdc: HDC, font: HFONT) -> i32 {
+pub(super) fn ascent(hdc: HDC, font: HFONT) -> i32 {
     let mut metrics = TEXTMETRICW::default();
     unsafe {
         SelectObject(hdc, font.into());

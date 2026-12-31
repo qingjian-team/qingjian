@@ -279,11 +279,9 @@ impl ColorPainter for SkiaColrPainter<'_> {
             return;
         };
         let cur = self.current_transform();
-        let shader_xform = match brush_transform {
-            Some(bt) => cur.pre_concat(to_skia_transform(bt)),
-            None => cur,
-        };
-        let Some(shader) = self.build_shader(brush, shader_xform) else {
+        // `fill_path` 会把 `cur` 同时用到路径和渐变上，这里只给画笔自己的变换
+        let brush_transform = brush_transform.map(to_skia_transform).unwrap_or_default();
+        let Some(shader) = self.build_shader(brush, brush_transform) else {
             return;
         };
         let paint = Paint {
@@ -412,5 +410,83 @@ fn clamp_negative_radii(
             *pos = (*pos / denom).clamp(0.0, 1.0);
         }
         Some((p0, r0.max(0.0), zero_pt, 0.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cosmic_text::fontdb::Database;
+
+    use super::*;
+
+    type Rgb = (u8, u8, u8);
+
+    /// 渐变跟字形用同一套坐标：缩放只算一次，竖直渐变从字底的红过渡到字顶的蓝，而不是整个字只剩一头的颜色。
+    #[test]
+    fn a_gradient_spans_the_glyph_it_fills() {
+        let mut db = Database::new();
+        db.load_system_fonts();
+        let checked = db.faces().any(|face| {
+            db.with_face_data(face.id, gradient_ends)
+                .flatten()
+                .map(|(bottom, top)| {
+                    assert!(bottom.0 > 160 && bottom.2 < 96, "字底不是红的：{bottom:?}");
+                    assert!(top.2 > 160 && top.0 < 96, "字顶不是蓝的：{top:?}");
+                })
+                .is_some()
+        });
+        if !checked {
+            eprintln!("没有带轮廓的系统字体，跳过");
+        }
+    }
+
+    /// 用红到蓝的渐变填 `I`，返回最低与最高一行实心像素的颜色；字体画不出 `I` 为 `None`。
+    fn gradient_ends(data: &[u8], index: u32) -> Option<(Rgb, Rgb)> {
+        const SIZE: f32 = 100.0;
+        let font = FontRef::from_index(data, index).ok()?;
+        let glyph = font.charmap().map('I')?;
+        let upem = f32::from(
+            font.metrics(Size::unscaled(), LocationRef::default())
+                .units_per_em,
+        );
+        let scale = SIZE / upem;
+        let palette = [
+            SkiaColor::from_rgba8(255, 0, 0, 255),
+            SkiaColor::from_rgba8(0, 0, 255, 255),
+        ];
+        let mut painter = SkiaColrPainter::new(
+            &font,
+            &palette,
+            SkiaColor::BLACK,
+            Pixmap::new(200, 200)?,
+            Transform::from_row(scale, 0.0, 0.0, -scale, 50.0, 150.0),
+        );
+        let bounds = painter.glyph_path(glyph)?.bounds();
+        if bounds.height() < upem * 0.4 {
+            return None;
+        }
+        let stop = |offset, palette_index| ColorStop {
+            offset,
+            palette_index,
+            alpha: 1.0,
+        };
+        painter.fill_glyph(
+            glyph,
+            None,
+            Brush::LinearGradient {
+                p0: skrifa::raw::types::Point::new(0.0, bounds.top()),
+                p1: skrifa::raw::types::Point::new(0.0, bounds.bottom()),
+                color_stops: &[stop(0.0, 0), stop(1.0, 1)],
+                extend: Extend::Pad,
+            },
+        );
+        let pixmap = painter.into_pixmap()?;
+        let mut solid = pixmap
+            .pixels()
+            .iter()
+            .filter(|pixel| pixel.alpha() == 255)
+            .map(|pixel| (pixel.red(), pixel.green(), pixel.blue()));
+        let top = solid.next()?;
+        Some((solid.next_back()?, top))
     }
 }

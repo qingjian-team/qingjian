@@ -158,13 +158,16 @@ vertical_reverse_above = false
 renderer = "qingjian"
 # 候选窗口字体（字族名，如 "LXGW WenKai"）；空为系统字体。只对青简渲染器生效，没装这个字体时自动回到系统字体
 font = ""
-# 候选字、译文的字号（点），盖过主题；0 用主题的。只对青简渲染器生效
+# 候选字、拼音、译文、序号的字号（点），盖过主题；0 用主题的。只对青简渲染器生效
 candidate_font_size = 0
+preedit_font_size = 0
 annotation_font_size = 0
-# 候选字的字重（粗细），100–900（400 常规、500 中等、700 粗体），盖过主题；0 用主题的。只对青简渲染器生效
+index_font_size = 0
+# 候选字、拼音、译文、序号的字重（粗细），100–900、50 一档（400 常规、500 中等、700 粗体），盖过主题；0 用主题的。只对青简渲染器生效
 candidate_font_weight = 0
-# 译文的字重，写法同上；0 用主题的
+preedit_font_weight = 0
 annotation_font_weight = 0
+index_font_weight = 0
 # 候选窗口的过渡动画（高亮滑动、主题里的循环动画）；false 时直接跳到位，与系统「减弱动态效果」一样
 animations = true
 # 组句中的拼音显示在哪：both 行内和候选窗口 / inline 只在行内 / window 只在候选窗口（应用里不放 marked text）
@@ -250,7 +253,7 @@ aux_code_keep_empty = true
 # zhuyin 大千注音 / none 关（只用形码，见下面的 code）。
 # 双拼与注音下 v / u / i 都是按键，表达式模式没有入口，问字只能靠 question_mark 打开后用 ? 进；微软、搜狗、紫光方案的 ; 键是 ing
 scheme = ""
-# 双拼方案下 preedit 显示原始按键（如 ljse）还是展开成全拼（lan'se）；缺省 false（展开成全拼）
+# 双拼方案下 preedit 显示原始按键（按音节用 ' 隔开，如 lj'se）还是展开成全拼（lan'se）；缺省 false（展开成全拼）
 shuangpin_raw_preedit = false
 # 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与上一项各管各的；缺省 false（全拼）；macOS、Windows 用
 shuangpin_raw_window = false

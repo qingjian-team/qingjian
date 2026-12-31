@@ -196,6 +196,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   降权与云联想屏蔽的记录日期在 `user-demoted-days.tsv` / `user-cloud-blocked-days.tsv`，只给设置页显示，不参与排序。
 - 输入法与设置程序会同时开着同一组学习表：`sync_from_disk` 在写盘前与各壳轮询配置时按文件戳比对，对方删掉的跟着删、新增的合进来，次数按上次同步时的值比（对方减了就跟着减，加了取大的），没落盘的留着；
   主文件不在了的那张表按清空处理（「全部清空」就是删文件），各表分开判断，读不到文件信息当没变。
+- 后台写盘那一批没收完之前不看磁盘，免得把自己刚写的当成对方改的；主表与日期侧车分两个文件，各自写成了才更新各自的基线。
 - 输入习惯导出成 `.qjz`（`Kind::LearnedHabits`）：装全部学习表，不含生词本与统计；导入时次数取大、日期取晚，同词保留本机拼音，重复导入结果不变；撤销导入只退回导入带来的次数与条目，之后学到的留着。
 - 选择记忆的泛化在**记录侧**做：除字面键外在读音键上另记一份（双拼、简拼选的，全拼再打也认账），单字母简拼不泛化；查询只看字面键，短串不带走长串下的选择。
   全拼选多音节词时另按简拼记一份（键 `^` + 各音节首字母），排序里比真在那串键下选的轻得多，中英文谁在前也不看它。
@@ -366,7 +367,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   - 弯引号 `“”‘’` 中西文共用码位，西文界面字体可能画成斜的两撇（像 `〝〞`）。整段有中日文字、或没有字母数字时用汉字字体，纯西文与 `don’t` 的撇号照旧（`text/quotes.rs`，iOS 的 CoreText 后端共用这套判断）；正文字体自己有汉字时跟正文字体。
   - Windows 补 `simsunb.ttf` / `SimsunExtG.ttf` 给扩展区生僻字、`seguisym.ttf` 给 ➤ 这类符号。
   - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成它。
-  - 补缺档字重时（`fonts/weight_aliases.rs`），整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
+  - 缺的字重按 50 一档补（`fonts/weight_aliases.rs`），配置里的字重也取最近的 50 的倍数：cosmic-text 只认字重完全相等的面，别的数会让汉字换字族。补的时候，整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
+  - CoreText 后端遇到带 `wght` 轴的字体（苹方、系统字体）直接写轴坐标，中间字重才连续；别的字体用字重 trait，由系统挑最近的面。
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。
 - `examples/preview.rs`：出 PNG 与真机截图并排比、`--measure` 与 AppKit 对宽度、`--theme <目录>` 画用户主题。
@@ -400,6 +402,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 主题包（`Install::File`）只核对后原样放到 `downloads/themes/`，解包、校验与安装由设置程序走手动导入那一段（`settings/themes`），装完删包；主题清单、封面与截图读主题仓库的 `index` 分支（发版任务每次整个换掉），不在 main；标签的译名也在清单里，来自那边的 `tags.json`。
 - `DownloadError` 不带文案，各端自己翻。连接类错误分类时丢了底层原因，`describe` 前先记一条 debug 日志（TLS 握手失败、连接被重置都显示成「连不上」）。
 - TLS 同云联想：桌面 `native-tls`（加系统代理），Android 只开 `rustls`。设 `QINGJIAN_DOWNLOAD_MIRROR` 只从这个地址下，本机起静态服务测下载用。
+- 青简自己的安装包走 `package/`（`PackageDownload`）：一整个文件、不分块，几个地址同时连、断了用 `Range` 换地址接着下，边下边算校验值。大小与校验值由调用方给，来自签过名的更新索引；流程见 `docs/design/update.md`。
 
 ## crates/qingjian-update
 
@@ -494,7 +497,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 **候选窗**
 
 - Server 自绘候选窗每次更新后 `SetWindowPos(HWND_TOPMOST)` 重新升到置顶首位（保留 `SWP_NOACTIVATE`）：Windows 搜索页之后弹出的置顶窗口会盖住较早创建的候选窗。
-- 系统界面宿主（开始菜单、任务栏搜索等沉浸式 Shell，白名单判定）里 Server 的窗口压不上去，改由 DLL 在宿主进程内自己用轻量 GDI 画（`tsf/src/com/candidates/`），owner 是宿主窗口。
+- 系统界面宿主（开始菜单、任务栏搜索等沉浸式 Shell）按 TSF 活动视图窗口的进程名白名单判定。名单要同时保留 Windows 11 的 `searchhost.exe` 与 Windows 10 任务栏搜索的 `searchapp.exe`，否则旧系统退回 Server 候选窗会被搜索面板盖住。命中后 Server 的窗口压不上去，改由 DLL 在宿主进程内自己用轻量 GDI 画（`tsf/src/com/candidates/`），owner 是宿主窗口。
   不用 `qingjian-render`：DLL 被加载进每个应用进程，多链一个渲染库体积翻倍，进程里也读不到用户主题目录。Server 负责读主题，把语义变量解析成 `CandidateSkin`（浅深两套配色、高亮行字色、圆角、系统装了的字族）随 `InputSettings.candidate_skin` 下发，DLL 按它建 GDI 主题；旧 Server 不带时退回内置配色。背景图、阴影、动画、符号面板、右键菜单、键位提示仍只在 Server 的青简渲染器里，在这类界面里不生效或可能被压住。
 - 自己画候选的应用（全屏游戏，UI-less）：DLL 经 `ITfCandidateListUIElement` 把当前页交给应用；应用回 `bShow = FALSE` 时不报光标位置，Server 没有 `last_rect` 就不画（不能改发 `HideCandidates`，它会顺带取消云联想）。
   端到端验证：`cargo run -p qingjian-windows-tsf --example host -- tsf+uiless "nihao "`。

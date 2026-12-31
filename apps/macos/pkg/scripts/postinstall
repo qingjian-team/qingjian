@@ -8,6 +8,9 @@ BIN="$APP/Contents/MacOS/qingjian-macos"
 pkill -x qingjian-macos 2>/dev/null || true
 # 剪贴板由输入法拉起，旧版不杀会一直挂着，输入法起来后按配置拉起新的
 pkill -x qingjian-clipboard 2>/dev/null || true
+# 开着的设置窗口还是旧版（多半就是从那里点的更新），关掉后在下面重新打开
+settings_open=0
+if pkill -x qingjian-settings 2>/dev/null; then settings_open=1; fi
 
 user="$(stat -f%Su /dev/console 2>/dev/null || true)"
 if [ -n "$user" ] && [ "$user" != "root" ]; then
@@ -27,6 +30,9 @@ if [ -n "$user" ] && [ "$user" != "root" ]; then
     if launchctl asuser "$uid" sudo -u "$user" "$BIN" --register; then
         # 青简本来就是当前输入源时系统不会再拉起它，上面杀掉旧进程后菜单里就只剩系统项，要手动起一次
         launchctl asuser "$uid" sudo -u "$user" open "$APP" || true
+        if [ "$settings_open" = 1 ]; then
+            launchctl asuser "$uid" sudo -u "$user" open "$APP/Contents/Applications/QingjianSettings.app" --args --page about || true
+        fi
         echo "青简：已为 $user 注册并启用输入源；输入法菜单里没有「青简」就注销后重新登录（系统在登录时才刷新输入法列表）"
     else
         echo "青简：自动注册输入源失败，请注销后重新登录；仍没有再到「系统设置 → 键盘 → 输入法 → 编辑… → +」的「简体中文」下添加「青简」"

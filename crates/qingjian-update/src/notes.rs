@@ -62,6 +62,15 @@ pub fn plain_note(markdown: &str) -> String {
     text
 }
 
+/// 同 [`plain_note`]，超过 `max` 个字的截短：正式版的条目常有上百字，界面上放不下。
+pub fn short_note(markdown: &str, max: usize) -> String {
+    let plain = plain_note(markdown);
+    if plain.chars().count() <= max {
+        return plain;
+    }
+    plain.chars().take(max).chain(['…']).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +123,11 @@ mod tests {
             for_platform(&notes, "android")[..2],
             ["**乙**（Android）：二", "四"]
         );
+    }
+
+    #[test]
+    fn long_notes_are_cut() {
+        assert_eq!(short_note("**修**：`v` 模式", 60), "修：v 模式");
+        assert_eq!(short_note(&"字".repeat(200), 3), "字字字…");
     }
 }

@@ -111,7 +111,7 @@ Parts such as the window and the highlight can have drop shadows (`drop-shadow`)
 
 ## Sizes and weights
 
-`text.styles` has three kinds of text: `candidate` (candidate words), `annotation` (glosses and the pinyin line) and `index` (numbers and the page number). Each can change its size `size`, line height `line_height` and weight `weight`:
+`text.styles` has four common kinds of text: `candidate` (candidate words), `annotation` (glosses), `index` (numbers and the page number) and `preedit` (the pinyin line). Among the built-in themes, 青简绿 and the themes based on it have no `preedit`, and their pinyin line uses `annotation`; to style pinyin separately, just add `preedit` to `text.styles` (from 0.4.3; earlier versions also need the `font` of the pinyin node set to `"preedit"`). Pinyin in the phone candidate bar isn't affected and stays the same as glosses. Each can change its size `size`, line height `line_height` and weight `weight`:
 
 ```json
 "text": {
@@ -123,7 +123,7 @@ Parts such as the window and the highlight can have drop shadows (`drop-shadow`)
 
 Weights are `light`, `regular`, `medium`, `semibold`, `bold`, or a number from 100 to 900. If the system font doesn't have a given weight, the nearest one is used.
 
-When 候选字号 (Candidate size) or 译文字号 (Gloss size) is changed in Settings, it overrides the theme's `candidate` and `annotation` sizes, and line heights scale in proportion; `index`, `preedit` and table row heights scale along with the candidate size so that rows line up. Cells in a table row are aligned automatically on the text baseline, so themes don't need to adjust margins for different sizes. The floating status bar scales as a whole in proportion to the candidate size, which themes don't need to handle. Other styles you name yourself in the theme aren't affected. When 候选字粗细 (Candidate text weight) is set, only the `candidate` style's weight changes; when 译文粗细 (Translation text weight) is set, only gloss nodes (`"type": "annotation"`) change. Nodes that set their own `weight` keep it.
+When 候选字号 (Candidate size) or 译文字号 (Gloss size) is changed in Settings, it overrides the theme's `candidate` and `annotation` sizes, and line heights scale in proportion; `index`, `preedit` and table row heights scale along with the candidate size so that rows line up. If the user sets 拼音字号 (Pinyin text size) or 序号字号 (Index text size), that size is used instead, whichever style the pinyin node borrows. Cells in a table row are aligned automatically on the text baseline, so themes don't need to adjust margins for different sizes. The floating status bar scales as a whole in proportion to the candidate size, which themes don't need to handle. Other styles you name yourself in the theme aren't affected. When 候选字粗细 (Candidate text weight) is set, only the `candidate` style's weight changes; 序号粗细 (Index text weight) changes only the `index` style, and 译文粗细 (Translation text weight) and 拼音粗细 (Pinyin text weight) change only gloss nodes (`"type": "annotation"`) and pinyin nodes (`"type": "preedit"`). Nodes that set their own `weight` keep it.
 
 ## Fonts and italics
 

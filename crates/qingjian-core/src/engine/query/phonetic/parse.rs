@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use crate::correction::Correction;
-use crate::engine::decoded::EngineDecoded;
+use crate::engine::decoded::{EngineDecoded, raw_keys};
 use crate::engine::query::EnglishTail;
 use crate::engine::query::english_mix::MixedTailVerdict;
 use crate::engine::query::phonetic::phonetic_span;
@@ -178,6 +178,8 @@ impl Engine {
                 if items.is_empty() {
                     return Err(error);
                 }
+                let raw_display =
+                    self.shuangpin_raw_display(items.first(), || raw_keys(decoded, keys));
                 return Ok(ParseOutcome::Early(Query {
                     segmentations: Vec::new(),
                     spelled: 0,
@@ -189,6 +191,7 @@ impl Engine {
                     decoded_keys: self.shuangpin.is_some() || self.zhuyin,
                     shuangpin_raw_preedit: self.shuangpin.is_some() && self.shuangpin_raw_preedit,
                     shuangpin_raw_window: self.shuangpin.is_some() && self.shuangpin_raw_window,
+                    raw_display,
                     typed_display: decoded.as_ref().map(|d| d.marked()),
                     typed_case: None,
                     pinyin_choices: Vec::new(),

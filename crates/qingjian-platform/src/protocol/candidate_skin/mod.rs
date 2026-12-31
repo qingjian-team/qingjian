@@ -28,4 +28,12 @@ pub struct CandidateSkin {
     /// 译文可用的字体族，按顺序用第一个字都全的；都不行时与候选一样。旧 Server 不带这个字段。
     #[serde(default)]
     pub annotation_font_families: Vec<String>,
+
+    /// 拼音行字体族；`None` 与候选一样。旧 Server 不带这个字段。
+    #[serde(default)]
+    pub preedit_font_family: Option<String>,
+
+    /// 序号与页码字体族；`None` 与候选一样。旧 Server 不带这个字段。
+    #[serde(default)]
+    pub index_font_family: Option<String>,
 }

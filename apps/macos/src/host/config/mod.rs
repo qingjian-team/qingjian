@@ -380,8 +380,6 @@ impl Host {
     }
 
     /// 激活期间的定时器每秒调一次：看配置文件与主题目录，再看学习数据要不要落盘。
-    /// 学习数据每 [`LEARNING_FLUSH_INTERVAL`] 落一次盘，进程被 launchd 杀掉时最多丢这么久；
-    /// 没有新数据时 flush 是空操作（各表按 dirty 位判断），不会每分钟碰一次磁盘。
     pub fn tick(&mut self) {
         self.reload_config_if_changed();
         // 用户主题目录里的 theme.json 改了就重读，当前主题当场换上（边改主题边看效果）
@@ -397,10 +395,7 @@ impl Host {
         if learned > 0 {
             tracing::info!(learned, "gloss fallback wrote personal glossary entries");
         }
-        if self.last_flush.elapsed() >= LEARNING_FLUSH_INTERVAL {
-            self.engine.flush_learning();
-            self.last_flush = std::time::Instant::now();
-        }
+        self.engine.flush_learning_when_due();
         if let Some(updates) = &self.updates {
             updates.poll(&self.settings.config().update);
         }
@@ -478,20 +473,26 @@ fn build_render_theme(
     let general = &config.general;
     let sizes = TextSizes {
         candidate: general.candidate_font_size.get(),
+        preedit: general.preedit_font_size.get(),
         annotation: general.annotation_font_size.get(),
+        index: general.index_font_size.get(),
     };
     themes
         .resolve(general.theme_id(), false)
         .with_text_sizes(sizes)
         .with_text_weights(TextWeights {
             candidate: general.candidate_font_weight(),
+            preedit: general.preedit_font_weight(),
             annotation: general.annotation_font_weight(),
+            index: general.index_font_weight(),
         })
         .with_user_fonts(UserFonts {
             candidate: config.active_font(FontSlot::Candidate).to_owned(),
             candidate_latin: config.active_font(FontSlot::CandidateLatin).to_owned(),
+            preedit: config.active_font(FontSlot::Preedit).to_owned(),
             annotation: config.active_font(FontSlot::Annotation).to_owned(),
             annotation_latin: config.active_font(FontSlot::AnnotationLatin).to_owned(),
+            index: config.active_font(FontSlot::Index).to_owned(),
         })
         .with_animations(general.animations)
 }

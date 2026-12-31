@@ -19,5 +19,5 @@ mod view;
 
 pub(crate) use canvas::Canvas;
 pub(crate) use draw::{paint, preferred_size};
-pub(crate) use theme::Theme;
+pub(crate) use theme::{FontSpecs, Theme};
 pub(crate) use view::{HitRegion, HitTarget, View};

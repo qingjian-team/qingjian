@@ -107,8 +107,9 @@ fn sessions_share_one_persistent_learner_and_private_input_does_not_write() {
     let directory = std::env::temp_dir().join(format!("qingjian-learning-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("user.tsv");
+    let learner = FrequencyLearner::from_path(&path).unwrap();
     let engine = Engine::new(Dictionary::parse("你好\tni hao\t100\n开发\tkai fa\t100\n").unwrap())
-        .with_learner(Box::new(FrequencyLearner::from_path(&path).unwrap()));
+        .with_learner(Box::new(learner.save_in_background()));
     let mut router = Router::new(engine, RouterConfig::default());
     open(&mut router, 1, false);
     open(&mut router, 2, false);
@@ -119,7 +120,8 @@ fn sessions_share_one_persistent_learner_and_private_input_does_not_write() {
     key(&mut router, 2, 0x20, Some(' '));
     type_text(&mut router, 3, "nihao");
     key(&mut router, 3, 0x20, Some(' '));
-    router.flush_learning();
+    // Server 退出时等后台写完
+    drop(router);
     let saved = FrequencyLearner::from_path(&path).unwrap();
     assert_eq!(saved.weight("你好"), 1);
     assert_eq!(saved.weight("开发"), 1);

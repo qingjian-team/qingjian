@@ -464,6 +464,12 @@ impl Theme {
         self.families.style(name).map(|spec| spec.weight.0)
     }
 
+    /// 拼音行在主题里的基准字重：有 `preedit` 样式用它，否则与借用的 `annotation` 样式一致。
+    pub fn preedit_theme_weight(&self) -> Option<u16> {
+        self.theme_weight("preedit")
+            .or_else(|| self.theme_weight("annotation"))
+    }
+
     /// 同一主题换上设置里的动画开关。
     pub fn with_animations(&self, animations: bool) -> Self {
         Self {
@@ -484,6 +490,31 @@ impl Theme {
     /// 主题自己写的字号（不算设置里的）：设置界面拿它当字号框的初始值。
     pub fn theme_size(&self, name: &str) -> Option<f32> {
         self.families.style(name).map(|spec| spec.size)
+    }
+
+    /// 拼音行实际画出来的字号（点），设置里的字号算在内：主题有 `preedit` 样式按它，否则按借用的 `annotation` 样式。
+    pub fn preedit_size(&self) -> f32 {
+        let name = if self.theme_size("preedit").is_some() {
+            "preedit"
+        } else {
+            "annotation"
+        };
+        self.sizes.preedit.unwrap_or_else(|| self.font(name).size)
+    }
+
+    /// 设置里单独设了拼音字号。
+    pub(crate) fn sizes_preedit(&self) -> bool {
+        self.sizes.preedit.is_some()
+    }
+
+    /// 设置里单独设了序号字号。
+    pub(crate) fn sizes_index(&self) -> bool {
+        self.sizes.index.is_some()
+    }
+
+    /// 序号与页码实际画出来的字号（点），设置里的字号算在内。
+    pub fn index_size(&self) -> f32 {
+        self.font("index").size
     }
 
     /// 手机键盘每个键的圆角（主题 `keyboard.touch_key_radius`，点）；主题没写是 `None`，手机壳用自己的缺省。
@@ -629,6 +660,52 @@ impl Theme {
     /// 在样式上写死的字号也按设置里那个样式的比例缩放（手机候选条在 `candidate` 上写 19 点，用户调大候选字号时它跟着大）。
     pub(crate) fn font_ref(&self, font: &FontRef) -> FontSpec {
         self.resolve_font(font, |base| base)
+    }
+
+    /// 同 [`Self::font_ref`]，给候选窗里的文字用：`index` 样式再换上设置里的序号字体与字重。
+    /// 键位提示与符号面板的小字也借用 `index`，它们不是序号，用 [`Self::font_ref`]。
+    pub(crate) fn window_font_ref(&self, font: &FontRef) -> FontSpec {
+        if font.base() != Some("index") {
+            return self.font_ref(font);
+        }
+        self.resolve_font(font, |base| FontSpec {
+            family: self.families.index().unwrap_or(base.family),
+            weight: self.weights.index.map_or(base.weight, FontWeight),
+            ..base
+        })
+    }
+
+    /// 同 [`Self::font_ref`]，给拼音行用：换上设置里的拼音字体、字号与字重。
+    /// 节点只写样式名 `annotation`、主题又有 `preedit` 样式的，用 `preedit`：以青简绿为底的主题加一项样式就能单独改拼音。
+    /// 手机候选条高度紧，写成 `{ "base": "annotation" }` 留在译文样式上。
+    /// 不管用哪种样式，单独设了拼音字号时都按它缩放。
+    pub(crate) fn preedit_font_ref(&self, font: &FontRef) -> FontSpec {
+        let adjust = |base: FontSpec| FontSpec {
+            family: self.families.preedit().unwrap_or(base.family),
+            weight: self.weights.preedit.map_or(base.weight, FontWeight),
+            ..base
+        };
+        let Some(name) = font.base() else {
+            let applied = font.apply(adjust(FALLBACK_FONT));
+            return match self.sizes.preedit {
+                Some(wanted) if applied.size > 0.0 => {
+                    text_sizes::scaled(applied, wanted / applied.size)
+                }
+                _ => applied,
+            };
+        };
+        let borrowed = matches!(font, FontRef::Named(name) if name == "annotation");
+        let name = if borrowed && self.families.style("preedit").is_some() {
+            "preedit"
+        } else {
+            name
+        };
+        let base = self.style(name).unwrap_or(FALLBACK_FONT);
+        let ratio = match self.sizes.preedit {
+            Some(wanted) if base.size > 0.0 => wanted / base.size,
+            _ => self.sizes.ratio(name, |base| self.theme_size(base)),
+        };
+        text_sizes::scaled(font.apply(adjust(base)), ratio)
     }
 
     /// 同 [`Self::font_ref`]，给译文用：再换上设置里的译文字体与字重。

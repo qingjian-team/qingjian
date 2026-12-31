@@ -303,6 +303,24 @@ impl App for Settings {
                     ));
                 }
             }
+            Message::DownloadUpdate => {
+                if let Some(package) = self
+                    .update
+                    .available(&self.config.update)
+                    .and_then(|found| found.package)
+                {
+                    self.update_package.start(package, self.waker.clone());
+                }
+            }
+            Message::CancelUpdate => self.update_package.cancel(),
+            Message::InstallUpdate => {
+                if let Some(found) = self.update.available(&self.config.update)
+                    && let Some(package) = found.package
+                {
+                    self.update_package
+                        .install(&found.version, package, self.waker.clone());
+                }
+            }
             Message::DownloadModel(id) => {
                 let entry = self.model_index.entry(&id);
                 let target = entry.as_ref().and_then(|entry| entry.target());
@@ -423,22 +441,28 @@ impl App for Settings {
                 let value = (self.size(kind) + delta as f32).clamp(*SIZES.start(), *SIZES.end());
                 let key = match kind {
                     TextKind::Candidate => "candidate_font_size",
+                    TextKind::Preedit => "preedit_font_size",
                     TextKind::Annotation => "annotation_font_size",
+                    TextKind::Index => "index_font_size",
                 };
                 self.write("general", key, f64::from(value));
             }
             Message::Weight(kind, delta) => {
-                let value = (i32::from(self.weight(kind)) + delta * 100).clamp(100, 900);
+                let value = (i32::from(self.weight(kind)) + delta * 50).clamp(100, 900);
                 let key = match kind {
                     TextKind::Candidate => "candidate_font_weight",
+                    TextKind::Preedit => "preedit_font_weight",
                     TextKind::Annotation => "annotation_font_weight",
+                    TextKind::Index => "index_font_weight",
                 };
                 self.write("general", key, i64::from(value));
             }
             Message::ResetSizes(kind) => {
                 let (size, weight) = match kind {
                     TextKind::Candidate => ("candidate_font_size", "candidate_font_weight"),
+                    TextKind::Preedit => ("preedit_font_size", "preedit_font_weight"),
                     TextKind::Annotation => ("annotation_font_size", "annotation_font_weight"),
+                    TextKind::Index => ("index_font_size", "index_font_weight"),
                 };
                 self.write("general", size, 0.0);
                 self.write("general", weight, 0_i64);
@@ -608,6 +632,7 @@ impl App for Settings {
         // 取图线程每取到一张叫醒一次
         changed |= self.page == crate::page_id::PageId::MoreThemes || self.gallery.detail.is_some();
         changed |= self.model_index.take_finished();
+        changed |= self.update_package.poll();
         if let Some(text) = self.update.finish(&self.config.update) {
             self.notice = Some(("update", text));
             changed = true;

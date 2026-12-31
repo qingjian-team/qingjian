@@ -73,7 +73,11 @@ impl FrequencyLearner {
         self.english.len()
     }
 
-    pub(super) fn save_english_to(&mut self, path: &Path) -> Result<(), LearningError> {
+    pub(super) fn save_english_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
         let now = self.today.get();
         let half_life = self.half_life_days;
         // 衰减只影响排序权重，记录不清；真要清等冷了一年
@@ -86,7 +90,7 @@ impl FrequencyLearner {
                 .cmp(&a.1.1.effective(now, half_life))
                 .then_with(|| a.1.0.cmp(&b.1.0))
         });
-        write_atomic(path, |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简个人英文词：词\\t次数")?;
             for (_, (word, entry)) in rows {
                 writeln!(file, "{word}\t{}", entry.count)?;
@@ -99,7 +103,7 @@ impl FrequencyLearner {
             .iter()
             .map(|(code, (_, e))| (code, e.last_used))
             .collect();
-        write_atomic(&days_path, |file| {
+        out.write(&days_path, |file| {
             writeln!(file, "# 青简个人英文词最近使用日：词\\t天数（unix 天）")?;
             for (code, day) in days {
                 writeln!(file, "{code}\t{day}")?;
@@ -134,7 +138,11 @@ impl FrequencyLearner {
         skipped
     }
 
-    pub(super) fn save_choices_to(&mut self, path: &Path) -> Result<(), LearningError> {
+    pub(super) fn save_choices_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
         let mut rows: Vec<(&String, &String, &u32)> = self
             .choices
             .iter()
@@ -145,7 +153,7 @@ impl FrequencyLearner {
                 .then_with(|| b.2.cmp(a.2))
                 .then_with(|| a.1.cmp(b.1))
         });
-        write_atomic(path, |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简按输入串记的选择：输入串\t词\t次数")?;
             for (input, text, count) in rows {
                 writeln!(file, "{input}\t{text}\t{count}")?;
@@ -204,7 +212,11 @@ impl FrequencyLearner {
         }
     }
 
-    pub(super) fn save_typos_to(&mut self, path: &Path) -> Result<(), LearningError> {
+    pub(super) fn save_typos_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
         let now = self.today.get();
         let half_life = self.half_life_days;
         // 衰减只影响排序权重，记录不清；真要清等冷了一年
@@ -227,7 +239,7 @@ impl FrequencyLearner {
                 .then_with(|| a.0.cmp(b.0))
                 .then_with(|| a.1.cmp(b.1))
         });
-        write_atomic(path, |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简个人敲错表：敲的\t要的\t次数")?;
             for (typed, intended, entry) in rows {
                 writeln!(file, "{typed}\t{intended}\t{}", entry.count)?;
@@ -244,7 +256,7 @@ impl FrequencyLearner {
                     .map(move |(syllable, e)| ((typed, syllable), e.last_used))
             })
             .collect();
-        write_atomic(&days_path, |file| {
+        out.write(&days_path, |file| {
             writeln!(
                 file,
                 "# 青简个人敲错表最近使用日：敲的\t要的\t天数（unix 天）"
@@ -294,9 +306,13 @@ impl FrequencyLearner {
         self.ngram.transition_count()
     }
 
-    pub(super) fn save_ngram_to(&mut self, path: &Path) -> Result<(), LearningError> {
+    pub(super) fn save_ngram_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
         let tsv = self.ngram.to_tsv();
-        write_atomic(path, |file| {
+        out.write(path, |file| {
             writeln!(file, "# 青简个人 n-gram：前词\t后词\t次数，句首用 <s>")?;
             file.write_all(tsv.as_bytes())
         })?;
@@ -359,8 +375,12 @@ impl FrequencyLearner {
         self.words.len()
     }
 
-    pub(super) fn save_words_to(&mut self, path: &Path) -> Result<(), LearningError> {
-        write_atomic(path, |file| {
+    pub(super) fn save_words_to(
+        &mut self,
+        path: &Path,
+        out: &mut Output,
+    ) -> Result<(), LearningError> {
+        out.write(path, |file| {
             writeln!(
                 file,
                 "# 青简用户词：词\\t拼音\\t词频[\\tauto]，前 3 列与主词库同格式"

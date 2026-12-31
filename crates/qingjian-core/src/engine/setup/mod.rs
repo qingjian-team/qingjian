@@ -97,7 +97,7 @@ impl Engine {
     pub fn shuangpin(&self) -> Option<&Layout> {
         self.shuangpin.as_deref()
     }
-    /// 换双拼 preedit 显示形式：开着时显示原始按键（如 `ljse`），关着（缺省）展开成全拼（`lan'se`）。
+    /// 换双拼 preedit 显示形式：开着时显示原始按键（按音节隔开，如 `lj'se`），关着（缺省）展开成全拼（`lan'se`）。
     pub fn set_shuangpin_raw_preedit(&mut self, enabled: bool) {
         self.shuangpin_raw_preedit = enabled;
     }

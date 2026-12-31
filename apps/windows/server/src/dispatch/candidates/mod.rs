@@ -8,7 +8,9 @@ use qingjian_platform::input_indicator::input_indicator;
 use qingjian_platform::protocol::{Frame, ScreenRect, SessionId};
 use qingjian_render::Mode;
 
-pub use self::sink::{CandidateMenu, CandidateMouse, CandidateSink, NoopSink, RenderSettings};
+pub use self::sink::{
+    CandidateMenu, CandidateMouse, CandidateSink, FontSizes, NoopSink, RenderSettings,
+};
 use super::Router;
 
 impl Router {

@@ -1,3 +1,4 @@
+use qingjian_download::Package;
 use serde::{Deserialize, Serialize};
 
 use crate::{Mirror, notes};
@@ -18,6 +19,10 @@ pub struct Available {
     /// 匹配当前平台与 CPU 的安装包下载链接；旧缓存里缺省为空。
     #[serde(default)]
     pub url: String,
+
+    /// 能在程序里直接下载安装的包；索引条目不全或旧缓存里为 `None`。
+    #[serde(default)]
+    pub package: Option<Package>,
 
     /// 备用镜像链接（如网盘）；旧缓存里缺省为空。
     #[serde(default)]

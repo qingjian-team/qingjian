@@ -75,7 +75,7 @@
 | 标题 | 控件 | 配置 | 说明 |
 |---|---|---|---|
 | 拼音 | 下拉：全拼 / 小鹤双拼 / 自然码 / 微软双拼 / 搜狗双拼 / 智能ABC / 小浪双拼 / 首道双拼 / 拼音加加 / 紫光双拼 / 大千注音 / 关（只用形码） | `general.scheme` | 双拼与注音下 v、u、i 是按键，表达式和问字改用 Shift + V、Shift + U 进 |
-| 输入框显示按键 | 开关，只在双拼时出现 | `general.shuangpin_raw_preedit` | 输入框里显示敲的字母，候选窗口里照旧是全拼 |
+| 输入框显示按键 | 开关，只在双拼时出现 | `general.shuangpin_raw_preedit` | 输入框里显示敲的字母（音节之间用 `'` 隔开），候选窗口里照旧是全拼 |
 | 同时用全拼 | 开关，只在双拼时出现 | `general.shuangpin_full_pinyin` | 开着时打全拼也出候选，同一段输入里两种打法可以混用 |
 | 始终允许简拼 | 开关，只在双拼时出现 | `general.shuangpin_abbreviation` | 能按完整双拼切分时也允许单键简拼与双拼混输 |
 | 零声母简写 | 开关，非全拼（且未开双拼同时用全拼）时变灰 | `general.zero_initial_abbreviation` | 全拼下用 a / e / o 代表零声母音节，如 aquan → 安全；可能与全拼重码 |
@@ -168,7 +168,7 @@ macOS 的切换键是 Caps Lock，由系统决定，所以不显示「切换键�
 
 - 「拼音显示位置」挪到「排布」组（现在就在那里），说明写「终端里行内拼音显示不正常时选只在窗口」；「排布」组还包含横排多行相关的「矩阵展开后翻页键逐行移动（不翻整屏）」（`general.grid_page_keys_by_row`，缺省关，macOS / Windows 显示，非横排或未开任一展开开关时变灰）。
 - 「悬浮状态条」移去「输入法切换」页。
-- 「文字」组只放渲染引擎；候选与译文各一组：字体、英文字体（`[theme_fonts]`、`[theme_latin_fonts]`、`[theme_annotation_fonts]`、`[theme_annotation_latin_fonts]`，按主题记）、字号、粗细（`general.*_font_size`、`general.*_font_weight`，所有主题共用），组内一个「恢复主题字号与粗细」。没选字体时下拉框写明跟随的是哪一项。英文字体、译文字体与粗细 Linux 不显示。
+- 「文字」组只放渲染引擎；候选、拼音、译文、序号各一组：字体（`[theme_fonts]`、`[theme_preedit_fonts]`、`[theme_annotation_fonts]`、`[theme_index_fonts]`，按主题记），候选与译文另有英文字体（`[theme_latin_fonts]`、`[theme_annotation_latin_fonts]`）、字号、粗细（`general.*_font_size`、`general.*_font_weight`，所有主题共用），组内一个「恢复主题字号与粗细」。没选字体时下拉框写明跟随的是哪一项。
 - 「候选」组末尾是「候选差异字高亮」（`general.candidate_diff_highlight`，缺省开，macOS / Windows 显示，非青简渲染器时变灰），与安卓「外观」页一致。
 
 后来在侧栏最下面加了界面语言（「文A」图标加当前语言自己的叫法，看不懂当前界面的人也找得到；点开是跟随系统与七种语言的菜单），配置是 `[general] ui_language`，缺省简体中文。
@@ -343,7 +343,8 @@ Windows 旧设置程序里「翻译选中文字」只能改修饰键，这里整
 
 - 顶部：logo、「青简」、版本与构建号、官网和 GitHub 链接。
 - **更新**：自动检查（开关 `update.check`）、渠道（分段：正式版 / 测试版，`update.channel`）、「立即检查」（后台线程查完写 `update.json`，结果显示在按钮下面）；
-  有新版时多一行「新版本 x.y.z」带「下载」按钮，下面列更新日志的前几条。自动检查仍由输入法每天做，设置程序打开时读它落盘的 `update.json`。
+  有新版时多一行「新版本 x.y.z」，下面列更新日志前三条（每条截短）与包的大小，右边「查看详情」（官网下载页）和「下载更新」；
+  下载时按钮换成「取消」并显示进度条，下完换成「安装」，失败写原因、给「前往官网下载」与「重试」。Linux 只有「下载」，打开官网。自动检查仍由输入法每天做，设置程序打开时读它落盘的 `update.json`。
   本地开发版（`-dev`）不查，测提示时用 `QINGJIAN_UPDATE_VERSION` 顶替版本号。
 - **许可**：一行「GPL-3.0-or-later 自由软件」。
 - **数据来源**：每个来源一行（词库、语言模型、释义表、emoji、英文词表、词汇等级、五笔码表、笔画码表），默认收起，点「展开」才列出来。

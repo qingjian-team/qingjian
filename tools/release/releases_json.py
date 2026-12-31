@@ -43,7 +43,8 @@ meta-dir 下每个 tag 一个目录，放那次发布的 SHA256SUMS（每个包�
         "commit": "869ad00…（40 位）", "built_at": "2026-09-07T08:38:12Z", "toolchain": "rustc 1.96.0 (…)",
         "assets": [
           {"platform": "macos", "arch": "Apple Silicon", "cpu": "arm64", "file": "qingjian-0.1.3-macos-arm64.pkg",
-           "url": "https://github.com/…/releases/download/macos-v0.1.3/qingjian-0.1.3-macos-arm64.pkg", "size": 123456, "sha256": "…"}
+           "url": "https://github.com/…/releases/download/macos-v0.1.3/qingjian-0.1.3-macos-arm64.pkg",
+           "mirror_urls": ["https://gitlab.com/…/qingjian-0.1.3-macos-arm64.pkg"], "size": 123456, "sha256": "…"}
         ]
       }
     ]
@@ -67,6 +68,8 @@ CHANNELS = ("alpha", "beta", "rc", "stable")
 # 写法检查：平台前缀只认这四个英文名加全角冒号，下面这些近似写法官网认不出或不统一
 PLATFORM_PREFIX = re.compile(r"^(Windows|macOS|Linux|Android)：")
 LOOSE_PREFIX = re.compile(r"^(安卓|苹果|Win|Mac|windows|macos|MacOS|linux|android|Windows|macOS|Linux|Android)\s*[：:]")
+# 同一个包在 GitLab 上的地址（发版后手动传，见 docs/notes/release.md）；还没传或没有的，客户端连不上就用 GitHub 的
+GITLAB_PACKAGE = "https://gitlab.com/api/v4/projects/qingjian-team%2Fqingjian/packages/generic/qingjian/{tag}/{file}"
 # 只加字段不用动；改了已有字段的含义或结构才加一，旧客户端见到不认识的号就不读
 SCHEMA_VERSION = 1
 
@@ -239,6 +242,7 @@ def build(changelog: dict[str, dict], api: list[dict], repo: str, meta_dir: Path
                 "cpu": kind[2],
                 "file": asset["name"],
                 "url": asset["browser_download_url"],
+                "mirror_urls": [GITLAB_PACKAGE.format(tag=item["tag_name"], file=asset["name"])],
                 "size": asset.get("size", 0),
                 "sha256": sums.get(asset["name"], ""),
             })

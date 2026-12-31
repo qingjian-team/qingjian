@@ -1,13 +1,13 @@
 use qingjian_core::TraditionalVariant;
 use qingjian_platform::protocol::{CandidateSkin, KeyModifiers};
 use qingjian_platform::{
-    Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, FontSlot,
-    HighlightKeys, KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PageKeys, PreeditMode,
+    Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSlot, HighlightKeys,
+    KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PageKeys, PreeditMode,
     QuickSelectKeys, Scheme, SwitchKeys, ThirdInputMethod,
 };
 use qingjian_render::{TextWeights, UserFonts};
 
-use super::RenderSettings;
+use super::{FontSizes, RenderSettings};
 
 /// Router 要用的配置项，与 macOS 壳的 `Host` 字段对齐。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,10 +52,10 @@ pub struct RouterConfig {
     /// 候选窗口主题 id（`[general] theme`）；只对青简渲染器生效。
     pub theme: String,
 
-    /// 候选字、译文字号（`[general] candidate_font_size` / `annotation_font_size`）。
-    pub font_sizes: (FontSize, FontSize),
+    /// 候选、拼音、译文、序号字号。
+    pub font_sizes: FontSizes,
 
-    /// 候选字与译文的字重（`[general] candidate_font_weight` / `annotation_font_weight`）；只对青简渲染器生效。
+    /// 候选、拼音、译文、序号的字重；只对青简渲染器生效。
     pub weights: TextWeights,
 
     /// 过渡动画（`[general] animations`）。
@@ -280,17 +280,23 @@ impl From<&Config> for RouterConfig {
             fonts: UserFonts {
                 candidate: config.active_font(FontSlot::Candidate).to_owned(),
                 candidate_latin: config.active_font(FontSlot::CandidateLatin).to_owned(),
+                preedit: config.active_font(FontSlot::Preedit).to_owned(),
                 annotation: config.active_font(FontSlot::Annotation).to_owned(),
                 annotation_latin: config.active_font(FontSlot::AnnotationLatin).to_owned(),
+                index: config.active_font(FontSlot::Index).to_owned(),
             },
             theme: config.general.theme_id().to_owned(),
-            font_sizes: (
-                config.general.candidate_font_size,
-                config.general.annotation_font_size,
-            ),
+            font_sizes: FontSizes {
+                candidate: config.general.candidate_font_size,
+                preedit: config.general.preedit_font_size,
+                annotation: config.general.annotation_font_size,
+                index: config.general.index_font_size,
+            },
             weights: TextWeights {
                 candidate: config.general.candidate_font_weight(),
+                preedit: config.general.preedit_font_weight(),
                 annotation: config.general.annotation_font_weight(),
+                index: config.general.index_font_weight(),
             },
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
