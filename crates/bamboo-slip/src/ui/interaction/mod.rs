@@ -138,7 +138,7 @@ impl<M> Interaction<M> {
         self.elements
             .iter()
             .map(|element| WindowHit {
-                rect: element.rect(),
+                rect: element.located.visible_hit_rect(),
                 region: element.interact.window_region,
             })
             .collect()
