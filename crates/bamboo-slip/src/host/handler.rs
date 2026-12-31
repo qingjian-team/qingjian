@@ -486,7 +486,11 @@ impl<A: App> ApplicationHandler<HostEvent> for Handler<A> {
                 Event::Scroll { dx, dy }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let key = key_code(&event.key_without_modifiers());
+                let key = key_code(
+                    event.location,
+                    &event.logical_key,
+                    &event.key_without_modifiers(),
+                );
                 let typing = self.runner.interaction().text_target().is_some();
                 // 粘贴由宿主读剪贴板，当作打了这些字
                 if typing
