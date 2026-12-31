@@ -23,6 +23,7 @@ echo "==> Building qingjian-mobile (extension, network-free) for $TARGET ($PROFI
 cargo build \
   --manifest-path "$REPO_ROOT/Cargo.toml" \
   -p qingjian-mobile \
+  --locked \
   --target "$TARGET" \
   "${CARGO_FLAGS[@]}"
 
@@ -33,6 +34,7 @@ echo "==> Building qingjian-mobile (host-services) for $TARGET ($PROFILE)"
 cargo build \
   --manifest-path "$REPO_ROOT/Cargo.toml" \
   -p qingjian-mobile \
+  --locked \
   --features host-services \
   --target "$TARGET" \
   "${CARGO_FLAGS[@]}"
