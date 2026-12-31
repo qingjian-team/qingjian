@@ -13,6 +13,7 @@ pub(crate) mod candidate_list;
 pub(crate) mod candidates;
 pub(crate) mod composition;
 pub(crate) mod context;
+pub(crate) mod context_focus;
 pub(crate) mod display_attribute;
 pub(crate) mod edit;
 pub(crate) mod factory;

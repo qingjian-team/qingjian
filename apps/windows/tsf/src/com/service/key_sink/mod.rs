@@ -472,7 +472,7 @@ impl TextService_Impl {
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
     fn query_key(&self, pic: &Ref<ITfContext>, event: KeyEvent) -> Option<Next> {
         if let Ok(context) = pic.ok() {
-            self.shared.set_last_context(Some(context.clone()));
+            self.ensure_context_for_key(&context);
         }
         let response = {
             let mut guard = self.engine.borrow_mut();

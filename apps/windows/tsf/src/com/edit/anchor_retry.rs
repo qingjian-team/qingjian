@@ -41,6 +41,10 @@ impl ITfEditSession_Impl for AnchorRetry_Impl {
         if !self.shared.anchor_retry() {
             return Ok(());
         }
+        // 上下文已经切走：旧上下文的补报绝不能把候选窗再摆 / 再显示出来。
+        if !self.shared.is_current_context(&self.context) {
+            return Ok(());
+        }
         // 组句已结束（上屏或应用终止）则不再补报；标记随 `end_composing` 一并清掉。
         let measured = match self.shared.composition() {
             Some(composition) => {

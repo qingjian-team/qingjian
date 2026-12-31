@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::TextServices::{
-    ITfDisplayAttributeProvider, ITfKeyEventSink, ITfLangBarItemButton, ITfSource,
+    ITfContext, ITfDisplayAttributeProvider, ITfKeyEventSink, ITfLangBarItemButton, ITfSource,
     ITfTextInputProcessor, ITfThreadMgr,
 };
 use windows::core::{ComObject, implement};
@@ -81,6 +81,9 @@ pub struct TextService {
 
     /// 线程焦点通知（source + cookie），见 [`super::focus`]；停用时撤掉。
     focus_sink: RefCell<Option<(ITfSource, u32)>>,
+
+    /// 线程内文档 / 上下文焦点通知（source + cookie），见 [`super::context_focus`]；停用时撤掉。
+    context_focus_sink: RefCell<Option<(ITfSource, u32)>>,
 
     /// 单击中英切换键切中英的判定。
     key_tap: KeyTap,
@@ -181,6 +184,11 @@ pub(super) fn on_thread_focus(foreground: bool) {
     with_active(|service| service.set_focus(foreground));
 }
 
+/// 同一线程里文档 / 上下文焦点变了（切标签页、点地址栏等）：收掉旧上下文的组句与候选窗。
+pub(super) fn on_context_focus(context: Option<ITfContext>) {
+    with_active(|service| service.context_focus_changed(context));
+}
+
 /// 轮询发现前台会话没连着 Server（见 [`super::poll`]）：补连一次。
 pub(super) fn on_reconnect_tick() {
     with_active(|service| {
@@ -239,6 +247,7 @@ impl TextService {
             mode_button: RefCell::new(None),
             mode_sink: RefCell::new(None),
             focus_sink: RefCell::new(None),
+            context_focus_sink: RefCell::new(None),
             key_tap: KeyTap::default(),
             profile_cookie: Cell::new(None),
             translate_combo: Cell::new(None),

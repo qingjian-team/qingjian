@@ -502,6 +502,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 自己画候选的应用（全屏游戏，UI-less）：DLL 经 `ITfCandidateListUIElement` 把当前页交给应用；应用回 `bShow = FALSE` 时不报光标位置，Server 没有 `last_rect` 就不画（不能改发 `HideCandidates`，它会顺带取消云联想）。
   端到端验证：`cargo run -p qingjian-windows-tsf --example host -- tsf+uiless "nihao "`。
 - 拼音位置 `[general] preedit`：Server 随 `Frame.preedit_mode` 下发，DLL 按 `inline()` 决定放不放行内拼音，Server 按 `in_window()` 决定候选窗顶部画不画拼音行。
+- 同一线程内文档 / 输入框焦点切换（Edge 切标签页、点地址栏等）走 `ITfThreadMgrEventSink::OnSetFocus`（`tsf/src/com/context_focus.rs`），不经过线程焦点通知：新上下文可编辑时把旧组句落回旧文档并收窗；只读 / 空上下文只立即收窗、保留组句，等焦点返回或新上下文收到按键再切换。旧上下文的异步编辑会话不能再上报锚点 / 起组句，迟到的提交只用请求时捕获的旧组句句柄落回旧文档。
 
 **其余**
 

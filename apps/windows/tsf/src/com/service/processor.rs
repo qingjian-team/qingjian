@@ -9,6 +9,7 @@ use windows::core::{IUnknownImpl, Interface, Ref, Result};
 use qingjian_platform::protocol::InputSettings;
 
 use super::{ACTIVE, TextService_Impl};
+use crate::com::context_focus;
 use crate::com::focus;
 use crate::com::key::preserved;
 use crate::com::log::log;
@@ -65,6 +66,10 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             Ok(advice) => *self.focus_sink.borrow_mut() = Some(advice),
             Err(error) => log(&format!("监听线程焦点失败: {error}")),
         }
+        match context_focus::advise(&thread_mgr) {
+            Ok(advice) => *self.context_focus_sink.borrow_mut() = Some(advice),
+            Err(error) => log(&format!("监听上下文焦点失败: {error}")),
+        }
         // 激活时线程已有焦点的话，不会再来一次「得到焦点」。
         let focused = unsafe { thread_mgr.IsThreadFocus() }.is_ok_and(|focus| focus.as_bool());
         self.shared
@@ -104,6 +109,9 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         // 先撤回调，之后不再有回调碰本服务。
         ACTIVE.with(|active| active.borrow_mut().take());
         self.unadvise_mode_sink();
+        if let Some((source, cookie)) = self.context_focus_sink.borrow_mut().take() {
+            context_focus::unadvise(&source, cookie);
+        }
         if let Some((source, cookie)) = self.focus_sink.borrow_mut().take() {
             focus::unadvise(&source, cookie);
         }

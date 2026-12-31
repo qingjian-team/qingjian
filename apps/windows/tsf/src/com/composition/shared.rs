@@ -209,6 +209,14 @@ impl Shared {
         self.last_context.borrow().clone()
     }
 
+    /// 这个上下文是不是当前最近一次收键的上下文；切换标签页 / 地址栏后旧上下文的迟到回调据此作废。
+    pub(crate) fn is_current_context(&self, context: &ITfContext) -> bool {
+        self.last_context
+            .borrow()
+            .as_ref()
+            .is_some_and(|current| current.as_raw() == context.as_raw())
+    }
+
     pub(crate) fn set_last_context(&self, context: Option<ITfContext>) {
         let mut slot = self.last_context.borrow_mut();
         let same = match (slot.as_ref(), context.as_ref()) {
@@ -524,6 +532,12 @@ impl Shared {
         *self.composition.borrow_mut() = composition;
     }
 
+    /// 上下文切走：把旧组句句柄从共享状态摘下，避免新上下文误用；
+    /// 旧上下文迟到的提交会话已经捕获了自己的句柄，仍能落回旧文档。
+    pub(crate) fn detach_composition(&self) {
+        *self.composition.borrow_mut() = None;
+    }
+
     pub(super) fn take_composition(&self) -> Option<ITfComposition> {
         self.composition.borrow_mut().take()
     }
@@ -606,9 +620,17 @@ fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts};
+    use qingjian_platform::protocol::ScreenRect;
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    };
+    use windows::Win32::UI::TextServices::{CLSID_TF_ThreadMgr, ITfContext, ITfThreadMgr};
+
+    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts, Shared};
 
     #[test]
     fn recent_injected_lefts_consume_in_order_and_expire() {
@@ -622,5 +644,67 @@ mod tests {
 
         recent.record(1, start);
         assert!(!recent.take(start + RECENT_INJECTED_LEFT_TTL + Duration::from_millis(1)));
+    }
+
+    fn two_contexts() -> (ITfThreadMgr, Rc<Shared>, ITfContext, ITfContext) {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let thread_mgr: ITfThreadMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER) }.unwrap();
+        let tid = unsafe { thread_mgr.Activate() }.unwrap();
+        let document = unsafe { thread_mgr.CreateDocumentMgr() }.unwrap();
+        let make = || {
+            let (mut context, mut cookie) = (None, 0);
+            unsafe { document.CreateContext(tid, 0, None, &mut context, &mut cookie) }.unwrap();
+            context.unwrap()
+        };
+        let a = make();
+        let b = make();
+        let shared = Shared::new(Rc::new(RefCell::new(None)));
+        (thread_mgr, shared, a, b)
+    }
+
+    #[test]
+    fn context_switch_invalidates_old_context_and_clears_anchor() {
+        let (thread_mgr, shared, a, b) = two_contexts();
+        shared.set_last_context(Some(a.clone()));
+        shared.set_private(true);
+        shared.set_anchor(Some(ScreenRect {
+            left: 10,
+            top: 20,
+            right: 30,
+            bottom: 40,
+        }));
+        shared.set_anchor_retry(true);
+        assert!(shared.is_current_context(&a));
+        assert!(!shared.is_current_context(&b));
+
+        shared.set_last_context(Some(b.clone()));
+        assert!(shared.is_current_context(&b));
+        assert!(!shared.is_current_context(&a));
+        assert_eq!(shared.anchor(), None);
+        assert!(!shared.anchor_retry());
+        assert!(!shared.is_private());
+        unsafe {
+            let _ = thread_mgr.Deactivate();
+        }
+    }
+
+    #[test]
+    fn end_composing_clears_pending_candidate_state() {
+        let shared = Shared::new(Rc::new(RefCell::new(None)));
+        shared.set_composing(true);
+        shared.set_translating(true);
+        shared.set_anchor(Some(ScreenRect {
+            left: 1,
+            top: 2,
+            right: 3,
+            bottom: 4,
+        }));
+        shared.set_anchor_retry(true);
+        shared.end_composing();
+        assert!(!shared.composing());
+        assert!(!shared.translating());
+        assert_eq!(shared.anchor(), None);
+        assert!(!shared.anchor_retry());
     }
 }
