@@ -154,9 +154,14 @@ fn window_scale_shrinks_the_bitmap_and_keeps_hits_working() {
         scaled.content_width
     );
     assert!(scaled.content_height < full.content_height);
-    // 点坐标（内容区像素 / Rendered.scale）仍能点中第一个候选。
+    // 点坐标（内容区像素 / Rendered.scale）仍能点中第一个候选。候选的点击区域是整行
+    // （含译文格），译文区域先命中，不同字体的译文宽度又不一样，行中心可能落在译文上，
+    // 所以取左边缘：那里是序号与候选文字，不会被译文挡住。
     let first = region(&scaled.hits, HitTarget::Candidate(0));
-    let (x, y) = center(first, scaled.scale);
+    let (x, y) = (
+        (first.x + 1.0) / scaled.scale,
+        (first.y + first.height / 2.0) / scaled.scale,
+    );
     assert_eq!(scaled.hit_at(x, y), Some(HitTarget::Candidate(0)));
     // 同一主题原尺寸时和以前完全一样。
     let unchanged = renderer
