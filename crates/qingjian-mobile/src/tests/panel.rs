@@ -339,8 +339,15 @@ fn voice_panel_space_hold_drag_and_custom_theme_loading() {
     let tick = kb.on_tick(510);
     assert_eq!(tick.commands, vec![ShellCommand::VoiceHoldStart]);
 
-    // 2) 宿主打开按住说话语音面板，推音量并滑到右侧「发送」区松手
+    // 2) 宿主打开按住说话语音面板，开始收音前显示「准备中」，静音的第一帧也要重画
     kb.open_voice_panel(true, "发送");
+    assert!(kb.set_voice_preparing());
+    assert!(!kb.set_voice_preparing());
+    let _ = kb.render().expect("preparing render");
+    assert!(kb.push_voice_level(0.0));
+    assert!(!kb.render().expect("ready render").is_empty());
+
+    // 推音量并滑到右侧「发送」区松手
     assert!(kb.push_voice_level(0.75));
     let dirty = kb.render().expect("voice panel render");
     assert!(!dirty.is_empty());

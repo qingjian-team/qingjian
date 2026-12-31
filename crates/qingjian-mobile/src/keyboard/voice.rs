@@ -43,12 +43,25 @@ impl MobileKeyboard {
 
     /// 推入一帧录音音量（0.0..=1.0），波形左移一格；若语音面板正开着返回 `true`。
     pub fn push_voice_level(&mut self, level: f32) -> bool {
-        if let ActivePanel::Voice { levels, .. } = &mut self.panel {
+        if let ActivePanel::Voice {
+            levels, preparing, ..
+        } = &mut self.panel
+        {
+            *preparing = false;
             levels.copy_within(1.., 0);
             if let Some(last) = levels.last_mut() {
                 *last = level.clamp(0.0, 1.0);
             }
             true
+        } else {
+            false
+        }
+    }
+
+    /// 语音面板先显示「准备中…」，等第一帧音量（[`Self::push_voice_level`]）到了再提示可以说话。
+    pub fn set_voice_preparing(&mut self) -> bool {
+        if let ActivePanel::Voice { preparing, .. } = &mut self.panel {
+            !std::mem::replace(preparing, true)
         } else {
             false
         }

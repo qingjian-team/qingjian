@@ -452,7 +452,7 @@ struct VoiceSettingsSwiftUIView: View {
                     showingVoiceSheet = true
                 }
             } footer: {
-                Text("iOS 不让键盘使用麦克风，语音要在这里说。识别结果会复制到剪贴板；3 分钟内回到其他应用切出青简键盘，会自动上屏。")
+                Text("平时点键盘上的话筒或长按空格就能说，不用到这里来。第一次要在这里说一次，允许使用麦克风；键盘里录不了时也可以在这里说，3 分钟内切出青简键盘会自动上屏。")
             }
 
             Section {
@@ -462,7 +462,7 @@ struct VoiceSettingsSwiftUIView: View {
                     }
                 }
             } footer: {
-                Text("系统语音识别无需 API Key 开箱即用；切换到火山引擎豆包流式可获得更精准的中文标点与流式识别。")
+                Text("系统语音识别不用密钥，录音可能发给苹果处理。火山引擎只用于在这里说话，键盘里说话一律用系统识别。")
             }
 
             if SharedStore.voiceProvider == "volcengine" {

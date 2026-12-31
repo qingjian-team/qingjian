@@ -33,14 +33,6 @@ final class VoiceInputManager {
         cancel()
     }
 
-    static func localeIdentifier(for language: String) -> String {
-        switch language.uppercased() {
-        case "ENGLISH", "EN": return "en-US"
-        case "JAPANESE", "JA": return "ja-JP"
-        default: return "zh-CN"
-        }
-    }
-
     func start() {
         guard state == .idle else { return }
         lastTranscript = ""
@@ -141,8 +133,7 @@ final class VoiceInputManager {
     // MARK: - Apple SFSpeechRecognizer
 
     private func startAppleSpeech() {
-        let locale = Locale(identifier: Self.localeIdentifier(for: SharedStore.language))
-        guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(),
+        guard let recognizer = SFSpeechRecognizer(locale: SpeechSupport.locale) ?? SFSpeechRecognizer(),
               recognizer.isAvailable
         else {
             onError?("系统语音识别服务当前不可用")
@@ -361,16 +352,7 @@ final class VoiceInputManager {
     }
 
     private static func computeNormalizedLevel(buffer: AVAudioPCMBuffer) -> Float {
-        guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
-        let n = Int(buffer.frameLength)
-        var sumSq: Float = 0
-        for i in 0..<n {
-            let s = data[i]
-            sumSq += s * s
-        }
-        let rms = sqrt(sumSq / Float(n))
-        let db = 20 * log10(max(rms, 1e-6))
-        // -55..-15 dB 映射到 0..1
-        return max(0, min(1, (db + 55.0) / 40.0))
+        guard let data = buffer.floatChannelData?[0] else { return 0 }
+        return SpeechSupport.level(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
     }
 }

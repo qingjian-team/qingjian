@@ -473,6 +473,7 @@ struct KeyboardSettingsView: View {
                     }
                 }
                 Toggle("空格滑动移动光标", isOn: binding(get: { SharedStore.spaceCursor }, set: { SharedStore.spaceCursor = $0 }))
+                Toggle("长按空格说话", isOn: binding(get: { SharedStore.voiceHoldSpace }, set: { SharedStore.voiceHoldSpace = $0 }))
                 Toggle("换语言时保留中文", isOn: binding(get: { SharedStore.keepChinese }, set: { SharedStore.keepChinese = $0 }))
             } header: {
                 Text("手势")

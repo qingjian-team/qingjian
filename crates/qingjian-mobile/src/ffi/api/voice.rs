@@ -53,6 +53,20 @@ pub unsafe extern "C" fn qj_mobile_push_voice_level(handle: *mut QjMobileHandle,
     })
 }
 
+/// 语音面板显示「准备中…」，收到第一帧音量后自动转为可以说话；返回非 0 表示需要重画。
+///
+/// # Safety
+/// `handle` 必须有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qj_mobile_set_voice_preparing(handle: *mut QjMobileHandle) -> u8 {
+    ffi_guard("qj_mobile_set_voice_preparing", || {
+        let Some(handle) = (unsafe { handle.as_mut() }) else {
+            return 0;
+        };
+        u8::from(handle.keyboard.set_voice_preparing())
+    })
+}
+
 /// 设置语音面板「正在识别…」态，返回非 0 表示需要重画。
 ///
 /// # Safety

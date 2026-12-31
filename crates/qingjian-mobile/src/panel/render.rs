@@ -277,6 +277,7 @@ pub fn draw_active_panel(
         ),
         ActivePanel::Voice {
             holding,
+            preparing,
             recognizing,
             target,
             action_label,
@@ -288,6 +289,7 @@ pub fn draw_active_panel(
                 layout,
                 palette,
                 *holding,
+                *preparing,
                 *recognizing,
                 *target,
                 action_label,

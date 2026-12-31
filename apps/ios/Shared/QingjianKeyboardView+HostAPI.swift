@@ -188,6 +188,14 @@ extension QingjianKeyboardView {
         }
     }
 
+    /// 面板显示「准备中…」，等第一帧音量到了再提示可以说话。
+    func setVoicePreparing() {
+        guard let h = handle else { return }
+        if qj_mobile_set_voice_preparing(h) != 0 {
+            renderIfNeeded(force: false)
+        }
+    }
+
     func setVoiceRecognizing(_ recognizing: Bool) {
         guard let h = handle else { return }
         if qj_mobile_set_voice_recognizing(h, recognizing ? 1 : 0) != 0 {

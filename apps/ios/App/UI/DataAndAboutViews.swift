@@ -239,7 +239,7 @@ struct AboutView: View {
                                 Text("全部在本机")
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(AppTheme.primaryText)
-                                Text("打字、词库、个人词频、生词本与剪贴板历史全部留在这台手机本地。只有你主动配置并开启云端大模型或火山引擎语音时，才会向你填写的服务商发请求。")
+                                Text("打字、词库、个人词频、生词本与剪贴板历史全部留在这台手机本地。只有你主动配置并开启云端大模型或火山引擎语音时，才会向你填写的服务商发请求。用系统语音识别说话时，录音可能由苹果处理。")
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.secondaryText)
                             }

@@ -111,6 +111,7 @@ pub fn draw_voice_panel(
     layout: &KeyboardLayout,
     palette: &MobilePalette,
     holding: bool,
+    preparing: bool,
     recognizing: bool,
     target: VoiceTarget,
     action_label: &str,
@@ -211,6 +212,8 @@ pub fn draw_voice_panel(
     // 4) 中间提示语（13sp，palette.gloss）
     let hint = if recognizing {
         "正在识别…".to_owned()
+    } else if preparing {
+        "准备中…".to_owned()
     } else if !holding {
         "说完点下面的话筒".to_owned()
     } else {
