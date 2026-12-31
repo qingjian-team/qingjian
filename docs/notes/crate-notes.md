@@ -344,7 +344,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - `pipe`（只在 Windows 编）：命名管道的名字、安全描述符与身份校验（#699），Server 与 DLL 共用。管道名带用户 SID 与登录会话号；`client_is_same_user` 要在收到第一帧之后调（先读过数据才能模拟客户端）。
 - `placement`：候选窗与符号面板贴光标行、键位提示贴候选窗、右键菜单贴鼠标各放在哪，macOS 与 Windows 共用；坐标 y 向下，macOS 在 `candidates/screen_rect.rs` 换算。与光标行的间隙由壳给（macOS 4 点，Windows 2 像素再让开主题投影）。macOS 按会话的拼音状态记住候选窗是否在上方，组句中上方仍放得下就留在上方，行内拼音暂时没有候选时也保留，组句结束、形码空码续输重起或失焦时清除。
 - `monitor`（只在 Windows 编）：显示器工作区与缩放查询、按光标所在显示器摆窗口，Server 与 DLL 共用。
-- `protocol`：Windows Server ↔ DLL 的 IPC 类型（`PROTOCOL_VERSION`）。加 `#[serde(default)]` 的字段新老互通、不 bump 协议版本；新增枚举变体必须 bump。
+- `protocol`：Windows Server ↔ DLL 的 IPC 类型（`PROTOCOL_VERSION`）。加 `#[serde(default)]` 的字段新老互通、不 bump 协议版本；新增枚举变体必须 bump。`Frame.highlight` 内部以 `usize::MAX` 表示不高亮，线上统一编码为 `u32::MAX`，读取也兼容旧版的 `u64::MAX`；否则 64 位 Server 的哨兵值会让 32 位 TSF DLL 整条回复解码失败。
 
 ## crates/qingjian-render
 

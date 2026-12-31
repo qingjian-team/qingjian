@@ -4,6 +4,8 @@ pub mod preedit;
 
 pub use preedit::{PreeditKind, PreeditSegment};
 
+mod highlight;
+
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -40,7 +42,9 @@ pub struct Frame {
     #[serde(default)]
     pub differs: Vec<Vec<Range<usize>>>,
 
-    /// 当前页里高亮的候选下标（页内，从 0 起）。
+    /// 当前页里高亮的候选下标（页内，从 0 起）；`usize::MAX` 表示不高亮。
+    /// 线上统一发 `u32::MAX`，64 位 Server 的哨兵值才不会让 32 位 DLL 解不出整个回复。
+    #[serde(with = "highlight")]
     pub highlight: usize,
 
     /// 当前页码（从 0 起）。
