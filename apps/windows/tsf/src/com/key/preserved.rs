@@ -22,6 +22,9 @@ pub(crate) const GUID_TRANSLATE: GUID = GUID::from_u128(0x5c0a7b12_3d4e_4f60_8a9
 pub(crate) const GUID_TRANSLATE_PANEL: GUID =
     GUID::from_u128(0x8d3f2a64_71c5_4b9e_a0d2_6e4b1c9f3a85);
 
+/// 空闲时打开普通符号面板，与直达翻译组分开。
+pub(crate) const GUID_SYMBOL_PANEL: GUID = GUID::from_u128(0x73bc491a_2dfe_48b3_a981_c73ce89591b0);
+
 pub(crate) const GUID_PREDICT: GUID = GUID::from_u128(0xe7c13625_b92a_48f0_9e64_673c0a581bd2);
 
 /// 组句中朗读高亮候选的保留键标识。带 Alt 的组合不经普通击键 sink。
@@ -227,6 +230,21 @@ mod tests {
     use super::{ctrl_letter_combo, preserved_key, syllable_jump_guid, syllable_jump_letter};
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_OEM_PERIOD;
     use windows::Win32::UI::TextServices::{TF_MOD_CONTROL, TF_MOD_SHIFT};
+
+    #[test]
+    fn symbol_panel_key_maps_to_ctrl_shift_z_and_round_trips() {
+        let combo = qingjian_platform::KeyCombo::SYMBOL_PANEL_DEFAULT;
+        let key = preserved_key(combo);
+        assert_eq!(key.uVKey, u32::from(b'Z'));
+        assert_eq!(key.uModifiers, TF_MOD_CONTROL | TF_MOD_SHIFT);
+        assert_ne!(super::GUID_SYMBOL_PANEL, super::GUID_TRANSLATE_PANEL);
+        assert_eq!(syllable_jump_letter(super::GUID_SYMBOL_PANEL), None);
+        for english in [false, true] {
+            let event = super::key_event(combo, english);
+            assert!(combo.matches(&event));
+            assert_eq!(event.modifiers.english_mode, english);
+        }
+    }
 
     #[test]
     fn punctuation_combo_uses_period_virtual_key_instead_of_delete() {

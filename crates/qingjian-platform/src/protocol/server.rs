@@ -42,6 +42,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub toggle_traditional: Option<crate::KeyCombo>,
 
+    /// Windows 空闲时的符号面板键；旧 Server 不下发时不登记。
+    #[serde(default)]
+    pub symbol_panel: Option<KeyCombo>,
+
     /// 这个会话的应用里英文模式给不给英文候选（`[general] english_candidates` 与 `[apps]` 白名单
     /// 由 Server 按会话的 exe 名算好）。不给时英文模式与 Caps 下没在组句的字母 DLL 不吃、原样交给应用，
     /// 否则 Photoshop 画布这类没有文本框的地方收不到 W / H / V 这些单键快捷键。老 Server 不带，按给。
@@ -142,6 +146,7 @@ impl Default for InputSettings {
             shift_letter_compose: false,
             restore_mode: false,
             toggle_traditional: None,
+            symbol_panel: None,
             english_candidates: true,
             predict: None,
             pronounce: None,
@@ -202,11 +207,13 @@ mod tests {
         let old: InputSettings =
             serde_json::from_str(r#"{"switch_mode":"shift","english_mode":true}"#).unwrap();
         assert!(old.toggle_traditional.is_none());
+        assert!(old.symbol_panel.is_none());
         assert!(old.english_candidates);
         assert!(!old.tsf_log);
         assert!(old.candidate_skin.is_none());
         let new = InputSettings {
             toggle_traditional: Some(KeyCombo::TRADITIONAL_DEFAULT),
+            symbol_panel: Some(KeyCombo::SYMBOL_PANEL_DEFAULT),
             english_candidates: false,
             tsf_log: true,
             ..old

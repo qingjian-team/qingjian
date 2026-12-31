@@ -38,11 +38,11 @@ impl Router {
         }
     }
 
-    fn open_panel(&mut self) -> bool {
+    pub(super) fn open_panel(&mut self) -> bool {
         if !self.engine.open_symbol_panel() {
             return false;
         }
-        tracing::debug!("打开符号面板");
+        tracing::debug!("symbol panel opened");
         self.load_panel();
         true
     }

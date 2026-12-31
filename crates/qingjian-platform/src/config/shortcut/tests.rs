@@ -1,4 +1,28 @@
-use super::*;
+use crate::{
+    CommitKey, CommitKeySet, CommitKeys, HighlightKeys, KeyCombo, Modifiers, QuickSelectKeys,
+    ShortcutConfig, SwitchKeys,
+};
+
+#[test]
+fn symbol_panel_defaults_on_windows_and_respects_existing_bindings() {
+    let mut keys: ShortcutConfig = toml::from_str("").unwrap();
+    let default = "ctrl+shift+z".parse::<KeyCombo>().unwrap();
+    assert_eq!(keys.symbol_panel_key(), cfg!(windows).then_some(default));
+    keys.symbol_panel = Some(default);
+    keys.pronounce = Some(default);
+    assert_eq!(keys.symbol_panel_key(), None);
+    keys.pronounce = None;
+    keys.symbol_panel = Some(keys.translate_panel);
+    assert_eq!(keys.symbol_panel_key(), None);
+    for text in ["", "shift+z", "win+.", "ctrl+alt+g"] {
+        let source = format!("symbol_panel = {text:?}");
+        let keys: ShortcutConfig = toml::from_str(&source).unwrap();
+        let saved: ShortcutConfig = toml::from_str(&toml::to_string(&keys).unwrap()).unwrap();
+        assert_eq!(saved.symbol_panel, keys.symbol_panel);
+        assert_eq!(saved.symbol_panel_key().is_some(), text == "ctrl+alt+g");
+    }
+    assert!(toml::from_str::<ShortcutConfig>("symbol_panel = 'z'").is_err());
+}
 
 #[test]
 fn enter_translation_defaults_off_and_round_trips() {

@@ -141,6 +141,9 @@ pub struct RouterConfig {
     /// 没在组句时打开符号面板翻译组的快捷键（`[shortcut] translate_panel`）。
     pub translate_panel: KeyCombo,
 
+    /// 空闲时打开符号面板；与原有快捷键冲突时不启用。
+    pub symbol_panel: Option<KeyCombo>,
+
     /// 组句中按需调用 AI 的快捷键（`[shortcut] predict`）。
     pub predict: KeyCombo,
 
@@ -328,6 +331,7 @@ impl From<&Config> for RouterConfig {
             },
             translate_selection: config.shortcut.translate_selection,
             translate_panel: config.shortcut.translate_panel,
+            symbol_panel: config.shortcut.symbol_panel_key(),
             predict: config.shortcut.predict,
             pronounce: config.shortcut.pronounce,
             commit_keys: config.shortcut.commit_keys_for(

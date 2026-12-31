@@ -1,9 +1,15 @@
-//! 只在组句时拿走的组合键，三个桌面壳共用一套让路规则。
+//! 组句中与空闲时的组合键共用一套让路规则。
 
 use super::ShortcutConfig;
 use crate::config::key_combo::KeyCombo;
 
 impl ShortcutConfig {
+    /// 旧配置可能已经把默认的符号面板键分给了别的功能，升级时不抢它。
+    pub fn symbol_panel_key(&self) -> Option<KeyCombo> {
+        self.edit_key(self.symbol_panel)
+            .filter(|combo| combo.can_open_symbol_panel())
+    }
+
     /// 单字模式的有效组合键；和别的组合键或「译词修饰键 + 数字」撞了时为 `None`。
     pub fn single_chars_key(&self) -> Option<KeyCombo> {
         self.composing_key(self.single_chars)

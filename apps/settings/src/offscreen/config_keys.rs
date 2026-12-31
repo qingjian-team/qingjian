@@ -198,6 +198,67 @@ fn same(a: &toml::Value, b: &toml::Value) -> bool {
 }
 
 #[test]
+fn symbol_panel_switch_recorder_and_reset_update_the_saved_binding() {
+    let dir = std::env::temp_dir().join(format!("qingjian-panel-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "").unwrap();
+    let mut harness = Harness::new(path.clone());
+    harness.settings.page = PageId::Shortcuts;
+    harness.frame();
+    let switch = Key::ROOT.child("symbol_panel");
+    let recorder = Key::ROOT.child(("recorder", Shortcut::SymbolPanel));
+    let saved = || Config::load(&path).unwrap().shortcut.symbol_panel;
+    if !cfg!(windows) {
+        assert!(harness.interaction.rect(switch).is_none());
+        assert!(harness.interaction.rect(recorder).is_none());
+        assert_eq!(saved(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+        return;
+    }
+    let click = |h: &mut Harness, key| {
+        for message in h.click(key) {
+            h.settings.update(message);
+        }
+        h.frame();
+    };
+    let default = Some(KeyCombo::SYMBOL_PANEL_DEFAULT);
+    assert_eq!(saved(), default);
+    click(&mut harness, switch);
+    assert_eq!(saved(), None);
+    click(&mut harness, switch);
+    assert_eq!(saved(), default);
+    if harness.interaction.rect(recorder).is_none() {
+        click(&mut harness, Key::ROOT.child(("branch", "symbol_panel")));
+    }
+    click(&mut harness, recorder);
+    for letter in ["y", "g"] {
+        assert_eq!(harness.settings.recording, Some(Shortcut::SymbolPanel));
+        let press = KeyPress::new(
+            KeyCode::Character(letter.to_owned()),
+            Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::default()
+            },
+        );
+        for message in harness.interaction.handle(&Event::Key(press)).messages {
+            harness.settings.update(message);
+        }
+        harness.frame();
+        if letter == "y" {
+            assert!(harness.settings.notice.is_some());
+            assert_eq!(saved(), default);
+        }
+    }
+    assert_eq!(saved(), Some("ctrl+alt+g".parse().unwrap()));
+    assert_eq!(harness.settings.recording, None);
+    click(&mut harness, Key::ROOT.child("reset-shortcuts"));
+    assert_eq!(saved(), default);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn composition_editing_can_rebind_an_occupied_preset_and_reset() {
     let dir = std::env::temp_dir().join(format!("qingjian-settings-edit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

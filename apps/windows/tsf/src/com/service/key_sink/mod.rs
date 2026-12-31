@@ -107,7 +107,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 log("preserved key hit: syllable_jump");
             }
         } else {
-            log(&format!("保留键命中 guid={guid:?}"));
+            log(&format!("preserved key hit: guid={guid:?}"));
         }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
@@ -198,6 +198,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             self.translate_combo.get()
         } else if guid == preserved::GUID_TRANSLATE_PANEL && !self.shared.composing() {
             self.translate_panel_combo.get()
+        } else if guid == preserved::GUID_SYMBOL_PANEL && self.panel_key_allowed() {
+            self.symbol_panel_combo.get()
         } else if guid == preserved::GUID_PREDICT && self.shared.composing() {
             self.predict_combo.get()
         } else if guid == preserved::GUID_PRONOUNCE && self.shared.composing() {

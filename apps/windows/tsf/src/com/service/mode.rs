@@ -96,9 +96,11 @@ impl TextService_Impl {
                 ) {
                     Ok(()) => {
                         self.predict_combo.set(Some(combo));
-                        log(&format!("AI 联想快捷键已登记为保留键: {combo}"));
+                        log(&format!("predict preserved key registered: {combo}"));
                     }
-                    Err(error) => log(&format!("登记 AI 联想快捷键失败: {error}")),
+                    Err(error) => log(&format!(
+                        "predict preserved key registration failed: {error}"
+                    )),
                 }
             }
         }
@@ -131,14 +133,17 @@ impl TextService_Impl {
             }
         }
         if self.input_settings.borrow().as_ref() == Some(&input) {
-            if always_on_changing {
+            if always_on_changing
+                || self.symbol_panel_combo.get()
+                    != input.symbol_panel.filter(|_| self.panel_key_allowed())
+            {
                 self.sync_composing_preserved_keys();
             }
             return;
         }
         *self.input_settings.borrow_mut() = Some(input.clone());
         log(&format!(
-            "按键行为设置：中英切换键 {}，内置英文模式 {}，Shift 字母进组句 {}，英文候选 {}",
+            "input settings: switch mode {}, English mode {}, compose Shift letters {}, English candidates {}",
             input.switch_mode.describe(),
             input.english_mode,
             input.shift_letter_compose,
@@ -416,6 +421,29 @@ mod tests {
 
     use super::super::{ACTIVE, TextService};
     use crate::com::mode;
+
+    #[test]
+    fn symbol_panel_key_is_idle_only_in_chinese_and_english() {
+        use qingjian_platform::protocol::Frame;
+
+        let service: ComObject<TextService> = TextService::new().into();
+        for english in [false, true] {
+            service.mode_state.set_english(english);
+            assert!(service.panel_key_allowed());
+            service.shared.set_composing(true);
+            assert!(!service.panel_key_allowed());
+            service.shared.follow_frame(&Frame {
+                symbol_panel: true,
+                ..Frame::default()
+            });
+            assert!(!service.panel_key_allowed());
+            service.shared.follow_frame(&Frame::default());
+            service.shared.set_translating(true);
+            assert!(!service.panel_key_allowed());
+            service.shared.set_translating(false);
+            assert!(service.panel_key_allowed());
+        }
+    }
 
     /// 挂在真的线程管理器上、已登记为本线程当前服务的文本服务；没连 Server。用完 [`retire`]。
     fn active_service() -> (ComObject<TextService>, ITfThreadMgr, u32) {

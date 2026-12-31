@@ -482,6 +482,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 
 **TSF 的坑**
 
+- 符号面板键（`[shortcut] symbol_panel`，Windows 缺省 `Ctrl+Shift+Z`，空串禁用）由 Server 经 `InputSettings` 下发。只在空闲时登记，组句、面板打开或翻译评审时撤销；按当前会话走普通面板入口，与直达翻译组的 `translate_panel` 分开。
 - 保留键：首次获焦可能早于 `Activate` 设好 `thread_mgr`，保留键同步必须放在设置值去重之前，管理器就绪后才能补登记；改键或关闭时撤掉旧登记。句号用 `VK_OEM_PERIOD`，不能用字符的 ASCII 值（那是 Delete）。
 - 组句中才登记、退出组句立即撤掉的保留键（`Ctrl + 字母` 类）见 core 一节的「其余入口」：常驻登记会抢走应用自己的快捷键。
 - 显示属性枚举的 COM 输出槽可能未初始化，必须 `ptr::write` 写入，不能用 Rust 赋值（会释放一个野指针）；有原生 vtable 单测。
