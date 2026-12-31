@@ -388,6 +388,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   开销只跟动的那几块的面积有关，所以主题里铺满整窗的动画层仍是最贵的，能缩小范围就缩小。
 - `examples/anim_bench.rs`：按主题量空闲每帧、打字每键、移高亮每步、翻页每次与单帧峰值（横排、竖排、展开矩阵）。改了画法或动画前后各跑一次比数。
 
+## crates/bamboo-slip
+
+- 设置程序与青简剪贴板共用窗口宿主（`host/`）。小键盘（`KeyLocation::Numpad`）按 `logical_key` 处理，保留 Num Lock 状态，避免输入数字时同时移动光标。其余按键用 `key_without_modifiers()` 识别快捷键。按键产生的文字由 `event.text` 插入。
+
 ## crates/bamboo-slip-i18n
 
 - 每个有界面文字的 crate 各有 `locales/<语言>.toml`，在 `i18n.rs` 里用 `catalog!` 编译时嵌入，代码写 `tr("节.键")` / `tr_args`。简体中文是源语言、英文要全，其余语言缺的键退到英文再退到中文；各 crate 有测试核对废键、占位参数与英文不缺键。
