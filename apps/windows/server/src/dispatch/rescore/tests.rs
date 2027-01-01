@@ -152,7 +152,7 @@ fn tab_pages_and_dismisses_hint_before_accepting_cloud_sentence() {
     router.sentence = Some("雅思口语吗".to_owned());
     router.refresh_transpose_hint();
     let tab = KeyEvent::new(0x09, None, KeyModifiers::default());
-    let (_, commit, frame) = press(&mut router, tab.clone());
+    let (_, commit, frame) = press(&mut router, tab);
     assert!(commit.is_none(), "Tab 不能接受被换位提示遮住的整句");
     assert!(frame.transpose_hint.is_none());
     assert_eq!(frame.sentence.as_deref(), Some("雅思口语吗"));

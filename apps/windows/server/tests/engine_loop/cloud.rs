@@ -65,11 +65,16 @@ fn with_cloud() -> (Router, QueuedPredictor) {
     (router, predictor)
 }
 
-/// 换位提示夹具：主词库只有普通候选，扩展词库提供「雅思口语」，云预测结果由测试手动投递。
+/// 主词库提供普通候选，扩展词库提供换位目标；云预测结果由测试手动投递。
 fn with_cloud_hint() -> (Router, QueuedPredictor) {
-    let mut engine = Engine::new(Dictionary::parse("雅思哦苦于\tya si o ku yu\t9000\n").unwrap());
+    let dict = Dictionary::parse(
+        "雅思哦苦于\tya si o ku yu\t9000\n雅思哦苦于课\tya si o ku yu ke\t9000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dict);
     engine.set_extra_dictionaries(vec![
-        Dictionary::parse("雅思口语\tya si kou yu\t100\n").unwrap(),
+        Dictionary::parse("雅思口语\tya si kou yu\t100\n雅思口语课\tya si kou yu ke\t100\n")
+            .unwrap(),
     ]);
     let mut router = Router::new(
         engine,
@@ -465,7 +470,7 @@ fn transpose_hint_wins_over_cloud_sentence_until_dismissed() {
             assert!(after.is_empty());
         } else {
             let tab = KeyEvent::new(0x09, None, Default::default());
-            let (_, commit, after) = press(&mut router, tab.clone());
+            let (_, commit, after) = press(&mut router, tab);
             assert!(commit.is_none(), "Tab 不能接受被提示遮住的整句");
             assert!(after.visible_transpose_hint().is_none());
             assert_eq!(after.sentence.as_deref(), Some("雅思口语吗"));
@@ -476,8 +481,9 @@ fn transpose_hint_wins_over_cloud_sentence_until_dismissed() {
     }
 }
 
+// 相邻换位在云词校验里算两次编辑。9 个字母只容一次，11 个字母能容两次。
 #[test]
-fn cloud_target_word_suppresses_hint_and_allows_sentence() {
+fn filtered_cloud_word_does_not_suppress_transpose_hint() {
     let (mut router, cloud) = with_cloud_hint();
     type_letters(&mut router, "yasiokuyu");
     press(&mut router, trigger(KeyCombo::PREDICT_DEFAULT));
@@ -491,11 +497,42 @@ fn cloud_target_word_suppresses_hint_and_allows_sentence() {
         sentence: Some("雅思口语吗".to_owned()),
     });
     let frame = poll(&mut router);
+    assert!(!candidate_texts(&frame).contains(&"雅思口语"));
+    assert!(frame.visible_transpose_hint().is_some());
+    assert!(frame.sentence.is_none());
+}
+
+#[test]
+fn cloud_target_word_suppresses_hint_and_allows_sentence() {
+    let (mut router, cloud) = with_cloud_hint();
+    let (_, _, local) = type_letters(&mut router, "yasiokuyuke");
+    assert_eq!(
+        local.visible_transpose_hint().unwrap().label,
+        "雅思口语课 · Ctrl + Shift + J"
+    );
+    press(&mut router, trigger(KeyCombo::PREDICT_DEFAULT));
+    cloud.replies.lock().unwrap().push_back(Prediction {
+        sequence: cloud.sequence.load(Ordering::Relaxed),
+        words: vec![CloudWord {
+            text: "雅思口语课".to_owned(),
+            syllables: vec![
+                "ya".into(),
+                "si".into(),
+                "kou".into(),
+                "yu".into(),
+                "ke".into(),
+            ],
+            reading: None,
+        }],
+        sentence: Some("雅思口语课吗".to_owned()),
+    });
+    let frame = poll(&mut router);
+    assert_eq!(candidate_texts(&frame).first(), Some(&"雅思口语课"));
     assert!(
         frame.visible_transpose_hint().is_none(),
         "目标词进入云候选后不再重复提示"
     );
-    assert_eq!(frame.sentence.as_deref(), Some("雅思口语吗"));
+    assert_eq!(frame.sentence.as_deref(), Some("雅思口语课吗"));
 }
 
 #[test]
