@@ -86,10 +86,21 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     assert_eq!(wide.split_gap_percent, SPLIT_GAP_PERCENT_DEFAULT);
     assert_layout_invariants(&wide);
 
-    // 重复 G 与 V 各两个，位于左右半区且角标一致
+    // 重复 G 与 V 各两个，位于左右半区且角标一致；A / L 较 Q / P 向内缩进，同时 G 内缘与 T / Y 齐平不侵占中缝
+    let q_slot = letter_slots(&wide, 'q')[0];
+    let p_slot = letter_slots(&wide, 'p')[0];
+    let a_slot = letter_slots(&wide, 'a')[0];
+    let l_slot = letter_slots(&wide, 'l')[0];
+    let t_slot = letter_slots(&wide, 't')[0];
+    let y_slot = letter_slots(&wide, 'y')[0];
+    assert!(a_slot.x > q_slot.x + 1.0);
+    assert!(l_slot.x + l_slot.width < p_slot.x + p_slot.width - 1.0);
+
     let gs = letter_slots(&wide, 'g');
     let vs = letter_slots(&wide, 'v');
     assert_eq!((gs.len(), vs.len()), (2, 2));
+    assert!(((gs[0].x + gs[0].width) - (t_slot.x + t_slot.width)).abs() < 1.0);
+    assert!((gs[1].x - y_slot.x).abs() < 1.0);
     assert!(gs[0].x + gs[0].width < gs[1].x && vs[0].x + vs[0].width < vs[1].x);
     assert_eq!(gs[0].sub_label.as_deref(), Some("%"));
     assert_eq!(gs[1].sub_label.as_deref(), Some("%"));
@@ -97,10 +108,11 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     assert_eq!(vs[1].sub_label.as_deref(), Some("_"));
 
     // 顶排 T 与 Y 之间有中缝，底排空格贯通中缝且与相邻键无重叠
-    let t_slot = letter_slots(&wide, 't')[0];
-    let y_slot = letter_slots(&wide, 'y')[0];
-    let gap_100 = y_slot.x - (t_slot.x + t_slot.width);
-    assert!(gap_100 > 100.0, "800pt 分体应留出明显中缝: {gap_100}");
+    let gap_default = y_slot.x - (t_slot.x + t_slot.width);
+    assert!(
+        gap_default > 100.0,
+        "800pt 分体应留出明显中缝: {gap_default}"
+    );
 
     let space_idx = wide
         .keys
@@ -155,7 +167,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         .expect("backspace");
     assert!(((bs_nd.x + bs_nd.width) - (p_nd.x + p_nd.width)).abs() < 1.0);
 
-    // 中缝百分比 50 < 100 < 150 单调递增，窄屏 Always 也无越界
+    // 中缝百分比 50 < 默认 70 < 150 单调递增，窄屏 Always + 50% 留白左右 G 也绝不重叠
     let gap_for = |pct: u16| {
         let spec = LayoutSpec {
             split: SplitConfig {
@@ -170,7 +182,10 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         let y = letter_slots(&layout, 'y')[0];
         y.x - (t.x + t.width)
     };
-    assert!(gap_for(SPLIT_GAP_PERCENT_MIN) < gap_100 && gap_100 < gap_for(SPLIT_GAP_PERCENT_MAX));
+    assert!(
+        gap_for(SPLIT_GAP_PERCENT_MIN) < gap_default
+            && gap_default < gap_for(SPLIT_GAP_PERCENT_MAX)
+    );
 
     let narrow_split = KeyboardLayout::build(
         KeyboardMode::Qwerty,
@@ -178,6 +193,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         &LayoutSpec {
             split: SplitConfig {
                 mode: SplitMode::Always,
+                gap_percent: SPLIT_GAP_PERCENT_MIN,
                 ..SplitConfig::default()
             },
             ..LayoutSpec::default()
@@ -185,6 +201,8 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     );
     assert!(narrow_split.is_split);
     assert_layout_invariants(&narrow_split);
+    let narrow_gs = letter_slots(&narrow_split, 'g');
+    assert!(narrow_gs[0].x + narrow_gs[0].width < narrow_gs[1].x);
 }
 
 #[test]

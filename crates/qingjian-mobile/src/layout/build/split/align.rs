@@ -11,4 +11,7 @@ pub(in crate::layout) enum HalfAlign {
 
     /// 贴半区右缘对齐。
     End,
+
+    /// 向中缝方向错位缩进（用于 26 键第二排，避免 A / L 贴近屏幕最外缘）。
+    Inward,
 }

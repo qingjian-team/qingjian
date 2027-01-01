@@ -101,7 +101,7 @@ pub(in crate::layout) fn build_shuangpin(
             ),
             (false, true) => (
                 sp_row("ghjkl", &char_slice(&middle_hints_full, 4, 9)),
-                HalfAlign::Start,
+                HalfAlign::Inward,
             ),
             (false, false) => (
                 sp_row("hjkl", &char_slice(&middle_hints_full, 5, 9)),
@@ -151,7 +151,7 @@ pub(in crate::layout) fn build_shuangpin(
             },
             SplitRow::Halves {
                 left: sp_row("asdfg", &char_slice(&middle_hints_full, 0, 5)),
-                left_align: HalfAlign::Start,
+                left_align: HalfAlign::Inward,
                 right: right1,
                 right_align: right1_align,
             },

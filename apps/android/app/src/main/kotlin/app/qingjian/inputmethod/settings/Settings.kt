@@ -256,7 +256,7 @@ data class Settings(
         const val HEIGHT_MAX = 150
 
         const val SPLIT_GAP_MIN = 50
-        const val SPLIT_GAP_DEFAULT = 100
+        const val SPLIT_GAP_DEFAULT = 70
         const val SPLIT_GAP_MAX = 150
 
         fun preferences(context: Context): SharedPreferences =

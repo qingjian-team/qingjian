@@ -81,7 +81,7 @@ pub(in crate::layout) fn build_japanese(
             },
             SplitRow::Halves {
                 left: letter_row("asdfg", &char_slice(MIDDLE_HINTS_JA, 0, 5)),
-                left_align: HalfAlign::Start,
+                left_align: HalfAlign::Inward,
                 right: right1,
                 right_align: HalfAlign::Start,
             },

@@ -6,7 +6,7 @@ use super::SplitMode;
 pub const SPLIT_GAP_PERCENT_MIN: u16 = 50;
 
 /// 分体中缝宽度默认百分比。
-pub const SPLIT_GAP_PERCENT_DEFAULT: u16 = 100;
+pub const SPLIT_GAP_PERCENT_DEFAULT: u16 = 70;
 
 /// 分体中缝宽度最大百分比。
 pub const SPLIT_GAP_PERCENT_MAX: u16 = 150;
@@ -20,7 +20,7 @@ pub struct SplitConfig {
     /// 分体模式下是否在右半区重复 `G` 与 `V` 键，方便右手拇指就近输入。
     pub duplicate_keys: bool,
 
-    /// 分体中缝宽度百分比（范围 `50..=150`，默认 `100`）。
+    /// 分体中缝宽度百分比（范围 `50..=150`，默认 `70`）。
     pub gap_percent: u16,
 }
 

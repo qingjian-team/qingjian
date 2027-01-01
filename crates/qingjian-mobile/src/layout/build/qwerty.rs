@@ -30,7 +30,7 @@ pub(in crate::layout) fn build_qwerty(
         let (right1, right1_align) = if spec.split.duplicate_keys {
             (
                 letter_row("ghjkl", &char_slice(middle_hints, 4, 9)),
-                HalfAlign::Start,
+                HalfAlign::Inward,
             )
         } else {
             (
@@ -83,7 +83,7 @@ pub(in crate::layout) fn build_qwerty(
             },
             SplitRow::Halves {
                 left: letter_row("asdfg", &char_slice(middle_hints, 0, 5)),
-                left_align: HalfAlign::Start,
+                left_align: HalfAlign::Inward,
                 right: right1,
                 right_align: right1_align,
             },

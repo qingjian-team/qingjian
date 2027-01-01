@@ -78,24 +78,38 @@ pub(in crate::layout) fn layout_split_rows(
                 right,
                 right_align,
             } => {
-                for (keys, origin, align) in [
-                    (left, left_origin, *left_align),
-                    (right, right_origin, *right_align),
+                for (keys, origin, align, is_left) in [
+                    (left, left_origin, *left_align, true),
+                    (right, right_origin, *right_align, false),
                 ] {
                     let total_weight: f32 = keys.iter().map(|k| k.weight).sum();
-                    // 单侧超 5 单位（如带分号双拼或日语重复 G 时的 6 键右半行）按半区宽等比缩进，避免溢出
-                    let unit = if total_weight > SPLIT_SIDE_UNITS {
-                        (side_w_px / total_weight).max(1.0)
+                    // Inward 仅在外缘（A / L 侧）留出 0.35u 缩进，内缘（G）仍与 T / Y / V 齐平不侵占中缝
+                    let (avail_w, outer_inset) = if align == HalfAlign::Inward {
+                        let inset = base_unit * 0.35;
+                        ((side_w_px - inset).max(1.0), inset)
+                    } else {
+                        (side_w_px, 0.0)
+                    };
+                    // 单侧超 5 单位（如带分号双拼或日语 6 键右半行）或 Inward 缩进时按可用宽等比排布
+                    let unit = if align == HalfAlign::Inward || total_weight > SPLIT_SIDE_UNITS {
+                        (avail_w / total_weight).max(1.0)
                     } else {
                         base_unit
                     };
                     let used_w = total_weight * unit;
-                    let extra = (side_w_px - used_w).max(0.0);
+                    let extra = (avail_w - used_w).max(0.0);
                     let mut cursor = origin
                         + match align {
                             HalfAlign::Start => 0.0,
                             HalfAlign::Center => extra * 0.5,
                             HalfAlign::End => extra,
+                            HalfAlign::Inward => {
+                                if is_left {
+                                    outer_inset
+                                } else {
+                                    0.0
+                                }
+                            }
                         };
                     for spec in keys {
                         let key_w = spec.weight * unit;
