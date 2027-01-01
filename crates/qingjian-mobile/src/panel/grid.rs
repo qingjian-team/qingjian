@@ -1,4 +1,4 @@
-//! 候选展开网格：按字宽排格子、顶栏页签、右侧操作列，绘制与命中。
+//! 候选展开网格：按字宽排格子、顶栏页签、侧边操作列，绘制与命中。
 
 use crate::layout::{KeyboardLayout, ThumbSide};
 use crate::panel::chrome::{fitted_style, text_style};
@@ -10,8 +10,8 @@ use crate::surface::icons::{KeyIcon, PanelIcon, draw_key_icon, draw_panel_icon};
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
 
-/// 候选展开网格右侧操作列逻辑宽度（点，与安卓 `CandidateGrid.SIDE_DP = 64f` 同值）。
-pub(in crate::panel) const CANDIDATE_SIDE_PT: f32 = 64.0;
+/// 候选展开网格操作列逻辑宽度（点）。
+const CANDIDATE_SIDE_PT: f32 = 64.0;
 
 /// 候选展开网格单行逻辑高度（点，与安卓 `CandidateGrid.ROW_DP = 58f` 同值）。
 pub(in crate::panel) const CANDIDATE_ROW_PT: f32 = 58.0;
@@ -23,6 +23,37 @@ pub(in crate::panel) const CANDIDATE_MAX_PER_ROW: usize = 5;
 pub(in crate::panel) const CANDIDATE_COLLAPSE_PT: f32 = 56.0;
 
 pub(in crate::panel) const CANDIDATE_TAB_PT: f32 = 56.0;
+
+/// 绘制、点选与滚动共用的候选区域，排除顶栏和常用手一侧的操作列。
+pub(in crate::panel) fn candidate_body_rect(layout: &KeyboardLayout) -> PanelRect {
+    let side_w = CANDIDATE_SIDE_PT * layout.scale;
+    let top = layout.strip_bottom_px();
+    PanelRect {
+        x: if layout.thumb_side == ThumbSide::Left {
+            side_w
+        } else {
+            0.0
+        },
+        y: top,
+        w: (layout.width_px as f32 - side_w).max(1.0),
+        h: (layout.height_px as f32 - top).max(1.0),
+    }
+}
+
+/// 操作列的按钮包含边界，分界线上的触摸也归按钮。
+pub(in crate::panel) fn candidate_body_at(
+    layout: &KeyboardLayout,
+    px: f32,
+    py: f32,
+) -> Option<PanelRect> {
+    let body = candidate_body_rect(layout);
+    let inside = if layout.thumb_side == ThumbSide::Left {
+        px > body.x && px < body.x + body.w
+    } else {
+        px >= body.x && px < body.x + body.w
+    };
+    (inside && py >= body.y && py <= body.y + body.h).then_some(body)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(in crate::panel) fn draw_candidate_grid(
@@ -44,12 +75,13 @@ pub(in crate::panel) fn draw_candidate_grid(
     let h = layout.height_px as f32;
     let header_top = layout.strip_top_px();
     let header_h = layout.strip_height_px;
-    let header_bottom = layout.strip_bottom_px();
-    let side_w = CANDIDATE_SIDE_PT * scale;
     let left_side = layout.thumb_side == ThumbSide::Left;
-    let body_x = if left_side { side_w } else { 0.0 };
-    let body_w = (w - side_w).max(1.0);
-    let body_h = (h - header_bottom).max(1.0);
+    let PanelRect {
+        x: body_x,
+        y: header_bottom,
+        w: body_w,
+        h: body_h,
+    } = candidate_body_rect(layout);
     let div_h = (0.7 * scale).max(1.0);
 
     // 顶栏（surface 底 + 拼音 + 全部/单字下划线页签 + 矢量 COLLAPSE + 底细线）
@@ -271,9 +303,9 @@ pub(in crate::panel) fn draw_candidate_grid(
     canvas.pop_clip();
 
     // 操作列：整块 functionalKey，平分 3 格（返回 / 矢量 Backspace / 重输），左手便捷时放左侧
-    let side_x = if left_side { 0.0 } else { body_w };
-    canvas.fill_rect(side_x, header_bottom, side_w, body_h, palette.function_key);
     let side_btns = candidate_side_rects(layout);
+    let side = side_btns[0];
+    canvas.fill_rect(side.x, side.y, side.w, body_h, palette.function_key);
     let side_style = text_style(
         16.0,
         scale,
@@ -356,27 +388,17 @@ pub(in crate::panel) fn hit_candidate_grid(
     if side[2].contains(px, py) {
         return Some(PanelHit::Clear);
     }
-    let header_bottom = layout.strip_bottom_px();
-    let side_w = CANDIDATE_SIDE_PT * layout.scale;
-    let body_x = if layout.thumb_side == ThumbSide::Left {
-        side_w
-    } else {
-        0.0
-    };
-    let body_w = (layout.width_px as f32 - side_w).max(1.0);
-    if py < header_bottom || px < body_x || px >= body_x + body_w {
-        return None;
-    }
+    let body = candidate_body_at(layout, px, py)?;
     let (cells, cells_h) = layout_candidate_cells(
         candidates,
-        body_w,
+        body.w,
         layout.scale,
         text_scale,
         painter,
         palette,
     );
-    let content_x = px - body_x;
-    let content_y = py - header_bottom + scroll_y;
+    let content_x = px - body.x;
+    let content_y = py - body.y + scroll_y;
     if let Some((idx, _)) = cells
         .iter()
         .enumerate()
@@ -384,7 +406,7 @@ pub(in crate::panel) fn hit_candidate_grid(
     {
         return Some(PanelHit::SelectCandidate(idx));
     }
-    pager_buttons(candidate_batch?, body_w, cells_h, layout.scale)
+    pager_buttons(candidate_batch?, body.w, cells_h, layout.scale)
         .into_iter()
         .find(|(_, _, rect)| rect.contains(content_x, content_y))
         .map(|(_, hit, _)| hit)
