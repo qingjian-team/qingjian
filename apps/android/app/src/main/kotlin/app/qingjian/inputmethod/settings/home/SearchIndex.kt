@@ -68,7 +68,7 @@ object SearchIndex {
             R.string.fullscreen_title to R.string.fullscreen_note,
             R.string.bottom_left to null,
             R.string.bottom_right to null,
-            R.string.split_mode_title to R.string.split_footer,
+            R.string.split_mode_title to R.string.split_mode_search,
             R.string.split_duplicate_keys_title to R.string.split_duplicate_keys_note,
             R.string.split_gap_title to R.string.split_gap_note,
             R.string.haptic_title to null,

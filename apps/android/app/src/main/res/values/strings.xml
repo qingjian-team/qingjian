@@ -161,6 +161,7 @@
     <string name="bottom_none">不放</string>
     <string name="section_split">分离键盘</string>
     <string name="split_mode_title">分离模式</string>
+    <string name="split_mode_search">分离键盘：关闭、大屏自动、始终开启</string>
     <string name="split_mode_off">关闭</string>
     <string name="split_mode_auto">大屏自动</string>
     <string name="split_mode_always">始终开启</string>
@@ -171,7 +172,6 @@
     <string name="split_gap_narrow">较窄</string>
     <string name="split_gap_wide">较宽</string>
     <string name="split_gap_reset">恢复默认</string>
-    <string name="split_footer">分离键盘「大屏自动」在键盘宽度不少于 600dp（如平板与折叠屏展开）时自动分离，合上或窄屏自动恢复标准。作用于 26 键系与符号页，底排空格贯通留白；悬浮游戏键盘下自动抑制分离。</string>
 
     <string name="learning_language_title">学习语言</string>
     <string name="learning_language_note">候选下面显示这门语言的译词，生词本也按它记；选「不显示」就都不记</string>

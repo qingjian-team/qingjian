@@ -74,7 +74,6 @@ class KeyboardSettingsActivity : PageActivity() {
                     prefs.edit().putBoolean(Settings.KEY_SPLIT_DUPLICATE_KEYS, enabled).apply()
                 },
                 splitGapRow(settings.splitGapPosition, splitActive),
-                footer = R.string.split_footer,
             ),
             ui.group(
                 R.string.section_keys,
