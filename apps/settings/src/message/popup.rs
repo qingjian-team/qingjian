@@ -61,4 +61,15 @@ pub enum Popup {
         x: i32,
         y: i32,
     },
+    /// 设置页输入框的右键菜单：哪个输入框、指针在窗口里的位置（像素）。
+    TextField {
+        id: crate::message::FieldId,
+        x: i32,
+        y: i32,
+    },
+    /// 侧栏「查找设置」的右键菜单：指针在窗口里的位置（像素）。
+    SearchField {
+        x: i32,
+        y: i32,
+    },
 }

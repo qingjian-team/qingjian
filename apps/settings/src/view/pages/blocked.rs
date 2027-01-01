@@ -11,7 +11,7 @@ use crate::message::{FieldId, Message, Popup};
 use crate::stats::group_digits;
 use crate::view::Page;
 use crate::view::parts::dialogs::confirm_danger;
-use crate::view::parts::menus::anchor;
+use crate::view::parts::menus::{anchor, field_context_menu};
 use crate::view::parts::search_box::search_box;
 
 /// 「匹配」一列的宽度（点）：放得下各语言里较长的那种写法。
@@ -120,6 +120,7 @@ pub fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
                 {
                     let epoch = settings.blocked_edit.as_ref().map(|e| e.focus_epoch);
                     let input = TextField::new(edit)
+                        .context_menu(field_context_menu(FieldId::BlockedWord))
                         .stretch()
                         .autofocus_at(epoch)
                         .blur_scope(table_row_key(ui, meta.id))

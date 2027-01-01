@@ -11,11 +11,17 @@ use qingjian_platform::{
 use crate::i18n::{CATALOG, tr, tr_args};
 use crate::library::Kind;
 use crate::message::{Message, Popup, ThemeMessage};
+
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::pages::appearance::text::follow_label;
+pub use field::field_context_menu;
+
+use field::{search_field_menu, text_field_menu};
 
 const CODE_OFF_KEY: &str = "off";
+
+mod field;
 
 /// 下拉框（或「…」按钮）的本地名，菜单靠它找位置。
 pub fn anchor(popup: Popup) -> (&'static str, usize) {
@@ -41,6 +47,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
         | Popup::GlossRow(..) => "row-action",
         Popup::Choice(local) => return (local, 0),
         Popup::ThemeCard { index, .. } => return ("theme-card", index),
+        Popup::TextField { .. } | Popup::SearchField { .. } => return ("field-menu", 0),
         Popup::Font(slot) => return ("font", slot as usize),
         Popup::Scheme => "scheme",
         Popup::Code => "code",
@@ -132,6 +139,12 @@ pub fn menu(
 ) -> Result<Option<NodeId>, RenderError> {
     if let Popup::ThemeCard { index, x, y } = popup {
         return theme_card_menu(ui, page, index, (x as f32, y as f32), window);
+    }
+    if let Popup::TextField { id, x, y } = popup {
+        return text_field_menu(ui, page, id, (x as f32, y as f32), window);
+    }
+    if let Popup::SearchField { x, y } = popup {
+        return search_field_menu(ui, page, (x as f32, y as f32), window);
     }
     let rect_key = match popup {
         Popup::PhraseRow(id, _) => ui.key("phrases-table").child(("row-action", id)),
@@ -392,6 +405,8 @@ pub fn menu(
             | Popup::ChineseGlossTransfer
             | Popup::GlossRow(..)
             | Popup::ThemeCard { .. }
+            | Popup::TextField { .. }
+            | Popup::SearchField { .. }
             | Popup::Choice(_) => return Ok(None),
             Popup::Emoji | Popup::Kaomoji | Popup::Symbols => {
                 let (key, count) = match popup {

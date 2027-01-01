@@ -13,7 +13,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, percent_slider, select, switch, toggle, toggle_info};
-use crate::view::parts::menus::third_input_label;
+use crate::view::parts::menus::{field_context_menu, third_input_label};
 
 /// 全角 / 半角两档，配置里是布尔。
 const WIDTHS: [bool; 2] = [true, false];
@@ -376,6 +376,7 @@ fn half_width_symbols(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, Rende
         return row.build(ui, &page.theme);
     };
     let input = TextField::new(edit)
+        .context_menu(field_context_menu(id))
         .placeholder("`")
         .width(SYMBOLS_WIDTH)
         .build(

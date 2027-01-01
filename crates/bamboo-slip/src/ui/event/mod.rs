@@ -1,11 +1,13 @@
 //! 交给交互层的输入事件，与窗口库无关：宿主把系统事件翻成它们（坐标已是像素，原点在根节点左上角）。
 
+mod drag;
 mod key;
 mod modifiers;
 mod text_input;
 mod touch;
 mod touch_phase;
 
+pub use drag::Drag;
 pub use key::{KeyCode, KeyPress};
 pub use modifiers::Modifiers;
 pub use text_input::TextInput;

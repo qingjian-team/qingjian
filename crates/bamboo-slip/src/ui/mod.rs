@@ -24,7 +24,7 @@ mod window_region;
 pub use builder::Ui;
 pub use cursor::Cursor;
 pub use elements::Elements;
-pub use event::{Event, KeyCode, KeyPress, Modifiers, TextInput, TouchEvent, TouchPhase};
+pub use event::{Drag, Event, KeyCode, KeyPress, Modifiers, TextInput, TouchEvent, TouchPhase};
 pub use interact::Interact;
 pub use interaction::Interaction;
 pub use key::Key;

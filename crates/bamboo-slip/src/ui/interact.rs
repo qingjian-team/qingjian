@@ -2,7 +2,7 @@
 
 use taffy::NodeId;
 
-use super::event::{KeyPress, Modifiers, TextInput};
+use super::event::{Drag, KeyPress, Modifiers, TextInput};
 use super::{Cursor, Key, ScrollbarTrack, WindowRegion};
 
 /// 带当前修饰键状态的点击处理（如 Shift 连续多选、Ctrl / ⌘ 点选）。
@@ -13,8 +13,8 @@ type KeyHandler<M> = Box<dyn Fn(&KeyPress) -> Option<M>>;
 
 type TextHandler<M> = Box<dyn Fn(&TextInput) -> Option<M>>;
 
-/// 拖动：指针在元素里的横向位置（0 为左边、1 为右边，出界夹到两头）。
-type DragHandler<M> = Box<dyn Fn(f32) -> Option<M>>;
+/// 拖动：指针位置、所在元素内的横向比例，以及是不是刚按下。
+type DragHandler<M> = Box<dyn Fn(Drag) -> Option<M>>;
 
 /// 右键：指针在根坐标里的位置（像素）。
 type SecondaryHandler<M> = Box<dyn Fn((f32, f32)) -> M>;
@@ -34,6 +34,9 @@ pub struct Interact<M> {
     pub(super) text: Option<TextHandler<M>>,
 
     pub(super) drag: Option<DragHandler<M>>,
+
+    /// 拖动是否沿途交给指针下面同在拖动区里的元素算（文字选区）；`false` 时一直按捕获的元素算。
+    pub(super) drag_follow: bool,
 
     /// 焦点离开它时的消息。
     pub(super) blur: Option<M>,
@@ -86,6 +89,7 @@ impl<M> Interact<M> {
             key: None,
             text: None,
             drag: None,
+            drag_follow: false,
             blur: None,
             focusable: false,
             autofocus: None,
@@ -168,9 +172,20 @@ impl<M> Interact<M> {
     }
 
     /// 按下与按住拖动（滑块）：按下时捕获指针，之后每次移动都交给它，移出元素也算，抬起为止。
-    pub fn on_drag(self, handler: impl Fn(f32) -> Option<M> + 'static) -> Self {
+    pub fn on_drag(self, handler: impl Fn(Drag) -> Option<M> + 'static) -> Self {
         Self {
             drag: Some(Box::new(handler)),
+            drag_follow: false,
+            ..self
+        }
+    }
+
+    /// 文字选区的拖动：按下后指针走到同一片拖动区（最外层的 `on_drag_over` 祖先）里的另一个目标时，
+    /// 改由那个目标按指针在它里面的位置算落点；不在任何目标上时仍按捕获的元素算。
+    pub fn on_drag_over(self, handler: impl Fn(Drag) -> Option<M> + 'static) -> Self {
+        Self {
+            drag: Some(Box::new(handler)),
+            drag_follow: true,
             ..self
         }
     }

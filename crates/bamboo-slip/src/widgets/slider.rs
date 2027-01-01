@@ -144,8 +144,8 @@ impl<'a> Slider<'a> {
             Interact::new()
                 .focusable()
                 .disabled(self.disabled)
-                .on_drag(move |fraction| {
-                    let value = snap(min + fraction * (max - min), (min, max), step);
+                .on_drag(move |drag| {
+                    let value = snap(min + drag.fraction * (max - min), (min, max), step);
                     (value != current).then(|| on_change(value))
                 })
                 .on_key(move |press| {

@@ -16,7 +16,7 @@ use winit::event_loop::EventLoop;
 use crate::app::{App, Runner, Waker};
 use crate::fonts::FontLibrary;
 
-pub use clipboard::set_clipboard;
+pub use clipboard::{clipboard_text, set_clipboard};
 pub use error::HostError;
 pub use options::WindowOptions;
 pub use parent::ParentWindow;

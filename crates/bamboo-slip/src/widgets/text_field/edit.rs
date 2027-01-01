@@ -14,6 +14,9 @@ pub enum Edit {
 
     /// 点了文字里的这个位置（字节下标；越界夹到末尾、落在字符中间往前退到边界）：光标挪过去，选区取消。
     Caret(usize),
+
+    /// 拖选时把选区另一端留在这里：只挪光标的一端，起点不动。
+    SelectTo(usize),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -106,6 +109,14 @@ impl TextEdit {
                     at -= 1;
                 }
                 self.move_to(at, false);
+                None
+            }
+            Edit::SelectTo(at) => {
+                let mut at = (*at).min(self.text.len());
+                while !self.text.is_char_boundary(at) {
+                    at -= 1;
+                }
+                self.move_to(at, true);
                 None
             }
         }

@@ -165,11 +165,18 @@ impl<M> Interaction<M> {
     pub fn state(&self, key: Key) -> ElementState {
         let hovered = self.hovered.contains(&key);
         let focused = self.focused == Some(key);
+        let focus_held = self.focused.is_none()
+            && self
+                .modals
+                .last()
+                .and_then(|layer| layer.heirs.first())
+                .is_some_and(|held| *held == key);
         ElementState {
             hovered,
             pressed: hovered && self.pressed == Some(key),
             focused,
             focus_ring: focused && self.focus_visible,
+            focus_held,
         }
     }
 

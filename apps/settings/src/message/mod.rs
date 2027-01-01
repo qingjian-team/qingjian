@@ -47,6 +47,10 @@ pub enum Message {
     Run(Action),
     /// 输入框里的一次编辑（打字、挪光标、输入法组字）。
     Edit(FieldId, Edit),
+    /// 右键菜单的粘贴：把剪贴板上的文字插进这个输入框。
+    PasteField(FieldId),
+    /// 侧栏搜索框右键菜单的粘贴。
+    PasteSearch,
     /// 回车或离开输入框：存进配置。
     Commit(FieldId),
     /// Esc：扔掉没存的改动。

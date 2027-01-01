@@ -19,7 +19,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{percent_slider, select, switch, toggle_info, toggle_with};
-use crate::view::parts::menus::{code_options, scheme_options};
+use crate::view::parts::menus::{code_options, field_context_menu, scheme_options};
 
 /// 自定义模糊音输入框的宽：放得下三四条规则。
 const FUZZY_CUSTOM_WIDTH: f32 = 220.0;
@@ -501,6 +501,7 @@ fn fuzzy_custom(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError
         return row.build(ui, &page.theme);
     };
     let input = TextField::new(edit)
+        .context_menu(field_context_menu(id))
         .placeholder("ian=iang fa=hua")
         .width(FUZZY_CUSTOM_WIDTH)
         .build(

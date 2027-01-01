@@ -392,7 +392,7 @@ fn track(interaction: &mut Interaction<Message>) {
     ui.interact(
         bar,
         bar_key,
-        Interact::new().on_drag(|fraction| Some(Message::At((fraction * 100.0).round() as u8))),
+        Interact::new().on_drag(|drag| Some(Message::At((drag.fraction * 100.0).round() as u8))),
     );
     let root = ui
         .scene()

@@ -8,6 +8,7 @@ use bamboo_slip::{Look, RenderError, TextField, Ui, Visual};
 use crate::message::{FieldId, Message};
 use crate::view::Page;
 use crate::view::icons::Glyph;
+use crate::view::parts::menus::field_context_menu;
 
 /// Windows / Linux 上的宽度（点）。
 const WIDTH: f32 = 220.0;
@@ -27,7 +28,8 @@ pub fn search_box(
     let mut field = TextField::new(edit)
         .placeholder(placeholder)
         .icon(Arc::new(Glyph::Search))
-        .stretch();
+        .stretch()
+        .context_menu(field_context_menu(id));
     if mac {
         field = field.filled();
     }

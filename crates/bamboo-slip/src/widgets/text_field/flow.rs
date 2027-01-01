@@ -34,7 +34,7 @@ pub struct TextFlow<'a> {
     /// 按换行分行、一排放不下就折行；单行时一排到底。
     pub multiline: bool,
 
-    /// 有焦点才画光标与选区。
+    /// 有焦点才画光标与组字；选区只看 `selection` 是否为空，焦点暂存在模态层时也照画。
     pub focused: bool,
 
     /// 正文显示成圆点。
@@ -113,9 +113,7 @@ impl TextFlow<'_> {
         for line in self.text.split('\n') {
             let end = start + line.len();
             let mut pieces = Vec::new();
-            if !self.focused {
-                self.pieces(scene, start..end, &mut pieces, &mut flow.targets)?;
-            } else if !selection.is_empty() {
+            if !selection.is_empty() {
                 let (from, to) = (
                     selection.start.clamp(start, end),
                     selection.end.clamp(start, end),
@@ -128,6 +126,8 @@ impl TextFlow<'_> {
                         scene.node(Style::default(), self.selection_paint.clone(), &[*piece])?;
                 }
                 self.pieces(scene, to..end, &mut pieces, &mut flow.targets)?;
+            } else if !self.focused {
+                self.pieces(scene, start..end, &mut pieces, &mut flow.targets)?;
             } else if (start..=end).contains(&caret) {
                 self.pieces(scene, start..caret, &mut pieces, &mut flow.targets)?;
                 let underlined = self.style.decorated(Decoration::Underline);

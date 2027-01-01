@@ -116,6 +116,10 @@ find_setting = "Tìm một thiết đặt"
 no_results = "Không tìm thấy"
 
 [common]
+cut = "Cắt"
+copy = "Sao chép"
+paste = "Dán"
+select_all = "Chọn tất cả"
 info_hint = "Nhấp vào ⓘ để mở tài liệu"
 config_error = "Tệp cấu hình có lỗi nên bên dưới đang hiện giá trị mặc định. Đổi một mục ở đây chỉ ghi đúng mục đó, phần còn lại của tệp giữ nguyên; có thể không lưu được thay đổi cho đến khi sửa xong tệp.\n{error}"
 window_title = "Cài đặt Qingjian"
