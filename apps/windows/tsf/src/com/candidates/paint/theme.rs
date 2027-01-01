@@ -177,7 +177,7 @@ pub(crate) struct Theme {
 }
 
 /// 候选、拼音、译文、序号四处字高（像素）与字重。
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FontSpecs {
     pub(crate) candidate: (i32, Option<u16>),
     pub(crate) preedit: (i32, Option<u16>),

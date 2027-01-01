@@ -1,4 +1,5 @@
-use super::{CandidateWindow, Style, immersive_host, is_shell_process};
+use super::paint::FontSpecs;
+use super::{CandidateWindow, Style, font_specs, immersive_host, is_shell_process};
 use qingjian_platform::protocol::InputSettings;
 use windows::Win32::Foundation::RECT as WinRect;
 use windows::core::w;
@@ -68,6 +69,73 @@ fn zero_sizes_mean_the_builtin_default() {
     let style = Style::from_settings(&InputSettings::default());
     assert_eq!(style.candidate, 0.0);
     assert_eq!(style.annotation, 0.0);
+}
+
+/// 自定义字号与缺省字号都按 96 DPI 逻辑像素换算（与 Server 渲染器一致，不再把非 0 字号按 72 DPI 放大 1.33 倍）。
+#[test]
+fn custom_font_sizes_match_server_96_dpi_scale() {
+    let defaults = Style::default();
+    let explicit_defaults = Style {
+        candidate: 16.0,
+        preedit: 12.0,
+        annotation: 12.0,
+        index: 11.0,
+        ..Style::default()
+    };
+    for dpi in [96, 144, 192] {
+        assert_eq!(
+            font_specs(&defaults, dpi),
+            font_specs(&explicit_defaults, dpi)
+        );
+    }
+
+    // 复现 #1499：只设 candidate_font_size = 22.0 时，144 DPI 下为 33 px、192 DPI 下为 44 px，
+    // 未单设的序号按候选字号等比缩放，拼音跟译文。
+    let custom_candidate = Style {
+        candidate: 22.0,
+        weight: Some(500),
+        ..Style::default()
+    };
+    assert_eq!(
+        font_specs(&custom_candidate, 144),
+        FontSpecs {
+            candidate: (33, Some(500)),
+            preedit: (18, Some(500)),
+            annotation: (18, None),
+            index: (23, Some(500)),
+        }
+    );
+    assert_eq!(
+        font_specs(&custom_candidate, 192),
+        FontSpecs {
+            candidate: (44, Some(500)),
+            preedit: (24, Some(500)),
+            annotation: (24, None),
+            index: (30, Some(500)),
+        }
+    );
+
+    // 四项单独设置时各自按 dpi / 96 换算。
+    let all_custom = Style {
+        candidate: 22.0,
+        preedit: 15.0,
+        annotation: 14.0,
+        index: 13.0,
+        weight: Some(500),
+        preedit_weight: Some(450),
+        annotation_weight: Some(400),
+        index_weight: Some(600),
+        ..Style::default()
+    };
+    assert_eq!(
+        font_specs(&all_custom, 144),
+        FontSpecs {
+            candidate: (33, Some(500)),
+            preedit: (23, Some(450)),
+            annotation: (21, Some(400)),
+            index: (20, Some(600)),
+        }
+    );
 }
 
 /// 把屏幕上一块区域截下来存成 PNG（冒烟测试用）。分层窗能不能被抓到取决于 DWM，抓不到也只是背景。

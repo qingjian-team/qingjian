@@ -406,38 +406,7 @@ impl CandidateWindow {
         {
             return;
         }
-        let scale = dpi as f32 / 96.0;
-        // 0 字号是「用内置的」：16 / 12 像素在 96 DPI 下的观感，与 Server 缺省一致。
-        let to_px = |pt: f32, default_px: f32| {
-            if pt > 0.0 {
-                (pt * dpi as f32 / 72.0).round() as i32
-            } else {
-                (default_px * scale).round() as i32
-            }
-        };
-        let candidate = to_px(style.candidate, 16.0);
-        let annotation = to_px(style.annotation, 12.0);
-        let preedit = if style.preedit > 0.0 {
-            to_px(style.preedit, 12.0)
-        } else {
-            annotation
-        };
-        let index = if style.index > 0.0 {
-            to_px(style.index, 11.0)
-        } else {
-            annotation - 1
-        };
-        let theme = paint::Theme::new(
-            dpi,
-            dark,
-            paint::FontSpecs {
-                candidate: (candidate.max(8), style.weight),
-                preedit: (preedit.max(6), style.preedit_weight.or(style.weight)),
-                annotation: (annotation.max(6), style.annotation_weight),
-                index: (index.max(6), style.index_weight.or(style.weight)),
-            },
-            style.skin.as_ref(),
-        );
+        let theme = paint::Theme::new(dpi, dark, font_specs(&style, dpi), style.skin.as_ref());
         log(&format!(
             "tsf candidate paint ready dpi={dpi} dark={dark} themed={} family={} elapsed_ms={}",
             style.skin.is_some(),
@@ -454,6 +423,45 @@ impl CandidateWindow {
             dark,
             style,
         });
+    }
+}
+
+/// 缺省字号（96 DPI 下的逻辑像素），与青简绿主题的 16 / 12 / 11 一致。
+const DEFAULT_CANDIDATE_PX: f32 = 16.0;
+const DEFAULT_ANNOTATION_PX: f32 = 12.0;
+const DEFAULT_INDEX_PX: f32 = 11.0;
+
+/// 按 96 DPI 逻辑像素基准换算四处字高，与 Server 渲染器（`dpi / 96`）一致。
+///
+/// 0 字号用内置缺省；未单独设拼音或序号字号时与渲染器一致：拼音跟译文，序号随候选等比缩放。
+fn font_specs(style: &Style, dpi: u32) -> paint::FontSpecs {
+    let scale = dpi.max(96) as f32 / 96.0;
+    let px = |logical: f32| (logical * scale).round() as i32;
+    let candidate = if style.candidate > 0.0 {
+        style.candidate
+    } else {
+        DEFAULT_CANDIDATE_PX
+    };
+    let annotation = if style.annotation > 0.0 {
+        style.annotation
+    } else {
+        DEFAULT_ANNOTATION_PX
+    };
+    let preedit = if style.preedit > 0.0 {
+        style.preedit
+    } else {
+        annotation
+    };
+    let index = if style.index > 0.0 {
+        style.index
+    } else {
+        DEFAULT_INDEX_PX * (candidate / DEFAULT_CANDIDATE_PX)
+    };
+    paint::FontSpecs {
+        candidate: (px(candidate).max(8), style.weight),
+        preedit: (px(preedit).max(6), style.preedit_weight.or(style.weight)),
+        annotation: (px(annotation).max(6), style.annotation_weight),
+        index: (px(index).max(6), style.index_weight.or(style.weight)),
     }
 }
 
