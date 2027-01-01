@@ -7,9 +7,7 @@ use crate::layout::build::build_qwerty_bottom_row;
 use crate::layout::build::key_spec::KeySpec;
 use crate::layout::build::layout_rows;
 use crate::layout::build::qwerty::build_qwerty;
-use crate::layout::build::split::{
-    HalfAlign, SplitRow, char_slice, layout_split_rows, split_qwerty_bottom_row,
-};
+use crate::layout::build::split::{HalfAlign, SplitRow, char_slice, layout_split_rows};
 use crate::layout::{KeyAction, KeySlot, KeyStyle, LayoutSpec, SurfaceMetrics};
 use qingjian_core::ShuangpinLayout;
 
@@ -163,7 +161,7 @@ pub(in crate::layout) fn build_shuangpin(
                 right: right2,
                 right_align: HalfAlign::End,
             },
-            split_qwerty_bottom_row(metrics, spec),
+            SplitRow::spanning_from_row(build_qwerty_bottom_row(metrics, spec)),
         ];
         return layout_split_rows(
             &rows,

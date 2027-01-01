@@ -3,9 +3,10 @@
 use std::ffi::CString;
 
 use crate::ffi::{
-    QjCommandKind, QjMetrics, QjTouchPhase, qj_mobile_copy_dirty_strided, qj_mobile_create,
-    qj_mobile_destroy, qj_mobile_frame_view, qj_mobile_memory_warning, qj_mobile_next_command,
-    qj_mobile_render, qj_mobile_touch,
+    QjCommandKind, QjMetrics, QjTouchPhase, qj_mobile_accessibility_json,
+    qj_mobile_copy_dirty_strided, qj_mobile_create, qj_mobile_destroy, qj_mobile_frame_view,
+    qj_mobile_memory_warning, qj_mobile_next_command, qj_mobile_render, qj_mobile_set_split_config,
+    qj_mobile_touch,
 };
 
 use super::SAMPLE_DICT;
@@ -202,6 +203,28 @@ fn ffi_ios_apis_and_haptic_flags() {
         qj_mobile_open_functions_panel(handle, 1);
         assert_eq!(qj_mobile_close_panel(handle), 1);
         assert_eq!(qj_mobile_has_open_panel(handle), 0);
+
+        // 分体键盘 C FFI：空指针保护与 Always（含去重）/ Off 往返
+        qj_mobile_set_split_config(std::ptr::null_mut(), 2, 1, 100);
+        let count_g = |h: *mut crate::ffi::QjMobileHandle| -> usize {
+            let mut n = 0usize;
+            let p = qj_mobile_accessibility_json(h, &mut n);
+            let nodes: Vec<serde_json::Value> =
+                serde_json::from_slice(std::slice::from_raw_parts(p, n)).unwrap();
+            nodes
+                .iter()
+                .filter(|v| v["label"].as_str() == Some("G"))
+                .count()
+        };
+        qj_mobile_set_split_config(handle, 2, 1, 100);
+        let _ = qj_mobile_render(handle);
+        assert_eq!(count_g(handle), 2);
+        qj_mobile_set_split_config(handle, 2, 0, 140);
+        let _ = qj_mobile_render(handle);
+        assert_eq!(count_g(handle), 1);
+        qj_mobile_set_split_config(handle, 0, 1, 50);
+        let _ = qj_mobile_render(handle);
+        assert_eq!(count_g(handle), 1);
 
         qj_mobile_destroy(handle);
     }

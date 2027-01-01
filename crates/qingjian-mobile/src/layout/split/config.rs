@@ -40,10 +40,4 @@ impl SplitConfig {
         self.gap_percent
             .clamp(SPLIT_GAP_PERCENT_MIN, SPLIT_GAP_PERCENT_MAX)
     }
-
-    /// 归一化到 `[0.0, 1.0]` 的中缝插值比例。
-    pub fn gap_ratio(self) -> f32 {
-        f32::from(self.clamped_gap_percent() - SPLIT_GAP_PERCENT_MIN)
-            / f32::from(SPLIT_GAP_PERCENT_MAX - SPLIT_GAP_PERCENT_MIN)
-    }
 }

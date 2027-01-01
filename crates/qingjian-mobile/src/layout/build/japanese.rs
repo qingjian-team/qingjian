@@ -72,72 +72,6 @@ pub(in crate::layout) fn build_japanese(
             keys
         };
 
-        let mut bottom_left = Vec::with_capacity(4);
-        bottom_left.push(KeySpec::simple(
-            "!?#",
-            None,
-            1.25,
-            KeyStyle::Function,
-            false,
-            KeyAction::SwitchMode(KeyboardMode::Symbols),
-        ));
-        bottom_left.push(KeySpec::simple(
-            "123",
-            None,
-            1.0,
-            KeyStyle::Function,
-            false,
-            KeyAction::SwitchMode(KeyboardMode::Numeric),
-        ));
-        if metrics.needs_globe_key {
-            bottom_left.push(KeySpec::simple(
-                "🌐",
-                None,
-                0.95,
-                KeyStyle::Function,
-                false,
-                KeyAction::Globe,
-            ));
-        }
-        bottom_left.push(KeySpec::simple(
-            "、",
-            None,
-            1.0,
-            KeyStyle::Normal,
-            true,
-            KeyAction::Text("、".to_owned()),
-        ));
-
-        let bottom_space =
-            KeySpec::simple("青简", None, 1.0, KeyStyle::Normal, false, KeyAction::Space);
-
-        let bottom_right = vec![
-            KeySpec::simple(
-                "。",
-                None,
-                1.0,
-                KeyStyle::Normal,
-                true,
-                KeyAction::Text("。".to_owned()),
-            ),
-            KeySpec::simple(
-                spec.language_key_label(),
-                spec.language_key_hint(),
-                1.0,
-                KeyStyle::Function,
-                false,
-                KeyAction::ToggleLanguage,
-            ),
-            KeySpec::simple(
-                &spec.return_label,
-                None,
-                1.75,
-                KeyStyle::Brand,
-                false,
-                KeyAction::Return,
-            ),
-        ];
-
         let rows = vec![
             SplitRow::Halves {
                 left: letter_row("qwert", &char_slice(TOP_HINTS, 0, 5)),
@@ -157,11 +91,7 @@ pub(in crate::layout) fn build_japanese(
                 right: right2,
                 right_align: HalfAlign::End,
             },
-            SplitRow::SpanningBottom {
-                left: bottom_left,
-                space: bottom_space,
-                right: bottom_right,
-            },
+            SplitRow::spanning_from_row(build_japanese_bottom_row(metrics, spec)),
         ];
         return layout_split_rows(
             &rows,
@@ -205,6 +135,16 @@ pub(in crate::layout) fn build_japanese(
         KeyAction::Backspace,
     ));
 
+    let rows = vec![
+        letter_row("qwertyuiop", TOP_HINTS),
+        row1,
+        row2,
+        build_japanese_bottom_row(metrics, spec),
+    ];
+    layout_rows(&rows, width_px, top_px, height_px, scale, false).0
+}
+
+fn build_japanese_bottom_row(metrics: SurfaceMetrics, spec: &LayoutSpec) -> Vec<KeySpec> {
     let mut bottom = Vec::with_capacity(8);
     bottom.push(KeySpec::simple(
         "!?#",
@@ -273,7 +213,5 @@ pub(in crate::layout) fn build_japanese(
         false,
         KeyAction::Return,
     ));
-
-    let rows = vec![letter_row("qwertyuiop", TOP_HINTS), row1, row2, bottom];
-    layout_rows(&rows, width_px, top_px, height_px, scale, false).0
+    bottom
 }

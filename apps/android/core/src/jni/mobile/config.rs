@@ -4,7 +4,8 @@ use ::jni::JNIEnv;
 use ::jni::objects::{JObject, JString};
 use ::jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint, jlong};
 use qingjian_mobile::{
-    GestureConfig, InputLanguage, QuickToggles, SPLIT_GAP_PERCENT_DEFAULT, SplitConfig, SplitMode,
+    GestureConfig, InputLanguage, QuickToggles, SPLIT_GAP_PERCENT_MAX, SPLIT_GAP_PERCENT_MIN,
+    SplitConfig, SplitMode,
 };
 
 use super::{mode_from_raw, with_handle};
@@ -276,7 +277,10 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetSplitC
         h.keyboard.set_split_config(SplitConfig {
             mode: SplitMode::from_u8(u8::try_from(mode).unwrap_or(1)),
             duplicate_keys: duplicate_keys == JNI_TRUE,
-            gap_percent: u16::try_from(gap_percent).unwrap_or(SPLIT_GAP_PERCENT_DEFAULT),
+            gap_percent: gap_percent.clamp(
+                i32::from(SPLIT_GAP_PERCENT_MIN),
+                i32::from(SPLIT_GAP_PERCENT_MAX),
+            ) as u16,
         });
     });
 }

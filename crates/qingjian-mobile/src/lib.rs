@@ -34,7 +34,7 @@ pub use layout::{
     CandidateSlot, KeyAction, KeySlot, KeyStyle, KeyboardLayout, KeyboardMode, LayoutSpec,
     SPLIT_AUTO_MIN_WIDTH_PT, SPLIT_GAP_PERCENT_DEFAULT, SPLIT_GAP_PERCENT_MAX,
     SPLIT_GAP_PERCENT_MIN, STRIP_HEIGHT_PT, SideSlot, SplitConfig, SplitMode, SurfaceMetrics,
-    ThumbSide, supports_split,
+    ThumbSide,
 };
 pub use panel::{
     ActivePanel, CatalogKind, MAX_COMMON_SYMBOL_ITEMS, MAX_NINE_KEY_PUNCT_ITEMS, QuickToggles,

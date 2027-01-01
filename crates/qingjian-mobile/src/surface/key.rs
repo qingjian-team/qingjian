@@ -256,14 +256,36 @@ pub(in crate::surface) fn draw_key(
         if value.is_empty() {
             return;
         }
-        let base_style = text_style(sp, scale, FontWeight::REGULAR, color, palette.text_gamma);
+        let target_sp = if sp > 11.0 { sp * kts } else { sp };
+        let base_style = text_style(
+            target_sp,
+            scale,
+            FontWeight::REGULAR,
+            color,
+            palette.text_gamma,
+        );
         let measured = painter.measure(value, &base_style);
-        let actual_sp = if measured.width > max_w && measured.width > 0.0 {
-            (sp * max_w / measured.width).max(6.0)
+        let (style, sz) = if measured.width > max_w && measured.width > 0.0 {
+            let fitted_sp = (target_sp * max_w / measured.width).max(6.0);
+            let fitted_style = text_style(
+                fitted_sp,
+                scale,
+                FontWeight::REGULAR,
+                color,
+                palette.text_gamma,
+            );
+            let fitted_sz = painter.measure(value, &fitted_style);
+            (fitted_style, fitted_sz)
         } else {
-            sp
+            (base_style, measured)
         };
-        draw_centered(canvas, painter, value, actual_sp, color, x_center, y_center);
+        painter.draw(
+            canvas,
+            value,
+            &style,
+            x_center - sz.width * 0.5,
+            y_center - sz.height * 0.5,
+        );
     };
 
     let display_label = if shift_sep {
@@ -436,37 +458,8 @@ pub(in crate::surface) fn draw_key(
                 _ => (15.0, fg),
             };
             if display_label.chars().count() > 1 {
-                let target_sp = if sp > 11.0 { sp * kts } else { sp };
                 let max_w = (key.width - 4.0 * scale).max(1.0);
-                let base_style = text_style(
-                    target_sp,
-                    scale,
-                    FontWeight::REGULAR,
-                    color,
-                    palette.text_gamma,
-                );
-                let measured = painter.measure(&display_label, &base_style);
-                let (style, sz) = if measured.width > max_w && measured.width > 0.0 {
-                    let fitted_sp = (target_sp * max_w / measured.width).max(6.0);
-                    let fitted_style = text_style(
-                        fitted_sp,
-                        scale,
-                        FontWeight::REGULAR,
-                        color,
-                        palette.text_gamma,
-                    );
-                    let fitted_sz = painter.measure(&display_label, &fitted_style);
-                    (fitted_style, fitted_sz)
-                } else {
-                    (base_style, measured)
-                };
-                painter.draw(
-                    canvas,
-                    &display_label,
-                    &style,
-                    cx - sz.width * 0.5,
-                    cy - sz.height * 0.5,
-                );
+                draw_fitted(canvas, painter, &display_label, sp, color, cx, cy, max_w);
             } else {
                 draw_centered(canvas, painter, &display_label, sp, color, cx, cy);
             }

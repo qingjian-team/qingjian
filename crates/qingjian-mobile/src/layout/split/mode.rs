@@ -28,27 +28,6 @@ impl SplitMode {
         }
     }
 
-    /// 从持久化设置字符串还原模式（忽略首尾空白与大小写），无法识别时回退为 `Auto`。
-    pub fn from_setting(value: &str) -> Self {
-        let trimmed = value.trim();
-        if trimmed.eq_ignore_ascii_case("OFF") {
-            Self::Off
-        } else if trimmed.eq_ignore_ascii_case("ALWAYS") {
-            Self::Always
-        } else {
-            Self::Auto
-        }
-    }
-
-    /// 转为稳定的 FFI / JNI 整数编码。
-    pub fn to_u8(self) -> u8 {
-        match self {
-            Self::Off => 0,
-            Self::Auto => 1,
-            Self::Always => 2,
-        }
-    }
-
     /// 写回壳层设置的字符串值。
     pub fn setting_value(self) -> &'static str {
         match self {

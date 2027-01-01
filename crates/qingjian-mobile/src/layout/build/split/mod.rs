@@ -1,4 +1,4 @@
-//! 分体键盘按行排版引擎与底排构造。
+//! 分体键盘按行排版引擎。
 
 mod align;
 mod row;
@@ -6,10 +6,10 @@ mod row;
 pub(in crate::layout) use align::HalfAlign;
 pub(in crate::layout) use row::SplitRow;
 
+use crate::layout::KeySlot;
 use crate::layout::build::key_spec::KeySpec;
 use crate::layout::keyboard::{BOTTOM_PADDING_PT, EDGE_PT, GAP_X_PT, GAP_Y_PT, TOP_PADDING_PT};
-use crate::layout::split::{SPLIT_SIDE_UNITS, split_horizontal_metrics};
-use crate::layout::{KeyAction, KeySlot, KeyStyle, KeyboardMode, LayoutSpec, SurfaceMetrics};
+use crate::layout::split::{SPLIT_SIDE_UNITS, split_side_width_px};
 
 /// 按字符下标切片（`MIDDLE_HINTS_ZH` / `MIDDLE_HINTS_JA` 含多字节全角字符，不能按字节切片）。
 pub(in crate::layout) fn char_slice(s: &str, start: usize, end: usize) -> String {
@@ -33,7 +33,7 @@ pub(in crate::layout) fn layout_split_rows(
     let gap_y = GAP_Y_PT * scale;
     let top_pad = TOP_PADDING_PT * scale;
     let bottom_pad = BOTTOM_PADDING_PT * scale;
-    let (side_w_px, _gap_px) = split_horizontal_metrics(width_px, scale, gap_percent);
+    let side_w_px = split_side_width_px(width_px, scale, gap_percent);
     let left_origin = edge;
     let right_origin = width_px - edge - side_w_px;
     let base_unit = (side_w_px / SPLIT_SIDE_UNITS).max(1.0);
@@ -173,119 +173,4 @@ pub(in crate::layout) fn layout_split_rows(
     }
 
     slots
-}
-
-/// 构造全键盘 / 双拼 / 五笔共用的分体底排。
-pub(in crate::layout) fn split_qwerty_bottom_row(
-    metrics: SurfaceMetrics,
-    spec: &LayoutSpec,
-) -> SplitRow {
-    let first = if metrics.chinese_mode {
-        KeySpec::simple(
-            "符",
-            None,
-            1.25,
-            KeyStyle::Function,
-            false,
-            KeyAction::OpenSymbolsPanel,
-        )
-    } else {
-        KeySpec::simple(
-            "!?#",
-            None,
-            1.25,
-            KeyStyle::Function,
-            false,
-            KeyAction::SwitchMode(KeyboardMode::Symbols),
-        )
-    };
-    let second = KeySpec::simple(
-        "123",
-        None,
-        1.0,
-        KeyStyle::Function,
-        false,
-        KeyAction::SwitchMode(KeyboardMode::Numeric),
-    );
-    split_bottom_row_with(first, second, metrics, spec)
-}
-
-/// 构造自定义左下双功能键的分体底排（全键盘与常用符号子页共用）。
-pub(in crate::layout) fn split_bottom_row_with(
-    first: KeySpec,
-    second: KeySpec,
-    metrics: SurfaceMetrics,
-    spec: &LayoutSpec,
-) -> SplitRow {
-    let lang_label = spec.language_key_label();
-    let comma_label = if metrics.chinese_mode && metrics.full_width_punct {
-        "，"
-    } else {
-        ","
-    };
-    let period_label = if metrics.chinese_mode && metrics.full_width_punct {
-        "。"
-    } else {
-        "."
-    };
-
-    let mut left = Vec::with_capacity(4);
-    left.push(first);
-    left.push(second);
-    if metrics.needs_globe_key {
-        left.push(KeySpec::simple(
-            "🌐",
-            None,
-            0.95,
-            KeyStyle::Function,
-            false,
-            KeyAction::Globe,
-        ));
-    }
-    left.push(KeySpec::simple(
-        comma_label,
-        None,
-        1.0,
-        KeyStyle::Normal,
-        true,
-        KeyAction::Punct {
-            full: '，',
-            half: ',',
-        },
-    ));
-
-    let space = KeySpec::simple("青简", None, 1.0, KeyStyle::Normal, false, KeyAction::Space);
-
-    let mut right = Vec::with_capacity(3);
-    if spec.show_period_key {
-        right.push(KeySpec::simple(
-            period_label,
-            None,
-            1.0,
-            KeyStyle::Normal,
-            true,
-            KeyAction::Punct {
-                full: '。',
-                half: '.',
-            },
-        ));
-    }
-    right.push(KeySpec::simple(
-        lang_label,
-        spec.language_key_hint(),
-        1.0,
-        KeyStyle::Function,
-        false,
-        KeyAction::ToggleLanguage,
-    ));
-    right.push(KeySpec::simple(
-        &spec.return_label,
-        None,
-        1.75,
-        KeyStyle::Brand,
-        false,
-        KeyAction::Return,
-    ));
-
-    SplitRow::SpanningBottom { left, space, right }
 }

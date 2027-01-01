@@ -259,8 +259,6 @@ data class Settings(
         const val SPLIT_GAP_DEFAULT = 100
         const val SPLIT_GAP_MAX = 150
 
-        fun clampSplitGap(percent: Int): Int = percent.coerceIn(SPLIT_GAP_MIN, SPLIT_GAP_MAX)
-
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -360,7 +358,8 @@ data class Settings(
                 toolbarCsv = prefs.getString(KEY_TOOLBAR, null),
                 splitMode = SplitMode.of(prefs.getString(KEY_SPLIT_MODE, null)),
                 splitDuplicateKeys = prefs.getBoolean(KEY_SPLIT_DUPLICATE_KEYS, true),
-                splitGapPercent = clampSplitGap(prefs.getInt(KEY_SPLIT_GAP_PERCENT, SPLIT_GAP_DEFAULT)),
+                splitGapPercent = prefs.getInt(KEY_SPLIT_GAP_PERCENT, SPLIT_GAP_DEFAULT)
+                    .coerceIn(SPLIT_GAP_MIN, SPLIT_GAP_MAX),
                 rustKeyboard = rustKeyboard,
                 updateCheck = prefs.getBoolean(KEY_UPDATE_CHECK, true),
                 updateChannel = prefs.getString(KEY_UPDATE_CHANNEL, null) ?: "stable",

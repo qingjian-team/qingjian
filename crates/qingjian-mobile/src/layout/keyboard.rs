@@ -111,16 +111,8 @@ impl KeyboardLayout {
         let kb_top = top_bar_height_px + strip_height_px;
         let kb_height = (height_px as f32 - kb_top - safe_bottom_px).max(120.0 * scale);
         let split_enabled = spec.is_split_enabled(metrics.width_pt);
-        let is_split = match mode {
-            KeyboardMode::Numeric => false,
-            KeyboardMode::Symbols => split_enabled,
-            _ if spec.language == InputLanguage::Japanese => split_enabled,
-            KeyboardMode::Qwerty | KeyboardMode::Wubi | KeyboardMode::Shuangpin => split_enabled,
-            KeyboardMode::FourteenKey
-            | KeyboardMode::Zhuyin
-            | KeyboardMode::NineKey
-            | KeyboardMode::Stroke => split_enabled && !metrics.chinese_mode,
-        };
+        let is_split = split_enabled
+            && super::split::supports_split(mode, spec.language, metrics.chinese_mode);
         let split_duplicate_keys = spec.split.duplicate_keys;
         let split_gap_percent = spec.split.clamped_gap_percent();
 

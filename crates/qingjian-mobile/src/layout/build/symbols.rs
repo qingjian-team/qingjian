@@ -3,7 +3,7 @@
 use crate::layout::build::build_bottom_row_with;
 use crate::layout::build::key_spec::KeySpec;
 use crate::layout::build::layout_rows;
-use crate::layout::build::split::{HalfAlign, SplitRow, layout_split_rows, split_bottom_row_with};
+use crate::layout::build::split::{HalfAlign, SplitRow, layout_split_rows};
 use crate::layout::{KeyAction, KeySlot, KeyStyle, KeyboardMode, LayoutSpec, SurfaceMetrics};
 
 /// 常用符号子页：中文与英文各自提供快捷数字与高频符号。
@@ -126,7 +126,9 @@ pub(in crate::layout) fn build_symbols(
                 right: right2,
                 right_align: HalfAlign::End,
             },
-            split_bottom_row_with(first_btn, second_btn, metrics, spec),
+            SplitRow::spanning_from_row(build_bottom_row_with(
+                first_btn, second_btn, metrics, spec,
+            )),
         ];
         return layout_split_rows(
             &rows,

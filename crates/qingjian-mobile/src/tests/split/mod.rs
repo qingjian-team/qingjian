@@ -1,4 +1,4 @@
-//! 分体键盘端到端单元测试：布局几何、滑行去重、工具栏、功能面板与 C FFI。
+//! 分体键盘端到端单元测试：布局几何、滑行去重、工具栏、功能面板与渲染缓存。
 
 mod layout;
 mod panel;
@@ -10,8 +10,8 @@ use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
 use crate::surface::SurfaceFrame;
 use crate::top_bar::TopBar;
 use crate::{
-    InputLanguage, KeyAction, KeySlot, KeyboardLayout, KeyboardMode, MobilePalette, ShiftState,
-    SurfaceMetrics,
+    DirtyRect, InputLanguage, KeyAction, KeySlot, KeyboardLayout, KeyboardMode, KeyboardSurface,
+    MobilePalette, ShiftState, SurfaceMetrics,
 };
 
 pub(super) fn wide_metrics() -> SurfaceMetrics {
@@ -59,22 +59,20 @@ pub(super) fn assert_layout_invariants(layout: &KeyboardLayout) {
     }
 }
 
-/// 构造无组句静态帧快照，供底图 / 候选条 / 面板缓存失效单测复用。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn static_frame<'a>(
-    layout: &'a KeyboardLayout,
-    palette: &'a MobilePalette,
-    pressed: &'a HashSet<usize>,
-    panel: &'a ActivePanel,
-    top_bar: &'a TopBar,
-    overlays: &'a OverlayState,
-    clipboard_data: &'a ClipboardData,
-    toolbar_tools: &'a [ToolbarTool],
-    language: InputLanguage,
-    partner: InputLanguage,
+/// 渲染一帧无组句静态画面并返回脏矩形，供底图 / 候选条 / 面板缓存失效单测复用。
+pub(super) fn render_static(
+    surface: &mut KeyboardSurface,
+    layout: &KeyboardLayout,
+    palette: &MobilePalette,
+    panel: &ActivePanel,
+    toolbar_tools: &[ToolbarTool],
     key_text_scale: f32,
-) -> SurfaceFrame<'a> {
-    SurfaceFrame {
+) -> DirtyRect {
+    let pressed = HashSet::new();
+    let overlays = OverlayState::default();
+    let top_bar = TopBar::None;
+    let clipboard_data = ClipboardData::default();
+    let frame = SurfaceFrame {
         layout,
         palette,
         composing: false,
@@ -86,7 +84,7 @@ pub(super) fn static_frame<'a>(
         highlighted_candidate: None,
         side_slots: &[],
         side_scroll_px: 0.0,
-        pressed_keys: pressed,
+        pressed_keys: &pressed,
         active_popups: &[],
         swipe_trail: &[],
         shift: ShiftState::Off,
@@ -100,11 +98,11 @@ pub(super) fn static_frame<'a>(
         single_chars: false,
         candidate_batch: None,
         primary_mode: KeyboardMode::Qwerty,
-        language,
-        partner,
+        language: InputLanguage::Chinese,
+        partner: InputLanguage::English,
         catalog_items: &[],
         quick_toggles: QuickToggles::default(),
-        clipboard_data,
+        clipboard_data: &clipboard_data,
         has_selection: false,
         clipboard_limit: 100,
         code_highlight: false,
@@ -114,7 +112,8 @@ pub(super) fn static_frame<'a>(
         choice_popup: None,
         text_scale: 1.0,
         key_text_scale,
-        top_bar,
-        overlays,
-    }
+        top_bar: &top_bar,
+        overlays: &overlays,
+    };
+    surface.render(&frame).expect("render static frame")
 }

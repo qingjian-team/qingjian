@@ -25,5 +25,5 @@ pub(crate) use side_punct::half_of_full;
 pub use spec::{LayoutSpec, ThumbSide};
 pub use split::{
     SPLIT_AUTO_MIN_WIDTH_PT, SPLIT_GAP_PERCENT_DEFAULT, SPLIT_GAP_PERCENT_MAX,
-    SPLIT_GAP_PERCENT_MIN, SplitConfig, SplitMode, supports_split,
+    SPLIT_GAP_PERCENT_MIN, SplitConfig, SplitMode,
 };
