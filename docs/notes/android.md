@@ -118,9 +118,9 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 
 ## 内联自动填充
 
-`method.xml` 声明 `supportsInlineSuggestions` 后，Android 11 通过 `InputMethodService.onCreateInlineSuggestionsRequest` 把候选数量、尺寸和样式规格交给自动填充服务。`InlineSuggestionsHost` 把受系统保护的 `InlineContentView` 放进工具栏中间的横向滚动区域，只替换中间工具，保留两端入口。胶囊高 40dp，宽度随内容且最多 240dp，窄屏再受中间区域限制；保留 inflate 回调给出的真实尺寸，不拉伸远端视图。背景与文字复用 `Palette`。验证码胶囊共用这段区域。
+`method.xml` 将 `supportsInlineSuggestions` 设为 `false`，让 Android 在输入框附近显示自动填充建议，不向键盘请求内联展示。`InlineSuggestionsHost` 仍用于工具栏的复制验证码提示。
 
-组句、临时提示和高度手柄优先显示；没有建议时恢复工具。异步加载用代际检查丢弃旧回调，占位容器保持服务返回的顺序。远端 Surface 不受父视图的 Canvas 裁剪影响，布局和滚动时必须同步 `InlineContentView.clipBounds`，完全离开可视区域时设为不可见，避免空裁剪使文字越过中间区域盖住两端入口。换输入框、重建和分离视图时清空宿主，青简不读取系统建议中的密码或账号。
+保留的内联实现中，远端 Surface 不受父视图的 Canvas 裁剪影响，布局和滚动时必须同步 `InlineContentView.clipBounds`，完全离开可视区域时设为不可见，避免文字盖住两端入口。
 
 ## 翻译选中的文字
 
