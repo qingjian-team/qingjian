@@ -167,7 +167,10 @@
     <string name="split_duplicate_keys_title">重复边界按键</string>
     <string name="split_duplicate_keys_note">在左右内侧边缘重复放置 G、V 键，双手大拇指都顺手</string>
     <string name="split_gap_title">中间留白宽度</string>
-    <string name="split_gap_note">按屏幕宽度平滑调节左右键盘间距，平板横屏下按键不会拉得过宽</string>
+    <string name="split_gap_note">调节左右键盘的间距，滑杆中点为默认宽度</string>
+    <string name="split_gap_narrow">较窄</string>
+    <string name="split_gap_wide">较宽</string>
+    <string name="split_gap_reset">恢复默认</string>
     <string name="split_footer">分离键盘「大屏自动」在键盘宽度不少于 600dp（如平板与折叠屏展开）时自动分离，合上或窄屏自动恢复标准。作用于 26 键系与符号页，底排空格贯通留白；悬浮游戏键盘下自动抑制分离。</string>
 
     <string name="learning_language_title">学习语言</string>

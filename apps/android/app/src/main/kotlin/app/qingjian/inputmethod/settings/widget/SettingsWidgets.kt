@@ -369,24 +369,29 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     /** 滑杆一行：标题与右边的当前值、[note] 在下面一行、再下面是滑杆；拖着时数字跟着变，松手才交出 [onChange]。 */
     fun slider(
         title: Int, note: Int?, min: Int, max: Int, value: Int, step: Int,
-        format: (Int) -> String, enabled: Boolean = true, onChange: (Int) -> Unit,
-    ) = LinearLayout(context).apply {
+        format: (Int) -> String, onChange: (Int) -> Unit,
+    ): View {
+        val label = valueText(format(value))
+        val slider = Slider(context, min, max, step, value, colors.brand, colors.fill).apply {
+            this.onChange = { label.text = format(it) }
+            onCommit = onChange
+        }
+        return sliderRow(title, note, label, slider)
+    }
+
+    /** 滑杆共用的标题行，右侧可放当前值或恢复默认按钮。 */
+    fun sliderRow(title: Int, note: Int?, trailing: View, control: View, enabled: Boolean = true) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         alpha = if (enabled) 1f else DISABLED_ALPHA
         setPadding(dp(16), dp(12), dp(16), dp(8))
-        val label = valueText(format(value))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(text(context.getString(title), 16f, colors.text), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(label)
+            addView(trailing)
         })
         note?.let { addView(noteText(context.getString(it))) }
-        addView(Slider(context, min, max, step, value, colors.brand, colors.fill).apply {
-            isEnabled = enabled
-            this.onChange = { label.text = format(it) }
-            onCommit = onChange
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        addView(control, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
     }
 
     /** 点了做一件事的一行（导出、清空、打包日志）：标题（[danger] 时红字）、[note] 在下面，右边 ›，[busy] 不为空时换成这行灰字且不响应。 */

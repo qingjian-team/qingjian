@@ -126,8 +126,8 @@ data class Settings(
     val splitMode: SplitMode,
     /** 分离键盘左右内侧是否重复放置 G、V 键。 */
     val splitDuplicateKeys: Boolean,
-    /** 分离键盘中间留白宽度百分比（50..=150）。 */
-    val splitGapPercent: Int,
+    /** 留白滑杆位置，0 为中点。 */
+    val splitGapPosition: Int,
     /** 实验开关：启用 Rust 全自绘键盘（`qingjian-mobile` + `AndroidBitmap_lockPixels`）。 */
     val rustKeyboard: Boolean,
     /** 自动检查更新（仅宿主 App 每天最多读一次官网版本索引，输入法服务不查更新）。 */
@@ -235,7 +235,7 @@ data class Settings(
         const val KEY_TOOLBAR = "toolbar"
         const val KEY_SPLIT_MODE = "split_mode"
         const val KEY_SPLIT_DUPLICATE_KEYS = "split_duplicate_keys"
-        const val KEY_SPLIT_GAP_PERCENT = "split_gap_percent"
+        const val KEY_SPLIT_GAP = "split_gap_position"
         const val KEY_RUST_KEYBOARD = "rust_keyboard"
         const val KEY_UPDATE_CHECK = "update_check"
         const val KEY_UPDATE_CHANNEL = "update_channel"
@@ -255,9 +255,10 @@ data class Settings(
         const val HEIGHT_MIN = 70
         const val HEIGHT_MAX = 150
 
-        const val SPLIT_GAP_MIN = 50
-        const val SPLIT_GAP_DEFAULT = 70
-        const val SPLIT_GAP_MAX = 150
+        const val SPLIT_GAP_LIMIT = 80
+
+        /** 两半轨道分别对应 Rust 留白参数的 50 到 70、70 到 150。 */
+        fun splitGapPercent(position: Int) = 70 + if (position < 0) position / 4 else position
 
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -358,8 +359,7 @@ data class Settings(
                 toolbarCsv = prefs.getString(KEY_TOOLBAR, null),
                 splitMode = SplitMode.of(prefs.getString(KEY_SPLIT_MODE, null)),
                 splitDuplicateKeys = prefs.getBoolean(KEY_SPLIT_DUPLICATE_KEYS, true),
-                splitGapPercent = prefs.getInt(KEY_SPLIT_GAP_PERCENT, SPLIT_GAP_DEFAULT)
-                    .coerceIn(SPLIT_GAP_MIN, SPLIT_GAP_MAX),
+                splitGapPosition = prefs.getInt(KEY_SPLIT_GAP, 0).coerceIn(-SPLIT_GAP_LIMIT, SPLIT_GAP_LIMIT),
                 rustKeyboard = rustKeyboard,
                 updateCheck = prefs.getBoolean(KEY_UPDATE_CHECK, true),
                 updateChannel = prefs.getString(KEY_UPDATE_CHANNEL, null) ?: "stable",

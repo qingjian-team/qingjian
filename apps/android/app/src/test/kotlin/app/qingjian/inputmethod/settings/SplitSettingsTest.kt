@@ -6,6 +6,13 @@ import org.junit.Test
 /** 分离键盘设置协议回归测试（与 Rust `qingjian-mobile::SplitMode` / `SplitConfig` 对齐）。 */
 class SplitSettingsTest {
     @Test
+    fun gapSliderCentersTheDefaultAndPreservesBothEnds() {
+        assertEquals(50, Settings.splitGapPercent(-Settings.SPLIT_GAP_LIMIT))
+        assertEquals(70, Settings.splitGapPercent(0))
+        assertEquals(150, Settings.splitGapPercent(Settings.SPLIT_GAP_LIMIT))
+    }
+
+    @Test
     fun splitModeOrdinalsAndParsingMatchRustContract() {
         assertEquals(0, Settings.SplitMode.OFF.ordinal)
         assertEquals(1, Settings.SplitMode.AUTO.ordinal)
