@@ -21,6 +21,12 @@ pub struct RouterConfig {
     /// 是否请求云端候选词和整句补全（`[predict] enabled`）。
     pub cloud_enabled: bool,
 
+    /// 是否显示相邻换位纠错提示（`[general] transpose_hint`，缺省关）。
+    pub transpose_hint: bool,
+
+    /// 采用相邻换位提示的上屏键（`[shortcut] accept_transpose_hint`），让路后无效时为空。
+    pub accept_transpose_hint: Option<KeyCombo>,
+
     /// 中文模式下 Shift+字母收进组句缓冲区（`[general] shift_letter = "compose"`）。
     /// 关着（缺省）时壳把大写字母交给应用，与以前一致。
     pub shift_letter_compose: bool,
@@ -269,6 +275,8 @@ impl From<&Config> for RouterConfig {
             page_size: config.general.page_size(),
             cloud_slots: config.predict.slots,
             cloud_enabled: config.predict.enabled,
+            transpose_hint: config.general.transpose_hint,
+            accept_transpose_hint: config.shortcut.accept_transpose_hint_key(),
             shift_letter_compose: config.general.shift_letter.compose(),
             numpad_digit: config.general.numpad_digit,
             layout: config.general.layout,

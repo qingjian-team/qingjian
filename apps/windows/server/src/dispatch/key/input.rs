@@ -41,6 +41,8 @@ impl Router {
             })
             && self.engine.toggle_single_chars()
         {
+            // 单字模式改变整串的读法，原先整词换位的提示不再适用。
+            self.dismiss_transpose_hint();
             return Effect::Changed(None);
         }
         if self.composing()
@@ -84,6 +86,16 @@ impl Router {
                 return Effect::Changed(None);
             };
             return Effect::Changed(Some(self.engine.commit(&single)));
+        }
+        // 只有换位提示仍在屏幕上时，专用组合键才采用提示词；仍走普通中文候选上屏。
+        // 判断在常用上屏键与翻页之前，但有效键已让开既有快捷键，Tab / 空格 / 回车逻辑不受影响。
+        if self.composing()
+            && self.sentence.is_none()
+            && let Some(combo) = self.config.accept_transpose_hint
+            && combo.matches(event)
+            && let Some(candidate) = self.transpose_hint.take()
+        {
+            return Effect::Changed(Some(self.engine.commit(&candidate)));
         }
         if let Some(effect) = self.apply_commit_key(event) {
             return effect;
@@ -135,6 +147,7 @@ impl Router {
             match event.virtual_key {
                 codes::BACK => {
                     return if self.engine.delete_syllable_backward() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -142,6 +155,7 @@ impl Router {
                 }
                 codes::LEFT => {
                     return if self.engine.move_cursor_syllable_left() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -149,6 +163,7 @@ impl Router {
                 }
                 codes::RIGHT => {
                     return if self.engine.move_cursor_syllable_right() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -166,6 +181,7 @@ impl Router {
         {
             let letter = (b'a' + (event.virtual_key - 0x41) as u8) as char;
             return if self.engine.move_cursor_to_syllable(letter) {
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             } else {
                 Effect::Passthrough
@@ -409,10 +425,12 @@ impl Router {
             codes::RIGHT => self.horizontal_key(1),
             codes::HOME => {
                 self.engine.move_cursor_home();
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             }
             codes::END => {
                 self.engine.move_cursor_end();
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             }
             _ => Effect::Passthrough,

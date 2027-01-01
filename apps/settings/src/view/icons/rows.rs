@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::page_id::PageId;
 
 /// （页，行标题的文案键，图标名）。文案带参数（`{key}`）的按参数前后的字比。
-const ROWS: [(PageId, &str, &str); 116] = [
+const ROWS: [(PageId, &str, &str); 118] = [
     (PageId::Input, "input.pinyin", "keyboard"),
     (PageId::Input, "input.zero_initial_abbreviation", "abc"),
     (PageId::Input, "input.hold_selections", "pages"),
@@ -19,6 +19,7 @@ const ROWS: [(PageId, &str, &str); 116] = [
     (PageId::Input, "input.auto_phrase", "sparkle"),
     (PageId::Input, "input.spelling_correction", "spell"),
     (PageId::Input, "input.misreading_correction", "spell"),
+    (PageId::Input, "input.transpose_hint", "spell"),
     (PageId::Input, "input.aux_enabled", "filter"),
     (PageId::Input, "words.codes", "grid"),
     (PageId::Candidates, "candidates.page_size", "list"),
@@ -100,6 +101,11 @@ const ROWS: [(PageId, &str, &str); 116] = [
     (PageId::Shortcuts, "shortcut.predict", "cloud"),
     (PageId::Shortcuts, "shortcut.pronounce", "speaker"),
     (PageId::Shortcuts, "shortcut.pick_char", "text"),
+    (
+        PageId::Shortcuts,
+        "shortcuts.accept_transpose_hint",
+        "spell",
+    ),
     (PageId::Shortcuts, "shortcut.translate_panel", "omega"),
     (PageId::Shortcuts, "shortcuts.single_chars", "text"),
     (PageId::Shortcuts, "shortcuts.next_word", "right"),

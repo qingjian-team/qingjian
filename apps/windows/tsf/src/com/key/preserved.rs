@@ -47,6 +47,10 @@ pub(crate) const GUID_NEXT_WORD: GUID = GUID::from_u128(0x3a74c910_6d2b_4f81_9c5
 pub(crate) const GUID_PAIR_BACKSPACE: GUID =
     GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d203);
 
+/// 组句中采用相邻错位纠错提示的动态保留键标识（只在组句且帧带提示时登记，退出组句 / 私密 / 失焦立即撤掉）。
+pub(crate) const GUID_TRANSPOSE_HINT: GUID =
+    GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d204);
+
 /// 组句中按音节首字母跳光标的 26 个动态保留键基址（`+ 0` = `'a'` .. `+ 25` = `'z'`）。
 const SYLLABLE_JUMP_GUID_BASE: u128 = 0x74d1_9b30_4e6a_4c82_9f10_52a8_6c3e_0100;
 

@@ -1,8 +1,10 @@
 //! 一次要绘制的组句状态：preedit 行加候选页。
 
 pub mod preedit;
+mod transpose_hint;
 
 pub use preedit::{PreeditKind, PreeditSegment};
+pub use transpose_hint::TransposeHint;
 
 use std::ops::Range;
 
@@ -88,6 +90,13 @@ pub struct Frame {
     /// 整句补全（云联想给的整段拼音的整句结果）：画在 preedit 行右侧，按 Tab 上屏。无则 `None`。
     pub sentence: Option<String>,
 
+    /// 全拼相邻错位纠错提示：`label` 画在拼音行右侧，`key` 是组句期采用的组合键。
+    /// 正常整句补全 [`sentence`](Self::sentence) 优先；TSF 只在提示存在时把 `key`
+    /// 动态登记为组句期保留键，不改 Tab / 空格 / 回车的上屏行为。
+    /// 纯加 `#[serde(default)]` 字段不 bump 协议版本。
+    #[serde(default)]
+    pub transpose_hint: Option<TransposeHint>,
+
     /// 屏幕提示（删候选后的「已删除…」一句）：画在 preedit 行下方，显示到下一次按键。无则 `None`。
     /// 不参与 [`is_empty`](Self::is_empty)：单有提示不算在组句，否则空组句也会撑开候选窗口。
     #[serde(default)]
@@ -109,6 +118,16 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// 拼音行右侧实际显示的错位提示；正常整句补全优先，空帧和符号面板不使用。
+    pub fn visible_transpose_hint(&self) -> Option<&TransposeHint> {
+        if self.sentence.is_some() || self.is_empty() || self.symbol_panel {
+            return None;
+        }
+        self.transpose_hint
+            .as_ref()
+            .filter(|hint| !hint.label.is_empty())
+    }
+
     /// 没有在组句：DLL 据此收起候选窗口。提示不算数（见 [`notice`](Self::notice)），开着的符号面板算。
     pub fn is_empty(&self) -> bool {
         self.preedit.is_empty() && self.candidates.items.is_empty() && !self.symbol_panel

@@ -129,6 +129,7 @@ impl Router {
             // 同上：这条候选没有 reading，音标开关也不影响它
             english_reading_ipa: self.config.show_english_pronunciation,
             sentence: None,
+            transpose_hint: None,
             notice: None,
             symbol_panel: false,
             panel_text_box: false,

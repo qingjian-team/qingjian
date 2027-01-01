@@ -92,6 +92,13 @@ impl Settings {
         if Feature::SyllableJump.here() {
             self.write("shortcut", "syllable_jump", defaults.syllable_jump);
         }
+        if Feature::TransposeHint.here() {
+            self.write(
+                "shortcut",
+                "accept_transpose_hint",
+                KeyCombo::TRANSPOSE_HINT_DEFAULT.key_string(),
+            );
+        }
         if Feature::CompositionEditing.here() {
             self.write("shortcut", "delete_syllable", "");
             self.write("shortcut", "cancel_composition", "");

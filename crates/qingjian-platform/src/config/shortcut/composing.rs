@@ -45,6 +45,35 @@ impl ShortcutConfig {
             .filter(|combo| self.delete_syllable != Some(*combo))
     }
 
+    /// 采用相邻键换位纠错提示的有效组合键（Windows）。
+    ///
+    /// 只认无 Alt / Win 的 Ctrl（可带 Shift）加字母、数字或句号，其余返回 `None`。
+    /// 已启用的快捷键优先；开音节跳时纯 Ctrl + 字母让给音节跳；译词修饰键 + 数字让给译词。
+    pub fn accept_transpose_hint_key(&self) -> Option<KeyCombo> {
+        let combo = self.accept_transpose_hint?;
+        let modifiers = combo.modifiers;
+        let supported = modifiers.control
+            && !modifiers.option
+            && !modifiers.command
+            && (combo.key.is_ascii_alphanumeric() || combo.key == '.');
+        let jump_clash = self.syllable_jump
+            && combo.key.is_ascii_alphabetic()
+            && modifiers.control
+            && !modifiers.shift;
+        (!jump_clash && supported).then_some(combo)?;
+        self.composing_key(Some(combo)).filter(|combo| {
+            ![
+                self.single_chars,
+                self.next_word,
+                self.pick_char,
+                self.pronounce,
+                self.delete_syllable,
+                self.cancel_composition,
+            ]
+            .contains(&Some(*combo))
+        })
+    }
+
     fn edit_key(&self, combo: Option<KeyCombo>) -> Option<KeyCombo> {
         let reserved = [
             self.single_chars,
@@ -194,5 +223,67 @@ mod tests {
         assert_eq!(shortcut.pick_char_key((',', '.')), None);
         shortcut.extra_page_keys = shortcut.extra_page_keys.with(",.", true);
         assert_eq!(shortcut.pick_char_key(PAGE), None);
+    }
+
+    #[test]
+    fn transpose_hint_key_only_accepts_ctrl_combinations_and_yields_to_existing_bindings() {
+        let mut shortcut = ShortcutConfig::default();
+        // 缺省开音节跳：Ctrl+Shift+J 可用，纯 Ctrl+字母让给音节跳。
+        assert_eq!(
+            shortcut.accept_transpose_hint_key(),
+            Some(KeyCombo::TRANSPOSE_HINT_DEFAULT)
+        );
+        shortcut.accept_transpose_hint = Some(KeyCombo {
+            modifiers: Modifiers::CONTROL,
+            key: 'j',
+        });
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        shortcut.syllable_jump = false;
+        assert_eq!(
+            shortcut.accept_transpose_hint_key(),
+            Some(KeyCombo {
+                modifiers: Modifiers::CONTROL,
+                key: 'j',
+            })
+        );
+        // 非 Ctrl 修饰路径（Alt / Win）不交付给 TSF。
+        for modifiers in [Modifiers::OPTION, Modifiers::SHIFT_OPTION, Modifiers::SHIFT] {
+            shortcut.accept_transpose_hint = Some(KeyCombo {
+                modifiers,
+                key: 'j',
+            });
+            assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        }
+        shortcut.accept_transpose_hint = Some(KeyCombo {
+            modifiers: Modifiers {
+                command: true,
+                ..Modifiers::SHIFT_CONTROL
+            },
+            key: 'j',
+        });
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        shortcut.accept_transpose_hint = Some(KeyCombo {
+            modifiers: Modifiers::SHIFT_CONTROL,
+            key: '[',
+        });
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+
+        // 已有快捷键优先：单字模式、译词数字、简繁切换都让路。
+        shortcut.accept_transpose_hint = ctrl('d');
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        shortcut.single_chars = None;
+        shortcut.translation = Modifiers::CONTROL;
+        shortcut.translation_second = Modifiers::SHIFT_CONTROL;
+        shortcut.accept_transpose_hint = Some(KeyCombo {
+            modifiers: Modifiers::CONTROL,
+            key: '1',
+        });
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        shortcut.accept_transpose_hint = ctrl('f');
+        shortcut.toggle_traditional = ctrl('f');
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
+        shortcut.toggle_traditional = None;
+        shortcut.accept_transpose_hint = None;
+        assert_eq!(shortcut.accept_transpose_hint_key(), None);
     }
 }

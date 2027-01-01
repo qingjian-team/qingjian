@@ -21,6 +21,8 @@ impl Router {
         self.navigated = false;
         self.grid = None;
         self.sentence = None;
+        self.transpose_hint = None;
+        self.transpose_hint_dismissed = false;
         if self.engine.composition().is_empty() {
             self.focus = Focus::default();
             // 清空时也要撤掉 worker 中的待发请求，避免无用请求占掉最短间隔。
@@ -33,10 +35,12 @@ impl Router {
         let built = self.engine.query().ok().map(|mut query| {
             let (preedit, cursor, typed_keys) = marked_parts(&query);
             let items = std::mem::take(&mut query.candidates.items);
-            (items, preedit, cursor, typed_keys, Box::new(query))
+            let hint = self.transpose_candidate(&query);
+            (items, preedit, cursor, typed_keys, Box::new(query), hint)
         });
         self.composed = Some(match built {
-            Some((items, preedit, cursor, typed_keys, spelling)) => {
+            Some((items, preedit, cursor, typed_keys, spelling, hint)) => {
+                self.transpose_hint = hint;
                 let layout =
                     CandidateLayout::new(items, self.config.page_size, self.config.cloud_slots);
                 if self.config.cloud_enabled && self.engine.prediction_enabled() {
@@ -61,6 +65,44 @@ impl Router {
             }
         });
         self.schedule_rescoring();
+    }
+
+    /// 当前查询若能从扩展词库确认唯一相邻换位词，就做成正常中文候选待专用键上屏。
+    pub(super) fn transpose_candidate(&self, query: &Query) -> Option<Candidate> {
+        if !self.config.transpose_hint || self.config.accept_transpose_hint.is_none() {
+            return None;
+        }
+        let hint = self.engine.transpose_hint(query)?;
+        Some(Candidate {
+            text: hint.text,
+            kind: qingjian_core::CandidateKind::Chinese,
+            syllables: hint.syllables,
+            reading: None,
+            translation: None,
+            aux_code: None,
+            comment: None,
+            misreading: Vec::new(),
+        })
+    }
+
+    /// 用户主动离开提示（导航、移动光标、换字模式等）：收起并记住，重算也不恢复。
+    pub(super) fn dismiss_transpose_hint(&mut self) {
+        self.transpose_hint = None;
+        self.transpose_hint_dismissed = true;
+    }
+
+    /// 开关、按键、词库或隐私状态变化且在组句时，按当前查询重算提示（不重建候选布局）。
+    /// 用户已经收起就不再恢复：提示要等下一次重新组句才可能再出现。
+    pub(super) fn refresh_transpose_hint(&mut self) {
+        if self.transpose_hint_dismissed {
+            self.transpose_hint = None;
+            return;
+        }
+        let query = match &self.composed {
+            Some(Composed::Candidates { spelling, .. }) => Some((**spelling).clone()),
+            _ => None,
+        };
+        self.transpose_hint = query.as_ref().and_then(|q| self.transpose_candidate(q));
     }
 
     pub(super) fn candidate_count(&self) -> usize {

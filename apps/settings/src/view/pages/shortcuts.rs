@@ -171,6 +171,15 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?);
     }
+    if Feature::TransposeHint.here() {
+        rows.push(recorder(
+            ui,
+            page,
+            Shortcut::AcceptTransposeHint,
+            Some(tr("shortcuts.accept_transpose_hint_info")),
+            false,
+        )?);
+    }
     let mut rows: Vec<Branch> = rows.into_iter().map(Branch::leaf).collect();
     if Feature::SingleChars.here() {
         let enabled = config.shortcut.single_chars.is_some();

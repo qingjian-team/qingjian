@@ -213,6 +213,11 @@ impl Router {
         let Ok(mut query) = self.engine.query() else {
             return;
         };
+        // 重打分沿用当前这次组句：不新建、也不恢复被导航收起的提示；
+        // 但重查若带出了常规候选，提示必须让位。
+        if !query.candidates.items.is_empty() {
+            self.transpose_hint = None;
+        }
         let Some(Composed::Candidates {
             preedit,
             cursor,

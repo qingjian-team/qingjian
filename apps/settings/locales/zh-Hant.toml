@@ -493,6 +493,8 @@ spelling_correction_info = "拼音敲錯時給糾正後的候選；原樣讀得�
 misreading_correction = "常見錯音容錯"
 misreading_correction_info = "按常見誤讀打字時給出目標詞並在錯字後標出正確讀音，如 tengman → 藤蔓(wàn)"
 section_correction = "糾錯"
+transpose_hint = "相鄰鍵換位提示"
+transpose_hint_info = "全拼組句時相鄰兩鍵敲反（如 yasiokuyu → 雅思口語）給出提示，按提示鍵上屏糾錯候選；總開關，提示鍵在「快捷鍵」頁設定"
 key_hint = "鍵位提示"
 key_hint_info = "候選視窗旁顯示雙拼鍵位或五筆字根"
 key_hint_size = "鍵位提示大小"
@@ -667,7 +669,12 @@ next_word_key_info = "打字時按它定住一個詞、跳到下一個詞"
 v_clipboard_cb = "v 模式用系統剪貼簿作參數"
 v_clipboard_cb_info = "參數裡的 cb 換成系統剪貼簿目前的文字，如 vstat;cb"
 
+accept_transpose_hint = "採用相鄰鍵換位提示"
+accept_transpose_hint_info = "出現相鄰鍵換位提示時按此鍵上屏糾錯候選；提示關著也能改鍵，總開關在「輸入」頁"
+
 [shortcut]
+accept_transpose_hint = "採用相鄰鍵換位提示"
+transpose_ctrl_only = "要按 Ctrl（可加 Shift）+ 字母、數字或句號"
 translation = "上屏第一個譯詞"
 translation_second = "上屏第二個譯詞"
 translate_selection = "翻譯選中文字"

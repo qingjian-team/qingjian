@@ -54,6 +54,7 @@ mod spelling;
 mod split_reading;
 mod stroke;
 mod traditional;
+mod transpose_hint;
 mod umlaut;
 mod vocabulary;
 mod voice;

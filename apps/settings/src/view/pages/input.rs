@@ -145,8 +145,20 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         general.misreading_correction,
         pinyin_off,
     )?;
+    let mut correction_rows = vec![correction, misreading];
+    if Feature::TransposeHint.here() {
+        correction_rows.push(toggle_info(
+            ui,
+            page,
+            tr("input.transpose_hint"),
+            Some(tr("input.transpose_hint_info")),
+            ("general", "transpose_hint"),
+            general.transpose_hint,
+            scheme != Scheme::Pinyin,
+        )?);
+    }
     out.push(section_title(ui, theme, tr("input.section_correction"))?);
-    out.push(group(ui, theme, &[correction, misreading])?);
+    out.push(group(ui, theme, &correction_rows)?);
 
     if Feature::AuxCode.here() {
         out.extend(aux_code(ui, page)?);

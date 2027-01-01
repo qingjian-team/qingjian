@@ -34,6 +34,9 @@ pub(crate) struct RenderData {
     /// 整句补全，画在拼音行右侧。
     pub(super) sentence: Option<String>,
 
+    /// 相邻换位纠错提示（已格式化「词 · 键」），整句补全缺席时画在拼音行右侧，不带云朵。
+    pub(super) hint: Option<String>,
+
     /// 屏幕提示（删候选后的「已删除…」），画在拼音行下方。
     pub(super) notice: Option<String>,
 
@@ -76,6 +79,7 @@ impl RenderData {
             footer: None,
             pages_around: (false, false),
             sentence: None,
+            hint: None,
             notice: None,
             layout: LayoutMode::default(),
             columns: 0,
@@ -135,6 +139,11 @@ impl RenderData {
             (frame.page_count > 1).then(|| format!("{}/{}", frame.page + 1, frame.page_count));
         self.pages_around = (frame.page > 0, frame.page + 1 < frame.page_count);
         self.sentence = frame.sentence.clone();
+        self.hint = frame
+            .sentence
+            .is_none()
+            .then(|| frame.transpose_hint.as_ref().map(|hint| hint.label.clone()))
+            .flatten();
         self.notice = frame.notice.clone();
     }
 
@@ -167,7 +176,8 @@ impl RenderData {
             previous_page: self.pages_around.0,
             next_page: self.pages_around.1,
             sentence: self.sentence.clone(),
-            status: self.notice.clone(),
+            // 渲染器的 status 是拼音行右侧不带云朵的补充文字；提示或删除通知二选一。
+            status: self.notice.clone().or_else(|| self.hint.clone()),
             mode: self.mode.clone(),
             reversed: false,
             keep_annotation_line: self.keep_annotation_line,

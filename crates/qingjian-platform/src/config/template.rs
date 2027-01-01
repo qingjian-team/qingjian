@@ -182,6 +182,8 @@ traditional_variant = "off"
 chinese_first = false
 # 拼写纠错：拼音敲错时给纠正后的候选（nihooma → 你好吗）；敲的拼音照原样读得通时纠正只当备选。false 时只按敲的原样读
 spelling_correction = true
+# 相邻键换位提示：全拼组句时相邻两键敲反（yasiokuyu → 雅思口语）给出提示，按 [shortcut] accept_transpose_hint 上屏纠错候选。缺省关；只有 Windows 用
+transpose_hint = false
 # 常见错音容错：按常见误读打字时（如 tengman → 藤蔓(wàn)）给出目标词并在错字后标出正确带调读音；排在读音对得上的整词之后，选了也不会把错音学成首选
 misreading_correction = true
 # 零声母简写：全拼下用 a / e / o 代表对应零声母音节（aquan → 安全、e'liao → 饵料）；可能与全拼重码，缺省关
@@ -316,6 +318,9 @@ delete_syllable = ""
 cancel_composition = ""
 # macOS、Windows：组句中按 Ctrl + 字母（macOS 为 ⌃ + 字母）把光标跳到对应首字母的音节前，连按循环；已配的快捷键优先，未匹配到音节时交还应用
 syllable_jump = true
+# Windows：全拼组句中出现相邻键换位纠错提示时，按它上屏纠错候选；只认 Ctrl（可带 Shift）+ 字母、数字或句号，空串禁用
+# 缺省 Ctrl+Shift+J；与已有快捷键或音节跳撞了时让路，提示总开关在 [general] transpose_hint
+accept_transpose_hint = "ctrl+shift+j"
 # Windows：主翻页键之外同时启用的键对，可多选，如 ["[]", ",.", "-="]
 extra_page_keys = []
 # 前缀模式键，只能是 v / u / i 之一且互不相同，空串 "" 关闭对应入口（这三个字母不是任何拼音音节的开头）

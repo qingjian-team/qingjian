@@ -115,6 +115,9 @@ pub struct TextService {
     /// 组句期间动态登记的按词跳保留键；退出组句立即撤掉。
     next_word_preserved: Cell<Option<KeyCombo>>,
 
+    /// 组句期间动态登记的相邻错位纠错提示保留键；只在帧带提示时登记，退出组句 / 私密 / 失焦立即撤掉。
+    transpose_hint_preserved: Cell<Option<KeyCombo>>,
+
     /// 组句期间动态登记的按音节首字母跳光标保留键位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
     syllable_jump_preserved: Cell<u32>,
 
@@ -250,6 +253,7 @@ impl TextService {
             pronounce_combo: Cell::new(None),
             single_chars_preserved: Cell::new(None),
             next_word_preserved: Cell::new(None),
+            transpose_hint_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
             keyboard_disabled_reason: Cell::new(None),

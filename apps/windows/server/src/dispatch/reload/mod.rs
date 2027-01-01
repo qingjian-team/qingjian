@@ -179,6 +179,8 @@ impl Router {
             // 配置损坏也继续使用上次有效的词库开关；文件变化不触发配置重试。
             self.engine
                 .set_extra_dictionaries(reload.load_dictionaries());
+            // 这时的 reload 正在可变借用中，只清旧提示；新词库的提示由下一次查询重建。
+            self.transpose_hint = None;
             reload.dictionary_files = files;
         }
         // 设置页下载装上（或更新了）释义表：英→中表与配置里的学习语言都按新文件重装
@@ -248,6 +250,7 @@ impl Router {
         if blocked_changed {
             self.engine
                 .set_blocked_words(qingjian_platform::load_blocked_words(&path));
+            self.refresh_transpose_hint();
             tracing::info!("blocked words reloaded");
         }
         self.reload_model_if_files_changed();
@@ -390,6 +393,7 @@ impl Router {
         let themes_stamp = self.config.themes_stamp;
         self.config = next;
         self.config.themes_stamp = themes_stamp;
+        self.refresh_transpose_hint();
         // 两个展开开关都不生效了（排布切走 / 开关关掉）：展开着的矩阵收回去，等下一帧照单行画
         if !self.config.grid_keys() && !self.config.page_keys_expand() {
             self.collapse_grid();
@@ -425,6 +429,8 @@ impl Router {
             self.engine
                 .set_extra_dictionaries(reload.load_dictionaries());
             self.engine.set_base_words(config.dictionaries.base);
+            // 当前仍有 reload 的可变借用，清掉旧词库提示；下一次查询按新词库重算。
+            self.transpose_hint = None;
         }
         if config.aux_code != reload.applied_aux_code {
             reload.applied_aux_code = config.aux_code.clone();

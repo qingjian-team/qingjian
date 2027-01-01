@@ -48,6 +48,7 @@ impl Router {
         }
         if self.focused == Some(session) {
             self.engine.set_private(private);
+            self.refresh_transpose_hint();
         }
     }
 
@@ -78,6 +79,8 @@ impl Router {
         self.translation = None;
         self.pending_selection = None;
         self.sentence = None;
+        self.transpose_hint = None;
+        self.transpose_hint_dismissed = false;
         self.notice = None;
         self.highlight = 0;
         self.navigated = false;

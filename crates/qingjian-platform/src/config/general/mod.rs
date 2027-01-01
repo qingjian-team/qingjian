@@ -153,6 +153,10 @@ pub struct GeneralConfig {
     /// 敲的拼音照原样读得通时纠正只当备选，不排第一。关掉后只按敲的原样（与模糊音）读，学过的敲错也不再用。
     pub spelling_correction: bool,
 
+    /// 相邻键换位提示：全拼组句时相邻两键敲反（如 `yasiokuyu` → 雅思口语）且常规候选、纠错都无结果时，可按 `[shortcut] accept_transpose_hint` 上屏扩展词库里的唯一纠错词。
+    /// 缺省关；只有 Windows 用。
+    pub transpose_hint: bool,
+
     /// 常见错音容错与正音标注：按大众常见误读拼音打字时（如 `tengman` → `藤蔓(wàn)`）给出目标词并在错字后标注带调正音，
     /// 排在读音对得上的整词之后，不记入个人词频学习。缺省开。
     pub misreading_correction: bool,
@@ -385,6 +389,7 @@ impl Default for GeneralConfig {
             english_digit_space: false,
             chinese_first: false,
             spelling_correction: true,
+            transpose_hint: false,
             misreading_correction: true,
             zero_initial_abbreviation: false,
             english_in_chinese: true,

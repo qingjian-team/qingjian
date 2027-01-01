@@ -262,3 +262,80 @@ fn quick_select_recorders_accept_symbols_and_check_conflicts() {
         );
     }
 }
+
+#[test]
+fn transpose_hint_recorder_takes_only_ctrl_combinations_and_yields_to_existing_bindings() {
+    bamboo_slip_i18n::pin_locale("zh-Hans");
+    let mut config = Config::default();
+    let ctrl = Held {
+        control: true,
+        ..Held::default()
+    };
+    let ctrl_shift = Held {
+        control: true,
+        shift: true,
+        ..Held::default()
+    };
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl_shift), &config),
+        Ok("control+shift+j".to_owned())
+    );
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press(".", ctrl), &config),
+        Ok("control+.".to_owned())
+    );
+    // 音节跳开着时纯 Ctrl + 字母让给音节跳。
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl), &config),
+        Err(format!("跟「{}」重复了", tr("shortcuts.syllable_jump")))
+    );
+    config.shortcut.syllable_jump = false;
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl), &config),
+        Ok("control+j".to_owned())
+    );
+    // 单字模式（缺省 Ctrl+D）等已有快捷键优先。
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("d", ctrl), &config),
+        Err(format!("跟「{}」重复了", Shortcut::SingleChars.title()))
+    );
+    config.shortcut.toggle_traditional = Some(KeyCombo {
+        modifiers: qingjian_platform::Modifiers::SHIFT_CONTROL,
+        key: 'f',
+    });
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("f", ctrl_shift), &config),
+        Err(format!("跟「{}」重复了", tr("shortcuts.traditional")))
+    );
+    // 非 Ctrl 路径（无 Ctrl、带 Alt / Win）与不支持的键都拒收。
+    let ctrl_alt = Held {
+        control: true,
+        alt: true,
+        ..Held::default()
+    };
+    let ctrl_win = Held {
+        control: true,
+        logo: true,
+        ..Held::default()
+    };
+    let shift = Held {
+        shift: true,
+        ..Held::default()
+    };
+    for bad in [
+        press("k", ctrl_alt),
+        press("k", ctrl_win),
+        press("k", shift),
+    ] {
+        assert_eq!(
+            Shortcut::AcceptTransposeHint.accept(&bad, &config),
+            Err(tr("shortcut.transpose_ctrl_only").to_owned()),
+            "{bad:?}"
+        );
+    }
+    assert!(
+        Shortcut::AcceptTransposeHint
+            .accept(&press("[", ctrl_shift), &config)
+            .is_err()
+    );
+}

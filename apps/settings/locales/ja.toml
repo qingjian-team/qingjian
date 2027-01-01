@@ -490,6 +490,8 @@ spelling_correction_info = "ピンインを打ち間違えたときに修正し�
 misreading_correction = "よくある誤読の許容"
 misreading_correction_info = "よくある誤読のピンインでも候補を出し、誤読した字の後ろに正しい発音を添えます（例：tengman → 藤蔓(wàn)）"
 section_correction = "修正"
+transpose_hint = "隣接キー入れ替わりヒント"
+transpose_hint_info = "全拼の入力中に隣り合う 2 キーを逆に打ったとき（例：yasiokuyu → 雅思口语）ヒントを出し、ヒントキーで修正候補を確定します。全体のオン/オフはここ、ヒントキーは「ショートカット」ページで設定します"
 key_hint = "キー配列ヒント"
 key_hint_info = "候補ウィンドウの横に双拼のキー配列または五筆の字根を表示します"
 key_hint_size = "キー配列ヒントのサイズ"
@@ -666,7 +668,12 @@ next_word_key_info = "入力中に押すと語を固定して次の語へ移り�
 v_clipboard_cb = "v モードでシステムのクリップボードを使う"
 v_clipboard_cb_info = "引数の cb をシステムのクリップボードの現在のテキストに置き換え、例 vstat;cb"
 
+accept_transpose_hint = "隣接キー入れ替わりヒントを採用"
+accept_transpose_hint_info = "入れ替わりヒントが出ているときに押すと修正候補を確定します。ヒントがオフでもキーは変更でき、全体の切り替えは「入力」ページにあります"
+
 [shortcut]
+accept_transpose_hint = "隣接キー入れ替わりヒントを採用"
+transpose_ctrl_only = "Ctrl（Shift 可）＋英字・数字・ピリオドを押してください"
 translation = "1 つ目の訳語を確定"
 translation_second = "2 つ目の訳語を確定"
 translate_selection = "選択した文字を翻訳"

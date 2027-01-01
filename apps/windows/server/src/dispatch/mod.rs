@@ -86,6 +86,12 @@ pub struct Router {
     /// 整句补全（preedit 右侧、Tab 上屏）；缓冲变化时清空。
     sentence: Option<String>,
 
+    /// 相邻换位纠错提示对应的扩展词库候选；显示期间由专用组合键上屏。
+    transpose_hint: Option<qingjian_core::Candidate>,
+
+    /// 用户已用导航、移动光标等操作收起当前提示：同一段组句内不再恢复，重新输入才清掉。
+    transpose_hint_dismissed: bool,
+
     /// 删候选后的屏幕提示，随下一帧下发、下一次按键清。
     notice: Option<String>,
 
@@ -208,6 +214,8 @@ impl Router {
             selection_seq: 0,
             pending_caret: None,
             sentence: None,
+            transpose_hint: None,
+            transpose_hint_dismissed: false,
             notice: None,
             candidate_translation: None,
             highlight: 0,

@@ -490,6 +490,8 @@ spelling_correction_info = "Ofrece candidatos corregidos cuando el pinyin está 
 misreading_correction = "Tolerancia a lecturas erróneas comunes"
 misreading_correction_info = "Acepta lecturas erróneas frecuentes e indica la pronunciación correcta tras el carácter, p. ej. tengman → 藤蔓(wàn)"
 section_correction = "Corrección"
+transpose_hint = "Aviso de teclas adyacentes intercambiadas"
+transpose_hint_info = "Mientras compones en pinyin completo, avisa cuando dos teclas adyacentes se escriben al revés (p. ej. yasiokuyu → 雅思口语) para poder confirmar el candidato corregido; este es el interruptor principal y la tecla del aviso se configura en «Atajos»"
 key_hint = "Guía de teclas"
 key_hint_info = "Muestra junto a la ventana de candidatos la distribución shuangpin o las raíces Wubi"
 key_hint_size = "Tamaño de la guía de teclas"
@@ -666,7 +668,12 @@ next_word_key_info = "Al escribir, fija una palabra y pasa a la siguiente"
 v_clipboard_cb = "Usar el portapapeles del sistema en modo v"
 v_clipboard_cb_info = "Sustituye cb en los argumentos por el texto actual del portapapeles del sistema, p. ej. vstat;cb"
 
+accept_transpose_hint = "Usar el aviso de teclas adyacentes intercambiadas"
+accept_transpose_hint_info = "Cuando aparece el aviso de intercambio, pulsa esta tecla para confirmar el candidato corregido; la tecla se puede cambiar aunque el aviso esté apagado y el interruptor principal está en «Entrada»"
+
 [shortcut]
+accept_transpose_hint = "Usar el aviso de teclas adyacentes intercambiadas"
+transpose_ctrl_only = "Pulsa Ctrl (opcionalmente con Mayús) más una letra, un número o un punto"
 translation = "Confirmar la primera traducción"
 translation_second = "Confirmar la segunda traducción"
 translate_selection = "Traducir el texto seleccionado"

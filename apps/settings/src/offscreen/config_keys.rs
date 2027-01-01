@@ -325,6 +325,85 @@ fn english_digit_space_switch_writes_and_waits_for_english_candidates() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 相邻键换位提示只在支持的平台出现：输入页总开关写 `[general] transpose_hint`，
+/// 快捷键页的采用键在总开关关着时也能录并写 `[shortcut] accept_transpose_hint`。
+#[test]
+fn transpose_hint_controls_follow_platform_support_and_key_records_while_off() {
+    use crate::support::Feature;
+
+    let dir = std::env::temp_dir().join(format!(
+        "qingjian-settings-transpose-hint-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "").unwrap();
+    let mut harness = Harness::new(path.clone());
+    let switch = Key::ROOT.child(("general", "transpose_hint"));
+    let recorder = Key::ROOT.child(("recorder", Shortcut::AcceptTransposeHint));
+
+    harness.settings.page = PageId::Input;
+    harness.frame();
+    let switch_shown = harness.interaction.rect(switch).is_some();
+    harness.settings.page = PageId::Shortcuts;
+    harness.frame();
+    let recorder_shown = harness.interaction.rect(recorder).is_some();
+    if !Feature::TransposeHint.here() {
+        assert!(!switch_shown, "非 Windows 不该出现纠错提示总开关");
+        assert!(!recorder_shown, "非 Windows 不该出现纠错提示采用键");
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(switch_shown);
+    assert!(recorder_shown);
+
+    let click = |h: &mut Harness, key| {
+        let messages = h.click(key);
+        for message in messages {
+            h.settings.update(message);
+        }
+        h.frame();
+    };
+    harness.settings.page = PageId::Input;
+    harness.frame();
+    assert!(!Config::load(&path).unwrap().general.transpose_hint);
+    click(&mut harness, switch);
+    assert!(Config::load(&path).unwrap().general.transpose_hint);
+    click(&mut harness, switch);
+    assert!(!Config::load(&path).unwrap().general.transpose_hint);
+
+    // 总开关仍关着，也能在快捷键页直接录采用键。
+    harness.settings.page = PageId::Shortcuts;
+    harness.frame();
+    click(&mut harness, recorder);
+    assert_eq!(
+        harness.settings.recording,
+        Some(Shortcut::AcceptTransposeHint)
+    );
+    let press = KeyPress::new(
+        KeyCode::Character("k".to_owned()),
+        Modifiers {
+            control: true,
+            shift: true,
+            ..Modifiers::default()
+        },
+    );
+    let messages = harness.interaction.handle(&Event::Key(press)).messages;
+    for message in messages {
+        harness.settings.update(message);
+    }
+    harness.frame();
+    assert_eq!(
+        Config::load(&path).unwrap().shortcut.accept_transpose_hint,
+        Some(KeyCombo {
+            modifiers: qingjian_platform::Modifiers::SHIFT_CONTROL,
+            key: 'k',
+        })
+    );
+    assert!(!Config::load(&path).unwrap().general.transpose_hint);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn every_key_the_settings_app_writes_is_read_by_the_ime() {
     let dir = std::env::temp_dir().join(format!("qingjian-settings-keys-{}", std::process::id()));

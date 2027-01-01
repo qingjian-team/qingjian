@@ -44,6 +44,7 @@ mod spacing;
 mod statistics;
 mod timings;
 mod translator;
+mod transpose;
 mod vocabulary;
 mod voice;
 
@@ -94,6 +95,7 @@ pub use session::EngineSession;
 pub use statistics::{BOOKS, Book, NoUsageMeter, Usage, UsageMeter, UsageSummary, book_scale};
 pub use timings::Timings;
 pub use translator::{NoTranslator, Translator};
+pub use transpose::TransposeMatch;
 pub use vocabulary::{
     Encounter, FRESH_UNTIL, LevelCount, NoVocabularyTracker, VocabularySummary, VocabularyTracker,
 };

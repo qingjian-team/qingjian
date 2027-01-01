@@ -499,6 +499,8 @@ spelling_correction_info = "Offers corrected candidates for mistyped pinyin; if 
 misreading_correction = "Common misreading tolerance"
 misreading_correction_info = "Accepts common misreadings and marks the right pronunciation after the misread character, e.g. tengman → 藤蔓(wàn)"
 section_correction = "Correction"
+transpose_hint = "Adjacent-key swap hint"
+transpose_hint_info = "While composing full pinyin, hint when two adjacent keys are typed in reverse (e.g. yasiokuyu → 雅思口语) so the corrected candidate can be committed; this is the master switch, and the hint key is set on the Shortcuts page"
 key_hint = "Key hints"
 key_hint_info = "Show the shuangpin layout or Wubi roots next to the candidate window"
 key_hint_size = "Key hint size"
@@ -667,7 +669,12 @@ next_word_key_info = "Press while typing to keep a word and move to the next one
 v_clipboard_cb = "Use system clipboard in v mode"
 v_clipboard_cb_info = "Replaces cb in the arguments with the current system clipboard text, e.g. vstat;cb"
 
+accept_transpose_hint = "Accept adjacent-key swap hint"
+accept_transpose_hint_info = "While a swap hint is shown, press this key to commit the corrected candidate; the key can be changed while the hint is off, and the master switch is on the Input page"
+
 [shortcut]
+accept_transpose_hint = "Accept adjacent-key swap hint"
+transpose_ctrl_only = "Press Ctrl (optionally with Shift) plus a letter, digit, or period"
 clipboard = "Open clipboard"
 need_two_modifiers = "Hold at least two modifier keys so app shortcuts stay free"
 hotkey_taken = "Another app is using this shortcut. Pick a different one"

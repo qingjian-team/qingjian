@@ -86,6 +86,22 @@ fn next_word_shortcut_defaults_to_ctrl_v_and_can_be_disabled() {
 }
 
 #[test]
+fn transpose_hint_shortcut_defaults_to_ctrl_shift_j_and_can_be_disabled() {
+    let default: ShortcutConfig = toml::from_str("").unwrap();
+    assert_eq!(
+        default.accept_transpose_hint,
+        Some(KeyCombo::TRANSPOSE_HINT_DEFAULT)
+    );
+    for text in ["", "ctrl+shift+j", "ctrl+shift+k", "ctrl+."] {
+        let config: ShortcutConfig =
+            toml::from_str(&format!("accept_transpose_hint = {text:?}")).unwrap();
+        let restored: ShortcutConfig = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(restored.accept_transpose_hint, config.accept_transpose_hint);
+        assert_eq!(config.accept_transpose_hint.is_none(), text.is_empty());
+    }
+}
+
+#[test]
 fn old_files_without_modifier_keys_still_parse_and_get_defaults() {
     // 缺省值分平台（Windows 用 Ctrl 系、其余用 Option 系），断言跟着平台的 Default 走
     let default = ShortcutConfig::default();

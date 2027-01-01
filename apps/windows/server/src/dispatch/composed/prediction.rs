@@ -68,6 +68,10 @@ impl Router {
         }) = self.composed.as_mut()
         {
             let manual = manual_sequence.take() == Some(prediction.sequence);
+            // 整句补全出现后接管右侧；再次输入才重新计算换位提示。
+            if prediction.sentence.is_some() {
+                self.dismiss_transpose_hint();
+            }
             self.sentence = prediction.sentence;
             if self.navigated || self.highlight >= self.config.page_size {
                 return;

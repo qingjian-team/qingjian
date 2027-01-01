@@ -41,7 +41,7 @@ pub mod linux;
 pub use candidate_skin::{CandidatePalette, CandidateSkin};
 pub use client::{CandidateHit, ClientMessage};
 pub use codec::{CodecError, read_message, write_message};
-pub use frame::{Frame, PreeditKind, PreeditSegment};
+pub use frame::{Frame, PreeditKind, PreeditSegment, TransposeHint};
 pub use indicator::{IndicatorCommand, IndicatorState};
 pub use key::{CaretEdit, KeyEvent, KeyModifiers, KeyOutcome};
 pub use screen_rect::ScreenRect;

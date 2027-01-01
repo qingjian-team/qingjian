@@ -107,7 +107,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 log("preserved key hit: syllable_jump");
             }
         } else {
-            log(&format!("保留键命中 guid={guid:?}"));
+            log(&format!("preserved key hit: guid={guid:?}"));
         }
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
@@ -190,6 +190,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         } else if guid == preserved::GUID_NEXT_WORD {
             if composing_active && !self.mode_state.vietnamese() {
                 self.next_word_preserved.get()
+            } else {
+                self.sync_composing_preserved_keys();
+                None
+            }
+        } else if guid == preserved::GUID_TRANSPOSE_HINT {
+            let registered = self.transpose_hint_preserved.get();
+            if composing_active
+                && !self.mode_state.vietnamese()
+                && registered == self.shared.transpose_hint_key()
+            {
+                registered
             } else {
                 self.sync_composing_preserved_keys();
                 None

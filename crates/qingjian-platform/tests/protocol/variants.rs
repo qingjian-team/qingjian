@@ -13,7 +13,7 @@ use std::io::Cursor;
 use qingjian_platform::protocol::{
     CaretEdit, ClientMessage, Frame, IndicatorCommand, IndicatorState, InputSettings, KeyEvent,
     KeyModifiers, KeyOutcome, PreeditKind, PreeditSegment, ScreenRect, ServerMessage, SessionId,
-    read_message, write_message,
+    TransposeHint, read_message, write_message,
 };
 
 /// 一个够用的 `Frame`。字段不全填，`Default` 的部分留默认值——
@@ -24,6 +24,10 @@ fn frame() -> Frame {
             text: "ni'hao".to_owned(),
             kind: PreeditKind::Typed,
         }],
+        transpose_hint: Some(TransposeHint {
+            label: "⇧⇧ 改用「你好」".to_owned(),
+            key: "control+shift+j".parse().unwrap(),
+        }),
         ..Frame::default()
     }
 }
@@ -270,6 +274,72 @@ fn a_frame_without_the_translation_pos_field_still_parses() {
         let frame: Frame = serde_json::from_value(json).expect("带字段的帧也该读得出来");
         assert_eq!(frame.translation_pos, value);
     }
+}
+
+#[test]
+fn a_frame_without_the_transpose_hint_field_still_parses() {
+    // 旧 Server 不下发纠错提示时按 None 处理：老 DLL 也因此不会登记组句期提示键。
+    let mut json = serde_json::to_value(Frame::default()).expect("序列化默认帧");
+    json.as_object_mut()
+        .expect("帧是 JSON 对象")
+        .remove("transpose_hint");
+    let frame: Frame = serde_json::from_value(json).expect("缺 transpose_hint 的旧帧也该读得出来");
+    assert_eq!(frame.transpose_hint, None);
+
+    // 显式给出的提示按原样读回：label 直接用于显示，key 是组句期采用的组合键。
+    let hint = TransposeHint {
+        label: "⇧⇧ 改用「你好」".to_owned(),
+        key: "control+shift+j".parse().unwrap(),
+    };
+    let mut json = serde_json::to_value(Frame::default()).expect("序列化默认帧");
+    json.as_object_mut().expect("帧是 JSON 对象").insert(
+        "transpose_hint".to_owned(),
+        serde_json::to_value(&hint).unwrap(),
+    );
+    let frame: Frame = serde_json::from_value(json).expect("带 transpose_hint 的帧也该读得出来");
+    assert_eq!(frame.transpose_hint, Some(hint));
+
+    // 反过来老 DLL 读新 Server 的帧：多出来的字段按 serde 默认忽略，不会解帧失败。
+    let mut json = serde_json::to_value(Frame::default()).expect("序列化默认帧");
+    json.as_object_mut()
+        .expect("帧是 JSON 对象")
+        .insert("__future_frame_field__".to_owned(), serde_json::json!(true));
+    let frame: Frame = serde_json::from_value(json).expect("未知字段不该让帧失败");
+    assert_eq!(frame, Frame::default());
+}
+
+#[test]
+fn only_a_visible_transpose_hint_is_drawn() {
+    let hint = TransposeHint {
+        label: "⇧⇧ 改用「你好」".to_owned(),
+        key: "control+shift+j".parse().unwrap(),
+    };
+    let mut frame = Frame {
+        preedit: vec![PreeditSegment {
+            text: "ni'hao".to_owned(),
+            kind: PreeditKind::Typed,
+        }],
+        transpose_hint: Some(hint.clone()),
+        ..Frame::default()
+    };
+    assert_eq!(frame.visible_transpose_hint(), Some(&hint));
+    // 正常整句补全优先，提示仍留在帧里供旧壳决定是否显示。
+    frame.sentence = Some("你好".to_owned());
+    assert_eq!(frame.visible_transpose_hint(), None);
+    frame.sentence = None;
+    frame.transpose_hint = Some(TransposeHint {
+        label: String::new(),
+        key: hint.key,
+    });
+    assert_eq!(frame.visible_transpose_hint(), None);
+    // 空帧不算组句，也不显示提示；符号面板由 Server 自绘，同样不显示。
+    let mut empty = Frame {
+        transpose_hint: Some(hint.clone()),
+        ..Frame::default()
+    };
+    assert_eq!(empty.visible_transpose_hint(), None);
+    empty.symbol_panel = true;
+    assert_eq!(empty.visible_transpose_hint(), None);
 }
 
 #[test]

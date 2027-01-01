@@ -104,11 +104,14 @@ pub enum Feature {
     Pronounce,
     /// 组句时取高亮候选第一个 / 最后一个字的快捷键。
     PickChar,
+
+    /// 全拼相邻键换位纠错提示的总开关与采用键（Windows）。
+    TransposeHint,
 }
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -158,6 +161,7 @@ impl Feature {
         Self::Animations,
         Self::Pronounce,
         Self::PickChar,
+        Self::TransposeHint,
     ];
 
     /// 当前平台显示这一项。
@@ -234,6 +238,7 @@ impl Feature {
             Self::SyllableJump => [Yes, Yes, Todo],
             Self::CompositionEditing => [Yes, Todo, Todo],
             Self::PickChar => [Todo, Yes, Yes],
+            Self::TransposeHint => [Todo, Yes, Todo],
             Self::CandidateFontWeight | Self::SeparateFonts => [Yes, Yes, Yes],
             Self::VerticalReverseAbove => [Yes, Yes, Todo],
             // Linux 的前端每帧只收一张位图
@@ -295,6 +300,7 @@ impl Feature {
             Self::PairPunctuation => "成对符号自动补全",
             Self::Pronounce => "发音（朗读高亮的候选）",
             Self::PickChar => "以词定字快捷键",
+            Self::TransposeHint => "相邻键换位提示",
         }
     }
 
@@ -342,6 +348,10 @@ impl Feature {
             Self::TranslatePanel => &[(PageId::Shortcuts, "shortcut.translate_panel")],
             Self::Pronounce => &[(PageId::Shortcuts, "shortcut.pronounce")],
             Self::PickChar => &[(PageId::Shortcuts, "shortcut.pick_char")],
+            Self::TransposeHint => &[
+                (PageId::Input, "input.transpose_hint"),
+                (PageId::Shortcuts, "shortcuts.accept_transpose_hint"),
+            ],
             Self::KeyHint => &[(PageId::Input, "input.key_hint")],
             Self::ShowTones => &[(PageId::Candidates, "candidates.show_tones")],
             Self::CandidateDiffHighlight => &[(PageId::Appearance, "appearance.diff_highlight")],
@@ -449,6 +459,22 @@ mod tests {
         );
         assert_eq!(
             Feature::ZhiyiAutoTier.status(Platform::Linux),
+            Status::Planned
+        );
+    }
+
+    #[test]
+    fn transpose_hint_is_supported_on_windows_only_for_now() {
+        assert_eq!(
+            Feature::TransposeHint.status(Platform::MacOs),
+            Status::Planned
+        );
+        assert_eq!(
+            Feature::TransposeHint.status(Platform::Windows),
+            Status::Supported
+        );
+        assert_eq!(
+            Feature::TransposeHint.status(Platform::Linux),
             Status::Planned
         );
     }
