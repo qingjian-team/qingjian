@@ -61,6 +61,12 @@ impl Router {
             }
             return;
         }
+        // 把收起放到借用候选列表之前：`dismiss_transpose_hint` 要可变借用整个 Router。
+        if prediction.sentence.is_some()
+            && matches!(self.composed, Some(Composed::Candidates { .. }))
+        {
+            self.dismiss_transpose_hint();
+        }
         if let Some(Composed::Candidates {
             layout,
             manual_sequence,
@@ -68,10 +74,6 @@ impl Router {
         }) = self.composed.as_mut()
         {
             let manual = manual_sequence.take() == Some(prediction.sequence);
-            // 整句补全出现后接管右侧；再次输入才重新计算换位提示。
-            if prediction.sentence.is_some() {
-                self.dismiss_transpose_hint();
-            }
             self.sentence = prediction.sentence;
             if self.navigated || self.highlight >= self.config.page_size {
                 return;
