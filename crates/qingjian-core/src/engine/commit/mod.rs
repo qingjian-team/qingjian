@@ -36,7 +36,7 @@ impl Engine {
             .and_then(|t| t.senses().get(sense))
             .map(|s| s.text.clone())?;
         let lead = self.word_space_before(&text) || self.auto_space_before(&text);
-        self.commit_with(candidate, InputSource::Translation, Some(sense));
+        self.commit_with(candidate, InputSource::Translation, Some(sense), false);
         // 应用里收到的是译文：退格计数与自动空格的上文都按译文算；补的空格已单独记成一次直通，这里不再算进去
         if let Some(last) = self.recent_commits.last_mut() {
             last.chars = text.chars().count();
@@ -53,6 +53,15 @@ impl Engine {
     /// 开了自动空格（[`Self::set_auto_space`]）时与上文、候选内部的中西文交界都补好空格。
     /// 面板开着时上屏的是面板里的条目：记一次使用（私密输入不记），下次打开排进「常用」。
     pub fn commit(&mut self, candidate: &Candidate) -> String {
+        self.commit_candidate(candidate, false)
+    }
+
+    /// 上屏整段相邻换位提示：候选音节是纠正后的拼音，按整段原输入消耗；其余学习、日志走上屏主流程。
+    pub(super) fn commit_transposed_candidate(&mut self, candidate: &Candidate) -> String {
+        self.commit_candidate(candidate, true)
+    }
+
+    fn commit_candidate(&mut self, candidate: &Candidate, consume_whole_scope: bool) -> String {
         self.invalidate_choice_snapshot();
         if self.take_panel().is_some() && !self.private && !self.is_private_name(&candidate.text) {
             self.panel_history.record(&candidate.text);
@@ -62,7 +71,12 @@ impl Engine {
             || self.auto_space_before(&candidate.text);
         let before = self.hold_selections.then(|| self.composition.clone());
         let previous_log_id = self.recent_commits.last().map(|commit| commit.log_id);
-        let text = self.commit_with(candidate, InputSource::from(candidate.kind), None);
+        let text = self.commit_with(
+            candidate,
+            InputSource::from(candidate.kind),
+            None,
+            consume_whole_scope,
+        );
         let learned = self.recent_commits.last().map(|commit| commit.log_id) != previous_log_id;
         let text = if lead { format!(" {text}") } else { text };
         self.hold_or_release(before, text, learned)
@@ -75,6 +89,7 @@ impl Engine {
         candidate: &Candidate,
         source: InputSource,
         used_sense: Option<usize>,
+        consume_whole_scope: bool,
     ) -> String {
         // 上屏了：「上一记退格把组句删空」属于上一段组句，到此作废（issue #932）。
         // 不清的话，删空 → 上屏 → 按住退格，自动重复全被当成「删空后的重复」吞掉，
@@ -86,7 +101,7 @@ impl Engine {
             self.learner.set_private(true);
             self.logger.set_muted(true);
         }
-        let text = self.commit_recorded(candidate, source, used_sense);
+        let text = self.commit_recorded(candidate, source, used_sense, consume_whole_scope);
         if mute {
             self.learner.set_private(false);
             self.logger.set_muted(false);
@@ -99,6 +114,7 @@ impl Engine {
         candidate: &Candidate,
         source: InputSource,
         used_sense: Option<usize>,
+        consume_whole_scope: bool,
     ) -> String {
         // 引导键辅码态里候选始终按整段拼音套末尾码段生成；即使光标停在拼音中间，
         // 上屏时也先对齐到末尾再消费，避免只吃前半截把后半段留在缓冲区。
@@ -217,7 +233,11 @@ impl Engine {
             }
             CandidateKind::Chinese => {
                 self.learner.record(candidate);
-                let (consumed, input) = self.consumed_by(candidate);
+                let (consumed, input) = if consume_whole_scope {
+                    self.whole_scope()
+                } else {
+                    self.consumed_by(candidate)
+                };
                 let input = picked_syllable.unwrap_or(input);
                 self.learner
                     .record_choice(&input, &reading, &candidate.text);
@@ -242,7 +262,9 @@ impl Engine {
                     self.learner
                         .record_choice(&abbreviation, "", &candidate.text);
                 }
-                typos = self.accepted_typos(candidate);
+                if !consume_whole_scope {
+                    typos = self.accepted_typos(candidate);
+                }
                 (consumed, input)
             }
             // 形码的候选没有音节，对不上拼音；编码是整段一起敲的，上屏吃掉整个作用域

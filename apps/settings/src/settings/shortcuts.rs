@@ -56,6 +56,13 @@ impl Settings {
                 defaults.translate_panel.key_string(),
             );
         }
+        if Feature::SymbolPanel.here() {
+            self.write(
+                "shortcut",
+                "symbol_panel",
+                KeyCombo::SYMBOL_PANEL_DEFAULT.key_string(),
+            );
+        }
         if Feature::HighlightKeys.here() {
             self.write("shortcut", "highlight_keys", defaults.highlight_keys.key());
         }
@@ -91,6 +98,13 @@ impl Settings {
         }
         if Feature::SyllableJump.here() {
             self.write("shortcut", "syllable_jump", defaults.syllable_jump);
+        }
+        if Feature::TransposeHint.here() {
+            self.write(
+                "shortcut",
+                "accept_transpose_hint",
+                KeyCombo::TRANSPOSE_HINT_DEFAULT.key_string(),
+            );
         }
         if Feature::CompositionEditing.here() {
             self.write("shortcut", "delete_syllable", "");

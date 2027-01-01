@@ -134,7 +134,7 @@ pub(super) fn paint(hdc: HDC, data: &RenderData, client: RECT) {
 /// 顶部拼音行：各段按样式画、自己画光标、右侧整句补全。返回占用高度。
 /// 「只在行内」时没有拼音行，但整句补全仍要画（占用同一条线）。
 fn draw_top_line(hdc: HDC, data: &RenderData, y: i32) -> i32 {
-    if data.preedit.is_empty() && data.sentence.is_none() {
+    if data.preedit.is_empty() && data.sentence.is_none() && data.hint.is_none() {
         return 0;
     }
     let theme = &data.theme;
@@ -181,6 +181,16 @@ fn draw_top_line(hdc: HDC, data: &RenderData, y: i32) -> i32 {
             bottom: top + height,
         };
         fill_rect(hdc, caret, theme.text_color);
+    }
+    if let Some(hint) = &data.hint {
+        draw_text(
+            hdc,
+            theme.annotation_font,
+            theme.gloss_color,
+            x + theme.column_gap,
+            top,
+            hint,
+        );
     }
     if let Some(sentence) = &data.sentence {
         let sentence_x = x + theme.column_gap;
@@ -607,7 +617,7 @@ fn estimated_ems(text: &str) -> f32 {
 }
 
 fn top_line_size(hdc: HDC, data: &RenderData) -> (i32, i32) {
-    if data.preedit.is_empty() && data.sentence.is_none() {
+    if data.preedit.is_empty() && data.sentence.is_none() && data.hint.is_none() {
         return (0, 0);
     }
     let theme = &data.theme;
@@ -619,6 +629,9 @@ fn top_line_size(hdc: HDC, data: &RenderData) -> (i32, i32) {
         let full: String = data.preedit.iter().map(|(t, _)| t.as_str()).collect();
         measure(hdc, theme.annotation_font, &full).cx + scale_line(theme)
     };
+    if let Some(hint) = &data.hint {
+        width += theme.column_gap + measure(hdc, theme.annotation_font, hint).cx;
+    }
     if let Some(sentence) = &data.sentence {
         width += theme.column_gap
             + cloud_glyph_width(hdc, theme)

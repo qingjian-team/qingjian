@@ -9,6 +9,7 @@ use crate::dispatch::Router;
 impl Router {
     /// 高亮移动 `delta`，夹在 `[0, 末尾]`，到页边自然换页。
     pub(in crate::dispatch) fn move_highlight(&mut self, delta: isize) {
+        self.dismiss_transpose_hint();
         let count = self.candidate_count();
         if count == 0 {
             self.highlight = 0;
@@ -22,6 +23,7 @@ impl Router {
     /// 整页翻 `step`，高亮落到目标页第一个候选；矩阵展开着时默认一次翻一屏，开启 `grid_page_keys_by_row` 时逐行移动（与 macOS 壳的 `turn_page` 一致）。
     /// 开了「翻页键展开」（`RouterConfig::page_keys_expand`）时单行先展开，高亮移到上 / 下一行，与 `↓` 展开同一套。
     pub(in crate::dispatch) fn page(&mut self, step: isize) {
+        self.dismiss_transpose_hint();
         let moved = if self.grid.is_some() {
             Some(if self.config.grid_page_keys_by_row {
                 self.shift_grid_rows(step)
@@ -71,6 +73,7 @@ impl Router {
 
     /// 矩阵里顶在第一排还往上：高亮回到第一个候选、视口滚回顶部。返回是否动了。
     pub(in crate::dispatch) fn jump_to_first(&mut self) -> bool {
+        self.dismiss_transpose_hint();
         let Some(Composed::Candidates { layout, .. }) = &self.composed else {
             return false;
         };
@@ -124,6 +127,7 @@ impl Router {
 
     /// 矩阵视口里竖着移 `delta` 行；没展开就从当前页展开。返回高亮是否真的动了。
     fn shift_grid_rows(&mut self, delta: isize) -> bool {
+        self.dismiss_transpose_hint();
         let Some(Composed::Candidates { layout, .. }) = &self.composed else {
             return false;
         };
@@ -136,6 +140,7 @@ impl Router {
 
     /// 高亮落到 `index`（`None` 是没动）。返回是否动了。
     fn land(&mut self, index: Option<usize>) -> bool {
+        self.dismiss_transpose_hint();
         let Some(index) = index else {
             return false;
         };

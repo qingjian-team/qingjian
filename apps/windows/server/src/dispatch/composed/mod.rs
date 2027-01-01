@@ -21,6 +21,8 @@ impl Router {
         self.navigated = false;
         self.grid = None;
         self.sentence = None;
+        self.transpose_hint = None;
+        self.transpose_hint_dismissed = false;
         if self.engine.composition().is_empty() {
             self.focus = Focus::default();
             // 清空时也要撤掉 worker 中的待发请求，避免无用请求占掉最短间隔。
@@ -60,7 +62,38 @@ impl Router {
                 Composed::Raw { text, cursor }
             }
         });
+        self.refresh_transpose_hint();
         self.schedule_rescoring();
+    }
+
+    /// 用户主动离开提示（导航、移动光标、换字模式等）：收起并记住，重算也不恢复。
+    pub(super) fn dismiss_transpose_hint(&mut self) {
+        self.transpose_hint = None;
+        self.transpose_hint_dismissed = true;
+    }
+
+    /// 首查、重排、云端词合并和配置刷新都以最终布局为准：候选已经从查询移入布局，不能再用查询判断是否重词。
+    /// 云整句补全与提示并存时提示优先，不因整句已到达而撤掉提示（显示与按键处理各让提示先显示）。
+    pub(super) fn refresh_transpose_hint(&mut self) {
+        self.transpose_hint = None;
+        if self.transpose_hint_dismissed
+            || !self.config.transpose_hint
+            || self.config.accept_transpose_hint.is_none()
+        {
+            return;
+        }
+        if let Some(Composed::Candidates {
+            spelling, layout, ..
+        }) = &self.composed
+        {
+            self.transpose_hint = self.engine.transpose_hint(spelling).filter(|hint| {
+                !layout
+                    .local()
+                    .iter()
+                    .chain(layout.cloud())
+                    .any(|c| c.text == hint.text)
+            });
+        }
     }
 
     pub(super) fn candidate_count(&self) -> usize {

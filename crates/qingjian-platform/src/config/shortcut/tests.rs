@@ -1,4 +1,65 @@
-use super::*;
+use crate::{
+    CommitKey, CommitKeySet, CommitKeys, HighlightKeys, KeyCombo, Modifiers, QuickSelectKeys,
+    ShortcutConfig, SwitchKeys,
+};
+
+#[test]
+fn symbol_panel_defaults_on_windows_and_respects_existing_bindings() {
+    let mut keys: ShortcutConfig = toml::from_str("").unwrap();
+    let default = "ctrl+shift+z".parse::<KeyCombo>().unwrap();
+    assert_eq!(keys.symbol_panel_key(), cfg!(windows).then_some(default));
+    keys.symbol_panel = Some(default);
+    keys.pronounce = Some(default);
+    assert_eq!(keys.symbol_panel_key(), None);
+    keys.pronounce = None;
+    keys.symbol_panel = Some(keys.translate_panel);
+    assert_eq!(keys.symbol_panel_key(), None);
+    for text in ["", "shift+z", "win+.", "ctrl+alt+g"] {
+        let source = format!("symbol_panel = {text:?}");
+        let keys: ShortcutConfig = toml::from_str(&source).unwrap();
+        let saved: ShortcutConfig = toml::from_str(&toml::to_string(&keys).unwrap()).unwrap();
+        assert_eq!(saved.symbol_panel, keys.symbol_panel);
+        assert_eq!(saved.symbol_panel_key().is_some(), text == "ctrl+alt+g");
+    }
+    assert!(toml::from_str::<ShortcutConfig>("symbol_panel = 'z'").is_err());
+}
+
+#[test]
+fn symbol_panel_yields_only_to_an_effective_transpose_hint_key() {
+    let mut keys = ShortcutConfig {
+        symbol_panel: Some(KeyCombo::SYMBOL_PANEL_DEFAULT),
+        ..ShortcutConfig::default()
+    };
+    assert_eq!(
+        keys.symbol_panel_key(),
+        Some(KeyCombo::SYMBOL_PANEL_DEFAULT)
+    );
+    assert_eq!(
+        keys.accept_transpose_hint_key(),
+        Some(KeyCombo::TRANSPOSE_HINT_DEFAULT)
+    );
+
+    // 升级前把换位提示改成了面板的缺省键；手改成同一组自定义键时也只保留换位提示。
+    for combo in [
+        KeyCombo::SYMBOL_PANEL_DEFAULT,
+        KeyCombo::TRANSPOSE_HINT_DEFAULT,
+        "ctrl+shift+k".parse().unwrap(),
+    ] {
+        keys.symbol_panel = Some(combo);
+        keys.accept_transpose_hint = Some(combo);
+        assert_eq!(keys.accept_transpose_hint_key(), Some(combo));
+        assert_eq!(keys.symbol_panel_key(), None);
+        keys.accept_transpose_hint = None;
+        assert_eq!(keys.symbol_panel_key(), Some(combo));
+    }
+
+    // 带 Alt 的组合不能采用换位提示，不应因此占住空闲键。
+    let alt: KeyCombo = "ctrl+alt+g".parse().unwrap();
+    keys.symbol_panel = Some(alt);
+    keys.accept_transpose_hint = Some(alt);
+    assert_eq!(keys.accept_transpose_hint_key(), None);
+    assert_eq!(keys.symbol_panel_key(), Some(alt));
+}
 
 #[test]
 fn enter_translation_defaults_off_and_round_trips() {
@@ -83,6 +144,22 @@ fn next_word_shortcut_defaults_to_ctrl_v_and_can_be_disabled() {
     assert!(!off.syllable_jump);
     let restored: ShortcutConfig = toml::from_str(&toml::to_string(&off).unwrap()).unwrap();
     assert!(!restored.syllable_jump);
+}
+
+#[test]
+fn transpose_hint_shortcut_defaults_to_ctrl_shift_j_and_can_be_disabled() {
+    let default: ShortcutConfig = toml::from_str("").unwrap();
+    assert_eq!(
+        default.accept_transpose_hint,
+        Some(KeyCombo::TRANSPOSE_HINT_DEFAULT)
+    );
+    for text in ["", "ctrl+shift+j", "ctrl+shift+k", "ctrl+."] {
+        let config: ShortcutConfig =
+            toml::from_str(&format!("accept_transpose_hint = {text:?}")).unwrap();
+        let restored: ShortcutConfig = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(restored.accept_transpose_hint, config.accept_transpose_hint);
+        assert_eq!(config.accept_transpose_hint.is_none(), text.is_empty());
+    }
 }
 
 #[test]

@@ -53,6 +53,10 @@ pub struct ShortcutConfig {
     /// 没在打字时打开符号面板的翻译组（缺省 Ctrl+Alt+Y，macOS 是 ⌃⌥Y；需要云服务开着）。
     pub translate_panel: KeyCombo,
 
+    /// Windows：空闲时打开普通符号面板，空串关闭。
+    #[serde(with = "super::optional_key_combo")]
+    pub symbol_panel: Option<KeyCombo>,
+
     /// 组句中按这个键，朗读当前高亮的候选；缺省不绑定，要在设置里或配置里显式指定才生效，空串关闭。
     #[serde(with = "super::optional_key_combo")]
     pub pronounce: Option<KeyCombo>,
@@ -86,6 +90,11 @@ pub struct ShortcutConfig {
     /// 组句中按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）将光标跳到对应首字母的音节前（macOS、Windows 用）。
     /// 缺省开；已启用的显式组合键（单字模式、按词跳、Emacs 候选键等）优先；未匹配到音节时交还应用。
     pub syllable_jump: bool,
+
+    /// 组句中出现相邻键换位纠错提示时采用纠错候选的键（Windows 用）。
+    /// 空串禁用；只认无 Alt / Win 的 Ctrl（可带 Shift）加字母、数字或句号。
+    #[serde(with = "super::optional_key_combo")]
+    pub accept_transpose_hint: Option<KeyCombo>,
 
     /// 以词定字（Windows、Linux 用）：组句中按下取高亮候选的第一个字，带 Shift 取最后一个字。
     /// 缺省关（空串）：这是要额外记的组合键，不给用户硬塞。不能与翻页键撞。
@@ -142,6 +151,7 @@ impl Default for ShortcutConfig {
             translate_selection,
             predict: KeyCombo::PREDICT_DEFAULT,
             translate_panel: KeyCombo::TRANSLATE_PANEL_DEFAULT,
+            symbol_panel: cfg!(windows).then_some(KeyCombo::SYMBOL_PANEL_DEFAULT),
             pronounce: None,
             clipboard: KeyCombo::CLIPBOARD_DEFAULT,
             toggle_traditional: None,
@@ -150,6 +160,7 @@ impl Default for ShortcutConfig {
             delete_syllable: None,
             cancel_composition: None,
             syllable_jump: true,
+            accept_transpose_hint: Some(KeyCombo::TRANSPOSE_HINT_DEFAULT),
             pick_char: None,
             commit_candidate: CommitKeySet::single(CommitKey::SPACE),
             commit_raw: CommitKeySet::single(CommitKey::ENTER),

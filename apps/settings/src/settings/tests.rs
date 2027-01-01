@@ -258,3 +258,42 @@ fn words_subpages_support_history_and_search() {
 
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+/// 快捷键页的「恢复默认」把纠错提示的采用键恢复成 Ctrl+Shift+J，但不改输入页的总开关。
+#[test]
+fn reset_shortcuts_restores_transpose_hint_key_but_not_master_switch() {
+    use crate::message::Message;
+    use crate::support::Feature;
+    use bamboo_slip::App;
+    use qingjian_platform::KeyCombo;
+
+    let path = temp_config("transpose-reset", "");
+    let mut settings = Settings::load(path.clone());
+    settings.update(Message::set("general", "transpose_hint", true));
+    settings.update(Message::set(
+        "shortcut",
+        "accept_transpose_hint",
+        "ctrl+shift+k",
+    ));
+    settings.update(Message::ResetShortcuts);
+    let saved = Config::load(&path).unwrap();
+    assert!(
+        saved.general.transpose_hint,
+        "总开关由输入页负责，不随快捷键重置"
+    );
+    if Feature::TransposeHint.here() {
+        assert_eq!(
+            saved.shortcut.accept_transpose_hint,
+            Some(KeyCombo::TRANSPOSE_HINT_DEFAULT)
+        );
+    } else {
+        assert_eq!(
+            saved.shortcut.accept_transpose_hint,
+            Some(KeyCombo {
+                modifiers: qingjian_platform::Modifiers::SHIFT_CONTROL,
+                key: 'k',
+            })
+        );
+    }
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}

@@ -133,12 +133,12 @@ fn highlighted_annotation_size(hdc: HDC, theme: &Theme, view: &View) -> Option<(
     Some((width, height))
 }
 
-/// 顶行的底线位置与高度：拼音与右侧整句补全字号可以不同，两者对齐底线。
+/// 顶行的底线位置与高度：拼音与右侧提示的字号可以不同，两者对齐底线。
 fn top_line_metrics(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     let preedit = (!view.preedit.is_empty()).then_some(theme.preedit_font);
-    let sentence = view.sentence.is_some().then_some(theme.small_font);
+    let hint = view.right_hint().is_some().then_some(theme.small_font);
     let (mut above, mut below) = (0, 0);
-    for font in [preedit, sentence].into_iter().flatten() {
+    for font in [preedit, hint].into_iter().flatten() {
         let up = ascent(hdc, font);
         above = above.max(up);
         below = below.max(line_height(hdc, font) - up);
@@ -147,21 +147,23 @@ fn top_line_metrics(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
 }
 
 fn top_line_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
-    if view.preedit.is_empty() && view.sentence.is_none() {
+    let hint = view.right_hint();
+    if view.preedit.is_empty() && hint.is_none() {
         return (0, 0);
     }
     let (_, height) = top_line_metrics(hdc, theme, view);
-    // 没有拼音行时那段宽度为 0，但整句补全前面的间隔照旧。
+    // 没有拼音行时那段宽度为 0，但右侧提示前面的间隔照旧。
     let mut width = if view.preedit.is_empty() {
         0
     } else {
         let full: String = view.preedit.iter().map(|(text, _)| text.as_str()).collect();
         measure(hdc, theme.preedit_font, &full).cx + scale_line(theme)
     };
-    if let Some(sentence) = &view.sentence {
-        width += theme.column_gap
-            + cloud_glyph_width(hdc, theme)
-            + measure(hdc, theme.small_font, sentence).cx;
+    if let Some((text, cloud)) = hint {
+        width += theme.column_gap + measure(hdc, theme.small_font, text).cx;
+        if cloud {
+            width += cloud_glyph_width(hdc, theme);
+        }
     }
     (width, height + theme.row_padding * 2)
 }
@@ -177,9 +179,10 @@ fn notice_line_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
     )
 }
 
-/// 顶部拼音行：各段按样式画、自己画光标、右侧整句补全。返回占用高度。
+/// 顶部拼音行：各段按样式画、自己画光标、右侧画整句补全或错位提示。返回占用高度。
 fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
-    if view.preedit.is_empty() && view.sentence.is_none() {
+    let hint = view.right_hint();
+    if view.preedit.is_empty() && hint.is_none() {
         return 0;
     }
     let (baseline, line) = top_line_metrics(hdc, theme, view);
@@ -236,26 +239,21 @@ fn draw_top_line(hdc: HDC, theme: &Theme, view: &View, y: i32) -> i32 {
             theme.text_color,
         );
     }
-    if let Some(sentence) = &view.sentence {
+    if let Some((text, cloud)) = hint {
         let top = y + theme.row_padding + baseline - ascent(hdc, theme.small_font);
-        let sentence_x = x + theme.column_gap;
-        let cloud = cloud_glyph_width(hdc, theme);
-        draw_text(
-            hdc,
-            theme.small_font,
-            theme.cloud_color,
-            sentence_x,
-            top,
-            CLOUD_GLYPH,
-        );
-        draw_text(
-            hdc,
-            theme.small_font,
-            theme.gloss_color,
-            sentence_x + cloud,
-            top,
-            sentence,
-        );
+        let mut hint_x = x + theme.column_gap;
+        if cloud {
+            draw_text(
+                hdc,
+                theme.small_font,
+                theme.cloud_color,
+                hint_x,
+                top,
+                CLOUD_GLYPH,
+            );
+            hint_x += cloud_glyph_width(hdc, theme);
+        }
+        draw_text(hdc, theme.small_font, theme.gloss_color, hint_x, top, text);
     }
     line + theme.row_padding * 2
 }

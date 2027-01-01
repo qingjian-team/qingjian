@@ -43,6 +43,24 @@ impl KeyCombo {
         key: 'f',
     };
 
+    /// 采用相邻键换位纠错提示的快捷键（Windows，见 `[shortcut] accept_transpose_hint`）。
+    pub const TRANSPOSE_HINT_DEFAULT: Self = Self {
+        modifiers: Modifiers::SHIFT_CONTROL,
+        key: 'j',
+    };
+
+    /// 空闲时打开符号面板的快捷键（Windows，见 `[shortcut] symbol_panel`）。
+    pub const SYMBOL_PANEL_DEFAULT: Self = Self {
+        modifiers: Modifiers::SHIFT_CONTROL,
+        key: 'z',
+    };
+
+    /// 空闲态不占用 Shift 大写输入或 Windows 系统组合键。
+    pub fn can_open_symbol_panel(self) -> bool {
+        let m = self.modifiers;
+        !m.command && (m.control || m.option) && self.key.is_ascii_alphanumeric()
+    }
+
     /// Windows 是 Ctrl + Alt + V；macOS 是 ⌘⇧V，剪贴板工具常用这个，⌃⌥ 在 mac 上不顺手。
     #[cfg(not(target_os = "macos"))]
     pub const CLIPBOARD_DEFAULT: Self = Self {
@@ -176,6 +194,10 @@ mod tests {
     fn parses_and_labels() {
         let combo: KeyCombo = "control+option+t".parse().unwrap();
         assert_eq!(combo, KeyCombo::TRANSLATE_DEFAULT);
+        assert_eq!(
+            "ctrl+shift+j".parse::<KeyCombo>().unwrap(),
+            KeyCombo::TRANSPOSE_HINT_DEFAULT
+        );
         assert_eq!(combo.label(), "⌃⌥T");
         assert_eq!(combo.key_string(), "control+option+t");
         assert!("t".parse::<KeyCombo>().is_err());

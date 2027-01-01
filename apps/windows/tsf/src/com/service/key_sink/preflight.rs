@@ -1,16 +1,17 @@
-//! 没在组句的数字 / 标点：在 `OnTestKeyDown` 里先问 Server，不转换的真正还给应用。
+//! 组句外的数字、标点和上屏后的直通键：在 `OnTestKeyDown` 里先问 Server，不转换的真正还给应用。
 //!
 //! 还给应用而不是替它插入，是因为有的输入框只认按键：
 //! - 未设 `KEYBOARD_DISABLED` 的 `IS_NUMERIC_PASSWORD`（绿联等）里 `InsertTextAtSelection` 光标不前进，数字会倒序；
 //! - Tk 把输入法上屏字符的编码当虚拟键码用：`.` 是 `VK_DELETE`、`-` 是 `VK_INSERT`、`'` 是 `VK_RIGHT`。
 
-use qingjian_platform::protocol::KeyEvent;
+use qingjian_platform::protocol::{CaretEdit, KeyEvent};
 use windows::Win32::Foundation::LPARAM;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DELETE, VK_TAB};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_DELETE, VK_TAB};
 use windows::Win32::UI::TextServices::ITfContext;
 use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 use windows::core::Ref;
 
+use super::should_preflight_passthrough;
 use crate::com::key::event::is_nav;
 use crate::com::log::log;
 use crate::com::service::TextService_Impl;
@@ -22,6 +23,64 @@ impl TextService_Impl {
         if self.last_passthrough_key.get() != Some(message_stamp(vk, lparam)) {
             self.pending_preflight.borrow_mut().take();
         }
+    }
+
+    /// 组句外紧随上屏的空格 / 回车 / 退格 / Shift 大写：在 Test 阶段先通知 Server 同步上文，
+    /// Server 回纯 Passthrough 时不吃键，应用仍收原生按键（不破坏 WinForms / 记事本 / 终端手感）；
+    /// Server 若因自动空格补出了 `" C"`，缓存结果并在 `OnKeyDown` 写入。
+    pub(super) fn preflight_passthrough(
+        &self,
+        pic: &Ref<ITfContext>,
+        event: KeyEvent,
+        lparam: LPARAM,
+    ) -> Option<bool> {
+        if self.shared.composing()
+            || self.shared.translating()
+            || !self.shared.has_recent_commits()
+            || self.would_eat(&event)
+            || !(should_preflight_passthrough(&event)
+                || self.shared.after_digit() && moves_caret(&event))
+        {
+            return None;
+        }
+        if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {
+            return Some(false);
+        }
+        let stamp = message_stamp(event.virtual_key, lparam);
+        if self.last_passthrough_key.get() == Some(stamp) {
+            return Some(false);
+        }
+        self.pending_preflight.borrow_mut().take();
+        if !self.ensure_connected() {
+            return Some(false);
+        }
+        let Some(next) = self.query_key(pic, event) else {
+            return Some(false);
+        };
+        self.last_passthrough_key.set(Some(stamp));
+        if event.virtual_key == VK_BACK.0 as u32 {
+            self.shared.note_passthrough_backspace();
+        } else {
+            self.shared.clear_recent_commits();
+        }
+        if let Next::Document {
+            consumed: false,
+            commit: None,
+            preedit,
+            caret: Some(CaretEdit::DeletePair { opener, closer }),
+        } = &next
+            && preedit.is_empty()
+        {
+            self.shared.set_emptied_backspace(false);
+            self.handle_pair_backspace(pic, *opener, *closer);
+            return Some(false);
+        }
+        if passthrough_native(&next) {
+            self.shared.set_emptied_backspace(false);
+            return Some(false);
+        }
+        *self.pending_preflight.borrow_mut() = Some(next);
+        Some(true)
     }
 
     /// 没在组句的数字 / 标点：在 Test 里先问 Server。

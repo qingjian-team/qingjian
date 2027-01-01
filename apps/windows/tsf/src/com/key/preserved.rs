@@ -22,6 +22,9 @@ pub(crate) const GUID_TRANSLATE: GUID = GUID::from_u128(0x5c0a7b12_3d4e_4f60_8a9
 pub(crate) const GUID_TRANSLATE_PANEL: GUID =
     GUID::from_u128(0x8d3f2a64_71c5_4b9e_a0d2_6e4b1c9f3a85);
 
+/// 空闲时打开普通符号面板，与直达翻译组分开。
+pub(crate) const GUID_SYMBOL_PANEL: GUID = GUID::from_u128(0x73bc491a_2dfe_48b3_a981_c73ce89591b0);
+
 pub(crate) const GUID_PREDICT: GUID = GUID::from_u128(0xe7c13625_b92a_48f0_9e64_673c0a581bd2);
 
 /// 组句中朗读高亮候选的保留键标识。带 Alt 的组合不经普通击键 sink。
@@ -46,6 +49,10 @@ pub(crate) const GUID_NEXT_WORD: GUID = GUID::from_u128(0x3a74c910_6d2b_4f81_9c5
 /// 系统自带的记事本这类宿主在没组句时不把 `VK_BACK` 送到 `OnTestKeyDown`，靠瞬态保留键在放行退格前顺带删掉补上的右半边。
 pub(crate) const GUID_PAIR_BACKSPACE: GUID =
     GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d203);
+
+/// 组句中采用相邻错位纠错提示的动态保留键标识（只在组句且帧带提示时登记，退出组句 / 私密 / 失焦立即撤掉）。
+pub(crate) const GUID_TRANSPOSE_HINT: GUID =
+    GUID::from_u128(0x3a74c910_6d2b_4f81_9c52_8e14b7a3d204);
 
 /// 组句中按音节首字母跳光标的 26 个动态保留键基址（`+ 0` = `'a'` .. `+ 25` = `'z'`）。
 const SYLLABLE_JUMP_GUID_BASE: u128 = 0x74d1_9b30_4e6a_4c82_9f10_52a8_6c3e_0100;
@@ -161,7 +168,15 @@ pub(crate) fn register(
 
 pub(crate) fn unregister(keystroke: &ITfKeystrokeMgr, guid: &GUID, combo: KeyCombo) {
     let key = preserved_key(combo);
-    let _ = unsafe { keystroke.UnpreserveKey(guid, &key) };
+    let result = unsafe { keystroke.UnpreserveKey(guid, &key) };
+    if *guid == GUID_SYMBOL_PANEL {
+        match result {
+            Ok(()) => log("symbol panel preserved key removed"),
+            Err(error) => log(&format!(
+                "symbol panel preserved key removal failed: {error}"
+            )),
+        }
+    }
 }
 
 /// 保留键命中时喂给 Server 的按键：Router 按字符 + 物理修饰键与配置比对。
@@ -227,6 +242,21 @@ mod tests {
     use super::{ctrl_letter_combo, preserved_key, syllable_jump_guid, syllable_jump_letter};
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_OEM_PERIOD;
     use windows::Win32::UI::TextServices::{TF_MOD_CONTROL, TF_MOD_SHIFT};
+
+    #[test]
+    fn symbol_panel_key_maps_to_ctrl_shift_z_and_round_trips() {
+        let combo = qingjian_platform::KeyCombo::SYMBOL_PANEL_DEFAULT;
+        let key = preserved_key(combo);
+        assert_eq!(key.uVKey, u32::from(b'Z'));
+        assert_eq!(key.uModifiers, TF_MOD_CONTROL | TF_MOD_SHIFT);
+        assert_ne!(super::GUID_SYMBOL_PANEL, super::GUID_TRANSLATE_PANEL);
+        assert_eq!(syllable_jump_letter(super::GUID_SYMBOL_PANEL), None);
+        for english in [false, true] {
+            let event = super::key_event(combo, english);
+            assert!(combo.matches(&event));
+            assert_eq!(event.modifiers.english_mode, english);
+        }
+    }
 
     #[test]
     fn punctuation_combo_uses_period_virtual_key_instead_of_delete() {

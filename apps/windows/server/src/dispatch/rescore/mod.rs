@@ -9,6 +9,9 @@ mod loader;
 mod models;
 mod state;
 
+#[cfg(test)]
+mod tests;
+
 use std::time::Duration;
 
 use qingjian_core::CandidateLayout;
@@ -240,6 +243,7 @@ impl Router {
         *layout = rebuilt;
         (*preedit, *cursor, *typed_keys) = marked_parts(&query);
         **spelling = query;
+        self.refresh_transpose_hint();
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
         // 这次查询又记下了一批要算的（字分布回来后整句变了，新的一页还要选词打分；或者前文在结果回来之前换过）：

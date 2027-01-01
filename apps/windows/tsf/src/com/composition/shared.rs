@@ -7,6 +7,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
 use windows::core::Interface;
 
+use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{Frame, ScreenRect};
 
 use crate::com::candidate_list::CandidateList;
@@ -99,6 +100,9 @@ pub(crate) struct Shared {
     /// 当前组句中可被 `Ctrl + 字母` 命中的音节首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
     syllable_jump_mask: Cell<u32>,
 
+    /// 最近一帧下发的相邻错位纠错提示键；只有提示存在时才登记为组句期保留键。
+    transpose_hint_key: Cell<Option<KeyCombo>>,
+
     /// 「翻译选中文字」评审进行中：所有键交给 Server 定接受 / 取消，轮询定时器照常拉云端译文。
     translating: Cell<bool>,
 
@@ -172,6 +176,7 @@ impl Shared {
             context_readable: Cell::new(false),
             text_box: Cell::new(false),
             syllable_jump_mask: Cell::new(0),
+            transpose_hint_key: Cell::new(None),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
             recent_commit_chars: Cell::new(0),
@@ -202,7 +207,9 @@ impl Shared {
     }
 
     pub(crate) fn set_foreground(&self, value: bool) {
-        self.foreground.set(value);
+        if self.foreground.replace(value) != value {
+            crate::com::service::on_composing_keys_changed();
+        }
     }
 
     pub(crate) fn last_context(&self) -> Option<ITfContext> {
@@ -230,7 +237,10 @@ impl Shared {
     }
 
     pub(crate) fn set_private(&self, value: bool) {
-        self.private.set(value);
+        if self.private.replace(value) != value {
+            // 私密输入框里不收纠错提示键，切进去就解绑。
+            crate::com::service::on_composing_keys_changed();
+        }
     }
 
     pub(crate) fn take_server_stale(&self) -> bool {
@@ -269,6 +279,7 @@ impl Shared {
         if !value {
             self.text_box.set(false);
             self.syllable_jump_mask.set(0);
+            self.transpose_hint_key.set(None);
             self.context_reported.set(false);
             self.anchor.set(None);
             self.hide_remote_candidates();
@@ -327,15 +338,24 @@ impl Shared {
 
     /// 按 Server 回的帧记下在不在组句、面板是不是停在翻译框，并留下最近一帧给进程内候选窗重画。
     pub(crate) fn follow_frame(&self, frame: &Frame) {
-        self.set_last_frame(frame);
         self.syllable_jump_mask.set(frame.syllable_jump_mask);
         self.set_composing(!frame.is_empty());
         self.text_box.set(frame.panel_text_box);
+        self.set_last_frame(frame);
         crate::com::service::on_composing_keys_changed();
     }
 
     pub(crate) fn syllable_jump_mask(&self) -> u32 {
         self.syllable_jump_mask.get()
+    }
+
+    /// 最近一帧的相邻错位纠错提示键；没带提示时为 `None`，TSF 不登记也不收这个键。
+    pub(crate) fn transpose_hint_key(&self) -> Option<KeyCombo> {
+        if self.foreground() && !self.is_private() {
+            self.transpose_hint_key.get()
+        } else {
+            None
+        }
     }
 
     /// Server 下发了新的画法（字号 / 字重 / 倒排 / 主题配色）：登记下来，进程内候选窗按新值重建并按最近一帧重画。
@@ -353,6 +373,10 @@ impl Shared {
     /// 最近一帧：轮询送来新帧时进程内候选窗按它原地重画。
     pub(crate) fn set_last_frame(&self, frame: &Frame) {
         *self.last_frame.borrow_mut() = frame.clone();
+        let key = frame.visible_transpose_hint().map(|hint| hint.key);
+        if self.transpose_hint_key.replace(key) != key {
+            crate::com::service::on_composing_keys_changed();
+        }
     }
 
     /// 这一段落在系统界面宿主里：候选窗改由本进程画，不把光标位置报给 Server（它那扇会被盖住）。
@@ -533,6 +557,7 @@ impl Shared {
         self.composing.set(false);
         self.text_box.set(false);
         self.syllable_jump_mask.set(0);
+        self.transpose_hint_key.set(None);
         self.context_reported.set(false);
         self.translating.set(false);
         // 失焦 / 断线 / 应用终止组句：这段的位置与补报都已无意义。
@@ -606,9 +631,14 @@ fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts};
+    use qingjian_platform::KeyCombo;
+    use qingjian_platform::protocol::{Frame, PreeditKind, PreeditSegment, TransposeHint};
+
+    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts, Shared};
 
     #[test]
     fn recent_injected_lefts_consume_in_order_and_expire() {
@@ -622,5 +652,46 @@ mod tests {
 
         recent.record(1, start);
         assert!(!recent.take(start + RECENT_INJECTED_LEFT_TTL + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn transpose_hint_key_follows_visibility_focus_and_private_state() {
+        let shared = Shared::new(Rc::new(RefCell::new(None)));
+        let key: KeyCombo = "control+shift+j".parse().unwrap();
+        let mut frame = Frame {
+            preedit: vec![PreeditSegment {
+                text: "ni'hao".to_owned(),
+                kind: PreeditKind::Typed,
+            }],
+            transpose_hint: Some(TransposeHint {
+                label: "⇧⇧ 改用「你好」".to_owned(),
+                key,
+            }),
+            ..Frame::default()
+        };
+        shared.set_foreground(true);
+        shared.follow_frame(&frame);
+        assert_eq!(shared.transpose_hint_key(), Some(key));
+
+        shared.set_private(true);
+        assert_eq!(shared.transpose_hint_key(), None);
+        shared.set_private(false);
+        assert_eq!(shared.transpose_hint_key(), Some(key));
+
+        shared.set_foreground(false);
+        assert_eq!(shared.transpose_hint_key(), None);
+        shared.set_foreground(true);
+        assert_eq!(shared.transpose_hint_key(), Some(key));
+
+        // 换位提示优先于整句补全：整句到达时仍登记提示键，提示撤销后不再登记。
+        frame.sentence = Some("你好".to_owned());
+        shared.follow_frame(&frame);
+        assert_eq!(shared.transpose_hint_key(), Some(key));
+        frame.transpose_hint = None;
+        shared.follow_frame(&frame);
+        assert_eq!(shared.transpose_hint_key(), None);
+
+        shared.set_composing(false);
+        assert_eq!(shared.transpose_hint_key(), None);
     }
 }

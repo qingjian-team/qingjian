@@ -29,6 +29,50 @@ fn with_modifiers(vk: u32, character: char, modifiers: KeyModifiers) -> KeyEvent
 }
 
 #[test]
+fn ordinary_panel_shortcut_after_backspace_uses_the_active_binding_only() {
+    use crate::com::service::TextService;
+    use qingjian_platform::protocol::{Frame, InputSettings};
+    use windows::core::ComObject;
+
+    let service: ComObject<TextService> = TextService::new().into();
+    let combo = KeyCombo::SYMBOL_PANEL_DEFAULT;
+    let mut event = KeyEvent::new(combo.virtual_key(), None, combo.modifiers.into());
+    let bind = |symbol_panel| {
+        *service.input_settings.borrow_mut() = Some(InputSettings {
+            symbol_panel,
+            ..InputSettings::default()
+        });
+    };
+    assert!(!service.would_eat(&event));
+    bind(Some(combo));
+    for english in [false, true] {
+        service.mode_state.set_english(english);
+        event.modifiers.english_mode = english;
+        service.shared.set_composing(true);
+        assert!(!service.would_eat(&event));
+        service.shared.follow_frame(&Frame::default());
+        service.shared.set_emptied_backspace(true);
+        assert!(service.would_eat(&event));
+        service.shared.follow_frame(&Frame {
+            symbol_panel: true,
+            ..Frame::default()
+        });
+        assert!(!service.would_eat(&event));
+        service.shared.follow_frame(&Frame::default());
+    }
+    event.modifiers.shift = false;
+    assert!(!service.would_eat(&event));
+    event.modifiers.shift = true;
+    let custom: KeyCombo = "ctrl+alt+g".parse().unwrap();
+    bind(Some(custom));
+    assert!(!service.would_eat(&event));
+    let remapped = KeyEvent::new(custom.virtual_key(), None, custom.modifiers.into());
+    assert!(service.would_eat(&remapped));
+    bind(None);
+    assert!(!service.would_eat(&remapped));
+}
+
+#[test]
 fn shifted_letters_without_composition_go_to_the_app() {
     // 中文模式、没在组句：Shift 敲的大写缺省**归应用**（原样打出来）
     let shifted = KeyModifiers {

@@ -5,12 +5,37 @@ use qingjian_core::{
     Candidate, CandidateKind, CandidateList, Cell, Engine, Grid, Query, differs_from_lead,
 };
 use qingjian_platform::PreeditMode;
-use qingjian_platform::protocol::{Frame, PROTOCOL_VERSION, PreeditKind, PreeditSegment};
+use qingjian_platform::protocol::{
+    Frame, PROTOCOL_VERSION, PreeditKind, PreeditSegment, TransposeHint,
+};
 
 use super::{Composed, marked_parts};
 use crate::dispatch::Router;
 
 impl Router {
+    /// 随帧下发的换位提示：已格式化为「词 · 实际按键」；与云整句补全并存时提示优先。
+    fn transpose_hint_payload(&self) -> Option<TransposeHint> {
+        if !self.config.transpose_hint {
+            return None;
+        }
+        let hint = self.transpose_hint.as_ref()?;
+        let key = self.config.accept_transpose_hint?;
+        // 与 Windows 设置程序一致写键名；`KeyCombo::label` 是 macOS 的符号写法。
+        let modifiers = if key.modifiers.shift {
+            "Ctrl + Shift"
+        } else {
+            "Ctrl"
+        };
+        Some(TransposeHint {
+            label: format!(
+                "{} · {modifiers} + {}",
+                hint.text,
+                key.key.to_ascii_uppercase()
+            ),
+            key,
+        })
+    }
+
     /// 按当前状态生成一帧：翻译评审优先；没在组句给空帧；否则给高亮所在的那一页。
     /// 焦点会话的 DLL 比 Server 老时按老协议降级（见 [`Self::downgrade_for_old_dll`]）。
     pub(in crate::dispatch) fn current_frame(&self) -> Frame {
@@ -131,6 +156,7 @@ impl Router {
                 translation_pos: false,
                 english_reading_ipa: false,
                 sentence: None,
+                transpose_hint: None,
                 notice: None,
                 symbol_panel: false,
                 panel_text_box: false,
@@ -157,6 +183,7 @@ impl Router {
                 translation_pos: self.config.translation_pos,
                 english_reading_ipa: self.config.show_english_pronunciation,
                 sentence: None,
+                transpose_hint: None,
                 notice: self
                     .notice
                     .clone()
@@ -235,6 +262,13 @@ impl Router {
                 };
                 let mut candidates = CandidateList { items };
                 self.engine.annotate(&mut candidates);
+                let transpose_hint = self.transpose_hint_payload();
+                // 换位提示优先：提示显示时整句补全暂不画，也不让 Tab 接受看不见的内容。
+                let sentence = if transpose_hint.is_some() {
+                    None
+                } else {
+                    self.sentence.clone()
+                };
                 Frame {
                     preedit,
                     preedit_mode: self.config.preedit,
@@ -260,7 +294,8 @@ impl Router {
                     aux_code_show: self.engine.shows_candidate_code(),
                     translation_pos: self.config.translation_pos,
                     english_reading_ipa: self.config.show_english_pronunciation,
-                    sentence: self.sentence.clone(),
+                    sentence,
+                    transpose_hint,
                     notice: self
                         .notice
                         .clone()

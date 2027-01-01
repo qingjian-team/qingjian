@@ -41,6 +41,8 @@ impl Router {
             })
             && self.engine.toggle_single_chars()
         {
+            // 单字模式改变整串的读法，原先整词换位的提示不再适用。
+            self.dismiss_transpose_hint();
             return Effect::Changed(None);
         }
         if self.composing()
@@ -84,6 +86,15 @@ impl Router {
                 return Effect::Changed(None);
             };
             return Effect::Changed(Some(self.engine.commit(&single)));
+        }
+        // 只有换位提示仍在屏幕上时，专用组合键才采用提示词；整段输入消耗后按普通中文候选学习。
+        // 与云整句补全并存时提示优先，整句不阻止专用键；有效键已让开既有快捷键，Tab / 空格 / 回车逻辑不受影响。
+        if self.composing()
+            && let Some(combo) = self.config.accept_transpose_hint
+            && combo.matches(event)
+            && let Some(hint) = self.transpose_hint.take()
+        {
+            return Effect::Changed(Some(self.engine.commit_transpose_hint(&hint)));
         }
         if let Some(effect) = self.apply_commit_key(event) {
             return effect;
@@ -135,6 +146,7 @@ impl Router {
             match event.virtual_key {
                 codes::BACK => {
                     return if self.engine.delete_syllable_backward() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -142,6 +154,7 @@ impl Router {
                 }
                 codes::LEFT => {
                     return if self.engine.move_cursor_syllable_left() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -149,6 +162,7 @@ impl Router {
                 }
                 codes::RIGHT => {
                     return if self.engine.move_cursor_syllable_right() {
+                        self.dismiss_transpose_hint();
                         Effect::Changed(None)
                     } else {
                         Effect::Navigated
@@ -166,6 +180,7 @@ impl Router {
         {
             let letter = (b'a' + (event.virtual_key - 0x41) as u8) as char;
             return if self.engine.move_cursor_to_syllable(letter) {
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             } else {
                 Effect::Passthrough
@@ -351,10 +366,14 @@ impl Router {
             codes::TAB if self.engine.english_mode() => {
                 Effect::Changed(Some(self.commit_highlighted()))
             }
-            // 中文模式 Tab：有整句补全就接受，否则下一页。
+            // 中文模式 Tab：换位提示优先，提示在屏幕上时照常翻页并收起提示，不接受看不见的整句；
+            // 没有提示时，有整句补全就接受，否则下一页。
             codes::TAB => match self.sentence.take() {
-                Some(sentence) => Effect::Changed(Some(self.engine.accept_prediction(&sentence))),
-                None => {
+                Some(sentence) if self.transpose_hint.is_none() => {
+                    Effect::Changed(Some(self.engine.accept_prediction(&sentence)))
+                }
+                sentence => {
+                    self.sentence = sentence;
                     self.page(1);
                     Effect::Navigated
                 }
@@ -362,6 +381,7 @@ impl Router {
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
             // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
             codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
+                self.dismiss_transpose_hint();
                 Effect::Navigated
             }
             codes::DOWN => {
@@ -381,6 +401,7 @@ impl Router {
                     && (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
                     && self.open_panel_from_key() =>
             {
+                self.dismiss_transpose_hint();
                 Effect::Navigated
             }
             codes::UP if self.config.two_area_arrows() => self.two_area_key(Arrow::Up),
@@ -409,10 +430,12 @@ impl Router {
             codes::RIGHT => self.horizontal_key(1),
             codes::HOME => {
                 self.engine.move_cursor_home();
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             }
             codes::END => {
                 self.engine.move_cursor_end();
+                self.dismiss_transpose_hint();
                 Effect::Changed(None)
             }
             _ => Effect::Passthrough,

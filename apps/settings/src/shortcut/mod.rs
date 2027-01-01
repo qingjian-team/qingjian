@@ -18,6 +18,8 @@ pub enum Shortcut {
     Pronounce,
     /// 没在打字时打开符号面板的翻译组。
     TranslatePanel,
+    /// 青简空闲时打开普通符号面板。
+    SymbolPanel,
     /// 呼出剪贴板面板（全局快捷键）。
     Clipboard,
     /// 辅码触发键（单个符号，不带修饰键）。
@@ -38,6 +40,8 @@ pub enum Shortcut {
     SingleChars,
     /// 组句时按词跳（只在组句时拿走）。
     NextWord,
+    /// 组句中出现相邻键换位纠错提示时，按它上屏纠错候选（Windows）。
+    AcceptTransposeHint,
     /// 组句时以词定字：按一下取高亮候选的第一个字，带 Shift 取最后一个字。
     PickChar,
 
@@ -50,13 +54,14 @@ pub enum Shortcut {
 
 impl Shortcut {
     #[cfg(test)]
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Translation,
         Self::TranslationSecond,
         Self::TranslateSelection,
         Self::Predict,
         Self::Pronounce,
         Self::TranslatePanel,
+        Self::SymbolPanel,
         Self::Clipboard,
         Self::AuxCodeKey,
         Self::AuxCodeGatherKey,
@@ -67,6 +72,7 @@ impl Shortcut {
         Self::Separator,
         Self::SingleChars,
         Self::NextWord,
+        Self::AcceptTransposeHint,
         Self::PickChar,
         Self::DeleteSyllable,
         Self::CancelComposition,
@@ -80,6 +86,7 @@ impl Shortcut {
             Self::Predict => tr("shortcut.predict"),
             Self::Pronounce => tr("shortcut.pronounce"),
             Self::TranslatePanel => tr("shortcut.translate_panel"),
+            Self::SymbolPanel => tr("shortcut.symbol_panel"),
             Self::Clipboard => tr("shortcut.clipboard"),
             Self::AuxCodeKey => tr("shortcut.aux_code_key"),
             Self::AuxCodeGatherKey => tr("shortcut.aux_code_gather_key"),
@@ -90,6 +97,7 @@ impl Shortcut {
             Self::Separator => tr("shortcut.separator"),
             Self::SingleChars => tr("shortcut.single_chars"),
             Self::NextWord => tr("shortcut.next_word"),
+            Self::AcceptTransposeHint => tr("shortcut.accept_transpose_hint"),
             Self::PickChar => tr("shortcut.pick_char"),
             Self::DeleteSyllable => tr("shortcut.delete_syllable"),
             Self::CancelComposition => tr("shortcut.cancel_composition"),
@@ -105,6 +113,7 @@ impl Shortcut {
             Self::Predict => ("shortcut", "predict"),
             Self::Pronounce => ("shortcut", "pronounce"),
             Self::TranslatePanel => ("shortcut", "translate_panel"),
+            Self::SymbolPanel => ("shortcut", "symbol_panel"),
             Self::Clipboard => ("shortcut", "clipboard"),
             Self::AuxCodeKey => ("general", "aux_code_key"),
             Self::AuxCodeGatherKey => ("general", "aux_code_gather_key"),
@@ -115,6 +124,7 @@ impl Shortcut {
             Self::Separator => ("shortcut", "separator"),
             Self::SingleChars => ("shortcut", "single_chars"),
             Self::NextWord => ("shortcut", "next_word"),
+            Self::AcceptTransposeHint => ("shortcut", "accept_transpose_hint"),
             Self::PickChar => ("shortcut", "pick_char"),
             Self::DeleteSyllable => ("shortcut", "delete_syllable"),
             Self::CancelComposition => ("shortcut", "cancel_composition"),
@@ -126,12 +136,14 @@ impl Shortcut {
         match self {
             Self::Translation | Self::TranslationSecond => tr("shortcut.prompt_digit"),
             Self::TranslateSelection
+            | Self::SymbolPanel
             | Self::Predict
             | Self::Pronounce
             | Self::TranslatePanel
             | Self::Clipboard
             | Self::SingleChars
             | Self::NextWord
+            | Self::AcceptTransposeHint
             | Self::PickChar
             | Self::DeleteSyllable
             | Self::CancelComposition => tr("shortcut.prompt_combo"),
@@ -180,7 +192,11 @@ impl Shortcut {
             Self::NextWord => {
                 combo_label(shortcut.next_word.unwrap_or(KeyCombo::NEXT_WORD_DEFAULT))
             }
-            Self::PickChar | Self::DeleteSyllable | Self::CancelComposition => self
+            Self::SymbolPanel
+            | Self::AcceptTransposeHint
+            | Self::PickChar
+            | Self::DeleteSyllable
+            | Self::CancelComposition => self
                 .combo(config)
                 .map(combo_label)
                 .unwrap_or_else(|| tr("shortcuts.unset").to_owned()),
@@ -208,6 +224,7 @@ impl Shortcut {
             Self::Predict => Some(config.shortcut.predict),
             Self::Pronounce => config.shortcut.pronounce,
             Self::TranslatePanel => Some(config.shortcut.translate_panel),
+            Self::SymbolPanel if Feature::SymbolPanel.here() => config.shortcut.symbol_panel,
             Self::Clipboard => Some(config.shortcut.clipboard),
             Self::SingleChars => Some(
                 config
@@ -221,6 +238,9 @@ impl Shortcut {
                     .next_word
                     .unwrap_or(KeyCombo::NEXT_WORD_DEFAULT),
             ),
+            Self::AcceptTransposeHint if Feature::TransposeHint.here() => {
+                config.shortcut.accept_transpose_hint
+            }
             Self::PickChar => config.shortcut.pick_char,
             Self::DeleteSyllable if Feature::CompositionEditing.here() => {
                 config.shortcut.delete_syllable
@@ -235,7 +255,11 @@ impl Shortcut {
     /// 开启时的预设键与手动录下的组合键要过同一套撞键检查。
     pub fn composing_clash(self, combo: KeyCombo, config: &Config) -> Option<String> {
         let shortcut = &config.shortcut;
+        if self == Self::SymbolPanel && !combo.can_open_symbol_panel() {
+            return Some(tr("shortcut.symbol_panel_prompt").to_owned());
+        }
         let other = [
+            Self::SymbolPanel,
             Self::TranslateSelection,
             Self::Predict,
             Self::Pronounce,
@@ -243,6 +267,7 @@ impl Shortcut {
             Self::Clipboard,
             Self::SingleChars,
             Self::NextWord,
+            Self::AcceptTransposeHint,
             Self::PickChar,
             Self::DeleteSyllable,
             Self::CancelComposition,
@@ -253,7 +278,13 @@ impl Shortcut {
         if let Some(other) = other {
             return clash(other.title());
         }
-        if matches!(self, Self::DeleteSyllable | Self::CancelComposition) {
+        if matches!(
+            self,
+            Self::SymbolPanel
+                | Self::DeleteSyllable
+                | Self::CancelComposition
+                | Self::AcceptTransposeHint
+        ) {
             if shortcut.toggle_punctuation == Some(combo) {
                 return clash(&tr_args(
                     "shortcuts.punctuation_width",
@@ -451,6 +482,8 @@ impl Shortcut {
                     Self::Predict,
                     Self::Pronounce,
                     Self::TranslatePanel,
+                    Self::SymbolPanel,
+                    Self::AcceptTransposeHint,
                     Self::DeleteSyllable,
                     Self::CancelComposition,
                 ] {
@@ -460,7 +493,35 @@ impl Shortcut {
                 }
                 Ok(combo.key_string())
             }
-            Self::SingleChars
+            Self::AcceptTransposeHint => {
+                let key = match &press.key {
+                    KeyCode::Character(text) => {
+                        single(text).filter(|key| key.is_ascii_alphanumeric() || *key == '.')
+                    }
+                    _ => None,
+                }
+                .ok_or(tr("shortcut.need_combo"))?;
+                if !modifiers.control || modifiers.option || modifiers.command {
+                    return Err(tr("shortcut.transpose_ctrl_only").to_owned());
+                }
+                let combo = KeyCombo {
+                    modifiers,
+                    key: key.to_ascii_lowercase(),
+                };
+                if config.shortcut.syllable_jump
+                    && combo.key.is_ascii_alphabetic()
+                    && !modifiers.shift
+                {
+                    let other = tr("shortcuts.syllable_jump");
+                    return Err(tr_args("shortcut.clash", &[("other", &other)]));
+                }
+                if let Some(reason) = self.composing_clash(combo, config) {
+                    return Err(reason);
+                }
+                Ok(combo.key_string())
+            }
+            Self::SymbolPanel
+            | Self::SingleChars
             | Self::NextWord
             | Self::PickChar
             | Self::DeleteSyllable
@@ -523,6 +584,8 @@ impl Shortcut {
                     Self::Predict,
                     Self::Pronounce,
                     Self::TranslatePanel,
+                    Self::SymbolPanel,
+                    Self::AcceptTransposeHint,
                     Self::SingleChars,
                     Self::NextWord,
                     Self::DeleteSyllable,
@@ -550,7 +613,12 @@ impl Shortcut {
                 {
                     return Err(tr_args("shortcut.clash", &[("other", &other.title())]));
                 }
-                for other in [Self::DeleteSyllable, Self::CancelComposition] {
+                for other in [
+                    Self::SymbolPanel,
+                    Self::AcceptTransposeHint,
+                    Self::DeleteSyllable,
+                    Self::CancelComposition,
+                ] {
                     if other.combo(config).is_some_and(|combo| {
                         combo.key.is_ascii_digit() && combo.modifiers == modifiers
                     }) {
@@ -610,7 +678,7 @@ fn digits(modifiers: Modifiers) -> String {
     )
 }
 
-fn combo_label(combo: KeyCombo) -> String {
+pub(crate) fn combo_label(combo: KeyCombo) -> String {
     let key = combo.key.to_ascii_uppercase();
     if cfg!(target_os = "macos") {
         format!("{}{key}", modifiers_label(combo.modifiers))

@@ -47,3 +47,6 @@ mod traditional_tests;
 
 #[cfg(test)]
 mod english_digit_space_tests;
+
+#[cfg(test)]
+mod transpose_tests;

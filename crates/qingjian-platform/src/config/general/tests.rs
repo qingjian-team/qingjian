@@ -66,6 +66,18 @@ fn punct_commits_defaults_off() {
     assert!(general.punct_commits);
 }
 
+/// 相邻键换位提示缺省关（`[general] transpose_hint`）：老配置不写这一项时不出提示。
+#[test]
+fn transpose_hint_defaults_off_and_round_trips() {
+    assert!(!GeneralConfig::default().transpose_hint);
+    let old: GeneralConfig = toml::from_str("").unwrap();
+    assert!(!old.transpose_hint);
+    let on: GeneralConfig = toml::from_str("transpose_hint = true\n").unwrap();
+    assert!(on.transpose_hint);
+    let restored: GeneralConfig = toml::from_str(&toml::to_string(&on).unwrap()).unwrap();
+    assert!(restored.transpose_hint);
+}
+
 #[test]
 fn double_shift_third_input_defaults_off() {
     assert_eq!(

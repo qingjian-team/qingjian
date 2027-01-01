@@ -68,6 +68,7 @@ impl Router {
         }) = self.composed.as_mut()
         {
             let manual = manual_sequence.take() == Some(prediction.sequence);
+            // 云整句照存；换位提示仍有效时由帧构造让它先隐藏、Tab 先翻页，提示收起后本轮整句再显示。
             self.sentence = prediction.sentence;
             if self.navigated || self.highlight >= self.config.page_size {
                 return;
@@ -82,6 +83,7 @@ impl Router {
             } else {
                 layout.set_cloud(words);
             }
+            self.refresh_transpose_hint();
         }
     }
 

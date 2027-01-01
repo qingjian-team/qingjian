@@ -94,6 +94,9 @@ pub struct TextService {
     /// 登记成保留键的「翻译组」组合（没在组句时打开符号面板的翻译组）。
     translate_panel_combo: Cell<Option<KeyCombo>>,
 
+    /// 空闲时登记，组句、面板打开或翻译评审时撤销。
+    symbol_panel_combo: Cell<Option<KeyCombo>>,
+
     /// 已登记的简繁切换键，配置变化时原地替换。
     traditional_combo: Cell<Option<KeyCombo>>,
 
@@ -114,6 +117,9 @@ pub struct TextService {
 
     /// 组句期间动态登记的按词跳保留键；退出组句立即撤掉。
     next_word_preserved: Cell<Option<KeyCombo>>,
+
+    /// 组句期间动态登记的相邻错位纠错提示保留键；只在帧带提示时登记，退出组句 / 私密 / 失焦立即撤掉。
+    transpose_hint_preserved: Cell<Option<KeyCombo>>,
 
     /// 组句期间动态登记的按音节首字母跳光标保留键位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
     syllable_jump_preserved: Cell<u32>,
@@ -243,6 +249,7 @@ impl TextService {
             profile_cookie: Cell::new(None),
             translate_combo: Cell::new(None),
             translate_panel_combo: Cell::new(None),
+            symbol_panel_combo: Cell::new(None),
             traditional_combo: Cell::new(None),
             switch_preserved: Cell::new(false),
             punctuation_combo: Cell::new(None),
@@ -250,6 +257,7 @@ impl TextService {
             pronounce_combo: Cell::new(None),
             single_chars_preserved: Cell::new(None),
             next_word_preserved: Cell::new(None),
+            transpose_hint_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
             keyboard_disabled_reason: Cell::new(None),

@@ -1,6 +1,9 @@
 //! 录快捷键的校验测试：能录什么、撞键提示与各平台写法。
-use super::*;
-use bamboo_slip::Modifiers as Held;
+use super::Shortcut;
+use bamboo_slip::{KeyCode, KeyPress, Modifiers as Held};
+use qingjian_platform::{CommitKey, CommitKeySet, Config, KeyCombo};
+
+use crate::i18n::tr;
 
 fn press(key: &str, held: Held) -> KeyPress {
     KeyPress::new(KeyCode::Character(key.to_owned()), held)
@@ -11,6 +14,103 @@ fn alt() -> Held {
         alt: true,
         ..Held::default()
     }
+}
+
+#[test]
+fn symbol_panel_rejects_typing_system_and_reserved_keys() {
+    let mut config = Config::default();
+    let panel = Shortcut::SymbolPanel;
+    let ctrl_shift = Held {
+        control: true,
+        shift: true,
+        ..Held::default()
+    };
+    assert_eq!(
+        panel.accept(&press("Z", ctrl_shift), &config),
+        Ok("control+shift+z".to_owned())
+    );
+    let ctrl_alt = Held {
+        control: true,
+        alt: true,
+        ..Held::default()
+    };
+    for bad in [
+        press("z", Held::default()),
+        press(
+            "z",
+            Held {
+                shift: true,
+                ..Held::default()
+            },
+        ),
+        press(
+            ".",
+            Held {
+                logo: true,
+                ..Held::default()
+            },
+        ),
+        press(
+            "z",
+            Held {
+                logo: true,
+                ..ctrl_shift
+            },
+        ),
+        press("y", ctrl_alt),
+        press("j", ctrl_alt),
+    ] {
+        assert!(panel.accept(&bad, &config).is_err());
+    }
+    config.shortcut.toggle_traditional = Some("ctrl+shift+z".parse().unwrap());
+    assert!(panel.accept(&press("z", ctrl_shift), &config).is_err());
+    if cfg!(windows) {
+        assert!(panel.accept(&press("v", ctrl_alt), &config).is_err());
+        config.shortcut.toggle_traditional = None;
+        assert!(
+            Shortcut::TranslatePanel
+                .accept(&press("z", ctrl_shift), &config)
+                .is_err()
+        );
+        config.shortcut.symbol_panel = None;
+        assert!(
+            Shortcut::TranslatePanel
+                .accept(&press("z", ctrl_shift), &config)
+                .is_ok()
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn panel_and_transpose_hint_recorders_release_cleared_bindings() {
+    bamboo_slip_i18n::pin_locale("zh-Hans");
+    let mut config = Config::default();
+    let ctrl_shift = Held {
+        control: true,
+        shift: true,
+        ..Held::default()
+    };
+    let panel = Shortcut::SymbolPanel;
+    let hint = Shortcut::AcceptTransposeHint;
+    let clash = |other: Shortcut| Err(format!("跟「{}」重复了", other.title()));
+    assert!(!config.general.transpose_hint);
+    assert_eq!(panel.accept(&press("j", ctrl_shift), &config), clash(hint));
+    assert_eq!(hint.accept(&press("z", ctrl_shift), &config), clash(panel));
+
+    config.shortcut.symbol_panel = None;
+    assert_eq!(
+        hint.accept(&press("z", ctrl_shift), &config),
+        Ok(KeyCombo::SYMBOL_PANEL_DEFAULT.key_string())
+    );
+    config.shortcut.accept_transpose_hint = None;
+    assert_eq!(
+        panel.accept(&press("j", ctrl_shift), &config),
+        Ok(KeyCombo::TRANSPOSE_HINT_DEFAULT.key_string())
+    );
+    assert_eq!(hint.current(&config), tr("shortcuts.unset"));
+    assert_eq!(panel.current(&config), tr("shortcuts.unset"));
+    assert!(!config.general.transpose_hint);
 }
 
 #[test]
@@ -261,4 +361,81 @@ fn quick_select_recorders_accept_symbols_and_check_conflicts() {
             "{bad:?}"
         );
     }
+}
+
+#[test]
+fn transpose_hint_recorder_takes_only_ctrl_combinations_and_yields_to_existing_bindings() {
+    bamboo_slip_i18n::pin_locale("zh-Hans");
+    let mut config = Config::default();
+    let ctrl = Held {
+        control: true,
+        ..Held::default()
+    };
+    let ctrl_shift = Held {
+        control: true,
+        shift: true,
+        ..Held::default()
+    };
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl_shift), &config),
+        Ok("control+shift+j".to_owned())
+    );
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press(".", ctrl), &config),
+        Ok("control+.".to_owned())
+    );
+    // 音节跳开着时纯 Ctrl + 字母让给音节跳。
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl), &config),
+        Err(format!("跟「{}」重复了", tr("shortcuts.syllable_jump")))
+    );
+    config.shortcut.syllable_jump = false;
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("j", ctrl), &config),
+        Ok("control+j".to_owned())
+    );
+    // 单字模式（缺省 Ctrl+D）等已有快捷键优先。
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("d", ctrl), &config),
+        Err(format!("跟「{}」重复了", Shortcut::SingleChars.title()))
+    );
+    config.shortcut.toggle_traditional = Some(KeyCombo {
+        modifiers: qingjian_platform::Modifiers::SHIFT_CONTROL,
+        key: 'f',
+    });
+    assert_eq!(
+        Shortcut::AcceptTransposeHint.accept(&press("f", ctrl_shift), &config),
+        Err(format!("跟「{}」重复了", tr("shortcuts.traditional")))
+    );
+    // 非 Ctrl 路径（无 Ctrl、带 Alt / Win）与不支持的键都拒收。
+    let ctrl_alt = Held {
+        control: true,
+        alt: true,
+        ..Held::default()
+    };
+    let ctrl_win = Held {
+        control: true,
+        logo: true,
+        ..Held::default()
+    };
+    let shift = Held {
+        shift: true,
+        ..Held::default()
+    };
+    for bad in [
+        press("k", ctrl_alt),
+        press("k", ctrl_win),
+        press("k", shift),
+    ] {
+        assert_eq!(
+            Shortcut::AcceptTransposeHint.accept(&bad, &config),
+            Err(tr("shortcut.transpose_ctrl_only").to_owned()),
+            "{bad:?}"
+        );
+    }
+    assert!(
+        Shortcut::AcceptTransposeHint
+            .accept(&press("[", ctrl_shift), &config)
+            .is_err()
+    );
 }
