@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::path::Path;
 
 use qingjian_format::{
@@ -20,6 +21,9 @@ mod stats;
 
 /// 收窄到多小的区间就改成逐键比对。
 const LINEAR_SCAN_LIMIT: usize = 48;
+
+/// 键数达到这个量才建候选取词索引；小词库直接扫区间更便宜。
+const CANDIDATE_INDEX_MIN_KEYS: usize = 50_000;
 
 /// `.qj` 里的分节：词文本 arena、拼音键 arena、键索引、词目。
 const TEXT_TAG: [u8; 4] = *b"TEXT";
@@ -116,6 +120,39 @@ pub struct Dictionary {
 
     /// 首 1 / 首 2 字节（`'a'..='z'` × (`' '` | `'a'..='z'`)）的键区间索引，查询入口 O(1) 收窄。
     prefix_buckets: PrefixBuckets,
+
+    /// 候选列表用的有界取词索引：每个首字母下按「该键最高频词目」的词频从高到低排好的词条下标。
+    /// 单字母 / 未打完音节这类前缀命中上百万条；有了它，只取最高频的一批而不必逐个键扫。
+    /// 小词库（不建索引）仍走原来的有界扫描。
+    candidate_index: Option<CandidateIndex>,
+}
+
+/// 见 [`Dictionary::candidate_index`]。只在打开较大的 `.qj` 时建立。
+#[derive(Debug, Default)]
+struct CandidateIndex {
+    /// 26 个首字母桶，桶内按 `index` 中该键首条词目的词频从高到低。
+    by_initial: [Vec<u32>; 26],
+}
+
+impl CandidateIndex {
+    fn build(dict: &Dictionary) -> Self {
+        let mut by_initial: [Vec<u32>; 26] = Default::default();
+        for (position, entry) in dict.index.iter().enumerate() {
+            let Some(first) = dict.key(entry).as_bytes().first().copied() else {
+                continue;
+            };
+            if first.is_ascii_lowercase() {
+                by_initial[usize::from(first - b'a')].push(position as u32);
+            }
+        }
+        for bucket in &mut by_initial {
+            bucket.sort_unstable_by_key(|&position| {
+                let entry = &dict.index[position as usize];
+                Reverse(dict.slots[entry.first_slot as usize].frequency)
+            });
+        }
+        Self { by_initial }
+    }
 }
 
 /// 按首 1 / 首 2 字节预建的键区间表（约 6 KB）：每次查询不必从百万键全局二分起跳。
@@ -323,6 +360,7 @@ impl Dictionary {
             chars_only: false,
             readings: Readings::default(),
             prefix_buckets: PrefixBuckets::default(),
+            candidate_index: None,
         }
         .with_readings()
     }
@@ -439,12 +477,16 @@ impl Dictionary {
             chars_only: false,
             readings: Readings::default(),
             prefix_buckets: PrefixBuckets::default(),
+            candidate_index: None,
         };
         dictionary.readings = match stats {
             Some(stats) => stats.readings,
             None => Readings::build(&dictionary),
         };
         dictionary.prefix_buckets = PrefixBuckets::build(&dictionary);
+        if dictionary.index.len() >= CANDIDATE_INDEX_MIN_KEYS {
+            dictionary.candidate_index = Some(CandidateIndex::build(&dictionary));
+        }
         Ok(dictionary)
     }
 

@@ -1,11 +1,20 @@
 //! 词库的音节模式查询：逐音节二分收窄区间，区间足够小时退回线性扫描。
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::ops::Range;
 
 use crate::matching::Match;
 use crate::pattern::{SyllablePattern, canonical_syllable};
 
 use super::{Dictionary, KeyIndex, LINEAR_SCAN_LIMIT};
+
+/// 有候选索引时，块内键少于这个数仍直接扫块（省掉在首字母桶里按前缀过滤的开销）。
+const CANDIDATE_INDEX_BLOCK_MIN_LEN: usize = 4_096;
+
+/// 命中词目不多（各键词目数之和）时直接全量返回：有界取词只为百万级前缀服务，
+/// 小结果集沿用原顺序（排序预选的平手边界结果因此不变），也省得走桶过滤。
+const CANDIDATE_SMALL_SLOTS: usize = 25_000;
 
 impl Dictionary {
     /// 只查音节数与模式长度**恰好相等**的词：整句转换的词图每个格子只要正好覆盖这几个音节的词，
@@ -78,7 +87,33 @@ impl Dictionary {
         positions: &[impl AsRef<[SyllablePattern<'p>]>],
         mut emit: impl FnMut(Match<'a>),
     ) {
-        self.visit_positions(positions, false, None, &mut emit);
+        self.visit_positions(positions, false, None, None, &mut emit);
+    }
+
+    /// [`Self::visit_pattern_alt`] 的有界流式版：只给候选列表用，不用于整句词图。
+    ///
+    /// 大词库上单字母 / 未打完音节这类前缀能命中上百万条，而候选排序只要前几百条。
+    /// 精确命中的词（一个字、正好读完这个音节）全留；更长的词每个查询只取词频最高的一批
+    /// （`cap` 条，`cap == 0` 表示只要精确命中）。这样既不改「词还在、完整拼音还能查到」，
+    /// 又把大词库的前缀命中从百万级降到几千级；仍逐条回调，不一次性收集成 Vec。
+    pub fn visit_pattern_alt_capped<'a, 'p>(
+        &'a self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        cap: usize,
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.visit_positions(positions, false, None, Some(cap), &mut emit);
+    }
+
+    /// [`Self::visit_pattern_alt_capped`] 的收集版，测试与一次性调用用。
+    pub fn lookup_pattern_alt_capped<'p>(
+        &self,
+        positions: &[impl AsRef<[SyllablePattern<'p>]>],
+        cap: usize,
+    ) -> Vec<Match<'_>> {
+        let mut matches = Vec::new();
+        self.visit_pattern_alt_capped(positions, cap, |hit| matches.push(hit));
+        matches
     }
 
     /// [`Self::lookup_exact_alt`] 的流式版本。
@@ -87,7 +122,7 @@ impl Dictionary {
         positions: &[impl AsRef<[SyllablePattern<'p>]>],
         mut emit: impl FnMut(Match<'a>),
     ) {
-        self.visit_positions(positions, true, None, &mut emit);
+        self.visit_positions(positions, true, None, None, &mut emit);
     }
 
     /// [`Self::lookup_exact_alt_step`] 的流式版本：逐条回调精确命中并返回是否存在更长词，
@@ -98,7 +133,7 @@ impl Dictionary {
         mut emit: impl FnMut(Match<'a>),
     ) -> bool {
         let mut has_longer = false;
-        self.visit_positions(positions, true, Some(&mut has_longer), &mut emit);
+        self.visit_positions(positions, true, Some(&mut has_longer), None, &mut emit);
         has_longer
     }
 
@@ -112,7 +147,7 @@ impl Dictionary {
         has_longer: Option<&mut bool>,
     ) -> Vec<Match<'_>> {
         let mut matches = Vec::new();
-        self.visit_positions(positions, exact_only, has_longer, &mut |hit| {
+        self.visit_positions(positions, exact_only, has_longer, None, &mut |hit| {
             matches.push(hit);
         });
         matches
@@ -123,6 +158,7 @@ impl Dictionary {
         positions: &[impl AsRef<[SyllablePattern<'p>]>],
         exact_only: bool,
         has_longer: Option<&mut bool>,
+        cap: Option<usize>,
         emit: &mut impl FnMut(Match<'a>),
     ) {
         if positions.is_empty() || positions.iter().any(|p| p.as_ref().is_empty()) {
@@ -136,6 +172,7 @@ impl Dictionary {
             0..self.index.len(),
             exact_only,
             has_longer,
+            cap,
             emit,
         );
     }
@@ -151,6 +188,7 @@ impl Dictionary {
         range: Range<usize>,
         exact_only: bool,
         mut has_longer: Option<&mut bool>,
+        cap: Option<usize>,
         emit: &mut impl FnMut(Match<'a>),
     ) {
         let last = depth + 1 == positions.len();
@@ -235,6 +273,7 @@ impl Dictionary {
                     deeper,
                     exact_only,
                     has_longer.as_deref_mut(),
+                    cap,
                     emit,
                 );
                 continue;
@@ -257,6 +296,17 @@ impl Dictionary {
                 );
                 continue;
             }
+            // 小结果集不走有界取词：沿用原顺序，排序预选的平手边界结果因此不变。
+            let mut cap = cap;
+            if cap.is_some_and(|cap| cap > 0) {
+                let total_slots: usize = self.index[sub.clone()]
+                    .iter()
+                    .map(|entry| entry.slot_count as usize)
+                    .sum();
+                if total_slots <= CANDIDATE_SMALL_SLOTS {
+                    cap = None;
+                }
+            }
             match (current.complete, last) {
                 // 完整且是最后一个（仅 `!exact_only` 走到这里）：精确命中 + `键 + 空格` 开头的更长词
                 (true, true) => {
@@ -267,16 +317,63 @@ impl Dictionary {
                         self.emit_matches(entry, true, emit);
                     }
                     prefix.push(' ');
-                    for entry in &self.index[self.prefix_range(prefix, sub)] {
-                        self.emit_matches(entry, false, emit);
+                    let longer = self.prefix_range(prefix, sub);
+                    if let Some(cap) = cap {
+                        let used_index = self.candidate_index.is_some()
+                            && longer.len() > CANDIDATE_INDEX_BLOCK_MIN_LEN
+                            && self.visit_top_prefix_matches(prefix, None, cap, emit);
+                        if !used_index {
+                            self.visit_top_entries((longer.start..longer.end).collect(), cap, emit);
+                        }
+                    } else {
+                        for entry in &self.index[longer] {
+                            self.emit_matches(entry, false, emit);
+                        }
                     }
                 }
                 (true, false) => unreachable!("handled above"),
                 // 前缀且是最后一个、全都要：区间里全是命中，音节数正好等于位置数的才精确
                 (false, true) if !exact_only => {
-                    for entry in &self.index[sub] {
-                        let exact = !self.key(entry)[base_len..].contains(' ');
-                        self.emit_matches(entry, exact, emit);
+                    if let Some(cap) = cap {
+                        if self.candidate_index.is_some()
+                            && sub.len() > CANDIDATE_INDEX_BLOCK_MIN_LEN
+                        {
+                            // 按「下一个音节」分块跳着找精确词（块数很少，首字母 y 也只有十几个）；
+                            // 更长的词统一走按词频排好序的首字母桶，只取最高频的一批。
+                            let mut position = sub.start;
+                            while position < sub.end {
+                                let key = self.key(&self.index[position]);
+                                let syllable =
+                                    key[base_len..].split(' ').next().unwrap_or_default();
+                                if key.len() == base_len + syllable.len() {
+                                    self.emit_matches(&self.index[position], true, emit);
+                                }
+                                let mut block_prefix =
+                                    String::with_capacity(base_len + syllable.len() + 1);
+                                block_prefix.push_str(&prefix[..base_len]);
+                                block_prefix.push_str(syllable);
+                                block_prefix.push(' ');
+                                let block = self.prefix_range(&block_prefix, position..sub.end);
+                                position = block.end.max(position + 1);
+                            }
+                            self.visit_top_prefix_matches(prefix, Some(base_len), cap, emit);
+                            continue;
+                        }
+                        let mut longer = Vec::new();
+                        for index in sub.clone() {
+                            let entry = &self.index[index];
+                            if self.key(entry)[base_len..].contains(' ') {
+                                longer.push(index);
+                            } else {
+                                self.emit_matches(entry, true, emit);
+                            }
+                        }
+                        self.visit_top_entries(longer, cap, emit);
+                    } else {
+                        for entry in &self.index[sub] {
+                            let exact = !self.key(entry)[base_len..].contains(' ');
+                            self.emit_matches(entry, exact, emit);
+                        }
                     }
                 }
                 // 前缀且后面还有（或只要精确的）：按区间里实际出现的音节逐块进入，
@@ -313,6 +410,7 @@ impl Dictionary {
                             block.clone(),
                             exact_only,
                             has_longer.as_deref_mut(),
+                            cap,
                             emit,
                         );
                         position = block.end.max(position + 1);
@@ -370,31 +468,166 @@ impl Dictionary {
 
     /// 把一个键下的全部词目逐条交出。
     fn emit_matches<'a>(&'a self, entry: &KeyIndex, exact: bool, emit: &mut impl FnMut(Match<'a>)) {
+        let range =
+            entry.first_slot as usize..entry.first_slot as usize + entry.slot_count as usize;
+        for position in range {
+            self.emit_slot(entry, position, exact, emit);
+        }
+    }
+
+    /// 交出一个键下的一个词目。`emit_matches` 与有界取词共用，字段口径只留一份。
+    fn emit_slot<'a>(
+        &'a self,
+        entry: &KeyIndex,
+        position: usize,
+        exact: bool,
+        emit: &mut impl FnMut(Match<'a>),
+    ) {
         let key = self.key(entry);
         let has_space = key.contains(' ');
         if self.chars_only && has_space {
             return;
         }
-        let range =
-            entry.first_slot as usize..entry.first_slot as usize + entry.slot_count as usize;
-        for position in range {
-            let slot = &self.slots[position];
-            let text = self.text(slot);
-            let reading_total = if has_space {
-                0
-            } else {
-                self.readings.total(text)
-            };
-            emit(Match {
-                text,
-                pinyin: key,
-                frequency: slot.frequency,
-                reading_total,
-                tones: self.tones(position, slot),
-                secondary: self.secondary,
-                exact,
-            });
+        let slot = &self.slots[position];
+        let text = self.text(slot);
+        let reading_total = if has_space {
+            0
+        } else {
+            self.readings.total(text)
+        };
+        emit(Match {
+            text,
+            pinyin: key,
+            frequency: slot.frequency,
+            reading_total,
+            tones: self.tones(position, slot),
+            secondary: self.secondary,
+            exact,
+        });
+    }
+
+    /// 从一批非精确命中的键里，按词频取前 `cap` 个词目。
+    ///
+    /// 每个键下的词目本来就按词频从高到低排，所以不必把所有词目摊平：先按每个键的首条词频留下最靠前的
+    /// `cap` 个键，再用一个按当前词频出堆的二叉堆做多路归并，取够 `cap` 条就停。
+    fn visit_top_entries<'a>(
+        &'a self,
+        entries: Vec<usize>,
+        cap: usize,
+        emit: &mut impl FnMut(Match<'a>),
+    ) {
+        if entries.is_empty() || cap == 0 {
+            return;
         }
+        let total: usize = entries
+            .iter()
+            .map(|&index| self.index[index].slot_count as usize)
+            .sum();
+        if total <= cap {
+            for index in entries {
+                self.emit_matches(&self.index[index], false, emit);
+            }
+            return;
+        }
+        let keep = cap.min(entries.len());
+        let mut top: Vec<(u32, usize)> = entries
+            .into_iter()
+            .map(|index| {
+                let entry = &self.index[index];
+                (self.slots[entry.first_slot as usize].frequency, index)
+            })
+            .collect();
+        if top.len() > keep {
+            top.select_nth_unstable_by(keep, |a, b| b.0.cmp(&a.0));
+            top.truncate(keep);
+        }
+        let mut heap: BinaryHeap<(u32, usize, usize, usize)> = BinaryHeap::with_capacity(keep);
+        for (_, index) in top {
+            let entry = &self.index[index];
+            let start = entry.first_slot as usize;
+            let end = start + entry.slot_count as usize;
+            if start < end {
+                heap.push((self.slots[start].frequency, start, end, index));
+            }
+        }
+        let mut emitted = 0usize;
+        while let Some((_, position, end, index)) = heap.pop() {
+            self.emit_slot(&self.index[index], position, false, emit);
+            emitted += 1;
+            if emitted >= cap {
+                break;
+            }
+            if position + 1 < end {
+                heap.push((self.slots[position + 1].frequency, position + 1, end, index));
+            }
+        }
+    }
+
+    /// 从首字母桶里按词频从高到低筛出以 `prefix` 开头的键，取前 `cap` 个词目（非精确）。
+    /// 没有候选索引（小词库 / 解析的 TSV）返回 `false`；桶里没有该前缀也返回 `true`（确实没有）。
+    fn visit_top_prefix_matches<'a>(
+        &'a self,
+        prefix: &str,
+        longer_after: Option<usize>,
+        cap: usize,
+        emit: &mut impl FnMut(Match<'a>),
+    ) -> bool {
+        if cap == 0 {
+            return true;
+        }
+        let Some(index) = self.candidate_index.as_ref() else {
+            return false;
+        };
+        let Some(first) = prefix.as_bytes().first().copied() else {
+            return true;
+        };
+        if !first.is_ascii_lowercase() {
+            return false;
+        }
+        let bucket = &index.by_initial[usize::from(first - b'a')];
+        let mut heap: BinaryHeap<Reverse<(u32, usize, usize)>> =
+            BinaryHeap::with_capacity(cap.saturating_add(1));
+        let mut threshold: Option<u32> = None;
+        for &position in bucket {
+            let position = position as usize;
+            let entry = &self.index[position];
+            let key = self.key(entry);
+            if !key.starts_with(prefix) {
+                continue;
+            }
+            if let Some(base_len) = longer_after
+                && !key[base_len..].contains(' ')
+            {
+                continue;
+            }
+            let start = entry.first_slot as usize;
+            let end = start + entry.slot_count as usize;
+            if start >= end {
+                continue;
+            }
+            if let Some(threshold) = threshold
+                && self.slots[start].frequency < threshold
+            {
+                break;
+            }
+            for slot_position in start..end {
+                let frequency = self.slots[slot_position].frequency;
+                if let Some(threshold) = threshold
+                    && frequency < threshold
+                {
+                    break;
+                }
+                heap.push(Reverse((frequency, position, slot_position)));
+                if heap.len() > cap {
+                    heap.pop();
+                    threshold = heap.peek().map(|entry| entry.0.0);
+                }
+            }
+        }
+        for Reverse((_, position, slot_position)) in heap {
+            self.emit_slot(&self.index[position], slot_position, false, emit);
+        }
+        true
     }
 
     /// 线性扫描版，只做测试基准：与 [`Self::lookup_pattern_alt`] 结果必须一致。

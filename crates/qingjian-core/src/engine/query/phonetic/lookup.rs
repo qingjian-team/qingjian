@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 use qingjian_dictionary::{Match, canonical_syllable};
 
 use crate::engine::keys::{abbreviated_count, choice_key, pattern_key};
+use crate::engine::query::lookup::CANDIDATE_LOOKUP_CAP;
 use crate::engine::query::phonetic::parse::ParsedPhonetic;
 use crate::engine::query::phonetic::stream::{STREAM_COMPACT_AT, compact_stream_scored};
-use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner};
+use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Learner, MAX_CANDIDATES};
 use crate::ranking::{FUZZY_PENALTY, Scored};
 use crate::{Engine, parser};
 
@@ -107,6 +108,9 @@ impl Engine {
         // 上屏记的是解码全拼，这里按每条读法的全拼前缀查好选择权重，避免拿双拼原键去查全拼记录而查不到。
         let mut mixed_choices: HashMap<(&'a str, &'a str), u32> = HashMap::new();
         let mut mixed_abbr_choices: HashMap<(&'a str, &'a str), u32> = HashMap::new();
+        // 精确命中（整词/单字）按排序键第一档永远排在更长词前面。攒够一页候选的条数后，
+        // 后面的切分就不必再为更长词做有界取词（它们进不了前 500 条），省下大词库的前缀扫描。
+        let mut first_tier_exact = 0usize;
         let allow_stream_compact = !parsed.mixed_readings && aux_code.is_none();
 
         for (index, segmentation) in parsed.segmentations.iter().enumerate() {
@@ -233,8 +237,18 @@ impl Engine {
                         .is_some_and(|key| self.learner.choice_weight(key, item.hit.text) > 0);
                 lit || abbr
             };
-            // 流式遍历词库并分批原地预选：避免单字母/大简拼（如 `z` 命中 3.4 万条）分配多份数 MB 临时大堆
-            self.visit_all(&positions, |hit| {
+            // 流式遍历词库并分批原地预选：避免单字母/大简拼（如 `z` 命中 3.4 万条）分配多份数 MB 临时大堆；
+            // 大词库的更长前缀词每次只取词频最高的一批（精确词全留），已经攒够整页精确词后不再取更长词。
+            let cap = if first_tier_exact >= MAX_CANDIDATES {
+                0
+            } else {
+                CANDIDATE_LOOKUP_CAP
+            };
+            let mut exact_here = 0usize;
+            self.visit_all_with_cap(&positions, cap, |hit| {
+                if hit.exact && !hit.secondary {
+                    exact_here += 1;
+                }
                 if let Some(key) = mixed_key.as_deref() {
                     let weight = self.learner.choice_weight(key, hit.text);
                     if weight > 0 {
@@ -307,6 +321,7 @@ impl Engine {
                     next_compact_at = scored.len().saturating_add(STREAM_COMPACT_AT);
                 }
             });
+            first_tier_exact += exact_here;
             // 输入的前缀也出候选（`kaifazhe` → 开发、开），否则长句没法逐词上屏。
             // 只收音节数正好等于前缀长度的词，更长的词会与输入后面的音节冲突。
             // 前缀不含最后一个位置，因此可复用上面的扩展结果。

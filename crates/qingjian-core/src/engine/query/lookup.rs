@@ -16,6 +16,11 @@ const SHUANGPIN_TYPO_SUBSTITUTE_COST: f64 = 5.0;
 /// 不像全拼字母换位那样局部保音，需显著高于全拼（2.0 nat）。
 const SHUANGPIN_TYPO_TRANSPOSE_COST: f64 = 4.5;
 
+/// 候选列表的一次词库查询最多带回多少条「更长词」命中（精确词全留）。
+/// 候选最终只排前几百条；大词库上单字母之类的前缀能命中上百万条，
+/// 只对前缀扩展（更长词）设上限，取词频最高的一批。整句词图不走这里，不受影响。
+pub(in crate::engine) const CANDIDATE_LOOKUP_CAP: usize = 2_000;
+
 impl Engine {
     /// 每个位置的写法：敲的原样、模糊音，再加音节级敲错变体当带代价的边。
     /// 全拼按 `correction::typo` 展开并按个人敲错表打折；双拼按当前键位表做音节内两键换位与物理邻键替换
@@ -303,6 +308,25 @@ impl Engine {
                 dictionary.visit_exact_alt(positions, &mut emit);
             } else {
                 dictionary.visit_pattern_alt(positions, &mut emit);
+            }
+        }
+    }
+
+    /// [`Self::visit_all`] 的有界版：精确命中全留，更长的前缀词每次最多回调 `cap` 条
+    /// （`cap == 0` 表示只要精确命中）。只给候选列表用；整句词图仍走无界的查词。
+    pub(in crate::engine) fn visit_all_with_cap<'a>(
+        &'a self,
+        positions: &[Vec<qingjian_dictionary::SyllablePattern<'_>>],
+        cap: usize,
+        mut emit: impl FnMut(Match<'a>),
+    ) {
+        self.dictionary
+            .visit_pattern_alt_capped(positions, cap, &mut emit);
+        for dictionary in self.all_dictionaries().into_iter().skip(1) {
+            if dictionary.is_secondary() {
+                dictionary.visit_exact_alt(positions, &mut emit);
+            } else {
+                dictionary.visit_pattern_alt_capped(positions, cap, &mut emit);
             }
         }
     }
