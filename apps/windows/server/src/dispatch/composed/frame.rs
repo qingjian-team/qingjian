@@ -13,9 +13,9 @@ use super::{Composed, marked_parts};
 use crate::dispatch::Router;
 
 impl Router {
-    /// 随帧下发的换位提示：已格式化为「词 · 实际按键」；云整句补全出现时让位。
+    /// 随帧下发的换位提示：已格式化为「词 · 实际按键」；与云整句补全并存时提示优先。
     fn transpose_hint_payload(&self) -> Option<TransposeHint> {
-        if self.sentence.is_some() || !self.config.transpose_hint {
+        if !self.config.transpose_hint {
             return None;
         }
         let hint = self.transpose_hint.as_ref()?;
@@ -262,6 +262,13 @@ impl Router {
                 };
                 let mut candidates = CandidateList { items };
                 self.engine.annotate(&mut candidates);
+                let transpose_hint = self.transpose_hint_payload();
+                // 换位提示优先：提示显示时整句补全暂不画，也不让 Tab 接受看不见的内容。
+                let sentence = if transpose_hint.is_some() {
+                    None
+                } else {
+                    self.sentence.clone()
+                };
                 Frame {
                     preedit,
                     preedit_mode: self.config.preedit,
@@ -287,8 +294,8 @@ impl Router {
                     aux_code_show: self.engine.shows_candidate_code(),
                     translation_pos: self.config.translation_pos,
                     english_reading_ipa: self.config.show_english_pronunciation,
-                    sentence: self.sentence.clone(),
-                    transpose_hint: self.transpose_hint_payload(),
+                    sentence,
+                    transpose_hint,
                     notice: self
                         .notice
                         .clone()

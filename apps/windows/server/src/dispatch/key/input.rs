@@ -88,9 +88,8 @@ impl Router {
             return Effect::Changed(Some(self.engine.commit(&single)));
         }
         // 只有换位提示仍在屏幕上时，专用组合键才采用提示词；整段输入消耗后按普通中文候选学习。
-        // 判断在常用上屏键与翻页之前，但有效键已让开既有快捷键，Tab / 空格 / 回车逻辑不受影响。
+        // 与云整句补全并存时提示优先，整句不阻止专用键；有效键已让开既有快捷键，Tab / 空格 / 回车逻辑不受影响。
         if self.composing()
-            && self.sentence.is_none()
             && let Some(combo) = self.config.accept_transpose_hint
             && combo.matches(event)
             && let Some(hint) = self.transpose_hint.take()
@@ -367,10 +366,14 @@ impl Router {
             codes::TAB if self.engine.english_mode() => {
                 Effect::Changed(Some(self.commit_highlighted()))
             }
-            // 中文模式 Tab：有整句补全就接受，否则下一页。
+            // 中文模式 Tab：换位提示优先，提示在屏幕上时照常翻页并收起提示，不接受看不见的整句；
+            // 没有提示时，有整句补全就接受，否则下一页。
             codes::TAB => match self.sentence.take() {
-                Some(sentence) => Effect::Changed(Some(self.engine.accept_prediction(&sentence))),
-                None => {
+                Some(sentence) if self.transpose_hint.is_none() => {
+                    Effect::Changed(Some(self.engine.accept_prediction(&sentence)))
+                }
+                sentence => {
+                    self.sentence = sentence;
                     self.page(1);
                     Effect::Navigated
                 }

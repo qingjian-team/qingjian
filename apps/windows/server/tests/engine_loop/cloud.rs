@@ -4,13 +4,17 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use qingjian_core::{CloudWord, Prediction, PredictionPolicy, PredictionRequest, Predictor};
+use qingjian_core::{
+    CloudWord, Engine, Prediction, PredictionPolicy, PredictionRequest, Predictor,
+};
+use qingjian_dictionary::Dictionary;
 use qingjian_platform::protocol::{ClientMessage, KeyEvent, KeyOutcome, ServerMessage};
 use qingjian_platform::{Config, KeyCombo};
 use qingjian_windows_server::Router;
 
 use crate::support::{
-    Prefers, RouterConfig, SESSION, candidate_texts, digit, press, router_with, type_letters,
+    Prefers, RouterConfig, SESSION, candidate_texts, digit, open_session, press, router_with,
+    type_letters,
 };
 
 #[derive(Clone)]
@@ -58,6 +62,33 @@ fn with_cloud() -> (Router, QueuedPredictor) {
     router
         .engine_mut()
         .set_predictor(Box::new(predictor.clone()));
+    (router, predictor)
+}
+
+/// 换位提示夹具：主词库只有普通候选，扩展词库提供「雅思口语」，云预测结果由测试手动投递。
+fn with_cloud_hint() -> (Router, QueuedPredictor) {
+    let mut engine = Engine::new(Dictionary::parse("雅思哦苦于\tya si o ku yu\t9000\n").unwrap());
+    engine.set_extra_dictionaries(vec![
+        Dictionary::parse("雅思口语\tya si kou yu\t100\n").unwrap(),
+    ]);
+    let mut router = Router::new(
+        engine,
+        RouterConfig {
+            cloud_enabled: true,
+            transpose_hint: true,
+            ..RouterConfig::default()
+        },
+    );
+    let predictor = QueuedPredictor {
+        automatic: true,
+        sequence: Arc::new(AtomicU64::new(0)),
+        submitted: Arc::new(Mutex::new(Vec::new())),
+        replies: Arc::new(Mutex::new(VecDeque::new())),
+    };
+    router
+        .engine_mut()
+        .set_predictor(Box::new(predictor.clone()));
+    open_session(&mut router, SESSION, Some("notepad.exe".to_owned()));
     (router, predictor)
 }
 
@@ -397,6 +428,74 @@ fn next_input_restores_automatic_placement_after_a_manual_result() {
         candidate_texts(&local).first()
     );
     assert_eq!(candidate_texts(&frame).last(), Some(&"开阀"));
+}
+
+#[test]
+fn transpose_hint_wins_over_cloud_sentence_until_dismissed() {
+    for use_hint in [false, true] {
+        let (mut router, cloud) = with_cloud_hint();
+        let (_, _, local) = type_letters(&mut router, "yasiokuyu");
+        assert_eq!(
+            local
+                .visible_transpose_hint()
+                .map(|hint| hint.label.as_str()),
+            Some("雅思口语 · Ctrl + Shift + J")
+        );
+        press(&mut router, trigger(KeyCombo::PREDICT_DEFAULT));
+        cloud.replies.lock().unwrap().push_back(Prediction {
+            sequence: cloud.sequence.load(Ordering::Relaxed),
+            words: Vec::new(),
+            sentence: Some("雅思口语吗".to_owned()),
+        });
+        let frame = poll(&mut router);
+        assert_eq!(
+            frame
+                .transpose_hint
+                .as_ref()
+                .map(|hint| hint.label.as_str()),
+            Some("雅思口语 · Ctrl + Shift + J")
+        );
+        assert!(frame.sentence.is_none(), "提示显示时云整句让位");
+        assert!(frame.visible_transpose_hint().is_some());
+        if use_hint {
+            let combo = KeyCombo::TRANSPOSE_HINT_DEFAULT;
+            let event = KeyEvent::new(combo.virtual_key(), None, combo.modifiers.into());
+            let (_, commit, after) = press(&mut router, event);
+            assert_eq!(commit.as_deref(), Some("雅思口语"));
+            assert!(after.is_empty());
+        } else {
+            let tab = KeyEvent::new(0x09, None, Default::default());
+            let (_, commit, after) = press(&mut router, tab.clone());
+            assert!(commit.is_none(), "Tab 不能接受被提示遮住的整句");
+            assert!(after.visible_transpose_hint().is_none());
+            assert_eq!(after.sentence.as_deref(), Some("雅思口语吗"));
+            let (_, commit, after) = press(&mut router, tab);
+            assert_eq!(commit.as_deref(), Some("雅思口语吗"));
+            assert!(after.is_empty());
+        }
+    }
+}
+
+#[test]
+fn cloud_target_word_suppresses_hint_and_allows_sentence() {
+    let (mut router, cloud) = with_cloud_hint();
+    type_letters(&mut router, "yasiokuyu");
+    press(&mut router, trigger(KeyCombo::PREDICT_DEFAULT));
+    cloud.replies.lock().unwrap().push_back(Prediction {
+        sequence: cloud.sequence.load(Ordering::Relaxed),
+        words: vec![CloudWord {
+            text: "雅思口语".to_owned(),
+            syllables: vec!["ya".into(), "si".into(), "kou".into(), "yu".into()],
+            reading: None,
+        }],
+        sentence: Some("雅思口语吗".to_owned()),
+    });
+    let frame = poll(&mut router);
+    assert!(
+        frame.visible_transpose_hint().is_none(),
+        "目标词进入云候选后不再重复提示"
+    );
+    assert_eq!(frame.sentence.as_deref(), Some("雅思口语吗"));
 }
 
 #[test]

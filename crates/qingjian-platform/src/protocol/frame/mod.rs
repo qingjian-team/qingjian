@@ -88,10 +88,11 @@ pub struct Frame {
     pub english_reading_ipa: bool,
 
     /// 整句补全（云联想给的整段拼音的整句结果）：画在 preedit 行右侧，按 Tab 上屏。无则 `None`。
+    /// 与换位提示同时存在时由显示端让位给提示，见 [`Frame::visible_transpose_hint`]。
     pub sentence: Option<String>,
 
     /// 全拼相邻错位纠错提示：`label` 画在拼音行右侧，`key` 是组句期采用的组合键。
-    /// 正常整句补全 [`sentence`](Self::sentence) 优先；TSF 只在提示存在时把 `key`
+    /// 与整句补全 [`sentence`](Self::sentence) 同时存在时提示优先；TSF 只在提示存在时把 `key`
     /// 动态登记为组句期保留键，不改 Tab / 空格 / 回车的上屏行为。
     /// 纯加 `#[serde(default)]` 字段不 bump 协议版本。
     #[serde(default)]
@@ -118,9 +119,9 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// 拼音行右侧实际显示的错位提示；正常整句补全优先，空帧和符号面板不使用。
+    /// 拼音行右侧实际显示的错位提示；与整句补全并存时提示优先，空帧和符号面板不使用。
     pub fn visible_transpose_hint(&self) -> Option<&TransposeHint> {
-        if self.sentence.is_some() || self.is_empty() || self.symbol_panel {
+        if self.is_empty() || self.symbol_panel {
             return None;
         }
         self.transpose_hint

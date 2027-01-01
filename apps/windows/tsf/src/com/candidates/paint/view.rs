@@ -59,7 +59,7 @@ pub(crate) struct View {
     /// 整句补全，画在拼音行右侧。
     pub(crate) sentence: Option<String>,
 
-    /// 整句补全缺席时才画的错位纠错提示。
+    /// 错位纠错提示；与整句补全并存时优先画它。
     pub(crate) transpose_hint: Option<String>,
 
     /// 屏幕提示（删候选后的「已删除…」），画在拼音行下方。
@@ -118,19 +118,24 @@ impl View {
         self.highlight = frame.highlight;
         self.footer =
             (frame.page_count > 1).then(|| format!("{}/{}", frame.page + 1, frame.page_count));
-        self.sentence = frame.sentence.clone();
+        // 换位提示优先于云整句补全：提示显示时不画整句，提示收起后才展示整句。
         self.transpose_hint = frame
             .visible_transpose_hint()
             .map(|hint| hint.label.clone());
+        self.sentence = if self.transpose_hint.is_some() {
+            None
+        } else {
+            frame.sentence.clone()
+        };
         self.notice = frame.notice.clone();
     }
 
-    /// 顶行右侧内容和是否需要加上云联想图标。
+    /// 顶行右侧内容和是否需要加上云联想图标；换位提示优先于整句补全。
     pub(crate) fn right_hint(&self) -> Option<(&str, bool)> {
-        self.sentence
+        self.transpose_hint
             .as_deref()
-            .map(|text| (text, true))
-            .or_else(|| self.transpose_hint.as_deref().map(|text| (text, false)))
+            .map(|text| (text, false))
+            .or_else(|| self.sentence.as_deref().map(|text| (text, true)))
     }
 }
 
@@ -247,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn transpose_hint_is_drawn_only_without_a_sentence() {
+    fn transpose_hint_wins_over_a_sentence() {
         use qingjian_platform::protocol::TransposeHint;
 
         let mut frame = frame(PreeditMode::Window);
@@ -263,9 +268,11 @@ mod tests {
             Some("control+shift+j".parse().unwrap())
         );
 
+        // 换位提示优先：云整句到达时不覆盖提示，提示收起后才显示整句。
         frame.sentence = Some("你好".to_owned());
         view.set(&frame);
-        assert_eq!(view.right_hint(), Some(("你好", true)));
+        assert_eq!(view.right_hint(), Some(("⇧⇧ 改用「你好」", false)));
+        assert!(view.sentence.is_none());
         frame.transpose_hint = None;
         view.set(&frame);
         assert_eq!(view.right_hint(), Some(("你好", true)));

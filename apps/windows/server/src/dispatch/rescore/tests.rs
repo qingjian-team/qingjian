@@ -129,3 +129,34 @@ fn cloud_target_or_dismissal_survives_rescoring() {
     router.requery_rescored();
     assert!(router.current_frame().transpose_hint.is_none());
 }
+
+#[test]
+fn cloud_sentence_yields_to_hint_and_dedicated_key_commits_target() {
+    let mut router = composed();
+    router.sentence = Some("雅思口语吗".to_owned());
+    router.refresh_transpose_hint();
+    let frame = router.current_frame();
+    assert_eq!(
+        frame.visible_transpose_hint().unwrap().label,
+        "雅思口语 · Ctrl + Shift + J"
+    );
+    assert!(frame.sentence.is_none(), "换位提示优先，整句暂不随帧显示");
+    let (_, commit, after) = press(&mut router, accept());
+    assert_eq!(commit.as_deref(), Some(TARGET));
+    assert!(after.is_empty());
+}
+
+#[test]
+fn tab_pages_and_dismisses_hint_before_accepting_cloud_sentence() {
+    let mut router = composed();
+    router.sentence = Some("雅思口语吗".to_owned());
+    router.refresh_transpose_hint();
+    let tab = KeyEvent::new(0x09, None, KeyModifiers::default());
+    let (_, commit, frame) = press(&mut router, tab.clone());
+    assert!(commit.is_none(), "Tab 不能接受被换位提示遮住的整句");
+    assert!(frame.transpose_hint.is_none());
+    assert_eq!(frame.sentence.as_deref(), Some("雅思口语吗"));
+    assert_eq!(router.engine.composition().text(), INPUT);
+    let (_, commit, _) = press(&mut router, tab);
+    assert_eq!(commit.as_deref(), Some("雅思口语吗"));
+}

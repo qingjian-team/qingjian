@@ -61,12 +61,6 @@ impl Router {
             }
             return;
         }
-        // 把收起放到借用候选列表之前：`dismiss_transpose_hint` 要可变借用整个 Router。
-        if prediction.sentence.is_some()
-            && matches!(self.composed, Some(Composed::Candidates { .. }))
-        {
-            self.dismiss_transpose_hint();
-        }
         if let Some(Composed::Candidates {
             layout,
             manual_sequence,
@@ -74,6 +68,7 @@ impl Router {
         }) = self.composed.as_mut()
         {
             let manual = manual_sequence.take() == Some(prediction.sequence);
+            // 云整句照存；换位提示仍有效时由帧构造让它先隐藏、Tab 先翻页，提示收起后本轮整句再显示。
             self.sentence = prediction.sentence;
             if self.navigated || self.highlight >= self.config.page_size {
                 return;

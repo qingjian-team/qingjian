@@ -34,7 +34,7 @@ pub(crate) struct RenderData {
     /// 整句补全，画在拼音行右侧。
     pub(super) sentence: Option<String>,
 
-    /// 相邻换位纠错提示（已格式化「词 · 键」），整句补全缺席时画在拼音行右侧，不带云朵。
+    /// 相邻换位纠错提示（已格式化「词 · 键」），与整句补全并存时优先画在拼音行右侧，不带云朵。
     pub(super) hint: Option<String>,
 
     /// 屏幕提示（删候选后的「已删除…」），画在拼音行下方。
@@ -138,12 +138,15 @@ impl RenderData {
         self.footer =
             (frame.page_count > 1).then(|| format!("{}/{}", frame.page + 1, frame.page_count));
         self.pages_around = (frame.page > 0, frame.page + 1 < frame.page_count);
-        self.sentence = frame.sentence.clone();
+        // 换位提示优先于云整句补全：提示显示时不画整句，提示收起后才展示整句。
         self.hint = frame
-            .sentence
-            .is_none()
-            .then(|| frame.transpose_hint.as_ref().map(|hint| hint.label.clone()))
-            .flatten();
+            .visible_transpose_hint()
+            .map(|hint| hint.label.clone());
+        self.sentence = if self.hint.is_some() {
+            None
+        } else {
+            frame.sentence.clone()
+        };
         self.notice = frame.notice.clone();
     }
 

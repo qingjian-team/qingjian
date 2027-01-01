@@ -323,9 +323,9 @@ fn only_a_visible_transpose_hint_is_drawn() {
         ..Frame::default()
     };
     assert_eq!(frame.visible_transpose_hint(), Some(&hint));
-    // 正常整句补全优先，提示仍留在帧里供旧壳决定是否显示。
+    // 换位提示优先于整句补全：两者并存时提示仍可见。
     frame.sentence = Some("你好".to_owned());
-    assert_eq!(frame.visible_transpose_hint(), None);
+    assert_eq!(frame.visible_transpose_hint(), Some(&hint));
     frame.sentence = None;
     frame.transpose_hint = Some(TransposeHint {
         label: String::new(),

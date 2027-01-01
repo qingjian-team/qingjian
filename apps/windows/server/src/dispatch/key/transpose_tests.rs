@@ -148,7 +148,7 @@ fn workspace_key_can_change_and_a_nonmatching_key_keeps_the_hint() {
 }
 
 #[test]
-fn navigation_and_cloud_completion_suppress_the_hint() {
+fn navigation_and_disabling_suppress_the_hint() {
     for (code, character) in [(0x26, None), (0x28, None), (0xDB, Some(']')), (0x25, None)] {
         let mut router = hint_router(true);
         assert!(shown(&mut router).transpose_hint.is_some());
@@ -160,26 +160,13 @@ fn navigation_and_cloud_completion_suppress_the_hint() {
         assert!(router.current_frame().transpose_hint.is_none());
     }
 
+    // 热加载关掉开关：重算后下一帧就不再带提示，已到达的云整句恢复显示。
     let mut router = hint_router(true);
     shown(&mut router);
     router.sentence = Some("雅思口语吗".to_owned());
-    let frame = router.current_frame();
-    assert!(frame.sentence.is_some());
-    assert!(frame.transpose_hint.is_none());
-    // 提示被整句补全遮住时，专用键也不能把看不见的提示词上屏。
-    let (outcome, commit, frame) = key(
-        &mut router,
-        KeyCombo::TRANSPOSE_HINT_DEFAULT.virtual_key(),
-        None,
-        chord(),
-    );
-    assert_eq!(outcome, KeyOutcome::Passthrough);
-    assert!(commit.is_none());
-    assert!(frame.sentence.is_some());
-    assert_eq!(router.engine.composition().text(), "yasiokuyu");
-    // 热加载关掉开关：重算后下一帧就不再带提示。
-    router.sentence = None;
     router.config.transpose_hint = false;
     router.refresh_transpose_hint();
-    assert!(router.current_frame().transpose_hint.is_none());
+    let frame = router.current_frame();
+    assert!(frame.transpose_hint.is_none());
+    assert_eq!(frame.sentence.as_deref(), Some("雅思口语吗"));
 }

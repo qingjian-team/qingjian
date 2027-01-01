@@ -683,13 +683,13 @@ mod tests {
         shared.set_foreground(true);
         assert_eq!(shared.transpose_hint_key(), Some(key));
 
-        // 整句补全优先显示时提示键不登记；切回只有提示时重新登记。
+        // 换位提示优先于整句补全：整句到达时仍登记提示键，提示撤销后不再登记。
         frame.sentence = Some("你好".to_owned());
         shared.follow_frame(&frame);
-        assert_eq!(shared.transpose_hint_key(), None);
-        frame.sentence = None;
-        shared.follow_frame(&frame);
         assert_eq!(shared.transpose_hint_key(), Some(key));
+        frame.transpose_hint = None;
+        shared.follow_frame(&frame);
+        assert_eq!(shared.transpose_hint_key(), None);
 
         shared.set_composing(false);
         assert_eq!(shared.transpose_hint_key(), None);

@@ -72,11 +72,11 @@ impl Router {
         self.transpose_hint_dismissed = true;
     }
 
-    /// 首查、重排和配置刷新都以最终布局为准：候选已经从查询移入布局，不能再用查询判断是否重词。
+    /// 首查、重排、云端词合并和配置刷新都以最终布局为准：候选已经从查询移入布局，不能再用查询判断是否重词。
+    /// 云整句补全与提示并存时提示优先，不因整句已到达而撤掉提示（显示与按键处理各让提示先显示）。
     pub(super) fn refresh_transpose_hint(&mut self) {
         self.transpose_hint = None;
         if self.transpose_hint_dismissed
-            || self.sentence.is_some()
             || !self.config.transpose_hint
             || self.config.accept_transpose_hint.is_none()
         {
