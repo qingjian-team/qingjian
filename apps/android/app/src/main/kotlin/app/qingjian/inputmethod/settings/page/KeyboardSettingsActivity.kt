@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.settings.page
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
@@ -17,8 +18,23 @@ import app.qingjian.inputmethod.theme.TextSize
 class KeyboardSettingsActivity : PageActivity() {
     override val title = R.string.page_keyboard
 
+    private var writingSelf = false
+    private var renderedSplit: Triple<Settings.SplitMode, Boolean, Int>? = null
+
+    private val externalPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (writingSelf) return@OnSharedPreferenceChangeListener
+        if (key == Settings.KEY_SPLIT_MODE ||
+            key == Settings.KEY_SPLIT_DUPLICATE_KEYS ||
+            key == Settings.KEY_SPLIT_GAP_PERCENT
+        ) {
+            rebuild()
+        }
+    }
+
     override fun content(): List<View> {
         val settings = Settings.load(this)
+        renderedSplit = Triple(settings.splitMode, settings.splitDuplicateKeys, settings.splitGapPercent)
+        val splitActive = settings.splitMode != Settings.SplitMode.OFF
         return listOf(
             ui.group(
                 getString(R.string.section_size),
@@ -33,6 +49,42 @@ class KeyboardSettingsActivity : PageActivity() {
                         rebuild()
                     },
                 ) + bottomPickers(settings),
+            ),
+            ui.group(
+                R.string.section_split,
+                ui.segmentedRow(
+                    R.string.split_mode_title,
+                    listOf(
+                        getString(R.string.split_mode_off),
+                        getString(R.string.split_mode_auto),
+                        getString(R.string.split_mode_always),
+                    ),
+                    settings.splitMode.ordinal,
+                ) { index ->
+                    editSelf { putString(Settings.KEY_SPLIT_MODE, Settings.SplitMode.entries[index].name) }
+                    rebuild()
+                },
+                ui.toggle(
+                    R.string.split_duplicate_keys_title,
+                    R.string.split_duplicate_keys_note,
+                    settings.splitDuplicateKeys,
+                    enabled = splitActive,
+                ) { enabled ->
+                    editSelf { putBoolean(Settings.KEY_SPLIT_DUPLICATE_KEYS, enabled) }
+                },
+                ui.slider(
+                    R.string.split_gap_title,
+                    R.string.split_gap_note,
+                    Settings.SPLIT_GAP_MIN,
+                    Settings.SPLIT_GAP_MAX,
+                    settings.splitGapPercent,
+                    step = 1,
+                    format = { "$it%" },
+                    enabled = splitActive,
+                ) { percent ->
+                    editSelf { putInt(Settings.KEY_SPLIT_GAP_PERCENT, percent) }
+                },
+                footer = R.string.split_footer,
             ),
             ui.group(
                 R.string.section_keys,
@@ -122,10 +174,34 @@ class KeyboardSettingsActivity : PageActivity() {
         )
     }
 
+    override fun onStart() {
+        super.onStart()
+        prefs.registerOnSharedPreferenceChangeListener(externalPrefsListener)
+        val current = Settings.load(this)
+        val snapshot = Triple(current.splitMode, current.splitDuplicateKeys, current.splitGapPercent)
+        if (snapshot != renderedSplit) {
+            rebuild()
+        }
+    }
+
+    override fun onStop() {
+        prefs.unregisterOnSharedPreferenceChangeListener(externalPrefsListener)
+        super.onStop()
+    }
+
     // 从游戏键盘页回来，右边的开关状态跟着变
     override fun onRestart() {
         super.onRestart()
         rebuild()
+    }
+
+    private fun editSelf(block: SharedPreferences.Editor.() -> Unit) {
+        writingSelf = true
+        try {
+            prefs.edit().apply(block).commit()
+        } finally {
+            writingSelf = false
+        }
     }
 
     /** 震动开关与强度合成一个分段：关 / 轻 / 标准 / 重；关掉时强度保留，再打开回到原来的。 */

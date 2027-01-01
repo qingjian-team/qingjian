@@ -410,6 +410,15 @@ internal object Native {
 
     external fun mobileSetShowPeriodKey(handle: Long, enabled: Boolean)
 
+    external fun mobileSetSplitConfig(
+        handle: Long,
+        mode: Int,
+        duplicateKeys: Boolean,
+        gapPercent: Int,
+    )
+
+    external fun mobileSetSplitSuppressed(handle: Long, suppressed: Boolean)
+
     external fun mobileSetToolbar(handle: Long, csv: String?)
 
     external fun mobileSetSymbolPrefs(

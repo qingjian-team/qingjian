@@ -112,6 +112,16 @@ fun RustKeyboardView.setGameKeyboard(enabled: Boolean?) {
     }
 }
 
+/** 悬浮游戏键盘等场景临时抑制分离键盘（不改用户持久化设置）。 */
+fun RustKeyboardView.setSplitSuppressed(suppressed: Boolean) {
+    pendingSplitSuppressed = suppressed
+    val h = handle
+    if (!destroyed && h != 0L) {
+        Native.mobileSetSplitSuppressed(h, suppressed)
+        renderDirty()
+    }
+}
+
 /** 宿主系统自动填充 / 验证码浮条显示时让出工具栏中间区。 */
 fun RustKeyboardView.setToolsReplaced(replaced: Boolean) {
     pendingToolsReplaced = replaced

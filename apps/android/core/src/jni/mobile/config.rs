@@ -3,7 +3,9 @@
 use ::jni::JNIEnv;
 use ::jni::objects::{JObject, JString};
 use ::jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint, jlong};
-use qingjian_mobile::{GestureConfig, InputLanguage, QuickToggles};
+use qingjian_mobile::{
+    GestureConfig, InputLanguage, QuickToggles, SPLIT_GAP_PERCENT_DEFAULT, SplitConfig, SplitMode,
+};
 
 use super::{mode_from_raw, with_handle};
 
@@ -257,6 +259,40 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetShowPe
 ) {
     let _ = with_handle(handle, |h| {
         h.keyboard.set_show_period_key(enabled == JNI_TRUE);
+    });
+}
+
+/// 同步分离键盘配置（`mode`: 0=关闭 / 1=自动 / 2=始终，`duplicate_keys`: 重复 G/V，`gap_percent`: 50..=150）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetSplitConfig<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    mode: jint,
+    duplicate_keys: jboolean,
+    gap_percent: jint,
+) {
+    let _ = with_handle(handle, |h| {
+        h.keyboard.set_split_config(SplitConfig {
+            mode: SplitMode::from_u8(u8::try_from(mode).unwrap_or(1)),
+            duplicate_keys: duplicate_keys == JNI_TRUE,
+            gap_percent: u16::try_from(gap_percent).unwrap_or(SPLIT_GAP_PERCENT_DEFAULT),
+        });
+    });
+}
+
+/// 临时抑制或恢复分离键盘（悬浮游戏键盘等窄容器场景，不改动持久化配置）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_mobileSetSplitSuppressed<
+    'local,
+>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    suppressed: jboolean,
+) {
+    let _ = with_handle(handle, |h| {
+        h.keyboard.set_split_suppressed(suppressed == JNI_TRUE);
     });
 }
 

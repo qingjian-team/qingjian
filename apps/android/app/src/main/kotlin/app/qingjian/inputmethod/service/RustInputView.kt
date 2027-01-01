@@ -18,6 +18,7 @@ import app.qingjian.inputmethod.keyboard.setContacts
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
 import app.qingjian.inputmethod.keyboard.setHasSelection
 import app.qingjian.inputmethod.keyboard.setInputContext
+import app.qingjian.inputmethod.keyboard.setSplitSuppressed
 import app.qingjian.inputmethod.keyboard.setToolsReplaced
 import app.qingjian.inputmethod.keyboard.syncCloud
 import app.qingjian.inputmethod.keyboard.triggerSyncNeon
@@ -52,6 +53,7 @@ internal fun QingjianInputMethodService.createRustInputView(
     view.setWindowVisible(isInputViewShown)
     view.setReturnLabel(enterLabel)
     view.setGameKeyboard(game.enabledHere)
+    view.setSplitSuppressed(floating)
     currentInputEditorInfo?.let { info ->
         view.setInputContext(
             directInput = info.wantsDirectInput(),

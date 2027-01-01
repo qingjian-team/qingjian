@@ -120,6 +120,14 @@ data class Settings(
     val textSize: TextSize,
     /** 工具栏中间那排放的工具，按勾的先后排（#777）。 */
     val toolbar: List<ToolbarTool>,
+    /** 工具栏原始 CSV（原样透传给 Rust `qingjian-mobile`，避免剥离仅 Rust 侧支持的工具项）。 */
+    val toolbarCsv: String?,
+    /** 分离键盘模式（关闭 / 大屏自动 / 始终开启）。 */
+    val splitMode: SplitMode,
+    /** 分离键盘左右内侧是否重复放置 G、V 键。 */
+    val splitDuplicateKeys: Boolean,
+    /** 分离键盘中间留白宽度百分比（50..=150）。 */
+    val splitGapPercent: Int,
     /** 实验开关：启用 Rust 全自绘键盘（`qingjian-mobile` + `AndroidBitmap_lockPixels`）。 */
     val rustKeyboard: Boolean,
     /** 自动检查更新（仅宿主 App 每天最多读一次官网版本索引，输入法服务不查更新）。 */
@@ -135,6 +143,18 @@ data class Settings(
      * - [RIGHT_THUMB] 让右手大拇指顺手：面板顶栏「返回」镜像到右上、符号面板分类列与「返回」在右。
      */
     enum class Arrangement { STANDARD, LEFT_THUMB, RIGHT_THUMB }
+
+    /** 分离键盘开关模式，ordinal（0/1/2）与名称（OFF/AUTO/ALWAYS）均与 Rust `SplitMode` 一一对应。 */
+    enum class SplitMode {
+        OFF,
+        AUTO,
+        ALWAYS,
+        ;
+
+        companion object {
+            fun of(name: String?): SplitMode = entries.firstOrNull { it.name == name } ?: AUTO
+        }
+    }
 
     companion object {
         const val KEY_LAYOUT = "layout"
@@ -213,6 +233,9 @@ data class Settings(
         const val KEY_APPEARANCE = "appearance"
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_TOOLBAR = "toolbar"
+        const val KEY_SPLIT_MODE = "split_mode"
+        const val KEY_SPLIT_DUPLICATE_KEYS = "split_duplicate_keys"
+        const val KEY_SPLIT_GAP_PERCENT = "split_gap_percent"
         const val KEY_RUST_KEYBOARD = "rust_keyboard"
         const val KEY_UPDATE_CHECK = "update_check"
         const val KEY_UPDATE_CHANNEL = "update_channel"
@@ -231,6 +254,12 @@ data class Settings(
 
         const val HEIGHT_MIN = 70
         const val HEIGHT_MAX = 150
+
+        const val SPLIT_GAP_MIN = 50
+        const val SPLIT_GAP_DEFAULT = 100
+        const val SPLIT_GAP_MAX = 150
+
+        fun clampSplitGap(percent: Int): Int = percent.coerceIn(SPLIT_GAP_MIN, SPLIT_GAP_MAX)
 
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -328,6 +357,10 @@ data class Settings(
                 appearance = Appearance.of(prefs.getString(KEY_APPEARANCE, null)),
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
+                toolbarCsv = prefs.getString(KEY_TOOLBAR, null),
+                splitMode = SplitMode.of(prefs.getString(KEY_SPLIT_MODE, null)),
+                splitDuplicateKeys = prefs.getBoolean(KEY_SPLIT_DUPLICATE_KEYS, true),
+                splitGapPercent = clampSplitGap(prefs.getInt(KEY_SPLIT_GAP_PERCENT, SPLIT_GAP_DEFAULT)),
                 rustKeyboard = rustKeyboard,
                 updateCheck = prefs.getBoolean(KEY_UPDATE_CHECK, true),
                 updateChannel = prefs.getString(KEY_UPDATE_CHANNEL, null) ?: "stable",
