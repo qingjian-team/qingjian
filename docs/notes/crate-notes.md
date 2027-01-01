@@ -634,4 +634,4 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 ## apps/android 工具栏
 
-屏幕工具栏的复制验证码与系统自动填充使用 `InlineSuggestionsHost`：中间区域横向滚动，两端入口由 `Toolbar` 保留；胶囊高 40dp、宽至多 240dp，远端 Surface 单独裁剪。详见 [内联自动填充](android.md#内联自动填充)。
+屏幕工具栏的复制验证码提示使用 `InlineSuggestionsHost`。系统自动填充关闭键盘内联展示，由 Android 在输入框附近显示建议。详见 [内联自动填充](android.md#内联自动填充)。
