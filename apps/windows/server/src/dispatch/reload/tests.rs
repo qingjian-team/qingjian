@@ -5,6 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use qingjian_core::Engine;
 use qingjian_dictionary::{Dictionary, import};
+use qingjian_platform::protocol::SessionId;
 use qingjian_platform::{Config, NumpadDigit, UserDirs};
 
 use super::CONFIG_POLL_INTERVAL;
@@ -22,6 +23,35 @@ fn modified_at(path: &Path, seconds: u64) {
         .unwrap()
         .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
         .unwrap();
+}
+
+#[test]
+fn symbol_panel_shortcut_changes_reach_the_dll_without_restarting() {
+    let dir = std::env::temp_dir().join(format!("qingjian-panel-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "[shortcut]\nsymbol_panel = 'ctrl+shift+z'").unwrap();
+    modified_at(&path, 100);
+    let config = Config::load(&path).unwrap();
+    let mut router = Router::new(
+        Engine::new(Dictionary::default()),
+        RouterConfig::from(&config),
+    );
+    router.watch_config(&config, path.clone(), dir.clone(), DataDirs::default());
+    let current = |router: &Router| router.input_settings(SessionId(1)).symbol_panel;
+    assert_eq!(current(&router), Some("ctrl+shift+z".parse().unwrap()));
+    for (stamp, key, expected) in [
+        (200, "ctrl+alt+g", Some("ctrl+alt+g".parse().unwrap())),
+        (300, "", None),
+        (400, "ctrl+alt+y", None),
+    ] {
+        Config::set_value(&path, "shortcut", "symbol_panel", key).unwrap();
+        modified_at(&path, stamp);
+        poll(&mut router);
+        assert_eq!(current(&router), expected, "{key}");
+    }
+    drop(router);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

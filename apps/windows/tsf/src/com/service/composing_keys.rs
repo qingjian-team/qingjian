@@ -1,7 +1,7 @@
-//! 组句期间动态登记的 TSF 保留键：按音节首字母跳光标（`[shortcut] syllable_jump`）、
-//! 单字模式（`[shortcut] single_chars`）、按词跳（`[shortcut] next_word`）与采用错位纠错提示。
+//! 随组句状态动态登记 TSF 保留键：空闲时打开符号面板；组句时按音节首字母跳光标、
+//! 切换单字模式、按词跳，或在有换位提示时用专用键采用提示。
 //!
-//! 仅在组句中登记、组句结束或失焦立即撤掉，不占用应用在组句外的 `Ctrl + Z / V / D` 等快捷键。
+//! 组句专用的键在组句结束或失焦时立即撤掉，不占用应用在组句外的 `Ctrl + Z / V / D` 等快捷键。
 //! 与 `OnTestKeyDown` 不同，保留键在 `msctf` 层直接拦截，不会向宿主投递 `WM_KEYDOWN(VK_PROCESSKEY)`，
 //! 避免 Electron 应用（如 QQ）在组句中把 `Ctrl + Z` 抢走触发撤销。
 
@@ -27,6 +27,10 @@ struct ComposingKeysPlan {
 }
 
 impl TextService_Impl {
+    pub(super) fn panel_key_allowed(&self) -> bool {
+        !self.shared.composing() && !self.shared.translating() && !self.mode_state.vietnamese()
+    }
+
     /// 按当前组句状态、配置与常驻保留键差量同步组句期保留键。
     pub(super) fn sync_composing_preserved_keys(&self) {
         let input = self.input_settings.borrow().clone().unwrap_or_default();
@@ -51,7 +55,11 @@ impl TextService_Impl {
         let want_pair_backspace = !self.shared.composing()
             && !self.shared.translating()
             && self.shared.pair_backspace_armed();
-        if desired == current && want_pair_backspace == self.pair_backspace_preserved.get() {
+        let panel = input.symbol_panel.filter(|_| self.panel_key_allowed());
+        if desired == current
+            && panel == self.symbol_panel_combo.get()
+            && want_pair_backspace == self.pair_backspace_preserved.get()
+        {
             return;
         }
         let Some(thread_mgr) = self.thread_mgr.borrow().clone() else {
@@ -76,6 +84,11 @@ impl TextService_Impl {
         }
 
         // 先撤旧键再登新键，避免组合互换时因同键冲突被 TSF 拒绝。
+        if self.symbol_panel_combo.get() != panel
+            && let Some(old) = self.symbol_panel_combo.take()
+        {
+            preserved::unregister(&keystroke, &preserved::GUID_SYMBOL_PANEL, old);
+        }
         if current.single_chars != desired.single_chars
             && let Some(old) = self.single_chars_preserved.take()
         {
@@ -104,6 +117,25 @@ impl TextService_Impl {
         }
         self.syllable_jump_preserved.set(active_mask);
 
+        if self.symbol_panel_combo.get() != panel
+            && let Some(combo) = panel
+        {
+            match preserved::register(
+                &keystroke,
+                self.client_id.get(),
+                &preserved::GUID_SYMBOL_PANEL,
+                combo,
+                "打开符号面板（青简）",
+            ) {
+                Ok(()) => {
+                    self.symbol_panel_combo.set(Some(combo));
+                    log("symbol panel preserved key registered");
+                }
+                Err(error) => log(&format!(
+                    "symbol panel preserved key registration failed: {error}"
+                )),
+            }
+        }
         if self.single_chars_preserved.get() != desired.single_chars
             && let Some(combo) = desired.single_chars
         {
@@ -171,8 +203,11 @@ impl TextService_Impl {
         }
     }
 
-    /// 停用或重登常驻保留键前撤掉全部组句期保留键。
+    /// 停用或重登常驻保留键前撤掉全部动态保留键。
     pub(super) fn drop_composing_preserved_keys(&self, keystroke: &ITfKeystrokeMgr) {
+        if let Some(combo) = self.symbol_panel_combo.take() {
+            preserved::unregister(keystroke, &preserved::GUID_SYMBOL_PANEL, combo);
+        }
         if self.pair_backspace_preserved.replace(false) {
             preserved::unregister_pair_backspace(keystroke);
         }

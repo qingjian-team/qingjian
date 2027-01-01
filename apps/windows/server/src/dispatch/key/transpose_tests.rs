@@ -59,6 +59,24 @@ fn dedicated_key_commits_hint_as_a_normal_chinese_candidate() {
 }
 
 #[test]
+fn symbol_panel_and_transpose_hint_take_turns_in_one_session() {
+    let mut router = hint_router(true);
+    router.config.symbol_panel = Some(KeyCombo::SYMBOL_PANEL_DEFAULT);
+    let panel = KeyCombo::SYMBOL_PANEL_DEFAULT.virtual_key();
+    let accept = KeyCombo::TRANSPOSE_HINT_DEFAULT.virtual_key();
+    assert!(shown(&mut router).transpose_hint.is_some());
+    let (outcome, commit, frame) = key(&mut router, panel, None, chord());
+    assert_eq!((outcome, commit), (KeyOutcome::Passthrough, None));
+    assert!(!frame.symbol_panel && frame.transpose_hint.is_some());
+    let (_, commit, frame) = key(&mut router, accept, None, chord());
+    assert_eq!(commit.as_deref(), Some("雅思口语"));
+    assert!(frame.is_empty());
+    let (outcome, commit, frame) = key(&mut router, panel, None, chord());
+    assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
+    assert!(frame.symbol_panel && frame.transpose_hint.is_none());
+}
+
+#[test]
 fn disabled_feature_has_no_hint_and_the_key_passes_through() {
     let mut router = hint_router(false);
     let frame = shown(&mut router);

@@ -18,7 +18,6 @@ use windows::core::{BOOL, GUID, Ref, Result};
 use qingjian_platform::KeyCombo;
 use qingjian_platform::protocol::{CaretEdit, KeyEvent, KeyOutcome};
 
-use self::preflight::{message_stamp, moves_caret, passthrough_native};
 use super::TextService_Impl;
 use super::next::Next;
 use crate::client::KeyReply;
@@ -52,6 +51,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             return Ok(FALSE);
         }
         let event = self.key_event(vk, is_repeat(lparam));
+        if self.panel_shortcut(&event) {
+            self.trace_panel_shortcut("test");
+        }
         if let Some(eat) = self
             .preflight_direct(&pic, event, lparam)
             .or_else(|| self.preflight_syllable_jump(&pic, event))
@@ -101,16 +103,18 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             return Err(E_POINTER.into());
         }
         let guid = unsafe { *rguid };
+        if self.keyboard_disabled(&pic) {
+            return Ok(FALSE);
+        }
         let jump_letter = preserved::syllable_jump_letter(guid);
-        if jump_letter.is_some() {
+        if guid == preserved::GUID_SYMBOL_PANEL {
+            self.trace_panel_shortcut("preserved");
+        } else if jump_letter.is_some() {
             if !self.shared.is_private() {
                 log("preserved key hit: syllable_jump");
             }
         } else {
             log(&format!("preserved key hit: guid={guid:?}"));
-        }
-        if self.keyboard_disabled(&pic) {
-            return Ok(FALSE);
         }
         self.key_tap.cancel();
         if guid == preserved::GUID_PUNCTUATION {
@@ -209,6 +213,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             self.translate_combo.get()
         } else if guid == preserved::GUID_TRANSLATE_PANEL && !self.shared.composing() {
             self.translate_panel_combo.get()
+        } else if guid == preserved::GUID_SYMBOL_PANEL && self.panel_key_allowed() {
+            self.symbol_panel_combo.get()
         } else if guid == preserved::GUID_PREDICT && self.shared.composing() {
             self.predict_combo.get()
         } else if guid == preserved::GUID_PRONOUNCE && self.shared.composing() {
@@ -295,9 +301,31 @@ impl TextService_Impl {
         self.report_mode();
     }
 
+    /// 宿主可能只送普通按键。与保留键使用同一份有效配置；只有空闲时才接管。
+    fn panel_shortcut(&self, event: &KeyEvent) -> bool {
+        self.input_settings
+            .borrow()
+            .as_ref()
+            .and_then(|input| input.symbol_panel)
+            .is_some_and(|combo| combo.matches(event))
+    }
+
+    fn trace_panel_shortcut(&self, stage: &str) {
+        if !self.shared.is_private() {
+            log(&format!(
+                "symbol panel key: stage={stage} registered={} allowed={} composing={} translating={} vietnamese={}",
+                self.symbol_panel_combo.get().is_some(),
+                self.panel_key_allowed(),
+                self.shared.composing(),
+                self.shared.translating(),
+                self.mode_state.vietnamese(),
+            ));
+        }
+    }
+
     /// 这个键吃不吃，与 Router 的分派对齐；`OnTestKeyDown` 用，无副作用。判定见 [`eats_key`]。
     ///
-    /// 带 Ctrl/Alt/Win 只有组句中的「修饰键 + 数字」送 Server（译词 / 删候选）、组句中的 AI / 单字 / 按词跳组合键、
+    /// 带 Ctrl/Alt/Win 时接管空闲符号面板键、组句中的「修饰键 + 数字」（译词 / 删候选）、AI / 单字 / 按词跳组合键、
     /// 面板翻译框里的 Ctrl+A 送 Server（全选）、组句中的发音快捷键（`[shortcut] pronounce`）送 Server，
     /// 其余归应用（翻译选中文字走保留键）；
     /// 字母只有「中文模式、没在组句、按住 Shift 的大写」归应用（`[general] shift_letter = "compose"` 时也吃，
@@ -306,6 +334,9 @@ impl TextService_Impl {
     /// Server 不转的回 Passthrough 再放行；`?` 是问字前缀。
     /// 没在组句的数字 / 标点先走 [`Self::preflight_direct`]：Passthrough 时 Test 就不吃。
     fn would_eat(&self, event: &KeyEvent) -> bool {
+        if self.panel_key_allowed() && self.panel_shortcut(event) {
+            return true;
+        }
         if self.shared.text_box() && is_select_all(event) {
             return true;
         }
@@ -324,64 +355,6 @@ impl TextService_Impl {
                     .into_iter()
                     .flatten()
                     .any(|combo| combo.matches(event)))
-    }
-
-    /// 组句外紧随上屏的空格 / 回车 / 退格 / Shift 大写：在 Test 阶段先通知 Server 同步上文，
-    /// Server 回纯 Passthrough 时不吃键，应用仍收原生按键（不破坏 WinForms / 记事本 / 终端手感）；
-    /// Server 若因自动空格补出了 `" C"`，缓存结果并在 `OnKeyDown` 写入。
-    fn preflight_passthrough(
-        &self,
-        pic: &Ref<ITfContext>,
-        event: KeyEvent,
-        lparam: LPARAM,
-    ) -> Option<bool> {
-        if self.shared.composing()
-            || self.shared.translating()
-            || !self.shared.has_recent_commits()
-            || self.would_eat(&event)
-            || !(should_preflight_passthrough(&event)
-                || self.shared.after_digit() && moves_caret(&event))
-        {
-            return None;
-        }
-        if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {
-            return Some(false);
-        }
-        let stamp = message_stamp(event.virtual_key, lparam);
-        if self.last_passthrough_key.get() == Some(stamp) {
-            return Some(false);
-        }
-        self.pending_preflight.borrow_mut().take();
-        if !self.ensure_connected() {
-            return Some(false);
-        }
-        let Some(next) = self.query_key(pic, event) else {
-            return Some(false);
-        };
-        self.last_passthrough_key.set(Some(stamp));
-        if event.virtual_key == VK_BACK.0 as u32 {
-            self.shared.note_passthrough_backspace();
-        } else {
-            self.shared.clear_recent_commits();
-        }
-        if let Next::Document {
-            consumed: false,
-            commit: None,
-            preedit,
-            caret: Some(CaretEdit::DeletePair { opener, closer }),
-        } = &next
-            && preedit.is_empty()
-        {
-            self.shared.set_emptied_backspace(false);
-            self.handle_pair_backspace(pic, *opener, *closer);
-            return Some(false);
-        }
-        if passthrough_native(&next) {
-            self.shared.set_emptied_backspace(false);
-            return Some(false);
-        }
-        *self.pending_preflight.borrow_mut() = Some(next);
-        Some(true)
     }
 
     /// 没在组句时按单次退格且刚补完一对空括号：放行原生退格删左半边，同时在防竞态窗口内直接补发 `VK_DELETE`，
@@ -442,6 +415,10 @@ impl TextService_Impl {
             // 不吃：交给应用，同 `OnTestKeyDown` 那条路一样把「刚删空」作废
             self.shared.set_emptied_backspace(false);
             return false;
+        }
+        if self.panel_shortcut(&event) && self.panel_key_allowed() {
+            self.key_tap.cancel();
+            self.trace_panel_shortcut("ordinary");
         }
         self.forward_key(pic, event)
     }
@@ -530,6 +507,12 @@ impl TextService_Impl {
                 self.shared.set_translating(false);
                 let consumed = matches!(response.outcome, KeyOutcome::Consumed);
                 if !self.shared.is_private() {
+                    if self.panel_shortcut(&event) {
+                        log(&format!(
+                            "symbol panel reply: consumed={consumed} open={}",
+                            response.frame.symbol_panel,
+                        ));
+                    }
                     let m = event.modifiers;
                     log(&format!(
                         "key {} ctrl={} alt={} shift={} caps={} en={} candidates={} preedit_len={} commit_len={} consumed={consumed}",

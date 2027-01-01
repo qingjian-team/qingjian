@@ -110,6 +110,9 @@ translation_second = "shift+ctrl"
 translate_selection = "ctrl+alt+t"
 # Windows 组句中按需调用 AI
 predict = "ctrl+alt+j"
+# 没在打字时打开符号面板。若与应用的「重做」冲突，可改键或填空串关闭
+# 若与有效的换位提示采用键（accept_transpose_hint）相同，优先保留换位提示键
+symbol_panel = "ctrl+shift+z"
 # 没在打字时打开符号面板的「翻译」组（要开着云服务）：框里打一句，译文停顿后出现在光标处，回车上屏
 translate_panel = "ctrl+alt+y"
 "#

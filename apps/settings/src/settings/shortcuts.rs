@@ -56,6 +56,13 @@ impl Settings {
                 defaults.translate_panel.key_string(),
             );
         }
+        if Feature::SymbolPanel.here() {
+            self.write(
+                "shortcut",
+                "symbol_panel",
+                KeyCombo::SYMBOL_PANEL_DEFAULT.key_string(),
+            );
+        }
         if Feature::HighlightKeys.here() {
             self.write("shortcut", "highlight_keys", defaults.highlight_keys.key());
         }

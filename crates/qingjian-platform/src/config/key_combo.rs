@@ -49,6 +49,18 @@ impl KeyCombo {
         key: 'j',
     };
 
+    /// 空闲时打开符号面板的快捷键（Windows，见 `[shortcut] symbol_panel`）。
+    pub const SYMBOL_PANEL_DEFAULT: Self = Self {
+        modifiers: Modifiers::SHIFT_CONTROL,
+        key: 'z',
+    };
+
+    /// 空闲态不占用 Shift 大写输入或 Windows 系统组合键。
+    pub fn can_open_symbol_panel(self) -> bool {
+        let m = self.modifiers;
+        !m.command && (m.control || m.option) && self.key.is_ascii_alphanumeric()
+    }
+
     /// Windows 是 Ctrl + Alt + V；macOS 是 ⌘⇧V，剪贴板工具常用这个，⌃⌥ 在 mac 上不顺手。
     #[cfg(not(target_os = "macos"))]
     pub const CLIPBOARD_DEFAULT: Self = Self {

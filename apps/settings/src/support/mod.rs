@@ -80,6 +80,9 @@ pub enum Feature {
     /// 没在打字时打开符号面板翻译组的快捷键。
     TranslatePanel,
 
+    /// 空闲时打开符号面板。
+    SymbolPanel,
+
     /// 组句时切换单字模式的快捷键（#848）。
     SingleChars,
     /// 组句时按词跳的快捷键。
@@ -111,7 +114,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::AuxCode,
         Self::Schemes,
         Self::AutoPhrase,
@@ -150,6 +153,7 @@ impl Feature {
         Self::NumpadDigit,
         Self::ShuangpinRawWindow,
         Self::TranslatePanel,
+        Self::SymbolPanel,
         Self::SingleChars,
         Self::NextWord,
         Self::SyllableJump,
@@ -219,6 +223,7 @@ impl Feature {
             Self::VocabularyTranslation => [Yes, Yes, Yes],
             // 符号面板只有 macOS 与 Windows 有
             Self::TranslatePanel => [Yes, Yes, No],
+            Self::SymbolPanel => [Todo, Yes, No],
             Self::KeyHint => [Yes, Yes, Todo],
             // Server 还没给 Fcitx 面板的拼音行换成带调读音
             Self::ShowTones => [Yes, Yes, Todo],
@@ -289,6 +294,7 @@ impl Feature {
             Self::NumpadDigit => "小键盘数字",
             Self::ShuangpinRawWindow => "双拼候选窗显示按键",
             Self::TranslatePanel => "打开符号面板的翻译组",
+            Self::SymbolPanel => "符号面板快捷键",
             Self::SingleChars => "组句时切换单字模式",
             Self::NextWord => "组句时按词跳",
             Self::SyllableJump => "按音节首字母跳光标",
@@ -346,6 +352,10 @@ impl Feature {
             ],
             Self::VocabularyTranslation => &[(PageId::Cloud, "cloud.vocabulary_translation")],
             Self::TranslatePanel => &[(PageId::Shortcuts, "shortcut.translate_panel")],
+            Self::SymbolPanel => &[
+                (PageId::Shortcuts, "shortcuts.symbol_panel"),
+                (PageId::Shortcuts, "shortcut.symbol_panel"),
+            ],
             Self::Pronounce => &[(PageId::Shortcuts, "shortcut.pronounce")],
             Self::PickChar => &[(PageId::Shortcuts, "shortcut.pick_char")],
             Self::TransposeHint => &[

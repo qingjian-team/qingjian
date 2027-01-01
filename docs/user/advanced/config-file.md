@@ -78,6 +78,9 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[shortcut] syllable_jump` | 快捷键 → 按音节首字母跳光标 | `true`（缺省）/ `false`；打拼音时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母音节前，连按循环；已配的快捷键优先，未匹配到音节时交还应用。macOS、Windows 用 |
 | `[shortcut] pick_char` | 快捷键 → 以词定字 | 组合键（如 `"ctrl+e"`），缺省空为关闭；按下取高亮候选的第一个字，带 `Shift` 取最后一个字，整段拼音随之结束；不能与翻页键相同。Windows、Linux 用 |
 | `[shortcut] single_chars` | 快捷键 → 单字模式快捷键 | 打拼音时按它候选只列单字，再按一次恢复，上屏后自动恢复；缺省 `"ctrl+d"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合。只有 Windows 用 |
+| `[shortcut] symbol_panel` | 快捷键 → 符号面板快捷键 | Windows 缺省 `"ctrl+shift+z"`，空串关闭。用 Ctrl 或 Alt（可加 Shift）搭配字母或数字。若与已有快捷键重复，原快捷键优先 |
+| `[general] transpose_hint` | 输入 → 纠错 → 相邻键换位提示 | Windows 缺省 `false`。只在全拼且开启拼写纠错时提示 |
+| `[shortcut] accept_transpose_hint` | 快捷键 → 候选 → 采用相邻键换位提示 | Windows 缺省 `"ctrl+shift+j"`，空串关闭。用 Ctrl（可加 Shift）搭配字母、数字或句号。与符号面板键相同时，有效的采用键优先；即使提示总开关关闭也保留该键 |
 | `[shortcut] toggle_traditional` | 快捷键 → Ctrl + Shift + F 切换简繁输出 | 空串为关闭（缺省），`"ctrl+shift+f"` 为 Ctrl + Shift + F；也可写成修饰键加字母或数字。只有 Windows 用 |
 | `[clipboard] enabled`、`edge` | 实验功能 → 青简剪贴板 | `enabled` 缺省 `false`；`edge`：`top`、`bottom`（缺省）、`left`、`right` |
 | `[clipboard] history_limit` | 实验功能 → 最多保留 | 缺省 `1000`，超了删最旧的；改小会立刻删 |

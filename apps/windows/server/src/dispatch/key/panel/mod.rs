@@ -1,4 +1,4 @@
-//! 符号面板开着时的按键：方向键在格子里移动、翻页键（PgUp / PgDn）整屏翻，Tab / Shift+Tab 换组，
+//! 空闲时用快捷键打开符号面板。面板开着时：方向键在格子里移动、翻页键（PgUp / PgDn）整屏翻，Tab / Shift+Tab 换组，
 //! `[` `]` 与配置的翻页键换分类，空格 / 回车 / 数字上屏，Esc / 退格收起回到候选；敲字母先收起面板再照常组句。
 //! 与 macOS 壳的 `handle_panel_key` 对齐。翻译组里的按键另走 [`translate`]。
 
@@ -11,10 +11,12 @@ use super::{Effect, codes};
 use crate::dispatch::Router;
 
 impl Router {
-    /// 面板开着时先过这里：`Some` 是面板处理了，`None` 是面板没开或已收起、按键照常往下走。
+    /// 空闲时匹配打开键，已打开时处理面板按键；`None` 表示按键照常往下走。
     pub(super) fn apply_panel_key(&mut self, event: &KeyEvent) -> Option<Effect> {
         if !self.panel_open() {
-            return None;
+            let combo = self.config.symbol_panel?;
+            return (!self.composing() && combo.matches(event) && self.open_panel())
+                .then_some(Effect::Navigated);
         }
         if self.engine.panel_translating() {
             return self.apply_translate_key(event);
