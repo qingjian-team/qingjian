@@ -12,7 +12,7 @@ use crate::panel::clipboard::accessibility::clipboard_accessibility_nodes;
 use crate::panel::clipboard::data::ClipboardData;
 use crate::panel::edit::edit_panel_geometry;
 use crate::panel::functions::functions_accessibility_nodes;
-use crate::panel::grid::CANDIDATE_SIDE_PT;
+use crate::panel::grid::candidate_body_rect;
 use crate::panel::grid::candidate_header_rects;
 use crate::panel::grid::candidate_side_rects;
 use crate::panel::grid::layout_candidate_cells;
@@ -92,18 +92,12 @@ pub fn panel_accessibility_nodes(
             for (label, rect) in ["返回", "删除", "重输"].into_iter().zip(side) {
                 push(label, AccessibilityRole::Button, rect, false);
             }
-            let header_bottom = layout.strip_bottom_px();
-            let side_w = CANDIDATE_SIDE_PT * layout.scale;
-            let body_x = if layout.thumb_side == crate::layout::ThumbSide::Left {
-                side_w
-            } else {
-                0.0
-            };
-            let body_w = (layout.width_px as f32 - side_w).max(1.0);
-            let body_bottom = layout.height_px as f32;
+            let body = candidate_body_rect(layout);
+            let header_bottom = body.y;
+            let body_bottom = body.y + body.h;
             let (cells, cells_h) = layout_candidate_cells(
                 candidates,
-                body_w,
+                body.w,
                 layout.scale,
                 text_scale,
                 painter,
@@ -130,7 +124,7 @@ pub fn panel_accessibility_nodes(
                     &label,
                     AccessibilityRole::Candidate,
                     PanelRect {
-                        x: body_x + rect.x,
+                        x: body.x + rect.x,
                         y: vis_top,
                         w: rect.w,
                         h: vis_bottom - vis_top,
@@ -139,7 +133,7 @@ pub fn panel_accessibility_nodes(
                 );
             }
             if let Some(batch) = candidate_batch {
-                for (label, _, rect) in pager_buttons(batch, body_w, cells_h, layout.scale) {
+                for (label, _, rect) in pager_buttons(batch, body.w, cells_h, layout.scale) {
                     let top = header_bottom + rect.y - *scroll_y;
                     let vis_top = top.max(header_bottom);
                     let vis_bottom = (top + rect.h).min(body_bottom);
@@ -150,7 +144,7 @@ pub fn panel_accessibility_nodes(
                         label,
                         AccessibilityRole::Button,
                         PanelRect {
-                            x: body_x + rect.x,
+                            x: body.x + rect.x,
                             y: vis_top,
                             w: rect.w,
                             h: vis_bottom - vis_top,

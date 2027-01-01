@@ -2,12 +2,13 @@
 
 use std::collections::HashSet;
 
+use bamboo_slip::{TouchEvent, TouchPhase};
 use qingjian_core::Engine;
 use qingjian_dictionary::Dictionary;
 
-use crate::panel::ActivePanel;
+use crate::panel::{ActivePanel, panel_body_contains};
 use crate::session::InputSession;
-use crate::{KeyAction, MobileKeyboard, ShellCommand, SurfaceMetrics};
+use crate::{KeyAction, MobileKeyboard, ShellCommand, SurfaceMetrics, ThumbSide};
 
 use super::{find_key_center, tap_at};
 
@@ -90,8 +91,7 @@ fn typing_or_resetting_returns_to_the_first_batch() {
     assert_eq!(session.candidate_batch().map_or(0, |batch| batch.index), 0);
 }
 
-#[test]
-fn tapping_the_pager_turns_batches_and_closing_the_grid_goes_back() {
+fn keyboard_with_candidates() -> MobileKeyboard {
     let mut keyboard =
         MobileKeyboard::from_engine(engine(130), SurfaceMetrics::default(), false).unwrap();
     for (id, letter) in [(1, 'b'), (2, 'i')] {
@@ -101,6 +101,51 @@ fn tapping_the_pager_turns_batches_and_closing_the_grid_goes_back() {
         );
         let _ = tap_at(&mut keyboard, id, x, y, id * 100);
     }
+    keyboard
+}
+
+#[test]
+fn dragging_the_outer_candidate_column_scrolls_without_selecting() {
+    for side in [ThumbSide::Left, ThumbSide::None, ThumbSide::Right] {
+        let mut kb = keyboard_with_candidates();
+        kb.set_thumb_side(side);
+        kb.set_panel(ActivePanel::candidate_grid());
+        kb.render().unwrap();
+
+        let (width, height) = kb.size();
+        let width = width as f32;
+        let (x, side_x) = if side == ThumbSide::Left {
+            (width - 1.0, 1.0)
+        } else {
+            (1.0, width - 1.0)
+        };
+        let start = height as f32 * 0.75;
+        let end = height as f32 * 0.4;
+        let touch = |phase, y, time_ms| TouchEvent {
+            id: 3,
+            phase,
+            x,
+            y,
+            time_ms,
+        };
+        kb.on_touch(touch(TouchPhase::Down, start, 300));
+        kb.on_touch(touch(TouchPhase::Move, end, 400));
+        let up = kb.on_touch(touch(TouchPhase::Up, end, 420));
+        assert!(up.commands.is_empty(), "{side:?} 滑动时误选了候选词");
+        assert!(matches!(
+            kb.active_panel(),
+            ActivePanel::CandidateGrid { scroll_y, .. } if *scroll_y > 0.0
+        ));
+        assert!(
+            !panel_body_contains(kb.layout(), kb.active_panel(), side_x, start),
+            "{side:?} 操作列不应参与滚动"
+        );
+    }
+}
+
+#[test]
+fn tapping_the_pager_turns_batches_and_closing_the_grid_goes_back() {
+    let mut keyboard = keyboard_with_candidates();
     let first = words(keyboard.session());
 
     keyboard.set_panel(ActivePanel::CandidateGrid {

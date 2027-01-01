@@ -23,7 +23,8 @@ use crate::panel::edit::draw_edit_panel;
 use crate::panel::edit::hit_edit_panel;
 use crate::panel::functions::draw_functions_panel;
 use crate::panel::functions::hit_functions_panel;
-use crate::panel::grid::CANDIDATE_SIDE_PT;
+use crate::panel::grid::candidate_body_at;
+use crate::panel::grid::candidate_body_rect;
 use crate::panel::grid::draw_candidate_grid;
 use crate::panel::grid::hit_candidate_grid;
 use crate::panel::grid::layout_candidate_cells;
@@ -302,15 +303,8 @@ pub fn draw_active_panel(
 
 /// 判断点 `(px, py)` 是否位于当前面板的可垂直滚动主体区域内。
 pub fn panel_body_contains(layout: &KeyboardLayout, panel: &ActivePanel, px: f32, py: f32) -> bool {
-    let scale = layout.scale;
-    let w = layout.width_px as f32;
-    let h = layout.height_px as f32;
-    let top = layout.strip_bottom_px();
     match panel {
-        ActivePanel::CandidateGrid { .. } => {
-            let side_w = CANDIDATE_SIDE_PT * scale;
-            px >= 0.0 && px < (w - side_w) && py >= top && py <= h
-        }
+        ActivePanel::CandidateGrid { .. } => candidate_body_at(layout, px, py).is_some(),
         ActivePanel::Catalog { kind, .. } => catalog_geometry(layout, *kind).grid.contains(px, py),
         ActivePanel::Toolbar { .. } => panel_card_rect(layout).contains(px, py),
         ActivePanel::Clipboard { tab, .. } => {
@@ -339,18 +333,13 @@ pub fn compute_panel_max_scroll(
     text_scale: f32,
 ) -> f32 {
     let scale = layout.scale;
-    let w = layout.width_px as f32;
-    let h = layout.height_px as f32;
-    let top = layout.strip_bottom_px();
-    let body_h = (h - top).max(1.0);
     match panel {
         ActivePanel::CandidateGrid { .. } => {
-            let side_w = CANDIDATE_SIDE_PT * scale;
-            let body_w = (w - side_w).max(1.0);
+            let body = candidate_body_rect(layout);
             let (_, cells_h) =
-                layout_candidate_cells(candidates, body_w, scale, text_scale, painter, palette);
+                layout_candidate_cells(candidates, body.w, scale, text_scale, painter, palette);
             let total_h = cells_h + pager_height(candidate_batch, scale);
-            (total_h - body_h).max(0.0)
+            (total_h - body.h).max(0.0)
         }
         ActivePanel::Catalog {
             kind, category_idx, ..
