@@ -82,13 +82,37 @@ fn only_exact_extension_words_of_the_whole_reading_are_hints() {
 }
 
 #[test]
-fn existing_candidates_correction_and_spelling_switch_suppress_hints() {
-    // 原串本身在扩展词库有候选时，即使换位后另有唯一词也不提示。
-    let mut engine = engine_with(&[TARGET, "雅思抠鱼\tya si o ku yu\t100\n"]);
+fn only_the_target_among_candidates_suppresses_the_hint() {
+    let mut engine = engine_with(&[TARGET, "雅思哦苦于\tya si o ku yu\t100\n"]);
     engine.set_input("yasiokuyu");
     let query = engine.query().unwrap();
-    assert!(!query.candidates.items.is_empty());
+    assert_eq!(query.candidates.items[0].text, "雅思哦苦于");
+    assert_eq!(engine.transpose_hint(&query).unwrap().text, "雅思口语");
+
+    // 目标词已经能直接选到，不再给出第二个入口。
+    engine
+        .set_custom_phrases(vec![crate::CustomPhrase::new("yasiokuyu", "雅思口语")])
+        .unwrap();
+    let query = engine.query().unwrap();
+    assert!(query.candidates.items.iter().any(|c| c.text == "雅思口语"));
     assert!(engine.transpose_hint(&query).is_none());
+}
+
+#[test]
+fn traditional_hints_use_the_same_text_as_displayed_candidates() {
+    let mut engine = engine_with(&[TARGET]);
+    engine.set_traditional(crate::TraditionalVariant::Standard);
+    assert_eq!(commit_hint(&mut engine, "yasiokuyu"), "雅思口語");
+    assert_eq!(engine.learner().choice_weight("yasiokuyu", "雅思口语"), 1);
+    engine
+        .set_custom_phrases(vec![crate::CustomPhrase::new("yasiokuyu", "雅思口語")])
+        .unwrap();
+    engine.set_input("yasiokuyu");
+    assert!(engine.transpose_hint(&engine.query().unwrap()).is_none());
+}
+
+#[test]
+fn existing_correction_and_spelling_switch_suppress_hints() {
     // 常规拼写纠错已经给出结果时同样让位。
     let mut engine = engine_with(&[TARGET, "剑桥\tjian qiao\t100\n"]);
     engine.set_input("jainqiao");

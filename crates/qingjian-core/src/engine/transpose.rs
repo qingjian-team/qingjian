@@ -1,4 +1,4 @@
-//! 全拼相邻换位纠错提示：常规候选与纠错都没有结果时，从扩展词库确认唯一可上屏的词。
+//! 全拼相邻换位纠错提示：从扩展词库确认尚未出现在候选里的唯一匹配。
 
 use std::collections::HashSet;
 
@@ -17,7 +17,7 @@ pub struct TransposeMatch {
 }
 
 impl Engine {
-    /// 当前查询的相邻换位提示：只认全拼，且常规整段纠错和候选都为空。
+    /// 只认全拼，常规整段纠错已有结果或候选里已有目标词时不重复提示。
     ///
     /// 扩展词库的词必须与换位后整串拼音的完整切分逐音节精确相等；只改一处相邻字母，
     /// 被改的两个字母仍在同一音节或紧邻的两个音节里。跨词典按词面去重，两个不同的词同时吻合就
@@ -37,7 +37,6 @@ impl Engine {
             || self.aux_code.is_some()
             || self.composition.single_chars()
             || query.correction.is_some()
-            || !query.candidates.items.is_empty()
             || query.aux.is_some()
             || !query.held.is_empty()
             || !query.rest.is_empty()
@@ -93,7 +92,12 @@ impl Engine {
                 }
             }
         }
-        found
+        let mut hint = found?;
+        // 与普通候选按同一种输出字形去重，上屏学习仍能取回简体原文。
+        if self.traditional.is_on() {
+            hint.text = self.traditional.convert_remember(&hint.text);
+        }
+        (!query.candidates.items.iter().any(|c| c.text == hint.text)).then_some(hint)
     }
 
     /// 把提示词作为正常中文候选上屏。

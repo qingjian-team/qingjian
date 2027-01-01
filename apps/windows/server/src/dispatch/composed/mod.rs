@@ -7,7 +7,7 @@ mod prediction;
 mod state;
 
 use qingjian_core::candidate::arrows::Focus;
-use qingjian_core::{Candidate, CandidateLayout, Query, TransposeMatch};
+use qingjian_core::{Candidate, CandidateLayout, Query};
 use qingjian_platform::protocol::PreeditSegment;
 
 pub(super) use self::state::{Composed, TypedKeys};
@@ -35,12 +35,10 @@ impl Router {
         let built = self.engine.query().ok().map(|mut query| {
             let (preedit, cursor, typed_keys) = marked_parts(&query);
             let items = std::mem::take(&mut query.candidates.items);
-            let hint = self.transpose_candidate(&query);
-            (items, preedit, cursor, typed_keys, Box::new(query), hint)
+            (items, preedit, cursor, typed_keys, Box::new(query))
         });
         self.composed = Some(match built {
-            Some((items, preedit, cursor, typed_keys, spelling, hint)) => {
-                self.transpose_hint = hint;
+            Some((items, preedit, cursor, typed_keys, spelling)) => {
                 let layout =
                     CandidateLayout::new(items, self.config.page_size, self.config.cloud_slots);
                 if self.config.cloud_enabled && self.engine.prediction_enabled() {
@@ -64,15 +62,8 @@ impl Router {
                 Composed::Raw { text, cursor }
             }
         });
+        self.refresh_transpose_hint();
         self.schedule_rescoring();
-    }
-
-    /// 当前查询若能从扩展词库确认唯一相邻换位词，就返回提示待专用键上屏。
-    pub(super) fn transpose_candidate(&self, query: &Query) -> Option<TransposeMatch> {
-        if !self.config.transpose_hint || self.config.accept_transpose_hint.is_none() {
-            return None;
-        }
-        self.engine.transpose_hint(query)
     }
 
     /// 用户主动离开提示（导航、移动光标、换字模式等）：收起并记住，重算也不恢复。
@@ -81,18 +72,28 @@ impl Router {
         self.transpose_hint_dismissed = true;
     }
 
-    /// 开关、按键、词库或隐私状态变化且在组句时，按当前查询重算提示（不重建候选布局）。
-    /// 用户已经收起就不再恢复：提示要等下一次重新组句才可能再出现。
+    /// 首查、重排和配置刷新都以最终布局为准：候选已经从查询移入布局，不能再用查询判断是否重词。
     pub(super) fn refresh_transpose_hint(&mut self) {
-        if self.transpose_hint_dismissed {
-            self.transpose_hint = None;
+        self.transpose_hint = None;
+        if self.transpose_hint_dismissed
+            || self.sentence.is_some()
+            || !self.config.transpose_hint
+            || self.config.accept_transpose_hint.is_none()
+        {
             return;
         }
-        let query = match &self.composed {
-            Some(Composed::Candidates { spelling, .. }) => Some((**spelling).clone()),
-            _ => None,
-        };
-        self.transpose_hint = query.as_ref().and_then(|q| self.transpose_candidate(q));
+        if let Some(Composed::Candidates {
+            spelling, layout, ..
+        }) = &self.composed
+        {
+            self.transpose_hint = self.engine.transpose_hint(spelling).filter(|hint| {
+                !layout
+                    .local()
+                    .iter()
+                    .chain(layout.cloud())
+                    .any(|c| c.text == hint.text)
+            });
+        }
     }
 
     pub(super) fn candidate_count(&self) -> usize {
