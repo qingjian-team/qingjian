@@ -87,15 +87,15 @@ impl Router {
             };
             return Effect::Changed(Some(self.engine.commit(&single)));
         }
-        // 只有换位提示仍在屏幕上时，专用组合键才采用提示词；仍走普通中文候选上屏。
+        // 只有换位提示仍在屏幕上时，专用组合键才采用提示词；整段输入消耗后按普通中文候选学习。
         // 判断在常用上屏键与翻页之前，但有效键已让开既有快捷键，Tab / 空格 / 回车逻辑不受影响。
         if self.composing()
             && self.sentence.is_none()
             && let Some(combo) = self.config.accept_transpose_hint
             && combo.matches(event)
-            && let Some(candidate) = self.transpose_hint.take()
+            && let Some(hint) = self.transpose_hint.take()
         {
-            return Effect::Changed(Some(self.engine.commit(&candidate)));
+            return Effect::Changed(Some(self.engine.commit_transpose_hint(&hint)));
         }
         if let Some(effect) = self.apply_commit_key(event) {
             return effect;

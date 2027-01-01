@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use super::{Engine, Query};
 use crate::correction;
 use crate::parser::{self, Segmentation};
+use crate::{Candidate, CandidateKind};
 
 /// 一次只靠相邻两字母换位才能得到的扩展词库词条。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,8 +23,7 @@ impl Engine {
     /// 被改的两个字母仍在同一音节或紧邻的两个音节里。跨词典按词面去重，两个不同的词同时吻合就
     /// 认为意图不确定，不给提示。屏蔽词与通讯录私密名也绝不提示。
     ///
-    /// 接受的词应作为 [`crate::CandidateKind::Chinese`] 候选交给 [`Self::commit`]；
-    /// 是否启用该功能、按哪个键上屏属于平台层。
+    /// 接受的词交给 [`Self::commit_transpose_hint`] 上屏；是否启用该功能、按哪个键上屏属于平台层。
     pub fn transpose_hint(&self, query: &Query) -> Option<TransposeMatch> {
         if !self.spelling_correction
             || self.private
@@ -94,6 +94,24 @@ impl Engine {
             }
         }
         found
+    }
+
+    /// 把提示词作为正常中文候选上屏。
+    ///
+    /// 候选音节是换位纠正后的拼音，与原输入不同，普通的 [`Self::commit`] 按原串对齐只会吃掉前半段；
+    /// 这里整段消耗当前输入，学习、日志与后续状态仍走上屏主流程。
+    pub fn commit_transpose_hint(&mut self, hint: &TransposeMatch) -> String {
+        let candidate = Candidate {
+            text: hint.text.clone(),
+            kind: CandidateKind::Chinese,
+            syllables: hint.syllables.clone(),
+            reading: None,
+            translation: None,
+            aux_code: None,
+            comment: None,
+            misreading: Vec::new(),
+        };
+        self.commit_transposed_candidate(&candidate)
     }
 }
 

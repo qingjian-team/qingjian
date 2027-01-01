@@ -18,7 +18,7 @@ impl Router {
         if self.sentence.is_some() || !self.config.transpose_hint {
             return None;
         }
-        let candidate = self.transpose_hint.as_ref()?;
+        let hint = self.transpose_hint.as_ref()?;
         let key = self.config.accept_transpose_hint?;
         // 与 Windows 设置程序一致写键名；`KeyCombo::label` 是 macOS 的符号写法。
         let modifiers = if key.modifiers.shift {
@@ -29,7 +29,7 @@ impl Router {
         Some(TransposeHint {
             label: format!(
                 "{} · {modifiers} + {}",
-                candidate.text,
+                hint.text,
                 key.key.to_ascii_uppercase()
             ),
             key,

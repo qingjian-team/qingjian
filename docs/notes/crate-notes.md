@@ -52,7 +52,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 敲的拼音个个音节完整（`reads_as_typed`）时不做整段纠正；原样读法「读得通」（`Engine::credible`）时只按原样读，敲错边的读法只当第二条整句、不进选词重排
   （重排里的语言模型分与位置先验只看词常不常用，会把 上屏 换成 商品）。读不通时才按噪声信道比。中英混输的中文段走同一道护栏（`convert_sentence_guarded`）。
 - 开关 `[general] spelling_correction`（缺省开，CLI `--no-spelling-correction`）：关掉后不找纠正、不加敲错边，个人敲错表留着不用。
-- 全拼相邻换位提示由 `Engine::transpose_hint(&Query)`（`engine/transpose.rs`）判定：拼写纠错开、非私密、仅全拼且已有候选与整段纠正都为空时，对输入逐个交换相邻字母，要求换位后的整串拼音完整切分并逐音节精确命中扩展词库（`lookup_exact`，不查主词库、用户词或云词）；跨词典按词面去重，只留唯一一个非屏蔽、非通讯录私密名的词。结果按普通 `CandidateKind::Chinese` 交 `Engine::commit`。提示状态、专用键、翻页/方向键/云整句补全撤销与 `[general] transpose_hint` / `[shortcut] accept_transpose_hint` 都在 Windows 壳；有效键由 `ShortcutConfig::accept_transpose_hint_key` 定，让路规则见上。
+- 全拼相邻换位提示由 `Engine::transpose_hint(&Query)`（`engine/transpose.rs`）判定：拼写纠错开、非私密、仅全拼且已有候选与整段纠正都为空时，对输入逐个交换相邻字母，要求换位后的整串拼音完整切分并逐音节精确命中扩展词库（`lookup_exact`，不查主词库、用户词或云词）；跨词典按词面去重，只留唯一一个非屏蔽、非通讯录私密名的词。结果交给 `Engine::commit_transpose_hint`：候选音节是纠正后的拼音，普通 `Engine::commit` 按原串对齐只能吃掉前半段，因此专用入口把原输入整段消耗，学习、输入日志与后续状态仍走普通中文候选的上屏主流程。提示状态、专用键、翻页/方向键/云整句补全撤销与 `[general] transpose_hint` / `[shortcut] accept_transpose_hint` 都在 Windows 壳；有效键由 `ShortcutConfig::accept_transpose_hint_key` 定，让路规则见上。
 - 换位折扣 `correction_transpose_discount` 只用在纠正之间比，与原样比不减（否则 `zhongwne` 会误纠成 中文）。
 - 全拼完整输入的跨边界换位只出备选。复用原样词图最优路径，跳过单整词及无单字或模型未知词的路径；只检查贴着弱位、能把后一音节首键归回前一音节的相邻换位（`mai'na → mian'a`）。纠正须命中含修复音节的多音节词，扣掉含个人折扣的换位代价后领先原样超过 2 nat。通常放第 2 位，有生成整句时在联合排序后放第 3 位。选词按修复音节的完整长度消费原键，记 `main → mian`。
 - 触屏落点提示（`TouchHint`，记在 `Composition` 里、与每个字符对应）：手机键盘按下的点靠近两键交界时给出邻键与代价（`qingjian-mobile` 的 `gesture/spatial.rs`），桌面端没有。

@@ -7,7 +7,7 @@ mod prediction;
 mod state;
 
 use qingjian_core::candidate::arrows::Focus;
-use qingjian_core::{Candidate, CandidateLayout, Query};
+use qingjian_core::{Candidate, CandidateLayout, Query, TransposeMatch};
 use qingjian_platform::protocol::PreeditSegment;
 
 pub(super) use self::state::{Composed, TypedKeys};
@@ -67,22 +67,12 @@ impl Router {
         self.schedule_rescoring();
     }
 
-    /// 当前查询若能从扩展词库确认唯一相邻换位词，就做成正常中文候选待专用键上屏。
-    pub(super) fn transpose_candidate(&self, query: &Query) -> Option<Candidate> {
+    /// 当前查询若能从扩展词库确认唯一相邻换位词，就返回提示待专用键上屏。
+    pub(super) fn transpose_candidate(&self, query: &Query) -> Option<TransposeMatch> {
         if !self.config.transpose_hint || self.config.accept_transpose_hint.is_none() {
             return None;
         }
-        let hint = self.engine.transpose_hint(query)?;
-        Some(Candidate {
-            text: hint.text,
-            kind: qingjian_core::CandidateKind::Chinese,
-            syllables: hint.syllables,
-            reading: None,
-            translation: None,
-            aux_code: None,
-            comment: None,
-            misreading: Vec::new(),
-        })
+        self.engine.transpose_hint(query)
     }
 
     /// 用户主动离开提示（导航、移动光标、换字模式等）：收起并记住，重算也不恢复。

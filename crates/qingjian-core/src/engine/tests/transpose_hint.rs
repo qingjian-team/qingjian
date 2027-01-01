@@ -1,7 +1,7 @@
 //! 全拼相邻换位提示：常规结果、扩展词库、唯一性与隐私门禁。
 
 use super::{CountingLearner, HashMap};
-use crate::{BlockedWord, Candidate, CandidateKind, Engine};
+use crate::{BlockedWord, Engine};
 use qingjian_dictionary::Dictionary;
 
 const BASE: &str = "无\twu\t10\n关\tguan\t10\n";
@@ -22,18 +22,9 @@ fn commit_hint(engine: &mut Engine, input: &str) -> String {
     engine.set_input(input);
     let query = engine.query().unwrap();
     let hint = engine.transpose_hint(&query).expect("应有唯一换位提示");
-    let candidate = Candidate {
-        text: hint.text,
-        kind: CandidateKind::Chinese,
-        syllables: hint.syllables,
-        reading: None,
-        translation: None,
-        aux_code: None,
-        comment: None,
-        misreading: Vec::new(),
-    };
-    let committed = engine.commit(&candidate);
-    assert_eq!(committed, candidate.text);
+    let text = hint.text.clone();
+    let committed = engine.commit_transpose_hint(&hint);
+    assert_eq!(committed, text);
     assert!(engine.composition().is_empty());
     committed
 }
