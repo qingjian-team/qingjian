@@ -86,21 +86,29 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     assert_eq!(wide.split_gap_percent, SPLIT_GAP_PERCENT_DEFAULT);
     assert_layout_invariants(&wide);
 
-    // 重复 G 与 V 各两个，位于左右半区且角标一致；A / L 较 Q / P 向内缩进，同时 G 内缘与 T / Y 齐平不侵占中缝
+    // 重复 G 与 V 各两个，位于左右半区且角标一致；A / L 向内缩进，G / V 内缘与 T / Y 齐平，Z / B 与 S / H 纵向对齐
     let q_slot = letter_slots(&wide, 'q')[0];
     let p_slot = letter_slots(&wide, 'p')[0];
     let a_slot = letter_slots(&wide, 'a')[0];
+    let s_slot = letter_slots(&wide, 's')[0];
+    let h_slot = letter_slots(&wide, 'h')[0];
     let l_slot = letter_slots(&wide, 'l')[0];
     let t_slot = letter_slots(&wide, 't')[0];
     let y_slot = letter_slots(&wide, 'y')[0];
+    let z_slot = letter_slots(&wide, 'z')[0];
+    let b_slot = letter_slots(&wide, 'b')[0];
     assert!(a_slot.x > q_slot.x + 1.0);
     assert!(l_slot.x + l_slot.width < p_slot.x + p_slot.width - 1.0);
+    assert!((z_slot.x - s_slot.x).abs() < 1.0);
+    assert!((b_slot.x - h_slot.x).abs() < 1.0);
 
     let gs = letter_slots(&wide, 'g');
     let vs = letter_slots(&wide, 'v');
     assert_eq!((gs.len(), vs.len()), (2, 2));
     assert!(((gs[0].x + gs[0].width) - (t_slot.x + t_slot.width)).abs() < 1.0);
     assert!((gs[1].x - y_slot.x).abs() < 1.0);
+    assert!(((vs[0].x + vs[0].width) - (t_slot.x + t_slot.width)).abs() < 1.0);
+    assert!((vs[1].x - y_slot.x).abs() < 1.0);
     assert!(gs[0].x + gs[0].width < gs[1].x && vs[0].x + vs[0].width < vs[1].x);
     assert_eq!(gs[0].sub_label.as_deref(), Some("%"));
     assert_eq!(gs[1].sub_label.as_deref(), Some("%"));
@@ -140,7 +148,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         .expect("space key");
     assert!(space_no_period.width > space.width + 20.0);
 
-    // 关闭重复键：G/V 各 1 个，右二排 hjkl 居中，右三排退格贴右缘
+    // 关闭重复键：G/V 各 1 个，右半区 Y / H / B 内缘齐平，L 外缘留白，B N M 与 H J K 纵向对齐，退格从 L 左缘贴右缘
     let wide_no_dup = KeyboardLayout::build(
         KeyboardMode::Qwerty,
         wide_metrics(),
@@ -159,12 +167,17 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     let p_nd = letter_slots(&wide_no_dup, 'p')[0];
     let h_nd = letter_slots(&wide_no_dup, 'h')[0];
     let l_nd = letter_slots(&wide_no_dup, 'l')[0];
-    assert!(h_nd.x > y_nd.x + 1.0 && l_nd.x + l_nd.width < p_nd.x + p_nd.width - 1.0);
+    let b_nd = letter_slots(&wide_no_dup, 'b')[0];
+    assert!((h_nd.x - y_nd.x).abs() < 1.0);
+    assert!((b_nd.x - y_nd.x).abs() < 1.0);
+    assert!((b_nd.width - h_nd.width).abs() < 1.0);
+    assert!(l_nd.x + l_nd.width < p_nd.x + p_nd.width - 1.0);
     let bs_nd = wide_no_dup
         .keys
         .iter()
         .find(|k| matches!(k.action, KeyAction::Backspace))
         .expect("backspace");
+    assert!((bs_nd.x - l_nd.x).abs() < 1.0);
     assert!(((bs_nd.x + bs_nd.width) - (p_nd.x + p_nd.width)).abs() < 1.0);
 
     // 中缝百分比 50 < 默认 70 < 150 单调递增，窄屏 Always + 50% 留白左右 G 也绝不重叠
@@ -207,7 +220,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
 
 #[test]
 fn shuangpin_japanese_symbols_and_english_fallback_modes() {
-    // 1. 紫光双拼（带分号）+ 重复 G/V：右二排 6 键不越界且保留声韵母与角标
+    // 1. 紫光双拼（带分号，10 键二排）：A 与 Q 齐平不缩进，右二排 6 键不越界且保留声韵母与角标
     let sp = KeyboardLayout::build(
         KeyboardMode::Shuangpin,
         wide_metrics(),
@@ -219,6 +232,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
     );
     assert!(sp.is_split);
     assert_layout_invariants(&sp);
+    assert!((letter_slots(&sp, 'a')[0].x - letter_slots(&sp, 'q')[0].x).abs() < 1.0);
     assert_eq!(letter_slots(&sp, ';')[0].sub_label.as_deref(), Some("："));
     let sp_gs = letter_slots(&sp, 'g');
     assert_eq!(sp_gs.len(), 2);
@@ -243,7 +257,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
             .any(|k| matches!(k.action, KeyAction::SemicolonShift))
     );
 
-    // 3. 日语罗马音分体：右二排 6 键 ghjklー 不越界，底排保留「、」「。」
+    // 3. 日语罗马音分体（10 键二排）：A 与 Q、ー 与 P 均齐平不缩进，右二排 6 键 ghjklー 不越界
     let ja = KeyboardLayout::build(
         KeyboardMode::Qwerty,
         wide_metrics(),
@@ -254,6 +268,10 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
     );
     assert!(ja.is_split);
     assert_layout_invariants(&ja);
+    assert!((letter_slots(&ja, 'a')[0].x - letter_slots(&ja, 'q')[0].x).abs() < 1.0);
+    let ja_dash = letter_slots(&ja, '-')[0];
+    let ja_p = letter_slots(&ja, 'p')[0];
+    assert!(((ja_dash.x + ja_dash.width) - (ja_p.x + ja_p.width)).abs() < 1.0);
     assert_eq!(
         (letter_slots(&ja, 'g').len(), letter_slots(&ja, '-').len()),
         (2, 1)

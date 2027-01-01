@@ -7,7 +7,11 @@ use crate::layout::build::build_qwerty_bottom_row;
 use crate::layout::build::key_spec::KeySpec;
 use crate::layout::build::layout_rows;
 use crate::layout::build::qwerty::build_qwerty;
-use crate::layout::build::split::{HalfAlign, SplitRow, char_slice, layout_split_rows};
+use crate::layout::build::split::{
+    HalfAlign, SPLIT_INWARD_KEY_WEIGHT, SPLIT_INWARD_MODIFIER_WEIGHT,
+    SPLIT_NO_DUP_BACKSPACE_WEIGHT, SPLIT_NO_DUP_KEY_WEIGHT, SplitRow, char_slice,
+    layout_split_rows, with_weight,
+};
 use crate::layout::{KeyAction, KeySlot, KeyStyle, LayoutSpec, SurfaceMetrics};
 use qingjian_core::ShuangpinLayout;
 
@@ -90,6 +94,11 @@ pub(in crate::layout) fn build_shuangpin(
         } else {
             MIDDLE_HINTS_ZH.to_owned()
         };
+        let left1_align = if semicolon_middle {
+            HalfAlign::Start
+        } else {
+            HalfAlign::Inward
+        };
         let (right1, right1_align) = match (semicolon_middle, spec.split.duplicate_keys) {
             (true, true) => (
                 sp_row("ghjkl;", &char_slice(&middle_hints_full, 4, 10)),
@@ -104,37 +113,61 @@ pub(in crate::layout) fn build_shuangpin(
                 HalfAlign::Inward,
             ),
             (false, false) => (
-                sp_row("hjkl", &char_slice(&middle_hints_full, 5, 9)),
-                HalfAlign::Center,
+                with_weight(
+                    sp_row("hjkl", &char_slice(&middle_hints_full, 5, 9)),
+                    SPLIT_NO_DUP_KEY_WEIGHT,
+                ),
+                HalfAlign::Start,
             ),
         };
 
         let shift_key = if uses_semicolon && microsoft {
-            make_sp_key(';', Some('⇧'), 1.0, KeyAction::SemicolonShift)
+            make_sp_key(
+                ';',
+                Some('⇧'),
+                SPLIT_INWARD_MODIFIER_WEIGHT,
+                KeyAction::SemicolonShift,
+            )
         } else {
-            KeySpec::simple("⇧", None, 1.0, KeyStyle::Function, false, KeyAction::Shift)
+            KeySpec::simple(
+                "⇧",
+                None,
+                SPLIT_INWARD_MODIFIER_WEIGHT,
+                KeyStyle::Function,
+                false,
+                KeyAction::Shift,
+            )
         };
         let mut left2 = Vec::with_capacity(5);
         left2.push(shift_key);
-        left2.extend(sp_row("zxcv", &char_slice(BOTTOM_HINTS, 0, 4)));
+        left2.extend(with_weight(
+            sp_row("zxcv", &char_slice(BOTTOM_HINTS, 0, 4)),
+            SPLIT_INWARD_KEY_WEIGHT,
+        ));
 
         let right2 = if spec.split.duplicate_keys {
-            let mut keys = sp_row("vbnm", &char_slice(BOTTOM_HINTS, 3, 7));
+            let mut keys = with_weight(
+                sp_row("vbnm", &char_slice(BOTTOM_HINTS, 3, 7)),
+                SPLIT_INWARD_KEY_WEIGHT,
+            );
             keys.push(KeySpec::simple(
                 "⌫",
                 None,
-                1.0,
+                SPLIT_INWARD_MODIFIER_WEIGHT,
                 KeyStyle::Function,
                 false,
                 KeyAction::Backspace,
             ));
             keys
         } else {
-            let mut keys = sp_row("bnm", &char_slice(BOTTOM_HINTS, 4, 7));
+            let mut keys = with_weight(
+                sp_row("bnm", &char_slice(BOTTOM_HINTS, 4, 7)),
+                SPLIT_NO_DUP_KEY_WEIGHT,
+            );
             keys.push(KeySpec::simple(
                 "⌫",
                 None,
-                1.5,
+                SPLIT_NO_DUP_BACKSPACE_WEIGHT,
                 KeyStyle::Function,
                 false,
                 KeyAction::Backspace,
@@ -151,7 +184,7 @@ pub(in crate::layout) fn build_shuangpin(
             },
             SplitRow::Halves {
                 left: sp_row("asdfg", &char_slice(&middle_hints_full, 0, 5)),
-                left_align: HalfAlign::Inward,
+                left_align: left1_align,
                 right: right1,
                 right_align: right1_align,
             },
@@ -159,7 +192,7 @@ pub(in crate::layout) fn build_shuangpin(
                 left: left2,
                 left_align: HalfAlign::Start,
                 right: right2,
-                right_align: HalfAlign::End,
+                right_align: HalfAlign::Start,
             },
             SplitRow::spanning_from_row(build_qwerty_bottom_row(metrics, spec)),
         ];

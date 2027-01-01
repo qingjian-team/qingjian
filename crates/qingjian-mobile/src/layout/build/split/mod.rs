@@ -11,12 +11,38 @@ use crate::layout::build::key_spec::KeySpec;
 use crate::layout::keyboard::{BOTTOM_PADDING_PT, EDGE_PT, GAP_X_PT, GAP_Y_PT, TOP_PADDING_PT};
 use crate::layout::split::{SPLIT_SIDE_UNITS, split_side_width_px};
 
+/// 9 键二排向中缝缩进的外缘留白（单位键宽）。
+const SPLIT_INWARD_INSET_UNITS: f32 = 0.35;
+
+/// 9 键二排缩进后的单键宽（`0.93u`），用于三排字母与二排纵向对齐。
+pub(in crate::layout) const SPLIT_INWARD_KEY_WEIGHT: f32 =
+    (SPLIT_SIDE_UNITS - SPLIT_INWARD_INSET_UNITS) / SPLIT_SIDE_UNITS;
+
+/// 左三排 `⇧` 与开启重复键时右三排 `⌫` 的键宽（`1.28u`），与二排外缘键边界齐平。
+pub(in crate::layout) const SPLIT_INWARD_MODIFIER_WEIGHT: f32 =
+    SPLIT_INWARD_INSET_UNITS + SPLIT_INWARD_KEY_WEIGHT;
+
+/// 关闭重复键时右二排 `H J K L` 与右三排 `B N M` 的单键宽（外缘留 `0.70u`）。
+pub(in crate::layout) const SPLIT_NO_DUP_KEY_WEIGHT: f32 = 1.075;
+
+/// 关闭重复键时右三排 `⌫` 的键宽（`1.775u`），从 `L` 左缘延伸到 `P` 右缘。
+pub(in crate::layout) const SPLIT_NO_DUP_BACKSPACE_WEIGHT: f32 =
+    SPLIT_SIDE_UNITS - 3.0 * SPLIT_NO_DUP_KEY_WEIGHT;
+
 /// 按字符下标切片（`MIDDLE_HINTS_ZH` / `MIDDLE_HINTS_JA` 含多字节全角字符，不能按字节切片）。
 pub(in crate::layout) fn char_slice(s: &str, start: usize, end: usize) -> String {
     s.chars()
         .skip(start)
         .take(end.saturating_sub(start))
         .collect()
+}
+
+/// 将一组键规格统一设置为指定权重。
+pub(in crate::layout) fn with_weight(mut keys: Vec<KeySpec>, weight: f32) -> Vec<KeySpec> {
+    for key in &mut keys {
+        key.weight = weight;
+    }
+    keys
 }
 
 /// 将分体行序列排版为像素级 `KeySlot` 列表。
@@ -85,7 +111,7 @@ pub(in crate::layout) fn layout_split_rows(
                     let total_weight: f32 = keys.iter().map(|k| k.weight).sum();
                     // Inward 仅在外缘（A / L 侧）留出 0.35u 缩进，内缘（G）仍与 T / Y / V 齐平不侵占中缝
                     let (avail_w, outer_inset) = if align == HalfAlign::Inward {
-                        let inset = base_unit * 0.35;
+                        let inset = base_unit * SPLIT_INWARD_INSET_UNITS;
                         ((side_w_px - inset).max(1.0), inset)
                     } else {
                         (side_w_px, 0.0)
@@ -96,13 +122,9 @@ pub(in crate::layout) fn layout_split_rows(
                     } else {
                         base_unit
                     };
-                    let used_w = total_weight * unit;
-                    let extra = (avail_w - used_w).max(0.0);
                     let mut cursor = origin
                         + match align {
                             HalfAlign::Start => 0.0,
-                            HalfAlign::Center => extra * 0.5,
-                            HalfAlign::End => extra,
                             HalfAlign::Inward => {
                                 if is_left {
                                     outer_inset
