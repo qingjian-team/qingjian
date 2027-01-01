@@ -11,7 +11,7 @@ use qingjian_platform::protocol::{
 
 const TARGET: &str = "雅思口语\tya si kou yu\t100\n";
 
-fn router(enabled: bool) -> Router {
+fn hint_router(enabled: bool) -> Router {
     let mut engine = Engine::new(Dictionary::parse("无\twu\t10\n关\tguan\t10\n").unwrap());
     engine.set_extra_dictionaries(vec![Dictionary::parse(TARGET).unwrap()]);
     let mut router = Router::new(
@@ -44,7 +44,7 @@ fn shown(router: &mut Router) -> qingjian_platform::protocol::Frame {
 
 #[test]
 fn dedicated_key_commits_hint_as_a_normal_chinese_candidate() {
-    let mut router = router(true);
+    let mut router = hint_router(true);
     let frame = shown(&mut router);
     assert!(frame.candidates.items.is_empty());
     let hint = frame.transpose_hint.expect("提示应随帧下发");
@@ -60,7 +60,7 @@ fn dedicated_key_commits_hint_as_a_normal_chinese_candidate() {
 
 #[test]
 fn disabled_feature_has_no_hint_and_the_key_passes_through() {
-    let mut router = router(false);
+    let mut router = hint_router(false);
     let frame = shown(&mut router);
     assert!(frame.transpose_hint.is_none());
     let (outcome, commit, _) = key(
@@ -77,7 +77,7 @@ fn disabled_feature_has_no_hint_and_the_key_passes_through() {
 #[test]
 fn tab_space_and_enter_keep_their_original_behaviour() {
     // Tab：无整句补全仍只是翻页，不采用提示；提示随导航收起。
-    let mut router = router(true);
+    let mut router = hint_router(true);
     shown(&mut router);
     let (outcome, commit, frame) = key(&mut router, 0x09, None, KeyModifiers::default());
     assert_eq!(outcome, KeyOutcome::Consumed);
@@ -87,7 +87,7 @@ fn tab_space_and_enter_keep_their_original_behaviour() {
 
     // 空格 / 回车：没有候选时仍原样上屏，与新键无关。
     for (code, character) in [(0x20, Some(' ')), (0x0D, Some('\r'))] {
-        let mut router = router(true);
+        let mut router = hint_router(true);
         shown(&mut router);
         let (_, commit, frame) = key(&mut router, code, character, KeyModifiers::default());
         assert_eq!(commit.as_deref(), Some("yasiokuyu"));
@@ -97,7 +97,7 @@ fn tab_space_and_enter_keep_their_original_behaviour() {
 
 #[test]
 fn workspace_key_can_change_and_a_nonmatching_key_keeps_the_hint() {
-    let mut router = router(true);
+    let mut router = hint_router(true);
     let custom = KeyCombo {
         key: 'k',
         ..KeyCombo::TRANSPOSE_HINT_DEFAULT
@@ -132,7 +132,7 @@ fn workspace_key_can_change_and_a_nonmatching_key_keeps_the_hint() {
 #[test]
 fn navigation_and_cloud_completion_suppress_the_hint() {
     for (code, character) in [(0x26, None), (0x28, None), (0xDB, Some(']')), (0x25, None)] {
-        let mut router = router(true);
+        let mut router = hint_router(true);
         assert!(shown(&mut router).transpose_hint.is_some());
         let (_, _, frame) = key(&mut router, code, character, KeyModifiers::default());
         assert!(frame.transpose_hint.is_none(), "key {code:#x}");
@@ -142,7 +142,7 @@ fn navigation_and_cloud_completion_suppress_the_hint() {
         assert!(router.current_frame().transpose_hint.is_none());
     }
 
-    let mut router = router(true);
+    let mut router = hint_router(true);
     shown(&mut router);
     router.sentence = Some("雅思口语吗".to_owned());
     let frame = router.current_frame();
