@@ -151,7 +151,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
         h,
         current.splitMode.ordinal,
         current.splitDuplicateKeys,
-        Settings.splitGapPercent(current.splitGapPosition),
+        current.splitGapPercent,
     )
     Native.mobileSetLanguage(
         h,

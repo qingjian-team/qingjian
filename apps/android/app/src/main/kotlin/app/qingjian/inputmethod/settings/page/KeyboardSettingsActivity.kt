@@ -2,17 +2,13 @@ package app.qingjian.inputmethod.settings.page
 
 import android.content.Intent
 import android.content.SharedPreferences
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.SymbolListStore
-import app.qingjian.inputmethod.settings.widget.Slider
 import app.qingjian.inputmethod.theme.TextSize
 
 /**
@@ -73,7 +69,11 @@ class KeyboardSettingsActivity : PageActivity() {
                 ) { enabled ->
                     prefs.edit().putBoolean(Settings.KEY_SPLIT_DUPLICATE_KEYS, enabled).apply()
                 },
-                splitGapRow(settings.splitGapPosition, splitActive),
+                ui.slider(
+                    R.string.split_gap_title, R.string.split_gap_note,
+                    Settings.SPLIT_GAP_MIN, Settings.SPLIT_GAP_MAX, settings.splitGapPercent, step = 1,
+                    format = { "$it%" }, enabled = splitActive,
+                ) { prefs.edit().putInt(Settings.KEY_SPLIT_GAP_PERCENT, it).apply() },
             ),
             ui.group(
                 R.string.section_keys,
@@ -177,37 +177,6 @@ class KeyboardSettingsActivity : PageActivity() {
     override fun onRestart() {
         super.onRestart()
         rebuild()
-    }
-
-    /** 留白的实际宽度随屏幕变化，滑杆只标方向。 */
-    private fun splitGapRow(position: Int, enabled: Boolean): View {
-        val limit = Settings.SPLIT_GAP_LIMIT
-        val slider = Slider(this, -limit, limit, 1, position, ui.colors.brand, ui.colors.fill).apply {
-            isEnabled = enabled
-            contentDescription = getString(R.string.split_gap_title)
-            onCommit = { prefs.edit().putInt(Settings.KEY_SPLIT_GAP, it).apply() }
-        }
-        val reset = ui.text(getString(R.string.split_gap_reset), 14f, ui.colors.brand).apply {
-            isEnabled = enabled
-            gravity = Gravity.CENTER
-            minimumHeight = ui.dp(40)
-            setPadding(ui.dp(10), 0, ui.dp(10), 0)
-            background = ui.pressable(10f)
-            setOnClickListener {
-                slider.value = 0
-                prefs.edit().remove(Settings.KEY_SPLIT_GAP).apply()
-            }
-        }
-        val control = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ui.text(getString(R.string.split_gap_narrow), 13f, ui.colors.secondary))
-            addView(slider, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                marginStart = ui.dp(8)
-                marginEnd = ui.dp(8)
-            })
-            addView(ui.text(getString(R.string.split_gap_wide), 13f, ui.colors.secondary))
-        }
-        return ui.sliderRow(R.string.split_gap_title, R.string.split_gap_note, reset, control, enabled)
     }
 
     /** 震动开关与强度合成一个分段：关 / 轻 / 标准 / 重；关掉时强度保留，再打开回到原来的。 */

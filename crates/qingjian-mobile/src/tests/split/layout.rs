@@ -180,7 +180,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
     assert!((bs_nd.x - l_nd.x).abs() < 1.0);
     assert!(((bs_nd.x + bs_nd.width) - (p_nd.x + p_nd.width)).abs() < 1.0);
 
-    // 中缝百分比 50 < 默认 70 < 150 单调递增，窄屏 Always + 50% 留白左右 G 也绝不重叠
+    // 默认宽度位于滑杆中点，占最窄到最宽可调区间的 20%。
     let gap_for = |pct: u16| {
         let spec = LayoutSpec {
             split: SplitConfig {
@@ -195,10 +195,11 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         let y = letter_slots(&layout, 'y')[0];
         y.x - (t.x + t.width)
     };
-    assert!(
-        gap_for(SPLIT_GAP_PERCENT_MIN) < gap_default
-            && gap_default < gap_for(SPLIT_GAP_PERCENT_MAX)
-    );
+    let min = gap_for(SPLIT_GAP_PERCENT_MIN);
+    let max = gap_for(SPLIT_GAP_PERCENT_MAX);
+    assert_eq!(SPLIT_GAP_PERCENT_DEFAULT, 100);
+    assert!((gap_default - (min + (max - min) * 0.2)).abs() < 0.01);
+    assert!((50..=150).map(gap_for).is_sorted_by(|a, b| a < b));
 
     let narrow_split = KeyboardLayout::build(
         KeyboardMode::Qwerty,

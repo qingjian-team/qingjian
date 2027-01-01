@@ -7,9 +7,9 @@ import org.junit.Test
 class SplitSettingsTest {
     @Test
     fun gapSliderCentersTheDefaultAndPreservesBothEnds() {
-        assertEquals(50, Settings.splitGapPercent(-Settings.SPLIT_GAP_LIMIT))
-        assertEquals(70, Settings.splitGapPercent(0))
-        assertEquals(150, Settings.splitGapPercent(Settings.SPLIT_GAP_LIMIT))
+        assertEquals(50, Settings.SPLIT_GAP_MIN)
+        assertEquals(100, Settings.SPLIT_GAP_DEFAULT)
+        assertEquals(150, Settings.SPLIT_GAP_MAX)
     }
 
     @Test

@@ -27,15 +27,8 @@ class Slider(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
 
-    /** 代码设置滑块位置只更新显示，不触发松手提交。 */
     var value = snap(initial)
-        set(raw) {
-            val next = snap(raw)
-            if (next == field) return
-            field = next
-            invalidate()
-            onChange?.invoke(next)
-        }
+        private set
 
     var onChange: ((Int) -> Unit)? = null
 
@@ -93,7 +86,11 @@ class Slider(
         val left = radius
         val right = width - radius
         val raw = min + ((x - left) / (right - left)).coerceIn(0f, 1f) * (max - min)
-        value = Math.round(raw)
+        val next = snap(Math.round(raw))
+        if (next == value) return
+        value = next
+        invalidate()
+        onChange?.invoke(value)
     }
 
     @Suppress("DEPRECATION")

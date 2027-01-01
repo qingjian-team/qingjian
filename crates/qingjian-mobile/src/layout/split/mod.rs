@@ -42,8 +42,10 @@ pub(in crate::layout) fn split_side_width_px(width_px: f32, scale: f32, gap_perc
         .max(inner_w_pt * 0.36)
         .min((inner_w_pt - total_units * 24.0).max(min_gap_pt));
     let clamped = gap_percent.clamp(SPLIT_GAP_PERCENT_MIN, SPLIT_GAP_PERCENT_MAX);
-    let t = f32::from(clamped - SPLIT_GAP_PERCENT_MIN)
-        / f32::from(SPLIT_GAP_PERCENT_MAX - SPLIT_GAP_PERCENT_MIN);
+    // 中点对应可调间距的 20%，两侧分别线性插值到最窄和最宽。
+    let offset = (f32::from(clamped) - f32::from(SPLIT_GAP_PERCENT_DEFAULT))
+        / f32::from(SPLIT_GAP_PERCENT_MAX - SPLIT_GAP_PERCENT_DEFAULT);
+    let t = 0.2 + offset * if offset < 0.0 { 0.2 } else { 0.8 };
     let gap_pt = min_gap_pt + (max_gap_pt - min_gap_pt) * t;
     ((inner_w_pt - gap_pt) * 0.5 * scale).max(1.0)
 }
