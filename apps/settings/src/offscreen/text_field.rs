@@ -1,6 +1,7 @@
 //! 设置页文本输入框的整条交互：拖选、右键菜单与菜单动作，都走真实的 `view` 与 `Interaction`。
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bamboo_slip::{
     App, Edit, Event, FontLibrary, Interaction, Key, KeyCode, KeyPress, Modifiers, TextInput,
@@ -13,6 +14,9 @@ use crate::settings::Settings;
 
 const SIZE: (u32, u32) = (1640, 8000);
 const FIELD: FieldId = FieldId::HalfWidthSymbols;
+
+/// 每个 harness 一个目录：测试并行跑，不能共用一个再互相删掉。
+static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
 fn field_key() -> Key {
     Key::ROOT.child(("field", FIELD))
@@ -38,8 +42,9 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let dir = std::env::temp_dir().join(format!(
-            "qingjian-settings-text-field-menu-{}",
-            std::process::id()
+            "qingjian-settings-text-field-menu-{}-{}",
+            std::process::id(),
+            NEXT_DIR.fetch_add(1, Ordering::Relaxed),
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
