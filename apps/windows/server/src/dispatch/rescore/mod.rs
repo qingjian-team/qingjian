@@ -9,6 +9,9 @@ mod loader;
 mod models;
 mod state;
 
+#[cfg(test)]
+mod tests;
+
 use std::time::Duration;
 
 use qingjian_core::CandidateLayout;
@@ -213,11 +216,6 @@ impl Router {
         let Ok(mut query) = self.engine.query() else {
             return;
         };
-        // 重打分沿用当前这次组句：不新建、也不恢复被导航收起的提示；
-        // 但重查若带出了常规候选，提示必须让位。
-        if !query.candidates.items.is_empty() {
-            self.transpose_hint = None;
-        }
         let Some(Composed::Candidates {
             preedit,
             cursor,
@@ -245,6 +243,7 @@ impl Router {
         *layout = rebuilt;
         (*preedit, *cursor, *typed_keys) = marked_parts(&query);
         **spelling = query;
+        self.refresh_transpose_hint();
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
         // 这次查询又记下了一批要算的（字分布回来后整句变了，新的一页还要选词打分；或者前文在结果回来之前换过）：

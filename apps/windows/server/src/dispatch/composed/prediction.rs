@@ -88,6 +88,7 @@ impl Router {
             } else {
                 layout.set_cloud(words);
             }
+            self.refresh_transpose_hint();
         }
     }
 
