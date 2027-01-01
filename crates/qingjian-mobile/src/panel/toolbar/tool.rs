@@ -17,11 +17,14 @@ pub enum ToolbarTool {
     SwitchInputMethod,
     Settings,
     Edit,
+
+    /// 分离键盘快捷开关。
+    SplitKeyboard,
 }
 
 impl ToolbarTool {
     /// 全部可选工具（按 Android `ToolbarTool.entries` 固定顺序）。
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Emoji,
         Self::Keyboards,
         Self::Voice,
@@ -33,6 +36,7 @@ impl ToolbarTool {
         Self::SwitchInputMethod,
         Self::Settings,
         Self::Edit,
+        Self::SplitKeyboard,
     ];
 
     /// 缺省工具栏配置，也是「恢复默认」回到的顺序（与安卓 `ToolbarTool.DEFAULT` 同值）。
@@ -61,6 +65,7 @@ impl ToolbarTool {
             Self::SwitchInputMethod => "SWITCH_INPUT_METHOD",
             Self::Settings => "SETTINGS",
             Self::Edit => "EDIT",
+            Self::SplitKeyboard => "SPLIT_KEYBOARD",
         }
     }
 
@@ -78,6 +83,7 @@ impl ToolbarTool {
             Self::SwitchInputMethod => "切法",
             Self::Settings => "设置",
             Self::Edit => "编辑",
+            Self::SplitKeyboard => "分离",
         }
     }
 
@@ -95,6 +101,7 @@ impl ToolbarTool {
             Self::SwitchInputMethod => PanelIcon::Globe,
             Self::Settings => PanelIcon::Settings,
             Self::Edit => PanelIcon::Cursor,
+            Self::SplitKeyboard => PanelIcon::SplitKeyboard,
         }
     }
 
@@ -112,6 +119,7 @@ impl ToolbarTool {
             Self::SwitchInputMethod => "切换输入法",
             Self::Settings => "设置",
             Self::Edit => "编辑",
+            Self::SplitKeyboard => "分离键盘",
         }
     }
 
@@ -129,6 +137,7 @@ impl ToolbarTool {
             "SWITCH_INPUT_METHOD" => Some(Self::SwitchInputMethod),
             "SETTINGS" => Some(Self::Settings),
             "EDIT" => Some(Self::Edit),
+            "SPLIT_KEYBOARD" => Some(Self::SplitKeyboard),
             _ => None,
         }
     }
@@ -168,6 +177,7 @@ impl ToolbarTool {
             Self::SwitchInputMethod => ToolbarAction::SwitchInputMethod,
             Self::Settings => ToolbarAction::Settings,
             Self::Edit => ToolbarAction::Edit,
+            Self::SplitKeyboard => ToolbarAction::ToggleSplitKeyboard,
         }
     }
 }

@@ -8,6 +8,7 @@ pub(in crate::layout) mod numeric;
 mod pad_bottom_row;
 pub(in crate::layout) mod qwerty;
 pub(in crate::layout) mod shuangpin;
+pub(in crate::layout) mod split;
 pub(in crate::layout) mod stroke;
 pub(in crate::layout) mod symbols;
 pub(in crate::layout) mod zhuyin;

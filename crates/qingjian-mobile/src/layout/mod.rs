@@ -10,6 +10,7 @@ mod mode;
 mod side;
 mod side_punct;
 mod spec;
+mod split;
 
 pub use action::KeyAction;
 pub(crate) use build::nine_key::NINE_KEY_SIDE_PUNCT_FULL;
@@ -22,3 +23,7 @@ pub use mode::KeyboardMode;
 pub use side::SideSlot;
 pub(crate) use side_punct::half_of_full;
 pub use spec::{LayoutSpec, ThumbSide};
+pub use split::{
+    SPLIT_AUTO_MIN_WIDTH_PT, SPLIT_GAP_PERCENT_DEFAULT, SPLIT_GAP_PERCENT_MAX,
+    SPLIT_GAP_PERCENT_MIN, SplitConfig, SplitMode, supports_split,
+};

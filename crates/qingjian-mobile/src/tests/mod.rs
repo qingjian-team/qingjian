@@ -16,6 +16,7 @@ mod panel;
 mod render;
 mod session;
 mod spatial_typo;
+mod split;
 mod strip;
 mod stroke;
 mod symbol_prefs;

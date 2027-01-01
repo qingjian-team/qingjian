@@ -329,6 +329,20 @@ pub fn draw_panel_icon(
             polyline(&mut pb, &[5.0, 12.0, 15.0, 12.0]);
             polyline(&mut pb, &[11.0, 8.0, 15.0, 12.0, 11.0, 16.0]);
         }
+        PanelIcon::SplitKeyboard => {
+            add_round_rect(&mut pb, 2.0, 6.0, 10.0, 18.0, 2.0);
+            add_round_rect(&mut pb, 14.0, 6.0, 22.0, 18.0, 2.0);
+            for y in [9.5, 12.2] {
+                for x in [4.7, 7.3, 16.7, 19.3] {
+                    pb.move_to(x - 0.3, y);
+                    pb.line_to(x + 0.3, y);
+                }
+            }
+            pb.move_to(4.3, 15.0);
+            pb.line_to(7.7, 15.0);
+            pb.move_to(16.3, 15.0);
+            pb.line_to(19.7, 15.0);
+        }
     }
 
     let scale = size_px / 24.0;

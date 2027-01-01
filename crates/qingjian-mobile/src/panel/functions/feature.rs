@@ -12,5 +12,9 @@ pub enum FunctionFeature {
     Toolbar,
     SwitchInputMethod,
     Settings,
+
+    /// 分离键盘快捷开关。
+    SplitKeyboard,
+
     GameKeyboard,
 }

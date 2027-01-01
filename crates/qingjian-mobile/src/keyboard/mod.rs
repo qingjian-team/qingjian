@@ -1,7 +1,7 @@
 //! 移动端全自绘输入法门面 [`MobileKeyboard`]：把输入会话、布局、多点手势与脏矩形渲染器装配成一个稳定实例。
 
 mod accessibility;
-mod action;
+pub(crate) mod action;
 mod choice;
 mod clipboard;
 pub(crate) mod delete;

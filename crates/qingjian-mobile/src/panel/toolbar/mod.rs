@@ -90,7 +90,7 @@ pub fn toolbar_buttons_for(
             out.push(ToolbarButton {
                 label: tool.label(),
                 icon: Some(tool.icon()),
-                active: false,
+                active: tool == ToolbarTool::SplitKeyboard && layout.split_enabled,
                 action: tool.to_action(),
                 x,
                 y: top,

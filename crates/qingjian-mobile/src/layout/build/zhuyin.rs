@@ -25,9 +25,10 @@ pub(in crate::layout) fn build_zhuyin(
     scale: f32,
     metrics: SurfaceMetrics,
     spec: &LayoutSpec,
+    is_split: bool,
 ) -> Vec<KeySlot> {
     if !metrics.chinese_mode {
-        return build_qwerty(width_px, top_px, height_px, scale, metrics, spec);
+        return build_qwerty(width_px, top_px, height_px, scale, metrics, spec, is_split);
     }
 
     let zhuyin_row = |codes: &str, symbols: &str, weight: f32| -> Vec<KeySpec> {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::gesture::GestureConfig;
 use crate::keyboard::MobileKeyboard;
-use crate::layout::{KeyboardMode, SurfaceMetrics};
+use crate::layout::{KeyboardMode, SplitConfig, SurfaceMetrics};
 use crate::panel::{ActivePanel, QuickToggles, ToolbarTool};
 use crate::session::{MobileOptions, ShellCommand};
 use crate::theme::MobilePalette;
@@ -205,6 +205,57 @@ impl MobileKeyboard {
         }
         self.layout_spec.show_period_key = show;
         self.rebuild_layout();
+    }
+
+    /// 读取当前分体键盘配置。
+    pub fn split_config(&self) -> SplitConfig {
+        self.layout_spec.split
+    }
+
+    /// 更新分体键盘配置（自动裁剪中缝宽度到合法区间）。
+    pub fn set_split_config(&mut self, mut config: SplitConfig) {
+        config.gap_percent = config.clamped_gap_percent();
+        if self.layout_spec.split == config {
+            return;
+        }
+        self.layout_spec.split = config;
+        self.choice_popup = None;
+        self.gesture.cancel_all();
+        self.rebuild_layout();
+    }
+
+    /// 临时抑制或恢复分体键盘（如悬浮游戏键盘等窄容器场景）。
+    pub fn set_split_suppressed(&mut self, suppressed: bool) {
+        if self.layout_spec.split_suppressed == suppressed {
+            return;
+        }
+        self.layout_spec.split_suppressed = suppressed;
+        self.choice_popup = None;
+        self.gesture.cancel_all();
+        self.rebuild_layout();
+    }
+
+    /// 快捷切换分体键盘：悬浮抑制期间忽略；否则按当前宽度切到下一模式并回报持久化命令。
+    pub fn toggle_split_keyboard(&mut self) -> Option<ShellCommand> {
+        if self.layout_spec.split_suppressed {
+            return None;
+        }
+        let next_mode = self
+            .layout_spec
+            .split
+            .mode
+            .quick_toggle(self.metrics.width_pt);
+        if self.layout_spec.split.mode == next_mode {
+            return None;
+        }
+        self.layout_spec.split.mode = next_mode;
+        self.choice_popup = None;
+        self.gesture.cancel_all();
+        self.rebuild_layout();
+        Some(ShellCommand::SetSetting {
+            key: "split_mode".to_owned(),
+            value: next_mode.setting_value().to_owned(),
+        })
     }
 
     /// 配置用户定制的工具栏工具列表（CSV 格式，传 `None` 恢复默认）。

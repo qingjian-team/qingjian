@@ -2,7 +2,7 @@
 
 pub(in crate::keyboard) mod key;
 
-use qingjian_core::SwipeKey;
+use qingjian_core::{SwipeKey, SwipePoint};
 
 use crate::gesture::GestureAction;
 use crate::keyboard::MobileKeyboard;
@@ -214,21 +214,7 @@ impl MobileKeyboard {
                 (false, false)
             }
             GestureAction::Swipe(trace) => {
-                let swipe_keys: Vec<SwipeKey> = self
-                    .layout
-                    .keys
-                    .iter()
-                    .filter_map(|slot| match slot.action {
-                        KeyAction::Letter { ch, .. } => Some(SwipeKey {
-                            letter: ch,
-                            x: slot.x + slot.width * 0.5,
-                            y: slot.y + slot.height * 0.5,
-                            width: slot.width,
-                            height: slot.height,
-                        }),
-                        _ => None,
-                    })
-                    .collect();
+                let swipe_keys = build_swipe_keys(&self.layout.keys, &trace);
                 let shift = self.gesture.shift();
                 if let Some(cmd) = self.session.apply_swipe(&trace, &swipe_keys, shift) {
                     commands.push(cmd);
@@ -341,4 +327,70 @@ impl MobileKeyboard {
             self.session.note_displayed_indices(&visible);
         }
     }
+}
+
+/// 从当前布局提取滑行解码键位：分体键盘若存在重复字母键（如左右 `G` / `V`），
+/// 按键中心到轨迹折线的最小平方距离择近保留，保证每个字母只传给 Core 一份坐标。
+pub(crate) fn build_swipe_keys(keys: &[KeySlot], trace: &[SwipePoint]) -> Vec<SwipeKey> {
+    let mut result: Vec<(char, SwipeKey, Option<f32>)> = Vec::with_capacity(keys.len());
+    for slot in keys {
+        let KeyAction::Letter { ch, .. } = slot.action else {
+            continue;
+        };
+        let candidate = SwipeKey {
+            letter: ch,
+            x: slot.x + slot.width * 0.5,
+            y: slot.y + slot.height * 0.5,
+            width: slot.width,
+            height: slot.height,
+        };
+        let lower = ch.to_ascii_lowercase();
+        if let Some(existing) = result.iter_mut().find(|(key, _, _)| *key == lower) {
+            if !trace.is_empty() {
+                let existing_dist = *existing.2.get_or_insert_with(|| {
+                    point_to_trace_dist_sq(existing.1.x, existing.1.y, trace)
+                });
+                let dist_sq = point_to_trace_dist_sq(candidate.x, candidate.y, trace);
+                if dist_sq < existing_dist {
+                    existing.1 = candidate;
+                    existing.2 = Some(dist_sq);
+                }
+            }
+        } else {
+            result.push((lower, candidate, None));
+        }
+    }
+    result.into_iter().map(|(_, key, _)| key).collect()
+}
+
+fn point_to_trace_dist_sq(px: f32, py: f32, trace: &[SwipePoint]) -> f32 {
+    match trace {
+        [] => f32::INFINITY,
+        [only] => {
+            let dx = px - only.x;
+            let dy = py - only.y;
+            dx * dx + dy * dy
+        }
+        points => points
+            .windows(2)
+            .map(|seg| point_to_segment_dist_sq(px, py, seg[0], seg[1]))
+            .fold(f32::INFINITY, f32::min),
+    }
+}
+
+fn point_to_segment_dist_sq(px: f32, py: f32, a: SwipePoint, b: SwipePoint) -> f32 {
+    let abx = b.x - a.x;
+    let aby = b.y - a.y;
+    let len_sq = abx * abx + aby * aby;
+    if len_sq <= f32::EPSILON {
+        let dx = px - a.x;
+        let dy = py - a.y;
+        return dx * dx + dy * dy;
+    }
+    let t = (((px - a.x) * abx + (py - a.y) * aby) / len_sq).clamp(0.0, 1.0);
+    let proj_x = a.x + abx * t;
+    let proj_y = a.y + aby * t;
+    let dx = px - proj_x;
+    let dy = py - proj_y;
+    dx * dx + dy * dy
 }

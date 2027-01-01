@@ -91,13 +91,18 @@ pub fn draw_idle_toolbar(
                     continue;
                 }
                 if let Some(icon) = btn.icon {
+                    let color = if btn.active {
+                        palette.brand
+                    } else {
+                        palette.gloss
+                    };
                     draw_panel_icon(
                         canvas,
                         icon,
                         btn.x + btn.width * 0.5,
                         cy,
                         26.0 * scale,
-                        palette.gloss,
+                        color,
                     );
                 }
             }

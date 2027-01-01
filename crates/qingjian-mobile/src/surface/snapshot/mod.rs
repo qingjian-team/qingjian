@@ -271,5 +271,6 @@ pub(in crate::surface) fn panel_snapshot(
             frame.layout.top_bar_height_px.round() as u32,
         ),
         overlays: frame.overlays.snapshot(),
+        split_active: frame.layout.split_enabled,
     }
 }

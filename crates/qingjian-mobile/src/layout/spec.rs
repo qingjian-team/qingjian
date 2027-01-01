@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use qingjian_core::{ShuangpinLayout, ShuangpinScheme};
 
+use super::SplitConfig;
 use crate::session::InputLanguage;
 
 /// 面板常用手排布（与 Android `Settings.Arrangement` / iOS `SharedStore.arrangement` 一一对应）：
@@ -103,6 +104,12 @@ pub struct LayoutSpec {
 
     /// 顶部浮条（常用语/剪贴板编辑条、快捷翻译条）占用的逻辑高度（点；未打开时为 0）。
     pub top_bar_height_pt: f32,
+
+    /// 分体键盘配置（开关模式、重复 G/V 与中缝宽度）。
+    pub split: SplitConfig,
+
+    /// 是否临时抑制分体键盘（如悬浮游戏键盘等窄容器场景）。
+    pub split_suppressed: bool,
 }
 
 impl LayoutSpec {
@@ -115,6 +122,12 @@ impl LayoutSpec {
     pub fn key_text_scale(&self) -> f32 {
         (f32::from(self.key_text_scale_pct) / 100.0).clamp(0.75, 1.5)
     }
+
+    /// 当前容器逻辑宽度下是否启用分体键盘。
+    pub fn is_split_enabled(&self, width_pt: f32) -> bool {
+        !self.split_suppressed && self.split.mode.is_active(width_pt)
+    }
+
     /// 语言键键帽主文字（当前语言，如「中」「英」「日」）。
     pub fn language_key_label(&self) -> String {
         self.language.short_label().to_owned()
@@ -141,6 +154,8 @@ impl Default for LayoutSpec {
             show_period_key: true,
             nine_key_punct: Vec::new(),
             top_bar_height_pt: 0.0,
+            split: SplitConfig::default(),
+            split_suppressed: false,
         }
     }
 }
