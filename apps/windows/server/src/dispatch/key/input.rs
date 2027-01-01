@@ -378,6 +378,7 @@ impl Router {
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
             // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
             codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
+                self.dismiss_transpose_hint();
                 Effect::Navigated
             }
             codes::DOWN => {
@@ -397,6 +398,7 @@ impl Router {
                     && (!self.config.two_area_arrows() || self.focus == Focus::Pinyin)
                     && self.open_panel_from_key() =>
             {
+                self.dismiss_transpose_hint();
                 Effect::Navigated
             }
             codes::UP if self.config.two_area_arrows() => self.two_area_key(Arrow::Up),
