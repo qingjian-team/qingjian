@@ -25,4 +25,10 @@ pub(in crate::surface) struct BaseCacheKey {
     pub(in crate::surface) shuangpin_key: String,
     pub(in crate::surface) shuangpin_hints: bool,
     pub(in crate::surface) key_text_scale_pct: u16,
+
+    pub(in crate::surface) is_split: bool,
+
+    pub(in crate::surface) split_duplicate_keys: bool,
+
+    pub(in crate::surface) split_gap_percent: u16,
 }

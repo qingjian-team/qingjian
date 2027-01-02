@@ -42,6 +42,10 @@ pub use clipboard::{
 };
 pub use edit::edit_panel_tile_at;
 pub use functions::feature::FunctionFeature;
+#[cfg(test)]
+pub(crate) use functions::{
+    draw_functions_panel, functions_accessibility_nodes, hit_functions_panel,
+};
 pub use hit::PanelHit;
 #[cfg(test)]
 pub(crate) use pieces::piece_display_label;

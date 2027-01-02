@@ -393,6 +393,12 @@ impl MobileKeyboard {
                 });
                 *needs_render = true;
             }
+            ToolbarAction::ToggleSplitKeyboard => {
+                if let Some(cmd) = self.toggle_split_keyboard() {
+                    commands.push(cmd);
+                    *needs_render = true;
+                }
+            }
             ToolbarAction::Voice => commands.push(ShellCommand::OpenVoice),
             ToolbarAction::Clipboard => {
                 self.open_clipboard_panel(false);

@@ -1,6 +1,7 @@
 //! 功能面板：「常用功能」宫格与「键盘设置」就地开关，绘制、命中与无障碍节点。
 
 pub(in crate::panel) mod feature;
+pub(in crate::panel) mod grid;
 pub(in crate::panel) mod visual;
 
 use crate::accessibility::{AccessibilityNode, AccessibilityRole};
@@ -11,6 +12,7 @@ use crate::panel::chrome::{
     header_left_rect, header_right_icon_rect, header_tab_rects, text_style,
 };
 use crate::panel::functions::feature::FunctionFeature;
+use crate::panel::functions::grid::FunctionGridLayout;
 use crate::panel::functions::visual::FeatureVisual;
 use crate::panel::hit::PanelHit;
 use crate::panel::rect::PanelRect;
@@ -18,7 +20,7 @@ use crate::surface::icons::{PanelIcon, draw_panel_icon, fill_circle};
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
 
-pub(in crate::panel) const FUNCTION_FEATURES: [(FunctionFeature, FeatureVisual, &str); 9] = [
+pub(in crate::panel) const FUNCTION_FEATURES: &[(FunctionFeature, FeatureVisual, &str)] = &[
     (
         FunctionFeature::Emoji,
         FeatureVisual::Icon(PanelIcon::Emoji),
@@ -64,6 +66,12 @@ pub(in crate::panel) const FUNCTION_FEATURES: [(FunctionFeature, FeatureVisual, 
         FeatureVisual::Icon(PanelIcon::Settings),
         "设置",
     ),
+    #[cfg(not(target_os = "ios"))]
+    (
+        FunctionFeature::SplitKeyboard,
+        FeatureVisual::Icon(PanelIcon::SplitKeyboard),
+        "分离键盘",
+    ),
 ];
 
 pub(in crate::panel) const GAME_KEYBOARD_FEATURE: (FunctionFeature, FeatureVisual, &str) = (
@@ -87,7 +95,7 @@ pub(in crate::panel) const QUICK_TOGGLE_SPECS: [(&str, &str, &str); 4] = [
     ),
 ];
 
-/// 绘制功能面板（浮起圆角表头 + 16dp 圆角白卡 + 5 列矢量宫格 / 开关列表）。
+/// 绘制功能面板（浮起圆角表头 + 16dp 圆角白卡 + 自适应矢量宫格 / 开关列表）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_functions_panel(
     canvas: &mut Canvas,
@@ -113,19 +121,21 @@ pub fn draw_functions_panel(
     let card = draw_content_card(canvas, layout, palette);
 
     if tab == 0 {
-        let cols = 5usize;
-        let cell_w = card.w / cols as f32;
-        let cell_h = (86.0 * scale).min(card.h * 0.5);
-        let top = card.y + 8.0 * scale;
         let extra = toggles.game_keyboard.map(|_| &GAME_KEYBOARD_FEATURE);
+        let count = FUNCTION_FEATURES.len() + usize::from(extra.is_some());
+        let grid = FunctionGridLayout::new(card, scale, count);
+        let vs = grid.visual_scale;
+        let icon_size = 30.0 * scale * vs;
+        let badge_scale = scale * vs;
+        let badge_r = 7.5 * badge_scale;
         for (idx, (feat, visual, label)) in FUNCTION_FEATURES.iter().chain(extra).enumerate() {
-            let col = idx % cols;
-            let row = idx / cols;
-            let cx = card.x + (col as f32 + 0.5) * cell_w;
-            let cy = top + (row as f32 + 0.5) * cell_h;
+            let rect = grid.cell_rect(idx);
+            let cx = rect.x + rect.w * 0.5;
+            let cy = rect.y + rect.h * 0.5;
             let on = match feat {
                 FunctionFeature::Traditional => traditional,
                 FunctionFeature::LeftThumb => layout.thumb_side.is_active(),
+                FunctionFeature::SplitKeyboard => layout.split_enabled,
                 FunctionFeature::GameKeyboard => toggles.game_keyboard == Some(true),
                 _ => false,
             };
@@ -141,40 +151,47 @@ pub fn draw_functions_panel(
                 FeatureVisual::Glyph(g) => Some(*g),
                 FeatureVisual::Icon(_) => None,
             });
+            let icon_y = (cy - 12.0 * scale * vs).max(rect.y + icon_size * 0.5 + 1.0 * scale);
             if let Some(glyph) = glyph {
-                let gstyle = text_style(24.0, scale, FontWeight(600), color, palette.text_gamma);
+                let gstyle =
+                    text_style(24.0 * vs, scale, FontWeight(600), color, palette.text_gamma);
                 let gsz = painter.measure(glyph, &gstyle);
+                let glyph_y = (cy - 12.0 * scale * vs).max(rect.y + gsz.height * 0.5 + 1.0 * scale);
                 painter.draw(
                     canvas,
                     glyph,
                     &gstyle,
                     cx - gsz.width * 0.5,
-                    cy - 12.0 * scale - gsz.height * 0.5,
+                    glyph_y - gsz.height * 0.5,
                 );
             } else if let FeatureVisual::Icon(icon) = visual {
-                draw_panel_icon(canvas, *icon, cx, cy - 12.0 * scale, 30.0 * scale, color);
+                draw_panel_icon(canvas, *icon, cx, icon_y, icon_size, color);
             }
             if on {
-                draw_check_badge(canvas, cx + 18.0 * scale, cy - 26.0 * scale, scale, palette);
+                let badge_x = (cx + 18.0 * scale * vs).min(rect.x + rect.w - badge_r - 1.0 * scale);
+                let badge_y = (cy - 26.0 * scale * vs).max(rect.y + badge_r + 1.0 * scale);
+                draw_check_badge(canvas, badge_x, badge_y, badge_scale, palette);
             }
             let lbl_color = if on { palette.brand } else { palette.gloss };
             let lbl_style = fitted_style(
                 painter,
                 label,
-                13.0,
-                (cell_w - 4.0 * scale).max(1.0),
+                13.0 * vs,
+                (rect.w - 4.0 * scale).max(1.0),
                 scale,
                 FontWeight::REGULAR,
                 lbl_color,
                 palette.text_gamma,
             );
             let lsz = painter.measure(label, &lbl_style);
+            let lbl_y =
+                (cy + 20.0 * scale * vs).min(rect.y + rect.h - lsz.height * 0.5 - 1.0 * scale);
             painter.draw(
                 canvas,
                 label,
                 &lbl_style,
                 cx - lsz.width * 0.5,
-                cy + 20.0 * scale - lsz.height * 0.5,
+                lbl_y - lsz.height * 0.5,
             );
         }
     } else {
@@ -289,16 +306,9 @@ pub fn hit_functions_panel(
         return None;
     }
     if tab == 0 {
-        let cols = 5usize;
-        let cell_w = card.w / cols as f32;
-        let cell_h = (86.0 * layout.scale).min(card.h * 0.5);
-        let top = card.y + 8.0 * layout.scale;
-        if py < top {
-            return None;
-        }
-        let col = ((px - card.x) / cell_w).floor() as usize;
-        let row = ((py - top) / cell_h).floor() as usize;
-        let idx = row * cols + col;
+        let count = FUNCTION_FEATURES.len() + usize::from(show_game_keyboard);
+        let grid = FunctionGridLayout::new(card, layout.scale, count);
+        let idx = grid.hit_index(px, py, count)?;
         if let Some((feat, _, _)) = FUNCTION_FEATURES.get(idx) {
             Some(PanelHit::RunFunction(*feat))
         } else if show_game_keyboard && idx == FUNCTION_FEATURES.len() {
@@ -345,21 +355,15 @@ pub fn functions_accessibility_nodes(
 
     let card = content_card_rect(layout);
     if tab == 0 {
-        let cols = 5;
-        let cell_w = card.w / cols as f32;
-        let cell_h = (86.0 * layout.scale).min(card.h * 0.5);
-        let top = card.y + 8.0 * layout.scale;
         let extra = toggles.game_keyboard.map(|_| &GAME_KEYBOARD_FEATURE);
+        let count = FUNCTION_FEATURES.len() + usize::from(extra.is_some());
+        let grid = FunctionGridLayout::new(card, layout.scale, count);
         for (idx, (feat, _, label)) in FUNCTION_FEATURES.iter().chain(extra).enumerate() {
-            let rect = PanelRect {
-                x: card.x + (idx % cols) as f32 * cell_w,
-                y: top + (idx / cols) as f32 * cell_h,
-                w: cell_w,
-                h: cell_h,
-            };
+            let rect = grid.cell_rect(idx);
             let on = match feat {
                 FunctionFeature::Traditional => traditional,
                 FunctionFeature::LeftThumb => layout.thumb_side.is_active(),
+                FunctionFeature::SplitKeyboard => layout.split_enabled,
                 FunctionFeature::GameKeyboard => toggles.game_keyboard == Some(true),
                 _ => false,
             };

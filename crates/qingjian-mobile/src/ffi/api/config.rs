@@ -4,7 +4,7 @@ use std::ffi::{CString, c_char};
 use std::sync::OnceLock;
 
 use crate::gesture::GestureConfig;
-use crate::layout::KeyboardMode;
+use crate::layout::{KeyboardMode, SplitConfig, SplitMode};
 
 use crate::ffi::c_str_opt;
 use crate::ffi::guard::ffi_guard;
@@ -293,6 +293,29 @@ pub unsafe extern "C" fn qj_mobile_set_show_period_key(handle: *mut QjMobileHand
             return;
         };
         handle.keyboard.set_show_period_key(enabled != 0);
+    })
+}
+
+/// 配置分体键盘（`mode`: 0=关闭 / 1=自动 / 2=始终，`duplicate_keys`: 重复 G/V，`gap_percent`: 50..=150）。
+///
+/// # Safety
+/// `handle` 必须有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qj_mobile_set_split_config(
+    handle: *mut QjMobileHandle,
+    mode: u8,
+    duplicate_keys: u8,
+    gap_percent: u16,
+) {
+    ffi_guard("qj_mobile_set_split_config", || {
+        let Some(handle) = (unsafe { handle.as_mut() }) else {
+            return;
+        };
+        handle.keyboard.set_split_config(SplitConfig {
+            mode: SplitMode::from_u8(mode),
+            duplicate_keys: duplicate_keys != 0,
+            gap_percent,
+        });
     })
 }
 

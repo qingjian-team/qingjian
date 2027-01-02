@@ -4,6 +4,7 @@ package app.qingjian.inputmethod.service
 
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
+import app.qingjian.inputmethod.keyboard.setSplitSuppressed
 import app.qingjian.inputmethod.service.input.enterLabel
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
@@ -53,6 +54,7 @@ internal fun QingjianInputMethodService.onSettingChanged(key: String?) {
             rust.syncSettings(effective, floating || effective.appearance.dark(this))
             rust.setReturnLabel(editor?.enterLabel ?: enterLabel)
             rust.setGameKeyboard(game.enabledHere)
+            rust.setSplitSuppressed(floating)
             val targetStripH = rust.stripHeightPx
             rustInlineSuggestions?.let { host ->
                 if (host.layoutParams?.height != targetStripH) {

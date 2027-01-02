@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.settings.page
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
@@ -17,8 +18,18 @@ import app.qingjian.inputmethod.theme.TextSize
 class KeyboardSettingsActivity : PageActivity() {
     override val title = R.string.page_keyboard
 
+    private var shownSplitMode: Settings.SplitMode? = null
+
+    private val externalPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Settings.KEY_SPLIT_MODE && Settings.load(this).splitMode != shownSplitMode) {
+            rebuild()
+        }
+    }
+
     override fun content(): List<View> {
         val settings = Settings.load(this)
+        shownSplitMode = settings.splitMode
+        val splitActive = settings.splitMode != Settings.SplitMode.OFF
         return listOf(
             ui.group(
                 getString(R.string.section_size),
@@ -33,6 +44,36 @@ class KeyboardSettingsActivity : PageActivity() {
                         rebuild()
                     },
                 ) + bottomPickers(settings),
+            ),
+            ui.group(
+                R.string.section_split,
+                ui.segmentedRow(
+                    R.string.split_mode_title,
+                    listOf(
+                        getString(R.string.split_mode_off),
+                        getString(R.string.split_mode_auto),
+                        getString(R.string.split_mode_always),
+                    ),
+                    settings.splitMode.ordinal,
+                ) { index ->
+                    val next = Settings.SplitMode.entries[index]
+                    shownSplitMode = next
+                    prefs.edit().putString(Settings.KEY_SPLIT_MODE, next.name).apply()
+                    rebuild()
+                },
+                ui.toggle(
+                    R.string.split_duplicate_keys_title,
+                    R.string.split_duplicate_keys_note,
+                    settings.splitDuplicateKeys,
+                    enabled = splitActive,
+                ) { enabled ->
+                    prefs.edit().putBoolean(Settings.KEY_SPLIT_DUPLICATE_KEYS, enabled).apply()
+                },
+                ui.slider(
+                    R.string.split_gap_title, R.string.split_gap_note,
+                    Settings.SPLIT_GAP_MIN, Settings.SPLIT_GAP_MAX, settings.splitGapPercent, step = 1,
+                    format = { "$it%" }, enabled = splitActive,
+                ) { prefs.edit().putInt(Settings.KEY_SPLIT_GAP_PERCENT, it).apply() },
             ),
             ui.group(
                 R.string.section_keys,
@@ -120,6 +161,16 @@ class KeyboardSettingsActivity : PageActivity() {
                 },
             ),
         )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        prefs.registerOnSharedPreferenceChangeListener(externalPrefsListener)
+    }
+
+    override fun onStop() {
+        prefs.unregisterOnSharedPreferenceChangeListener(externalPrefsListener)
+        super.onStop()
     }
 
     // 从游戏键盘页回来，右边的开关状态跟着变

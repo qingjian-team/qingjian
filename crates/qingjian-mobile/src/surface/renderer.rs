@@ -434,6 +434,9 @@ impl KeyboardSurface {
             shuangpin_key: frame.shuangpin_key.to_owned(),
             shuangpin_hints: frame.shuangpin_hints,
             key_text_scale_pct: (frame.key_text_scale * 100.0).round() as u16,
+            is_split: frame.layout.is_split,
+            split_duplicate_keys: frame.layout.split_duplicate_keys,
+            split_gap_percent: frame.layout.split_gap_percent,
         };
 
         let need_rebuild_base = self.base_cache.is_none()
@@ -468,6 +471,7 @@ impl KeyboardSurface {
                     )
                 })
                 .collect(),
+            split_active: frame.layout.split_enabled,
         };
         let side_labels: Vec<String> = frame
             .side_slots

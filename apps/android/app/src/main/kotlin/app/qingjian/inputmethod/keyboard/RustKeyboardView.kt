@@ -125,6 +125,7 @@ class RustKeyboardView(
     internal var pendingInputContext: PendingInputContext? = null
     internal var pendingHasSelection: Boolean = false
     internal var pendingGameKeyboard: Int = -1
+    internal var pendingSplitSuppressed: Boolean = false
     internal var pendingToolsReplaced: Boolean = false
     internal var pendingCloudJson: String? = null
     internal var pendingGlossFillJson: String? = null

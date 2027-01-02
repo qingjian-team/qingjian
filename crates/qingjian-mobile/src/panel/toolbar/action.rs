@@ -21,6 +21,9 @@ pub enum ToolbarAction {
     /// 切换简体 / 繁体输出。
     ToggleTraditional,
 
+    /// 快捷切换分体键盘（宽屏在自动与关闭之间切换，窄屏在始终与关闭之间切换）。
+    ToggleSplitKeyboard,
+
     /// 启动语音输入。
     Voice,
 

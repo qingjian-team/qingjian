@@ -214,21 +214,7 @@ impl MobileKeyboard {
                 (false, false)
             }
             GestureAction::Swipe(trace) => {
-                let swipe_keys: Vec<SwipeKey> = self
-                    .layout
-                    .keys
-                    .iter()
-                    .filter_map(|slot| match slot.action {
-                        KeyAction::Letter { ch, .. } => Some(SwipeKey {
-                            letter: ch,
-                            x: slot.x + slot.width * 0.5,
-                            y: slot.y + slot.height * 0.5,
-                            width: slot.width,
-                            height: slot.height,
-                        }),
-                        _ => None,
-                    })
-                    .collect();
+                let swipe_keys = build_swipe_keys(&self.layout.keys);
                 let shift = self.gesture.shift();
                 if let Some(cmd) = self.session.apply_swipe(&trace, &swipe_keys, shift) {
                     commands.push(cmd);
@@ -341,4 +327,22 @@ impl MobileKeyboard {
             self.session.note_displayed_indices(&visible);
         }
     }
+}
+
+/// 保留所有字母键，同一笔滑行可能先后用到同一字母的两个键帽。
+pub(crate) fn build_swipe_keys(keys: &[KeySlot]) -> Vec<SwipeKey> {
+    keys.iter()
+        .filter_map(|slot| {
+            let KeyAction::Letter { ch, .. } = slot.action else {
+                return None;
+            };
+            Some(SwipeKey {
+                letter: ch,
+                x: slot.x + slot.width * 0.5,
+                y: slot.y + slot.height * 0.5,
+                width: slot.width,
+                height: slot.height,
+            })
+        })
+        .collect()
 }

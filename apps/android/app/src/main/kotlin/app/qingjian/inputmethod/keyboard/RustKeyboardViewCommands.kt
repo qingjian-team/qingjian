@@ -16,7 +16,6 @@ import app.qingjian.inputmethod.keyboard.RustKeyboardView.Companion.MODE_WUBI
 import app.qingjian.inputmethod.keyboard.RustKeyboardView.Companion.MODE_ZHUYIN
 import app.qingjian.inputmethod.keyboard.RustKeyboardView.Companion.MODE_STROKE
 import app.qingjian.inputmethod.settings.Settings
-import app.qingjian.inputmethod.settings.ToolbarTool
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -25,9 +24,11 @@ import kotlin.concurrent.thread
 internal fun RustKeyboardView.createAsync(widthPt: Float, heightPt: Float) {
     val loading = ++generation
     val app = context.applicationContext
-    val fullWidth = settings.inputOptions.fullWidthPunctuation
-    val heightPercent = settings.heightPercent
-    val initialMode = layoutToMode(settings.layout)
+    val initialSettings = settings
+    val initialDark = dark
+    val fullWidth = initialSettings.inputOptions.fullWidthPunctuation
+    val heightPercent = initialSettings.heightPercent
+    val initialMode = layoutToMode(initialSettings.layout)
     thread(name = "qingjian-mobile-init") {
         val dataDir = BundledData.ensure(app)
         val userDir = File(app.filesDir, "user").apply { mkdirs() }
@@ -39,11 +40,11 @@ internal fun RustKeyboardView.createAsync(widthPt: Float, heightPt: Float) {
             density,
             fullWidth,
             heightPercent,
-            dark,
+            initialDark,
             MODE_QWERTY,
         )
         if (created != 0L) {
-            applySettingsToHandle(created, settings, dark)
+            applySettingsToHandle(created, initialSettings, initialDark)
             if (initialMode != MODE_QWERTY) {
                 Native.mobileSetMode(created, initialMode)
             }
@@ -55,6 +56,12 @@ internal fun RustKeyboardView.createAsync(widthPt: Float, heightPt: Float) {
                 return@post
             }
             handle = created
+            if (settings != initialSettings || dark != initialDark) {
+                applySettingsToHandle(created, settings, dark)
+                if (settings.layout != initialSettings.layout) {
+                    Native.mobileSetMode(created, layoutToMode(settings.layout))
+                }
+            }
             Native.mobileSetNativeChoicePopup(created, true)
             Native.mobileSetReturnLabel(created, returnLabel)
             pendingContactsJson?.let { Native.mobileSetContacts(created, it, pendingContactDetails) }
@@ -69,6 +76,7 @@ internal fun RustKeyboardView.createAsync(widthPt: Float, heightPt: Float) {
             }
             Native.mobileSetHasSelection(created, pendingHasSelection)
             Native.mobileSetGameKeyboard(created, pendingGameKeyboard)
+            Native.mobileSetSplitSuppressed(created, pendingSplitSuppressed)
             Native.mobileSetToolsReplaced(created, pendingToolsReplaced)
             Native.mobileSetCloud(created, pendingCloudJson)
             Native.mobileSetGlossFill(created, pendingGlossFillJson)
@@ -87,8 +95,8 @@ internal fun RustKeyboardView.createAsync(widthPt: Float, heightPt: Float) {
                     width / density,
                     kbH / density,
                     density,
-                    fullWidth,
-                    heightPercent,
+                    settings.inputOptions.fullWidthPunctuation,
+                    settings.heightPercent,
                 )
             }
             ensureSurface(created)
@@ -139,6 +147,12 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
         current.longPressUpper,
     )
     Native.mobileSetShowPeriodKey(h, current.showPeriodKey)
+    Native.mobileSetSplitConfig(
+        h,
+        current.splitMode.ordinal,
+        current.splitDuplicateKeys,
+        current.splitGapPercent,
+    )
     Native.mobileSetLanguage(
         h,
         current.language ?: "CHINESE",
@@ -150,7 +164,7 @@ internal fun RustKeyboardView.applySettingsToHandle(h: Long, current: Settings, 
     Native.mobileSetClipboardLimit(h, current.clipboardLimit)
     Native.mobileSetCodeHighlight(h, current.codeHighlight)
     Native.mobileSetTraditional(h, current.traditional)
-    Native.mobileSetToolbar(h, ToolbarTool.format(current.toolbar))
+    Native.mobileSetToolbar(h, current.toolbarCsv)
     Native.mobileSetSymbolPrefs(
         h,
         current.nineKeyPunct,
@@ -233,9 +247,9 @@ internal fun RustKeyboardView.syncComposingText(currentPreedit: String, committe
 
 internal fun RustKeyboardView.drainCommands(): Boolean {
     val h = handle
-    if (h == 0L) return false
+    if (destroyed || h == 0L) return false
     var committed = false
-    while (true) {
+    while (!destroyed && handle == h) {
         val encoded = Native.mobileNextCommand(h) ?: break
         when {
             encoded.startsWith("C:") -> {
@@ -266,9 +280,19 @@ internal fun RustKeyboardView.drainCommands(): Boolean {
                 if (eq > 0) {
                     val key = body.substring(0, eq)
                     val value = body.substring(eq + 1)
-                    if (key == Settings.KEY_LAYOUT) {
-                        Settings.Layout.entries.firstOrNull { it.name == value }?.let {
-                            settings = settings.copy(layout = it)
+                    when (key) {
+                        Settings.KEY_LAYOUT -> {
+                            Settings.Layout.entries.firstOrNull { it.name == value }?.let {
+                                settings = settings.copy(layout = it)
+                            }
+                        }
+                        Settings.KEY_SPLIT_MODE -> {
+                            Settings.SplitMode.entries.firstOrNull { it.name == value }?.let {
+                                settings = settings.copy(splitMode = it)
+                            }
+                        }
+                        Settings.KEY_TOOLBAR -> {
+                            settings = settings.copy(toolbarCsv = value)
                         }
                     }
                     host.onSetSetting(key, value)

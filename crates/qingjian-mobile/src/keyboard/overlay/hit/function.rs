@@ -56,6 +56,12 @@ impl MobileKeyboard {
                     self.close_panel();
                     commands.push(ShellCommand::OpenSettings);
                 }
+                FunctionFeature::SplitKeyboard => {
+                    if let Some(cmd) = self.toggle_split_keyboard() {
+                        commands.push(cmd);
+                    }
+                    self.close_panel();
+                }
                 FunctionFeature::GameKeyboard => {
                     self.close_panel();
                     commands.push(ShellCommand::ToggleGameKeyboard);

@@ -12,5 +12,10 @@ pub enum FunctionFeature {
     Toolbar,
     SwitchInputMethod,
     Settings,
+
+    /// 分离键盘快捷开关（iOS 宿主暂未接入）。
+    #[cfg_attr(target_os = "ios", allow(dead_code))]
+    SplitKeyboard,
+
     GameKeyboard,
 }

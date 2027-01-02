@@ -45,6 +45,8 @@ pub(in crate::surface) struct PanelSnapshot {
     pub(in crate::surface) first_clip_image: Option<String>,
     pub(in crate::surface) top_bar: TopBarSnapshot,
     pub(in crate::surface) overlays: OverlaySnapshot,
+
+    pub(in crate::surface) split_active: bool,
 }
 
 impl PanelSnapshot {

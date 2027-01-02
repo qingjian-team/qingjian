@@ -53,4 +53,7 @@ pub enum PanelIcon {
     SelectAll,
     ToStart,
     ToEnd,
+
+    /// 分离键盘图标（左右独立半区键面）。
+    SplitKeyboard,
 }

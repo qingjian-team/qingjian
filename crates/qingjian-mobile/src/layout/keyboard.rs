@@ -81,6 +81,18 @@ pub struct KeyboardLayout {
 
     /// 九宫格非组句时左侧栏自定义标点（为空时使用内置默认序列，#1017）。
     pub nine_key_punct: Vec<String>,
+
+    /// 按配置与容器宽度判断分体开关是否生效（不含当前模式是否支持分体）。
+    pub split_enabled: bool,
+
+    /// 本次布局是否实际按分体排布（与实际生成的键位严格一致）。
+    pub is_split: bool,
+
+    /// 分体模式下是否在右半区重复 `G` / `V` 键。
+    pub split_duplicate_keys: bool,
+
+    /// 裁剪后的分体中缝宽度百分比（50..=150）。
+    pub split_gap_percent: u16,
 }
 
 impl KeyboardLayout {
@@ -98,21 +110,50 @@ impl KeyboardLayout {
         let top_bar_height_px = desired_top.min(max_top);
         let kb_top = top_bar_height_px + strip_height_px;
         let kb_height = (height_px as f32 - kb_top - safe_bottom_px).max(120.0 * scale);
+        let split_enabled = spec.is_split_enabled(metrics.width_pt);
+        let is_split = split_enabled
+            && super::split::supports_split(mode, spec.language, metrics.chinese_mode);
+        let split_duplicate_keys = spec.split.duplicate_keys;
+        let split_gap_percent = spec.split.clamped_gap_percent();
 
         let (keys, side_bounds) = match mode {
             KeyboardMode::Numeric => {
                 build_numeric(width_px as f32, kb_top, kb_height, scale, metrics, spec)
             }
             KeyboardMode::Symbols => (
-                build_symbols(width_px as f32, kb_top, kb_height, scale, metrics, spec),
+                build_symbols(
+                    width_px as f32,
+                    kb_top,
+                    kb_height,
+                    scale,
+                    metrics,
+                    spec,
+                    is_split,
+                ),
                 None,
             ),
             _ if spec.language == InputLanguage::Japanese => (
-                build_japanese(width_px as f32, kb_top, kb_height, scale, metrics, spec),
+                build_japanese(
+                    width_px as f32,
+                    kb_top,
+                    kb_height,
+                    scale,
+                    metrics,
+                    spec,
+                    is_split,
+                ),
                 None,
             ),
             KeyboardMode::Qwerty | KeyboardMode::Wubi => (
-                build_qwerty(width_px as f32, kb_top, kb_height, scale, metrics, spec),
+                build_qwerty(
+                    width_px as f32,
+                    kb_top,
+                    kb_height,
+                    scale,
+                    metrics,
+                    spec,
+                    is_split,
+                ),
                 None,
             ),
             KeyboardMode::Shuangpin => (
@@ -125,23 +166,52 @@ impl KeyboardLayout {
                     &spec.shuangpin_layout,
                     spec.shuangpin_hints,
                     spec,
+                    is_split,
                 ),
                 None,
             ),
             KeyboardMode::FourteenKey => (
-                build_fourteen_key(width_px as f32, kb_top, kb_height, scale, metrics, spec),
+                build_fourteen_key(
+                    width_px as f32,
+                    kb_top,
+                    kb_height,
+                    scale,
+                    metrics,
+                    spec,
+                    is_split,
+                ),
                 None,
             ),
             KeyboardMode::Zhuyin => (
-                build_zhuyin(width_px as f32, kb_top, kb_height, scale, metrics, spec),
+                build_zhuyin(
+                    width_px as f32,
+                    kb_top,
+                    kb_height,
+                    scale,
+                    metrics,
+                    spec,
+                    is_split,
+                ),
                 None,
             ),
-            KeyboardMode::NineKey => {
-                build_nine_key(width_px as f32, kb_top, kb_height, scale, metrics, spec)
-            }
-            KeyboardMode::Stroke => {
-                build_stroke(width_px as f32, kb_top, kb_height, scale, metrics, spec)
-            }
+            KeyboardMode::NineKey => build_nine_key(
+                width_px as f32,
+                kb_top,
+                kb_height,
+                scale,
+                metrics,
+                spec,
+                is_split,
+            ),
+            KeyboardMode::Stroke => build_stroke(
+                width_px as f32,
+                kb_top,
+                kb_height,
+                scale,
+                metrics,
+                spec,
+                is_split,
+            ),
         };
 
         Self {
@@ -157,6 +227,10 @@ impl KeyboardLayout {
             side_bounds,
             thumb_side: spec.thumb_side,
             nine_key_punct: spec.nine_key_punct.clone(),
+            split_enabled,
+            is_split,
+            split_duplicate_keys,
+            split_gap_percent,
         }
     }
 

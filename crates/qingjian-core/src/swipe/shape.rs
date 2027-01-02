@@ -34,34 +34,35 @@ impl SwipeDecoder for ShapeDecoder {
         let width = keys.iter().map(|key| key.width).sum::<f32>() / keys.len() as f32;
         let height = keys.iter().map(|key| key.height).sum::<f32>() / keys.len() as f32;
         let unit = |x: f32, y: f32| (x / width.max(1.0), y / height.max(1.0));
-        let mut centres: [Option<Point>; 26] = [None; 26];
+        let mut centres: [Vec<Point>; 26] = Default::default();
         for key in keys {
             let letter = key.letter.to_ascii_lowercase();
             if letter.is_ascii_lowercase() {
-                centres[(letter as u8 - b'a') as usize] = Some(unit(key.x, key.y));
+                centres[(letter as u8 - b'a') as usize].push(unit(key.x, key.y));
             }
         }
         let points: Vec<Point> = trace.iter().map(|point| unit(point.x, point.y)).collect();
         let trace_length = path_length(&points);
         let mut sampled = Vec::with_capacity(SAMPLES);
         resample(&points, &mut sampled);
-        let near = |at: Point| -> Vec<u8> {
+        // 每个字母只查一次桶，但起笔和落笔可以命中它的不同键帽。
+        let near = |at: Point| -> Vec<_> {
             (b'a'..=b'z')
-                .filter(|&letter| {
-                    centres[(letter - b'a') as usize]
-                        .is_some_and(|centre| distance(centre, at) <= END_REACH)
+                .filter_map(|letter| {
+                    let keys = &centres[(letter - b'a') as usize];
+                    let centre = nearest(keys, at)?;
+                    (distance(*centre, at) <= END_REACH).then_some((letter, squared(*centre, at)))
                 })
                 .collect()
         };
-        let starts = near(points[0]);
-        let ends = near(points[points.len() - 1]);
+        let starts = near(sampled[0]);
+        let ends = near(sampled[SAMPLES - 1]);
 
         // 起点、终点的差只看首尾字母，先验减去它是这个词总分的上限：按上限从高到低比，上限已经不如第几名就停
-        let mut bounded: Vec<(f32, &str)> = Vec::new();
-        for &first in &starts {
-            for &last in &ends {
-                let ends_cost = squared(sampled[0], centre_of(&centres, first))
-                    + squared(sampled[SAMPLES - 1], centre_of(&centres, last));
+        let mut bounded = Vec::new();
+        for &(first, start_cost) in &starts {
+            for &(last, end_cost) in &ends {
+                let ends_cost = start_cost + end_cost;
                 bounded.extend(lexicon.ending(first, last).map(|(code, prior)| {
                     (prior * PRIOR_WEIGHT - ends_cost * MISMATCH_WEIGHT, code)
                 }));
@@ -70,7 +71,8 @@ impl SwipeDecoder for ShapeDecoder {
         bounded.sort_by(|a, b| b.0.total_cmp(&a.0));
 
         let mut best: Vec<(f32, &str)> = Vec::with_capacity(RESULTS + 1);
-        let (mut path, mut ideal, mut costs) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut path, mut ideal) = (Vec::new(), Vec::new());
+        let (mut letters, mut rows) = (Vec::new(), Vec::new());
         for (bound, code) in bounded {
             // 进得了前几名、又不比第一名差太远的最低分
             let floor = match (best.first(), best.get(RESULTS - 1)) {
@@ -81,9 +83,10 @@ impl SwipeDecoder for ShapeDecoder {
             if bound < floor {
                 break;
             }
-            if !letter_path(code, &centres, &mut path) {
+            if !letter_keys(code, &centres, &sampled, &mut letters) {
                 continue;
             }
+            let covered = letter_path(&letters, &sampled, &mut path, &mut rows);
             let length = path_length(&path);
             if length > trace_length * LENGTH_SLACK + 1.0
                 || length * LENGTH_SLACK + 1.0 < trace_length
@@ -91,7 +94,7 @@ impl SwipeDecoder for ShapeDecoder {
                 continue;
             }
             let budget = (bound - floor) / MISMATCH_WEIGHT;
-            let Some(rest) = mismatch(&sampled, &path, budget, &mut ideal, &mut costs) else {
+            let Some(rest) = mismatch(&sampled, &path, budget, &mut ideal, covered) else {
                 continue;
             };
             let score = bound - rest * MISMATCH_WEIGHT;
@@ -110,18 +113,50 @@ impl SwipeDecoder for ShapeDecoder {
     }
 }
 
-fn centre_of(centres: &[Option<Point>; 26], letter: u8) -> Point {
-    centres[(letter - b'a') as usize].unwrap_or_default()
+/// 同样近时按坐标打破平局，不依赖键帽的传入顺序。
+fn nearest(keys: &[Point], at: Point) -> Option<&Point> {
+    keys.iter().min_by(|&&a, &&b| {
+        squared(a, at)
+            .total_cmp(&squared(b, at))
+            .then_with(|| a.0.total_cmp(&b.0))
+            .then_with(|| a.1.total_cmp(&b.1))
+    })
+}
+
+/// 连续重字合为一个位置，首尾键帽按计算分数上限时的规则固定。
+fn letter_keys<'a>(
+    code: &str,
+    centres: &'a [Vec<Point>; 26],
+    sampled: &[Point],
+    letters: &mut Vec<&'a [Point]>,
+) -> bool {
+    letters.clear();
+    for run in code.as_bytes().chunk_by(|a, b| a == b) {
+        let keys = &centres[(run[0] - b'a') as usize];
+        if keys.is_empty() {
+            return false;
+        }
+        letters.push(keys);
+    }
+    let last = letters.len() - 1;
+    let start = nearest(letters[0], sampled[0]).unwrap();
+    let end = nearest(letters[last], sampled[SAMPLES - 1]).unwrap();
+    if last == 0 && start != end {
+        return false;
+    }
+    letters[0] = std::slice::from_ref(start);
+    letters[last] = std::slice::from_ref(end);
+    true
 }
 
 /// 重采样过的轨迹与词的理想路径 `path` 除起点、终点之外的形状差（见文件头）；算的过程中超过 `budget` 就回 `None`，
-/// 便宜的项先算。`ideal`、`costs` 是整次解码复用的缓冲。
+/// 便宜的项先算。词中选过键帽时直接复用有序匹配的均方差。
 fn mismatch(
     sampled: &[Point],
     path: &[Point],
     budget: f32,
     ideal: &mut Vec<Point>,
-    costs: &mut Vec<f32>,
+    covered: Option<f32>,
 ) -> Option<f32> {
     resample(path, ideal);
     let mut total = sampled
@@ -133,7 +168,7 @@ fn mismatch(
     if total > budget {
         return None;
     }
-    total += coverage(path, sampled, costs);
+    total += covered.unwrap_or_else(|| coverage(path, sampled));
     if total > budget {
         return None;
     }
@@ -145,34 +180,62 @@ fn mismatch(
     (total <= budget).then_some(total)
 }
 
-/// 词的理想路径（各字母键中心，连着同一个键的只留一个点）写进 `path`；有字母不在键盘上回假。
-fn letter_path(code: &str, centres: &[Option<Point>; 26], path: &mut Vec<Point>) -> bool {
+/// 词中有多键可选时，按轨迹顺序匹配并回溯出每次用的键帽，不枚举所有组合。
+/// 唯一路径不用做这一步，等通过长度与重采样筛选后再算覆盖误差。
+fn letter_path(
+    letters: &[&[Point]],
+    sampled: &[Point],
+    path: &mut Vec<Point>,
+    rows: &mut Vec<[f32; SAMPLES]>,
+) -> Option<f32> {
     path.clear();
-    for byte in code.bytes() {
-        let Some(centre) = centres[(byte - b'a') as usize] else {
-            return false;
-        };
-        if path.last() != Some(&centre) {
-            path.push(centre);
-        }
+    if letters.iter().all(|keys| keys.len() == 1) {
+        path.extend(letters.iter().map(|keys| keys[0]));
+        return None;
     }
-    true
+
+    rows.clear();
+    let mut costs = [0.0; SAMPLES];
+    for keys in letters {
+        match_letter(&mut costs, sampled, keys);
+        rows.push(costs);
+    }
+    // 倒着找每一行能接上下一字母的最小代价，得到各字母实际对应的采样点。
+    let mut last = SAMPLES - 1;
+    for (keys, row) in letters.iter().zip(rows.iter()).rev() {
+        let mut best = 0;
+        for i in 1..=last {
+            if row[i] < row[best] {
+                best = i;
+            }
+        }
+        last = best;
+        path.push(*nearest(keys, sampled[last]).unwrap());
+    }
+    path.reverse();
+    Some(costs.into_iter().fold(f32::INFINITY, f32::min) / path.len() as f32)
 }
 
 /// 按顺序给每个点在轨迹上找一个不早于前一个的落点，落点距离平方之和最小时的均值。
-fn coverage(path: &[Point], sampled: &[Point], costs: &mut Vec<f32>) -> f32 {
-    costs.resize(sampled.len(), 0.0);
+fn coverage(path: &[Point], sampled: &[Point]) -> f32 {
+    let mut costs = [0.0; SAMPLES];
+    for letter in path {
+        match_letter(&mut costs, sampled, std::slice::from_ref(letter));
+    }
+    costs.into_iter().fold(f32::INFINITY, f32::min) / path.len() as f32
+}
+
+/// 上一字母只能落在当前采样点或它之前，故只需维护上一行的前缀最小值。
+fn match_letter(costs: &mut [f32], sampled: &[Point], keys: &[Point]) {
+    let mut best_before = f32::INFINITY;
     for (cost, &point) in costs.iter_mut().zip(sampled) {
-        *cost = squared(path[0], point);
-    }
-    for &letter in &path[1..] {
-        let mut best_before = f32::INFINITY;
-        for (cost, &point) in costs.iter_mut().zip(sampled) {
-            best_before = best_before.min(*cost);
-            *cost = best_before + squared(letter, point);
+        best_before = best_before.min(*cost);
+        let mut distance_sq = squared(keys[0], point);
+        for &key in &keys[1..] {
+            distance_sq = distance_sq.min(squared(key, point));
         }
+        *cost = best_before + distance_sq;
     }
-    costs.iter().copied().fold(f32::INFINITY, f32::min) / path.len() as f32
 }
 
 /// 沿折线按长度等分取 [`SAMPLES`] 个点写进 `out`；长度为零（一个点或原地不动）就全是起点。
@@ -383,6 +446,50 @@ mod tests {
     fn a_single_point_is_a_one_letter_word() {
         let point = SwipePoint { x: 52.0, y: 210.0 };
         assert_eq!(ShapeDecoder.decode(&[point], &keys(), &english())[0], "a");
+    }
+
+    #[test]
+    fn nearby_copies_do_not_duplicate_words_or_depend_on_key_order() {
+        let mut keys = keys();
+        let g = *keys.iter().find(|key| key.letter == 'g').unwrap();
+        keys.push(SwipeKey { x: g.x + 60.0, ..g });
+        let lexicon = SwipeLexicon::new([("gag".into(), 5.0), ("gaag".into(), 4.0)]);
+        for _ in 0..2 {
+            assert_eq!(
+                ShapeDecoder.decode(&trace("gag"), &keys, &lexicon),
+                ["gag", "gaag"]
+            );
+            keys.reverse();
+        }
+    }
+
+    #[test]
+    fn two_interior_occurrences_follow_the_trace_in_order() {
+        let (a, left, b, right, c) = ((0., 0.), (1., 1.), (2., 0.), (3., 1.), (4., 0.));
+        let expected = [a, left, b, right, c];
+        let mut sampled = Vec::new();
+        resample(&expected, &mut sampled);
+        let mut path = Vec::new();
+        let copies = [right, left];
+        let letters: [&[Point]; 5] = [&[a], &copies, &[b], &copies, &[c]];
+        let cost = letter_path(&letters, &sampled, &mut path, &mut Vec::new());
+        assert_eq!(path, expected);
+        assert_eq!(cost, Some(coverage(&path, &sampled)));
+    }
+
+    #[test]
+    fn long_swipe_with_many_duplicate_keys() {
+        let mut keys = keys();
+        for ch in ['g', 'v'] {
+            let key = *keys.iter().find(|key| key.letter == ch).unwrap();
+            keys.push(SwipeKey {
+                x: key.x + 400.0,
+                ..key
+            });
+        }
+        let word = "gv".repeat(20);
+        let lexicon = SwipeLexicon::new([(word.clone(), 5.0)]);
+        assert_eq!(ShapeDecoder.decode(&trace(&word), &keys, &lexicon), [word]);
     }
 
     #[test]

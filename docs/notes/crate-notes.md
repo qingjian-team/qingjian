@@ -178,7 +178,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - `EngineSession` 是可挂起的输入状态（组句、标点、历史、学习链），`swap_session` 在同一个引擎里交换，共用词库与落盘服务；`discard_input` 用于隐私能力变化时无痕清理，`set_private` 只切写入开关。
 - 异步预测按请求序号存待处理状态：组句请求与翻译请求各只留最新一条，旧请求与清空输入后的结果丢弃。
 - `raw_preedit()` 只读返回未上屏组合与字节光标，与 `take_raw()` 共用文本生成，不查候选、不学习、不记日志。
-- 语音：结果一律经 `Engine::commit_voice` 上屏（转繁体、记历史与输入日志，不记词频）；系统识别器留在各平台壳里。滑行：`SwipeDecoder` 解出的字母由壳像点按一样逐个送进组句。两者设计见 `docs/design/voice-and-swipe.md`。
+- 语音：结果一律经 `Engine::commit_voice` 上屏（转繁体、记历史与输入日志，不记词频）；系统识别器留在各平台壳里。滑行：`ShapeDecoder` 接收同一字母的所有键位，按每次出现的位置选键。`SwipeDecoder` 解出的字母由壳像点按一样逐个送进组句。两者设计见 `docs/design/voice-and-swipe.md`。
 - 剪贴板与手机端用到的纯文字工具：`sentence::text_pieces`（拆词，拼起来正好是原文）、`otp::detect`（验证码，只有带明确标签的才能用来排除剪贴板历史）、`email::email_completions`、`calculation::calculation_completions`、
   `emoji::skin_tone_variants`、`code::looks_like_code` / `highlight`。
 

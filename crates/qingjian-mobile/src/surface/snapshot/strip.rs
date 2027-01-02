@@ -19,4 +19,6 @@ pub(in crate::surface) struct StripSnapshot {
     pub(in crate::surface) tools_replaced: bool,
     pub(in crate::surface) text_scale_pct: u16,
     pub(in crate::surface) candidates: Vec<(String, String, bool, bool, bool, bool)>,
+
+    pub(in crate::surface) split_active: bool,
 }
