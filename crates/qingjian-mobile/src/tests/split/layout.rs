@@ -1,6 +1,5 @@
-//! 分体键盘布局几何、重复键、中缝宽度、滑行去重与底图缓存失效测试。
+//! 分体键盘布局几何、重复键、中缝宽度、滑行解码与底图缓存失效测试。
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use qingjian_core::{ShapeDecoder, ShuangpinScheme, SwipeDecoder, SwipeLexicon, SwipePoint};
@@ -337,64 +336,63 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
 }
 
 #[test]
-fn build_swipe_keys_deduplicates_by_trace_proximity() {
+fn swipe_keys_keep_all_letter_slots() {
+    let mut spec = split_auto_spec();
+    let count = |spec: &LayoutSpec| {
+        let layout = KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), spec);
+        build_swipe_keys(&layout.keys).len()
+    };
+    assert_eq!(count(&spec), 28);
+    spec.split.duplicate_keys = false;
+    assert_eq!(count(&spec), 26);
+    assert_eq!(count(&LayoutSpec::default()), 26);
+}
+
+fn center(slot: &KeySlot) -> SwipePoint {
+    SwipePoint {
+        x: slot.x + slot.width * 0.5,
+        y: slot.y + slot.height * 0.5,
+    }
+}
+
+#[test]
+fn swipe_can_use_both_copies_of_a_letter() {
+    let layout = KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &split_auto_spec());
+    let keys = build_swipe_keys(&layout.keys);
+    let point = |ch, side: usize| center(letter_slots(&layout, ch)[side]);
+    let decode = |trace: &[SwipePoint], words: &[&str]| {
+        let lexicon = SwipeLexicon::new(words.iter().map(|word| (word.to_string(), 5.0)));
+        ShapeDecoder.decode(trace, &keys, &lexicon).remove(0)
+    };
+    let (left_g, right_g) = (point('g', 0), point('g', 1));
+    let (a, n) = (point('a', 0), point('n', 0));
+    let gang = |start, end| decode(&[start, a, n, end], &["gang"]);
+
+    // 第二个 V 在词中。只放 vivid 一个词时，即使用错键位也可能得到预期结果。
+    let (left_v, right_v) = (point('v', 0), point('v', 1));
+    let (i, d) = (point('i', 0), point('d', 0));
+    let vivid = |first, second, rival| decode(&[first, i, second, i, d], &["vivid", rival]);
+    assert_eq!(
+        [
+            gang(left_g, right_g),
+            gang(right_g, left_g),
+            vivid(left_v, right_v, "void"),
+            vivid(right_v, left_v, "visited"),
+        ],
+        ["gang", "gang", "vivid", "vivid"]
+    );
+}
+
+#[test]
+fn swipe_distinguishes_endpoints_from_keys_crossed_mid_word() {
     let layout = KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &split_auto_spec());
     let gs = letter_slots(&layout, 'g');
     let vs = letter_slots(&layout, 'v');
-    let center = |slot: &KeySlot| SwipePoint {
-        x: slot.x + slot.width * 0.5,
-        y: slot.y + slot.height * 0.5,
-    };
     let letter_center = |ch: char| center(letter_slots(&layout, ch)[0]);
     let (g_l, g_r) = (center(gs[0]), center(gs[1]));
     let (v_l, v_r) = (center(vs[0]), center(vs[1]));
 
-    let key_x = |trace: &[SwipePoint]| -> HashMap<char, f32> {
-        let keys = build_swipe_keys(&layout.keys, trace);
-        assert_eq!(keys.len(), 26);
-        keys.into_iter().map(|k| (k.letter, k.x)).collect()
-    };
-
-    let left = key_x(&[
-        SwipePoint {
-            x: g_l.x - 10.0,
-            y: g_l.y,
-        },
-        SwipePoint {
-            x: v_l.x - 5.0,
-            y: v_l.y,
-        },
-    ]);
-    assert!((left[&'g'] - g_l.x).abs() < 1e-3 && (left[&'v'] - v_l.x).abs() < 1e-3);
-
-    let right = key_x(&[
-        SwipePoint {
-            x: g_r.x + 8.0,
-            y: g_r.y,
-        },
-        SwipePoint {
-            x: v_r.x + 8.0,
-            y: v_r.y,
-        },
-    ]);
-    assert!((right[&'g'] - g_r.x).abs() < 1e-3 && (right[&'v'] - v_r.x).abs() < 1e-3);
-
-    // 线段投影穿过右侧 G，以及单点 / 空轨迹兜底
-    let seg = key_x(&[
-        SwipePoint {
-            x: g_r.x,
-            y: g_r.y - 300.0,
-        },
-        SwipePoint {
-            x: g_r.x,
-            y: g_r.y + 300.0,
-        },
-    ]);
-    assert!((seg[&'g'] - g_r.x).abs() < 1e-3);
-    assert!((key_x(&[g_r])[&'g'] - g_r.x).abs() < 1e-3);
-    assert!((key_x(&[])[&'g'] - g_l.x).abs() < 1e-3);
-
-    // 端到端滑行解码：起落点命中的重复键优先于中途横穿的另一侧重复键
+    let swipe_keys = build_swipe_keys(&layout.keys);
     let lexicon = SwipeLexicon::new(
         [
             ("gas", 5.5),
@@ -408,10 +406,7 @@ fn build_swipe_keys_deduplicates_by_trace_proximity() {
         ]
         .map(|(word, prior)| (word.to_owned(), prior)),
     );
-    let decode = |trace: &[SwipePoint]| {
-        let swipe_keys = build_swipe_keys(&layout.keys, trace);
-        ShapeDecoder.decode(trace, &swipe_keys, &lexicon)
-    };
+    let decode = |trace: &[SwipePoint]| ShapeDecoder.decode(trace, &swipe_keys, &lexicon);
 
     // 右侧 G 水平横穿左侧 G 到 A -> S（含键内偏心起笔与中缝边缘容错起笔）均保留右 G 并解出 gas
     for start in [
@@ -426,21 +421,17 @@ fn build_swipe_keys_deduplicates_by_trace_proximity() {
         },
     ] {
         let gas_trace = [start, g_l, letter_center('a'), letter_center('s')];
-        assert!((key_x(&gas_trace)[&'g'] - g_r.x).abs() < 1e-3);
         assert_eq!(decode(&gas_trace).first().map(String::as_str), Some("gas"));
     }
 
     // 落笔命中右 G（bag）与左 G（lag）、起笔命中右 V（van）
     let bag_trace = [letter_center('b'), letter_center('a'), g_r];
-    assert!((key_x(&bag_trace)[&'g'] - g_r.x).abs() < 1e-3);
     assert_eq!(decode(&bag_trace).first().map(String::as_str), Some("bag"));
 
     let lag_trace = [letter_center('l'), letter_center('a'), g_l];
-    assert!((key_x(&lag_trace)[&'g'] - g_l.x).abs() < 1e-3);
     assert_eq!(decode(&lag_trace).first().map(String::as_str), Some("lag"));
 
     let van_trace = [v_r, v_l, letter_center('a'), letter_center('n')];
-    assert!((key_x(&van_trace)[&'v'] - v_r.x).abs() < 1e-3);
     assert_eq!(decode(&van_trace).first().map(String::as_str), Some("van"));
 
     // 词中右 G（F -> I -> 右G -> H -> T）：起落点在左 G 邻键 F / T 上，不得误判为左 G 命中
@@ -451,15 +442,10 @@ fn build_swipe_keys_deduplicates_by_trace_proximity() {
         letter_center('h'),
         letter_center('t'),
     ];
-    assert!((key_x(&fight_trace)[&'g'] - g_r.x).abs() < 1e-3);
     assert_eq!(
         decode(&fight_trace).first().map(String::as_str),
         Some("fight")
     );
-
-    // 起落点均不在 G 上但水平横扫双 G（H -> A）：折线距离打平时按离起落点更近者选右 G
-    let sweep_trace = [letter_center('h'), letter_center('a')];
-    assert!((key_x(&sweep_trace)[&'g'] - g_r.x).abs() < 1e-3);
 }
 
 #[test]

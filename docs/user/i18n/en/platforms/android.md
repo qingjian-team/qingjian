@@ -83,6 +83,7 @@ These settings are separate from the 云端大模型 (Cloud LLM) used for transl
 With 设置 → 键盘 → 手势 → 滑行输入 (Settings → Keyboard → Gestures → Swipe typing) on (off by default), on the full pinyin keyboard and the English keyboard you can slide your finger across a word's letters without lifting it, and when you release, the word that best matches the shape is recognized: the pinyin keyboard recognizes pinyin (swipe nihao for 你好; a single syllable works too), and the English keyboard recognizes English words.
 Letters you pass on a straight line and doubled letters (the ll in hello) don't need special detours. The recognized letters bring up candidates as if tapped; when the English keyboard has no candidates, the word is committed directly (first letter capitalized if Shift is lit, all capitals when locked).
 
+- With 重复边界按键 (Repeat edge keys) on, you can use both copies of G or V in one swipe on the split keyboard. For example, to type gang, start on the left G, slide through A and N, then lift your finger on the right G.
 - Only pinyin and English words in the dictionary are recognized; type new words outside it by tapping.
 - Words with nearly the same shape (to and too, pinyin z and zh) are chosen by how common they are; if it's wrong, backspace and try again or tap to correct it.
 - The first swipe after turning it on prepares the word list first and is a little slower.

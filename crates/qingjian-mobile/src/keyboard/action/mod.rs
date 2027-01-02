@@ -2,7 +2,7 @@
 
 pub(in crate::keyboard) mod key;
 
-use qingjian_core::{SwipeKey, SwipePoint};
+use qingjian_core::SwipeKey;
 
 use crate::gesture::GestureAction;
 use crate::keyboard::MobileKeyboard;
@@ -214,7 +214,7 @@ impl MobileKeyboard {
                 (false, false)
             }
             GestureAction::Swipe(trace) => {
-                let swipe_keys = build_swipe_keys(&self.layout.keys, &trace);
+                let swipe_keys = build_swipe_keys(&self.layout.keys);
                 let shift = self.gesture.shift();
                 if let Some(cmd) = self.session.apply_swipe(&trace, &swipe_keys, shift) {
                     commands.push(cmd);
@@ -329,134 +329,20 @@ impl MobileKeyboard {
     }
 }
 
-/// 重复键优先级：`(起落点命中数, 到轨迹折线最小平方距离, 到起落点最小平方距离)`。
-type SwipeRank = (u8, f32, f32);
-
-/// 从当前布局提取滑行解码键位：分体键盘若存在重复字母键（如左右 `G` / `V`），
-/// 优先保留轨迹起落点命中的键帽，其余按键中心到轨迹折线的最小平方距离择近保留，
-/// 保证每个字母只传给 Core 一份坐标。
-pub(crate) fn build_swipe_keys(keys: &[KeySlot], trace: &[SwipePoint]) -> Vec<SwipeKey> {
-    let endpoints = (!trace.is_empty()).then(|| {
-        let start = trace[0];
-        let end = trace[trace.len() - 1];
-        (
-            start,
-            end,
-            endpoint_key_index(keys, start),
-            endpoint_key_index(keys, end),
-        )
-    });
-    let rank_of = |idx: usize, key: &SwipeKey| -> SwipeRank {
-        let Some((start, end, start_key, end_key)) = endpoints else {
-            return (0, f32::INFINITY, f32::INFINITY);
-        };
-        let hits = u8::from(start_key == Some(idx)) + u8::from(end_key == Some(idx));
-        let trace_dist_sq = point_to_trace_dist_sq(key.x, key.y, trace);
-        let endpoint_dist_sq =
-            point_dist_sq(key.x, key.y, start).min(point_dist_sq(key.x, key.y, end));
-        (hits, trace_dist_sq, endpoint_dist_sq)
-    };
-
-    let mut result: Vec<(char, usize, SwipeKey, Option<SwipeRank>)> =
-        Vec::with_capacity(keys.len());
-    for (idx, slot) in keys.iter().enumerate() {
-        let KeyAction::Letter { ch, .. } = slot.action else {
-            continue;
-        };
-        let candidate = SwipeKey {
-            letter: ch,
-            x: slot.x + slot.width * 0.5,
-            y: slot.y + slot.height * 0.5,
-            width: slot.width,
-            height: slot.height,
-        };
-        let lower = ch.to_ascii_lowercase();
-        if let Some(existing) = result.iter_mut().find(|(key, _, _, _)| *key == lower) {
-            if endpoints.is_some() {
-                let existing_rank = *existing
-                    .3
-                    .get_or_insert_with(|| rank_of(existing.1, &existing.2));
-                let candidate_rank = rank_of(idx, &candidate);
-                if is_better_swipe_rank(candidate_rank, existing_rank) {
-                    existing.1 = idx;
-                    existing.2 = candidate;
-                    existing.3 = Some(candidate_rank);
-                }
-            }
-        } else {
-            result.push((lower, idx, candidate, None));
-        }
-    }
-    result.into_iter().map(|(_, _, key, _)| key).collect()
-}
-
-/// 定位起落点命中的键槽：先做键帽矩形精确命中，落在键缝或中缝边缘时在半键宽容错内取最近键帽。
-fn endpoint_key_index(keys: &[KeySlot], point: SwipePoint) -> Option<usize> {
-    if let Some(idx) = keys.iter().position(|slot| slot.contains(point.x, point.y)) {
-        return Some(idx);
-    }
+/// 保留所有字母键，同一笔滑行可能先后用到同一字母的两个键帽。
+pub(crate) fn build_swipe_keys(keys: &[KeySlot]) -> Vec<SwipeKey> {
     keys.iter()
-        .enumerate()
-        .filter_map(|(idx, slot)| {
-            let max_gap = slot.width.min(slot.height) * 0.5;
-            let dx = (slot.x - point.x)
-                .max(point.x - (slot.x + slot.width))
-                .max(0.0);
-            let dy = (slot.y - point.y)
-                .max(point.y - (slot.y + slot.height))
-                .max(0.0);
-            let dist_sq = dx * dx + dy * dy;
-            (dist_sq <= max_gap * max_gap).then_some((idx, dist_sq))
+        .filter_map(|slot| {
+            let KeyAction::Letter { ch, .. } = slot.action else {
+                return None;
+            };
+            Some(SwipeKey {
+                letter: ch,
+                x: slot.x + slot.width * 0.5,
+                y: slot.y + slot.height * 0.5,
+                width: slot.width,
+                height: slot.height,
+            })
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(idx, _)| idx)
-}
-
-fn is_better_swipe_rank(candidate: SwipeRank, current: SwipeRank) -> bool {
-    if candidate.0 != current.0 {
-        return candidate.0 > current.0;
-    }
-    if candidate.0 > 0 {
-        if (candidate.2 - current.2).abs() > 1.0 {
-            return candidate.2 < current.2;
-        }
-        return candidate.1 < current.1;
-    }
-    if (candidate.1 - current.1).abs() > 1.0 {
-        candidate.1 < current.1
-    } else {
-        candidate.2 < current.2
-    }
-}
-
-fn point_dist_sq(px: f32, py: f32, target: SwipePoint) -> f32 {
-    let dx = px - target.x;
-    let dy = py - target.y;
-    dx * dx + dy * dy
-}
-
-fn point_to_trace_dist_sq(px: f32, py: f32, trace: &[SwipePoint]) -> f32 {
-    match trace {
-        [] => f32::INFINITY,
-        [only] => point_dist_sq(px, py, *only),
-        points => points
-            .windows(2)
-            .map(|seg| point_to_segment_dist_sq(px, py, seg[0], seg[1]))
-            .fold(f32::INFINITY, f32::min),
-    }
-}
-
-fn point_to_segment_dist_sq(px: f32, py: f32, a: SwipePoint, b: SwipePoint) -> f32 {
-    let abx = b.x - a.x;
-    let aby = b.y - a.y;
-    let len_sq = abx * abx + aby * aby;
-    if len_sq <= f32::EPSILON {
-        return point_dist_sq(px, py, a);
-    }
-    let t = (((px - a.x) * abx + (py - a.y) * aby) / len_sq).clamp(0.0, 1.0);
-    let proj_x = a.x + abx * t;
-    let proj_y = a.y + aby * t;
-    let dx = px - proj_x;
-    let dy = py - proj_y;
-    dx * dx + dy * dy
+        .collect()
 }
