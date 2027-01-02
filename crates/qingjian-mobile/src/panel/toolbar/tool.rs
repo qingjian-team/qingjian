@@ -23,8 +23,8 @@ pub enum ToolbarTool {
 }
 
 impl ToolbarTool {
-    /// 全部可选工具（按 Android `ToolbarTool.entries` 固定顺序）。
-    pub const ALL: [Self; 12] = [
+    /// 全部可选工具（按 Android `ToolbarTool.entries` 固定顺序；iOS 暂隐藏未接入的分离键盘）。
+    pub const ALL: &[Self] = &[
         Self::Emoji,
         Self::Keyboards,
         Self::Voice,
@@ -36,6 +36,7 @@ impl ToolbarTool {
         Self::SwitchInputMethod,
         Self::Settings,
         Self::Edit,
+        #[cfg(not(target_os = "ios"))]
         Self::SplitKeyboard,
     ];
 
@@ -137,6 +138,7 @@ impl ToolbarTool {
             "SWITCH_INPUT_METHOD" => Some(Self::SwitchInputMethod),
             "SETTINGS" => Some(Self::Settings),
             "EDIT" => Some(Self::Edit),
+            #[cfg(not(target_os = "ios"))]
             "SPLIT_KEYBOARD" => Some(Self::SplitKeyboard),
             _ => None,
         }

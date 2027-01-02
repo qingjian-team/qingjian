@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use qingjian_core::{ShuangpinScheme, SwipePoint};
+use qingjian_core::{ShapeDecoder, ShuangpinScheme, SwipeDecoder, SwipeLexicon, SwipePoint};
 
 use crate::keyboard::action::build_swipe_keys;
 use crate::panel::{ActivePanel, ToolbarTool};
@@ -13,15 +13,18 @@ use crate::{
     SPLIT_GAP_PERCENT_MIN, SplitConfig, SplitMode,
 };
 
-use super::{assert_layout_invariants, letter_slots, narrow_metrics, render_static, wide_metrics};
+use super::{
+    assert_layout_invariants, letter_slots, narrow_metrics, render_static, split_auto_config,
+    split_auto_spec, wide_metrics,
+};
 
 #[test]
 fn split_mode_and_config_rules() {
-    assert_eq!(SplitMode::default(), SplitMode::Auto);
+    assert_eq!(SplitMode::default(), SplitMode::Off);
     assert_eq!(SplitMode::from_u8(0), SplitMode::Off);
     assert_eq!(SplitMode::from_u8(1), SplitMode::Auto);
     assert_eq!(SplitMode::from_u8(2), SplitMode::Always);
-    assert_eq!(SplitMode::from_u8(99), SplitMode::Auto);
+    assert_eq!(SplitMode::from_u8(99), SplitMode::Off);
     assert_eq!(SplitMode::Off.setting_value(), "OFF");
     assert_eq!(SplitMode::Auto.setting_value(), "AUTO");
     assert_eq!(SplitMode::Always.setting_value(), "ALWAYS");
@@ -44,7 +47,7 @@ fn split_mode_and_config_rules() {
     assert_eq!(SplitMode::Always.quick_toggle(390.0), SplitMode::Off);
 
     let default_cfg = SplitConfig::default();
-    assert_eq!(default_cfg.mode, SplitMode::Auto);
+    assert_eq!(default_cfg.mode, SplitMode::Off);
     assert!(default_cfg.duplicate_keys);
     assert_eq!(default_cfg.gap_percent, SPLIT_GAP_PERCENT_DEFAULT);
     assert_eq!(
@@ -64,6 +67,12 @@ fn split_mode_and_config_rules() {
         SPLIT_GAP_PERCENT_MAX
     );
 
+    // 默认配置下即使宽屏也保持标准布局，避免未接入分体设置的宿主被动分体
+    let default_wide =
+        KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &LayoutSpec::default());
+    assert!(!default_wide.split_enabled && !default_wide.is_split);
+    assert_eq!(letter_slots(&default_wide, 'g').len(), 1);
+
     let suppressed = LayoutSpec {
         split: SplitConfig {
             mode: SplitMode::Always,
@@ -77,7 +86,7 @@ fn split_mode_and_config_rules() {
 
 #[test]
 fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
-    let spec_auto = LayoutSpec::default();
+    let spec_auto = split_auto_spec();
     let narrow = KeyboardLayout::build(KeyboardMode::Qwerty, narrow_metrics(), &spec_auto);
     assert!(!narrow.split_enabled && !narrow.is_split);
 
@@ -155,7 +164,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         &LayoutSpec {
             split: SplitConfig {
                 duplicate_keys: false,
-                ..SplitConfig::default()
+                ..split_auto_config()
             },
             ..spec_auto
         },
@@ -185,7 +194,7 @@ fn qwerty_split_geometry_duplicate_keys_and_gap_scaling() {
         let spec = LayoutSpec {
             split: SplitConfig {
                 gap_percent: pct,
-                ..SplitConfig::default()
+                ..split_auto_config()
             },
             ..LayoutSpec::default()
         };
@@ -228,7 +237,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
         &LayoutSpec {
             shuangpin_layout: Arc::new(ShuangpinScheme::Ziguang.layout().clone()),
             shuangpin_hints: true,
-            ..LayoutSpec::default()
+            ..split_auto_spec()
         },
     );
     assert!(sp.is_split);
@@ -246,7 +255,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
         wide_metrics(),
         &LayoutSpec {
             shuangpin_layout: Arc::new(ShuangpinScheme::Microsoft.layout().clone()),
-            ..LayoutSpec::default()
+            ..split_auto_spec()
         },
     );
     assert!(sp_ms.is_split);
@@ -264,7 +273,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
         wide_metrics(),
         &LayoutSpec {
             language: InputLanguage::Japanese,
-            ..LayoutSpec::default()
+            ..split_auto_spec()
         },
     );
     assert!(ja.is_split);
@@ -280,11 +289,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
     assert!(ja.keys.iter().any(|k| k.label == "、") && ja.keys.iter().any(|k| k.label == "。"));
 
     // 4. 常用符号子页（中 / 英）分体排布
-    let sym_zh = KeyboardLayout::build(
-        KeyboardMode::Symbols,
-        wide_metrics(),
-        &LayoutSpec::default(),
-    );
+    let sym_zh = KeyboardLayout::build(KeyboardMode::Symbols, wide_metrics(), &split_auto_spec());
     assert!(sym_zh.is_split);
     assert_layout_invariants(&sym_zh);
     let k5 = sym_zh.keys.iter().find(|k| k.label == "5").expect("5");
@@ -293,7 +298,7 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
 
     let mut en_metrics = wide_metrics();
     en_metrics.chinese_mode = false;
-    let sym_en = KeyboardLayout::build(KeyboardMode::Symbols, en_metrics, &LayoutSpec::default());
+    let sym_en = KeyboardLayout::build(KeyboardMode::Symbols, en_metrics, &split_auto_spec());
     assert!(sym_en.is_split);
     assert_layout_invariants(&sym_en);
     assert!(sym_en.keys.iter().any(|k| k.label == "更多"));
@@ -333,14 +338,14 @@ fn shuangpin_japanese_symbols_and_english_fallback_modes() {
 
 #[test]
 fn build_swipe_keys_deduplicates_by_trace_proximity() {
-    let layout =
-        KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &LayoutSpec::default());
+    let layout = KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &split_auto_spec());
     let gs = letter_slots(&layout, 'g');
     let vs = letter_slots(&layout, 'v');
     let center = |slot: &KeySlot| SwipePoint {
         x: slot.x + slot.width * 0.5,
         y: slot.y + slot.height * 0.5,
     };
+    let letter_center = |ch: char| center(letter_slots(&layout, ch)[0]);
     let (g_l, g_r) = (center(gs[0]), center(gs[1]));
     let (v_l, v_r) = (center(vs[0]), center(vs[1]));
 
@@ -388,6 +393,73 @@ fn build_swipe_keys_deduplicates_by_trace_proximity() {
     assert!((seg[&'g'] - g_r.x).abs() < 1e-3);
     assert!((key_x(&[g_r])[&'g'] - g_r.x).abs() < 1e-3);
     assert!((key_x(&[])[&'g'] - g_l.x).abs() < 1e-3);
+
+    // 端到端滑行解码：起落点命中的重复键优先于中途横穿的另一侧重复键
+    let lexicon = SwipeLexicon::new(
+        [
+            ("gas", 5.5),
+            ("has", 6.2),
+            ("as", 6.8),
+            ("bag", 5.4),
+            ("lag", 5.2),
+            ("van", 5.3),
+            ("fight", 5.6),
+            ("fit", 5.8),
+        ]
+        .map(|(word, prior)| (word.to_owned(), prior)),
+    );
+    let decode = |trace: &[SwipePoint]| {
+        let swipe_keys = build_swipe_keys(&layout.keys, trace);
+        ShapeDecoder.decode(trace, &swipe_keys, &lexicon)
+    };
+
+    // 右侧 G 水平横穿左侧 G 到 A -> S（含键内偏心起笔与中缝边缘容错起笔）均保留右 G 并解出 gas
+    for start in [
+        g_r,
+        SwipePoint {
+            x: g_r.x + gs[1].width * 0.25,
+            y: g_r.y + gs[1].height * 0.2,
+        },
+        SwipePoint {
+            x: gs[1].x - 4.0,
+            y: g_r.y,
+        },
+    ] {
+        let gas_trace = [start, g_l, letter_center('a'), letter_center('s')];
+        assert!((key_x(&gas_trace)[&'g'] - g_r.x).abs() < 1e-3);
+        assert_eq!(decode(&gas_trace).first().map(String::as_str), Some("gas"));
+    }
+
+    // 落笔命中右 G（bag）与左 G（lag）、起笔命中右 V（van）
+    let bag_trace = [letter_center('b'), letter_center('a'), g_r];
+    assert!((key_x(&bag_trace)[&'g'] - g_r.x).abs() < 1e-3);
+    assert_eq!(decode(&bag_trace).first().map(String::as_str), Some("bag"));
+
+    let lag_trace = [letter_center('l'), letter_center('a'), g_l];
+    assert!((key_x(&lag_trace)[&'g'] - g_l.x).abs() < 1e-3);
+    assert_eq!(decode(&lag_trace).first().map(String::as_str), Some("lag"));
+
+    let van_trace = [v_r, v_l, letter_center('a'), letter_center('n')];
+    assert!((key_x(&van_trace)[&'v'] - v_r.x).abs() < 1e-3);
+    assert_eq!(decode(&van_trace).first().map(String::as_str), Some("van"));
+
+    // 词中右 G（F -> I -> 右G -> H -> T）：起落点在左 G 邻键 F / T 上，不得误判为左 G 命中
+    let fight_trace = [
+        letter_center('f'),
+        letter_center('i'),
+        g_r,
+        letter_center('h'),
+        letter_center('t'),
+    ];
+    assert!((key_x(&fight_trace)[&'g'] - g_r.x).abs() < 1e-3);
+    assert_eq!(
+        decode(&fight_trace).first().map(String::as_str),
+        Some("fight")
+    );
+
+    // 起落点均不在 G 上但水平横扫双 G（H -> A）：折线距离打平时按离起落点更近者选右 G
+    let sweep_trace = [letter_center('h'), letter_center('a')];
+    assert!((key_x(&sweep_trace)[&'g'] - g_r.x).abs() < 1e-3);
 }
 
 #[test]
@@ -409,7 +481,7 @@ fn base_cache_rebuilds_and_narrow_symbols_label_does_not_bleed() {
         (dirty, layout.width_px, layout.height_px)
     };
 
-    let spec_split = LayoutSpec::default();
+    let spec_split = split_auto_spec();
     let (dirty0, w, h) = render_spec(&mut surface, &spec_split);
     assert_eq!((dirty0.width, dirty0.height), (w, h));
     assert!(render_spec(&mut surface, &spec_split).0.is_empty());
@@ -424,7 +496,7 @@ fn base_cache_rebuilds_and_narrow_symbols_label_does_not_bleed() {
         LayoutSpec {
             split: SplitConfig {
                 duplicate_keys: false,
-                ..SplitConfig::default()
+                ..split_auto_config()
             },
             ..spec_split.clone()
         },
@@ -432,7 +504,7 @@ fn base_cache_rebuilds_and_narrow_symbols_label_does_not_bleed() {
             split: SplitConfig {
                 duplicate_keys: false,
                 gap_percent: 140,
-                ..SplitConfig::default()
+                ..split_auto_config()
             },
             ..spec_split
         },

@@ -27,7 +27,7 @@ pub struct SplitConfig {
 impl Default for SplitConfig {
     fn default() -> Self {
         Self {
-            mode: SplitMode::Auto,
+            mode: SplitMode::Off,
             duplicate_keys: true,
             gap_percent: SPLIT_GAP_PERCENT_DEFAULT,
         }

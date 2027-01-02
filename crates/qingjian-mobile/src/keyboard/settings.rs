@@ -235,9 +235,9 @@ impl MobileKeyboard {
         self.rebuild_layout();
     }
 
-    /// 快捷切换分体键盘：悬浮抑制期间忽略；否则按当前宽度切到下一模式并回报持久化命令。
+    /// 快捷切换分体键盘：iOS 宿主尚未接入或悬浮抑制期间忽略；否则按当前宽度切到下一模式并回报持久化命令。
     pub fn toggle_split_keyboard(&mut self) -> Option<ShellCommand> {
-        if self.layout_spec.split_suppressed {
+        if cfg!(target_os = "ios") || self.layout_spec.split_suppressed {
             return None;
         }
         let next_mode = self

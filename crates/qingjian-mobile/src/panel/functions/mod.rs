@@ -20,7 +20,7 @@ use crate::surface::icons::{PanelIcon, draw_panel_icon, fill_circle};
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
 
-pub(in crate::panel) const FUNCTION_FEATURES: [(FunctionFeature, FeatureVisual, &str); 10] = [
+pub(in crate::panel) const FUNCTION_FEATURES: &[(FunctionFeature, FeatureVisual, &str)] = &[
     (
         FunctionFeature::Emoji,
         FeatureVisual::Icon(PanelIcon::Emoji),
@@ -66,6 +66,7 @@ pub(in crate::panel) const FUNCTION_FEATURES: [(FunctionFeature, FeatureVisual, 
         FeatureVisual::Icon(PanelIcon::Settings),
         "设置",
     ),
+    #[cfg(not(target_os = "ios"))]
     (
         FunctionFeature::SplitKeyboard,
         FeatureVisual::Icon(PanelIcon::SplitKeyboard),

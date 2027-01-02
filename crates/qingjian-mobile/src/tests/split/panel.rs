@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::super::{find_key_center, sample_keyboard, tap_at};
-use super::{narrow_metrics, render_static, wide_metrics};
+use super::{narrow_metrics, render_static, split_auto_config, split_auto_spec, wide_metrics};
 
 fn has_brand_pixel_in_rect(
     pixels: &[u8],
@@ -61,28 +61,18 @@ fn toolbar_split_tool_csv_active_highlight_and_tap_action() {
 
     // 1. active 状态跟随 layout.split_enabled（含 suppressed）
     let tools = [ToolbarTool::SplitKeyboard];
-    let wide_on = KeyboardLayout::build(
-        KeyboardMode::Numeric,
-        wide_metrics(),
-        &LayoutSpec::default(),
-    );
+    let wide_on = KeyboardLayout::build(KeyboardMode::Numeric, wide_metrics(), &split_auto_spec());
     let wide_off = KeyboardLayout::build(
         KeyboardMode::Numeric,
         wide_metrics(),
-        &LayoutSpec {
-            split: SplitConfig {
-                mode: SplitMode::Off,
-                ..SplitConfig::default()
-            },
-            ..LayoutSpec::default()
-        },
+        &LayoutSpec::default(),
     );
     let wide_suppressed = KeyboardLayout::build(
         KeyboardMode::Numeric,
         wide_metrics(),
         &LayoutSpec {
             split_suppressed: true,
-            ..LayoutSpec::default()
+            ..split_auto_spec()
         },
     );
     let find_btn = |layout: &KeyboardLayout| {
@@ -131,8 +121,10 @@ fn toolbar_split_tool_csv_active_highlight_and_tap_action() {
         y1,
     ));
 
-    // 3. 点按工具栏「分离键盘」发出 SetSetting 并同步更新无障碍 active
+    // 3. 默认宽屏不主动分体；开启 Auto 后点按工具栏「分离键盘」发出 SetSetting 并同步更新无障碍 active
     let mut kb = sample_keyboard(wide_metrics());
+    assert!(!kb.layout().split_enabled && !kb.layout().is_split);
+    kb.set_split_config(split_auto_config());
     kb.set_toolbar_csv(Some("SPLIT_KEYBOARD"));
     let _ = kb.render().expect("initial render");
     let node = kb
@@ -197,7 +189,7 @@ fn function_panel_grid_layout_hit_a11y_and_split_toggle() {
             height_percent: height_pct,
             ..SurfaceMetrics::default()
         };
-        let layout = KeyboardLayout::build(KeyboardMode::Qwerty, metrics, &LayoutSpec::default());
+        let layout = KeyboardLayout::build(KeyboardMode::Qwerty, metrics, &split_auto_spec());
         let card = content_card_rect(&layout);
 
         for show_game in [false, true] {
@@ -297,6 +289,7 @@ fn function_panel_grid_layout_hit_a11y_and_split_toggle() {
 
     // 端到端：在功能面板点按「分离键盘」切换模式、发 SetSetting 并立即收起面板
     let mut kb = sample_keyboard(wide_metrics());
+    kb.set_split_config(split_auto_config());
     kb.set_game_keyboard(Some(false));
     kb.open_functions_panel(Some(0));
     let split_node = kb
@@ -325,7 +318,7 @@ fn function_panel_grid_layout_hit_a11y_and_split_toggle() {
 
 #[test]
 fn mobile_keyboard_split_suppression_narrow_toggle_and_panel_snapshot() {
-    // 1. 窄屏快捷切换（Auto -> Always -> Off）
+    // 1. 窄屏快捷切换（Off -> Always）
     let mut narrow_kb = sample_keyboard(narrow_metrics());
     assert!(!narrow_kb.layout().is_split);
     assert_eq!(
@@ -363,14 +356,13 @@ fn mobile_keyboard_split_suppression_narrow_toggle_and_panel_snapshot() {
     let mut surface = KeyboardSurface::new().expect("surface init");
     let palette = MobilePalette::from_theme_id("qingjian", false);
     let panel = ActivePanel::functions(0);
-    let layout_on =
-        KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &LayoutSpec::default());
+    let layout_on = KeyboardLayout::build(KeyboardMode::Qwerty, wide_metrics(), &split_auto_spec());
     let layout_off = KeyboardLayout::build(
         KeyboardMode::Qwerty,
         wide_metrics(),
         &LayoutSpec {
             split_suppressed: true,
-            ..LayoutSpec::default()
+            ..split_auto_spec()
         },
     );
     let _ = render_static(
@@ -409,6 +401,7 @@ fn mobile_keyboard_split_suppression_narrow_toggle_and_panel_snapshot() {
 #[test]
 fn split_layout_rebuild_cancels_held_pointers_without_misfire() {
     let mut kb = sample_keyboard(wide_metrics());
+    kb.set_split_config(split_auto_config());
     kb.choose_language(InputLanguage::English);
     kb.set_toolbar_csv(Some("SPLIT_KEYBOARD"));
 
@@ -465,7 +458,7 @@ fn split_layout_rebuild_cancels_held_pointers_without_misfire() {
     );
 
     // 2. 按住 H 时经 set_split_config 关闭重复 G/V
-    kb.set_split_config(SplitConfig::default());
+    kb.set_split_config(split_auto_config());
     assert_cancels_on(
         &mut kb,
         3,
@@ -473,7 +466,7 @@ fn split_layout_rebuild_cancels_held_pointers_without_misfire() {
         &|kb| {
             kb.set_split_config(SplitConfig {
                 duplicate_keys: false,
-                ..SplitConfig::default()
+                ..split_auto_config()
             });
         },
     );

@@ -11,8 +11,22 @@ use crate::surface::SurfaceFrame;
 use crate::top_bar::TopBar;
 use crate::{
     DirtyRect, InputLanguage, KeyAction, KeySlot, KeyboardLayout, KeyboardMode, KeyboardSurface,
-    MobilePalette, ShiftState, SurfaceMetrics,
+    LayoutSpec, MobilePalette, ShiftState, SplitConfig, SplitMode, SurfaceMetrics,
 };
+
+pub(super) fn split_auto_config() -> SplitConfig {
+    SplitConfig {
+        mode: SplitMode::Auto,
+        ..SplitConfig::default()
+    }
+}
+
+pub(super) fn split_auto_spec() -> LayoutSpec {
+    LayoutSpec {
+        split: split_auto_config(),
+        ..LayoutSpec::default()
+    }
+}
 
 pub(super) fn wide_metrics() -> SurfaceMetrics {
     SurfaceMetrics {

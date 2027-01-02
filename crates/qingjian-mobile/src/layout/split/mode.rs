@@ -6,11 +6,11 @@ pub const SPLIT_AUTO_MIN_WIDTH_PT: f32 = 600.0;
 /// 分体键盘开关模式（与壳层设置 `split_mode` 一一对应）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SplitMode {
-    /// 始终关闭分体。
+    /// 始终关闭分体（共享库默认值，未接入分体设置的宿主保持标准布局）。
+    #[default]
     Off,
 
     /// 容器宽度达到 `SPLIT_AUTO_MIN_WIDTH_PT` 时自动开启分体（平板 / 折叠屏展开态 / 横屏）。
-    #[default]
     Auto,
 
     /// 始终开启分体（窄屏也强制分体）。
@@ -18,13 +18,13 @@ pub enum SplitMode {
 }
 
 impl SplitMode {
-    /// 从 FFI / JNI 整数编码还原模式，越界值回退为 `Auto`。
+    /// 从 FFI / JNI 整数编码还原模式，越界值回退为 `Off`。
     pub fn from_u8(value: u8) -> Self {
         match value {
             0 => Self::Off,
             1 => Self::Auto,
             2 => Self::Always,
-            _ => Self::Auto,
+            _ => Self::Off,
         }
     }
 

@@ -226,6 +226,26 @@ fn ffi_ios_apis_and_haptic_flags() {
         let _ = qj_mobile_render(handle);
         assert_eq!(count_g(handle), 1);
 
+        // 800pt 宽屏初始创建（未下发分体配置，如 iPad / iPhone 横屏）默认保持标准布局，显式开启 Auto 后再分体
+        let wide_handle = qj_mobile_create(
+            c_data.as_ptr(),
+            c_user.as_ptr(),
+            QjMetrics {
+                width_pt: 800.0,
+                height_pt: 300.0,
+                scale: 2.0,
+                ..metrics
+            },
+            0,
+        );
+        assert!(!wide_handle.is_null());
+        let _ = qj_mobile_render(wide_handle);
+        assert_eq!(count_g(wide_handle), 1);
+        qj_mobile_set_split_config(wide_handle, 1, 1, 100);
+        let _ = qj_mobile_render(wide_handle);
+        assert_eq!(count_g(wide_handle), 2);
+        qj_mobile_destroy(wide_handle);
+
         qj_mobile_destroy(handle);
     }
 
